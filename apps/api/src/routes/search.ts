@@ -1245,6 +1245,30 @@ export function reconcilePlanWithSearchMode(
   };
 }
 
+/**
+ * One side-effect-free query planner for authenticated Search and Context.
+ * Effective authorization and capabilities are resolved before this function.
+ */
+export function planAuthorizedKnowledgeQuery(
+  input: SearchInput,
+  capabilities: QueryPlannerCapabilities,
+  authorizedVaultCount: number,
+): QueryPlan {
+  return reconcilePlanWithSearchMode(
+    planQuery(input.query, {
+      ...(input.intent ? { requestedIntent: input.intent } : {}),
+      capabilities,
+      queryShape: {
+        permissionSensitiveFederated:
+          input.federated || authorizedVaultCount > 1,
+        ...(input.projectId ? { ticketWorkProcess: true } : {}),
+        ...(input.mode === "PROJECT_CODE" ? { codeSymbolOrPath: true } : {}),
+      },
+    }),
+    input.mode,
+  );
+}
+
 function channelAllowedByCapabilities(
   channel: RetrievalChannel,
   capabilities: QueryPlannerCapabilities,
@@ -4291,22 +4315,10 @@ export function registerSearchRoutes(
         // No project code adapter is registered in the current runtime.
         codeAdapterAvailable: projectCode?.available ?? false,
       });
-      const plan = reconcilePlanWithSearchMode(
-        planQuery(parsed.data.query, {
-          ...(parsed.data.intent
-            ? { requestedIntent: parsed.data.intent }
-            : {}),
-          capabilities,
-          queryShape: {
-            permissionSensitiveFederated:
-              parsed.data.federated || vaultIds.length > 1,
-            ...(parsed.data.projectId ? { ticketWorkProcess: true } : {}),
-            ...(parsed.data.mode === "PROJECT_CODE"
-              ? { codeSymbolOrPath: true }
-              : {}),
-          },
-        }),
-        parsed.data.mode,
+      const plan = planAuthorizedKnowledgeQuery(
+        parsed.data,
+        capabilities,
+        vaultIds.length,
       );
       const retrievalWarnings: string[] = [
         ...plan.omittedChannels.map(
@@ -4758,22 +4770,10 @@ export function registerSearchRoutes(
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
         codeAdapterAvailable: projectCode?.available ?? false,
       });
-      const plan = reconcilePlanWithSearchMode(
-        planQuery(parsed.data.query, {
-          ...(parsed.data.intent
-            ? { requestedIntent: parsed.data.intent }
-            : {}),
-          capabilities,
-          queryShape: {
-            permissionSensitiveFederated:
-              parsed.data.federated || vaultIds.length > 1,
-            ...(parsed.data.projectId ? { ticketWorkProcess: true } : {}),
-            ...(parsed.data.mode === "PROJECT_CODE"
-              ? { codeSymbolOrPath: true }
-              : {}),
-          },
-        }),
-        parsed.data.mode,
+      const plan = planAuthorizedKnowledgeQuery(
+        parsed.data,
+        capabilities,
+        vaultIds.length,
       );
       const intent = plan.intent;
       const maxTokens = contextBudgetForIntent(intent, requestedMaxTokens);

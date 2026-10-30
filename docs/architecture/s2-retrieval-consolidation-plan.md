@@ -1,0 +1,165 @@
+# AKP S2 — Retrieval consolidation and end-to-end repair plan
+
+**Status:** ACTIVE ENGINEERING PLAN / NOT RELEASE ACCEPTANCE  
+**Created:** 2026-10-30  
+**Base:** `fb54ad15b0e40f76fd8201eec390e168793296d3`, PR #38 `chore/retrieval-generality-policy`  
+**Isolated local worktree:** `C:\Users\david\Documents\AKP-S2-retrieval-consolidation`  
+**Local branch:** `fix/s2-retrieval-consolidation`  
+**Safety:** PR #38 remains draft/unmerged; no production promotion; `releaseGateAccepted=false`.
+
+## 0. Read this first in every new session
+
+This document is the **implementation coordination plan**. The normative S2 requirements remain in `docs/architecture/core-redesign-execution-spec.md`; historical experiment evidence remains in `docs/architecture/s2-semantic-experiments-and-integration-ledger.md` (sections 1–127); technique status is machine-readable in `policies/s2-technique-disposition.json`. The previous consolidation decision is `docs/architecture/s2-configurable-engine-consolidation-audit.md` (2026-10-28). This plan **supersedes fragmented chat to-do lists, not the underlying specifications or recorded evidence**.
+
+On continuation: (1) check the local branch/HEAD and remote PR head; (2) read this plan, the last completed checkpoint and relevant code; (3) do not re-run known negative experiments without a new falsifiable reason; (4) implement one coherent runtime boundary at a time; (5) run focused safety checks then a final complete real HTTP path; (6) update this document with observed results, changed paths and commit. Do not silently switch branches, change defaults, merge, delete other experiments, or treat a green CI as semantic acceptance. Do not claim independent review of AI-authored cases.
+
+## 1. Executive engineering finding
+
+AKP does **not** need another RAG framework. Its core building blocks exist: immutable SOURCE custody; PostgreSQL indexed knowledge units; exact, lexical, vector (E5 optional), graph/community channels; query planner and reciprocal-rank/unit-aware fusion; source-bound ContextPacket; conditional evidence Reader and deterministic/LAYERED support; reviewed SOURCE propositions; native governed Writer and claim/citation auditing. The failure is incomplete **vertical cutover and integration** of those blocks, with multiple shadow alternatives, hidden feature flags, and no single end-to-end quality contract.
+
+Repository inventory from current base: 1,144 tracked paths; `apps/api/src/routes/search.ts` ~5,816 lines; the S2 ledger has 127 numbered sections; `policies/s2-technique-disposition.json` classifies 39 techniques (3 RUNTIME_DEFAULT, 10 RUNTIME_OPT_IN, 3 SHADOW_ONLY, 16 EVALUATION_ONLY, 2 REQUIRES_CUTOVER, 2 REJECTED, 3 UNIMPLEMENTED_GATE) and 79 supplementary modules (77 evaluation-only, 1 shadow, 1 opt-in). These classifications describe declared disposition, **not independently proven reachability or correctness**. Inventory numbers are base-SHA-specific.
+
+### Crucial benchmark qualification
+
+The V3 HTTP benchmark **did not execute the normal ingestion-to-indexing path over twelve full originals**. Its fixture stored 12 original SOURCE objects, then manufactured **60 knowledge documents containing the first exact proposed quote for each English positive**. The fixture inserts no embeddings/generations. Search therefore exercises authentic HTTP authorization and deterministic search/context, but a limited artificial index, with no operational E5. It must not be presented as a representative end-to-end result of the complete deployed AKP pipeline. The 240-case dataset has 120 positives (=60 underlying facts translated EN/ES) and 120 AI-authored negative proposals; those are DEV labels, not independent certification.
+
+Recomputed from `AKP_S2_V3_EVALUACION_REAL_HTTP_RAG_20261030.zip`:
+
+- positive Search returned a result: **28/120** (EN 24/60; ES 4/60).
+- positive ContextPacket SUPPORTED: **23/120** (EN 21; ES 2).
+- model-generated response accepted by automated judge: **15/120** (EN 14; ES 1).
+- **92/120 positives have zero Search hits**, therefore priority must be retrieval/index coverage before changing Writer.
+- conditional judge-accepted precision **15/17 = 88.2%**, N=17 and no human certification; report alongside 15/120, never in isolation.
+- Other earlier DEV datasets show markedly different values. Do not mix them as one metric.
+
+This is a severe DEV result, **not causal proof that production thresholds alone explain it**. The missing vector index, artificial quote-only projection, SQL lexical matching, source unit coverage and routing are independent candidate causes.
+
+## 2. Previous review vs this review
+
+Previous 2026-10-28 audit is right to demand: one configurable engine; one authority for source truth; typed retrieval boundary; Reader → structural guard → ContextPacket → Writer with per-claim verification; reject speculative fallback and unsupported semantics. Keep those commitments.
+
+**Additional or sharpened obligations discovered here:**
+
+1. Verify **index construction parity** first (full SOURCE → structured extraction → authorized review/publication → knowledge units → searchable lexical projection → ACTIVE vector generation). V3 bypassed that and cannot establish true product recall.
+2. Move **planning, capability resolution and scoped retrieval orchestration** out of two large HTTP handler paths with one shared typed operation; preserve both endpoints' ACL and revision semantics. Current `executeScopedKnowledgeRetrieval` is only an authority wrapper over a very large `queryKnowledge` function; this is _partial_ S2.1, not completed S2.1.
+3. Current `planQuery` already adds vector as an optional channel to intents when available (do **not** reimplement the earlier 'vector for all' fix). Whether the channel executes depends on `AKP_VECTOR_ENABLED=true`, matching active generation/revision, and available provider; check run-time rather than guessing.
+4. Lexical SQL still uses `plainto_tsquery('simple',query)` conjunction and optional `boundedUnitLexicalRecallQuery`; the latter is runtime-opt-in because earlier sibling-depth tests produced distractors. Correcting candidate coverage is not permission to assert evidence or flip flags blindly.
+5. Make no model-generated translation the source of authorized answer truth; its only legitimate role is an optional retrieval variant, while original query, retrieved SOURCE and qualifiers remain final authorities.
+6. Stop comparing a known-document or known-answer oracle with blind search. BM25/TF-IDF whole-file and PREFIX_2600/QUERY_LINES_2600 are proxy baselines, not product RAG nor manual Obsidian.
+7. Treat source-level Recall, passage-level Recall, admitted evidence, fully supported generated answers, invalid citations and abstention as **separate** stages, recorded for identical cases.
+8. Resolve scattered decision owners and experimental `S2` imports by classifying _actual callers_ and removing code only after a proven safe cutover; the disposition registry is not a call graph.
+
+## 3. Target architecture — one source authority, one configurable pipeline
+
+```text
+Immutable SOURCE + structured extraction + human review / publication
+   → versioned, provenance-bound knowledge units / lexical + ACTIVE E5 indexes
+   → user HTTP/MCP authentication and effective ACL/vault/path/revision scope
+   → shared query plan + retrieval profile and provider/index availability
+   → bounded parallel exact / lexical (BM25-like) / vector / optional graph
+   → dedupe and unit-aware RRF, keep leaf evidence + parent metadata
+   → optional bounded reranker (ordering only)
+   → source-specific original passage windows; ACL and hash recheck
+   → one Reader / structural-answer-slot verifier / conflict guard
+   → ContextPacket with cited SOURCE spans, revision and token budget
+   → native Writer from those SAME admitted packet sections
+   → atomic-claim audit / citation provenance + final revocation recheck
+   → answer OR explainable abstention, with safe telemetry per stage
+```
+
+The selected index/embedding revision, retrieval profile version/hash, query/intent, allowed vault/path scopes, SOURCE identity and original question must be pinned consistently across the request. No intermediate component may widen ACL, turn exploratory hits into supported facts, promote machine-generated knowledge to HUMAN_REVIEWED, borrow another claim's citation, or treat a literal quote as entailment.
+
+**Responsibilities:** API authenticates/resolves authorization, error/redaction/HTTP/MCP. Retrieval owns query planning, channel availability, candidate generation, dedup/fusion, source windows and ContextPacket assembly. Evidence Reader/structural guard owns support decisions, returning typed answer-slot/value+source binding (or UNKNOWN). Writer only generates from supported packets; claim auditor checks every asserted statement. Evaluator consumes trace outputs without becoming product admission authority.
+
+**Config:** introduce one small, versioned effective `RetrievalExecutionProfile` derived from governed config, with explicit vector readiness / profile hash / budgets / feature capability checks, rather than scattered environmental toggles interpreted differently by Search and Context. Keep existing environment names during migration; no new conflicting flags. Reject incompatible combinations at start, not silently during a query. Add real evidence of model/provider revisions and indexing generation.
+
+## 4. Ordered implementation — prioritize runtime changes over partial benchmarks
+
+### P0 — freeze and classify before editing defaults (STARTED)
+
+- [x] Preserve old checkout and create clean local worktree at PR head.
+- [x] Compare normative spec, 2026-10-28 cutover audit, ledger §§48/74/77–95/111–127 and real code.
+- [x] Establish V3 92/120 search misses and fixture-index caveat.
+- [ ] Produce a _consumer-aware_ reachability matrix for all 39 techniques / 79 supplementary modules: definition, imported by, invoked by, runtime flag, default, source-authority effect, test owner. Classify no-consumer only after scanning dynamic registrations and scripts; preserve security/forensic evidence.
+- [ ] Pin full current feature/env/profile/index generation configuration for each reference deployment (do not copy secrets to reports).
+
+### P1 — one query-plan and authorized retrieval owner (IN PROGRESS)
+
+- [x] Deduplicate identical Search and Context `planQuery + reconcilePlanWithSearchMode` expression into a single pure typed helper. Preserve exact inputs, output and omitted-channel semantics; no default changes. This is the _first runtime code slice_.
+- [ ] Extract `queryKnowledge` orchestration from `apps/api/src/routes/search.ts` into a maintained application/retrieval module gradually, **not** wholesale copy/paste and not a second search engine. Separate authorization-scoped input, channel queries, fusion, source selection and admission.
+- [ ] Verify source scopes and revision pinning in every path (HTTP Search/Context, MCP, continuation, graph, raw and federated), including revocation mid-read.
+- [ ] Bind Search and Context to same effective plan and one typed stage record; prevent plan/provider drift.
+- [ ] Keep first slice behavior-preserving; minimal targeted regressions before broad tests.
+
+### P2 — actual index coverage and multilingually capable candidate generation
+
+- [ ] Run _real standard ingestion/indexing_ on the twelve originals into fresh disposable scope; verify the full source-to-unit transformation, active lexical index and ACTIVE E5 generation, with durable provenance. No synthetic HUMAN_REVIEWED rows as substitutes for real governance outside a clearly labeled fixture.
+- [ ] Trace each of 120 answerable questions: source exists → gold unit indexed → gold candidate by channel → fused rank before truncation → selected excerpt. Distinguish indexing failure, ranking displacement, missing appropriate window and channel unavailable.
+- [ ] Consolidate bounded lexical recall over non-claim Markdown units, preserving per-vault scope and preventing OR-noise pool starvation; use existing implementation and measured counterexamples, not new token heuristics.
+- [ ] Make vector readiness and degradation legible (requested/available/executed); preserve exact and lexical behavior when vector provider is unavailable.
+- [ ] Compare contextual title/heading input strategies with actual revision-correct re-embedding. Parent helps ranking; only source-bound leaf content can prove factual answers.
+- [ ] Use RRF / hybrid fusion with independently bounded channels and explicit source-unit diversity; do not lower evidence thresholds to recover recall.
+- [ ] Do not promote sibling-depth=4 or BGE purely on ranking metrics; existing runs observed distractors and hard-negative false relevance.
+
+### P3 — one evidence-selection and Reader/structural decision owner
+
+- [ ] Carry typed query role, qualifiers, source exact answer span/value, temporal scope, condition, negation and citation across Reader → structural guard → ContextPacket, never silently drop fields.
+- [ ] Select compact original SOURCE leaf windows containing answer-bearing phrases. Confirm exact SOURCE hash + locator and eligibility, not only semantic similarity or title matching.
+- [ ] Normalize cross-language query variants only for discovery, not for SOURCE claims or reviewer decisions.
+- [ ] One decisive support result `SUPPORTS | CONTRADICTS | UNKNOWN`; no affirmative voting from QA/NLI/BGE agreement. On incompatible or missing proof abstain with reason.
+- [ ] Preserve freshness, review and revocation before and after long-running provider calls.
+
+### P4 — native Writer integration, full-answer fidelity, latency
+
+- [ ] Feed the exact same authorized ContextPacket to the real native Writer route; no separate manually called Gemma sidecar in 'end-to-end' measurement.
+- [ ] Require bounded per-claim source/citation checks (including compound answers), no borrowed or model-invented source identifiers. Verbatim quotes prove attribution, not entailment.
+- [ ] Fail closed on timeout, conflict, stale proof, provider malformed response and permission revocation; record distinct abstention categories.
+- [ ] Implement actual total request p50/p95 (cold/warm), model/provider time, index time, tokens, and audit time. Never add unrelated stage p95s as E2E p95.
+
+### P5 — one product-level evaluation contract, then cleanup and release decision
+
+- [ ] Fix same 240-case internal evaluation under ordinary index and native Writer, including per-language/per-family counts. Reuse case IDs and identical SOURCE hashes, but do **not** rebrand exposed DEV labels as a blind holdout.
+- [ ] Measure separately: indexed gold coverage; source-unit Recall@1/5/10; answer-bearing excerpt Recall@k; Search nonempty; ContextPacket admitted; complete answer and citation correctness; precision among emitted; task success over 120 answerable; negative false admission / unsupported answers with suitable independent labels; latency/resource/token use.
+- [ ] Compare one production-pipeline candidate against deterministic, hybrid candidate and a genuinely fair blind human baseline if organized; previous source-known oracle remains diagnostic only.
+- [ ] Only then remove truly dead, rejected alternative imports/flags/scripts, backed by consumer inventory, negative regression and a migration note. Archive historical evidence in Git rather than accumulating new duplicate architecture docs.
+- [ ] Full clean checkout same-SHA CI, security, provider degradation and actual HTTP E2E. Keep S2 OPEN until explicit release requirements are fulfilled; do not invent acceptance.
+
+## 5. Runtime and measurement contracts
+
+A single per-request, redacted stage record should expose (without raw private question or source text): `requestHash`, `authorizedScopeHash`, `profileHash`, `corpusRevision`, `indexGeneration`, `providerRevisions`, `plannedChannels`, `executedChannels`, `skippedReason`, `candidateCountByChannel`, `fusedCount`, `sourceWindowCount`, `admissionStatus`, `readerReason`, `writerStatus`, `citationAuditStatus`, `finalDisposition`, timings, token counts and `diagnosticOnly`. Keep privileged granular trace private. Distinguish `NOT_RUN`, `NOT_AVAILABLE`, `ZERO_OBSERVED`, and `NOT_ADJUDICATED`. Consent/ACL still control access to trace.
+
+Do not report one unqualified 'RAG precision'. Report at least:
+
+- Search hit coverage among **all answerable** cases.
+- Unit-level Recall@k and answer-bearing passage Recall@k separately, with actual gold/denominator.
+- Evidence admission fraction.
+- Generated/accepted fraction conditional on generation, and **end-to-end answered correctly / all answerable**.
+- Correct abstention and false admission rate on independently verified unanswerable cases; otherwise label DEV proposed.
+- Metrics split EN/ES, source family and clustered 60 unique facts; show uncertainty.
+- Actual end-to-end HTTP p95 and effective profile/model/index SHA.
+
+## 6. Reference implementations informing choices (NOT AKP scores)
+
+- Microsoft Azure AI Search Hybrid Search / RRF: https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking — fuse parallel lexical and vector ranked sets using RRF, optionally rerank the fused results; keep per-channel subscores for diagnostics.
+- Anthropic Contextual Retrieval: https://www.anthropic.com/research/contextual-retrieval — contextualize chunks with parent document context for BM25 and embeddings, then rerank candidates; published gains are **their own benchmark**, not AKP targets.
+- Microsoft GraphRAG Local Search: https://microsoft.github.io/graphrag/query/local_search/ — maintain explicit mapping from graph entities to source text units and prioritize actual text evidence; graph relationship alone is not a citation.
+- LlamaIndex evaluation: https://docs.llamaindex.ai/en/stable/module_guides/evaluating/ — distinct retrieval hit/precision/MRR and response correctness/faithfulness; use definitions, not a synthetic universal 'accuracy'.
+
+## 7. Non-negotiable decisions and rejected shortcuts
+
+- Do not write a second semantic decision pipeline or duplicate HTTP versus MCP engines.
+- Do not turn on E5/BGE/LAYERED / bounded recall by fiat based on this exposed DEV set.
+- Do not loosen ACL, trust, SOURCE, review, freshness, claimed-evidence or default Writer policy to improve coverage.
+- Do not use the label 'manual 100%' for known-source/known-answer oracle or 'RAG precision 88%' as a product score.
+- Do not regenerate the current 240 cases or their answers simply to increase apparent success.
+- Do not spend multiple full runs on failed known experiments before implementing the documented cutover.
+- Do not conflate a 200 response with a correct answer, or a source-family hit with an answer-bearing leaf.
+- No background work claims: each session must leave actual files, diff, observed checks and explicit pending gates.
+
+## 8. Local checkpoint / continuation log
+
+**2026-10-30 initial:** created isolated worktree at `fb54ad15`; confirmed clean base. Reviewed existing 2026-10-28 architecture audit, normative S2.1, evidence-admission ledger §§48/74/95/112/127, route, planner, SQL lexical and vector paths, V3 fixture and original raw per-case scores. Important correction to earlier casual narrative: the planner already adds vector for any applicable intent when enabled; V3 did **not** create vector generations. No deployment/merge/default flag changed. First code change is P1 shared pure query planner extraction; mark complete only after a diff and typecheck.
+
+**Future session must append:** exact local HEAD, paths modified, completed P# checklist, tests and their scope, benchmark numerator/denominator if any, blockers and first next change. Keep this file concise as the main development plan; historical details belong to the existing 127-section ledger.
+
+**2026-10-30 P1 code checkpoint:** Both authenticated HTTP routes now use the same pure planAuthorizedKnowledgeQuery helper; no runtime flags or admission changes. Offline frozen-lockfile install succeeded. Prettier, full workspace lint and typecheck, 691-module dependency boundary audit, 11 boundary/import-surface tests, and 18/18 focused API tests passed. The broad pnpm check test phase could not start cleanly because Turbo failed to create .turbo log directories in this new Windows worktree (environment failure; not a claim that the full unit suite passed). Node v25.2.0 is outside the declared supported >=24 <25 range; rerun final CI on Node 24. No complete Search/Context/Writer quality gain is claimed. Next first change: split channel/index readiness diagnostics from the HTTP handler and start a normal full-SOURCE indexing run before any semantic threshold or default changes.
