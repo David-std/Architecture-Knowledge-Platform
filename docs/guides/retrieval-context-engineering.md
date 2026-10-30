@@ -360,3 +360,13 @@ provider or independently verify a remote deployment. Never include credentials.
 New reader and cross-encoder recordings use schema version 2. Legacy recordings
 must be regenerated rather than relabeled. Cache-hit policy timings are reported
 separately from fresh model inference time. See the generalization pack README.
+
+### Noncanonical SOURCE passage candidates
+
+The existing source artifact unit endpoint accepts an optional `query` parameter together with mandatory `sourceSha256` and `markdownSha256` revision pins. Example: `GET /v1/sources/{sourceId}/artifacts/{artifactId}/units?sourceSha256={sha}&markdownSha256={sha}&query=Rust%20versions`.
+
+This uses the existing bounded two-distinct-token original-query matcher over machine-extracted unit _body_ text, with a PostgreSQL GIN lexical index (migration 094). A query returns relevance-first **candidates only**, `total` counts matching units, and `indexedUnitsTotal` reports the full indexed source count. Without a query, legacy source-order listing is preserved. Invalid query inputs are rejected, not silently converted to unfiltered scans.
+
+All pre-existing protections remain: independent `source:read`, unrestricted pathless vault authorization, active current source/artifact identity, exact raw-source and rendered-Markdown digests, and UTF-16 original-span integrity. Candidate responses remain `canonicalKnowledge: false` and `trustTier: MACHINE_EXTRACTED`; query responses additionally mark `candidateOnly: true`. Neither lexical overlap nor a byte-exact quotation proves entailment or grants human-review status.
+
+This local SOURCE discovery primitive is **not yet integrated** into global Search/Context or native Writer; it does not solve cross-language vocabulary matching, and must not be presented as improved full-RAG Recall. The next cutover should reuse one typed authorized retrieval owner, not install a second independent semantic engine.

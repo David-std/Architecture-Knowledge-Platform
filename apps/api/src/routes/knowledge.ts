@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
 import path from "node:path";
 import {
   DocumentArtifact,
@@ -944,6 +945,7 @@ export function registerKnowledgeRoutes(
     Querystring: {
       sourceSha256?: string;
       markdownSha256?: string;
+      query?: string;
       offset?: string;
       limit?: string;
     };
@@ -964,6 +966,20 @@ export function registerKnowledgeRoutes(
         !SHA256.test(markdownSha256)
       ) {
         return reply.code(400).send({ code: "SOURCE_UNIT_REVISION_REQUIRED" });
+      }
+      // Candidate discovery is not evidence admission. Keep the user question
+      // unmodified for later Reader/Writer verification, but bound the
+      // lexical candidate query to the existing safe, 2-of-N source-unit
+      // matcher. The same explicit source/revision/ACL pins still apply.
+      const sourceQuery = request.query.query;
+      const sourceQueryTerms =
+        sourceQuery === undefined
+          ? null
+          : typeof sourceQuery === "string" && sourceQuery.length <= 256
+            ? boundedUnitLexicalRecallQuery(sourceQuery)
+            : null;
+      if (sourceQuery !== undefined && !sourceQueryTerms) {
+        return reply.code(400).send({ code: "SOURCE_UNIT_QUERY_INVALID" });
       }
       const offset = request.query.offset ?? "0";
       const limit = request.query.limit ?? "50";
@@ -1051,7 +1067,12 @@ export function registerKnowledgeRoutes(
           "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
           "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
           "and s.sha256=$3 and s.status='ACTIVE' " +
-          "order by u.structural_order,u.unit_key limit $5 offset $6",
+          "and ($7::text is null or " +
+          "to_tsvector('simple',u.body) @@ to_tsquery('simple',$7)) " +
+          "order by " +
+          "case when $7::text is null then 0 else " +
+          "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$7)) end desc," +
+          "u.structural_order,u.unit_key limit $5 offset $6",
         [
           artifactId,
           id,
@@ -1059,6 +1080,7 @@ export function registerKnowledgeRoutes(
           markdownSha256,
           Number(limit),
           Number(offset),
+          sourceQueryTerms,
         ],
       );
       for (const unit of result.rows) {
@@ -1095,6 +1117,30 @@ export function registerKnowledgeRoutes(
       if (!total) {
         return reply.code(409).send({ code: "SOURCE_UNITS_NOT_INDEXED" });
       }
+      const matchedTotal =
+        sourceQueryTerms === null
+          ? total
+          : Number(
+              (
+                await db.pool.query<{ total: number }>(
+                  "select count(*)::int total from source_projection_units u " +
+                    "join source_artifacts a on a.id=u.source_artifact_id " +
+                    "join sources s on s.id=a.source_id " +
+                    "where u.source_artifact_id=$1 and u.source_id=$2 " +
+                    "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
+                    "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
+                    "and s.sha256=$3 and s.status='ACTIVE' " +
+                    "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$5)",
+                  [
+                    artifactId,
+                    id,
+                    sourceSha256,
+                    markdownSha256,
+                    sourceQueryTerms,
+                  ],
+                )
+              ).rows[0]?.total ?? 0,
+            );
       reply.header("Cache-Control", "no-store");
       reply.header("X-Content-Type-Options", "nosniff");
       return {
@@ -1106,7 +1152,14 @@ export function registerKnowledgeRoutes(
         canonicalKnowledge: false,
         offset: Number(offset),
         limit: Number(limit),
-        total,
+        total: matchedTotal,
+        ...(sourceQueryTerms !== null
+          ? {
+              indexedUnitsTotal: total,
+              selectionMode: "SOURCE_UNIT_LEXICAL_CANDIDATES" as const,
+              candidateOnly: true,
+            }
+          : {}),
         units: result.rows.map((unit) => ({
           unitKey: unit.unit_key,
           parentUnitKey: unit.parent_unit_key,
