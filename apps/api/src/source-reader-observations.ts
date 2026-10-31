@@ -40,24 +40,28 @@ export async function observeSourcePassageEvidence(
   });
   const cues = queryAnswerCues(query);
   const results: SourceReaderObservation[] = [];
-  // Bounded sequential calls avoid unchecked provider concurrency and budget
-  // growth. A provider failure remains INSUFFICIENT, never an empty positive.
-  for (const candidate of selected) {
-    const base = {
-      sourceArtifactId: candidate.sourceArtifactId,
-      unitKey: candidate.unitKey,
-      admitted: false as const,
-    };
-    const decision = await reader.read({
+  // The existing Reader batch shares one deadline across all three
+  // candidates, preserving per-candidate source-bound decisions.
+  const decisions = await reader.readBatch(
+    selected.map((candidate) => ({
       query,
-      candidateKey: `source:${candidate.sourceArtifactId}:${candidate.unitKey}`,
+      candidateKey:
+        "source:" + candidate.sourceArtifactId + ":" + candidate.unitKey,
       title: candidate.headingPath.at(-1) ?? "",
       headingPath: candidate.headingPath,
       passage: candidate.body,
       unitType: candidate.unitType,
       parentUnitType: null,
       documentType: "source-projection",
-    });
+    })),
+  );
+  for (const [index, candidate] of selected.entries()) {
+    const base = {
+      sourceArtifactId: candidate.sourceArtifactId,
+      unitKey: candidate.unitKey,
+      admitted: false as const,
+    };
+    const decision = decisions[index]!;
     const verdict = decision.verdict;
     if (
       verdict.kind === "INSUFFICIENT" ||

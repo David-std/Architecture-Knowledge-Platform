@@ -8,9 +8,10 @@ import {
   type SourceStructuredIntegrityRow,
 } from "../source-artifact-integrity.js";
 import {
-  discoverSourcePassageCandidates,
+  runAuthorizedSourceDiscovery,
   sourceReadVaultsForRetrieval,
   sourcePassageQueryTerms,
+  sourceAnchorLexicalQuery,
 } from "../source-passage-candidates.js";
 import { hasSpaceAccess } from "../auth.js";
 import path from "node:path";
@@ -816,7 +817,8 @@ export function registerKnowledgeRoutes(
       if (
         !requestedVaultIds.length ||
         (requestedVaultIds.length > 1 && !parsed.data.federated) ||
-        !sourcePassageQueryTerms(parsed.data.query)
+        (!sourcePassageQueryTerms(parsed.data.query) &&
+          !sourceAnchorLexicalQuery(parsed.data.query))
       ) {
         return reply
           .code(400)
@@ -832,28 +834,29 @@ export function registerKnowledgeRoutes(
         return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
       }
       try {
-        const sourceCandidates = await discoverSourcePassageCandidates(db, {
+        // One shared SOURCE retrieval owner for standalone and integrated
+        // Search/Context calls. Independent preflight above still denies an
+        // explicit request containing even one unauthorized vault.
+        const discovery = await runAuthorizedSourceDiscovery(db, actor, {
           spaceId: parsed.data.spaceId,
-          authorizedSourceVaultIds: authorizedVaultIds,
+          vaultIds: requestedVaultIds,
           query: parsed.data.query,
           limit: parsed.data.limit,
         });
-        // Recheck the independently resolved source membership after the
-        // candidate read. A revoked source membership cannot supply passages.
-        const latestSourceVaults = await sourceReadVaultsForRetrieval(
-          db,
-          actor,
-          parsed.data.spaceId,
-          requestedVaultIds,
-        );
-        if (latestSourceVaults.length !== requestedVaultIds.length) {
+        if (discovery.status === "NO_SOURCE_READ_SCOPE") {
           return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
+        }
+        if (discovery.status === "QUERY_UNSUPPORTED") {
+          return reply.code(400).send({ code: "SOURCE_UNIT_QUERY_INVALID" });
+        }
+        if (discovery.status === "UNAVAILABLE") {
+          return reply.code(503).send({ code: "SOURCE_DISCOVERY_UNAVAILABLE" });
         }
         reply.header("Cache-Control", "no-store");
         return {
           status: "CANDIDATES_ONLY" as const,
           canonicalKnowledge: false,
-          sourceCandidates,
+          sourceCandidates: discovery.candidates,
         };
       } catch (error) {
         if (

@@ -539,6 +539,8 @@ export interface RetrievalExecutionOptions {
   /** Server-owned optional BGE relevance rank, after scope+truth filtering. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   crossEncoderRerankMaxCandidates?: number;
+  /** Reuse persisted query variants in scoped noncanonical SOURCE retrieval. */
+  assistedQuerySink?: (queries: readonly string[]) => void;
   /** Optional query assistance. It never receives authorization/truth controls. */
   queryTransformer?: QueryTransformerPort;
   queryTransformMaxVariants?: number;
@@ -2056,6 +2058,9 @@ export async function queryKnowledge(
     assistedChannels,
     options,
   });
+  options.assistedQuerySink?.(
+    [...new Set(assistedQueries.map((item) => item.query))].slice(0, 4),
+  );
 
   // A natural-language question may carry a precise document suffix (for
   // example "principio de responsabilidad única SRP" -> CON-SRP). Keep this
@@ -4356,6 +4361,7 @@ export function registerSearchRoutes(
         ...(projectCode?.warnings ?? []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
+      const authorizedAssistedQueries: string[] = [];
       let truthState: RetrievalTruthState | undefined;
       let answerabilityCandidates: readonly SearchHit[] | undefined;
       let hits: SearchHit[];
@@ -4379,6 +4385,13 @@ export function registerSearchRoutes(
               : {}),
             warningSink: retrievalWarnings,
             availableChannelSink: availableChannels,
+            assistedQuerySink: (variants) => {
+              authorizedAssistedQueries.splice(
+                0,
+                authorizedAssistedQueries.length,
+                ...variants,
+              );
+            },
             answerabilityCandidateSink: (candidates) => {
               answerabilityCandidates = candidates;
             },
@@ -4462,6 +4475,7 @@ export function registerSearchRoutes(
             spaceId: requestedSpace,
             vaultIds,
             query: parsed.data.query,
+            queryVariants: authorizedAssistedQueries,
             limit: parsed.data.limit,
           })
         : null;
@@ -4850,6 +4864,7 @@ export function registerSearchRoutes(
         ...(projectCode?.warnings ?? []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
+      const authorizedAssistedQueries: string[] = [];
       let truthState: RetrievalTruthState | undefined;
       let directAnswerabilityCandidates: readonly SearchHit[] | undefined;
       let reasoningTrace: unknown = null;
@@ -4872,6 +4887,13 @@ export function registerSearchRoutes(
             : {}),
           warningSink: retrievalWarnings,
           availableChannelSink: availableChannels,
+          assistedQuerySink: (variants) => {
+            authorizedAssistedQueries.splice(
+              0,
+              authorizedAssistedQueries.length,
+              ...variants,
+            );
+          },
           answerabilityCandidateSink: (candidates) => {
             directAnswerabilityCandidates = candidates;
           },
@@ -5662,6 +5684,7 @@ export function registerSearchRoutes(
             spaceId: requestedSpace,
             vaultIds,
             query: parsed.data.query,
+            queryVariants: authorizedAssistedQueries,
             limit: Math.min(6, scopedRequest.limit),
           })
         : null;
@@ -5672,7 +5695,8 @@ export function registerSearchRoutes(
           ? await observeSourcePassageEvidence(
               parsed.data.query,
               sourceDiscoveryRunForContext.candidates,
-              dependencies.evidenceVerifierMode === "ENFORCE"
+              dependencies.evidenceVerifierMode === "ENFORCE" ||
+                dependencies.evidenceVerifierMode === "LAYERED"
                 ? dependencies.evidenceVerifier
                 : undefined,
             )

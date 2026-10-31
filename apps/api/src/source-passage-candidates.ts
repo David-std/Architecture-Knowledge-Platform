@@ -22,7 +22,118 @@ import {
 } from "./source-artifact-integrity.js";
 
 export function sourcePassageQueryTerms(query: string): string | null {
-  return query.length <= 256 ? boundedUnitLexicalRecallQuery(query) : null;
+  const anchors = sourceAnchorLexicalQuery(query);
+  return anchors
+    ? boundedUnitLexicalRecallQuery(anchors.replace(/\s*\|\s*/gu, " "))
+    : null;
+}
+/**
+ * Safe recall expansion for original SOURCE passages only. Common interrogative
+ * words are not evidence anchors. Source custody/Reader rules still apply.
+ * This is not a claim that a single matching word answers the question.
+ */
+const SOURCE_DISCOVERY_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "are",
+  "was",
+  "has",
+  "had",
+  "not",
+  "what",
+  "which",
+  "where",
+  "when",
+  "why",
+  "whose",
+  "whom",
+  "how",
+  "does",
+  "did",
+  "with",
+  "from",
+  "that",
+  "this",
+  "those",
+  "these",
+  "there",
+  "their",
+  "would",
+  "should",
+  "could",
+  "about",
+  "into",
+  "through",
+  "between",
+  "within",
+  "many",
+  "much",
+  "have",
+  "been",
+  "were",
+  "your",
+  "las",
+  "los",
+  "del",
+  "una",
+  "uno",
+  "son",
+  "fue",
+  "con",
+  "por",
+  "hay",
+  "sin",
+  "sus",
+  "mas",
+  "que",
+  "cual",
+  "cuales",
+  "como",
+  "cuando",
+  "donde",
+  "para",
+  "porque",
+  "desde",
+  "hasta",
+  "entre",
+  "sobre",
+  "esta",
+  "este",
+  "estos",
+  "estas",
+  "tiene",
+  "tienen",
+  "seria",
+  "puede",
+  "pueden",
+  "cuantos",
+  "cuanto",
+  "quien",
+  "quienes",
+]);
+
+export function sourceAnchorLexicalQuery(query: string): string | null {
+  if (query.length > 256) return null;
+  const terms = [
+    ...new Set(
+      query
+        .normalize("NFC")
+        .toLocaleLowerCase("und")
+        .match(/[\p{L}\p{N}]+/gu) ?? [],
+    ),
+  ]
+    .filter(
+      (token) =>
+        token.length >= 3 &&
+        token.length <= 64 &&
+        !SOURCE_DISCOVERY_STOP_WORDS.has(
+          token.normalize("NFD").replace(/\p{M}/gu, ""),
+        ),
+    )
+    .slice(0, 8);
+  if (!terms.length) return null;
+  return terms.join(" | ");
 }
 
 /**
@@ -99,11 +210,15 @@ export async function discoverSourcePassageCandidates(
     authorizedSourceVaultIds: readonly string[];
     query: string;
     limit?: number;
+    recallMode?: "PAIR" | "ANCHOR";
   },
 ): Promise<SourcePassageCandidate[]> {
   const vaultIds = [...new Set(input.authorizedSourceVaultIds)];
   if (!vaultIds.length) return [];
-  const terms = sourcePassageQueryTerms(input.query);
+  const terms =
+    input.recallMode === "ANCHOR"
+      ? sourceAnchorLexicalQuery(input.query)
+      : sourcePassageQueryTerms(input.query);
   if (!terms) throw new Error("SOURCE_UNIT_QUERY_INVALID");
   const limit = Math.min(24, Math.max(1, Math.trunc(input.limit ?? 12)));
   const rows = await db.pool.query<IndexedSourcePassageRow>(
@@ -242,20 +357,114 @@ function sourceReferenceIdentity(value: SourcePassageReference): string {
 }
 
 /**
- * Reading an existing packet must reauthorize SOURCE and re-verify all
- * persisted source hashes and original byte offsets, not merely a packet ID.
- * New ranking changes may invalidate the old reference set; fail closed.
+ * Revalidate an exact previously surfaced SOURCE unit by immutable identity,
+ * independently of its current retrieval rank. A reranking cannot revoke
+ * an otherwise unchanged source; actual custody and access changes can.
  */
+async function currentSourceReference(
+  db: Postgres,
+  spaceId: string,
+  ref: SourcePassageReference,
+): Promise<boolean> {
+  const result = await db.pool.query<IndexedSourcePassageRow>(
+    `select s.id source_id,s.sha256 source_sha256,
+            s.media_type source_media_type,
+            a.id source_artifact_id,a.source_hash artifact_source_hash,
+            a.extractor,a.extractor_version,a.configuration_hash,
+            a.structured_content_hash,a.document_artifact,
+            a.source_markdown,a.source_markdown_hash,
+            a.source_markdown_renderer_version,
+            s.vault_id,u.unit_key,u.unit_type,u.heading_path,
+            u.body,u.body_sha256,u.source_span_sha256,
+            u.locator,u.structural_order,0::float8 lexical_score
+       from source_projection_units u
+       join source_artifacts a on a.id=u.source_artifact_id
+       join sources s on s.id=u.source_id
+       join vaults v on v.id=s.vault_id and v.space_id=s.space_id
+      where s.space_id=$1 and s.vault_id=$2
+        and s.id=$3 and s.sha256=$4 and s.status='ACTIVE'
+        and v.enabled
+        and a.id=$5 and a.source_id=s.id
+        and a.kind='document-artifact' and a.source_hash=s.sha256
+        and a.source_markdown_hash=$6
+        and a.id=(select current.id from source_artifacts current
+                  where current.source_id=s.id
+                    and current.kind='document-artifact'
+                  order by current.created_at desc,current.id desc limit 1)
+        and u.unit_key=$7 and u.source_id=s.id
+        and u.source_sha256=s.sha256
+        and u.markdown_sha256=a.source_markdown_hash
+        and u.body_sha256=$8 and u.source_span_sha256=$9
+      limit 1`,
+    [
+      spaceId,
+      ref.vaultId,
+      ref.sourceId,
+      ref.sourceSha256,
+      ref.sourceArtifactId,
+      ref.markdownSha256,
+      ref.unitKey,
+      ref.bodySha256,
+      ref.originalSpanSha256,
+    ],
+  );
+  const row = result.rows[0];
+  if (!row || !sourceMarkdownIntegrityValid(row)) return false;
+  const loc = row.locator;
+  const start = loc.startChar;
+  const end = loc.endChar;
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    typeof start !== "number" ||
+    typeof end !== "number" ||
+    start !== ref.locator.startChar ||
+    end !== ref.locator.endChar ||
+    start < 0 ||
+    end <= start ||
+    end > row.source_markdown!.length
+  )
+    return false;
+  return (
+    createHash("sha256").update(row.body, "utf8").digest("hex") ===
+      ref.bodySha256 &&
+    createHash("sha256")
+      .update(row.source_markdown!.slice(start, end), "utf8")
+      .digest("hex") === ref.originalSpanSha256
+  );
+}
+
 export async function sourceDiscoveryStillReadable(
   db: Postgres,
   actor: Actor,
   spaceId: string,
-  query: string,
+  _query: string,
   discovery: SourceDiscovery,
 ): Promise<boolean> {
-  if (!discovery.references.length) return true;
+  if (!discovery.references.length) {
+    return !discovery.readerObservations?.length;
+  }
   if (discovery.status !== "SEARCHED") return false;
-  const vaultIds = [...new Set(discovery.references.map((ref) => ref.vaultId))];
+  const seen = new Set<string>();
+  const refs = discovery.references;
+  for (const ref of refs) {
+    const key = sourceReferenceIdentity(ref);
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  // Observations must only refer to an actual frozen source reference.
+  if (
+    discovery.readerObservations?.some(
+      (observation) =>
+        !refs.some(
+          (ref) =>
+            ref.sourceArtifactId === observation.sourceArtifactId &&
+            ref.unitKey === observation.unitKey,
+        ),
+    )
+  )
+    return false;
+  const vaultIds = [...new Set(refs.map((ref) => ref.vaultId))];
   try {
     const allowed = await sourceReadVaultsForRetrieval(
       db,
@@ -264,40 +473,9 @@ export async function sourceDiscoveryStillReadable(
       vaultIds,
     );
     if (vaultIds.some((vaultId) => !allowed.includes(vaultId))) return false;
-
-    // Bounded fresh query rechecks current artifact, SOURCE/Markdown hashes,
-    // unit bodies, original spans and current source status.
-    const current = await discoverSourcePassageCandidates(db, {
-      spaceId,
-      authorizedSourceVaultIds: allowed,
-      query,
-      limit: 24,
-    });
-    // Recheck the full bounded pool, not only the first six stored references.
-    const allCurrentKeys = new Set(
-      current.map((candidate) =>
-        sourceReferenceIdentity({
-          kind: candidate.kind,
-          candidateOnly: true,
-          canonicalKnowledge: false,
-          sourceId: candidate.sourceId,
-          sourceArtifactId: candidate.sourceArtifactId,
-          vaultId: candidate.vaultId,
-          sourceSha256: candidate.sourceSha256,
-          markdownSha256: candidate.markdownSha256,
-          unitKey: candidate.unitKey,
-          bodySha256: candidate.bodySha256,
-          originalSpanSha256: candidate.originalSpanSha256,
-          locator: candidate.locator,
-        }),
-      ),
-    );
-    if (
-      !discovery.references.every((ref) =>
-        allCurrentKeys.has(sourceReferenceIdentity(ref)),
-      )
-    )
-      return false;
+    for (const ref of refs) {
+      if (!(await currentSourceReference(db, spaceId, ref))) return false;
+    }
     const finalScope = await sourceReadVaultsForRetrieval(
       db,
       actor,
@@ -308,6 +486,39 @@ export async function sourceDiscoveryStillReadable(
   } catch {
     return false;
   }
+}
+
+/**
+ * Bounded rank-only fusion. Query assistance can improve cross-language
+ * candidate discovery, but it cannot change SOURCE trust or evidence truth.
+ * Separate pools prevent a large first lexical result set from starving the
+ * newly discovered source-family candidates.
+ */
+export function mergeSourcePassageVariantPools(
+  pools: readonly (readonly SourcePassageCandidate[])[],
+  limit: number,
+): SourcePassageCandidate[] {
+  const selected: SourcePassageCandidate[] = [];
+  const seen = new Set<string>();
+  const cap = Math.min(24, Math.max(1, Math.trunc(limit)));
+  const depth = Math.max(0, ...pools.map((pool) => pool.length));
+  for (let rank = 0; rank < depth && selected.length < cap; rank++) {
+    for (const pool of pools) {
+      const candidate = pool[rank];
+      if (!candidate) continue;
+      const id = [
+        candidate.sourceArtifactId,
+        candidate.unitKey,
+        candidate.bodySha256,
+        candidate.originalSpanSha256,
+      ].join(":");
+      if (seen.has(id)) continue;
+      seen.add(id);
+      selected.push(candidate);
+      if (selected.length >= cap) break;
+    }
+  }
+  return selected;
 }
 
 /**
@@ -322,12 +533,21 @@ export async function runAuthorizedSourceDiscovery(
     vaultIds: readonly string[];
     query: string;
     limit: number;
+    /** Audited, already persisted query variants from the same retrieval. */
+    queryVariants?: readonly string[];
   },
 ): Promise<{
   status: SourceDiscovery["status"];
   candidates: SourcePassageCandidate[];
 }> {
-  if (!sourcePassageQueryTerms(input.query)) {
+  if (
+    !sourcePassageQueryTerms(input.query) &&
+    !sourceAnchorLexicalQuery(input.query) &&
+    !(input.queryVariants ?? []).some(
+      (query) =>
+        sourcePassageQueryTerms(query) || sourceAnchorLexicalQuery(query),
+    )
+  ) {
     return { status: "QUERY_UNSUPPORTED", candidates: [] };
   }
   try {
@@ -340,12 +560,55 @@ export async function runAuthorizedSourceDiscovery(
     if (!eligible.length) {
       return { status: "NO_SOURCE_READ_SCOPE", candidates: [] };
     }
-    const candidates = await discoverSourcePassageCandidates(db, {
-      spaceId: input.spaceId,
-      authorizedSourceVaultIds: eligible,
-      query: input.query,
-      limit: input.limit,
-    });
+    // The main retrieval already performed query assistance and recorded its
+    // authorized trace. Reuse only those bounded variants. Never call another
+    // query transformer here, and never treat rewrites as evidence.
+    const queries = [
+      ...new Set([input.query, ...(input.queryVariants ?? []).slice(0, 3)]),
+    ]
+      .filter(
+        (query) =>
+          query.length <= 256 && sourcePassageQueryTerms(query) !== null,
+      )
+      .slice(0, 4);
+    const orderedPools: SourcePassageCandidate[][] = [];
+    for (const query of queries) {
+      orderedPools.push(
+        await discoverSourcePassageCandidates(db, {
+          spaceId: input.spaceId,
+          authorizedSourceVaultIds: eligible,
+          query,
+          limit: Math.min(24, Math.max(1, input.limit)),
+        }),
+      );
+    }
+    const cap = Math.min(24, Math.max(1, input.limit));
+    const precise = mergeSourcePassageVariantPools(orderedPools, cap);
+    // A bilingual question about an English original may share only a
+    // product name or number. Retain a bounded broad anchor fallback when
+    // exact-term pair discovery does not fill the candidate budget.
+    const fallback =
+      precise.length < cap && sourceAnchorLexicalQuery(input.query)
+        ? await discoverSourcePassageCandidates(db, {
+            spaceId: input.spaceId,
+            authorizedSourceVaultIds: eligible,
+            query: input.query,
+            limit: cap,
+            recallMode: "ANCHOR",
+          })
+        : [];
+    const candidates = [
+      ...precise,
+      ...mergeSourcePassageVariantPools([fallback], cap).filter(
+        (candidate) =>
+          !precise.some(
+            (existing) =>
+              existing.sourceArtifactId === candidate.sourceArtifactId &&
+              existing.unitKey === candidate.unitKey &&
+              existing.bodySha256 === candidate.bodySha256,
+          ),
+      ),
+    ].slice(0, cap);
     const stillAuthorized = await sourceReadVaultsForRetrieval(
       db,
       actor,

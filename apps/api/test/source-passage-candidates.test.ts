@@ -10,6 +10,8 @@ import type { Actor } from "../src/auth.js";
 import {
   discoverSourcePassageCandidates,
   sourcePassageQueryTerms,
+  sourceAnchorLexicalQuery,
+  mergeSourcePassageVariantPools,
   sourceReadVaultsForRetrieval,
   sourceDiscoveryFromCandidates,
   sourceDiscoveryStillReadable,
@@ -41,6 +43,34 @@ describe("SOURCE passage candidate boundary", () => {
     expect(sourcePassageQueryTerms("Rust versions")).toBe("(rust & versions)");
     expect(sourcePassageQueryTerms("Rust")).toBeNull();
     expect(sourcePassageQueryTerms("Rust ".repeat(100))).toBeNull();
+  });
+
+  it("extracts bounded multilingual anchors without interrogative stopwords", () => {
+    expect(
+      sourceAnchorLexicalQuery(
+        "\u00bfQu\u00e9 herramienta gestiona las versiones de Rust?",
+      ),
+    ).toBe("herramienta | gestiona | versiones | rust");
+    expect(sourceAnchorLexicalQuery("\u00bfQu\u00e9 y de?")).toBeNull();
+    expect(sourceAnchorLexicalQuery("x".repeat(257))).toBeNull();
+    expect(sourceAnchorLexicalQuery("Rust")).toBe("rust");
+    expect(sourcePassageQueryTerms("Rust")).toBeNull();
+  });
+
+  it("merges query-variant candidates without duplication", () => {
+    const first = {
+      sourceArtifactId: "00000000-0000-4000-8000-000000000004",
+      unitKey: "one",
+      bodySha256: "a".repeat(64),
+      originalSpanSha256: "b".repeat(64),
+    } as unknown as import("@akp/contracts").SourcePassageCandidate;
+    const second = {
+      ...first,
+      sourceArtifactId: "00000000-0000-4000-8000-000000000005",
+    };
+    expect(
+      mergeSourcePassageVariantPools([[first], [second, first], [first]], 5),
+    ).toEqual([first, second]);
   });
 
   it("does not consult source tables without separately authorized vaults", async () => {
@@ -183,7 +213,7 @@ describe("SOURCE passage candidate boundary", () => {
       runAuthorizedSourceDiscovery(db, actorWithoutSourcePermission, {
         spaceId: scope,
         vaultIds: [vault],
-        query: "Rust",
+        query: "y de",
         limit: 6,
       }),
     ).resolves.toEqual({ status: "QUERY_UNSUPPORTED", candidates: [] });
@@ -216,6 +246,33 @@ describe("SOURCE passage candidate boundary", () => {
     expect(ref.references).toHaveLength(1);
     expect(JSON.stringify(ref)).not.toContain("SENSITIVE SOURCE CONTENT");
     expect(JSON.stringify(ref)).not.toContain("lexicalScore");
+  });
+
+  it("rejects Reader observations detached from frozen SOURCE references", async () => {
+    const query = vi.fn();
+    const db = { pool: { query } } as unknown as Postgres;
+    const discovery = {
+      ...sourceDiscoveryFromCandidates("SEARCHED", []),
+      readerObservations: [
+        {
+          sourceArtifactId: "00000000-0000-4000-8000-000000000004",
+          unitKey: "unknown-unit",
+          status: "READER_PROPOSED_SUPPORT" as const,
+          reasonCode: "READER_SOURCE_SPAN_VALID" as const,
+          admitted: false as const,
+        },
+      ],
+    };
+    await expect(
+      sourceDiscoveryStillReadable(
+        db,
+        actorWithoutSourcePermission,
+        scope,
+        "Rust versions",
+        discovery,
+      ),
+    ).resolves.toBe(false);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("rejects persisted SOURCE refs after source-read revocation", async () => {

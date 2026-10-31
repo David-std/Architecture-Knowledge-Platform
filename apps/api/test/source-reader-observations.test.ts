@@ -65,6 +65,31 @@ describe("noncanonical SOURCE Reader observations", () => {
     expect(verify).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses the bounded Reader batch instead of serial provider calls", async () => {
+    const verify = vi.fn();
+    const verifyBatch = vi.fn().mockImplementation(async (inputs) =>
+      inputs.map(() => ({
+        decision: "SUPPORTS",
+        reason: "batch source span",
+        evidenceSpan: { startOffset: 0, endOffset: original.length },
+      })),
+    );
+    const verifier: QueryConditionedEvidenceVerifier = {
+      id: "bounded-source-batch",
+      verify,
+      verifyBatch,
+    };
+    const observations = await observeSourcePassageEvidence(
+      "Which tool manages Rust versions?",
+      [source, { ...source, unitKey: "para-2" }],
+      verifier,
+    );
+    expect(verifyBatch).toHaveBeenCalledTimes(1);
+    expect(verify).not.toHaveBeenCalled();
+    expect(observations).toHaveLength(2);
+    expect(observations.every((item) => item.admitted === false)).toBe(true);
+  });
+
   it("fails closed when the provider fabricates a non-existent source span", async () => {
     const verifier: QueryConditionedEvidenceVerifier = {
       id: "malformed-reader",
