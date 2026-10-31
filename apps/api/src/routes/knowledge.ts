@@ -1,6 +1,18 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
+import { SourcePassageSearchRequest } from "@akp/contracts";
+import {
+  sourceStructuredIdentityValid,
+  sourceMarkdownIntegrityValid,
+  type SourceStructuredIntegrityRow,
+} from "../source-artifact-integrity.js";
+import {
+  discoverSourcePassageCandidates,
+  sourceReadVaultsForRetrieval,
+  sourcePassageQueryTerms,
+} from "../source-passage-candidates.js";
+import { hasSpaceAccess } from "../auth.js";
 import path from "node:path";
 import {
   DocumentArtifact,
@@ -26,54 +38,6 @@ import {
   spaceIdsForPermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
-
-interface SourceStructuredIntegrityRow {
-  source_id: string;
-  source_sha256: string;
-  source_media_type: string | null;
-  artifact_source_hash: string;
-  extractor: string;
-  extractor_version: string;
-  configuration_hash: string | null;
-  structured_content_hash: string | null;
-  document_artifact: unknown;
-}
-
-/** Deny source reads if the stored structured artifact has diverged. */
-function sourceStructuredIdentityValid(
-  row: SourceStructuredIntegrityRow,
-): boolean {
-  if (
-    row.artifact_source_hash !== row.source_sha256 ||
-    !row.configuration_hash ||
-    !row.structured_content_hash
-  ) {
-    return false;
-  }
-  const parsed = DocumentArtifact.safeParse(row.document_artifact);
-  if (!parsed.success) return false;
-  const artifact = parsed.data;
-  if (
-    artifact.source_id !== row.source_id ||
-    artifact.source_hash !== row.source_sha256 ||
-    artifact.extractor !== row.extractor ||
-    artifact.extractor_version !== row.extractor_version ||
-    (row.source_media_type !== null &&
-      artifact.media_type.toLowerCase() !== row.source_media_type.toLowerCase())
-  ) {
-    return false;
-  }
-  const structuredHash = createHash("sha256")
-    .update(canonicalSourceArtifactJson(artifact), "utf8")
-    .digest("hex");
-  const configurationHash = createHash("sha256")
-    .update(canonicalSourceArtifactJson(artifact.configuration), "utf8")
-    .digest("hex");
-  return (
-    structuredHash === row.structured_content_hash &&
-    configurationHash === row.configuration_hash
-  );
-}
 
 /** Keep raw source routing details out of ordinary source projections. */
 const RAW_SOURCE_KEY =
@@ -810,6 +774,93 @@ export function registerKnowledgeRoutes(
     },
   );
 
+  /**
+   * Global noncanonical SOURCE passage candidates. This route does not
+   * create SearchHit documents or grant evidence support.
+   */
+  app.post(
+    "/v1/source-passages/search",
+    { preHandler: requirePermission("source:read") },
+    async (request, reply) => {
+      const parsed = SourcePassageSearchRequest.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ code: "INVALID_SOURCE_PASSAGE_SEARCH" });
+      }
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      if (!hasSpaceAccess(actor, parsed.data.spaceId, "source:read")) {
+        return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
+      }
+      const requestedVaultIds = [
+        ...new Set([
+          ...(parsed.data.vaultId ? [parsed.data.vaultId] : []),
+          ...parsed.data.vaultIds,
+        ]),
+      ];
+      if (
+        actor.principalKind === "AGENT_PROCESS" &&
+        (!actor.principalVaultId ||
+          parsed.data.federated ||
+          requestedVaultIds.some(
+            (vaultId) => vaultId !== actor.principalVaultId,
+          ))
+      ) {
+        return reply.code(403).send({ code: "PRINCIPAL_VAULT_SCOPE_DENIED" });
+      }
+      if (
+        !requestedVaultIds.length ||
+        (requestedVaultIds.length > 1 && !parsed.data.federated) ||
+        !sourcePassageQueryTerms(parsed.data.query)
+      ) {
+        return reply
+          .code(400)
+          .send({ code: "SOURCE_PASSAGE_SCOPE_OR_QUERY_INVALID" });
+      }
+      const authorizedVaultIds = await sourceReadVaultsForRetrieval(
+        db,
+        actor,
+        parsed.data.spaceId,
+        requestedVaultIds,
+      );
+      if (authorizedVaultIds.length !== requestedVaultIds.length) {
+        return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
+      }
+      try {
+        const sourceCandidates = await discoverSourcePassageCandidates(db, {
+          spaceId: parsed.data.spaceId,
+          authorizedSourceVaultIds: authorizedVaultIds,
+          query: parsed.data.query,
+          limit: parsed.data.limit,
+        });
+        // Recheck the independently resolved source membership after the
+        // candidate read. A revoked source membership cannot supply passages.
+        const latestSourceVaults = await sourceReadVaultsForRetrieval(
+          db,
+          actor,
+          parsed.data.spaceId,
+          requestedVaultIds,
+        );
+        if (latestSourceVaults.length !== requestedVaultIds.length) {
+          return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
+        }
+        reply.header("Cache-Control", "no-store");
+        return {
+          status: "CANDIDATES_ONLY" as const,
+          canonicalKnowledge: false,
+          sourceCandidates,
+        };
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "SOURCE_PASSAGE_INTEGRITY_FAILED"
+        ) {
+          return reply.code(409).send({ code: error.message });
+        }
+        throw error;
+      }
+    },
+  );
+
   app.get(
     "/v1/sources",
     { preHandler: requirePermission("source:read") },
@@ -1025,20 +1076,7 @@ export function registerKnowledgeRoutes(
       );
       const row = current.rows[0];
       if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      if (
-        !sourceStructuredIdentityValid(row) ||
-        row.source_markdown === null ||
-        row.source_markdown_hash === null ||
-        createHash("sha256")
-          .update(row.source_markdown, "utf8")
-          .digest("hex") !== row.source_markdown_hash ||
-        row.source_markdown_renderer_version !==
-          SOURCE_MARKDOWN_RENDERER_VERSION ||
-        row.source_markdown !==
-          renderSourceArtifactMarkdown(
-            DocumentArtifact.parse(row.document_artifact),
-          )
-      ) {
+      if (!sourceMarkdownIntegrityValid(row)) {
         return reply.code(409).send({ code: "SOURCE_UNIT_PROJECTION_INVALID" });
       }
       if (

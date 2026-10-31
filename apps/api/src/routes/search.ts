@@ -25,6 +25,7 @@ import {
   ContextPacket as ContextPacketSchema,
   ContextRequest,
   SearchRequest,
+  SearchWithSourceCandidatesRequest,
   type ContextPacket,
   type ContextRevisionSet,
   type ContextSection,
@@ -85,6 +86,12 @@ import {
   type Tokenizer,
   type ContextContinuationPayload,
 } from "@akp/retrieval";
+import {
+  discoverSourcePassageCandidates,
+  sourcePassageQueryTerms,
+  sourceReadVaultsForRetrieval,
+  type SourcePassageCandidate,
+} from "../source-passage-candidates.js";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
   actorOf,
@@ -4230,12 +4237,19 @@ export function registerSearchRoutes(
       ],
     },
     async (request, reply) => {
-      const parsed = SearchRequest.safeParse(request.body);
+      const parsed = SearchWithSourceCandidatesRequest.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
           code: "INVALID_SEARCH_REQUEST",
           issues: parsed.error.issues,
         });
+      }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.mode !== "SOURCE_BACKED" &&
+        parsed.data.mode !== "RAW_ONLY"
+      ) {
+        return reply.code(400).send({ code: "SOURCE_CANDIDATES_MODE_INVALID" });
       }
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
@@ -4428,6 +4442,57 @@ export function registerSearchRoutes(
       );
       const retrievalOutcome = partitioned.retrievalOutcome;
 
+      // Explicit exploratory SOURCE discovery never contributes to SearchHit,
+      // the support gate, native Writer or the canonical ContextPacket.
+      let sourceCandidates: SourcePassageCandidate[] = [];
+      let sourceCandidateStatus:
+        | "SEARCHED"
+        | "NO_SOURCE_READ_SCOPE"
+        | "QUERY_UNSUPPORTED"
+        | "UNAVAILABLE" = "NO_SOURCE_READ_SCOPE";
+      if (parsed.data.includeSourceCandidates) {
+        if (!sourcePassageQueryTerms(parsed.data.query)) {
+          sourceCandidateStatus = "QUERY_UNSUPPORTED";
+        } else {
+          try {
+            const sourceVaults = await sourceReadVaultsForRetrieval(
+              db,
+              actor,
+              requestedSpace,
+              vaultIds,
+            );
+            if (sourceVaults.length) {
+              sourceCandidates = await discoverSourcePassageCandidates(db, {
+                spaceId: requestedSpace,
+                authorizedSourceVaultIds: sourceVaults,
+                query: parsed.data.query,
+                limit: parsed.data.limit,
+              });
+              const stillAuthorized = await sourceReadVaultsForRetrieval(
+                db,
+                actor,
+                requestedSpace,
+                vaultIds,
+              );
+              if (
+                sourceVaults.some(
+                  (vaultId) => !stillAuthorized.includes(vaultId),
+                )
+              ) {
+                throw new Error("SOURCE_SCOPE_CHANGED_DURING_QUERY");
+              }
+              sourceCandidateStatus = "SEARCHED";
+            }
+          } catch {
+            // A SOURCE integrity/authentication failure must never make
+            // unverified passages visible as evidence.
+            sourceCandidateStatus = "UNAVAILABLE";
+            retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
+          }
+        }
+        reply.header("Cache-Control", "no-store");
+      }
+
       const channelState = channelsConsistentWithIndex(
         plan.channels,
         index,
@@ -4463,6 +4528,15 @@ export function registerSearchRoutes(
         retrievalOutcome,
         hits,
         exploratoryHits,
+        // Noncanonical SOURCE passages are discovery results only, and are
+        // deliberately excluded from retrievalOutcome, ContextPacket and Writer.
+        ...(parsed.data.includeSourceCandidates
+          ? {
+              sourceCandidates,
+              sourceCandidateStatus,
+              sourceCandidateCount: sourceCandidates.length,
+            }
+          : {}),
         noAnswer:
           hits.length === 0
             ? {

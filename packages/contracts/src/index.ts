@@ -472,6 +472,28 @@ export const SearchRequest = z.object({
   limit: z.number().int().min(1).max(100).default(20),
 });
 export type SearchRequest = z.infer<typeof SearchRequest>;
+/** Independent source:read search. No canonical minimumTrust/mode implied. */
+export const SourcePassageSearchRequest = z
+  .object({
+    spaceId: z.string().guid(),
+    vaultId: z.string().guid().optional(),
+    vaultIds: z.array(z.string().guid()).max(20).default([]),
+    federated: z.boolean().default(false),
+    query: z.string().trim().min(1).max(256),
+    limit: z.number().int().min(1).max(24).default(12),
+  })
+  .strict();
+export type SourcePassageSearchRequest = z.infer<
+  typeof SourcePassageSearchRequest
+>;
+
+/** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
+export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
+  includeSourceCandidates: z.boolean().default(false),
+});
+export type SearchWithSourceCandidatesRequest = z.infer<
+  typeof SearchWithSourceCandidatesRequest
+>;
 
 export const GraphPathNode = z.object({
   documentId: z.string().guid(),
@@ -591,6 +613,39 @@ export const RetrievalTrace = z
   })
   .strict();
 export type RetrievalTrace = z.infer<typeof RetrievalTrace>;
+
+/**
+ * Noncanonical SOURCE discovery result. These spans are not SearchHit,
+ * governed knowledge, ContextSection or approved Writer evidence.
+ */
+export const SourcePassageCandidate = z
+  .object({
+    kind: z.literal("SOURCE_PASSAGE"),
+    candidateOnly: z.literal(true),
+    canonicalKnowledge: z.literal(false),
+    trustTier: z.literal("MACHINE_EXTRACTED"),
+    sourceId: z.string().guid(),
+    sourceArtifactId: z.string().guid(),
+    vaultId: z.string().guid(),
+    sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    markdownSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    unitKey: z.string().min(1),
+    unitType: z.string().min(1),
+    headingPath: z.array(z.string()),
+    structuralOrder: z.number().int().nonnegative(),
+    body: z.string().min(1),
+    bodySha256: z.string().regex(/^[a-f0-9]{64}$/),
+    originalSpanSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    locator: z
+      .object({
+        startChar: z.number().int().nonnegative(),
+        endChar: z.number().int().positive(),
+      })
+      .strict(),
+    lexicalScore: z.number().finite().nonnegative(),
+  })
+  .strict();
+export type SourcePassageCandidate = z.infer<typeof SourcePassageCandidate>;
 
 export const SearchHit = z.object({
   documentId: z.string().guid(),
