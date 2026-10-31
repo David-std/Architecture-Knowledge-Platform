@@ -35,6 +35,7 @@ import {
   pathPrefixesForPermission,
   hasUnrestrictedPathAccess,
   requirePermission,
+  requirePrincipalAction,
   spaceIdsForPermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
@@ -780,7 +781,12 @@ export function registerKnowledgeRoutes(
    */
   app.post(
     "/v1/source-passages/search",
-    { preHandler: requirePermission("source:read") },
+    {
+      preHandler: [
+        requirePermission("source:read"),
+        requirePrincipalAction("source:read"),
+      ],
+    },
     async (request, reply) => {
       const parsed = SourcePassageSearchRequest.safeParse(request.body);
       if (!parsed.success) {

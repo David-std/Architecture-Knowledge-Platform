@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import {
   SourcePassageCandidate as SourcePassageCandidateSchema,
+  SourceDiscovery as SourceDiscoverySchema,
+  type SourceDiscovery,
   type SourcePassageCandidate,
+  type SourcePassageReference,
 } from "@akp/contracts";
 export type { SourcePassageCandidate } from "@akp/contracts";
 
@@ -191,4 +194,164 @@ export async function discoverSourcePassageCandidates(
     );
   }
   return candidates;
+}
+
+/** Only immutable SOURCE identities, never original text, enter ContextPacket. */
+export function sourceDiscoveryFromCandidates(
+  status: SourceDiscovery["status"],
+  candidates: readonly SourcePassageCandidate[],
+): SourceDiscovery {
+  return SourceDiscoverySchema.parse({
+    candidateOnly: true,
+    status,
+    references: candidates.slice(0, 6).map((candidate) => ({
+      kind: candidate.kind,
+      candidateOnly: true,
+      canonicalKnowledge: false,
+      sourceId: candidate.sourceId,
+      sourceArtifactId: candidate.sourceArtifactId,
+      vaultId: candidate.vaultId,
+      sourceSha256: candidate.sourceSha256,
+      markdownSha256: candidate.markdownSha256,
+      unitKey: candidate.unitKey,
+      bodySha256: candidate.bodySha256,
+      originalSpanSha256: candidate.originalSpanSha256,
+      locator: candidate.locator,
+    })),
+  });
+}
+
+function sourceReferenceIdentity(value: SourcePassageReference): string {
+  return [
+    value.sourceId,
+    value.sourceArtifactId,
+    value.vaultId,
+    value.sourceSha256,
+    value.markdownSha256,
+    value.unitKey,
+    value.bodySha256,
+    value.originalSpanSha256,
+    value.locator.startChar,
+    value.locator.endChar,
+  ].join(":");
+}
+
+/**
+ * Reading an existing packet must reauthorize SOURCE and re-verify all
+ * persisted source hashes and original byte offsets, not merely a packet ID.
+ * New ranking changes may invalidate the old reference set; fail closed.
+ */
+export async function sourceDiscoveryStillReadable(
+  db: Postgres,
+  actor: Actor,
+  spaceId: string,
+  query: string,
+  discovery: SourceDiscovery,
+): Promise<boolean> {
+  if (!discovery.references.length) return true;
+  if (discovery.status !== "SEARCHED") return false;
+  const vaultIds = [...new Set(discovery.references.map((ref) => ref.vaultId))];
+  try {
+    const allowed = await sourceReadVaultsForRetrieval(
+      db,
+      actor,
+      spaceId,
+      vaultIds,
+    );
+    if (vaultIds.some((vaultId) => !allowed.includes(vaultId))) return false;
+
+    // Bounded fresh query rechecks current artifact, SOURCE/Markdown hashes,
+    // unit bodies, original spans and current source status.
+    const current = await discoverSourcePassageCandidates(db, {
+      spaceId,
+      authorizedSourceVaultIds: allowed,
+      query,
+      limit: 24,
+    });
+    // Recheck the full bounded pool, not only the first six stored references.
+    const allCurrentKeys = new Set(
+      current.map((candidate) =>
+        sourceReferenceIdentity({
+          kind: candidate.kind,
+          candidateOnly: true,
+          canonicalKnowledge: false,
+          sourceId: candidate.sourceId,
+          sourceArtifactId: candidate.sourceArtifactId,
+          vaultId: candidate.vaultId,
+          sourceSha256: candidate.sourceSha256,
+          markdownSha256: candidate.markdownSha256,
+          unitKey: candidate.unitKey,
+          bodySha256: candidate.bodySha256,
+          originalSpanSha256: candidate.originalSpanSha256,
+          locator: candidate.locator,
+        }),
+      ),
+    );
+    if (
+      !discovery.references.every((ref) =>
+        allCurrentKeys.has(sourceReferenceIdentity(ref)),
+      )
+    )
+      return false;
+    const finalScope = await sourceReadVaultsForRetrieval(
+      db,
+      actor,
+      spaceId,
+      vaultIds,
+    );
+    return vaultIds.every((vaultId) => finalScope.includes(vaultId));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shared authorized source discovery for Search and Context. One caller
+ * cannot independently alter SOURCE scope, failure semantics or admission.
+ */
+export async function runAuthorizedSourceDiscovery(
+  db: Postgres,
+  actor: Actor,
+  input: {
+    spaceId: string;
+    vaultIds: readonly string[];
+    query: string;
+    limit: number;
+  },
+): Promise<{
+  status: SourceDiscovery["status"];
+  candidates: SourcePassageCandidate[];
+}> {
+  if (!sourcePassageQueryTerms(input.query)) {
+    return { status: "QUERY_UNSUPPORTED", candidates: [] };
+  }
+  try {
+    const eligible = await sourceReadVaultsForRetrieval(
+      db,
+      actor,
+      input.spaceId,
+      input.vaultIds,
+    );
+    if (!eligible.length) {
+      return { status: "NO_SOURCE_READ_SCOPE", candidates: [] };
+    }
+    const candidates = await discoverSourcePassageCandidates(db, {
+      spaceId: input.spaceId,
+      authorizedSourceVaultIds: eligible,
+      query: input.query,
+      limit: input.limit,
+    });
+    const stillAuthorized = await sourceReadVaultsForRetrieval(
+      db,
+      actor,
+      input.spaceId,
+      eligible,
+    );
+    if (eligible.some((vaultId) => !stillAuthorized.includes(vaultId))) {
+      return { status: "UNAVAILABLE", candidates: [] };
+    }
+    return { status: "SEARCHED", candidates };
+  } catch {
+    return { status: "UNAVAILABLE", candidates: [] };
+  }
 }

@@ -998,6 +998,8 @@ export const ContextPacketMode = z.enum([
 export type ContextPacketMode = z.infer<typeof ContextPacketMode>;
 
 export const ContextRequest = SearchRequest.extend({
+  /** Discovery-only SOURCE references; never admission or Writer context. */
+  includeSourceCandidates: z.boolean().default(false),
   maxTokens: z.number().int().min(256).max(32000).optional(),
   packetMode: ContextPacketMode.default("FULL_CONTEXT_PACKET"),
   contextLevel: ContextDisclosureLevel.default("L2"),
@@ -1033,6 +1035,37 @@ export const ContextContinuation = z.object({
 });
 export type ContextContinuation = z.infer<typeof ContextContinuation>;
 
+/** Byte-free, noncanonical SOURCE pointer, not a ContextSection. */
+export const SourcePassageReference = SourcePassageCandidate.pick({
+  kind: true,
+  candidateOnly: true,
+  canonicalKnowledge: true,
+  sourceId: true,
+  sourceArtifactId: true,
+  vaultId: true,
+  sourceSha256: true,
+  markdownSha256: true,
+  unitKey: true,
+  bodySha256: true,
+  originalSpanSha256: true,
+  locator: true,
+}).strict();
+export type SourcePassageReference = z.infer<typeof SourcePassageReference>;
+
+export const SourceDiscovery = z
+  .object({
+    candidateOnly: z.literal(true),
+    status: z.enum([
+      "SEARCHED",
+      "NO_SOURCE_READ_SCOPE",
+      "QUERY_UNSUPPORTED",
+      "UNAVAILABLE",
+    ]),
+    references: z.array(SourcePassageReference).max(6),
+  })
+  .strict();
+export type SourceDiscovery = z.infer<typeof SourceDiscovery>;
+
 export const ContextPacket = z.object({
   packetMode: z.literal("FULL_CONTEXT_PACKET"),
   packetId: z.string().guid(),
@@ -1055,6 +1088,8 @@ export const ContextPacket = z.object({
   requestedContextLevel: ContextDisclosureLevel,
   searchedChannels: z.array(z.string()),
   sections: z.array(ContextSection),
+  /** Explicit discovery-only references, never counted as supported sections. */
+  sourceDiscovery: SourceDiscovery.optional(),
   citations: z.array(z.string()),
   gaps: z.array(z.string()),
   conflicts: z.array(z.string()),

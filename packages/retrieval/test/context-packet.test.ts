@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GraphPathProvenance } from "@akp/contracts";
+import { ContextPacket, type GraphPathProvenance } from "@akp/contracts";
 import {
   buildContextPacket,
   buildContextPacketPair,
@@ -43,6 +43,48 @@ const requestFor = (query = "cqrs") => ({
 });
 
 describe("buildContextPacket", () => {
+  it("hashes and budgets noncanonical SOURCE references without admitting them", () => {
+    const base = {
+      request: requestFor(),
+      intent: "SOURCE_VERIFICATION",
+      corpusRevision: "deadbeef",
+      maxTokens: 4_000,
+      candidates: [{ hit: baseHit, content: "CQRS", kind: "source" as const }],
+    };
+    const without = buildContextPacket(base);
+    const sourceDiscovery = {
+      candidateOnly: true as const,
+      status: "SEARCHED" as const,
+      references: [
+        {
+          kind: "SOURCE_PASSAGE" as const,
+          candidateOnly: true as const,
+          canonicalKnowledge: false as const,
+          sourceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          sourceArtifactId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          vaultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          sourceSha256: "a".repeat(64),
+          markdownSha256: "b".repeat(64),
+          unitKey: "section-1",
+          bodySha256: "c".repeat(64),
+          originalSpanSha256: "d".repeat(64),
+          locator: { startChar: 1, endChar: 20 },
+        },
+      ],
+    };
+    const withRefs = buildContextPacket({ ...base, sourceDiscovery });
+    expect(ContextPacket.safeParse(withRefs).success).toBe(true);
+    expect(withRefs.sourceDiscovery).toEqual(sourceDiscovery);
+    expect(withRefs.packetHash).not.toEqual(without.packetHash);
+    expect(withRefs.sections).toEqual(without.sections);
+    expect(withRefs.citations).toEqual(without.citations);
+    expect(withRefs.status).toBe(without.status);
+    expect(withRefs.budget.metadataTokens).toBeGreaterThan(
+      without.budget.metadataTokens,
+    );
+    expect(JSON.stringify(withRefs.sourceDiscovery)).not.toContain("CQRS");
+  });
+
   it("applies L0-L3 progressive disclosure and records the actual level", () => {
     const detailed =
       "CQRS separates command and query responsibilities. " +

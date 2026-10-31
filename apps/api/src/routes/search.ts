@@ -87,10 +87,9 @@ import {
   type ContextContinuationPayload,
 } from "@akp/retrieval";
 import {
-  discoverSourcePassageCandidates,
-  sourcePassageQueryTerms,
-  sourceReadVaultsForRetrieval,
-  type SourcePassageCandidate,
+  runAuthorizedSourceDiscovery,
+  sourceDiscoveryFromCandidates,
+  sourceDiscoveryStillReadable,
 } from "../source-passage-candidates.js";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
@@ -998,6 +997,21 @@ async function readableContextSnapshot(
     ) {
       return null;
     }
+  }
+  if (packet.sourceDiscovery) {
+    const originalRequest = ContextRequest.safeParse(row.request);
+    if (
+      !originalRequest.success ||
+      !originalRequest.data.includeSourceCandidates ||
+      !(await sourceDiscoveryStillReadable(
+        db,
+        actor,
+        row.space_id,
+        packet.query,
+        packet.sourceDiscovery,
+      ))
+    )
+      return null;
   }
   return { packet, request: contextRequest };
 }
@@ -4442,56 +4456,18 @@ export function registerSearchRoutes(
       );
       const retrievalOutcome = partitioned.retrievalOutcome;
 
-      // Explicit exploratory SOURCE discovery never contributes to SearchHit,
-      // the support gate, native Writer or the canonical ContextPacket.
-      let sourceCandidates: SourcePassageCandidate[] = [];
-      let sourceCandidateStatus:
-        | "SEARCHED"
-        | "NO_SOURCE_READ_SCOPE"
-        | "QUERY_UNSUPPORTED"
-        | "UNAVAILABLE" = "NO_SOURCE_READ_SCOPE";
-      if (parsed.data.includeSourceCandidates) {
-        if (!sourcePassageQueryTerms(parsed.data.query)) {
-          sourceCandidateStatus = "QUERY_UNSUPPORTED";
-        } else {
-          try {
-            const sourceVaults = await sourceReadVaultsForRetrieval(
-              db,
-              actor,
-              requestedSpace,
-              vaultIds,
-            );
-            if (sourceVaults.length) {
-              sourceCandidates = await discoverSourcePassageCandidates(db, {
-                spaceId: requestedSpace,
-                authorizedSourceVaultIds: sourceVaults,
-                query: parsed.data.query,
-                limit: parsed.data.limit,
-              });
-              const stillAuthorized = await sourceReadVaultsForRetrieval(
-                db,
-                actor,
-                requestedSpace,
-                vaultIds,
-              );
-              if (
-                sourceVaults.some(
-                  (vaultId) => !stillAuthorized.includes(vaultId),
-                )
-              ) {
-                throw new Error("SOURCE_SCOPE_CHANGED_DURING_QUERY");
-              }
-              sourceCandidateStatus = "SEARCHED";
-            }
-          } catch {
-            // A SOURCE integrity/authentication failure must never make
-            // unverified passages visible as evidence.
-            sourceCandidateStatus = "UNAVAILABLE";
-            retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
-          }
-        }
-        reply.header("Cache-Control", "no-store");
+      const sourceDiscoveryRun = parsed.data.includeSourceCandidates
+        ? await runAuthorizedSourceDiscovery(db, actor, {
+            spaceId: requestedSpace,
+            vaultIds,
+            query: parsed.data.query,
+            limit: parsed.data.limit,
+          })
+        : null;
+      if (sourceDiscoveryRun?.status === "UNAVAILABLE") {
+        retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
       }
+      if (sourceDiscoveryRun) reply.header("Cache-Control", "no-store");
 
       const channelState = channelsConsistentWithIndex(
         plan.channels,
@@ -4530,11 +4506,11 @@ export function registerSearchRoutes(
         exploratoryHits,
         // Noncanonical SOURCE passages are discovery results only, and are
         // deliberately excluded from retrievalOutcome, ContextPacket and Writer.
-        ...(parsed.data.includeSourceCandidates
+        ...(sourceDiscoveryRun
           ? {
-              sourceCandidates,
-              sourceCandidateStatus,
-              sourceCandidateCount: sourceCandidates.length,
+              sourceCandidates: sourceDiscoveryRun.candidates,
+              sourceCandidateStatus: sourceDiscoveryRun.status,
+              sourceCandidateCount: sourceDiscoveryRun.candidates.length,
             }
           : {}),
         noAnswer:
@@ -4688,6 +4664,21 @@ export function registerSearchRoutes(
         return reply.code(400).send({
           code: "INVALID_CONTEXT_REQUEST",
           issues: parsed.error.issues,
+        });
+      }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.mode !== "SOURCE_BACKED" &&
+        parsed.data.mode !== "RAW_ONLY"
+      ) {
+        return reply.code(400).send({ code: "SOURCE_CANDIDATES_MODE_INVALID" });
+      }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.packetMode === "COMPACT_AGENT_PACKET"
+      ) {
+        return reply.code(400).send({
+          code: "SOURCE_DISCOVERY_FULL_PACKET_REQUIRED",
         });
       }
       const packetMode = parsed.data.packetMode;
@@ -5663,6 +5654,25 @@ export function registerSearchRoutes(
         retrievalWarnings,
         availableChannels,
       );
+      // Only source identities enter the packet, never original SOURCE body.
+      // These references are discovery-only and cannot satisfy answerability.
+      const sourceDiscoveryRunForContext = parsed.data.includeSourceCandidates
+        ? await runAuthorizedSourceDiscovery(db, actor, {
+            spaceId: requestedSpace,
+            vaultIds,
+            query: parsed.data.query,
+            limit: Math.min(6, scopedRequest.limit),
+          })
+        : null;
+      const sourceDiscovery = sourceDiscoveryRunForContext
+        ? sourceDiscoveryFromCandidates(
+            sourceDiscoveryRunForContext.status,
+            sourceDiscoveryRunForContext.candidates,
+          )
+        : undefined;
+      if (sourceDiscoveryRunForContext?.status === "UNAVAILABLE") {
+        retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
+      }
       let packet;
       let responsePacket;
       const continuationPayloads = new Map<
@@ -5727,6 +5737,7 @@ export function registerSearchRoutes(
               trace: reasoningTrace,
             },
           },
+          ...(sourceDiscovery ? { sourceDiscovery } : {}),
           candidates: contextHits.map((hit) => {
             const detail = detailById.get(hit.documentId);
             const kind = kindOf(
@@ -5817,6 +5828,20 @@ export function registerSearchRoutes(
         throw new Error("CONTEXT_CONTINUATION_PAYLOAD_MISSING");
       }
 
+      if (
+        sourceDiscovery &&
+        !(await sourceDiscoveryStillReadable(
+          db,
+          actor,
+          requestedSpace,
+          parsed.data.query,
+          sourceDiscovery,
+        ))
+      ) {
+        return reply
+          .code(409)
+          .send({ code: "SOURCE_DISCOVERY_REVISION_CHANGED" });
+      }
       const client = await db.pool.connect();
       try {
         await client.query("begin");

@@ -4,12 +4,16 @@ import {
   SearchHit,
   SearchWithSourceCandidatesRequest,
   SourcePassageSearchRequest,
+  SourceDiscovery,
 } from "@akp/contracts";
 import type { Actor } from "../src/auth.js";
 import {
   discoverSourcePassageCandidates,
   sourcePassageQueryTerms,
   sourceReadVaultsForRetrieval,
+  sourceDiscoveryFromCandidates,
+  sourceDiscoveryStillReadable,
+  runAuthorizedSourceDiscovery,
 } from "../src/source-passage-candidates.js";
 
 const scope = "00000000-0000-4000-8000-000000000001";
@@ -155,6 +159,99 @@ describe("SOURCE passage candidate boundary", () => {
     await expect(
       sourceReadVaultsForRetrieval(db, agent, scope, [vault]),
     ).resolves.toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("does not return SOURCE from shared discovery without separate permission", async () => {
+    const query = vi.fn();
+    const db = { pool: { query } } as unknown as Postgres;
+    await expect(
+      runAuthorizedSourceDiscovery(db, actorWithoutSourcePermission, {
+        spaceId: scope,
+        vaultIds: [vault],
+        query: "Rust versions",
+        limit: 6,
+      }),
+    ).resolves.toEqual({ status: "NO_SOURCE_READ_SCOPE", candidates: [] });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unsupported query before shared discovery SQL", async () => {
+    const query = vi.fn();
+    const db = { pool: { query } } as unknown as Postgres;
+    await expect(
+      runAuthorizedSourceDiscovery(db, actorWithoutSourcePermission, {
+        spaceId: scope,
+        vaultIds: [vault],
+        query: "Rust",
+        limit: 6,
+      }),
+    ).resolves.toEqual({ status: "QUERY_UNSUPPORTED", candidates: [] });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("keeps only immutable SOURCE references in Context discovery", () => {
+    const source = {
+      kind: "SOURCE_PASSAGE" as const,
+      candidateOnly: true as const,
+      canonicalKnowledge: false as const,
+      trustTier: "MACHINE_EXTRACTED" as const,
+      sourceId: scope,
+      sourceArtifactId: "00000000-0000-4000-8000-000000000004",
+      vaultId: vault,
+      sourceSha256: "a".repeat(64),
+      markdownSha256: "b".repeat(64),
+      unitKey: "row-1",
+      unitType: "paragraph",
+      headingPath: ["Overview"],
+      structuralOrder: 0,
+      body: "SENSITIVE SOURCE CONTENT",
+      bodySha256: "c".repeat(64),
+      originalSpanSha256: "d".repeat(64),
+      locator: { startChar: 1, endChar: 10 },
+      lexicalScore: 1,
+    };
+    const ref = sourceDiscoveryFromCandidates("SEARCHED", [source]);
+    expect(SourceDiscovery.safeParse(ref).success).toBe(true);
+    expect(ref.references).toHaveLength(1);
+    expect(JSON.stringify(ref)).not.toContain("SENSITIVE SOURCE CONTENT");
+    expect(JSON.stringify(ref)).not.toContain("lexicalScore");
+  });
+
+  it("rejects persisted SOURCE refs after source-read revocation", async () => {
+    const query = vi.fn();
+    const db = { pool: { query } } as unknown as Postgres;
+    const candidate = sourceDiscoveryFromCandidates("SEARCHED", [
+      {
+        kind: "SOURCE_PASSAGE",
+        candidateOnly: true,
+        canonicalKnowledge: false,
+        trustTier: "MACHINE_EXTRACTED",
+        sourceId: scope,
+        sourceArtifactId: "00000000-0000-4000-8000-000000000004",
+        vaultId: vault,
+        sourceSha256: "a".repeat(64),
+        markdownSha256: "b".repeat(64),
+        unitKey: "row-1",
+        unitType: "paragraph",
+        headingPath: [],
+        structuralOrder: 0,
+        body: "Rust versions",
+        bodySha256: "c".repeat(64),
+        originalSpanSha256: "d".repeat(64),
+        locator: { startChar: 0, endChar: 13 },
+        lexicalScore: 1,
+      },
+    ]);
+    await expect(
+      sourceDiscoveryStillReadable(
+        db,
+        actorWithoutSourcePermission,
+        scope,
+        "Rust versions",
+        candidate,
+      ),
+    ).resolves.toBe(false);
     expect(query).not.toHaveBeenCalled();
   });
 
