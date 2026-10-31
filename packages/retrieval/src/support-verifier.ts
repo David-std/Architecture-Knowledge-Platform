@@ -894,7 +894,7 @@ function queryExplicitlyRequestsRule(query: string): boolean {
   );
 }
 
-function queryAnswerCues(query: string): PassageAnswerCue[] {
+export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (identifierLikeQuery(query)) return [];
   const normalized = normalizedMatchText(query);
   const tokens = normalizedAnswerabilityTokens(query);

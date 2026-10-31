@@ -5,6 +5,7 @@ import {
   type SourceDiscovery,
   type SourcePassageCandidate,
   type SourcePassageReference,
+  type SourceReaderObservation,
 } from "@akp/contracts";
 export type { SourcePassageCandidate } from "@akp/contracts";
 
@@ -200,10 +201,14 @@ export async function discoverSourcePassageCandidates(
 export function sourceDiscoveryFromCandidates(
   status: SourceDiscovery["status"],
   candidates: readonly SourcePassageCandidate[],
+  readerObservations?: readonly SourceReaderObservation[],
 ): SourceDiscovery {
   return SourceDiscoverySchema.parse({
     candidateOnly: true,
     status,
+    ...(readerObservations?.length
+      ? { readerObservations: readerObservations.slice(0, 6) }
+      : {}),
     references: candidates.slice(0, 6).map((candidate) => ({
       kind: candidate.kind,
       candidateOnly: true,

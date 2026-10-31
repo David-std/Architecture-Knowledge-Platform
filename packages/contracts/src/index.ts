@@ -1052,6 +1052,45 @@ export const SourcePassageReference = SourcePassageCandidate.pick({
 }).strict();
 export type SourcePassageReference = z.infer<typeof SourcePassageReference>;
 
+/**
+ * A Reader observation is not an admission decision. It never licenses
+ * Writer statements or citations without the governed answer-value guard.
+ */
+export const SourceReaderObservation = z
+  .object({
+    sourceArtifactId: z.string().guid(),
+    unitKey: z.string().min(1),
+    status: z.enum([
+      "NOT_CONFIGURED",
+      "READER_PROPOSED_SUPPORT",
+      "READER_PROPOSED_CONTRADICTION",
+      "INSUFFICIENT",
+      "STRUCTURALLY_REJECTED",
+    ]),
+    reasonCode: z.enum([
+      "READER_NOT_CONFIGURED",
+      "READER_SOURCE_SPAN_VALID",
+      "READER_CONTRADICTION_SOURCE_SPAN_VALID",
+      "READER_INSUFFICIENT",
+      "READER_MALFORMED_OR_TIMEOUT",
+      "SOURCE_EXPLICIT_YEAR_MISSING",
+      "SOURCE_QUANTITY_UNVERIFIED",
+      "SOURCE_YEAR_VALUE_UNVERIFIED",
+      "SOURCE_NON_ASSERTION",
+      "SOURCE_REQUIRED_FACT_MISSING",
+    ]),
+    evidenceSpan: z
+      .object({
+        startOffset: z.number().int().nonnegative(),
+        endOffset: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
+    admitted: z.literal(false),
+  })
+  .strict();
+export type SourceReaderObservation = z.infer<typeof SourceReaderObservation>;
+
 export const SourceDiscovery = z
   .object({
     candidateOnly: z.literal(true),
@@ -1062,6 +1101,7 @@ export const SourceDiscovery = z
       "UNAVAILABLE",
     ]),
     references: z.array(SourcePassageReference).max(6),
+    readerObservations: z.array(SourceReaderObservation).max(6).optional(),
   })
   .strict();
 export type SourceDiscovery = z.infer<typeof SourceDiscovery>;

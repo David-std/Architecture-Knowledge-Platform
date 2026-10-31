@@ -76,6 +76,29 @@ describe("buildContextPacket", () => {
     expect(ContextPacket.safeParse(withRefs).success).toBe(true);
     expect(withRefs.sourceDiscovery).toEqual(sourceDiscovery);
     expect(withRefs.packetHash).not.toEqual(without.packetHash);
+    const withReaderObservation = buildContextPacket({
+      ...base,
+      sourceDiscovery: {
+        ...sourceDiscovery,
+        readerObservations: [
+          {
+            sourceArtifactId: sourceDiscovery.references[0]!.sourceArtifactId,
+            unitKey: sourceDiscovery.references[0]!.unitKey,
+            status: "READER_PROPOSED_SUPPORT",
+            reasonCode: "READER_SOURCE_SPAN_VALID",
+            evidenceSpan: { startOffset: 1, endOffset: 20 },
+            admitted: false,
+          },
+        ],
+      },
+    });
+    expect(ContextPacket.safeParse(withReaderObservation).success).toBe(true);
+    expect(withReaderObservation.packetHash).not.toEqual(withRefs.packetHash);
+    expect(withReaderObservation.sections).toEqual(withRefs.sections);
+    expect(withReaderObservation.citations).toEqual(withRefs.citations);
+    expect(
+      withReaderObservation.sourceDiscovery?.readerObservations?.[0]?.admitted,
+    ).toBe(false);
     expect(withRefs.sections).toEqual(without.sections);
     expect(withRefs.citations).toEqual(without.citations);
     expect(withRefs.status).toBe(without.status);

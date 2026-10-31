@@ -91,6 +91,7 @@ import {
   sourceDiscoveryFromCandidates,
   sourceDiscoveryStillReadable,
 } from "../source-passage-candidates.js";
+import { observeSourcePassageEvidence } from "../source-reader-observations.js";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
   actorOf,
@@ -5664,10 +5665,23 @@ export function registerSearchRoutes(
             limit: Math.min(6, scopedRequest.limit),
           })
         : null;
+      // Source Reader observations are provisional; only the existing
+      // governed knowledge path may admit ContextSection or Writer citations.
+      const sourceReaderObservations =
+        sourceDiscoveryRunForContext?.status === "SEARCHED"
+          ? await observeSourcePassageEvidence(
+              parsed.data.query,
+              sourceDiscoveryRunForContext.candidates,
+              dependencies.evidenceVerifierMode === "ENFORCE"
+                ? dependencies.evidenceVerifier
+                : undefined,
+            )
+          : [];
       const sourceDiscovery = sourceDiscoveryRunForContext
         ? sourceDiscoveryFromCandidates(
             sourceDiscoveryRunForContext.status,
             sourceDiscoveryRunForContext.candidates,
+            sourceReaderObservations,
           )
         : undefined;
       if (sourceDiscoveryRunForContext?.status === "UNAVAILABLE") {
