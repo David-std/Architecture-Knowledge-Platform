@@ -213,6 +213,11 @@ describe("SOURCE original-bound Writer shadow", () => {
     expect(value.status).toBe("SOURCE_WRITER_CLAIM_REVIEW_REQUIRED");
     expect(value.claimCount).toBe(1);
     expect(value.claimObservations[0].admitted).toBe(false);
+    expect(value.claimReaderSupportCount).toBe(0);
+    expect(value.questionSupportCount).toBe(0);
+    expect(value.questionReaderCheckedCount).toBe(1);
+    expect(value.questionAndClaimsReaderProposed).toBe(false);
+    expect(value.claimObservations[0].claimSha256).toBe(hash("rustup."));
     expect(value.productionAdmission).toBe(false);
     expect(value.releaseGateAccepted).toBe(false);
     expect(value.rawOriginalBytesReverified).toBe(true);

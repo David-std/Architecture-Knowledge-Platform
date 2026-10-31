@@ -21,6 +21,10 @@ import { actorOf, hasSpaceAccess, requirePermission } from "../auth.js";
 import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
 import { readAndVerifyRawEvidence } from "./audit-export.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
+import {
+  locateOriginalSourceSpan,
+  type OriginalSourceSpan,
+} from "../original-source-span.js";
 import { observeSourcePassageEvidence } from "../source-reader-observations.js";
 
 const digest = (value: string | Uint8Array) =>
@@ -64,6 +68,7 @@ async function originalBoundSourcePassage(
 ): Promise<{
   candidate: SourcePassageCandidate;
   original: FrozenOriginalReference;
+  originSpan: OriginalSourceSpan;
 }> {
   const result = await db.pool.query<PassageRow>(
     `select s.id source_id,s.sha256 source_sha256,
@@ -133,24 +138,10 @@ async function originalBoundSourcePassage(
     MAX_BYTES,
   );
   const rawText = new TextDecoder("utf-8", { fatal: true }).decode(raw.bytes);
-  // Nonliteral PDF/HTML/RST projections need an additional origin adapter.
-  // A transformed passage must never masquerade as an original quotation.
-  const offset = rawText.indexOf(row.body);
-  if (offset < 0 || rawText.indexOf(row.body, offset + 1) !== -1)
-    throw new Error("SOURCE_LITERAL_ORIGIN_NOT_UNIQUE");
-  const end = offset + row.body.length;
-  const boundary = (i: number) =>
-    !(
-      i > 0 &&
-      i < rawText.length &&
-      rawText.charCodeAt(i - 1) >= 0xd800 &&
-      rawText.charCodeAt(i - 1) <= 0xdbff &&
-      rawText.charCodeAt(i) >= 0xdc00 &&
-      rawText.charCodeAt(i) <= 0xdfff
-    );
-  if (!boundary(offset) || !boundary(end))
-    throw new Error("SOURCE_LITERAL_ORIGIN_BOUNDARY_INVALID");
+  const originSpan = locateOriginalSourceSpan(rawText, row.body);
+  if (!originSpan) throw new Error("SOURCE_ORIGINAL_ORIGIN_NOT_VERIFIED");
   return {
+    originSpan,
     candidate: {
       kind: "SOURCE_PASSAGE",
       candidateOnly: true,
@@ -292,11 +283,8 @@ export function registerS2SourceDiscoveryWriterRoutes(
       const passages: WriterProbeInput["passages"] = verified.map(
         (entry, i) => {
           const original = entry.original;
-          const passage = entry.candidate.body;
-          const full = new TextDecoder("utf-8", { fatal: true }).decode(
-            original.fileBytes,
-          );
-          const start = full.indexOf(passage);
+          const passage = entry.originSpan.text;
+          const start = entry.originSpan.startUtf16;
           return {
             id: "SECTION" + (i + 1),
             text: passage,
@@ -410,7 +398,10 @@ export function registerS2SourceDiscoveryWriterRoutes(
             second.original.fileSha256 !== first.original.fileSha256 ||
             second.original.documentKeySha256 !==
               first.original.documentKeySha256 ||
-            second.candidate.bodySha256 !== first.candidate.bodySha256
+            second.candidate.bodySha256 !== first.candidate.bodySha256 ||
+            second.originSpan.startUtf16 !== first.originSpan.startUtf16 ||
+            second.originSpan.endUtf16 !== first.originSpan.endUtf16 ||
+            second.originSpan.text !== first.originSpan.text
           )
             throw new Error("SOURCE_CHANGED");
         }
@@ -442,6 +433,19 @@ export function registerS2SourceDiscoveryWriterRoutes(
           productionAdmission: false,
           releaseGateAccepted: false,
         };
+      // A claim can be faithful to a source while the generated answer
+      // does not address the original question. Audit BOTH independently.
+      const questionEvidence = await observeSourcePassageEvidence(
+        packet.query,
+        verified.map((entry) => entry.candidate),
+        verifier,
+      );
+      const questionSupportCount = questionEvidence.filter(
+        (item) => item.status === "READER_PROPOSED_SUPPORT",
+      ).length;
+      const questionContradictionCount = questionEvidence.filter(
+        (item) => item.status === "READER_PROPOSED_CONTRADICTION",
+      ).length;
       const claimObservations = [];
       for (const statement of observed.statements) {
         const i = Number(statement.citationId.replace("SECTION", "")) - 1;
@@ -461,6 +465,8 @@ export function registerS2SourceDiscoveryWriterRoutes(
           )
         )[0];
         claimObservations.push({
+          claimSha256: digest(statement.text),
+          originalSourceSha256: bound.candidate.sourceSha256,
           citationSha256: digest(
             statement.citationId +
               ":" +
@@ -488,6 +494,19 @@ export function registerS2SourceDiscoveryWriterRoutes(
         completionTokens: observed.completionTokens,
         claimCount: claimObservations.length,
         sourcePassageCount: verified.length,
+        questionSupportCount,
+        questionContradictionCount,
+        questionReaderCheckedCount: questionEvidence.length,
+        claimReaderSupportCount: claimObservations.filter(
+          (item) => item.status === "READER_PROPOSED_SUPPORT",
+        ).length,
+        questionAndClaimsReaderProposed:
+          questionSupportCount > 0 &&
+          questionContradictionCount === 0 &&
+          claimObservations.length > 0 &&
+          claimObservations.every(
+            (item) => item.status === "READER_PROPOSED_SUPPORT",
+          ),
         claimObservations,
         rawOriginalBytesReverified: true,
         independentClaimAuthority: false,
