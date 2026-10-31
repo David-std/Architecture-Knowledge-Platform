@@ -1,0 +1,499 @@
+import { createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import {
+  ContextPacket,
+  ContextRequest,
+  type SourcePassageCandidate,
+  type SourcePassageReference,
+} from "@akp/contracts";
+import type { ObjectStore } from "@akp/object-store";
+import type { Postgres } from "@akp/postgres";
+import type { QueryConditionedEvidenceVerifier } from "@akp/retrieval";
+import {
+  freezeS2AtomicNativeWriter,
+  observeS2AtomicNativeWriter,
+  type WriterProbeInput,
+  type FrozenOriginalReference,
+} from "@akp/evaluation";
+import { actorOf, hasSpaceAccess, requirePermission } from "../auth.js";
+import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
+import { readAndVerifyRawEvidence } from "./audit-export.js";
+import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
+import { observeSourcePassageEvidence } from "../source-reader-observations.js";
+
+const digest = (value: string | Uint8Array) =>
+  createHash("sha256").update(value).digest("hex");
+const Request = z
+  .object({
+    packetId: z.string().uuid(),
+    packetHash: z.string().regex(/^[a-f0-9]{64}$/u),
+    language: z.enum(["en", "es"]),
+  })
+  .strict();
+const MAX_BYTES = 2_000_000;
+const allowedMedia = new Set([
+  "text/plain",
+  "text/markdown",
+  "text/x-markdown",
+]);
+
+interface PassageRow {
+  source_id: string;
+  source_sha256: string;
+  source_object_key: string;
+  source_byte_size: string;
+  source_media_type: string | null;
+  source_artifact_id: string;
+  vault_id: string;
+  source_markdown_hash: string;
+  unit_key: string;
+  unit_type: string;
+  heading_path: string[];
+  body: string;
+  body_sha256: string;
+  source_span_sha256: string;
+}
+
+async function originalBoundSourcePassage(
+  db: Postgres,
+  store: ObjectStore,
+  spaceId: string,
+  ref: SourcePassageReference,
+): Promise<{
+  candidate: SourcePassageCandidate;
+  original: FrozenOriginalReference;
+}> {
+  const result = await db.pool.query<PassageRow>(
+    `select s.id source_id,s.sha256 source_sha256,
+            s.object_key source_object_key,s.byte_size::text source_byte_size,
+            s.media_type source_media_type,
+            a.id source_artifact_id,a.source_markdown_hash,
+            s.vault_id,u.unit_key,u.unit_type,u.heading_path,
+            u.body,u.body_sha256,u.source_span_sha256
+       from source_projection_units u
+       join sources s on s.id=u.source_id
+       join vaults v on v.id=s.vault_id and v.space_id=s.space_id
+       join source_artifacts a on a.id=u.source_artifact_id
+      where s.space_id=$1 and s.vault_id=$2 and s.id=$3
+        and s.sha256=$4 and s.status='ACTIVE' and v.enabled
+        and a.id=$5 and a.source_id=s.id and a.kind='document-artifact'
+        and a.source_hash=s.sha256 and a.source_markdown_hash=$6
+        and a.id=(select current.id from source_artifacts current
+                  where current.source_id=s.id and current.kind='document-artifact'
+                  order by current.created_at desc,current.id desc limit 1)
+        and u.source_id=s.id and u.unit_key=$7
+        and u.source_sha256=s.sha256 and u.markdown_sha256=a.source_markdown_hash
+        and u.body_sha256=$8 and u.source_span_sha256=$9
+      limit 1`,
+    [
+      spaceId,
+      ref.vaultId,
+      ref.sourceId,
+      ref.sourceSha256,
+      ref.sourceArtifactId,
+      ref.markdownSha256,
+      ref.unitKey,
+      ref.bodySha256,
+      ref.originalSpanSha256,
+    ],
+  );
+  const row = result.rows[0];
+  if (
+    !row ||
+    row.source_id !== ref.sourceId ||
+    row.source_artifact_id !== ref.sourceArtifactId ||
+    row.vault_id !== ref.vaultId ||
+    digest(row.body) !== ref.bodySha256
+  ) {
+    throw new Error("SOURCE_ORIGINAL_CUSTODY_INVALID");
+  }
+  const byteSize = Number(row.source_byte_size);
+  if (
+    !Number.isSafeInteger(byteSize) ||
+    byteSize < 1 ||
+    byteSize > MAX_BYTES ||
+    !allowedMedia.has(
+      (row.source_media_type ?? "").split(";")[0]!.trim().toLowerCase(),
+    )
+  ) {
+    throw new Error("SOURCE_ORIGINAL_MEDIA_UNSUPPORTED");
+  }
+  const rawRef = await store.exists(ref.sourceSha256);
+  if (!rawRef) throw new Error("SOURCE_ORIGINAL_MISSING");
+  const raw = await readAndVerifyRawEvidence(
+    store,
+    rawRef,
+    {
+      sha256: ref.sourceSha256,
+      byteSize,
+      objectKey: row.source_object_key,
+    },
+    MAX_BYTES,
+  );
+  const rawText = new TextDecoder("utf-8", { fatal: true }).decode(raw.bytes);
+  // Nonliteral PDF/HTML/RST projections need an additional origin adapter.
+  // A transformed passage must never masquerade as an original quotation.
+  const offset = rawText.indexOf(row.body);
+  if (offset < 0 || rawText.indexOf(row.body, offset + 1) !== -1)
+    throw new Error("SOURCE_LITERAL_ORIGIN_NOT_UNIQUE");
+  const end = offset + row.body.length;
+  const boundary = (i: number) =>
+    !(
+      i > 0 &&
+      i < rawText.length &&
+      rawText.charCodeAt(i - 1) >= 0xd800 &&
+      rawText.charCodeAt(i - 1) <= 0xdbff &&
+      rawText.charCodeAt(i) >= 0xdc00 &&
+      rawText.charCodeAt(i) <= 0xdfff
+    );
+  if (!boundary(offset) || !boundary(end))
+    throw new Error("SOURCE_LITERAL_ORIGIN_BOUNDARY_INVALID");
+  return {
+    candidate: {
+      kind: "SOURCE_PASSAGE",
+      candidateOnly: true,
+      canonicalKnowledge: false,
+      trustTier: "MACHINE_EXTRACTED",
+      sourceId: ref.sourceId,
+      sourceArtifactId: ref.sourceArtifactId,
+      vaultId: ref.vaultId,
+      sourceSha256: ref.sourceSha256,
+      markdownSha256: ref.markdownSha256,
+      unitKey: ref.unitKey,
+      unitType: row.unit_type,
+      headingPath: row.heading_path,
+      structuralOrder: 0,
+      body: row.body,
+      bodySha256: ref.bodySha256,
+      originalSpanSha256: ref.originalSpanSha256,
+      locator: ref.locator,
+      lexicalScore: 0,
+    },
+    original: {
+      documentKeySha256: digest(
+        [
+          ref.vaultId,
+          ref.sourceId,
+          ref.sourceArtifactId,
+          ref.unitKey,
+          ref.bodySha256,
+        ].join(":"),
+      ),
+      fileSha256: ref.sourceSha256,
+      fileBytes: raw.bytes,
+      bodyStartUtf16: 0,
+      bodyEndUtf16: rawText.length,
+    },
+  };
+}
+
+/**
+ * Evaluation-only: immutable SOURCE discovery -> raw original -> atomic
+ * native Writer -> individual Reader observations. No model-created claim
+ * is admitted as governed truth; no raw source or answer is returned by HTTP.
+ */
+export function registerS2SourceDiscoveryWriterRoutes(
+  app: FastifyInstance,
+  db: Postgres,
+  store: ObjectStore,
+  provider: S2AtomicWriterProvider,
+  verifier?: QueryConditionedEvidenceVerifier,
+): void {
+  app.post(
+    "/v1/s2/source-discovery/generate-audit",
+    {
+      preHandler: requirePermission("eval:run"),
+    },
+    async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const input = Request.safeParse(request.body);
+      if (!input.success)
+        return reply
+          .code(400)
+          .send({ code: "S2_SOURCE_SHADOW_REQUEST_INVALID" });
+      const principal = actorOf(request);
+      if (!principal || principal.principalKind !== "HUMAN")
+        return reply
+          .code(403)
+          .send({ code: "S2_SOURCE_HUMAN_EVALUATOR_REQUIRED" });
+      const rows = await db.pool.query<{
+        id: string;
+        actor_id: string;
+        packet_hash: string;
+        space_id: string;
+        packet: unknown;
+        request: unknown;
+      }>(
+        `select id,actor_id,packet_hash,space_id,packet,request
+         from context_packets
+        where id=$1 and actor_id=$2 and packet_hash=$3
+          and (expires_at is null or expires_at>now())
+        limit 1`,
+        [input.data.packetId, principal.id, input.data.packetHash],
+      );
+      const stored = rows.rows[0];
+      if (!stored)
+        return reply.code(404).send({ code: "S2_SOURCE_PACKET_NOT_FOUND" });
+      const parsedPacket = ContextPacket.safeParse(stored.packet);
+      const parsedRequest = ContextRequest.safeParse(stored.request);
+      if (!parsedPacket.success || !parsedRequest.success)
+        return reply.code(409).send({ code: "S2_SOURCE_PACKET_INVALID" });
+      const packet = parsedPacket.data;
+      const discovery = packet.sourceDiscovery;
+      if (
+        packet.packetHash !== input.data.packetHash ||
+        packet.packetId !== stored.id ||
+        packet.scope.spaceId !== stored.space_id ||
+        packet.query !== parsedRequest.data.query ||
+        !parsedRequest.data.includeSourceCandidates ||
+        packet.mode !== "SOURCE_BACKED" ||
+        !discovery ||
+        discovery.status !== "SEARCHED" ||
+        !discovery.candidateOnly ||
+        discovery.references.length < 1 ||
+        discovery.references.length > 4 ||
+        !hasSpaceAccess(principal, stored.space_id, "eval:run") ||
+        !hasSpaceAccess(principal, stored.space_id, "source:read") ||
+        discovery.references.some(
+          (ref) => !packet.scope.vaultIds.includes(ref.vaultId),
+        )
+      )
+        return reply.code(403).send({ code: "S2_SOURCE_SCOPE_DENIED" });
+      if (
+        !(await sourceDiscoveryStillReadable(
+          db,
+          principal,
+          stored.space_id,
+          packet.query,
+          discovery,
+        ))
+      )
+        return reply
+          .code(409)
+          .send({ code: "S2_SOURCE_CURRENT_CUSTODY_FAILED" });
+      const verified: Awaited<ReturnType<typeof originalBoundSourcePassage>>[] =
+        [];
+      try {
+        for (const ref of discovery.references)
+          verified.push(
+            await originalBoundSourcePassage(db, store, stored.space_id, ref),
+          );
+      } catch {
+        return {
+          status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+          modelInvoked: false,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      }
+      const originals = verified.map((entry) => entry.original);
+      const passages: WriterProbeInput["passages"] = verified.map(
+        (entry, i) => {
+          const original = entry.original;
+          const passage = entry.candidate.body;
+          const full = new TextDecoder("utf-8", { fatal: true }).decode(
+            original.fileBytes,
+          );
+          const start = full.indexOf(passage);
+          return {
+            id: "SECTION" + (i + 1),
+            text: passage,
+            original: {
+              documentKeySha256: original.documentKeySha256,
+              fileSha256: original.fileSha256,
+              startUtf16: start,
+              endUtf16: start + passage.length,
+            },
+          };
+        },
+      );
+      const testCase: WriterProbeInput = {
+        caseKeySha256: digest(input.data.language + "\0" + packet.query),
+        caseManifestSha256: digest(
+          JSON.stringify([packet.packetId, packet.packetHash]),
+        ),
+        sourceManifestSha256: digest(
+          JSON.stringify(passages.map((p) => p.original)),
+        ),
+        executedCommitSha: provider.codeCommitSha,
+        sourceFamilySha256: digest(
+          JSON.stringify(
+            discovery.references.map((r) => [
+              r.sourceSha256,
+              r.sourceArtifactId,
+              r.unitKey,
+            ]),
+          ),
+        ),
+        language: input.data.language,
+        question: packet.query,
+        model: provider.model,
+        modelDigestSha256: provider.modelDigestSha256,
+        systemPrompt:
+          "Only literal SOURCE passages are relevant. Answer the exact question, " +
+          "with atomic citations and no invented claims. If missing information, abstain.",
+        temperature: 0,
+        seed: 62028,
+        maxTokens: 384,
+        passages,
+      };
+      let frozen: ReturnType<typeof freezeS2AtomicNativeWriter>;
+      try {
+        frozen = freezeS2AtomicNativeWriter({
+          case: testCase,
+          originals,
+          contextTokens: 8192,
+          maxOutputTokens: 384,
+          disableThinking: true,
+        });
+      } catch {
+        return {
+          status: "WITHHELD_SOURCE_CONTEXT_BUDGET",
+          modelInvoked: false,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      }
+      const started = performance.now();
+      let responseBytes: Uint8Array;
+      try {
+        responseBytes = await provider.generate(frozen.requestBytes);
+      } catch {
+        return reply.code(503).send({
+          code: "S2_SOURCE_WRITER_UNAVAILABLE",
+          modelInvoked: true,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        });
+      }
+      const providerMs = Math.round((performance.now() - started) * 100) / 100;
+      // Current SOURCE/ACL must still hold after untrusted inference.
+      const fresh = await db.pool.query<{
+        packet_hash: string;
+        packet: unknown;
+      }>(
+        `select packet_hash,packet from context_packets
+        where id=$1 and actor_id=$2 and packet_hash=$3
+          and (expires_at is null or expires_at>now())
+        limit 1`,
+        [input.data.packetId, principal.id, input.data.packetHash],
+      );
+      const freshPacket = ContextPacket.safeParse(fresh.rows[0]?.packet);
+      if (
+        !freshPacket.success ||
+        fresh.rows[0]?.packet_hash !== input.data.packetHash ||
+        JSON.stringify(freshPacket.data) !== JSON.stringify(packet) ||
+        !(await sourceDiscoveryStillReadable(
+          db,
+          principal,
+          stored.space_id,
+          packet.query,
+          discovery,
+        ))
+      )
+        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
+      // Re-read original bytes after model inference. A DB-only check would
+      // miss an object removed or corrupted during Writer execution.
+      try {
+        for (const [i, ref] of discovery.references.entries()) {
+          const second = await originalBoundSourcePassage(
+            db,
+            store,
+            stored.space_id,
+            ref,
+          );
+          const first = verified[i];
+          if (
+            !first ||
+            second.original.fileSha256 !== first.original.fileSha256 ||
+            second.original.documentKeySha256 !==
+              first.original.documentKeySha256 ||
+            second.candidate.bodySha256 !== first.candidate.bodySha256
+          )
+            throw new Error("SOURCE_CHANGED");
+        }
+      } catch {
+        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
+      }
+      let observed: ReturnType<typeof observeS2AtomicNativeWriter>;
+      try {
+        observed = observeS2AtomicNativeWriter(
+          frozen.freeze,
+          frozen.requestBytes,
+          responseBytes,
+        );
+      } catch {
+        return {
+          status: "WITHHELD_SOURCE_WRITER_CUSTODY",
+          modelInvoked: true,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      }
+      if (observed.status !== "STRUCTURALLY_VALID")
+        return {
+          status: "WITHHELD_SOURCE_WRITER_OUTPUT",
+          modelInvoked: true,
+          reason: observed.reason,
+          requestSha256: observed.requestSha256,
+          responseSha256: observed.responseSha256,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      const claimObservations = [];
+      for (const statement of observed.statements) {
+        const i = Number(statement.citationId.replace("SECTION", "")) - 1;
+        const bound = Number.isSafeInteger(i) ? verified[i] : undefined;
+        if (!bound)
+          return {
+            status: "WITHHELD_UNBOUND_SOURCE_CITATION",
+            modelInvoked: true,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        const check = (
+          await observeSourcePassageEvidence(
+            statement.text,
+            [bound.candidate],
+            verifier,
+          )
+        )[0];
+        claimObservations.push({
+          citationSha256: digest(
+            statement.citationId +
+              ":" +
+              bound.candidate.sourceArtifactId +
+              ":" +
+              bound.candidate.unitKey,
+          ),
+          status: check?.status ?? "INSUFFICIENT",
+          reasonCode: check?.reasonCode ?? "READER_INSUFFICIENT",
+          admitted: false,
+        });
+      }
+      return {
+        status: observed.abstained
+          ? "SOURCE_WRITER_ABSTAINED"
+          : "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        modelInvoked: true,
+        evaluationOnly: true,
+        requestSha256: observed.requestSha256,
+        responseSha256: observed.responseSha256,
+        answerSha256: observed.answerText ? digest(observed.answerText) : null,
+        modelDigestSha256: provider.modelDigestSha256,
+        providerMs,
+        promptTokens: observed.promptTokens,
+        completionTokens: observed.completionTokens,
+        claimCount: claimObservations.length,
+        sourcePassageCount: verified.length,
+        claimObservations,
+        rawOriginalBytesReverified: true,
+        independentClaimAuthority: false,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      };
+    },
+  );
+}

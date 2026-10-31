@@ -72,6 +72,7 @@ import {
   registerS2NativeReviewedWriterRoutes,
   type S2PrivateShadowReviewSink,
 } from "./routes/s2-native-writer.js";
+import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
 import {
   S2PinnedLocalOllamaWriter,
   type S2AtomicWriterProvider,
@@ -389,22 +390,44 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       !dependencies.s2PrivateShadowReviewSink)
   )
     throw new Error("S2_PRIVATE_SHADOW_REVIEW_REQUIRES_TRUSTED_SINK");
-  if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
-    registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
-    registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
-    if (process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true") {
-      const provider =
-        dependencies.s2AtomicWriterProvider ??
+  const sourceDiscoveryShadowEnabled =
+    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
+  const nativeWriterEnabled =
+    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
+  if (
+    sourceDiscoveryShadowEnabled &&
+    (!nativeWriterEnabled || !rawObjectStore)
+  ) {
+    throw new Error("S2_SOURCE_DISCOVERY_SHADOW_REQUIRES_RAW_STORE_AND_WRITER");
+  }
+  const s2WriterProvider =
+    nativeWriterEnabled &&
+    (s2ReviewedSourceEnabled || sourceDiscoveryShadowEnabled)
+      ? (dependencies.s2AtomicWriterProvider ??
         new S2PinnedLocalOllamaWriter({
           model: process.env.AKP_S2_ATOMIC_WRITER_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_ATOMIC_WRITER_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-        });
+        }))
+      : undefined;
+  if (sourceDiscoveryShadowEnabled && rawObjectStore && s2WriterProvider) {
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      db,
+      rawObjectStore,
+      s2WriterProvider,
+      runtimeEvidenceVerifier,
+    );
+  }
+  if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
+    registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
+    registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
+    if (s2WriterProvider) {
       registerS2NativeReviewedWriterRoutes(
         app,
         db,
         governedPropositionPort,
-        provider,
+        s2WriterProvider,
         dependencies.s2PrivateShadowReviewSink,
       );
     }

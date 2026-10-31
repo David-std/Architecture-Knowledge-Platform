@@ -1,0 +1,270 @@
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import Fastify from "fastify";
+import { describe, expect, it, vi } from "vitest";
+import type { ObjectStore } from "@akp/object-store";
+import type { Postgres } from "@akp/postgres";
+import { registerS2SourceDiscoveryWriterRoutes } from "../src/routes/s2-source-discovery-writer.js";
+import type { S2AtomicWriterProvider } from "../src/s2-local-atomic-provider.js";
+
+const uuid = (n: number) =>
+  String(n).padStart(8, "0") + "-0000-4000-8000-000000000001";
+const hash = (value: string | Uint8Array) =>
+  createHash("sha256").update(value).digest("hex");
+const actor = {
+  id: uuid(1),
+  principalKind: "HUMAN",
+};
+const sourceScope = vi.hoisted(() => ({ revalidate: vi.fn(async () => true) }));
+vi.mock("../src/auth.js", async (original) => ({
+  ...(await original<typeof import("../src/auth.js")>()),
+  actorOf: vi.fn(() => actor),
+  hasSpaceAccess: vi.fn(() => true),
+  requirePermission: vi.fn(() => async () => {}),
+}));
+vi.mock("../src/source-passage-candidates.js", async (original) => ({
+  ...(await original<typeof import("../src/source-passage-candidates.js")>()),
+  sourceDiscoveryStillReadable: sourceScope.revalidate,
+}));
+
+const raw = "Introduction\nrustup manages Rust versions and tools.\nNext";
+const body = "rustup manages Rust versions and tools.";
+const spaceId = uuid(2);
+const vaultId = uuid(3);
+const packetId = uuid(4);
+const sourceId = uuid(5);
+const artifactId = uuid(6);
+const sourceSha = hash(raw);
+const unitSha = hash(body);
+const packetHash = hash("packet-frozen");
+const reference = {
+  kind: "SOURCE_PASSAGE",
+  candidateOnly: true,
+  canonicalKnowledge: false,
+  sourceId,
+  sourceArtifactId: artifactId,
+  vaultId,
+  sourceSha256: sourceSha,
+  markdownSha256: hash(raw),
+  unitKey: "unit-1",
+  bodySha256: unitSha,
+  originalSpanSha256: unitSha,
+  locator: { startChar: 13, endChar: 13 + body.length },
+};
+const packet = {
+  packetMode: "FULL_CONTEXT_PACKET",
+  packetId,
+  query: "Which tool manages Rust versions and tools?",
+  intent: "FACT_LOOKUP",
+  corpusRevision: "rev-current",
+  status: "INSUFFICIENT_KNOWLEDGE",
+  indexRevisions: {},
+  retrievalConfiguration: {},
+  scope: { spaceId, vaultIds: [vaultId], federated: false },
+  generatedAt: "2026-10-31T10:00:00.000Z",
+  budget: {
+    maxTokens: 1024,
+    usedTokens: 200,
+    contentTokens: 100,
+    metadataTokens: 100,
+    serializedTokens: 200,
+    tokenizer: {
+      id: "test",
+      label: "test",
+      quality: "EXACT",
+      approximate: false,
+      source: "injected",
+    },
+  },
+  mode: "SOURCE_BACKED",
+  requestedContextLevel: "L2",
+  searchedChannels: ["lexical"],
+  sections: [],
+  sourceDiscovery: {
+    candidateOnly: true,
+    status: "SEARCHED",
+    references: [reference],
+  },
+  citations: [],
+  gaps: [],
+  conflicts: [],
+  requiredActions: [],
+  recommendedActions: [],
+  continuations: [],
+  packetHash,
+};
+const stored = {
+  id: packetId,
+  actor_id: actor.id,
+  packet_hash: packetHash,
+  space_id: spaceId,
+  packet,
+  request: {
+    spaceId,
+    vaultId,
+    vaultIds: [vaultId],
+    query: packet.query,
+    mode: "SOURCE_BACKED",
+    includeSourceCandidates: true,
+  },
+};
+function setup(params?: {
+  sourceBody?: string;
+  providerFails?: boolean;
+  revokeAfter?: boolean;
+}) {
+  let packetReads = 0;
+  const query = vi.fn().mockImplementation(async (sql: string) => {
+    if (sql.includes("from context_packets")) {
+      packetReads++;
+      if (params?.revokeAfter && packetReads > 1) return { rows: [] };
+      return { rows: [stored] };
+    }
+    if (sql.includes("from source_projection_units")) {
+      return {
+        rows: [
+          {
+            source_id: sourceId,
+            source_sha256: sourceSha,
+            source_object_key: "sha256/" + sourceSha,
+            source_byte_size: String(Buffer.byteLength(raw)),
+            source_media_type: "text/markdown",
+            source_artifact_id: artifactId,
+            source_markdown_hash: hash(raw),
+            vault_id: vaultId,
+            unit_key: "unit-1",
+            unit_type: "paragraph",
+            heading_path: [],
+            body: params?.sourceBody ?? body,
+            body_sha256: unitSha,
+            source_span_sha256: unitSha,
+          },
+        ],
+      };
+    }
+    throw Error("Unexpected SQL");
+  });
+  const bytes = Buffer.from(raw, "utf8");
+  const store: ObjectStore = {
+    exists: vi.fn(async () => ({
+      bucket: "raw",
+      key: "sha256/" + sourceSha,
+      sha256: sourceSha,
+      bytes: bytes.length,
+    })),
+    get: vi.fn(async () => Readable.from([bytes])),
+    putImmutable: vi.fn(async () => {
+      throw Error("no writes");
+    }),
+  };
+  const generate = vi.fn().mockImplementation(async () => {
+    if (params?.providerFails) throw Error("MODEL_DOWN");
+    return Buffer.from(
+      JSON.stringify({
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 200,
+        eval_count: 22,
+        message: {
+          role: "assistant",
+          content: JSON.stringify({
+            answerText: "rustup.",
+            abstained: false,
+            statements: [{ text: "rustup.", citationId: "SECTION1" }],
+          }),
+        },
+      }),
+    );
+  });
+  const provider: S2AtomicWriterProvider = {
+    id: "fake",
+    model: "test-model",
+    modelDigestSha256: "f".repeat(64),
+    codeCommitSha: "e".repeat(40),
+    generate,
+  };
+  return {
+    db: { pool: { query } } as unknown as Postgres,
+    store,
+    provider,
+    query,
+    generate,
+  };
+}
+
+describe("SOURCE original-bound Writer shadow", () => {
+  it("uses verified original bytes and returns only non-admitted claim diagnostics", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup();
+    const app = Fastify({ logger: false });
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      resources.db,
+      resources.store,
+      resources.provider,
+    );
+    const result = await app.inject({
+      method: "POST",
+      url: "/v1/s2/source-discovery/generate-audit",
+      payload: { packetId, packetHash, language: "en" },
+    });
+    expect(result.statusCode).toBe(200);
+    const value = result.json();
+    expect(value.status).toBe("SOURCE_WRITER_CLAIM_REVIEW_REQUIRED");
+    expect(value.claimCount).toBe(1);
+    expect(value.claimObservations[0].admitted).toBe(false);
+    expect(value.productionAdmission).toBe(false);
+    expect(value.releaseGateAccepted).toBe(false);
+    expect(value.rawOriginalBytesReverified).toBe(true);
+    expect(JSON.stringify(value)).not.toContain("rustup.");
+    expect(JSON.stringify(value)).not.toContain(raw);
+    expect(resources.generate).toHaveBeenCalledTimes(1);
+    expect(resources.store.get).toHaveBeenCalledTimes(2);
+    await app.close();
+  });
+
+  it("does not invoke Writer for transformed or corrupted SOURCE snippets", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup({ sourceBody: "invented transformed text" });
+    const app = Fastify({ logger: false });
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      resources.db,
+      resources.store,
+      resources.provider,
+    );
+    const result = await app.inject({
+      method: "POST",
+      url: "/v1/s2/source-discovery/generate-audit",
+      payload: { packetId, packetHash, language: "en" },
+    });
+    expect(result.json()).toMatchObject({
+      status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+      productionAdmission: false,
+      modelInvoked: false,
+    });
+    expect(resources.generate).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("withholds a response when the packet expires during model inference", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup({ revokeAfter: true });
+    const app = Fastify({ logger: false });
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      resources.db,
+      resources.store,
+      resources.provider,
+    );
+    const result = await app.inject({
+      method: "POST",
+      url: "/v1/s2/source-discovery/generate-audit",
+      payload: { packetId, packetHash, language: "en" },
+    });
+    expect(result.statusCode).toBe(409);
+    expect(result.json().code).toBe("S2_SOURCE_CHANGED_AFTER_WRITER");
+    expect(resources.generate).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+});
