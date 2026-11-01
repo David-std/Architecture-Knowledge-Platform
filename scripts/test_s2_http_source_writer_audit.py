@@ -10,6 +10,8 @@ from unittest.mock import patch
 import hashlib
 import importlib.util
 import unittest
+import subprocess
+import sys
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("s2-http-source-writer-audit.py")
@@ -244,6 +246,19 @@ class SafeRejectionDiagnosticTest(unittest.TestCase):
             with self.subTest(invalid_type=type(invalid).__name__), self.assertRaisesRegex(
                 ValueError, "SOURCE_WRITER_REJECTION_DETAIL_INVALID"):
                 RUNNER.safe_rejection_detail(invalid)
+
+
+class LocalOnlyPilotDestinationTest(unittest.TestCase):
+    def test_evaluator_rejects_non_loopback_or_unapproved_api_destination(self):
+        for url in ("https://external.example", "http://127.0.0.1:5000",
+                    "http://localhost:18081", "http://127.0.0.1:18081/path"):
+            with self.subTest(url=url):
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "--base-url", url],
+                    capture_output=True, text=True, timeout=8, check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("invalid choice", result.stderr)
 
 
 if __name__ == "__main__":
