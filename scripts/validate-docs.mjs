@@ -159,6 +159,9 @@ const markdownFiles = await matchingFiles(
       "docs/archive/**",
       "docs/assurance/archive/**",
       "docs/assurance/releases/**",
+      // Disposable local benchmarks contain excerpts copied from external
+      // repositories, not AKP-authored product documentation.
+      "reports/local/**",
     ],
   },
 );

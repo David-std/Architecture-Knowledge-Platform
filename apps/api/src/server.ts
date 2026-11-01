@@ -364,9 +364,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
+  const sourceDiscoveryShadowEnabled =
+    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
+  const nativeWriterEnabled =
+    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
+  // The reviewed Writer and the separately guarded SOURCE discovery shadow
+  // may each opt into the local Writer. Neither flag admits evidence.
   if (
-    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true" &&
-    !s2ReviewedSourceEnabled
+    nativeWriterEnabled &&
+    !s2ReviewedSourceEnabled &&
+    !sourceDiscoveryShadowEnabled
   )
     throw new Error("S2_ATOMIC_WRITER_REQUIRES_REVIEWED_SOURCE");
   // A diagnostic on an unreviewed question can never stand on its own:
@@ -390,10 +397,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       !dependencies.s2PrivateShadowReviewSink)
   )
     throw new Error("S2_PRIVATE_SHADOW_REVIEW_REQUIRES_TRUSTED_SINK");
-  const sourceDiscoveryShadowEnabled =
-    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
-  const nativeWriterEnabled =
-    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
+
   if (
     sourceDiscoveryShadowEnabled &&
     (!nativeWriterEnabled || !rawObjectStore)
