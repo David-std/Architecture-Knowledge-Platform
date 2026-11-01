@@ -117,7 +117,12 @@ function setup(params?: {
   secondMissingOriginal?: boolean;
   anchoredProjection?: boolean;
   htmlOriginal?: boolean;
+  questionWindowOriginal?: boolean;
+  budgetWindowOriginal?: boolean;
 }) {
+  const budgetProjected = params?.budgetWindowOriginal
+    ? body + "\nX".repeat(4800) + " END"
+    : body;
   const alpha =
     "Rustup manages the installed Rust toolchains across several platforms while preserving immutable verified downloads.";
   const beta =
@@ -130,17 +135,32 @@ function setup(params?: {
       "\\nFooter"
     : params?.htmlOriginal
       ? "<html><main><p>" + body + "</p></main></html>"
-      : raw;
+      : params?.questionWindowOriginal || params?.budgetWindowOriginal
+        ? "Introduction\n" +
+          budgetProjected +
+          "\n" +
+          "Unrelated discussion of fixed lifecycle documentation. ".repeat(42) +
+          "\nA later chapter says rustup manages Rust versions and tools with verified configuration."
+        : raw;
   const projected = params?.anchoredProjection
     ? alpha + "\\n\\n> Converted rendering annotation.\\n\\n" + beta
-    : body;
+    : budgetProjected;
   const sha =
-    params?.anchoredProjection || params?.htmlOriginal
+    params?.anchoredProjection ||
+    params?.htmlOriginal ||
+    params?.questionWindowOriginal ||
+    params?.budgetWindowOriginal
       ? hash(rawOriginal)
       : sourceSha;
-  const unitHash = params?.anchoredProjection ? hash(projected) : unitSha;
+  const unitHash =
+    params?.anchoredProjection || params?.budgetWindowOriginal
+      ? hash(projected)
+      : unitSha;
   const mainRef =
-    params?.anchoredProjection || params?.htmlOriginal
+    params?.anchoredProjection ||
+    params?.htmlOriginal ||
+    params?.questionWindowOriginal ||
+    params?.budgetWindowOriginal
       ? {
           ...reference,
           sourceSha256: sha,
@@ -620,6 +640,140 @@ describe("SOURCE original-bound Writer shadow", () => {
       expect(response.body).not.toContain(raw);
     } finally {
       await app.close();
+    }
+  });
+
+  it("proposes an extra verified source window only with the explicit evaluation flag", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_QUERY_WINDOW_EVAL_ENABLED", "true");
+    vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "false");
+    vi.stubEnv("AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED", "true");
+    const resources = setup({ questionWindowOriginal: true });
+    resources.generate.mockResolvedValue(
+      Buffer.from(
+        JSON.stringify({
+          done: true,
+          done_reason: "stop",
+          prompt_eval_count: 260,
+          eval_count: 22,
+          message: {
+            role: "assistant",
+            content: JSON.stringify({
+              answerText: "rustup.",
+              abstained: false,
+              statements: [{ text: "rustup.", citationId: "SECTION2" }],
+            }),
+          },
+        }),
+      ),
+    );
+    const sink = vi.fn(async () => {});
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        undefined,
+        sink,
+      );
+      const result = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(result.statusCode).toBe(200);
+      expect(result.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        sourcePassageCount: 2,
+        verifiedSourceReferenceCount: 1,
+        queryOriginalWindowAdded: true,
+        queryOriginalWindowBudgetFallback: false,
+        claimCount: 1,
+        claimObservations: [
+          {
+            citationSha256: hash("SECTION2:" + artifactId + ":unit-1"),
+            admitted: false,
+          },
+        ],
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      const requestBytes = resources.generate.mock.calls[0]?.[0];
+      const frozenRequest = JSON.parse(
+        Buffer.from(requestBytes).toString("utf8"),
+      );
+      expect(
+        frozenRequest.format.properties.statements.items.properties.citationId
+          .enum,
+      ).toEqual(["SECTION1", "SECTION2"]);
+      expect(frozenRequest.messages[1].content).toContain('"SECTION2"');
+      expect(sink).toHaveBeenCalledOnce();
+      const sample = sink.mock
+        .calls[0]![0] as import("../src/routes/s2-native-writer.js").S2PrivateShadowReviewSample;
+      expect(sample.passages).toHaveLength(2);
+      expect(sample.passages.map((p) => p.citationId)).toEqual([
+        "SECTION1",
+        "SECTION2",
+      ]);
+      const supplemental = sample.passages[1]!;
+      expect(supplemental.originalSourceSha256).toBe(
+        sample.passages[0]!.originalSourceSha256,
+      );
+      expect(
+        supplemental.originalSourceText.slice(
+          supplemental.startUtf16,
+          supplemental.endUtf16,
+        ),
+      ).toBe(supplemental.sourceText);
+      expect(supplemental.sourceText).toContain("A later chapter");
+      expect(result.body).not.toContain(supplemental.sourceText);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to unchanged original passages when the extra window exceeds the request budget", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_QUERY_WINDOW_EVAL_ENABLED", "true");
+    vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "false");
+    const resources = setup({ budgetWindowOriginal: true });
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        sourcePassageCount: 1,
+        verifiedSourceReferenceCount: 1,
+        queryOriginalWindowAdded: false,
+        queryOriginalWindowBudgetFallback: true,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      const requestBytes = resources.generate.mock.calls[0]?.[0];
+      const exactRequest = JSON.parse(
+        Buffer.from(requestBytes).toString("utf8"),
+      );
+      expect(
+        exactRequest.format.properties.statements.items.properties.citationId
+          .enum,
+      ).toEqual(["SECTION1"]);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
     }
   });
 

@@ -302,7 +302,9 @@ export function proposeQuestionFocusedOriginalWindow(
   const step = Math.min(330, Math.max(128, Math.floor(width / 3)));
   let selected: OriginalSourceSpan | null = null;
   let topScore = 0;
-  for (let position = 0; position <= maxStart; position += step) {
+  // Include the right-aligned final window even when the stride does not
+  // evenly divide the document; otherwise answers in the tail are missed.
+  for (let position = 0; position < maxStart + step; position += step) {
     const start = Math.min(position, maxStart);
     let from = start;
     let to = from + width;
@@ -315,7 +317,9 @@ export function proposeQuestionFocusedOriginalWindow(
           0,
           Math.min(w.endUtf16, to) - Math.max(w.startUtf16, from),
         );
-        return overlap / (to - from) >= 0.75;
+        // Reject a window that covers most of an existing short anchor,
+        // even if the proposed window is much longer than that anchor.
+        return overlap / Math.min(to - from, w.endUtf16 - w.startUtf16) >= 0.75;
       })
     )
       continue;

@@ -298,3 +298,21 @@ describe("experimental original-byte query-window proposal", () => {
     ).toBeNull();
   });
 });
+
+describe("query-window end-of-original coverage", () => {
+  it("does not skip a short exact answer that occurs only in the final stride", () => {
+    const raw = "x".repeat(2048) + " invoices reconciliation";
+    const selected = proposeQuestionFocusedOriginalWindow(
+      raw,
+      "Which invoices use reconciliation?",
+      [],
+      512,
+    );
+    expect(selected).not.toBeNull();
+    expect(selected?.endUtf16).toBe(raw.length);
+    expect(selected?.text).toContain("invoices reconciliation");
+    expect(raw.slice(selected!.startUtf16, selected!.endUtf16)).toBe(
+      selected!.text,
+    );
+  });
+});

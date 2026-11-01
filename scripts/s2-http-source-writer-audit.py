@@ -191,6 +191,8 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
             if detail is not None:
                 row["reasonDetail"]=detail
             for k in ("modelInvoked","sourcePassageCount",
+                      "verifiedSourceReferenceCount",
+                      "queryOriginalWindowAdded","queryOriginalWindowBudgetFallback",
                       "expandedOriginalWindowCount",
                       "unmappableSourceReferences","bridgedOriginalReferences","claimCount",
                       "questionSupportCount","claimReaderSupportCount",
@@ -223,6 +225,9 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
 
 if __name__=="__main__":
     a=argparse.ArgumentParser()
+    a.add_argument("--base-url", choices=["http://127.0.0.1:18080",
+                                           "http://127.0.0.1:18081"],
+                   default="http://127.0.0.1:18080")
     a.add_argument("--input-zip",required=True,type=Path)
     a.add_argument("--state",required=True,type=Path)
     a.add_argument("--output",required=True,type=Path)
@@ -234,5 +239,6 @@ if __name__=="__main__":
     a.add_argument("--offset",type=int,default=0)
     a.add_argument("--family",type=str)
     args=a.parse_args()
+    BASE=args.base_url
     run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit,
         args.disposition,args.selection,args.offset,args.family)

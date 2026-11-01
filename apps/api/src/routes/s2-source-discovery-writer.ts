@@ -25,6 +25,7 @@ import {
   locateOriginalSourceSpan,
   locateOriginalSourceSpanFromAnchors,
   expandOriginalSourceWindow,
+  proposeQuestionFocusedOriginalWindow,
   type OriginalSourceSpan,
 } from "../original-source-span.js";
 import { observeSourcePassageEvidence } from "../source-reader-observations.js";
@@ -354,6 +355,46 @@ export function registerS2SourceDiscoveryWriterRoutes(
           };
         },
       );
+      // Additional query-selected original context is explicitly evaluation-only.
+      // It can add at most one SECTION and never changes/discards the four
+      // original-bound discovery sections or their citation identities.
+      const passageBindings = verified.map((_, i) => i);
+      let queryWindowAdded = false;
+      let queryWindowBudgetFallback = false;
+      if (process.env.AKP_S2_SOURCE_QUERY_WINDOW_EVAL_ENABLED === "true") {
+        for (const [i, entry] of verified.entries()) {
+          const base = passages[i]!.original!;
+          const originalText = new TextDecoder("utf-8", { fatal: true }).decode(
+            entry.original.fileBytes,
+          );
+          const candidate = proposeQuestionFocusedOriginalWindow(
+            originalText,
+            packet.query,
+            [
+              {
+                startUtf16: base.startUtf16,
+                endUtf16: base.endUtf16,
+                text: passages[i]!.text,
+                matchingMode: "ORIGINAL_WINDOW",
+              },
+            ],
+          );
+          if (!candidate) continue;
+          passages.push({
+            id: "SECTION" + (passages.length + 1),
+            text: candidate.text,
+            original: {
+              documentKeySha256: entry.original.documentKeySha256,
+              fileSha256: entry.original.fileSha256,
+              startUtf16: candidate.startUtf16,
+              endUtf16: candidate.endUtf16,
+            },
+          });
+          passageBindings.push(i);
+          queryWindowAdded = true;
+          break;
+        }
+      }
       const testCase: WriterProbeInput = {
         caseKeySha256: digest(input.data.language + "\0" + packet.query),
         caseManifestSha256: digest(
@@ -394,12 +435,40 @@ export function registerS2SourceDiscoveryWriterRoutes(
           disableThinking: true,
         });
       } catch {
-        return {
-          status: "WITHHELD_SOURCE_CONTEXT_BUDGET",
-          modelInvoked: false,
-          productionAdmission: false,
-          releaseGateAccepted: false,
-        };
+        // Extra evidence must not turn a baseline-valid request into a hold.
+        // Re-freeze only the original unchanged passages; never truncate them.
+        if (queryWindowAdded) {
+          passages.pop();
+          passageBindings.pop();
+          queryWindowAdded = false;
+          queryWindowBudgetFallback = true;
+          testCase.sourceManifestSha256 = digest(
+            JSON.stringify(passages.map((p) => p.original)),
+          );
+          try {
+            frozen = freezeS2AtomicNativeWriter({
+              case: testCase,
+              originals,
+              contextTokens: 8192,
+              maxOutputTokens: 384,
+              disableThinking: true,
+            });
+          } catch {
+            return {
+              status: "WITHHELD_SOURCE_CONTEXT_BUDGET",
+              modelInvoked: false,
+              productionAdmission: false,
+              releaseGateAccepted: false,
+            };
+          }
+        } else {
+          return {
+            status: "WITHHELD_SOURCE_CONTEXT_BUDGET",
+            modelInvoked: false,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
       }
       const started = performance.now();
       let responseBytes: Uint8Array;
@@ -499,16 +568,21 @@ export function registerS2SourceDiscoveryWriterRoutes(
           reason: observed.reason,
           // Static diagnostic code only: no generated text or source bytes.
           rejectionDetail: observed.rejectionDetail,
+          queryOriginalWindowAdded: queryWindowAdded,
+          queryOriginalWindowBudgetFallback: queryWindowBudgetFallback,
           requestSha256: observed.requestSha256,
           responseSha256: observed.responseSha256,
           productionAdmission: false,
           releaseGateAccepted: false,
         };
-      const readerWindows = verified.map((entry, i) => ({
-        sourceArtifactId: entry.candidate.sourceArtifactId,
-        unitKey: entry.candidate.unitKey,
-        sourceSha256: entry.original.fileSha256,
-        originalUtf8Bytes: entry.original.fileBytes,
+      const passageCandidates = passageBindings.map(
+        (index) => verified[index]!.candidate,
+      );
+      const readerWindows = passageBindings.map((index, i) => ({
+        sourceArtifactId: verified[index]!.candidate.sourceArtifactId,
+        unitKey: verified[index]!.candidate.unitKey,
+        sourceSha256: verified[index]!.original.fileSha256,
+        originalUtf8Bytes: verified[index]!.original.fileBytes,
         startUtf16: passages[i]!.original!.startUtf16,
         endUtf16: passages[i]!.original!.endUtf16,
       }));
@@ -516,7 +590,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
       // does not address the original question. Audit BOTH independently.
       const questionEvidence = await observeSourcePassageEvidence(
         packet.query,
-        verified.map((entry) => entry.candidate),
+        passageCandidates,
         verifier,
         readerWindows,
       );
@@ -529,7 +603,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
       const claimObservations = [];
       for (const statement of observed.statements) {
         const i = Number(statement.citationId.replace("SECTION", "")) - 1;
-        const bound = Number.isSafeInteger(i) ? verified[i] : undefined;
+        const bound = Number.isSafeInteger(i)
+          ? verified[passageBindings[i]!]
+          : undefined;
         if (!bound)
           return {
             status: "WITHHELD_UNBOUND_SOURCE_CITATION",
@@ -580,10 +656,11 @@ export function registerS2SourceDiscoveryWriterRoutes(
             passages: passages.map((passage, index) => ({
               citationId: passage.id,
               sourceText: passage.text,
-              originalSourceSha256: originals[index]!.fileSha256,
+              originalSourceSha256:
+                originals[passageBindings[index]!]!.fileSha256,
               originalSourceText: new TextDecoder("utf-8", {
                 fatal: true,
-              }).decode(originals[index]!.fileBytes),
+              }).decode(originals[passageBindings[index]!]!.fileBytes),
               startUtf16: passage.original!.startUtf16,
               endUtf16: passage.original!.endUtf16,
             })),
@@ -632,14 +709,20 @@ export function registerS2SourceDiscoveryWriterRoutes(
         promptTokens: observed.promptTokens,
         completionTokens: observed.completionTokens,
         claimCount: claimObservations.length,
-        sourcePassageCount: verified.length,
+        sourcePassageCount: passages.length,
+        verifiedSourceReferenceCount: verified.length,
+        queryOriginalWindowAdded: queryWindowAdded,
+        queryOriginalWindowBudgetFallback: queryWindowBudgetFallback,
         expandedOriginalWindowCount: sourceWindowEnabled
-          ? passages.filter(
-              (passage, i) =>
-                passage.original?.startUtf16 !==
-                  verified[i]?.originSpan.startUtf16 ||
-                passage.original?.endUtf16 !== verified[i]?.originSpan.endUtf16,
-            ).length
+          ? passages
+              .slice(0, verified.length)
+              .filter(
+                (passage, i) =>
+                  passage.original?.startUtf16 !==
+                    verified[i]?.originSpan.startUtf16 ||
+                  passage.original?.endUtf16 !==
+                    verified[i]?.originSpan.endUtf16,
+              ).length
           : 0,
         unmappableSourceReferences,
         bridgedOriginalReferences: verified.filter(
