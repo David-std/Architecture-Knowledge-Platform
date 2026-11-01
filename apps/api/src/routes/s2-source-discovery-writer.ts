@@ -497,6 +497,8 @@ export function registerS2SourceDiscoveryWriterRoutes(
           status: "WITHHELD_SOURCE_WRITER_OUTPUT",
           modelInvoked: true,
           reason: observed.reason,
+          // Static diagnostic code only: no generated text or source bytes.
+          rejectionDetail: observed.rejectionDetail,
           requestSha256: observed.requestSha256,
           responseSha256: observed.responseSha256,
           productionAdmission: false,

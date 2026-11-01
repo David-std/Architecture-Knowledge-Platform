@@ -51,6 +51,14 @@ export interface AtomicNativeWriterObservation {
   schemaVersion: "akp.s2.atomic-native-writer-observation.v1";
   status: "STRUCTURALLY_VALID" | "REJECTED";
   reason: string;
+  /** Closed vocabulary; never includes model output or source content. */
+  rejectionDetail:
+    | "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT"
+    | "CLAIM_NOT_VERBATIM_IN_ANSWER"
+    | "UNCITED_NON_WHITESPACE_ANSWER_SUFFIX"
+    | "ABSTENTION_WITH_TEXT"
+    | "ABSTENTION_WITH_STATEMENTS"
+    | null;
   requestSha256: string;
   responseSha256: string;
   promptTokens: number | null;
@@ -209,10 +217,14 @@ export function observeS2AtomicNativeWriter(
     Number(outer.eval_count) >= 0
       ? Number(outer.eval_count)
       : null;
-  const reject = (reason: string): AtomicNativeWriterObservation => ({
+  const reject = (
+    reason: string,
+    rejectionDetail: AtomicNativeWriterObservation["rejectionDetail"] = null,
+  ): AtomicNativeWriterObservation => ({
     ...common,
     status: "REJECTED",
     reason,
+    rejectionDetail,
     promptTokens,
     completionTokens,
     answerText: null,
@@ -250,11 +262,17 @@ export function observeS2AtomicNativeWriter(
     return reject("MODEL_SCHEMA_INVALID");
   if (raw.abstained === true) {
     if (raw.answerText !== "" || raw.statements.length !== 0)
-      return reject("ABSTENTION_WITH_HIDDEN_CLAIMS");
+      return reject(
+        "ABSTENTION_WITH_HIDDEN_CLAIMS",
+        raw.answerText !== ""
+          ? "ABSTENTION_WITH_TEXT"
+          : "ABSTENTION_WITH_STATEMENTS",
+      );
     return {
       ...common,
       status: "STRUCTURALLY_VALID",
       reason: "EXACT_ABSTENTION",
+      rejectionDetail: null,
       promptTokens,
       completionTokens,
       answerText: "",
@@ -292,7 +310,12 @@ export function observeS2AtomicNativeWriter(
     )
       start++;
     if (!raw.answerText.startsWith(value.text, start))
-      return reject("CLAIM_TEXT_GAP_OR_MISMATCH");
+      return reject(
+        "CLAIM_TEXT_GAP_OR_MISMATCH",
+        raw.answerText.indexOf(value.text, start) >= 0
+          ? "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT"
+          : "CLAIM_NOT_VERBATIM_IN_ANSWER",
+      );
     cursor = start + value.text.length;
     if (!boundary(raw.answerText, start) || !boundary(raw.answerText, cursor))
       return reject("CLAIM_SPLIT_UNICODE_CODEPOINT");
@@ -306,11 +329,15 @@ export function observeS2AtomicNativeWriter(
   while (cursor < raw.answerText.length && /\s/u.test(raw.answerText[cursor]!))
     cursor++;
   if (cursor !== raw.answerText.length)
-    return reject("INCOMPLETE_ANSWER_COVERAGE");
+    return reject(
+      "INCOMPLETE_ANSWER_COVERAGE",
+      "UNCITED_NON_WHITESPACE_ANSWER_SUFFIX",
+    );
   return {
     ...common,
     status: "STRUCTURALLY_VALID",
     reason: "EXACT_CLAIM_COVERAGE_AND_IDS",
+    rejectionDetail: null,
     promptTokens,
     completionTokens,
     answerText: raw.answerText,

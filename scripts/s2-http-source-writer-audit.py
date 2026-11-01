@@ -12,6 +12,21 @@ import re
 
 BASE = "http://127.0.0.1:18080"
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
+REJECTION_DETAILS = frozenset({
+    "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT",
+    "CLAIM_NOT_VERBATIM_IN_ANSWER",
+    "UNCITED_NON_WHITESPACE_ANSWER_SUFFIX",
+    "ABSTENTION_WITH_TEXT",
+    "ABSTENTION_WITH_STATEMENTS",
+})
+
+
+def safe_rejection_detail(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in REJECTION_DETAILS:
+        raise ValueError("SOURCE_WRITER_REJECTION_DETAIL_INVALID")
+    return value
 
 
 def context_reference_metrics(references: list[dict], expected_source_sha: str | None) -> dict:
@@ -172,6 +187,9 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
             row["writerHttp"]=writer_http
             row["status"]=diag.get("status") or diag.get("code")
             row["reasonCode"]=diag.get("reason")
+            detail=safe_rejection_detail(diag.get("rejectionDetail"))
+            if detail is not None:
+                row["reasonDetail"]=detail
             for k in ("modelInvoked","sourcePassageCount",
                       "expandedOriginalWindowCount",
                       "unmappableSourceReferences","bridgedOriginalReferences","claimCount",

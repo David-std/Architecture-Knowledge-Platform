@@ -363,3 +363,86 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
     ).toThrow("S2_ATOMIC_WRITER_NO_EXACT_ORIGINAL_PASSAGES");
   });
 });
+
+describe("safe no-text Writer rejection diagnostics", () => {
+  it("distinguishes uncited text before an otherwise present claim", () => {
+    const result = run({
+      answerText: "Uncited introduction. " + sample,
+      statements: [{ text: sample, citationId: "SECTION1" }],
+      abstained: false,
+    });
+    expect(result).toMatchObject({
+      status: "REJECTED",
+      reason: "CLAIM_TEXT_GAP_OR_MISMATCH",
+      rejectionDetail: "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT",
+      answerText: null,
+      statements: [],
+      releaseGateAccepted: false,
+    });
+    expect(JSON.stringify(result)).not.toContain("Uncited introduction");
+    expect(JSON.stringify(result)).not.toContain(sample);
+  });
+
+  it("distinguishes absent verbatim claim from uncited gaps", () => {
+    expect(
+      run({
+        answerText: "Someone approved a fixed order.",
+        statements: [{ text: sample, citationId: "SECTION1" }],
+        abstained: false,
+      }),
+    ).toMatchObject({
+      status: "REJECTED",
+      reason: "CLAIM_TEXT_GAP_OR_MISMATCH",
+      rejectionDetail: "CLAIM_NOT_VERBATIM_IN_ANSWER",
+    });
+  });
+
+  it("diagnoses non-whitespace suffix without accepting it", () => {
+    expect(
+      run({
+        answerText: sample + " And an unrelated claim.",
+        statements: [{ text: sample, citationId: "SECTION1" }],
+        abstained: false,
+      }),
+    ).toMatchObject({
+      status: "REJECTED",
+      reason: "INCOMPLETE_ANSWER_COVERAGE",
+      rejectionDetail: "UNCITED_NON_WHITESPACE_ANSWER_SUFFIX",
+    });
+  });
+
+  it("distinguishes hidden abstention answer from hidden statements", () => {
+    expect(
+      run({ answerText: "hidden", statements: [], abstained: true }),
+    ).toMatchObject({
+      status: "REJECTED",
+      reason: "ABSTENTION_WITH_HIDDEN_CLAIMS",
+      rejectionDetail: "ABSTENTION_WITH_TEXT",
+    });
+    expect(
+      run({
+        answerText: "",
+        statements: [{ text: "hidden", citationId: "SECTION1" }],
+        abstained: true,
+      }),
+    ).toMatchObject({
+      status: "REJECTED",
+      reason: "ABSTENTION_WITH_HIDDEN_CLAIMS",
+      rejectionDetail: "ABSTENTION_WITH_STATEMENTS",
+    });
+  });
+
+  it("never adds rejection information to a valid sourced response", () => {
+    expect(
+      run({
+        answerText: sample,
+        statements: [{ text: sample, citationId: "SECTION1" }],
+        abstained: false,
+      }),
+    ).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      rejectionDetail: null,
+      releaseGateAccepted: false,
+    });
+  });
+});

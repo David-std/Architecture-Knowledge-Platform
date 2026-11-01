@@ -572,6 +572,57 @@ describe("SOURCE original-bound Writer shadow", () => {
     }
   });
 
+  it("returns static rejection detail without exposing provider answer text", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup();
+    const injected = "UNATTRIBUTED before rustup.";
+    resources.generate.mockResolvedValue(
+      Buffer.from(
+        JSON.stringify({
+          done: true,
+          done_reason: "stop",
+          prompt_eval_count: 200,
+          eval_count: 22,
+          message: {
+            role: "assistant",
+            content: JSON.stringify({
+              answerText: injected,
+              abstained: false,
+              statements: [{ text: "rustup.", citationId: "SECTION1" }],
+            }),
+          },
+        }),
+      ),
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "WITHHELD_SOURCE_WRITER_OUTPUT",
+        reason: "CLAIM_TEXT_GAP_OR_MISMATCH",
+        rejectionDetail: "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT",
+        modelInvoked: true,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      expect(response.body).not.toContain(injected);
+      expect(response.body).not.toContain(raw);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("uses verified original bytes and returns only non-admitted claim diagnostics", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     const resources = setup();

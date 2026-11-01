@@ -234,5 +234,17 @@ class ContextOriginalFamilyMetricTest(unittest.TestCase):
             RUNNER.context_reference_metrics([sample], "invalid")
 
 
+class SafeRejectionDiagnosticTest(unittest.TestCase):
+    def test_only_static_diagnostic_codes_may_be_persisted(self):
+        for code in RUNNER.REJECTION_DETAILS:
+            self.assertEqual(RUNNER.safe_rejection_detail(code), code)
+        self.assertIsNone(RUNNER.safe_rejection_detail(None))
+        for invalid in ("raw model text", "CLAIM_TEXT_GAP_OR_MISMATCH",
+                        {"source": "private"}, 42, ""):
+            with self.subTest(invalid_type=type(invalid).__name__), self.assertRaisesRegex(
+                ValueError, "SOURCE_WRITER_REJECTION_DETAIL_INVALID"):
+                RUNNER.safe_rejection_detail(invalid)
+
+
 if __name__ == "__main__":
     unittest.main()
