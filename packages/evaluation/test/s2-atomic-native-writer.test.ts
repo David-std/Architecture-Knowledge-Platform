@@ -147,6 +147,59 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       ],
     });
   });
+  it("retains exact UTF-16 offsets for harmless whitespace between complete cited claims", () => {
+    const a = "Elian Sora approved the fixed order.";
+    const b = "The next order is pending review.";
+    const answerText = a + "  \n  " + b;
+    const observed = run({
+      answerText,
+      statements: [
+        { text: a, citationId: "SECTION1" },
+        { text: b, citationId: "SECTION1" },
+      ],
+      abstained: false,
+    });
+    expect(observed).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      statements: [
+        { text: a, startUtf16: 0, endUtf16: a.length },
+        {
+          text: b,
+          startUtf16: answerText.indexOf(b),
+          endUtf16: answerText.length,
+        },
+      ],
+      allClaimsSemanticallyVerified: false,
+      releaseGateAccepted: false,
+    });
+    expect(observed.answerText).toBe(answerText);
+  });
+
+  it("rejects substantive uncited text between and after claims", () => {
+    const a = "Elian Sora approved the fixed order.";
+    const b = "The next order is pending review.";
+    for (const answerText of [
+      a + " UNSOURCED " + b,
+      a + " " + b + " additional fact",
+      "unattributed " + a + b,
+      "  " + a + b,
+    ]) {
+      expect(
+        run({
+          answerText,
+          statements: [
+            { text: a, citationId: "SECTION1" },
+            { text: b, citationId: "SECTION1" },
+          ],
+          abstained: false,
+        }),
+      ).toMatchObject({
+        status: "REJECTED",
+        releaseGateAccepted: false,
+      });
+    }
+  });
+
   it("accepts an exact empty abstention", () => {
     expect(
       run({ answerText: "", statements: [], abstained: true }),

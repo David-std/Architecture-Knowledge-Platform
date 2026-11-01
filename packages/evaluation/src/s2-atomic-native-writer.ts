@@ -268,6 +268,15 @@ export function observeS2AtomicNativeWriter(
   const statements: AtomicWriterStatement[] = [];
   let cursor = 0;
   for (const value of raw.statements) {
+    // Only whitespace delimiters between statements may be outside claim
+    // text. Every non-whitespace character must belong to exactly one
+    // cited claim; do not normalize or modify the generated answer.
+    while (
+      statements.length > 0 &&
+      cursor < raw.answerText.length &&
+      /\s/u.test(raw.answerText[cursor]!)
+    )
+      cursor++;
     if (
       !record(value) ||
       Object.keys(value).sort().join(",") !== "citationId,text" ||
@@ -289,6 +298,8 @@ export function observeS2AtomicNativeWriter(
       citationId: value.citationId,
     });
   }
+  while (cursor < raw.answerText.length && /\s/u.test(raw.answerText[cursor]!))
+    cursor++;
   if (cursor !== raw.answerText.length)
     return reject("INCOMPLETE_ANSWER_COVERAGE");
   return {
