@@ -286,6 +286,16 @@ export async function discoverSourcePassageCandidates(
   )
     throw new Error("SOURCE_E5_VECTOR_INVALID");
   const limit = Math.min(24, Math.max(1, Math.trunc(input.limit ?? 12)));
+  // Evaluation-only recall control: tiny projected units cannot satisfy the
+  // existing >=12-UTF-16-unit ORIGINAL-bound Writer custody check. Removing
+  // them BEFORE SQL LIMIT prevents rank starvation without giving longer
+  // SOURCE candidates any new admission authority. Default discovery is
+  // unchanged, including for regular Search callers.
+  // PostgreSQL char_length counts code points; add astral code points to
+  // match JS UTF-16 length. Explicit btrim characters match JS trim(),
+  // including tabs, NBSP and BOM. This is eligibility, never span proof.
+  const originalBoundRecall =
+    process.env.AKP_S2_SOURCE_ORIGINAL_BOUND_RECALL_ENABLED === "true";
   const rows = await db.pool.query<IndexedSourcePassageRow>(
     `select s.id source_id,s.sha256 source_sha256,
             s.media_type source_media_type,
@@ -328,6 +338,13 @@ export async function discoverSourcePassageCandidates(
                   order by recent.created_at desc,recent.id desc limit 1)
         and u.source_sha256=s.sha256
         and u.markdown_sha256=a.source_markdown_hash
+        ${
+          originalBoundRecall
+            ? String.raw`and char_length(u.body) +
+                char_length(regexp_replace(u.body,U&'[^\+010000-\+10FFFF]','','g')) >= 12
+              and u.body=btrim(u.body,U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF')`
+            : ""
+        }
         ${
           vectorMode
             ? ""

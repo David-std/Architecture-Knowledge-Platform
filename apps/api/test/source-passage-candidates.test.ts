@@ -97,6 +97,49 @@ describe("SOURCE passage candidate boundary", () => {
     expect(query.mock.calls[0]?.[1]?.[1]).toEqual([vault]);
   });
 
+  it("opt-in original-bound SOURCE recall filters unusable tiny units before LIMIT in E5 and lexical channels", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const db = { pool: { query } } as unknown as Postgres;
+    try {
+      vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_BOUND_RECALL_ENABLED", "false");
+      await discoverSourcePassageCandidates(db, {
+        spaceId: scope,
+        authorizedSourceVaultIds: [vault],
+        query: "Rust versions",
+        limit: 4,
+      });
+      expect(String(query.mock.calls.at(-1)?.[0])).not.toContain(
+        "char_length(u.body) +",
+      );
+      vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_BOUND_RECALL_ENABLED", "true");
+      await discoverSourcePassageCandidates(db, {
+        spaceId: scope,
+        authorizedSourceVaultIds: [vault],
+        query: "Rust versions",
+        limit: 4,
+      });
+      const lexical = String(query.mock.calls.at(-1)?.[0]);
+      expect(lexical).toContain("char_length(u.body) +");
+      expect(lexical).toContain("u.body=btrim(u.body,U&");
+      expect(lexical).toContain("limit $4");
+      await discoverSourcePassageCandidates(db, {
+        spaceId: scope,
+        authorizedSourceVaultIds: [vault],
+        query: "Rust",
+        recallMode: "E5",
+        vector: [1, ...Array(383).fill(0)],
+        limit: 4,
+      });
+      const semantic = String(query.mock.calls.at(-1)?.[0]);
+      expect(semantic).toContain("char_length(u.body) +");
+      expect(semantic).toContain("e.embedding <=> $3::vector(384)");
+      expect(semantic).toContain("s.vault_id=any($2::uuid[])");
+      expect(query.mock.calls.at(-1)?.[1]?.[3]).toBe(4);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("rejects invalid semantic query vectors before any SQL", async () => {
     const query = vi.fn();
     const db = { pool: { query } } as unknown as Postgres;
