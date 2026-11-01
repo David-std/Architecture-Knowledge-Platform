@@ -5402,6 +5402,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_writer_cohort_compare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5633,6 +5638,11 @@
     },
     {
       "path": "scripts/test_s2_technical_z_intake.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_writer_cohort_compare.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
