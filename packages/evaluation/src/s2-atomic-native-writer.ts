@@ -268,15 +268,6 @@ export function observeS2AtomicNativeWriter(
   const statements: AtomicWriterStatement[] = [];
   let cursor = 0;
   for (const value of raw.statements) {
-    // Only whitespace delimiters between statements may be outside claim
-    // text. Every non-whitespace character must belong to exactly one
-    // cited claim; do not normalize or modify the generated answer.
-    while (
-      statements.length > 0 &&
-      cursor < raw.answerText.length &&
-      /\s/u.test(raw.answerText[cursor]!)
-    )
-      cursor++;
     if (
       !record(value) ||
       Object.keys(value).sort().join(",") !== "citationId,text" ||
@@ -289,10 +280,20 @@ export function observeS2AtomicNativeWriter(
     // returning any source, generated answer, or untrusted citation text.
     if (!allowed.has(value.citationId))
       return reject("CLAIM_CITATION_UNAUTHORIZED");
-    if (!raw.answerText.startsWith(value.text, cursor))
+    // Match the complete cited text at the earliest permissible boundary.
+    // A leading space may belong to the claim itself, so never consume it
+    // greedily as an uncited delimiter. Only extra whitespace may be skipped.
+    let start = cursor;
+    while (
+      statements.length > 0 &&
+      start < raw.answerText.length &&
+      !raw.answerText.startsWith(value.text, start) &&
+      /\s/u.test(raw.answerText[start]!)
+    )
+      start++;
+    if (!raw.answerText.startsWith(value.text, start))
       return reject("CLAIM_TEXT_GAP_OR_MISMATCH");
-    const start = cursor;
-    cursor += value.text.length;
+    cursor = start + value.text.length;
     if (!boundary(raw.answerText, start) || !boundary(raw.answerText, cursor))
       return reject("CLAIM_SPLIT_UNICODE_CODEPOINT");
     statements.push({

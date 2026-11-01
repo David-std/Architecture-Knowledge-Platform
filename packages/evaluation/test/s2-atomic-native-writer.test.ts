@@ -175,6 +175,35 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
     expect(observed.answerText).toBe(answerText);
   });
 
+  it("preserves cited leading whitespace after an uncited whitespace delimiter", () => {
+    const a = "Elian Sora approved the fixed order.";
+    const b = "  The next order is pending review.";
+    const answerText = a + "\n" + b;
+    const observed = run({
+      answerText,
+      statements: [
+        { text: a, citationId: "SECTION1" },
+        { text: b, citationId: "SECTION1" },
+      ],
+      abstained: false,
+    });
+    expect(observed).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      statements: [
+        { text: a, startUtf16: 0, endUtf16: a.length },
+        {
+          text: b,
+          startUtf16: a.length + 1,
+          endUtf16: answerText.length,
+          citationId: "SECTION1",
+        },
+      ],
+      allClaimsSemanticallyVerified: false,
+      releaseGateAccepted: false,
+    });
+    expect(observed.answerText).toBe(answerText);
+  });
+
   it("rejects substantive uncited text between and after claims", () => {
     const a = "Elian Sora approved the fixed order.";
     const b = "The next order is pending review.";
