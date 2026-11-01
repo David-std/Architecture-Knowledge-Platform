@@ -282,11 +282,15 @@ export function observeS2AtomicNativeWriter(
       Object.keys(value).sort().join(",") !== "citationId,text" ||
       typeof value.text !== "string" ||
       typeof value.citationId !== "string" ||
-      !allowed.has(value.citationId) ||
-      !value.text.trim() ||
-      !raw.answerText.startsWith(value.text, cursor)
+      !value.text.trim()
     )
-      return reject("CLAIM_GAP_OR_UNAUTHORIZED_CITATION");
+      return reject("CLAIM_SHAPE_INVALID");
+    // Keep all three cases fail-closed, but distinguish causes without
+    // returning any source, generated answer, or untrusted citation text.
+    if (!allowed.has(value.citationId))
+      return reject("CLAIM_CITATION_UNAUTHORIZED");
+    if (!raw.answerText.startsWith(value.text, cursor))
+      return reject("CLAIM_TEXT_GAP_OR_MISMATCH");
     const start = cursor;
     cursor += value.text.length;
     if (!boundary(raw.answerText, start) || !boundary(raw.answerText, cursor))

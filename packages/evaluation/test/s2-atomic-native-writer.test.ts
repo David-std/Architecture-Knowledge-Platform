@@ -216,7 +216,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
         statements: [{ text: sample, citationId: "SECTION9" }],
         abstained: false,
       },
-      "CLAIM_GAP_OR_UNAUTHORIZED_CITATION",
+      "CLAIM_CITATION_UNAUTHORIZED",
     ],
     [
       {
@@ -232,7 +232,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
         statements: [{ text: sample + " BAD", citationId: "SECTION1" }],
         abstained: false,
       },
-      "CLAIM_GAP_OR_UNAUTHORIZED_CITATION",
+      "CLAIM_TEXT_GAP_OR_MISMATCH",
     ],
     [
       { answerText: sample, statements: [], abstained: false },
@@ -261,7 +261,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
         statements: [{ text: sample, citationId: "SECTION1", extra: true }],
         abstained: false,
       },
-      "CLAIM_GAP_OR_UNAUTHORIZED_CITATION",
+      "CLAIM_SHAPE_INVALID",
     ],
     [
       { answerText: "", statements: [], abstained: false },

@@ -706,7 +706,7 @@ run(
       expect(forged.status).toBe(200);
       expect(await forged.json()).toMatchObject({
         status: "WITHHELD_PROVIDER_OUTPUT",
-        reason: "CLAIM_GAP_OR_UNAUTHORIZED_CITATION",
+        reason: "CLAIM_CITATION_UNAUTHORIZED",
         productionAdmission: false,
         releaseGateAccepted: false,
       });
