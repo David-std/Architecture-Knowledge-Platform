@@ -116,6 +116,7 @@ function setup(params?: {
   secondUnmappable?: boolean;
   secondMissingOriginal?: boolean;
   anchoredProjection?: boolean;
+  htmlOriginal?: boolean;
 }) {
   const alpha =
     "Rustup manages the installed Rust toolchains across several platforms while preserving immutable verified downloads.";
@@ -127,21 +128,27 @@ function setup(params?: {
       "\\n\\n.. note:: Original source annotation.\\n\\n" +
       beta +
       "\\nFooter"
-    : raw;
+    : params?.htmlOriginal
+      ? "<html><main><p>" + body + "</p></main></html>"
+      : raw;
   const projected = params?.anchoredProjection
     ? alpha + "\\n\\n> Converted rendering annotation.\\n\\n" + beta
     : body;
-  const sha = params?.anchoredProjection ? hash(rawOriginal) : sourceSha;
+  const sha =
+    params?.anchoredProjection || params?.htmlOriginal
+      ? hash(rawOriginal)
+      : sourceSha;
   const unitHash = params?.anchoredProjection ? hash(projected) : unitSha;
-  const mainRef = params?.anchoredProjection
-    ? {
-        ...reference,
-        sourceSha256: sha,
-        markdownSha256: hash(rawOriginal),
-        bodySha256: unitHash,
-        originalSpanSha256: unitHash,
-      }
-    : reference;
+  const mainRef =
+    params?.anchoredProjection || params?.htmlOriginal
+      ? {
+          ...reference,
+          sourceSha256: sha,
+          markdownSha256: hash(rawOriginal),
+          bodySha256: unitHash,
+          originalSpanSha256: unitHash,
+        }
+      : reference;
   const transformedBody =
     "Invented RST conversion that cannot be located in the frozen original.";
   const secondRef = {
@@ -181,7 +188,9 @@ function setup(params?: {
               source_sha256: sha,
               source_object_key: "sha256/" + sha,
               source_byte_size: String(Buffer.byteLength(rawOriginal)),
-              source_media_type: "text/markdown",
+              source_media_type: params?.htmlOriginal
+                ? "text/html; charset=utf-8"
+                : "text/markdown",
               source_artifact_id: artifactId,
               source_markdown_hash: hash(rawOriginal),
               vault_id: vaultId,
@@ -253,6 +262,68 @@ function setup(params?: {
 }
 
 describe("SOURCE original-bound Writer shadow", () => {
+  it("withholds raw HTML source by default, even with a unique literal span", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_HTML_ORIGINAL_ENABLED", "false");
+    const resources = setup({ htmlOriginal: true });
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.json()).toMatchObject({
+        status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+        modelInvoked: false,
+        productionAdmission: false,
+      });
+      expect(resources.generate).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("treats permitted raw HTML as inert checksum-verified text, never rendered or admitted", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_HTML_ORIGINAL_ENABLED", "true");
+    const resources = setup({ htmlOriginal: true });
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        sourcePassageCount: 1,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      expect(resources.generate).toHaveBeenCalledOnce();
+      expect(JSON.stringify(response.json())).not.toContain("<html>");
+      expect(JSON.stringify(response.json())).not.toContain(body);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps transformed projections withheld unless the original bridge is enabled", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     vi.stubEnv("AKP_S2_SOURCE_ANCHOR_BRIDGE_ENABLED", "false");

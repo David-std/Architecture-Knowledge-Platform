@@ -125,8 +125,13 @@ async function originalBoundSourcePassage(
     !Number.isSafeInteger(byteSize) ||
     byteSize < 1 ||
     byteSize > MAX_BYTES ||
-    !allowedMedia.has(
-      (row.source_media_type ?? "").split(";")[0]!.trim().toLowerCase(),
+    !(
+      allowedMedia.has(
+        (row.source_media_type ?? "").split(";")[0]!.trim().toLowerCase(),
+      ) ||
+      ((row.source_media_type ?? "").split(";")[0]!.trim().toLowerCase() ===
+        "text/html" &&
+        process.env.AKP_S2_SOURCE_HTML_ORIGINAL_ENABLED === "true")
     )
   ) {
     throw new Error("SOURCE_ORIGINAL_MEDIA_UNSUPPORTED");

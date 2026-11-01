@@ -24,19 +24,56 @@ def post(path: str, token: str, payload: dict, timeout=75) -> tuple[int,dict]:
     except Exception as e:
         return 0,{"code":type(e).__name__}
 
-def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1, disposition:str="EXPLICITLY_DECIDABLE"):
+def choose_cases(cases: list[dict], families: list[str], disposition: str, selection: str) -> list[dict]:
+    chosen = []
+    eligible = [c for c in cases if c["proposedDisposition"] == disposition]
+    if selection == "STRATIFIED":
+        for i, family in enumerate(families):
+            preferred = "en" if i % 2 == 0 else "es"
+            entry = next((c for c in eligible
+                          if c["sourceFamily"] == family and c["language"] == preferred), None)
+            if entry is not None:
+                chosen.append(entry)
+    elif selection == "ALL":
+        # Interleave families and languages so a bounded evaluation slice
+        # represents the corpus rather than only the first publisher.
+        family_batches = []
+        for family in families:
+            en = sorted((c for c in eligible if c["sourceFamily"] == family
+                         and c["language"] == "en"),
+                        key=lambda c: c["questionKeySha256"])
+            es = sorted((c for c in eligible if c["sourceFamily"] == family
+                         and c["language"] == "es"),
+                        key=lambda c: c["questionKeySha256"])
+            family_batches.append([c for i in range(max(len(en),len(es)))
+                                   for c in (en[i:i+1] + es[i:i+1])])
+        for depth in range(max(map(len, family_batches), default=0)):
+            chosen.extend(batch[depth] for batch in family_batches if depth < len(batch))
+    else:
+        raise ValueError("SOURCE_WRITER_SELECTION_INVALID")
+    hashes = [c["questionKeySha256"] for c in chosen]
+    if len(hashes) != len(set(hashes)):
+        raise ValueError("SOURCE_WRITER_CASE_KEY_DUPLICATE")
+    return chosen
+
+
+def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1,
+        disposition:str="EXPLICITLY_DECIDABLE", selection:str="STRATIFIED", offset:int=0,
+        family:str|None=None):
     state=json.loads(state_path.read_text("utf8"))
     with zipfile.ZipFile(zip_path) as archive:
-        cases=[c for c in json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
-               if c["proposedDisposition"]==disposition]
+        cases=json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
         families=[f["publisherFamily"] for f in json.loads(archive.read("candidate-source-manifest.json"))["families"]]
-    chosen=[]
-    for i,family in enumerate(families):
-        preferred="en" if i%2==0 else "es"
-        entry=next((c for c in cases if c["sourceFamily"]==family and c["language"]==preferred),None)
-        if entry is not None:chosen.append(entry)
+    chosen=choose_cases(cases, families, disposition, selection)
+    if family is not None:
+        if family not in families:
+            raise ValueError("SOURCE_WRITER_UNKNOWN_FAMILY")
+        chosen=[case for case in chosen if case["sourceFamily"]==family]
+    if offset < 0 or max_cases < 1 or not chosen[offset:offset+max_cases]:
+        raise ValueError("SOURCE_WRITER_CASE_RANGE_INVALID")
+    batch=chosen[offset:offset+max_cases]
     results=[]
-    for case in chosen[:max_cases]:
+    for case in batch:
         start=time.perf_counter()
         req={"spaceId":state["spaceId"],"vaultId":state["vaultId"],
              "query":case["question"],"mode":"SOURCE_BACKED",
@@ -73,10 +110,13 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
         else:row["status"]="CONTEXT_WITHOUT_SOURCE_REFERENCE"
         row["elapsedMs"]=round(1000*(time.perf_counter()-start),2)
         results.append(row)
-        print("WRITER_CASE",len(results),"/",len(chosen),case["language"],
+        print("WRITER_CASE",len(results),"/",len(batch),case["language"],
               case["sourceFamily"],row["writerHttp"],row["status"],"model",row["modelInvoked"],flush=True)
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_text(json.dumps({"executionKind":"AUTHENTICATED_DISPOSABLE_SOURCE_WRITER_EVAL",
+            "selection":selection,"offset":offset,"familyFilter":family,
+            "eligibleCaseCount":len(chosen),
+            "disposition":disposition,"candidateLimit":candidate_limit,
             "productionAnswerAccuracyMeasured":False,
             "claimsIndependentlyAdjudicated":False,
             "cases":results},ensure_ascii=False,indent=2),encoding="utf8")
@@ -89,8 +129,12 @@ if __name__=="__main__":
     a.add_argument("--state",required=True,type=Path)
     a.add_argument("--output",required=True,type=Path)
     a.add_argument("--max-cases",type=int,default=12)
-    a.add_argument("--candidate-limit",type=int,choices=[1,2,3,4],default=1)
+    a.add_argument("--candidate-limit",type=int,choices=[1,2,3,4,5,6],default=1)
     a.add_argument("--disposition",choices=["EXPLICITLY_DECIDABLE","NOT_SUPPORTED"],
                    default="EXPLICITLY_DECIDABLE")
+    a.add_argument("--selection",choices=["STRATIFIED","ALL"],default="STRATIFIED")
+    a.add_argument("--offset",type=int,default=0)
+    a.add_argument("--family",type=str)
     args=a.parse_args()
-    run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit,args.disposition)
+    run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit,
+        args.disposition,args.selection,args.offset,args.family)
