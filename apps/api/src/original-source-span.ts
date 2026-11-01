@@ -8,6 +8,7 @@ export interface OriginalSourceSpan {
     | "EXACT"
     | "WHITESPACE_EQUIVALENT"
     | "ORIGINAL_WINDOW"
+    | "ORIGINAL_QUERY_WINDOW"
     | "ORIGINAL_ANCHOR_BRIDGE";
 }
 const WHITESPACE = /\s/u;
@@ -216,4 +217,125 @@ export function locateOriginalSourceSpanFromAnchors(
     }
   }
   return null;
+}
+
+/**
+ * Experimental, deterministic query-only locator over already-authorized RAW
+ * original text. It never uses generated claims, reviewer quotes or labels.
+ *
+ * Not connected to the production ContextPacket route: callers must budget
+ * any extra passage and freeze its exact raw UTF-16 span before inference.
+ */
+export function proposeQuestionFocusedOriginalWindow(
+  original: string,
+  question: string,
+  existingWindows: readonly OriginalSourceSpan[],
+  widthUtf16 = 1100,
+): OriginalSourceSpan | null {
+  if (
+    !original ||
+    original.length > 2_000_000 ||
+    !question.trim() ||
+    question.length > 2048 ||
+    !Number.isSafeInteger(widthUtf16) ||
+    widthUtf16 < 256 ||
+    widthUtf16 > 1600 ||
+    existingWindows.length > 16 ||
+    existingWindows.some(
+      (w) =>
+        !boundary(original, w.startUtf16) ||
+        !boundary(original, w.endUtf16) ||
+        w.startUtf16 >= w.endUtf16 ||
+        original.slice(w.startUtf16, w.endUtf16) !== w.text,
+    )
+  )
+    return null;
+  // Language-neutral Unicode normalization. This is a lexical *proposal*,
+  // never semantic support or authority over the supplied original.
+  const normalize = (text: string): string =>
+    text.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase("en-US");
+  const tokens = (text: string): string[] =>
+    (normalize(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+      (term) => term.length >= 4 && !/^\p{N}+$/u.test(term),
+    );
+  const ignored = new Set([
+    "what",
+    "which",
+    "where",
+    "when",
+    "does",
+    "have",
+    "that",
+    "this",
+    "with",
+    "from",
+    "would",
+    "could",
+    "should",
+    "about",
+    "were",
+    "whose",
+    "como",
+    "cual",
+    "cuales",
+    "donde",
+    "cuando",
+    "para",
+    "desde",
+    "entre",
+    "sobre",
+    "esta",
+    "este",
+    "estos",
+    "estas",
+    "segun",
+    "explique",
+    "describe",
+    "explain",
+  ]);
+  const queryTerms = [
+    ...new Set(tokens(question).filter((t) => !ignored.has(t))),
+  ];
+  if (!queryTerms.length || queryTerms.length > 100) return null;
+  const width = Math.min(widthUtf16, original.length);
+  const maxStart = original.length - width;
+  const step = Math.min(330, Math.max(128, Math.floor(width / 3)));
+  let selected: OriginalSourceSpan | null = null;
+  let topScore = 0;
+  for (let position = 0; position <= maxStart; position += step) {
+    const start = Math.min(position, maxStart);
+    let from = start;
+    let to = from + width;
+    while (!boundary(original, from) && from < to) from++;
+    while (!boundary(original, to) && to > from) to--;
+    if (from >= to) continue;
+    if (
+      existingWindows.some((w) => {
+        const overlap = Math.max(
+          0,
+          Math.min(w.endUtf16, to) - Math.max(w.startUtf16, from),
+        );
+        return overlap / (to - from) >= 0.75;
+      })
+    )
+      continue;
+    const passage = original.slice(from, to);
+    const present = new Set(tokens(passage));
+    const overlap = queryTerms.filter((t) => present.has(t)).length;
+    if (overlap < Math.min(queryTerms.length, 2)) continue;
+    // A length-bounded unique-term score limits keyword-stuffing effects.
+    // Ties are stable (earliest original offset), with no reviewer feedback.
+    const score = overlap;
+    if (score > topScore) {
+      topScore = score;
+      selected = {
+        startUtf16: from,
+        endUtf16: to,
+        text: passage,
+        matchingMode: "ORIGINAL_QUERY_WINDOW",
+      };
+    }
+    if (start === maxStart) break;
+  }
+  return selected;
 }

@@ -3,6 +3,8 @@ import {
   locateOriginalSourceSpan,
   expandOriginalSourceWindow,
   locateOriginalSourceSpanFromAnchors,
+  proposeQuestionFocusedOriginalWindow,
+  type OriginalSourceSpan,
 } from "../src/original-source-span.js";
 
 describe("literal original custody", () => {
@@ -150,6 +152,149 @@ describe("literal original custody", () => {
         alpha + "Unexpected gap".repeat(20) + beta,
         projected,
       ),
+    ).toBeNull();
+  });
+});
+
+describe("experimental original-byte query-window proposal", () => {
+  const prefix =
+    "😀 Initial text: the immutable audit ledger describes document retention.\n" +
+    "Routine status and lifecycle entries. ".repeat(45);
+  const middle =
+    "Fact: the reconciliation worker handles invoices and reconciliation reports.\n" +
+    "Detailed proof for the reconciliation worker. ".repeat(8);
+  const suffix =
+    "Other chapters discuss immutable source storage and revisions. ".repeat(
+      35,
+    );
+  const raw = prefix + middle + suffix;
+  const anchor = locateOriginalSourceSpan(
+    raw,
+    "the immutable audit ledger describes document retention.",
+  )!;
+
+  it("proposes an exact original window using question words, not answer or reviewer quote", () => {
+    const proposal = proposeQuestionFocusedOriginalWindow(
+      raw,
+      "Which worker handles invoice reconciliation?",
+      [anchor],
+      600,
+    );
+    expect(proposal?.matchingMode).toBe("ORIGINAL_QUERY_WINDOW");
+    expect(proposal?.text).toContain("reconciliation worker");
+    expect(proposal?.text).toContain("invoices");
+    expect(raw.slice(proposal!.startUtf16, proposal!.endUtf16)).toBe(
+      proposal!.text,
+    );
+    expect(proposal?.startUtf16).toBeGreaterThan(anchor.endUtf16);
+  });
+
+  it("is deterministic across repeated input and cannot forge original offsets", () => {
+    const selected = proposeQuestionFocusedOriginalWindow(
+      raw,
+      "Which worker handles invoice reconciliation?",
+      [anchor],
+      600,
+    );
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        raw,
+        "Which worker handles invoice reconciliation?",
+        [anchor],
+        600,
+      ),
+    ).toEqual(selected);
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        raw,
+        "Which worker handles invoice reconciliation?",
+        [{ ...anchor, text: "forged" }],
+        600,
+      ),
+    ).toBeNull();
+  });
+
+  it("rejects absent query evidence and uninformative stopwords", () => {
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        raw,
+        "Which hologram teleports zebras?",
+        [anchor],
+      ),
+    ).toBeNull();
+    expect(
+      proposeQuestionFocusedOriginalWindow(raw, "What does this mean?", [
+        anchor,
+      ]),
+    ).toBeNull();
+  });
+
+  it("does not select a nearly duplicate anchor as a second window", () => {
+    const only =
+      "The reconciliation worker handles invoices and reconciliations.";
+    const full: OriginalSourceSpan = {
+      text: only,
+      startUtf16: 0,
+      endUtf16: only.length,
+      matchingMode: "EXACT",
+    };
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        only,
+        "Which worker handles invoice reconciliation?",
+        [full],
+        600,
+      ),
+    ).toBeNull();
+  });
+
+  it("preserves surrogate boundaries and literal Unicode on a synthetic source", () => {
+    const original =
+      "😀".repeat(400) +
+      " The servicio handles conciliación bancaria en registros. " +
+      "🏦".repeat(400);
+    const selected = proposeQuestionFocusedOriginalWindow(
+      original,
+      "¿Cómo maneja el servicio la conciliación bancaria?",
+      [],
+      512,
+    );
+    expect(selected).not.toBeNull();
+    expect(original.slice(selected!.startUtf16, selected!.endUtf16)).toBe(
+      selected!.text,
+    );
+    expect(selected!.text.includes("�")).toBe(false);
+  });
+
+  it("rejects an oversized input, budget and malformed original boundaries", () => {
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        "a".repeat(2_000_001),
+        "invoice reconciliation",
+        [],
+      ),
+    ).toBeNull();
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        raw,
+        "invoice reconciliation",
+        [],
+        200,
+      ),
+    ).toBeNull();
+    expect(
+      proposeQuestionFocusedOriginalWindow(
+        raw,
+        "invoice reconciliation",
+        [],
+        1601,
+      ),
+    ).toBeNull();
+    const emoji = "😀a repeated literal test";
+    expect(
+      proposeQuestionFocusedOriginalWindow(emoji, "repeated literal", [
+        { text: "\uDE00a", startUtf16: 1, endUtf16: 3, matchingMode: "EXACT" },
+      ]),
     ).toBeNull();
   });
 });
