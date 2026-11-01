@@ -103,6 +103,10 @@ class PrivateReviewAuditTest(unittest.TestCase):
             self.assertEqual(len(items), 1)
             self.assertEqual(items[0]["writer_abstained"], "true")
             self.assertEqual(items[0]["statement"], "")
+            evidence = json.loads(items[0]["verified_source_passages"])
+            self.assertEqual(evidence[0]["sourceText"], row["passages"][0]["sourceText"])
+            self.assertEqual(evidence[0]["startUtf16"], row["passages"][0]["startUtf16"])
+            self.assertNotIn("originalSourceText", evidence[0])
             self.assertEqual(items[0]["abstention_justified"], "")
             self.assertEqual(items[0]["independent_reviewer_id"], "")
 
@@ -114,6 +118,51 @@ class PrivateReviewAuditTest(unittest.TestCase):
             private.write_text(json.dumps(sample()), "utf8")
             with self.assertRaisesRegex(ValueError, "MUST_REMAIN_WITH_PRIVATE_INPUT"):
                 mod.audit(private, root / "audit.json", root / "public.csv")
+
+    def test_source_review_hides_writer_and_preserves_complete_original(self):
+        import csv
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            private = root / "capture.jsonl"
+            review = root / "source-only.csv"
+            row = sample()
+            row["writer"]["answerText"] = "ANSWER_MUST_STAY_BLINDED"
+            private.write_text(json.dumps(row), "utf8")
+            mod.audit(private, root / "audit.json", source_review_csv=review)
+            with review.open(encoding="utf8", newline="") as handle:
+                records = list(csv.DictReader(handle))
+            self.assertEqual(len(records), 1)
+            record = records[0]
+            self.assertEqual(json.loads(record["verified_originals"]), {
+                row["passages"][0]["originalSourceSha256"]: row["passages"][0]["originalSourceText"]
+            })
+            self.assertNotIn("ANSWER_MUST_STAY_BLINDED", review.read_text("utf8"))
+            self.assertNotIn("writer_answer", record)
+            self.assertEqual(record["source_answerability"], "")
+            self.assertEqual(record["review_scope"], "PRESENTED_ORIGINALS_NOT_ENTIRE_CORPUS")
+
+    def test_source_review_rejects_external_destination_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            private = root / "private" / "capture.jsonl"
+            private.parent.mkdir()
+            private.write_text(json.dumps(sample()), "utf8")
+            result = root / "audit.json"
+            with self.assertRaisesRegex(ValueError, "MUST_REMAIN_WITH_PRIVATE_INPUT"):
+                mod.audit(private, result, source_review_csv=root / "public.csv")
+            self.assertFalse(result.exists())
+
+    def test_review_outputs_cannot_overwrite_input_or_each_other(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            private = root / "capture.jsonl"
+            private.write_text(json.dumps(sample()), "utf8")
+            original = private.read_bytes()
+            with self.assertRaisesRegex(ValueError, "OUTPUT_COLLISION"):
+                mod.audit(private, root / "audit.json", source_review_csv=private)
+            self.assertEqual(private.read_bytes(), original)
+            with self.assertRaisesRegex(ValueError, "OUTPUT_COLLISION"):
+                mod.audit(private, root / "audit.json", root / "review.csv", root / "review.csv")
 
     def test_no_preapproved_gold(self):
         forged = sample()

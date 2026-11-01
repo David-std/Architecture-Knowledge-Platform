@@ -18,7 +18,17 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf8")).hexdigest()
 
 
-def audit(input_file: Path, output_file: Path, review_csv: Path | None = None) -> dict:
+def audit(input_file: Path, output_file: Path, review_csv: Path | None = None, source_review_csv: Path | None = None) -> dict:
+    private_root = input_file.resolve().parent
+    destinations = [output_file.resolve()]
+    for target in (review_csv, source_review_csv):
+        if target is not None:
+            if not target.resolve().is_relative_to(private_root):
+                raise ValueError("PRIVATE_REVIEW_CSV_MUST_REMAIN_WITH_PRIVATE_INPUT")
+            destinations.append(target.resolve())
+    if input_file.resolve() in destinations or len(set(destinations)) != len(destinations):
+        raise ValueError("PRIVATE_REVIEW_OUTPUT_COLLISION")
+    source_rows = []
     rows = [json.loads(line) for line in input_file.read_text("utf8").splitlines() if line.strip()]
     if not rows:
         raise ValueError("PRIVATE_REVIEW_INPUT_EMPTY")
@@ -43,6 +53,17 @@ def audit(input_file: Path, output_file: Path, review_csv: Path | None = None) -
             if cid in excerpts:
                 raise ValueError("PRIVATE_REVIEW_CITATION_DUPLICATE")
             excerpts[cid] = passage
+        originals = {}
+        for passage in excerpts.values():
+            originals[passage["originalSourceSha256"]] = passage["originalSourceText"]
+        source_rows.append({
+            "case_sha256": row["caseSha256"], "language": row["language"],
+            "question": row["question"],
+            "review_scope": "PRESENTED_ORIGINALS_NOT_ENTIRE_CORPUS",
+            "verified_originals": json.dumps(originals, ensure_ascii=False),
+            "source_answerability": "", "reviewer_evidence_quote": "",
+            "independent_reviewer_id": "", "reviewed_at_utc": "",
+        })
         writer = row["writer"]
         statements = writer.get("statements", [])
         if any(item.get("citationId") not in excerpts for item in statements):
@@ -83,6 +104,12 @@ def audit(input_file: Path, output_file: Path, review_csv: Path | None = None) -
                 "start_utf16": cited["startUtf16"] if cited else "",
                 "end_utf16": cited["endUtf16"] if cited else "",
                 "verified_source_excerpt": cited["sourceText"] if cited else "",
+                "verified_source_passages": json.dumps([
+                    {key: passage[key] for key in (
+                        "citationId", "originalSourceSha256", "startUtf16",
+                        "endUtf16", "sourceText",
+                    )} for passage in excerpts.values()
+                ], ensure_ascii=False),
                 "source_answerability": "",
                 "claim_faithfulness": "",
                 "answer_addresses_question": "",
@@ -127,7 +154,7 @@ def audit(input_file: Path, output_file: Path, review_csv: Path | None = None) -
             "case_sha256", "language", "question", "writer_answer",
             "writer_abstained", "statement", "citation_id",
             "original_source_sha256", "start_utf16", "end_utf16",
-            "verified_source_excerpt", "source_answerability",
+            "verified_source_excerpt", "verified_source_passages", "source_answerability",
             "claim_faithfulness", "answer_addresses_question",
             "abstention_justified", "independent_reviewer_id", "reviewed_at_utc",
         ]
@@ -135,6 +162,11 @@ def audit(input_file: Path, output_file: Path, review_csv: Path | None = None) -
             writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
             writer.writeheader()
             writer.writerows(review_rows)
+    if source_review_csv is not None:
+        with source_review_csv.open("w", encoding="utf8", newline="") as handle:
+            source_writer = csv.DictWriter(handle, fieldnames=list(source_rows[0]), lineterminator="\n")
+            source_writer.writeheader()
+            source_writer.writerows(sorted(source_rows, key=lambda row: row["case_sha256"]))
     print("ORIGINAL_CUSTODY_AUDIT", json.dumps(result["counts"]), "independent_gold=False")
     return result
 
@@ -144,5 +176,6 @@ if __name__ == "__main__":
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--review-csv", type=Path)
+    parser.add_argument("--source-review-csv", type=Path)
     arguments = parser.parse_args()
-    audit(arguments.input, arguments.output, arguments.review_csv)
+    audit(arguments.input, arguments.output, arguments.review_csv, arguments.source_review_csv)
