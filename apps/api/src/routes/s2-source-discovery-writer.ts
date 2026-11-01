@@ -266,19 +266,44 @@ export function registerS2SourceDiscoveryWriterRoutes(
           .send({ code: "S2_SOURCE_CURRENT_CUSTODY_FAILED" });
       const verified: Awaited<ReturnType<typeof originalBoundSourcePassage>>[] =
         [];
-      try {
-        for (const ref of discovery.references)
-          verified.push(
-            await originalBoundSourcePassage(db, store, stored.space_id, ref),
+      const verifiedRefs: typeof discovery.references = [];
+      let unmappableSourceReferences = 0;
+      for (const ref of discovery.references) {
+        try {
+          const original = await originalBoundSourcePassage(
+            db,
+            store,
+            stored.space_id,
+            ref,
           );
-      } catch {
+          verified.push(original);
+          verifiedRefs.push(ref);
+        } catch (error) {
+          // A nonliteral converted RST/HTML fragment is not evidence. Ignore
+          // only that individual unanchored fragment. A missing, corrupted,
+          // changed or unauthorized original still withholds the whole run.
+          if (
+            error instanceof Error &&
+            error.message === "SOURCE_ORIGINAL_ORIGIN_NOT_VERIFIED"
+          ) {
+            unmappableSourceReferences++;
+            continue;
+          }
+          return {
+            status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+            modelInvoked: false,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
+      }
+      if (!verified.length)
         return {
           status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
           modelInvoked: false,
           productionAdmission: false,
           releaseGateAccepted: false,
         };
-      }
       const originals = verified.map((entry) => entry.original);
       const passages: WriterProbeInput["passages"] = verified.map(
         (entry, i) => {
@@ -385,7 +410,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
       // Re-read original bytes after model inference. A DB-only check would
       // miss an object removed or corrupted during Writer execution.
       try {
-        for (const [i, ref] of discovery.references.entries()) {
+        for (const [i, ref] of verifiedRefs.entries()) {
           const second = await originalBoundSourcePassage(
             db,
             store,
@@ -494,6 +519,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
         completionTokens: observed.completionTokens,
         claimCount: claimObservations.length,
         sourcePassageCount: verified.length,
+        unmappableSourceReferences,
         questionSupportCount,
         questionContradictionCount,
         questionReaderCheckedCount: questionEvidence.length,

@@ -24,7 +24,7 @@ def post(path: str, token: str, payload: dict, timeout=75) -> tuple[int,dict]:
     except Exception as e:
         return 0,{"code":type(e).__name__}
 
-def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12):
+def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1):
     state=json.loads(state_path.read_text("utf8"))
     with zipfile.ZipFile(zip_path) as archive:
         cases=[c for c in json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
@@ -41,7 +41,7 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12):
         req={"spaceId":state["spaceId"],"vaultId":state["vaultId"],
              "query":case["question"],"mode":"SOURCE_BACKED",
              "packetMode":"FULL_CONTEXT_PACKET",
-             "includeSourceCandidates":True,"limit":1}
+             "includeSourceCandidates":True,"limit":candidate_limit}
         context_http,packet=post("/v1/context",state["token"],req)
         row={"questionKeySha256":case["questionKeySha256"],
              "language":case["language"],"sourceFamily":case["sourceFamily"],
@@ -61,7 +61,8 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12):
             row["writerHttp"]=writer_http
             row["status"]=diag.get("status") or diag.get("code")
             row["reasonCode"]=diag.get("reason")
-            for k in ("modelInvoked","sourcePassageCount","claimCount",
+            for k in ("modelInvoked","sourcePassageCount",
+                      "unmappableSourceReferences","claimCount",
                       "questionSupportCount","claimReaderSupportCount",
                       "productionAdmission","releaseGateAccepted","providerMs"):
                 if k in diag:row[k]=diag[k]
@@ -84,5 +85,6 @@ if __name__=="__main__":
     a.add_argument("--state",required=True,type=Path)
     a.add_argument("--output",required=True,type=Path)
     a.add_argument("--max-cases",type=int,default=12)
+    a.add_argument("--candidate-limit",type=int,choices=[1,2,3,4],default=1)
     args=a.parse_args()
-    run(args.input_zip,args.state,args.output,args.max_cases)
+    run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit)

@@ -112,46 +112,77 @@ function setup(params?: {
   sourceBody?: string;
   providerFails?: boolean;
   revokeAfter?: boolean;
+  secondUnmappable?: boolean;
+  secondMissingOriginal?: boolean;
 }) {
-  let packetReads = 0;
-  const query = vi.fn().mockImplementation(async (sql: string) => {
-    if (sql.includes("from context_packets")) {
-      packetReads++;
-      if (params?.revokeAfter && packetReads > 1) return { rows: [] };
-      return { rows: [stored] };
-    }
-    if (sql.includes("from source_projection_units")) {
-      return {
-        rows: [
-          {
-            source_id: sourceId,
-            source_sha256: sourceSha,
-            source_object_key: "sha256/" + sourceSha,
-            source_byte_size: String(Buffer.byteLength(raw)),
-            source_media_type: "text/markdown",
-            source_artifact_id: artifactId,
-            source_markdown_hash: hash(raw),
-            vault_id: vaultId,
-            unit_key: "unit-1",
-            unit_type: "paragraph",
-            heading_path: [],
-            body: params?.sourceBody ?? body,
-            body_sha256: unitSha,
-            source_span_sha256: unitSha,
+  const transformedBody =
+    "Invented RST conversion that cannot be located in the frozen original.";
+  const secondRef = {
+    ...reference,
+    unitKey: "unit-2",
+    bodySha256: hash(transformedBody),
+    originalSpanSha256: hash(transformedBody),
+  };
+  const fixtureStored =
+    params?.secondUnmappable || params?.secondMissingOriginal
+      ? {
+          ...stored,
+          packet: {
+            ...packet,
+            sourceDiscovery: {
+              ...packet.sourceDiscovery,
+              references: [reference, secondRef],
+            },
           },
-        ],
-      };
-    }
-    throw Error("Unexpected SQL");
-  });
+        }
+      : stored;
+  let packetReads = 0;
+  const query = vi
+    .fn()
+    .mockImplementation(async (sql: string, args?: unknown[]) => {
+      if (sql.includes("from context_packets")) {
+        packetReads++;
+        if (params?.revokeAfter && packetReads > 1) return { rows: [] };
+        return { rows: [fixtureStored] };
+      }
+      if (sql.includes("from source_projection_units")) {
+        const second = args?.[6] === "unit-2";
+        return {
+          rows: [
+            {
+              source_id: sourceId,
+              source_sha256: sourceSha,
+              source_object_key: "sha256/" + sourceSha,
+              source_byte_size: String(Buffer.byteLength(raw)),
+              source_media_type: "text/markdown",
+              source_artifact_id: artifactId,
+              source_markdown_hash: hash(raw),
+              vault_id: vaultId,
+              unit_key: second ? "unit-2" : "unit-1",
+              unit_type: "paragraph",
+              heading_path: [],
+              body: second ? transformedBody : (params?.sourceBody ?? body),
+              body_sha256: second ? hash(transformedBody) : unitSha,
+              source_span_sha256: second ? hash(transformedBody) : unitSha,
+            },
+          ],
+        };
+      }
+      throw Error("Unexpected SQL");
+    });
   const bytes = Buffer.from(raw, "utf8");
+  let sourceLookups = 0;
   const store: ObjectStore = {
-    exists: vi.fn(async () => ({
-      bucket: "raw",
-      key: "sha256/" + sourceSha,
-      sha256: sourceSha,
-      bytes: bytes.length,
-    })),
+    exists: vi.fn(async () => {
+      sourceLookups++;
+      if (params?.secondMissingOriginal && sourceLookups === 2) return null;
+      return {
+        bucket: "raw",
+        key: "sha256/" + sourceSha,
+        sha256: sourceSha,
+        bytes: bytes.length,
+      };
+    }),
     get: vi.fn(async () => Readable.from([bytes])),
     putImmutable: vi.fn(async () => {
       throw Error("no writes");
@@ -225,6 +256,59 @@ describe("SOURCE original-bound Writer shadow", () => {
     expect(JSON.stringify(value)).not.toContain(raw);
     expect(resources.generate).toHaveBeenCalledTimes(1);
     expect(resources.store.get).toHaveBeenCalledTimes(2);
+    await app.close();
+  });
+
+  it("uses only verifiably original-bound passages when one RST projection is unmappable", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup({ secondUnmappable: true });
+    const app = Fastify({ logger: false });
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      resources.db,
+      resources.store,
+      resources.provider,
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/s2/source-discovery/generate-audit",
+      payload: { packetId, packetHash, language: "en" },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+      sourcePassageCount: 1,
+      unmappableSourceReferences: 1,
+      productionAdmission: false,
+      releaseGateAccepted: false,
+      rawOriginalBytesReverified: true,
+    });
+    expect(resources.generate).toHaveBeenCalledOnce();
+    expect(resources.store.get).toHaveBeenCalledTimes(3);
+    await app.close();
+  });
+
+  it("never skips a missing original object even when another passage is valid", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    const resources = setup({ secondMissingOriginal: true });
+    const app = Fastify({ logger: false });
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      resources.db,
+      resources.store,
+      resources.provider,
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/s2/source-discovery/generate-audit",
+      payload: { packetId, packetHash, language: "en" },
+    });
+    expect(response.json()).toMatchObject({
+      status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+      modelInvoked: false,
+      productionAdmission: false,
+    });
+    expect(resources.generate).not.toHaveBeenCalled();
     await app.close();
   });
 
