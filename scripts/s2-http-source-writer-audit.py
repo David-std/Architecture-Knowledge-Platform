@@ -5,7 +5,7 @@ The result is structural / Reader diagnostic only. It NEVER labels a final
 answer correct or enables production/source claim admission.
 """
 from __future__ import annotations
-import argparse, json, time, urllib.request, urllib.error, zipfile
+import argparse, hashlib, json, time, urllib.request, urllib.error, zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -25,6 +25,17 @@ def post(path: str, token: str, payload: dict, timeout=75) -> tuple[int,dict]:
         return 0,{"code":type(e).__name__}
 
 def choose_cases(cases: list[dict], families: list[str], disposition: str, selection: str) -> list[dict]:
+    if len(families) != len(set(families)):
+        raise ValueError("SOURCE_WRITER_FAMILY_DUPLICATE")
+    case_keys = [c["questionKeySha256"] for c in cases]
+    if len(case_keys) != len(set(case_keys)):
+        raise ValueError("SOURCE_WRITER_CASE_KEY_DUPLICATE")
+    if any(c["sourceFamily"] not in families for c in cases):
+        raise ValueError("SOURCE_WRITER_CASE_FAMILY_UNKNOWN")
+    if any(c["language"] not in ("en", "es") for c in cases):
+        raise ValueError("SOURCE_WRITER_CASE_LANGUAGE_INVALID")
+    if any(c["proposedDisposition"] not in ("EXPLICITLY_DECIDABLE", "NOT_SUPPORTED") for c in cases):
+        raise ValueError("SOURCE_WRITER_CASE_DISPOSITION_INVALID")
     chosen = []
     eligible = [c for c in cases if c["proposedDisposition"] == disposition]
     if selection == "STRATIFIED":
@@ -60,11 +71,19 @@ def choose_cases(cases: list[dict], families: list[str], disposition: str, selec
 def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1,
         disposition:str="EXPLICITLY_DECIDABLE", selection:str="STRATIFIED", offset:int=0,
         family:str|None=None):
+    if output.resolve() in (zip_path.resolve(), state_path.resolve()):
+        raise ValueError("SOURCE_WRITER_OUTPUT_INPUT_COLLISION")
+    if output.exists():
+        raise ValueError("SOURCE_WRITER_OUTPUT_EXISTS")
+    with zip_path.open("rb") as dataset_file:
+        dataset_sha256=hashlib.file_digest(dataset_file, "sha256").hexdigest()
+    evaluator_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     state=json.loads(state_path.read_text("utf8"))
     with zipfile.ZipFile(zip_path) as archive:
         cases=json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
         families=[f["publisherFamily"] for f in json.loads(archive.read("candidate-source-manifest.json"))["families"]]
     chosen=choose_cases(cases, families, disposition, selection)
+    disposition_case_count=sum(c["proposedDisposition"]==disposition for c in cases)
     if family is not None:
         if family not in families:
             raise ValueError("SOURCE_WRITER_UNKNOWN_FAMILY")
@@ -72,6 +91,9 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
     if offset < 0 or max_cases < 1 or not chosen[offset:offset+max_cases]:
         raise ValueError("SOURCE_WRITER_CASE_RANGE_INVALID")
     batch=chosen[offset:offset+max_cases]
+    batch_sha256=hashlib.sha256(json.dumps(
+        [c["questionKeySha256"] for c in batch], separators=(",", ":")
+    ).encode("utf8")).hexdigest()
     results=[]
     for case in batch:
         start=time.perf_counter()
@@ -116,6 +138,13 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
         output.write_text(json.dumps({"executionKind":"AUTHENTICATED_DISPOSABLE_SOURCE_WRITER_EVAL",
             "selection":selection,"offset":offset,"familyFilter":family,
             "eligibleCaseCount":len(chosen),
+            "plannedCaseCount":len(batch),"completedCaseCount":len(results),
+            "batchComplete":len(results)==len(batch),
+            "dispositionCaseCount":disposition_case_count,
+            "entireDispositionComplete":selection=="ALL" and family is None and offset==0 and len(results)==disposition_case_count,
+            "datasetSha256":dataset_sha256,"evaluatorSha256":evaluator_sha256,
+            "orderedBatchSha256":batch_sha256,
+            "runtimeProvenanceVerified":False,
             "disposition":disposition,"candidateLimit":candidate_limit,
             "productionAnswerAccuracyMeasured":False,
             "claimsIndependentlyAdjudicated":False,
