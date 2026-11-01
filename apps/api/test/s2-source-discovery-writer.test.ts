@@ -259,6 +259,141 @@ describe("SOURCE original-bound Writer shadow", () => {
     await app.close();
   });
 
+  it("reuses the governed private review sink after verified SOURCE custody without exposing prose over HTTP", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED", "true");
+    const resources = setup();
+    const sink = vi.fn(async () => {});
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        undefined,
+        sink,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      expect(sink).toHaveBeenCalledOnce();
+      const sample = sink.mock
+        .calls[0]![0] as import("../src/routes/s2-native-writer.js").S2PrivateShadowReviewSample;
+      expect(sample.writer.answerText).toBe("rustup.");
+      expect(sample.writer.statements).toEqual([
+        { text: "rustup.", citationId: "SECTION1" },
+      ]);
+      expect(sample.passages[0]!.originalSourceText).toBe(raw);
+      expect(sample.passages[0]!.sourceText).toBe(body);
+      expect(sample.review).toMatchObject({
+        sourceAnswerability: null,
+        claimFaithfulness: null,
+        independentReviewerIdentityVerified: false,
+        semanticGoldVerified: false,
+        releaseGateAccepted: false,
+      });
+      expect(JSON.stringify(response.json())).not.toContain("rustup.");
+      expect(JSON.stringify(response.json())).not.toContain("Introduction");
+      expect(resources.store.get).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("fails closed if private SOURCE review capture is required but unavailable", async () => {
+    vi.stubEnv("AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED", "true");
+    const resources = setup();
+    const app = Fastify({ logger: false });
+    try {
+      expect(() =>
+        registerS2SourceDiscoveryWriterRoutes(
+          app,
+          resources.db,
+          resources.store,
+          resources.provider,
+        ),
+      ).toThrow("S2_SOURCE_PRIVATE_REVIEW_SINK_REQUIRED");
+      const failing = Fastify({ logger: false });
+      try {
+        registerS2SourceDiscoveryWriterRoutes(
+          failing,
+          resources.db,
+          resources.store,
+          resources.provider,
+          undefined,
+          async () => {
+            throw Error("PRIVATE_REVIEW_SINK_FAILURE");
+          },
+        );
+        const response = await failing.inject({
+          method: "POST",
+          url: "/v1/s2/source-discovery/generate-audit",
+          payload: { packetId, packetHash, language: "en" },
+        });
+        expect(response.json()).toMatchObject({
+          status: "WITHHELD_PRIVATE_REVIEW_CAPTURE_FAILED",
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        });
+        expect(JSON.stringify(response.json())).not.toContain("rustup.");
+      } finally {
+        await failing.close();
+      }
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("feeds only literal neighboring ORIGINAL bytes into an opt-in bounded Writer window", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "true");
+    const resources = setup();
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        expandedOriginalWindowCount: 1,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+        rawOriginalBytesReverified: true,
+      });
+      expect(resources.generate).toHaveBeenCalledOnce();
+      const serialized = Buffer.from(
+        resources.generate.mock.calls[0]![0] as Uint8Array,
+      ).toString("utf8");
+      expect(serialized).toContain("Introduction");
+      expect(serialized).toContain("rustup manages Rust versions");
+      expect(serialized).toContain("Next");
+      expect(JSON.stringify(response.json())).not.toContain("Introduction");
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses only verifiably original-bound passages when one RST projection is unmappable", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     const resources = setup({ secondUnmappable: true });

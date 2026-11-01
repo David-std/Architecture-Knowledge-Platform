@@ -4,7 +4,7 @@ export interface OriginalSourceSpan {
   readonly startUtf16: number;
   readonly endUtf16: number;
   readonly text: string;
-  readonly matchingMode: "EXACT" | "WHITESPACE_EQUIVALENT";
+  readonly matchingMode: "EXACT" | "WHITESPACE_EQUIVALENT" | "ORIGINAL_WINDOW";
 }
 const WHITESPACE = /\s/u;
 function boundary(s: string, n: number): boolean {
@@ -101,4 +101,39 @@ export function locateOriginalSourceSpan(
         matchingMode: "WHITESPACE_EQUIVALENT",
       }
     : null;
+}
+
+/**
+ * Extend a previously VERIFIED literal anchor using the SAME immutable
+ * original bytes, not a guessed/LLM-generated neighboring unit. Useful for
+ * multi-unit questions when the answer straddles extraction boundaries.
+ *
+ * The extra context is evaluation-only and never promotes SOURCE trust.
+ */
+export function expandOriginalSourceWindow(
+  original: string,
+  anchor: OriginalSourceSpan,
+  paddingUtf16 = 320,
+): OriginalSourceSpan | null {
+  if (
+    !Number.isSafeInteger(paddingUtf16) ||
+    paddingUtf16 < 1 ||
+    paddingUtf16 > 512 ||
+    !boundary(original, anchor.startUtf16) ||
+    !boundary(original, anchor.endUtf16) ||
+    anchor.startUtf16 >= anchor.endUtf16 ||
+    original.slice(anchor.startUtf16, anchor.endUtf16) !== anchor.text
+  )
+    return null;
+  let from = Math.max(0, anchor.startUtf16 - paddingUtf16);
+  let to = Math.min(original.length, anchor.endUtf16 + paddingUtf16);
+  while (from < anchor.startUtf16 && !boundary(original, from)) from++;
+  while (to > anchor.endUtf16 && !boundary(original, to)) to--;
+  if (from > anchor.startUtf16 || to < anchor.endUtf16) return null;
+  return {
+    startUtf16: from,
+    endUtf16: to,
+    text: original.slice(from, to),
+    matchingMode: "ORIGINAL_WINDOW",
+  };
 }

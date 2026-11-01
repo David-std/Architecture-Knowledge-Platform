@@ -23,9 +23,14 @@ import { readAndVerifyRawEvidence } from "./audit-export.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
 import {
   locateOriginalSourceSpan,
+  expandOriginalSourceWindow,
   type OriginalSourceSpan,
 } from "../original-source-span.js";
 import { observeSourcePassageEvidence } from "../source-reader-observations.js";
+import type {
+  S2PrivateShadowReviewSample,
+  S2PrivateShadowReviewSink,
+} from "./s2-native-writer.js";
 
 const digest = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
@@ -191,7 +196,12 @@ export function registerS2SourceDiscoveryWriterRoutes(
   store: ObjectStore,
   provider: S2AtomicWriterProvider,
   verifier?: QueryConditionedEvidenceVerifier,
+  privateReviewSink?: S2PrivateShadowReviewSink,
 ): void {
+  const privateReviewCaptureEnabled =
+    process.env.AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED === "true";
+  if (privateReviewCaptureEnabled && !privateReviewSink)
+    throw new Error("S2_SOURCE_PRIVATE_REVIEW_SINK_REQUIRED");
   app.post(
     "/v1/s2/source-discovery/generate-audit",
     {
@@ -305,19 +315,31 @@ export function registerS2SourceDiscoveryWriterRoutes(
           releaseGateAccepted: false,
         };
       const originals = verified.map((entry) => entry.original);
+      // Reuse the same raw original verified during custody checks. When
+      // enabled for evaluation, a bounded neighboring window captures facts
+      // crossing projected unit boundaries without inventing SOURCE text.
+      const sourceWindowEnabled =
+        process.env.AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED === "true";
       const passages: WriterProbeInput["passages"] = verified.map(
         (entry, i) => {
           const original = entry.original;
-          const passage = entry.originSpan.text;
-          const start = entry.originSpan.startUtf16;
+          const window = sourceWindowEnabled
+            ? expandOriginalSourceWindow(
+                new TextDecoder("utf-8", { fatal: true }).decode(
+                  original.fileBytes,
+                ),
+                entry.originSpan,
+              )
+            : null;
+          const span = window ?? entry.originSpan;
           return {
             id: "SECTION" + (i + 1),
-            text: passage,
+            text: span.text,
             original: {
               documentKeySha256: original.documentKeySha256,
               fileSha256: original.fileSha256,
-              startUtf16: start,
-              endUtf16: start + passage.length,
+              startUtf16: span.startUtf16,
+              endUtf16: span.endUtf16,
             },
           };
         },
@@ -504,6 +526,59 @@ export function registerS2SourceDiscoveryWriterRoutes(
           admitted: false,
         });
       }
+      // Reuse the governed Writer's existing PRIVATE reviewer sample contract
+      // rather than exposing untrusted answer prose over HTTP or promoting it.
+      // Capture is permitted only after current ACL, packet and raw-object
+      // custody have been checked again after model inference.
+      if (privateReviewCaptureEnabled && privateReviewSink) {
+        try {
+          const sample: S2PrivateShadowReviewSample = {
+            schemaVersion: "akp.s2.private-shadow-review-sample.v1",
+            caseSha256: testCase.caseKeySha256,
+            packetSha256: digest(packet.packetHash),
+            language: input.data.language,
+            question: packet.query,
+            passages: passages.map((passage, index) => ({
+              citationId: passage.id,
+              sourceText: passage.text,
+              originalSourceSha256: originals[index]!.fileSha256,
+              originalSourceText: new TextDecoder("utf-8", {
+                fatal: true,
+              }).decode(originals[index]!.fileBytes),
+              startUtf16: passage.original!.startUtf16,
+              endUtf16: passage.original!.endUtf16,
+            })),
+            writer: {
+              answerText: observed.answerText ?? "",
+              abstained: observed.abstained === true,
+              statements: observed.statements.map((statement) => ({
+                text: statement.text,
+                citationId: statement.citationId,
+              })),
+              requestSha256: observed.requestSha256,
+              responseSha256: observed.responseSha256,
+              modelDigestSha256: provider.modelDigestSha256,
+              providerMs,
+            },
+            review: {
+              sourceAnswerability: null,
+              claimFaithfulness: null,
+              abstentionJustified: null,
+              independentReviewerIdentityVerified: false,
+              semanticGoldVerified: false,
+              releaseGateAccepted: false,
+            },
+          };
+          await privateReviewSink(sample);
+        } catch {
+          return {
+            status: "WITHHELD_PRIVATE_REVIEW_CAPTURE_FAILED",
+            modelInvoked: true,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
+      }
       return {
         status: observed.abstained
           ? "SOURCE_WRITER_ABSTAINED"
@@ -519,6 +594,14 @@ export function registerS2SourceDiscoveryWriterRoutes(
         completionTokens: observed.completionTokens,
         claimCount: claimObservations.length,
         sourcePassageCount: verified.length,
+        expandedOriginalWindowCount: sourceWindowEnabled
+          ? passages.filter(
+              (passage, i) =>
+                passage.original?.startUtf16 !==
+                  verified[i]?.originSpan.startUtf16 ||
+                passage.original?.endUtf16 !== verified[i]?.originSpan.endUtf16,
+            ).length
+          : 0,
         unmappableSourceReferences,
         questionSupportCount,
         questionContradictionCount,

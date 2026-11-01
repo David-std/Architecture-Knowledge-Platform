@@ -421,6 +421,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       rawObjectStore,
       s2WriterProvider,
       runtimeEvidenceVerifier,
+      dependencies.s2PrivateShadowReviewSink,
     );
   }
   if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {

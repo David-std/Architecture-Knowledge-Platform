@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { locateOriginalSourceSpan } from "../src/original-source-span.js";
+import {
+  locateOriginalSourceSpan,
+  expandOriginalSourceWindow,
+} from "../src/original-source-span.js";
 
 describe("literal original custody", () => {
   it("retains exact unique UTF-16 offsets", () => {
@@ -44,5 +47,46 @@ describe("literal original custody", () => {
     ).toMatchObject({
       text: "😀 with source assertions",
     });
+  });
+  it("extends a verified span into adjacent ORIGINAL text without changing any byte", () => {
+    const raw =
+      "First section: rustup installs toolchains.\n\nRustup manages Rust versions.\n\nThe active default can be changed with rustup default.";
+    const anchor = locateOriginalSourceSpan(
+      raw,
+      "Rustup manages Rust versions.",
+    );
+    expect(anchor).not.toBeNull();
+    const window = expandOriginalSourceWindow(raw, anchor!, 120);
+    expect(window?.matchingMode).toBe("ORIGINAL_WINDOW");
+    expect(window?.text).toContain("rustup default");
+    expect(window?.text).toContain("rustup installs toolchains");
+    expect(raw.slice(window!.startUtf16, window!.endUtf16)).toBe(window!.text);
+    expect(window!.startUtf16).toBeLessThanOrEqual(anchor!.startUtf16);
+    expect(window!.endUtf16).toBeGreaterThanOrEqual(anchor!.endUtf16);
+  });
+  it("rejects fabricated anchors, impossible offsets, and oversized padding", () => {
+    const raw = "Rustup manages Rust versions.";
+    const anchor = locateOriginalSourceSpan(raw, raw)!;
+    expect(
+      expandOriginalSourceWindow(raw, { ...anchor, text: "fake" }),
+    ).toBeNull();
+    expect(expandOriginalSourceWindow(raw, anchor, 513)).toBeNull();
+    expect(
+      expandOriginalSourceWindow(raw, { ...anchor, startUtf16: -1 }),
+    ).toBeNull();
+  });
+  it("does not split Unicode surrogate pairs at extension boundaries", () => {
+    const raw =
+      "\uD83D\uDE00" +
+      "A".repeat(30) +
+      "Rust versions are managed by rustup." +
+      "\uD83D\uDE00";
+    const anchor = locateOriginalSourceSpan(
+      raw,
+      "Rust versions are managed by rustup.",
+    )!;
+    const window = expandOriginalSourceWindow(raw, anchor, 31)!;
+    expect(raw.slice(window.startUtf16, window.endUtf16)).toBe(window.text);
+    expect(window.text.includes("\uFFFD")).toBe(false);
   });
 });

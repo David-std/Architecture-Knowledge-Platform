@@ -62,6 +62,7 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
             row["status"]=diag.get("status") or diag.get("code")
             row["reasonCode"]=diag.get("reason")
             for k in ("modelInvoked","sourcePassageCount",
+                      "expandedOriginalWindowCount",
                       "unmappableSourceReferences","claimCount",
                       "questionSupportCount","claimReaderSupportCount",
                       "productionAdmission","releaseGateAccepted","providerMs"):

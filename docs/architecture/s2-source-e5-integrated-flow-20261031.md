@@ -103,3 +103,43 @@ The six structurally affirmative cases in the four-reference run are Node.js ES,
 Private per-case diagnostics, no source texts/credentials committed: `reports/local/s2-http-e5-writer-evaluation-20261031.json` and `reports/local/s2-http-e5-writer-four-passages-20261031.json`.
 
 **Next integration steps:** Run lexical+4 against E5+4 under identical code/settings; implement a per-case scored independent atomic answer/citation gold review; improve source-window assembly and provenance for multi-unit RST/HTML (without accepting non-verifiable raw spans), then measure independently verified answer resolution across all 120. Node 24 CI and a bounded model timeout remain release gates. Avoid adding isolated model hacks or counting abstentions as resolved positive questions.
+
+## Controlled four-reference native Writer comparison (completed, 2026-10-31)
+
+Both arms used **the same authenticated ContextPacket → verified original SOURCE references → native Writer → claim audit route**, the same 12 owner-proposed questions (six EN / six ES, one per original family), identical four-reference limit, local pinned Qwen 2.5 7B, deterministic decoding settings, original custody and non-admission safeguards. The only intentional retrieval change was `AKP_SOURCE_VECTOR_ENABLED=false` versus `true`; the new per-reference strict original filtering was active in both arms.
+
+| HTTP Writer outcome                                           | Four references, lexical | Four references, E5 + lexical |
+| ------------------------------------------------------------- | -----------------------: | ----------------------------: |
+| Structurally valid affirmative **pending independent review** |                     3/12 |                          6/12 |
+| Structurally valid abstention                                 |                     5/12 |                          2/12 |
+| Structurally rejected model output                            |                     4/12 |                          3/12 |
+| Whole request withheld by raw-original custody                |                     0/12 |                          1/12 |
+| Authenticated HTTP completed                                  |                    12/12 |                         12/12 |
+| Claims admitted to production                                 |                        0 |                             0 |
+| Independently adjudicated correct answers                     |         **Not measured** |              **Not measured** |
+
+Four families became structurally affirmative under E5 but not lexical: Pandas ES, PyTorch ES, NumPy EN, Celery ES. Redis EN regressed from structurally affirmative to structurally rejected; Go ES regressed from abstention to source custody withholding. These per-case regressions prevent any unqualified acceptance claim. Structural acceptance is **not answer factual accuracy**, source entailment, or an approved claim.
+
+Local per-case data: `reports/local/s2-http-lexical-writer-four-passages-20261031.json` and `reports/local/s2-http-e5-writer-four-passages-20261031.json`, both ignored from Git. A previously failed lexical-control restart was resolved by starting the existing API using the locally scoped, git-ignored lab configuration; **no new engine, database or model was introduced**.
+
+The existing local multilingual extractive QA Reader was also smoke-tested with the direct Rust/rustup sentence in EN and ES. It returned `INSUFFICIENT` in both cases at the initial 0.5 diagnostic score threshold. This is **not a validated semantic accuracy gate**. It remains unconfigured for admission rather than treating any model's score as independent correctness.
+
+## Bounded verified-original windows in the same native Writer route (opt-in)
+
+The existing `originalBoundSourcePassage` first verifies the SHA-256 of the immutable raw SOURCE object, unit identity, authorized ContextPacket and a _unique_ exact or whitespace-equivalent original anchor. The new `expandOriginalSourceWindow` may then add at most **320 UTF-16 code units on either side** by copying text directly from that verified, same original object, without crossing Unicode surrogate boundaries. No inference, synthetic summary, adjacent-foreign-document join, or additional trust is introduced. The Writer still validates its request against original raw bytes; the same artifact is re-fetched after inference, and generated claims remain unadmitted. A nonlocalizable source fragment remains excluded; this option **does not** solve transformed RST/HTML anchoring.
+
+The feature flag `AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED=true` applies only inside the existing evaluation-only `/v1/s2/source-discovery/generate-audit` route. It is **off by default**. The standard SOURCE index, Search/Context response and canonical answer flow are unchanged. Route tests check that no extra original text leaks through HTTP and that the original identity/revocation controls remain in force.
+
+**Paired 12-case authenticated native Writer control:** same E5 corpus, four ContextPacket references, local pinned Qwen 2.5 7B, original SHA verification and strict atomic claim schema. Original windows off: 6/12 structurally valid affirmative candidates, 2 abstentions, 3 malformed/citation rejections, 1 custody hold. Original windows on: **9/12 structurally valid affirmative candidates**, 0 abstentions, 2 malformed/citation rejections, 1 custody hold. Four cases (Kubernetes ES, Python EN, Django EN and Redis EN) changed to structurally affirmative; Pandas ES regressed to structurally rejected. Both runs produced 12/12 HTTP 200, **zero production admissions**, and **zero independently adjudicated correct final answers**. These are diagnostic counts, not evidence of improved factual accuracy or a release gate.
+
+Per-case output: `reports/local/s2-http-e5-four-original-window-20261031.json`; baseline `reports/local/s2-http-e5-writer-four-passages-20261031.json`. The same `scripts/s2-http-source-writer-audit.py` now records `expandedOriginalWindowCount` when returned. No separate corpus or model, private original bytes, or bearer credential was committed.
+
+**Decision:** keep the original-window option disabled by default until independent reviewer claim/answer faithfulness and abstention adjudication are available. Higher structural throughput can mean stronger unsupported answers; it is not a sufficient reason to enable it for production.
+
+## SOURCE Writer private review capture reuses the existing governed contract
+
+For independent human review, the existing `S2PrivateShadowReviewSample` and `S2PrivateShadowReviewSink` from the **same** native governed Writer module are now reused by `registerS2SourceDiscoveryWriterRoutes`. The source-discovery route accepts an optional trusted in-process sink and requires it at startup if `AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED=true`. The server owner supplies the already existing `s2PrivateShadowReviewSink` dependency; there is **no new HTTP route, remote review provider, persistence service or admission path**.
+
+The hook runs only after verifying the authenticated human evaluator's `eval:run` and `source:read`, the current packet, source revision and raw object; after model inference it rechecks the original bytes and access before the private sink receives source text, answer and atomic citations. It records unfilled `sourceAnswerability`, `claimFaithfulness`, `abstentionJustified` and `semanticGoldVerified=false`: review has NOT happened merely because the sample was captured. Public HTTP continues to return **only hashes, status and nonadmitted diagnostics**, and a failing required private sink withholds the result. Without both a dedicated feature flag and a trusted injected sink, no raw answer/source capture occurs.
+
+The new private capture and fail-closed behavior are proven by Fastify route tests with synthetic originals. Actual human adjudication or an independently blinded gold is still required before numerical answer precision. Avoid exporting private capture records into Git, logs, public HTTP or a release gate.
