@@ -192,6 +192,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/original-source-span.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/project-code-retrieval.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -322,6 +327,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/s2-source-discovery-writer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/s2-writer-claims.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -413,6 +423,21 @@
     },
     {
       "path": "apps/api/src/server.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/source-artifact-integrity.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/source-passage-candidates.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/source-reader-observations.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -533,6 +558,11 @@
     },
     {
       "path": "apps/api/test/optional-semantic-layer-rollback.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/original-source-span.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -677,6 +707,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/s2-source-discovery-writer.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/s2-source-rebind.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -762,7 +797,17 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/source-passage-candidates.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/source-policy-priority.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/source-reader-observations.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2217,6 +2262,16 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/094_source_projection_unit_lexical_index.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/095_source_projection_e5_embeddings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2357,6 +2412,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/s2-http-originals-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/s2-independent-evaluation-readiness.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2402,6 +2462,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/s2-retrieval-consolidation-plan.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/s2-retrieved-writer-development.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2423,6 +2488,11 @@
     },
     {
       "path": "docs/architecture/s2-semantic-experiments-and-integration-ledger.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/s2-source-e5-integrated-flow.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3123,6 +3193,11 @@
     },
     {
       "path": "packages/contracts/test/model-role-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/source-discovery-schema.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3867,6 +3942,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/source-e5-index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/source-projection-units.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3913,6 +3993,11 @@
     },
     {
       "path": "packages/indexing/test/multivault-isolation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/source-e5-index.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4603,6 +4688,11 @@
     },
     {
       "path": "packages/retrieval/src/selective-evaluation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/source-e5-profile.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5307,6 +5397,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_paired_recall_report.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5358,6 +5453,21 @@
     },
     {
       "path": "scripts/s2-freeze-and-run-writer-probe.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2-http-source-recall.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2-http-source-writer-audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2-original-source-recall-proxy.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5457,6 +5567,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2-source-private-review-audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2-summarize-writer-reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5477,6 +5592,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/source-e5-backfill.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/structured-proposition-family-disjoint-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5487,12 +5607,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/test_s2_http_source_recall.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/test_s2_owner_editorial_revision.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/test_s2_reconcile_owner_attested_z.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_source_private_review_audit.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

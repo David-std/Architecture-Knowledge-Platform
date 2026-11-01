@@ -40,7 +40,7 @@ One English Pandas query timed out at **122,060 ms** in the local benchmark clie
 
 ### Current safety and coverage boundaries
 
-A source-only query returned HTTP 401 without a token and HTTP 403 for a vault outside the user’s authorized scope. One authenticated `POST /v1/context` returned HTTP 200 and four stored original SOURCE references, with `INSUFFICIENT_KNOWLEDGE` as canonical status. The corresponding `POST /v1/search` smoke had `sourceCandidateStatus=SEARCHED`, 20 source candidates, **zero canonical hits** and `NO_SUPPORTED_MATCH`. SOURCE discovery does not promote machine-extracted text to reviewed knowledge.
+A source-only query returned HTTP 401 without a token and HTTP 403 for a vault outside the user’s authorized scope. One authenticated `POST /v1/context` returned HTTP 200 and four stored original SOURCE references, with `INSUFFICIENT_KNOWLEDGE` as canonical status. The corresponding `POST /v1/search` check had `sourceCandidateStatus=SEARCHED`, 20 source candidates, **zero canonical hits** and `NO_SUPPORTED_MATCH`. SOURCE discovery does not promote machine-extracted text to reviewed knowledge.
 
 Family-level raw-original mapped-quote coverage @20, from the direct SOURCE query (10 cases each): Rust 10, Pandas 8, Celery 7, Kubernetes 7, Python 7, scikit-learn 6, Node.js 3, PyTorch 3, NumPy 3, Django 0, Redis 0, Go specification 0. Redis proposed quotations are 402–495 characters long, while its SOURCE projection units average 140 characters. This reveals a multi-unit fragment coverage problem as well as semantic/ranking retrieval limitations; **do not interpret a 0 in this metric as proof the original lacks the answer**.
 

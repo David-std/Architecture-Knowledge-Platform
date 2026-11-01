@@ -4616,6 +4616,104 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "503": { $ref: "#/components/responses/ObjectResponse" }
 
+  /v1/source-passages/search:
+    post:
+      tags: [Sources]
+      operationId: searchAuthorizedSourcePassages
+      summary: Discover current noncanonical SOURCE passage candidates
+      description: >
+        Independently authorizes source:read for every requested vault and the
+        current principal. At least one vault is required; multiple vaults
+        require federated=true. Agent processes remain pinned to their vault.
+        Current source/artifact hashes, revisions and spans are revalidated.
+        Candidates are MACHINE_EXTRACTED, never approved knowledge or evidence
+        admission. Returns no-store responses and fails closed on integrity drift.
+      x-akp-permission: source:read
+      x-akp-principal-action: source:read
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, query]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  default: []
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                query: { type: string, minLength: 1, maxLength: 256 }
+                limit: { type: integer, minimum: 1, maximum: 24, default: 12 }
+      responses:
+        "200":
+          description: Authorized current SOURCE candidates only
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, canonicalKnowledge, sourceCandidates]
+                properties:
+                  status: { const: CANDIDATES_ONLY }
+                  canonicalKnowledge: { const: false }
+                  sourceCandidates:
+                    type: array
+                    maxItems: 24
+                    items:
+                      { $ref: "#/components/schemas/SourcePassageCandidate" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ObjectResponse" }
+
+  /v1/s2/source-discovery/generate-audit:
+    post:
+      tags: [Evaluation]
+      operationId: generateAndAuditSourceDiscoveryWriter
+      summary: Audit the native Writer against original-bound SOURCE references (opt-in)
+      description: >
+        Disabled-by-default evaluation route, restricted to human eval:run
+        principals and their persisted current ContextPacket. Independently
+        checks source:read scopes, original raw SHA and packet/source revisions
+        before and after local pinned-model inference. Unlocatable converted
+        passages may be omitted individually; raw custody or permission drift
+        withholds the operation. HTTP returns redacted hashes/counts only,
+        never original prose, generated answers, canonical admission or semantic
+        approval. Optional private review capture is server-side and local only.
+      x-akp-permission: eval:run
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [packetId, packetHash, language]
+              properties:
+                packetId: { type: string, format: uuid }
+                packetHash: { type: string, pattern: "^[a-f0-9]{64}$" }
+                language: { type: string, enum: [en, es] }
+      responses:
+        "200":
+          description: Redacted evaluation observation or withheld result; never semantic acceptance
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ObjectResponse" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4748,6 +4846,57 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    SourcePassageCandidate:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          kind,
+          candidateOnly,
+          canonicalKnowledge,
+          trustTier,
+          sourceId,
+          sourceArtifactId,
+          vaultId,
+          sourceSha256,
+          markdownSha256,
+          unitKey,
+          unitType,
+          headingPath,
+          structuralOrder,
+          body,
+          bodySha256,
+          originalSpanSha256,
+          locator,
+          lexicalScore,
+        ]
+      properties:
+        kind: { const: SOURCE_PASSAGE }
+        candidateOnly: { const: true }
+        canonicalKnowledge: { const: false }
+        trustTier: { const: MACHINE_EXTRACTED }
+        sourceId: { type: string, format: uuid }
+        sourceArtifactId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        sourceSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        markdownSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        unitKey: { type: string, minLength: 1 }
+        unitType: { type: string, minLength: 1 }
+        headingPath:
+          type: array
+          items: { type: string }
+        structuralOrder: { type: integer, minimum: 0 }
+        body: { type: string, minLength: 1 }
+        bodySha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        originalSpanSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        locator:
+          type: object
+          additionalProperties: false
+          required: [startChar, endChar]
+          properties:
+            startChar: { type: integer, minimum: 0 }
+            endChar: { type: integer, minimum: 1 }
+        lexicalScore: { type: number, minimum: 0 }
     ConnectorCapabilities:
       type: object
       additionalProperties: false
@@ -5351,6 +5500,14 @@ components:
           allOf:
             - { $ref: "#/components/schemas/SearchMode" }
           default: SOURCE_BACKED
+        includeSourceCandidates:
+          type: boolean
+          default: false
+          description: >
+            HTTP Search/Context opt-in for independently authorized, current
+            noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
+            unavailable for compact packets. Never changes canonical support,
+            knowledge trust, noAnswer or retrievalOutcome.
         limit: { type: integer, minimum: 1, maximum: 100, default: 20 }
       anyOf:
         - required: [vaultId]

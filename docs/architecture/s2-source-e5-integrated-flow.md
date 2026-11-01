@@ -33,7 +33,7 @@ The existing `LocalSemanticEmbeddingAdapter` provides 384-dimensional, L2-normal
 
 - Laboratory: disposable `akp-s2-eval` PostgreSQL, MinIO and extractor, verified raw original SHA package, 12 SOURCE artifacts under `REVIEW_REQUIRED`.
 - E5 source index: **12 complete artifacts, 4,502/4,502 vector rows**, all joined to exact existing SOURCE `unit_key` and `body_sha256`. A restart/re-run of the Rust original was idempotent (`reused=true`).
-- Prior lexical authenticated 120-case baseline: `docs/architecture/s2-http-originals-evaluation-20261031.md`, original proposed quotation coverage@20 54/120 (EN 31/60, ES 23/60); no vector generations then.
+- Prior lexical authenticated 120-case baseline: `docs/architecture/s2-http-originals-evaluation.md`, original proposed quotation coverage@20 54/120 (EN 31/60, ES 23/60); no vector generations then.
 - Hybrid benchmark is run using the existing `scripts/s2-http-source-recall.py` over the **same corpus and questions** with `AKP_SOURCE_VECTOR_ENABLED=true`; persist per-case results only under git-ignored `reports/local/`.
 - All metrics concern machine-extracted SOURCE **candidate recall**, not independently adjudicated semantic correctness or finalized Writer answers. Only independently checked claims can become an answer correctness numerator.
 - Node 25 was used on this local Windows machine; project CI must revalidate on its supported Node 24 range.
@@ -122,7 +122,7 @@ Four families became structurally affirmative under E5 but not lexical: Pandas E
 
 Local per-case data: `reports/local/s2-http-lexical-writer-four-passages-20261031.json` and `reports/local/s2-http-e5-writer-four-passages-20261031.json`, both ignored from Git. A previously failed lexical-control restart was resolved by starting the existing API using the locally scoped, git-ignored lab configuration; **no new engine, database or model was introduced**.
 
-The existing local multilingual extractive QA Reader was also smoke-tested with the direct Rust/rustup sentence in EN and ES. It returned `INSUFFICIENT` in both cases at the initial 0.5 diagnostic score threshold. This is **not a validated semantic accuracy gate**. It remains unconfigured for admission rather than treating any model's score as independent correctness.
+The existing local multilingual extractive QA Reader was also checked with the direct Rust/rustup sentence in EN and ES. It returned `INSUFFICIENT` in both cases at the initial 0.5 diagnostic score threshold. This is **not a validated semantic accuracy gate**. It remains unconfigured for admission rather than treating any model's score as independent correctness.
 
 ## Bounded verified-original windows in the same native Writer route (opt-in)
 
