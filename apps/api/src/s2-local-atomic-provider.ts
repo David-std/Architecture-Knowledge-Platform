@@ -123,7 +123,9 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
         signal,
         redirect: "error",
       });
-      return capped(provider, 262144);
+      // Retain the single-flight lease through body consumption, not only
+      // until response headers arrive. finally must run after this settles.
+      return await capped(provider, 262144);
     } finally {
       this.inFlight = false;
     }

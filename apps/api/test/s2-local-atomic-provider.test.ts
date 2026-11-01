@@ -140,6 +140,80 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
     expect(new TextDecoder().decode(await first)).toBe('{"done":true}');
     expect(mock).toHaveBeenCalledTimes(2);
   });
+  it("keeps the provider busy until the response body has finished", async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(value) {
+        controller = value;
+      },
+    });
+    const tags = () =>
+      new Response(
+        JSON.stringify({
+          models: [{ name: "qwen2.5:7b-instruct", digest }],
+        }),
+      );
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response(body))
+      .mockRejectedValueOnce(new Error("UNEXPECTED_DUPLICATE_IO"));
+    vi.stubGlobal("fetch", mock);
+    const local = provider();
+    const first = local.generate(req);
+    try {
+      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+      await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
+      expect(mock).toHaveBeenCalledTimes(2);
+    } finally {
+      controller.enqueue(new TextEncoder().encode('{"done":true}'));
+      controller.close();
+      expect(new TextDecoder().decode(await first)).toBe('{"done":true}');
+    }
+    mock
+      .mockReset()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response('{"done":true}'));
+    expect(new TextDecoder().decode(await local.generate(req))).toBe(
+      '{"done":true}',
+    );
+  });
+  it("releases the busy state after a response body read fails", async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(value) {
+        controller = value;
+      },
+    });
+    const tags = () =>
+      new Response(
+        JSON.stringify({
+          models: [{ name: "qwen2.5:7b-instruct", digest }],
+        }),
+      );
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response(body));
+    vi.stubGlobal("fetch", mock);
+    const local = provider();
+    const first = local.generate(req);
+    const failed = expect(first).rejects.toThrow("BODY_READ_FAILED");
+    try {
+      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+      await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
+    } finally {
+      controller.error(new Error("BODY_READ_FAILED"));
+      await failed;
+    }
+    mock
+      .mockReset()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response('{"done":true}'));
+    expect(new TextDecoder().decode(await local.generate(req))).toBe(
+      '{"done":true}',
+    );
+  });
   it("rejects oversized untrusted provider bytes", async () => {
     const mock = vi
       .fn()
