@@ -1,5 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { SourcePassageCandidate } from "@akp/contracts";
+import {
+  SourceReaderObservation,
+  type SourcePassageCandidate,
+} from "@akp/contracts";
 import type { QueryConditionedEvidenceVerifier } from "@akp/retrieval";
 import { observeSourcePassageEvidence } from "../src/source-reader-observations.js";
 import { sourceDiscoveryFromCandidates } from "../src/source-passage-candidates.js";
@@ -27,6 +31,114 @@ const source: SourcePassageCandidate = {
 };
 
 describe("noncanonical SOURCE Reader observations", () => {
+  it("binds a distinct original frame without rewriting the retrieved unit", async () => {
+    const raw = "😀 Preface.\n" + original + "\nTail.";
+    const hash = (text: string) =>
+      createHash("sha256").update(text).digest("hex");
+    const candidate = {
+      ...source,
+      sourceSha256: hash(raw),
+      bodySha256: hash(original),
+    };
+    const before = structuredClone(candidate);
+    const frame = {
+      sourceArtifactId: candidate.sourceArtifactId,
+      unitKey: candidate.unitKey,
+      sourceSha256: hash(raw),
+      originalUtf8Bytes: Buffer.from(raw),
+      startUtf16: 0,
+      endUtf16: raw.length,
+    };
+    const verify = vi.fn(async () => ({
+      decision: "SUPPORTS" as const,
+      reason: "test original",
+      evidenceSpan: {
+        startOffset: raw.indexOf(original),
+        endOffset: raw.indexOf(original) + original.length,
+      },
+    }));
+    const result = await observeSourcePassageEvidence(
+      "Which tool manages Rust versions?",
+      [candidate],
+      { id: "frame-reader", verify },
+      [frame],
+    );
+    expect(verify.mock.calls).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      admitted: false,
+      status: "READER_PROPOSED_SUPPORT",
+      evidenceFrame: {
+        kind: "RAW_ORIGINAL",
+        sourceSha256: hash(raw),
+        windowSha256: hash(raw),
+      },
+      evidenceSpan: {
+        startOffset: raw.indexOf(original),
+        endOffset: raw.indexOf(original) + original.length,
+      },
+    });
+    expect(SourceReaderObservation.parse(result[0])).toMatchObject({
+      evidenceFrame: { kind: "RAW_ORIGINAL", sourceSha256: hash(raw) },
+      admitted: false,
+    });
+    expect(candidate).toEqual(before);
+    for (const invalid of [
+      { ...frame, sourceSha256: "0".repeat(64) },
+      { ...frame, unitKey: "another-unit" },
+      { ...frame, startUtf16: 1 },
+      { ...frame, startUtf16: raw.indexOf(original) + 1 },
+      { ...frame, endUtf16: raw.length + 1 },
+    ]) {
+      verify.mockClear();
+      const rejected = await observeSourcePassageEvidence(
+        "Which tool manages Rust versions?",
+        [candidate],
+        { id: "frame-reader", verify },
+        [invalid],
+      );
+      expect(rejected[0]).toMatchObject({
+        status: "STRUCTURALLY_REJECTED",
+        reasonCode: "SOURCE_ORIGINAL_WINDOW_INVALID",
+        admitted: false,
+      });
+      expect(verify).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses a projected SOURCE unit with altered body bytes even if the raw original window is valid", async () => {
+    const raw = "Prefix " + original + " Suffix";
+    const hash = (text: string) =>
+      createHash("sha256").update(text).digest("hex");
+    const candidate = {
+      ...source,
+      sourceSha256: hash(raw),
+      body: original + " invented answer",
+      bodySha256: hash(original),
+    };
+    const verifier = { id: "do-not-invoke", verify: vi.fn() };
+    const result = await observeSourcePassageEvidence(
+      "Which tool manages Rust versions?",
+      [candidate],
+      verifier,
+      [
+        {
+          sourceArtifactId: candidate.sourceArtifactId,
+          unitKey: candidate.unitKey,
+          sourceSha256: hash(raw),
+          originalUtf8Bytes: Buffer.from(raw),
+          startUtf16: 0,
+          endUtf16: raw.length,
+        },
+      ],
+    );
+    expect(SourceReaderObservation.parse(result[0])).toMatchObject({
+      status: "STRUCTURALLY_REJECTED",
+      reasonCode: "SOURCE_ORIGINAL_WINDOW_INVALID",
+      admitted: false,
+    });
+    expect(verifier.verify).not.toHaveBeenCalled();
+  });
+
   it("defaults to no verification without the governed Reader", async () => {
     const result = await observeSourcePassageEvidence(
       "Which tool manages Rust versions?",

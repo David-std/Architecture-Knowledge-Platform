@@ -860,6 +860,7 @@
                 "type": "string",
                 "enum": [
                   "READER_NOT_CONFIGURED",
+                  "SOURCE_ORIGINAL_WINDOW_INVALID",
                   "READER_SOURCE_SPAN_VALID",
                   "READER_CONTRADICTION_SOURCE_SPAN_VALID",
                   "READER_INSUFFICIENT",
@@ -886,6 +887,41 @@
                   }
                 },
                 "required": ["startOffset", "endOffset"],
+                "additionalProperties": false
+              },
+              "evidenceFrame": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "RAW_ORIGINAL"
+                  },
+                  "sourceSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "startUtf16": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "endUtf16": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "windowSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "sourceSha256",
+                  "startUtf16",
+                  "endUtf16",
+                  "windowSha256"
+                ],
                 "additionalProperties": false
               },
               "admitted": {

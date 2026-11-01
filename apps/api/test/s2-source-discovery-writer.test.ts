@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import type { ObjectStore } from "@akp/object-store";
 import type { Postgres } from "@akp/postgres";
+import type { QueryConditionedEvidenceVerifierInput } from "@akp/retrieval";
 import { registerS2SourceDiscoveryWriterRoutes } from "../src/routes/s2-source-discovery-writer.js";
 import type { S2AtomicWriterProvider } from "../src/s2-local-atomic-provider.js";
 
@@ -224,6 +225,183 @@ function setup(params?: {
 }
 
 describe("SOURCE original-bound Writer shadow", () => {
+  it("lets the Reader observe the same original window supplied to the Writer", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "true");
+    const resources = setup();
+    const verify = vi.fn(
+      async (_input: QueryConditionedEvidenceVerifierInput) => ({
+        decision: "INSUFFICIENT" as const,
+        reason: "test observation",
+      }),
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        { id: "test-window-reader", verify },
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(verify).toHaveBeenCalledTimes(2);
+      expect(verify.mock.calls.every(([input]) => input.passage === raw)).toBe(
+        true,
+      );
+      expect(response.json().claimObservations[0].evidenceFrame).toMatchObject({
+        kind: "RAW_ORIGINAL",
+        sourceSha256: sourceSha,
+        startUtf16: 0,
+        endUtf16: raw.length,
+        windowSha256: hash(raw),
+      });
+      expect(JSON.stringify(response.json())).not.toContain(raw);
+      expect(response.json().productionAdmission).toBe(false);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("withholds output and private capture after revocation during Reader inference", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED", "true");
+    const resources = setup();
+    const sink = vi.fn(async () => {});
+    const verify = vi.fn(
+      async (_input: QueryConditionedEvidenceVerifierInput) => {
+        sourceScope.revalidate.mockResolvedValue(false);
+        return {
+          decision: "INSUFFICIENT" as const,
+          reason: "test revoked scope",
+        };
+      },
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        { id: "test-revocation-reader", verify },
+        sink,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(409);
+      expect(sink).not.toHaveBeenCalled();
+      expect(JSON.stringify(response.json())).not.toContain(raw);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+      sourceScope.revalidate.mockResolvedValue(true);
+    }
+  });
+
+  it("anchors Reader SUPPORTS spans to the original window, without admitting the generated claim", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "true");
+    const resources = setup();
+    const verify = vi.fn(
+      async (input: QueryConditionedEvidenceVerifierInput) => ({
+        decision: "SUPPORTS" as const,
+        reason: "proposed source support",
+        evidenceSpan: {
+          startOffset: input.passage.indexOf(body),
+          endOffset: input.passage.indexOf(body) + body.length,
+        },
+      }),
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        { id: "test-original-supported-reader", verify },
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(verify.mock.calls).toHaveLength(2);
+      expect(response.json().questionReaderObservations[0]).toMatchObject({
+        status: "READER_PROPOSED_SUPPORT",
+        evidenceFrame: {
+          kind: "RAW_ORIGINAL",
+          sourceSha256: sourceSha,
+          startUtf16: 0,
+          endUtf16: raw.length,
+          windowSha256: hash(raw),
+        },
+        evidenceSpan: {
+          startOffset: raw.indexOf(body),
+          endOffset: raw.indexOf(body) + body.length,
+        },
+        admitted: false,
+      });
+      expect(response.json().productionAdmission).toBe(false);
+      expect(response.json().independentClaimAuthority).toBe(false);
+      expect(JSON.stringify(response.json())).not.toContain(body);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("withholds the private capture when raw SOURCE bytes change during Reader inference", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED", "true");
+    const resources = setup();
+    const sink = vi.fn(async () => {});
+    const verify = vi.fn(
+      async (_input: QueryConditionedEvidenceVerifierInput) => {
+        vi.mocked(resources.store.get).mockImplementation(async () =>
+          Readable.from([Buffer.from("corrupted original bytes")]),
+        );
+        return { decision: "INSUFFICIENT" as const, reason: "reader" };
+      },
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        { id: "source-mutates-during-reader", verify },
+        sink,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        code: "S2_SOURCE_CHANGED_AFTER_READER",
+      });
+      expect(sink).not.toHaveBeenCalled();
+      expect(JSON.stringify(response.json())).not.toContain(body);
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses verified original bytes and returns only non-admitted claim diagnostics", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     const resources = setup();

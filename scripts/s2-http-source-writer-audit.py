@@ -66,6 +66,8 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
                       "expandedOriginalWindowCount",
                       "unmappableSourceReferences","claimCount",
                       "questionSupportCount","claimReaderSupportCount",
+                      "questionReaderCheckedCount","questionReaderObservations",
+                      "questionAndClaimsReaderProposed","claimObservations",
                       "productionAdmission","releaseGateAccepted","providerMs"):
                 if k in diag:row[k]=diag[k]
         else:row["status"]="CONTEXT_WITHOUT_SOURCE_REFERENCE"

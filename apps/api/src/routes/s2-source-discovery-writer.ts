@@ -404,57 +404,69 @@ export function registerS2SourceDiscoveryWriterRoutes(
         });
       }
       const providerMs = Math.round((performance.now() - started) * 100) / 100;
-      // Current SOURCE/ACL must still hold after untrusted inference.
-      const fresh = await db.pool.query<{
-        packet_hash: string;
-        packet: unknown;
-      }>(
-        `select packet_hash,packet from context_packets
+      const expectedInput = input.data;
+      const expectedPrincipal = principal;
+      const expectedSpaceId = stored.space_id;
+      const expectedDiscovery = discovery;
+      async function sourceStillCurrentAfterInference(): Promise<boolean> {
+        const fresh = await db.pool.query<{
+          packet_hash: string;
+          packet: unknown;
+        }>(
+          `select packet_hash,packet from context_packets
         where id=$1 and actor_id=$2 and packet_hash=$3
           and (expires_at is null or expires_at>now())
         limit 1`,
-        [input.data.packetId, principal.id, input.data.packetHash],
-      );
-      const freshPacket = ContextPacket.safeParse(fresh.rows[0]?.packet);
-      if (
-        !freshPacket.success ||
-        fresh.rows[0]?.packet_hash !== input.data.packetHash ||
-        JSON.stringify(freshPacket.data) !== JSON.stringify(packet) ||
-        !(await sourceDiscoveryStillReadable(
-          db,
-          principal,
-          stored.space_id,
-          packet.query,
-          discovery,
-        ))
-      )
-        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
-      // Re-read original bytes after model inference. A DB-only check would
-      // miss an object removed or corrupted during Writer execution.
-      try {
-        for (const [i, ref] of verifiedRefs.entries()) {
-          const second = await originalBoundSourcePassage(
+          [
+            expectedInput.packetId,
+            expectedPrincipal.id,
+            expectedInput.packetHash,
+          ],
+        );
+        const freshPacket = ContextPacket.safeParse(fresh.rows[0]?.packet);
+        if (
+          !freshPacket.success ||
+          fresh.rows[0]?.packet_hash !== expectedInput.packetHash ||
+          JSON.stringify(freshPacket.data) !== JSON.stringify(packet) ||
+          !(await sourceDiscoveryStillReadable(
             db,
-            store,
-            stored.space_id,
-            ref,
-          );
-          const first = verified[i];
-          if (
-            !first ||
-            second.original.fileSha256 !== first.original.fileSha256 ||
-            second.original.documentKeySha256 !==
-              first.original.documentKeySha256 ||
-            second.candidate.bodySha256 !== first.candidate.bodySha256 ||
-            second.originSpan.startUtf16 !== first.originSpan.startUtf16 ||
-            second.originSpan.endUtf16 !== first.originSpan.endUtf16 ||
-            second.originSpan.text !== first.originSpan.text
-          )
-            throw new Error("SOURCE_CHANGED");
+            expectedPrincipal,
+            expectedSpaceId,
+            packet.query,
+            expectedDiscovery,
+          ))
+        )
+          return false;
+        // Re-read original bytes after model inference. A DB-only check would
+        // miss an object removed or corrupted during Writer execution.
+        try {
+          for (const [i, ref] of verifiedRefs.entries()) {
+            const second = await originalBoundSourcePassage(
+              db,
+              store,
+              expectedSpaceId,
+              ref,
+            );
+            const first = verified[i];
+            if (
+              !first ||
+              second.original.fileSha256 !== first.original.fileSha256 ||
+              second.original.documentKeySha256 !==
+                first.original.documentKeySha256 ||
+              second.candidate.bodySha256 !== first.candidate.bodySha256 ||
+              second.originSpan.startUtf16 !== first.originSpan.startUtf16 ||
+              second.originSpan.endUtf16 !== first.originSpan.endUtf16 ||
+              second.originSpan.text !== first.originSpan.text
+            )
+              throw new Error("SOURCE_CHANGED");
+          }
+        } catch {
+          return false;
         }
-      } catch {
-        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
+        return true;
       }
+      if (!(await sourceStillCurrentAfterInference()))
+        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
       let observed: ReturnType<typeof observeS2AtomicNativeWriter>;
       try {
         observed = observeS2AtomicNativeWriter(
@@ -480,12 +492,21 @@ export function registerS2SourceDiscoveryWriterRoutes(
           productionAdmission: false,
           releaseGateAccepted: false,
         };
+      const readerWindows = verified.map((entry, i) => ({
+        sourceArtifactId: entry.candidate.sourceArtifactId,
+        unitKey: entry.candidate.unitKey,
+        sourceSha256: entry.original.fileSha256,
+        originalUtf8Bytes: entry.original.fileBytes,
+        startUtf16: passages[i]!.original!.startUtf16,
+        endUtf16: passages[i]!.original!.endUtf16,
+      }));
       // A claim can be faithful to a source while the generated answer
       // does not address the original question. Audit BOTH independently.
       const questionEvidence = await observeSourcePassageEvidence(
         packet.query,
         verified.map((entry) => entry.candidate),
         verifier,
+        readerWindows,
       );
       const questionSupportCount = questionEvidence.filter(
         (item) => item.status === "READER_PROPOSED_SUPPORT",
@@ -509,6 +530,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
             statement.text,
             [bound.candidate],
             verifier,
+            [readerWindows[i]!],
           )
         )[0];
         claimObservations.push({
@@ -521,11 +543,16 @@ export function registerS2SourceDiscoveryWriterRoutes(
               ":" +
               bound.candidate.unitKey,
           ),
+          ...(check?.evidenceFrame
+            ? { evidenceFrame: check.evidenceFrame }
+            : {}),
           status: check?.status ?? "INSUFFICIENT",
           reasonCode: check?.reasonCode ?? "READER_INSUFFICIENT",
           admitted: false,
         });
       }
+      if (verifier && !(await sourceStillCurrentAfterInference()))
+        return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_READER" });
       // Reuse the governed Writer's existing PRIVATE reviewer sample contract
       // rather than exposing untrusted answer prose over HTTP or promoting it.
       // Capture is permitted only after current ACL, packet and raw-object
@@ -606,6 +633,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
         questionSupportCount,
         questionContradictionCount,
         questionReaderCheckedCount: questionEvidence.length,
+        questionReaderObservations: questionEvidence,
         claimReaderSupportCount: claimObservations.filter(
           (item) => item.status === "READER_PROPOSED_SUPPORT",
         ).length,

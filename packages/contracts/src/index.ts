@@ -1069,6 +1069,7 @@ export const SourceReaderObservation = z
     ]),
     reasonCode: z.enum([
       "READER_NOT_CONFIGURED",
+      "SOURCE_ORIGINAL_WINDOW_INVALID",
       "READER_SOURCE_SPAN_VALID",
       "READER_CONTRADICTION_SOURCE_SPAN_VALID",
       "READER_INSUFFICIENT",
@@ -1083,6 +1084,16 @@ export const SourceReaderObservation = z
       .object({
         startOffset: z.number().int().nonnegative(),
         endOffset: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
+    evidenceFrame: z
+      .object({
+        kind: z.literal("RAW_ORIGINAL"),
+        sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+        startUtf16: z.number().int().nonnegative(),
+        endUtf16: z.number().int().positive(),
+        windowSha256: z.string().regex(/^[a-f0-9]{64}$/),
       })
       .strict()
       .optional(),
