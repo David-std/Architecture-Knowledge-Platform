@@ -15,7 +15,10 @@ import {
   type QueryConditionedEvidenceVerifier,
 } from "@akp/retrieval";
 
-import { locateOriginalSourceSpan } from "./original-source-span.js";
+import {
+  locateOriginalSourceSpan,
+  locateOriginalSourceSpanFromAnchors,
+} from "./original-source-span.js";
 
 export interface SourceOriginalObservationWindow {
   readonly sourceArtifactId: string;
@@ -45,7 +48,9 @@ function verifiedWindow(
     const original = new TextDecoder("utf-8", { fatal: true }).decode(
       window.originalUtf8Bytes,
     );
-    const anchor = locateOriginalSourceSpan(original, candidate.body);
+    const anchor =
+      locateOriginalSourceSpan(original, candidate.body) ??
+      locateOriginalSourceSpanFromAnchors(original, candidate.body);
     const { startUtf16: start, endUtf16: end } = window;
     if (
       !anchor ||

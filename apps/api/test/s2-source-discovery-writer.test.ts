@@ -115,28 +115,54 @@ function setup(params?: {
   revokeAfter?: boolean;
   secondUnmappable?: boolean;
   secondMissingOriginal?: boolean;
+  anchoredProjection?: boolean;
 }) {
+  const alpha =
+    "Rustup manages the installed Rust toolchains across several platforms while preserving immutable verified downloads.";
+  const beta =
+    "Rustup selects the active default version using a source controlled configuration and tracks installed toolchain versions.";
+  const rawOriginal = params?.anchoredProjection
+    ? "Preface\\n" +
+      alpha +
+      "\\n\\n.. note:: Original source annotation.\\n\\n" +
+      beta +
+      "\\nFooter"
+    : raw;
+  const projected = params?.anchoredProjection
+    ? alpha + "\\n\\n> Converted rendering annotation.\\n\\n" + beta
+    : body;
+  const sha = params?.anchoredProjection ? hash(rawOriginal) : sourceSha;
+  const unitHash = params?.anchoredProjection ? hash(projected) : unitSha;
+  const mainRef = params?.anchoredProjection
+    ? {
+        ...reference,
+        sourceSha256: sha,
+        markdownSha256: hash(rawOriginal),
+        bodySha256: unitHash,
+        originalSpanSha256: unitHash,
+      }
+    : reference;
   const transformedBody =
     "Invented RST conversion that cannot be located in the frozen original.";
   const secondRef = {
-    ...reference,
+    ...mainRef,
     unitKey: "unit-2",
     bodySha256: hash(transformedBody),
     originalSpanSha256: hash(transformedBody),
   };
-  const fixtureStored =
-    params?.secondUnmappable || params?.secondMissingOriginal
-      ? {
-          ...stored,
-          packet: {
-            ...packet,
-            sourceDiscovery: {
-              ...packet.sourceDiscovery,
-              references: [reference, secondRef],
-            },
-          },
-        }
-      : stored;
+  const fixtureStored = {
+    ...stored,
+    packet: {
+      ...packet,
+      sourceDiscovery: {
+        ...packet.sourceDiscovery,
+        references:
+          params?.secondUnmappable || params?.secondMissingOriginal
+            ? [mainRef, secondRef]
+            : [mainRef],
+      },
+    },
+  };
   let packetReads = 0;
   const query = vi
     .fn()
@@ -152,26 +178,28 @@ function setup(params?: {
           rows: [
             {
               source_id: sourceId,
-              source_sha256: sourceSha,
-              source_object_key: "sha256/" + sourceSha,
-              source_byte_size: String(Buffer.byteLength(raw)),
+              source_sha256: sha,
+              source_object_key: "sha256/" + sha,
+              source_byte_size: String(Buffer.byteLength(rawOriginal)),
               source_media_type: "text/markdown",
               source_artifact_id: artifactId,
-              source_markdown_hash: hash(raw),
+              source_markdown_hash: hash(rawOriginal),
               vault_id: vaultId,
               unit_key: second ? "unit-2" : "unit-1",
               unit_type: "paragraph",
               heading_path: [],
-              body: second ? transformedBody : (params?.sourceBody ?? body),
-              body_sha256: second ? hash(transformedBody) : unitSha,
-              source_span_sha256: second ? hash(transformedBody) : unitSha,
+              body: second
+                ? transformedBody
+                : (params?.sourceBody ?? projected),
+              body_sha256: second ? hash(transformedBody) : unitHash,
+              source_span_sha256: second ? hash(transformedBody) : unitHash,
             },
           ],
         };
       }
       throw Error("Unexpected SQL");
     });
-  const bytes = Buffer.from(raw, "utf8");
+  const bytes = Buffer.from(rawOriginal, "utf8");
   let sourceLookups = 0;
   const store: ObjectStore = {
     exists: vi.fn(async () => {
@@ -179,8 +207,8 @@ function setup(params?: {
       if (params?.secondMissingOriginal && sourceLookups === 2) return null;
       return {
         bucket: "raw",
-        key: "sha256/" + sourceSha,
-        sha256: sourceSha,
+        key: "sha256/" + sha,
+        sha256: sha,
         bytes: bytes.length,
       };
     }),
@@ -225,6 +253,77 @@ function setup(params?: {
 }
 
 describe("SOURCE original-bound Writer shadow", () => {
+  it("keeps transformed projections withheld unless the original bridge is enabled", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_ANCHOR_BRIDGE_ENABLED", "false");
+    const resources = setup({ anchoredProjection: true });
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.json()).toMatchObject({
+        status: "WITHHELD_LITERAL_ORIGINAL_CUSTODY",
+        modelInvoked: false,
+        productionAdmission: false,
+      });
+      expect(resources.generate).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sends only the uniquely anchored ORIGINAL excerpt to both Reader and Writer", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_SOURCE_ANCHOR_BRIDGE_ENABLED", "true");
+    const resources = setup({ anchoredProjection: true });
+    const verify = vi.fn(async () => ({
+      decision: "INSUFFICIENT" as const,
+      reason: "nonadmitted",
+    }));
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+        { id: "anchored-reader", verify },
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        bridgedOriginalReferences: 1,
+        unmappableSourceReferences: 0,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      expect(verify).toHaveBeenCalledTimes(2);
+      const passage = verify.mock.calls[0]![0].passage;
+      expect(passage).toContain(".. note:: Original source annotation.");
+      expect(passage).not.toContain("Converted rendering annotation");
+      expect(JSON.stringify(response.json())).not.toContain(
+        "Original source annotation",
+      );
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("lets the Reader observe the same original window supplied to the Writer", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     vi.stubEnv("AKP_S2_SOURCE_ORIGINAL_WINDOW_ENABLED", "true");

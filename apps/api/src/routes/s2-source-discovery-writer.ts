@@ -23,6 +23,7 @@ import { readAndVerifyRawEvidence } from "./audit-export.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
 import {
   locateOriginalSourceSpan,
+  locateOriginalSourceSpanFromAnchors,
   expandOriginalSourceWindow,
   type OriginalSourceSpan,
 } from "../original-source-span.js";
@@ -143,7 +144,11 @@ async function originalBoundSourcePassage(
     MAX_BYTES,
   );
   const rawText = new TextDecoder("utf-8", { fatal: true }).decode(raw.bytes);
-  const originSpan = locateOriginalSourceSpan(rawText, row.body);
+  const originSpan =
+    locateOriginalSourceSpan(rawText, row.body) ??
+    (process.env.AKP_S2_SOURCE_ANCHOR_BRIDGE_ENABLED === "true"
+      ? locateOriginalSourceSpanFromAnchors(rawText, row.body)
+      : null);
   if (!originSpan) throw new Error("SOURCE_ORIGINAL_ORIGIN_NOT_VERIFIED");
   return {
     originSpan,
@@ -630,6 +635,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
             ).length
           : 0,
         unmappableSourceReferences,
+        bridgedOriginalReferences: verified.filter(
+          (entry) => entry.originSpan.matchingMode === "ORIGINAL_ANCHOR_BRIDGE",
+        ).length,
         questionSupportCount,
         questionContradictionCount,
         questionReaderCheckedCount: questionEvidence.length,

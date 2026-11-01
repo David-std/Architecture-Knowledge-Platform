@@ -4,7 +4,11 @@ export interface OriginalSourceSpan {
   readonly startUtf16: number;
   readonly endUtf16: number;
   readonly text: string;
-  readonly matchingMode: "EXACT" | "WHITESPACE_EQUIVALENT" | "ORIGINAL_WINDOW";
+  readonly matchingMode:
+    | "EXACT"
+    | "WHITESPACE_EQUIVALENT"
+    | "ORIGINAL_WINDOW"
+    | "ORIGINAL_ANCHOR_BRIDGE";
 }
 const WHITESPACE = /\s/u;
 function boundary(s: string, n: number): boolean {
@@ -136,4 +140,80 @@ export function expandOriginalSourceWindow(
     text: original.slice(from, to),
     matchingMode: "ORIGINAL_WINDOW",
   };
+}
+
+/**
+ * Conservative rescue for transformed Markdown/RST/HTML projections.
+ *
+ * A projection is NOT considered a literal source unit. Instead, two distinct,
+ * long, unique verbatim anchors identify a bounded excerpt in the SAME
+ * verified original. Only that original excerpt is supplied to Reader/Writer.
+ * A single anchor, reordered anchors, distant text or inconsistent spacing
+ * cannot establish custody. This does not upgrade SOURCE trust.
+ */
+export function locateOriginalSourceSpanFromAnchors(
+  original: string,
+  projected: string,
+): OriginalSourceSpan | null {
+  if (
+    !original ||
+    projected.length < 144 ||
+    projected.length > 64000 ||
+    original.length > 2000000 ||
+    projected.trim() !== projected
+  )
+    return null;
+
+  for (const size of [72, 56, 40]) {
+    const last = projected.length - size;
+    if (last < 0) continue;
+    const stride = Math.max(12, Math.ceil((last + 1) / 96));
+    const hits: { atProjected: number; atOriginal: number }[] = [];
+    for (let i = 0; i <= last; i += stride) {
+      const anchor = projected.slice(i, i + size);
+      if (anchor.trim() !== anchor || /[\r\n]/u.test(anchor)) continue;
+      const at = original.indexOf(anchor);
+      if (
+        at >= 0 &&
+        original.indexOf(anchor, at + 1) === -1 &&
+        boundary(original, at) &&
+        boundary(original, at + size)
+      )
+        hits.push({ atProjected: i, atOriginal: at });
+    }
+    if (hits.length < 2) continue;
+
+    let chosen: { a: number; b: number; coverage: number } | null = null;
+    for (let i = 0; i < hits.length; i++) {
+      for (let j = i + 1; j < hits.length; j++) {
+        const first = hits[i]!,
+          second = hits[j]!;
+        const projectedDistance = second.atProjected - first.atProjected;
+        const originalDistance = second.atOriginal - first.atOriginal;
+        if (
+          projectedDistance < Math.max(96, size + 16) ||
+          originalDistance < size ||
+          originalDistance > 2048 ||
+          Math.abs(originalDistance - projectedDistance) >
+            Math.max(64, projectedDistance * 0.3)
+        )
+          continue;
+        const from = first.atOriginal;
+        const to = second.atOriginal + size;
+        if (!boundary(original, from) || !boundary(original, to)) continue;
+        if (!chosen || projectedDistance > chosen.coverage) {
+          chosen = { a: from, b: to, coverage: projectedDistance };
+        }
+      }
+    }
+    if (chosen) {
+      return {
+        startUtf16: chosen.a,
+        endUtf16: chosen.b,
+        text: original.slice(chosen.a, chosen.b),
+        matchingMode: "ORIGINAL_ANCHOR_BRIDGE",
+      };
+    }
+  }
+  return null;
 }
