@@ -5397,6 +5397,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_frozen_writer_replay_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_paired_recall_report.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5613,6 +5618,11 @@
     },
     {
       "path": "scripts/telemetry-command.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_frozen_writer_replay_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
