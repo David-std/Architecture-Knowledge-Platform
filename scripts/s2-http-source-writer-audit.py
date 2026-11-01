@@ -24,11 +24,11 @@ def post(path: str, token: str, payload: dict, timeout=75) -> tuple[int,dict]:
     except Exception as e:
         return 0,{"code":type(e).__name__}
 
-def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1):
+def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate_limit:int=1, disposition:str="EXPLICITLY_DECIDABLE"):
     state=json.loads(state_path.read_text("utf8"))
     with zipfile.ZipFile(zip_path) as archive:
         cases=[c for c in json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
-               if c["proposedDisposition"]=="EXPLICITLY_DECIDABLE"]
+               if c["proposedDisposition"]==disposition]
         families=[f["publisherFamily"] for f in json.loads(archive.read("candidate-source-manifest.json"))["families"]]
     chosen=[]
     for i,family in enumerate(families):
@@ -45,6 +45,7 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
         context_http,packet=post("/v1/context",state["token"],req)
         row={"questionKeySha256":case["questionKeySha256"],
              "language":case["language"],"sourceFamily":case["sourceFamily"],
+             "proposedDisposition":disposition,
              "contextHttp":context_http,"writerHttp":None,"status":None,
              "modelInvoked":False,"sourcePassageCount":0,"claimCount":None,
              "questionSupportCount":None,"claimReaderSupportCount":None,
@@ -87,5 +88,7 @@ if __name__=="__main__":
     a.add_argument("--output",required=True,type=Path)
     a.add_argument("--max-cases",type=int,default=12)
     a.add_argument("--candidate-limit",type=int,choices=[1,2,3,4],default=1)
+    a.add_argument("--disposition",choices=["EXPLICITLY_DECIDABLE","NOT_SUPPORTED"],
+                   default="EXPLICITLY_DECIDABLE")
     args=a.parse_args()
-    run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit)
+    run(args.input_zip,args.state,args.output,args.max_cases,args.candidate_limit,args.disposition)
