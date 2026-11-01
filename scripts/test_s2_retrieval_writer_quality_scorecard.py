@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from s2_retrieval_writer_quality_scorecard import load_retrieval, rate, wilson_95
+from s2_retrieval_writer_quality_scorecard import (
+    load_retrieval, measured_boolean_rate, rate, wilson_95,
+)
 
 
 def fixtures():
@@ -62,6 +64,16 @@ class ScorecardBoundaryTests(unittest.TestCase):
     def expect_rejected(self):
         with self.assertRaises(ValueError):
             self.read()
+
+    def test_missing_or_partial_direct_context_metrics_remain_unmeasured(self):
+        cases = {"a": {}, "b": {}}
+        self.assertIsNone(measured_boolean_rate(cases, ["a", "b"], "hit"))
+        cases["a"]["hit"] = True
+        self.assertIsNone(measured_boolean_rate(cases, ["a", "b"], "hit"))
+        cases["b"]["hit"] = False
+        self.assertEqual(measured_boolean_rate(cases, ["a", "b"], "hit")["percent"], 50.0)
+        cases["b"]["hit"] = "false"
+        self.assertIsNone(measured_boolean_rate(cases, ["a", "b"], "hit"))
 
     def test_valid_complete_owner_proposed_proxy(self):
         report, cases = self.read()

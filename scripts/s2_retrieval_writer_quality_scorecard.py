@@ -46,6 +46,14 @@ def percentile(values: list[float], fraction: float) -> float | None:
     return round(sorted(values)[math.ceil(len(values) * fraction) - 1], 2)
 
 
+def measured_boolean_rate(cases: dict[str, dict], keys: list[str], field: str) -> dict | None:
+    """Never treat an older report's missing context metric as a retrieval miss."""
+    present = [cases[key].get(field) for key in keys]
+    if any(type(value) is not bool for value in present):
+        return None
+    return rate(sum(present), len(keys))
+
+
 def load_retrieval(path: Path, expected: dict[str, dict]) -> tuple[dict, dict[str, dict]]:
     report = json.loads(path.read_text(encoding="utf8"))
     if (report.get("schemaVersion") != "akp.s2.http-original-source-recall.v1"
@@ -112,6 +120,10 @@ def build_scorecard(dataset: Path, retrieval: Path, writer_files: list[Path],
             "positiveAbstentionRate": rate(len(abstained_keys), len(positive_keys)),
             "negativeOwnerProposedAbstentionRate": rate(len(negative_abstained),
                                                        len(negative_keys)),
+            "directWriterContextFamilyHitAt1Rate": measured_boolean_rate(
+                writer, positive_keys, "proposedOriginalFamilyHitAt1"),
+            "directWriterContextFamilyHitAt4Rate": measured_boolean_rate(
+                writer, positive_keys, "proposedOriginalFamilyHitAt4"),
             "positiveFailureReasons": dict(sorted(collections.Counter(
                 writer[k].get("reasonCode") or writer[k]["status"]
                 for k in held_keys).items())),
@@ -166,7 +178,10 @@ def build_scorecard(dataset: Path, retrieval: Path, writer_files: list[Path],
             "retrievalProposedQuote90Top5": retrieval_row["goldQuote90Original@5"],
             "retrievalProposedQuote90Top10": retrieval_row["goldQuote90Original@10"],
             "writerContextReferenceCount": writer_row.get("sourceRefs"),
-            "writerVerifiedPassageCount": writer_row.get("sourcePassageCount"),
+            "writerDirectContextFamilyHitAt4": writer_row.get(
+                "proposedOriginalFamilyHitAt4"),
+            "writerReportedPassageCount": (writer_row.get("sourcePassageCount")
+                if writer_row["status"] != WITHHELD else None),
             "writerModelInvoked": writer_row.get("modelInvoked"),
         })
     return {

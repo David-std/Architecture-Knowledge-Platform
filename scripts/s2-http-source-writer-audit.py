@@ -8,8 +8,45 @@ from __future__ import annotations
 import argparse, hashlib, json, time, urllib.request, urllib.error, zipfile
 from collections import Counter
 from pathlib import Path
+import re
 
 BASE = "http://127.0.0.1:18080"
+SHA256 = re.compile(r"^[a-f0-9]{64}$")
+
+
+def context_reference_metrics(references: list[dict], expected_source_sha: str | None) -> dict:
+    """Measure original-family rank in the *actual* four-reference ContextPacket.
+
+    It is an owner-proposed original identity check, not evidence entailment.
+    The identity fingerprint never contains text, bearer tokens or source paths.
+    """
+    if expected_source_sha is not None and not SHA256.fullmatch(expected_source_sha):
+        raise ValueError("SOURCE_WRITER_ORIGINAL_SHA_INVALID")
+    if len(references) > 4:
+        raise ValueError("SOURCE_WRITER_CONTEXT_REFERENCE_LIMIT_EXCEEDED")
+    identities = []
+    for ref in references:
+        if not isinstance(ref, dict) or any(
+            not isinstance(ref.get(key), str) or not SHA256.fullmatch(ref[key])
+            for key in ("sourceSha256", "bodySha256")
+        ) or any(not isinstance(ref.get(key), str) or not ref[key]
+                 for key in ("unitKey", "sourceArtifactId")):
+            raise ValueError("SOURCE_WRITER_CONTEXT_REFERENCE_IDENTITY_INVALID")
+        identities.append([ref[k] for k in (
+            "sourceSha256", "sourceArtifactId", "unitKey", "bodySha256")])
+    if len({tuple(identity) for identity in identities}) != len(identities):
+        raise ValueError("SOURCE_WRITER_CONTEXT_REFERENCE_DUPLICATE")
+    rank = next((i for i, ref in enumerate(references, start=1)
+                 if ref["sourceSha256"] == expected_source_sha), None)
+    return {
+        "proposedOriginalFamilyRankInContext": rank,
+        "proposedOriginalFamilyHitAt1": rank == 1 if expected_source_sha else None,
+        "proposedOriginalFamilyHitAt4": rank is not None if expected_source_sha else None,
+        "contextReferenceIdentitySha256": hashlib.sha256(json.dumps(
+            identities, separators=(",", ":"), ensure_ascii=False).encode("utf8")
+        ).hexdigest(),
+        "contextOriginalQuoteCoverageMeasured": False,
+    }
 
 def post(path: str, token: str, payload: dict, timeout=75) -> tuple[int,dict]:
     req=urllib.request.Request(BASE+path,json.dumps(payload).encode(),method="POST",
@@ -81,7 +118,18 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
     state=json.loads(state_path.read_text("utf8"))
     with zipfile.ZipFile(zip_path) as archive:
         cases=json.loads(archive.read("owner-case-proposals-240.json"))["cases"]
-        families=[f["publisherFamily"] for f in json.loads(archive.read("candidate-source-manifest.json"))["families"]]
+        source_manifest=json.loads(archive.read("candidate-source-manifest.json"))["families"]
+        families=[f["publisherFamily"] for f in source_manifest]
+        original_sha_by_family={}
+        for family_entry in source_manifest:
+            originals=family_entry.get("files") or []
+            if len(originals) != 1 or not SHA256.fullmatch(
+                str(originals[0].get("sourceSha256", ""))
+            ):
+                raise ValueError("SOURCE_WRITER_FROZEN_ORIGINAL_IDENTITY_INVALID")
+            original_sha_by_family[family_entry["publisherFamily"]] = originals[0]["sourceSha256"]
+        if len(set(original_sha_by_family.values())) != len(families):
+            raise ValueError("SOURCE_WRITER_ORIGINAL_SHA_COLLISION")
     chosen=choose_cases(cases, families, disposition, selection)
     disposition_case_count=sum(c["proposedDisposition"]==disposition for c in cases)
     if family is not None:
@@ -113,6 +161,9 @@ def run(zip_path:Path, state_path:Path, output:Path, max_cases:int=12, candidate
         refs=discovery.get("references") or []
         row["contextStatus"]=packet.get("status")
         row["sourceRefs"]=len(refs)
+        if context_http==200:
+            row.update(context_reference_metrics(
+                refs, original_sha_by_family[case["sourceFamily"]]))
         if context_http==200 and refs and packet.get("packetId") and packet.get("packetHash"):
             writer_http,diag=post("/v1/s2/source-discovery/generate-audit",
                 state["token"],

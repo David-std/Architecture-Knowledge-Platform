@@ -83,7 +83,9 @@ class WriterBatchIntegrityTest(unittest.TestCase):
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("owner-case-proposals-240.json", json.dumps({"cases": CASES}))
             z.writestr("candidate-source-manifest.json", json.dumps({
-                "families": [{"publisherFamily": f} for f in FAMILIES]
+                "families": [{"publisherFamily": f, "files": [{
+                    "sourceSha256": hashlib.sha256(f.encode("utf8")).hexdigest()
+                }]} for f in FAMILIES]
             }))
         state.write_text(json.dumps({"spaceId": "synthetic-space",
                                     "vaultId": "synthetic-vault",
@@ -123,6 +125,34 @@ class WriterBatchIntegrityTest(unittest.TestCase):
             self.assertEqual(report["datasetSha256"], hashlib.sha256(archive.read_bytes()).hexdigest())
             self.assertNotIn("synthetic-private-token", output.read_text(encoding="utf8"))
 
+    def test_real_context_reference_identity_is_recorded_before_writer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive, state, output = self.fixture(Path(temp))
+            first = RUNNER.choose_cases(CASES, FAMILIES,
+                                        "EXPLICITLY_DECIDABLE", "ALL")[0]
+            expected_sha = hashlib.sha256(first["sourceFamily"].encode()).hexdigest()
+            def post_fake(path, token, payload, timeout=75):
+                if path == "/v1/context":
+                    return 200, {
+                        "packetId": "synthetic-packet", "packetHash": "synthetic-hash",
+                        "sourceDiscovery": {"references": [{
+                            "sourceSha256": expected_sha,
+                            "sourceArtifactId": "synthetic-artifact",
+                            "unitKey": "synthetic-unit",
+                            "bodySha256": hashlib.sha256(b"synthetic-body").hexdigest(),
+                        }]},
+                    }
+                return 200, {"status": "SOURCE_WRITER_ABSTAINED", "modelInvoked": True}
+            with patch.object(RUNNER, "post", side_effect=post_fake) as post, contextlib.redirect_stdout(io.StringIO()):
+                RUNNER.run(archive, state, output, max_cases=1, selection="ALL")
+            self.assertEqual(post.call_count, 2)
+            row = json.loads(output.read_text(encoding="utf8"))["cases"][0]
+            self.assertTrue(row["proposedOriginalFamilyHitAt1"])
+            self.assertTrue(row["proposedOriginalFamilyHitAt4"])
+            self.assertEqual(row["proposedOriginalFamilyRankInContext"], 1)
+            self.assertFalse(row["contextOriginalQuoteCoverageMeasured"])
+            self.assertNotIn("synthetic-private-token", output.read_text(encoding="utf8"))
+
     def test_subset_is_never_reported_as_full_disposition(self):
         for settings in [{"selection": "STRATIFIED"},
                          {"selection": "ALL", "family": FAMILIES[0]},
@@ -160,6 +190,48 @@ class WriterBatchIntegrityTest(unittest.TestCase):
                         RUNNER.run(archive, state, target)
                     self.assertEqual(target.read_bytes(), before)
                 post.assert_not_called()
+
+
+class ContextOriginalFamilyMetricTest(unittest.TestCase):
+    def ref(self, family: str, unit: str) -> dict:
+        return {
+            "sourceSha256": hashlib.sha256(family.encode("utf8")).hexdigest(),
+            "sourceArtifactId": "synthetic-artifact-" + family,
+            "bodySha256": hashlib.sha256(unit.encode("utf8")).hexdigest(),
+            "unitKey": unit,
+            "body": "private text must not appear in diagnostics",
+        }
+
+    def test_correct_family_rank_in_actual_writer_context(self):
+        refs = [self.ref("unrelated", "part-a"),
+                self.ref("expected", "part-b"),
+                self.ref("expected", "part-c")]
+        result = RUNNER.context_reference_metrics(
+            refs, hashlib.sha256(b"expected").hexdigest())
+        self.assertEqual(result["proposedOriginalFamilyRankInContext"], 2)
+        self.assertFalse(result["proposedOriginalFamilyHitAt1"])
+        self.assertTrue(result["proposedOriginalFamilyHitAt4"])
+        self.assertFalse(result["contextOriginalQuoteCoverageMeasured"])
+        self.assertNotIn("private text", json.dumps(result))
+        self.assertEqual(len(result["contextReferenceIdentitySha256"]), 64)
+
+    def test_no_matching_original_is_a_context_miss_not_missing_gold(self):
+        result = RUNNER.context_reference_metrics(
+            [self.ref("unrelated", "part-a")], hashlib.sha256(b"expected").hexdigest())
+        self.assertIsNone(result["proposedOriginalFamilyRankInContext"])
+        self.assertFalse(result["proposedOriginalFamilyHitAt4"])
+        self.assertIsNone(RUNNER.context_reference_metrics([], None)["proposedOriginalFamilyHitAt4"])
+
+    def test_invalid_and_repeated_refs_fail_closed(self):
+        sample = self.ref("expected", "part-a")
+        for refs in ([sample, sample], [self.ref("x", str(i)) for i in range(5)],
+                     [{**sample, "sourceSha256": "not-sha"}],
+                     [{**sample, "unitKey": ""}]):
+            with self.subTest(refs=len(refs)), self.assertRaisesRegex(
+                ValueError, "SOURCE_WRITER_CONTEXT_REFERENCE_"):
+                RUNNER.context_reference_metrics(refs, hashlib.sha256(b"expected").hexdigest())
+        with self.assertRaisesRegex(ValueError, "SOURCE_WRITER_ORIGINAL_SHA_INVALID"):
+            RUNNER.context_reference_metrics([sample], "invalid")
 
 
 if __name__ == "__main__":
