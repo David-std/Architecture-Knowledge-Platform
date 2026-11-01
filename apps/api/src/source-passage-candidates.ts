@@ -9,7 +9,11 @@ import {
 } from "@akp/contracts";
 export type { SourcePassageCandidate } from "@akp/contracts";
 
-import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
+import {
+  boundedUnitLexicalRecallQuery,
+  LocalSemanticEmbeddingAdapter,
+  SOURCE_E5_PROFILE_SHA256,
+} from "@akp/retrieval";
 import { PostgresAuthorizationPort, type Postgres } from "@akp/postgres";
 import {
   hasSpaceAccess,
@@ -199,6 +203,57 @@ interface IndexedSourcePassageRow extends SourceMarkdownIntegrityRow {
   lexical_score: number;
 }
 
+const sourceE5Adapter = new LocalSemanticEmbeddingAdapter({
+  localFilesOnly: true,
+});
+async function authorizedSourceE5IsReady(
+  db: Postgres,
+  spaceId: string,
+  vaultIds: readonly string[],
+): Promise<boolean> {
+  // A partial corpus is NOT a usable semantic channel. Otherwise an indexed
+  // first source would dominate every unrelated query during ingestion.
+  const check = await db.pool.query<{ ready: boolean }>(
+    `with current_source as (
+       select a.id artifact_id,a.source_markdown_hash
+         from sources s
+         join vaults v on v.id=s.vault_id and v.space_id=s.space_id
+         left join lateral (
+           select a.id,a.source_markdown_hash from source_artifacts a
+            where a.source_id=s.id and a.kind='document-artifact'
+              and a.source_hash=s.sha256
+            order by a.created_at desc,a.id desc limit 1
+         ) a on true
+        where s.space_id=$1 and s.vault_id=any($2::uuid[])
+          and s.status='ACTIVE' and v.enabled
+     )
+     select (exists(select 1 from current_source)
+         and not exists (
+           select 1 from current_source c
+           left join source_projection_embedding_state st
+             on st.source_artifact_id=c.artifact_id
+            and st.profile_sha256=$3
+            and st.markdown_sha256=c.source_markdown_hash
+            and st.ready
+           where st.source_artifact_id is null
+              or st.expected_units<>(
+                   select count(*) from source_projection_units u
+                    where u.source_artifact_id=c.artifact_id
+                      and u.markdown_sha256=c.source_markdown_hash)
+              or st.expected_units<>(
+                   select count(*) from source_projection_embeddings e
+                   join source_projection_units u
+                    on u.source_artifact_id=e.source_artifact_id
+                     and u.unit_key=e.unit_key
+                     and u.body_sha256=e.body_sha256
+                   where e.source_artifact_id=c.artifact_id
+                     and e.profile_sha256=$3)
+         )) as ready`,
+    [spaceId, vaultIds, SOURCE_E5_PROFILE_SHA256],
+  );
+  return check.rows[0]?.ready === true;
+}
+
 /**
  * SQL-authorized candidate discovery across full SOURCE artifacts. Unlike
  * SearchHit, no candidate can enter canonical evidence admission implicitly.
@@ -210,16 +265,26 @@ export async function discoverSourcePassageCandidates(
     authorizedSourceVaultIds: readonly string[];
     query: string;
     limit?: number;
-    recallMode?: "PAIR" | "ANCHOR";
+    recallMode?: "PAIR" | "ANCHOR" | "E5";
+    vector?: readonly number[];
   },
 ): Promise<SourcePassageCandidate[]> {
   const vaultIds = [...new Set(input.authorizedSourceVaultIds)];
   if (!vaultIds.length) return [];
-  const terms =
-    input.recallMode === "ANCHOR"
+  const vectorMode = input.recallMode === "E5";
+  const terms = vectorMode
+    ? null
+    : input.recallMode === "ANCHOR"
       ? sourceAnchorLexicalQuery(input.query)
       : sourcePassageQueryTerms(input.query);
-  if (!terms) throw new Error("SOURCE_UNIT_QUERY_INVALID");
+  if (!vectorMode && !terms) throw new Error("SOURCE_UNIT_QUERY_INVALID");
+  if (
+    vectorMode &&
+    (input.vector?.length !== 384 ||
+      input.vector.some((value) => !Number.isFinite(value)) ||
+      Math.abs(Math.hypot(...input.vector) - 1) > 1e-4)
+  )
+    throw new Error("SOURCE_E5_VECTOR_INVALID");
   const limit = Math.min(24, Math.max(1, Math.trunc(input.limit ?? 12)));
   const rows = await db.pool.query<IndexedSourcePassageRow>(
     `select s.id source_id,s.sha256 source_sha256,
@@ -232,12 +297,27 @@ export async function discoverSourcePassageCandidates(
             s.vault_id,u.unit_key,u.unit_type,u.heading_path,
             u.body,u.body_sha256,u.source_span_sha256,
             u.locator,u.structural_order,
-            ts_rank_cd(to_tsvector('simple',u.body),
-                       to_tsquery('simple',$3)) lexical_score
+            ${
+              vectorMode
+                ? "0::float8 lexical_score"
+                : "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$3)) lexical_score"
+            }
        from source_projection_units u
        join sources s on s.id=u.source_id
        join source_artifacts a on a.id=u.source_artifact_id
        join vaults v on v.id=s.vault_id and v.space_id=s.space_id
+       ${
+         vectorMode
+           ? `join source_projection_embedding_state st
+             on st.source_artifact_id=a.id and st.ready
+            and st.profile_sha256=$5
+            and st.markdown_sha256=a.source_markdown_hash
+            join source_projection_embeddings e
+              on e.source_artifact_id=u.source_artifact_id
+             and e.unit_key=u.unit_key and e.body_sha256=u.body_sha256
+             and e.profile_sha256=st.profile_sha256`
+           : ""
+       }
       where s.space_id=$1
         and s.vault_id=any($2::uuid[])
         and s.status='ACTIVE' and v.enabled
@@ -248,10 +328,24 @@ export async function discoverSourcePassageCandidates(
                   order by recent.created_at desc,recent.id desc limit 1)
         and u.source_sha256=s.sha256
         and u.markdown_sha256=a.source_markdown_hash
-        and to_tsvector('simple',u.body) @@ to_tsquery('simple',$3)
-      order by lexical_score desc,s.id,u.structural_order,u.unit_key
+        ${
+          vectorMode
+            ? ""
+            : "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$3)"
+        }
+      order by ${
+        vectorMode
+          ? "e.embedding <=> $3::vector(384) asc"
+          : "lexical_score desc"
+      },s.id,u.structural_order,u.unit_key
       limit $4`,
-    [input.spaceId, vaultIds, terms, limit],
+    [
+      input.spaceId,
+      vaultIds,
+      vectorMode ? JSON.stringify(input.vector) : terms,
+      limit,
+      ...(vectorMode ? [SOURCE_E5_PROFILE_SHA256] : []),
+    ],
   );
   const candidates: SourcePassageCandidate[] = [];
   // A single SQL snapshot may yield several units for one immutable artifact.
@@ -597,9 +691,11 @@ export async function runAuthorizedSourceDiscovery(
             recallMode: "ANCHOR",
           })
         : [];
-    const candidates = [
+    // Preserve EXACTLY the previous lexical pair -> anchor fallback ordering
+    // when E5 is off, unavailable or the generation is incomplete.
+    const lexical = [
       ...precise,
-      ...mergeSourcePassageVariantPools([fallback], cap).filter(
+      ...fallback.filter(
         (candidate) =>
           !precise.some(
             (existing) =>
@@ -609,6 +705,33 @@ export async function runAuthorizedSourceDiscovery(
           ),
       ),
     ].slice(0, cap);
+    // E5 is another candidate ranking channel of the SAME authorized
+    // SOURCE units. It cannot create SearchHit/ContextSection authority.
+    // An unavailable local model/partial generation preserves lexical service.
+    let semantic: SourcePassageCandidate[] = [];
+    if (
+      process.env.AKP_SOURCE_VECTOR_ENABLED === "true" &&
+      (await authorizedSourceE5IsReady(db, input.spaceId, eligible))
+    ) {
+      try {
+        const vector = (await sourceE5Adapter.embedQueries([input.query]))[0];
+        if (vector)
+          semantic = await discoverSourcePassageCandidates(db, {
+            spaceId: input.spaceId,
+            authorizedSourceVaultIds: eligible,
+            query: input.query,
+            limit: cap,
+            recallMode: "E5",
+            vector,
+          });
+      } catch {
+        // Explicitly optional retrieval channel, never evidence authority.
+        semantic = [];
+      }
+    }
+    const candidates = semantic.length
+      ? mergeSourcePassageVariantPools([lexical, semantic], cap)
+      : lexical;
     const stillAuthorized = await sourceReadVaultsForRetrieval(
       db,
       actor,

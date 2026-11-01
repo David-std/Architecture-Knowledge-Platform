@@ -26,7 +26,11 @@ import {
   type RawObjectRef,
 } from "@akp/object-store";
 import { CompilationPlan } from "@akp/compiler";
-import { replaceSourceProjectionUnits } from "@akp/indexing";
+import {
+  replaceSourceProjectionUnits,
+  indexSourceProjectionE5,
+  createSourceProjectionE5Adapter,
+} from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { validateMarkdownDocument } from "@akp/validation";
@@ -811,6 +815,18 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       sha256: persisted.source_markdown_hash,
       rendererVersion: persisted.source_markdown_renderer_version,
     };
+    // Same SOURCE unit projection as lexical discovery; no parallel corpus.
+    // Explicit opt-in is distinct from reviewed knowledge vector indexing.
+    if (process.env.AKP_SOURCE_VECTOR_ENABLED === "true") {
+      sourceE5Adapter ??= createSourceProjectionE5Adapter(
+        process.env.AKP_LOCAL_FILES_ONLY === "1",
+      );
+      await indexSourceProjectionE5(
+        db,
+        extracted.source_artifact_id,
+        sourceE5Adapter,
+      );
+    }
 
     const title = String(
       payload.title ?? outputs.originalName ?? basename(sourceUri),
@@ -1094,6 +1110,9 @@ function startLeaseHeartbeat(
   timer.unref();
   return () => clearInterval(timer);
 }
+
+let sourceE5Adapter:
+  ReturnType<typeof createSourceProjectionE5Adapter> | undefined;
 
 async function runClaimedJob(job: Record<string, unknown>): Promise<void> {
   const stopHeartbeat = startLeaseHeartbeat(

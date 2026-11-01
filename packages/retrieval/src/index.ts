@@ -39,3 +39,4 @@ export * from "./proposition-projection.js";
 export * from "./quality-diagnostics.js";
 
 export * from "./embedding-input.js";
+export * from "./source-e5-profile.js";

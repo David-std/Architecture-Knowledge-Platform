@@ -73,6 +73,45 @@ describe("SOURCE passage candidate boundary", () => {
     ).toEqual([first, second]);
   });
 
+  it("uses the identical SOURCE custody projection for E5 and requires an active profile", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const db = { pool: { query } } as unknown as Postgres;
+    const vector = [1, ...Array(383).fill(0)];
+    await expect(
+      discoverSourcePassageCandidates(db, {
+        spaceId: scope,
+        authorizedSourceVaultIds: [vault],
+        query: "Rust",
+        limit: 5,
+        recallMode: "E5",
+        vector,
+      }),
+    ).resolves.toEqual([]);
+    const sql = String(query.mock.calls[0]?.[0]);
+    expect(sql).toContain("join source_projection_embedding_state st");
+    expect(sql).toContain("and st.ready");
+    expect(sql).toContain("e.body_sha256=u.body_sha256");
+    expect(sql).toContain("e.embedding <=> $3::vector(384)");
+    expect(sql).toContain("s.vault_id=any($2::uuid[])");
+    expect(sql).not.toContain("u.body) @@");
+    expect(query.mock.calls[0]?.[1]?.[1]).toEqual([vault]);
+  });
+
+  it("rejects invalid semantic query vectors before any SQL", async () => {
+    const query = vi.fn();
+    const db = { pool: { query } } as unknown as Postgres;
+    await expect(
+      discoverSourcePassageCandidates(db, {
+        spaceId: scope,
+        authorizedSourceVaultIds: [vault],
+        query: "Rust versions",
+        recallMode: "E5",
+        vector: [1],
+      }),
+    ).rejects.toThrow("SOURCE_E5_VECTOR_INVALID");
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it("does not consult source tables without separately authorized vaults", async () => {
     const query = vi.fn();
     const db = { pool: { query } } as unknown as Postgres;
