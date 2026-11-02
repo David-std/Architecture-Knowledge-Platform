@@ -5407,6 +5407,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_combined_human_failure_comparison.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_cross_encoder_aggregate.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5698,6 +5703,11 @@
     },
     {
       "path": "scripts/test_s2_bm25_original_window_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_combined_human_failure_comparison.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
