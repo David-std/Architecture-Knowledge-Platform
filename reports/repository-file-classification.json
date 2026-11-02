@@ -5452,6 +5452,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_prospective_no_reuse_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_retrieval_writer_quality_scorecard.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5723,6 +5728,11 @@
     },
     {
       "path": "scripts/test_s2_passage_relevance_review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_prospective_no_reuse_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
