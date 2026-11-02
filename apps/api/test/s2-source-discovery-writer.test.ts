@@ -282,6 +282,59 @@ function setup(params?: {
 }
 
 describe("SOURCE original-bound Writer shadow", () => {
+  it("enforces opt-in canonical claims without model-generated answer duplication", async () => {
+    sourceScope.revalidate.mockResolvedValue(true);
+    vi.stubEnv("AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED", "true");
+    const resources = setup();
+    resources.generate.mockResolvedValue(
+      Buffer.from(
+        JSON.stringify({
+          done: true,
+          done_reason: "stop",
+          prompt_eval_count: 200,
+          eval_count: 23,
+          message: {
+            role: "assistant",
+            content: JSON.stringify({
+              abstained: false,
+              statements: [{ text: "rustup.", citationId: "SECTION1" }],
+            }),
+          },
+        }),
+      ),
+    );
+    const app = Fastify({ logger: false });
+    try {
+      registerS2SourceDiscoveryWriterRoutes(
+        app,
+        resources.db,
+        resources.store,
+        resources.provider,
+      );
+      const result = await app.inject({
+        method: "POST",
+        url: "/v1/s2/source-discovery/generate-audit",
+        payload: { packetId, packetHash, language: "en" },
+      });
+      expect(result.statusCode).toBe(200);
+      expect(result.json()).toMatchObject({
+        status: "SOURCE_WRITER_CLAIM_REVIEW_REQUIRED",
+        claimCount: 1,
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      const request = JSON.parse(
+        Buffer.from(resources.generate.mock.calls[0]![0]).toString("utf8"),
+      );
+      expect(request.format.required).toEqual(["statements", "abstained"]);
+      expect(request.format.properties).not.toHaveProperty("answerText");
+      expect(result.body).not.toContain("rustup.");
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("withholds raw HTML source by default, even with a unique literal span", async () => {
     sourceScope.revalidate.mockResolvedValue(true);
     vi.stubEnv("AKP_S2_SOURCE_HTML_ORIGINAL_ENABLED", "false");

@@ -433,6 +433,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
           contextTokens: 8192,
           maxOutputTokens: 384,
           disableThinking: true,
+          ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+            ? { answerContract: "CANONICAL_CLAIMS" as const }
+            : {}),
         });
       } catch {
         // Extra evidence must not turn a baseline-valid request into a hold.
@@ -452,6 +455,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
               contextTokens: 8192,
               maxOutputTokens: 384,
               disableThinking: true,
+              ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+                ? { answerContract: "CANONICAL_CLAIMS" as const }
+                : {}),
             });
           } catch {
             return {

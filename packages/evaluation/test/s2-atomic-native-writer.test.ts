@@ -13,8 +13,9 @@ const sample = "Elian Sora approved the fixed order on 2024-05-01.";
 const start = source.indexOf(sample);
 const key = sha("document-vault-revision");
 const question = "Who approved the fixed order?";
-const fixture = () =>
+const fixture = (answerContract?: "CANONICAL_CLAIMS") =>
   freezeS2AtomicNativeWriter({
+    answerContract,
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("manifest"),
@@ -442,6 +443,134 @@ describe("safe no-text Writer rejection diagnostics", () => {
     ).toMatchObject({
       status: "STRUCTURALLY_VALID",
       rejectionDetail: null,
+      releaseGateAccepted: false,
+    });
+  });
+});
+
+describe("documented canonical claim-only contract (evaluation opt-in)", () => {
+  const canonical = () => fixture("CANONICAL_CLAIMS");
+  it("requests the Ollama JSON schema without redundant answerText", () => {
+    const frozen = canonical();
+    const request = JSON.parse(
+      Buffer.from(frozen.requestBytes).toString("utf8"),
+    );
+    expect(request.format.required).toEqual(["statements", "abstained"]);
+    expect(Object.keys(request.format.properties).sort()).toEqual([
+      "abstained",
+      "statements",
+    ]);
+    expect(
+      request.format.properties.statements.items.properties.citationId.enum,
+    ).toEqual(["SECTION1"]);
+    expect(frozen.freeze.answerContract).toBe("CANONICAL_CLAIMS");
+    expect(fixture().freeze.answerContract).toBe("DUPLICATED_ANSWER");
+  });
+
+  it("derives the exact complete answer from one set of cited statements and maintains offsets", () => {
+    const frozen = canonical();
+    const a = "Elian Sora approved the order.";
+    const b = "It was fixed on 2024-05-01.";
+    const result = observeS2AtomicNativeWriter(
+      frozen.freeze,
+      frozen.requestBytes,
+      response({
+        abstained: false,
+        statements: [
+          { text: a, citationId: "SECTION1" },
+          { text: b, citationId: "SECTION1" },
+        ],
+      }),
+    );
+    expect(result).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      answerText: a + " " + b,
+      releaseGateAccepted: false,
+      allClaimsSemanticallyVerified: false,
+    });
+    expect(
+      result.statements.map((s) =>
+        result.answerText!.slice(s.startUtf16, s.endUtf16),
+      ),
+    ).toEqual([a, b]);
+  });
+
+  it("rejects an extra generated answer or unrelated hidden fields rather than silently stripping them", () => {
+    const frozen = canonical();
+    for (const wrong of [
+      {
+        abstained: false,
+        answerText: "uncited",
+        statements: [{ text: sample, citationId: "SECTION1" }],
+      },
+      {
+        abstained: false,
+        rationale: "private",
+        statements: [{ text: sample, citationId: "SECTION1" }],
+      },
+    ]) {
+      expect(
+        observeS2AtomicNativeWriter(
+          frozen.freeze,
+          frozen.requestBytes,
+          response(wrong),
+        ),
+      ).toMatchObject({
+        status: "REJECTED",
+        reason: "MODEL_SCHEMA_INVALID",
+        answerText: null,
+        releaseGateAccepted: false,
+      });
+    }
+  });
+
+  it("keeps unauthorized citations and invalid abstentions fail-closed", () => {
+    const frozen = canonical();
+    for (const [payload, reason] of [
+      [
+        {
+          abstained: false,
+          statements: [{ text: sample, citationId: "SECTION2" }],
+        },
+        "CLAIM_CITATION_UNAUTHORIZED",
+      ],
+      [
+        {
+          abstained: true,
+          statements: [{ text: sample, citationId: "SECTION1" }],
+        },
+        "ABSTENTION_WITH_HIDDEN_CLAIMS",
+      ],
+      [{ abstained: false, statements: [] }, "EMPTY_AFFIRMATIVE_ANSWER"],
+    ] as const) {
+      expect(
+        observeS2AtomicNativeWriter(
+          frozen.freeze,
+          frozen.requestBytes,
+          response(payload),
+        ),
+      ).toMatchObject({
+        status: "REJECTED",
+        reason,
+        releaseGateAccepted: false,
+      });
+    }
+  });
+
+  it("permits exact empty abstentions but never admits them as source truth", () => {
+    const frozen = canonical();
+    expect(
+      observeS2AtomicNativeWriter(
+        frozen.freeze,
+        frozen.requestBytes,
+        response({ abstained: true, statements: [] }),
+      ),
+    ).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      reason: "EXACT_ABSTENTION",
+      answerText: "",
+      statements: [],
+      sourceAuthorityVerifiedByModel: false,
       releaseGateAccepted: false,
     });
   });

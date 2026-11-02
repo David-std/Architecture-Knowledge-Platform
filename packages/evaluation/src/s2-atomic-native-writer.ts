@@ -44,6 +44,8 @@ export interface AtomicNativeWriterFreeze {
   }[];
   contextTokens: number;
   outputTokens: number;
+  /** Frozen protocol selection: never infer the contract from model output. */
+  answerContract: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS";
   independentGoldVerified: false;
   releaseGateAccepted: false;
 }
@@ -80,6 +82,8 @@ export function freezeS2AtomicNativeWriter(input: {
   contextTokens: 4096 | 8192 | 16384;
   maxOutputTokens: number;
   disableThinking?: boolean;
+  /** Evaluation-only protocol; legacy duplicated-answer behavior stays default. */
+  answerContract?: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS";
 }): AtomicNativeWriterBuild {
   const frozen = freezeExactWriterRequest(input.case, input.originals);
   const passages = frozen.frozen.passages;
@@ -102,12 +106,18 @@ export function freezeS2AtomicNativeWriter(input: {
   )
     fail("INVALID_BUDGET");
   const ids = input.case.passages.map((p) => p.id);
+  const answerContract = input.answerContract ?? "DUPLICATED_ANSWER";
+  const canonicalClaims = answerContract === "CANONICAL_CLAIMS";
   const format = {
     type: "object",
     additionalProperties: false,
-    required: ["answerText", "statements", "abstained"],
+    required: canonicalClaims
+      ? ["statements", "abstained"]
+      : ["answerText", "statements", "abstained"],
     properties: {
-      answerText: { type: "string", maxLength: 4096 },
+      ...(!canonicalClaims
+        ? { answerText: { type: "string", maxLength: 4096 } }
+        : {}),
       abstained: { type: "boolean" },
       statements: {
         type: "array",
@@ -135,11 +145,19 @@ export function freezeS2AtomicNativeWriter(input: {
     ),
     "Question (answer the original language):",
     input.case.question,
-    "If the answer is absent: answerText='', statements=[], abstained=true.",
+    canonicalClaims
+      ? "If the answer is absent: statements=[], abstained=true. Never invent answerText."
+      : "If the answer is absent: answerText='', statements=[], abstained=true.",
     "If answering: split into complete independently cited statements.",
     "Each statement must contain one complete atomic claim, with one authorized section ID.",
-    "answerText MUST be exactly the concatenation of statements[].text in order,",
-    "including whitespace needed between them INSIDE statement text; no gaps.",
+    ...(canonicalClaims
+      ? [
+          "Output ONLY the statements and abstained keys. Each statement's text must be a complete, independently understandable answer to the question; the client derives the answer exactly from those texts.",
+        ]
+      : [
+          "answerText MUST be exactly the concatenation of statements[].text in order,",
+          "including whitespace needed between them INSIDE statement text; no gaps.",
+        ]),
     "Do not join unrelated facts, and do not invent citations or rewrite SOURCE quotes.",
     "Citations are SECTION identifiers only. If no complete sourced answer exists, abstain.",
   ].join("\n\n");
@@ -177,6 +195,7 @@ export function freezeS2AtomicNativeWriter(input: {
       })),
       contextTokens: input.contextTokens,
       outputTokens: input.maxOutputTokens,
+      answerContract,
       independentGoldVerified: false,
       releaseGateAccepted: false,
     },
@@ -250,21 +269,35 @@ export function observeS2AtomicNativeWriter(
   } catch {
     return reject("OUTPUT_NOT_JSON");
   }
+  const canonicalClaims = freeze.answerContract === "CANONICAL_CLAIMS";
   if (
     !record(raw) ||
-    Object.keys(raw).sort().join(",") !== "abstained,answerText,statements" ||
-    typeof raw.answerText !== "string" ||
+    Object.keys(raw).sort().join(",") !==
+      (canonicalClaims
+        ? "abstained,statements"
+        : "abstained,answerText,statements") ||
+    (!canonicalClaims && typeof raw.answerText !== "string") ||
     typeof raw.abstained !== "boolean" ||
     !Array.isArray(raw.statements) ||
-    raw.answerText.length > 4096 ||
+    (!canonicalClaims && (raw.answerText as string).length > 4096) ||
     raw.statements.length > 16
   )
     return reject("MODEL_SCHEMA_INVALID");
+  // There is exactly one generated textual representation in canonical mode;
+  // no model-generated answerText can escape citation attribution.
+  const answerText = canonicalClaims
+    ? raw.statements.every(
+        (item: unknown) => record(item) && typeof item.text === "string",
+      )
+      ? raw.statements.map((item: { text: string }) => item.text).join(" ")
+      : ""
+    : (raw.answerText as string);
+  if (answerText.length > 4096) return reject("MODEL_SCHEMA_INVALID");
   if (raw.abstained === true) {
-    if (raw.answerText !== "" || raw.statements.length !== 0)
+    if (answerText !== "" || raw.statements.length !== 0)
       return reject(
         "ABSTENTION_WITH_HIDDEN_CLAIMS",
-        raw.answerText !== ""
+        answerText !== "" && !canonicalClaims
           ? "ABSTENTION_WITH_TEXT"
           : "ABSTENTION_WITH_STATEMENTS",
       );
@@ -280,7 +313,7 @@ export function observeS2AtomicNativeWriter(
       statements: [],
     };
   }
-  if (!raw.answerText.trim() || raw.statements.length === 0)
+  if (!answerText.trim() || raw.statements.length === 0)
     return reject("EMPTY_AFFIRMATIVE_ANSWER");
   const allowed = new Set(freeze.exactSourcePassages.map((p) => p.id));
   const statements: AtomicWriterStatement[] = [];
@@ -304,20 +337,20 @@ export function observeS2AtomicNativeWriter(
     let start = cursor;
     while (
       statements.length > 0 &&
-      start < raw.answerText.length &&
-      !raw.answerText.startsWith(value.text, start) &&
-      /\s/u.test(raw.answerText[start]!)
+      start < answerText.length &&
+      !answerText.startsWith(value.text, start) &&
+      /\s/u.test(answerText[start]!)
     )
       start++;
-    if (!raw.answerText.startsWith(value.text, start))
+    if (!answerText.startsWith(value.text, start))
       return reject(
         "CLAIM_TEXT_GAP_OR_MISMATCH",
-        raw.answerText.indexOf(value.text, start) >= 0
+        answerText.indexOf(value.text, start) >= 0
           ? "CLAIM_FOUND_LATER_AFTER_UNCITED_TEXT"
           : "CLAIM_NOT_VERBATIM_IN_ANSWER",
       );
     cursor = start + value.text.length;
-    if (!boundary(raw.answerText, start) || !boundary(raw.answerText, cursor))
+    if (!boundary(answerText, start) || !boundary(answerText, cursor))
       return reject("CLAIM_SPLIT_UNICODE_CODEPOINT");
     statements.push({
       text: value.text,
@@ -326,9 +359,9 @@ export function observeS2AtomicNativeWriter(
       citationId: value.citationId,
     });
   }
-  while (cursor < raw.answerText.length && /\s/u.test(raw.answerText[cursor]!))
+  while (cursor < answerText.length && /\s/u.test(answerText[cursor]!))
     cursor++;
-  if (cursor !== raw.answerText.length)
+  if (cursor !== answerText.length)
     return reject(
       "INCOMPLETE_ANSWER_COVERAGE",
       "UNCITED_NON_WHITESPACE_ANSWER_SUFFIX",
@@ -340,7 +373,7 @@ export function observeS2AtomicNativeWriter(
     rejectionDetail: null,
     promptTokens,
     completionTokens,
-    answerText: raw.answerText,
+    answerText,
     abstained: false,
     statements,
   };
