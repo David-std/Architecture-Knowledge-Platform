@@ -5422,7 +5422,27 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_multilingual_e5_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_paired_recall_report.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_passage_relevance_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_passage_relevance_prepare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_passage_relevance_review.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5677,7 +5697,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/test_s2_multilingual_e5_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/test_s2_owner_editorial_revision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_passage_relevance_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_passage_relevance_review.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
