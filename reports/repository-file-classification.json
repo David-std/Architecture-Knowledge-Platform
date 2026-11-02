@@ -5427,6 +5427,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_haystack_bm25_external_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_historical_failure_passage_metrics.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5723,6 +5728,11 @@
     },
     {
       "path": "scripts/test_s2_frozen_writer_replay_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_haystack_bm25_external_benchmark.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
