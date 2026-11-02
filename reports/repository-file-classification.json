@@ -5422,6 +5422,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_external_rag_paired_retrieval.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_frozen_writer_replay_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5473,6 +5478,16 @@
     },
     {
       "path": "scripts/s2_prospective_no_reuse_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_qdrant_blind_passage_prepare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_qdrant_rrf_external_benchmark.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5783,6 +5798,11 @@
     },
     {
       "path": "scripts/test_s2_prospective_no_reuse_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_qdrant_rrf_external_benchmark.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
