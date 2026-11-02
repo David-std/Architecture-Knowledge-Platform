@@ -5407,6 +5407,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_cross_encoder_aggregate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_cross_encoder_rerank_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_frozen_writer_replay_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5418,6 +5428,11 @@
     },
     {
       "path": "scripts/s2_retrieval_writer_quality_scorecard.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_spanish_snowball_stage1.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5637,6 +5652,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/test_s2_cross_encoder_aggregate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_cross_encoder_rerank_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/test_s2_frozen_writer_replay_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5668,6 +5693,11 @@
     },
     {
       "path": "scripts/test_s2_source_private_review_audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_spanish_snowball_stage1.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
