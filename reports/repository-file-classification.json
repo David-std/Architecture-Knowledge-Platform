@@ -5397,6 +5397,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_bm25_original_window_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/s2_bm25_vs_lexical_paired.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_frozen_writer_replay_preflight.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5618,6 +5628,11 @@
     },
     {
       "path": "scripts/telemetry-command.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_bm25_original_window_benchmark.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
