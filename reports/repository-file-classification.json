@@ -5467,6 +5467,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_source_evidence_failure_audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_spanish_snowball_stage1.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5753,6 +5758,11 @@
     },
     {
       "path": "scripts/test_s2_reviewed_writer_precision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_source_evidence_failure_audit.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
