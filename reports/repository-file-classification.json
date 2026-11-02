@@ -5437,6 +5437,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/s2_passage_relevance_paired.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/s2_passage_relevance_prepare.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5708,6 +5713,11 @@
     },
     {
       "path": "scripts/test_s2_passage_relevance_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/test_s2_passage_relevance_paired.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
