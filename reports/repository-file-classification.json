@@ -1222,6 +1222,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/principal-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/runtime-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1243,6 +1248,11 @@
     },
     {
       "path": "apps/mcp/test/instruction-bundle.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/principal-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

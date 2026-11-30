@@ -156,6 +156,7 @@ try {
     "akp_handoff_workspace_claim",
     "akp_append_workspace_event",
     "akp_request_workspace_promotion",
+    "akp_answer",
     "akp_search",
     "akp_build_context",
     "akp_get_document",

@@ -460,6 +460,58 @@
           "$ref": "#/definitions/CodeImpactOptions"
         }
       }
+    },
+    "CitedAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spaceId", "query", "language"],
+      "properties": {
+        "spaceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "vaultId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "vaultIds": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "default": []
+        },
+        "federated": {
+          "type": "boolean",
+          "default": false
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es"]
+        },
+        "minimumTrust": {
+          "type": "string",
+          "enum": [
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED"
+          ],
+          "default": "HUMAN_REVIEWED",
+          "description": "Agents act on answers, so only reviewed knowledge by default."
+        },
+        "lexicalRanking": {
+          "type": "string",
+          "enum": ["BM25", "ALL_TERMS"]
+        }
+      }
     }
   },
   "tools": [
@@ -1388,6 +1440,19 @@
       "http": {
         "method": "POST",
         "path": "/v1/sessions/{id}/promotions"
+      }
+    },
+    {
+      "name": "akp_answer",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "$ref": "#/definitions/CitedAnswer"
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/answer"
       }
     },
     {
