@@ -76,6 +76,7 @@ import {
   type S2PrivateShadowReviewSink,
 } from "./routes/s2-native-writer.js";
 import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
+import { registerAnswerRoutes } from "./routes/answer.js";
 import type {
   S2G25DualSemanticResult,
   S2G25SemanticModel,
@@ -116,6 +117,9 @@ export interface ApiServerDependencies {
   s2G25SemanticReviewers?: readonly S2G25SemanticModel[];
   /** Aggregate-only private sink for opt-in, non-admitting G25 observations. */
   s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
+  /** Pinned Writer for POST /v1/answer; when absent the route is not registered
+   * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
+  answerWriterProvider?: S2AtomicWriterProvider;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
@@ -540,6 +544,20 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   });
+  // Source-cited answers are opt-in: the local Writer must be pinned by digest.
+  const answerWriter =
+    dependencies.answerWriterProvider ??
+    (process.env.AKP_ANSWER_ENABLED === "true"
+      ? new S2PinnedLocalOllamaWriter({
+          model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+          modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
+          codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+          ...(process.env.AKP_ANSWER_WRITER_BASE_URL === "http://127.0.0.1:11439"
+            ? { baseUrl: "http://127.0.0.1:11439" as const }
+            : {}),
+        })
+      : undefined);
+  if (answerWriter) registerAnswerRoutes(app, db, { writer: answerWriter });
   registerIngestRoutes(app, db);
   registerKnowledgeRoutes(app, db);
   registerReviewRoutes(app, db);

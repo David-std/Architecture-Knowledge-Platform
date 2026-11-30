@@ -552,6 +552,81 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/answer:
+    post:
+      tags: [Retrieval]
+      operationId: answerFromKnowledge
+      x-akp-permission: knowledge:read
+      description: >-
+        Opt-in (AKP_ANSWER_ENABLED). Runs /v1/search with the caller's
+        credentials, gives the top-ranked authorized passages to a pinned local
+        Writer and returns only statements that cite one of those passages,
+        each bound to an exact UTF-16 span of the current approved revision.
+        Authorization and revisions are re-checked after inference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, query, language]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                query: { type: string, minLength: 1, maxLength: 2000 }
+                language: { type: string, enum: [en, es] }
+                contextPassages:
+                  { type: integer, minimum: 1, maximum: 8, default: 4 }
+      responses:
+        "200":
+          description: Cited answer, abstention or no candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, answer, claims, evidence]
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      [
+                        ANSWERED,
+                        ABSTAINED,
+                        NO_CANDIDATES,
+                        WRITER_REJECTED,
+                      ]
+                  reason: { type: string }
+                  answer: { type: [string, "null"] }
+                  claims:
+                    type: array
+                    items:
+                      type: object
+                      required: [text, citation]
+                      properties:
+                        text: { type: string }
+                        citation: { $ref: "#/components/schemas/AnswerCitation" }
+                  evidence:
+                    type: array
+                    items: { $ref: "#/components/schemas/AnswerCitation" }
+                  retrievalOutcome: { type: [string, "null"] }
+                  writer:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      model: { type: string }
+                      modelDigestSha256: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503":
+          description: The pinned Writer is unavailable; no answer text is returned
   /v1/context:
     post:
       tags: [Retrieval]
@@ -5452,6 +5527,30 @@ components:
           type: array
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 512 }
+    AnswerCitation:
+      type: object
+      required:
+        [
+          passageId,
+          documentId,
+          vaultId,
+          unitId,
+          path,
+          revision,
+          startUtf16,
+          endUtf16,
+          passageSha256,
+        ]
+      properties:
+        passageId: { type: string }
+        documentId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        unitId: { type: [string, "null"], format: uuid }
+        path: { type: string }
+        revision: { type: string }
+        startUtf16: { type: integer, minimum: 0 }
+        endUtf16: { type: integer, minimum: 0 }
+        passageSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
     SearchRequest:
       type: object
       required: [query, spaceId]
