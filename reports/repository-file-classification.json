@@ -472,6 +472,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/test/answer-route.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/answer-route.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

@@ -109,7 +109,7 @@ jobs:
         run: pnpm exec tsx scripts/requested-answer-slot-projection-experiment.ts
       - name: Run structured proposition family-disjoint holdout
         run: pnpm benchmark:structured-proposition-family-disjoint
-      - name: Verify structured row lexical context wiring on an isolated database
+      - name: Verify lexical ranking and source-cited answers on an isolated database
         env:
           DATABASE_URL: postgres://akp:akp@localhost:55432/akp_structured_row_test
         shell: bash
@@ -122,7 +122,7 @@ jobs:
           cleanup_structured_row_database
           docker compose exec -T postgres createdb -U akp akp_structured_row_test
           pnpm db:migrate
-          pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             --no-file-parallelism
+          pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             test/answer-route.integration.test.ts             --no-file-parallelism
       - name: Verify governed proposition shadow admission on an isolated database
         if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'experiment/governed-proposition-shadow-admission'
         env:
