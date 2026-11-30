@@ -113,6 +113,11 @@ matching by default; a single request can choose either with `lexicalRanking`
 (`BM25` or `ALL_TERMS`) on `/v1/search`, `/v1/answer` and the `akp_search` MCP
 tool.
 
+Query embedding models are loaded once per process and reused across requests,
+and the API loads the active embedding model and the optional cross-encoder in
+the background when it starts (`AKP_MODEL_WARMUP=false` turns this off; tests
+skip it). Without it the first query pays the model load.
+
 ### Source-cited answers (opt-in)
 
 `POST /v1/answer` returns statements that each cite one of the top-ranked

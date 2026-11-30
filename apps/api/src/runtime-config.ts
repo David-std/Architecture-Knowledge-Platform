@@ -41,6 +41,8 @@ export interface ApiRuntimeConfig {
   evidenceReader: EvidenceReaderRuntimeConfig | null;
   queryTransformProvider: QueryTransformProvider;
   bgeRerankEnabled: boolean;
+  /** Load retrieval models in the background once the server is ready. */
+  modelWarmUp: boolean;
   bgeRerankMaxCandidates: number;
   queryTranslation: QueryTranslationRuntimeConfig | null;
 }
@@ -370,6 +372,11 @@ export function loadApiRuntimeConfig(
     evidenceReader,
     queryTransformProvider: transformProvider,
     bgeRerankEnabled: booleanSetting(env, "AKP_S2_BGE_RERANK_ENABLED", false),
+    modelWarmUp: booleanSetting(
+      env,
+      "AKP_MODEL_WARMUP",
+      env.NODE_ENV !== "test",
+    ),
     bgeRerankMaxCandidates: integerSetting(
       env,
       "AKP_S2_BGE_RERANK_MAX_CANDIDATES",

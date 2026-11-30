@@ -1128,6 +1128,66 @@ function activeDescriptor(
   };
 }
 
+/**
+ * Loads the query embedding model of every active vector generation, plus an
+ * optional cross-encoder, so the first request does not pay the model load.
+ * Uses the process-wide provider cache that Search itself uses. Errors are
+ * reported, never thrown: a missing model only means a cold first request.
+ */
+export async function warmUpRetrievalModels(
+  db: Postgres,
+  options: {
+    embeddings?: boolean;
+    crossEncoder?: { load?: () => Promise<void> };
+  } = {},
+): Promise<{
+  embeddingConfigurations: number;
+  crossEncoder: boolean;
+  errors: string[];
+}> {
+  const errors: string[] = [];
+  let embeddingConfigurations = 0;
+  if (options.embeddings !== false)
+    try {
+      const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
+        `select distinct on (provider,model,model_revision,dimensions,normalization,
+                           input_strategy,configuration_version,configuration_hash)
+              id,space_id,vault_id,corpus_revision,provider,model,model_revision,
+              dimensions,normalization,input_strategy,configuration_version,
+              runtime,configuration_hash
+         from embedding_generations
+        where status='ACTIVE'`,
+      );
+      const service = new QueryEmbeddingService();
+      for (const row of generations.rows) {
+        try {
+          await service.embedQuery("warm-up", activeDescriptor(row));
+          embeddingConfigurations += 1;
+        } catch (error) {
+          errors.push(
+            `embedding:${row.provider}:${error instanceof Error ? error.message : "unknown"}`,
+          );
+        }
+      }
+    } catch (error) {
+      errors.push(
+        `generations:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+  let crossEncoder = false;
+  if (options.crossEncoder?.load) {
+    try {
+      await options.crossEncoder.load();
+      crossEncoder = true;
+    } catch (error) {
+      errors.push(
+        `cross-encoder:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+  }
+  return { embeddingConfigurations, crossEncoder, errors };
+}
+
 type RetrievalChannel = NonNullable<
   RetrievalExecutionOptions["channels"]
 >[number];

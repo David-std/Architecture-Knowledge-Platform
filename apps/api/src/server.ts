@@ -38,6 +38,7 @@ import {
 } from "@akp/retrieval";
 import {
   registerSearchRoutes,
+  warmUpRetrievalModels,
   type S2ContextPhaseTiming,
 } from "./routes/search.js";
 import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
@@ -498,6 +499,19 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   if (crossEncoderReranker instanceof LocalBgeCrossEncoderReranker) {
     app.addHook("onClose", async () => {
       await crossEncoderReranker.dispose();
+    });
+  }
+  if (runtimeConfig.modelWarmUp) {
+    // Background load so the first request does not pay model start-up.
+    app.addHook("onReady", async () => {
+      void warmUpRetrievalModels(db, {
+        embeddings: process.env.AKP_VECTOR_ENABLED === "true",
+        ...(crossEncoderReranker instanceof LocalBgeCrossEncoderReranker
+          ? { crossEncoder: crossEncoderReranker }
+          : {}),
+      }).then((result) =>
+        app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
+      );
     });
   }
   registerSearchRoutes(app, db, {
