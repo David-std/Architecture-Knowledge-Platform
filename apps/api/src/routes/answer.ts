@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Postgres } from "@akp/postgres";
-import { LexicalRanking, type SearchHit } from "@akp/contracts";
+import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
 import {
   freezeS2AtomicNativeWriter,
   observeS2AtomicNativeWriter,
@@ -43,6 +43,11 @@ export const AnswerRequest = z
     /** Lexical ranking of the underlying Search; deployment default if omitted. */
     lexicalRanking: LexicalRanking.optional(),
     /**
+     * Lowest trust tier a cited document may have. Use HUMAN_REVIEWED when an
+     * answer may drive an action; the default follows Search.
+     */
+    minimumTrust: TrustTier.optional(),
+    /**
      * Top-ranked retrieved passages given to the Writer; the leading
      * document is additionally expanded to its own sections.
      */
@@ -68,6 +73,12 @@ export interface AnswerCitation {
   startUtf16: number;
   endUtf16: number;
   passageSha256: string;
+  /**
+   * Governance state of the cited document. A citation proves the text is in
+   * the document, not that the statement is reviewed policy.
+   */
+  trust: SearchHit["trust"];
+  lifecycle: SearchHit["lifecycle"];
 }
 
 const SYSTEM_PROMPT =
@@ -470,6 +481,7 @@ export function registerAnswerRoutes(
         ...(input.lexicalRanking
           ? { lexicalRanking: input.lexicalRanking }
           : {}),
+        ...(input.minimumTrust ? { minimumTrust: input.minimumTrust } : {}),
         limit: 20,
       },
     });
@@ -496,6 +508,12 @@ export function registerAnswerRoutes(
           [input.spaceId, documentIds],
         )
       : { rows: [] as DocumentRow[] };
+    const governance = new Map(
+      ranked.map((hit) => [
+        hit.documentId,
+        { trust: hit.trust, lifecycle: hit.lifecycle },
+      ]),
+    );
     const paths = new Map(
       ranked.map((hit) => [hit.documentId, hit.document.path]),
     );
@@ -562,6 +580,8 @@ export function registerAnswerRoutes(
           startUtf16: passage.startUtf16,
           endUtf16: passage.endUtf16,
           passageSha256: sha(passage.text),
+          trust: governance.get(passage.documentId)!.trust,
+          lifecycle: governance.get(passage.documentId)!.lifecycle,
         });
       }
       const sources = [...originals.keys()].sort();

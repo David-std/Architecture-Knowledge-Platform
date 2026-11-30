@@ -668,7 +668,7 @@ function agentProcessRouteAction(
     return "knowledge:propose";
   }
   if (
-    ["/v1/search", "/v1/context"].includes(requestPath) &&
+    ["/v1/search", "/v1/context", "/v1/answer"].includes(requestPath) &&
     method === "POST"
   ) {
     return "knowledge:read";

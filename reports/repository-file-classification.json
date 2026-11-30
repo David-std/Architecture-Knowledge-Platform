@@ -907,6 +907,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/source-to-tool-security.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/symbol-lexical.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

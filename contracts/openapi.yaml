@@ -587,6 +587,12 @@ paths:
                   description: >-
                     Lexical ranking of the underlying Search; the deployment
                     default when omitted.
+                minimumTrust:
+                  description: >-
+                    Lowest trust tier a cited document may have; use
+                    HUMAN_REVIEWED when the answer may drive an action.
+                  allOf:
+                    - { $ref: "#/components/schemas/TrustTier" }
                 contextPassages:
                   type: integer
                   minimum: 1
@@ -5569,6 +5575,8 @@ components:
           startUtf16,
           endUtf16,
           passageSha256,
+          trust,
+          lifecycle,
         ]
       properties:
         passageId: { type: string }
@@ -5580,6 +5588,15 @@ components:
         startUtf16: { type: integer, minimum: 0 }
         endUtf16: { type: integer, minimum: 0 }
         passageSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        trust:
+          description: >-
+            Trust tier of the cited document. A citation proves the text is in
+            the document, not that it is reviewed policy.
+          allOf:
+            - { $ref: "#/components/schemas/TrustTier" }
+        lifecycle:
+          allOf:
+            - { $ref: "#/components/schemas/Lifecycle" }
     SearchRequest:
       type: object
       required: [query, spaceId]
