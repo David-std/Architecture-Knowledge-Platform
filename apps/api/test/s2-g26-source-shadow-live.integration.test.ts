@@ -93,8 +93,10 @@ const g248CohortHttp =
   process.env.AKP_S2_DEV_G248_200_HTTP === "1" ||
   g249WriterHttp ||
   g251CodefreeHttp;
-const runG248 = enabled && g248CohortHttp &&
-  !g249WriterHttp && !g251CodefreeHttp ? it : it.skip;
+const runG248 =
+  enabled && g248CohortHttp && !g249WriterHttp && !g251CodefreeHttp
+    ? it
+    : it.skip;
 const runG249 = enabled && g249WriterHttp ? it : it.skip;
 const runG251 = enabled && g251CodefreeHttp ? it : it.skip;
 type G248Document = {
@@ -718,10 +720,10 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
           process.env.AKP_RAW_ENDPOINT !== "http://127.0.0.1:59012" ||
           process.env.AKP_RAW_BUCKET !==
             (g249WriterHttp
-            ? "s2-g249-source-lab"
-            : g251CodefreeHttp
-              ? "s2-g251-source-lab"
-              : "s2-g248-source-lab") ||
+              ? "s2-g249-source-lab"
+              : g251CodefreeHttp
+                ? "s2-g251-source-lab"
+                : "s2-g248-source-lab") ||
           process.env.AKP_SOURCE_VECTOR_ENABLED !== "true" ||
           process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED !== "true" ||
           process.env.AKP_S2_CONTEXT_DEFER_SOURCE_READER_EVAL_ENABLED !== "true"
