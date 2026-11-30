@@ -222,6 +222,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/answer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/assurance.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -460,6 +465,11 @@
       "path": "apps/api/src/source-reader-observations.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/test/answer-route.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/api/test/audit-events.integration.test.ts",
