@@ -40,7 +40,10 @@ export const AnswerRequest = z
     federated: z.boolean().default(false),
     query: z.string().trim().min(1).max(2000),
     language: z.enum(["en", "es"]),
-    /** Passages given to the Writer, in retrieval rank order. */
+    /**
+     * Top-ranked retrieved passages given to the Writer; the leading
+     * document is additionally expanded to its own sections.
+     */
     contextPassages: z.number().int().min(1).max(8).default(4),
   })
   .strict();
@@ -70,7 +73,258 @@ const SYSTEM_PROMPT =
   "Answer only the precise requested subject, relation, conditions and date explicitly supported by these sections. " +
   "If a presupposition is false, correct it when directly supported. If a source distinguishes conditions, state the alternatives. " +
   "If the fact is not established, abstain rather than borrow an adjacent fact. One complete source-cited claim per statement. " +
+  "Each section names its source document. When the question refers to the document, note or text, answer from the sections of " +
+  "the document it is about and do not add facts from other documents. When a document is marked complete, all of its text is " +
+  "supplied: a statement that it does not mention or specify something is then source-backed, so say so and cite one of its sections. " +
   "Respond in the question language.";
+
+/** Character budget for the leading document and its section sizes. */
+const LEAD_DOCUMENT_CHARS = 16_000;
+const SECTION_MIN_CHARS = 400;
+const SECTION_MAX_CHARS = 4_000;
+/** The Writer contract accepts at most 16 sections. */
+const MAX_CONTEXT_PASSAGES = 16;
+
+const isSpace = (code: number) =>
+  code === 0x20 ||
+  code === 0x09 ||
+  code === 0x0a ||
+  code === 0x0d ||
+  code === 0x0c ||
+  code === 0xa0 ||
+  code === 0xfeff;
+
+/** Moves a cut point off the low half of a surrogate pair. */
+const safeCut = (text: string, index: number) =>
+  index > 0 &&
+  index < text.length &&
+  text.charCodeAt(index) >= 0xdc00 &&
+  text.charCodeAt(index) <= 0xdfff
+    ? index - 1
+    : index;
+
+/**
+ * Splits a Markdown document into contiguous, whitespace-trimmed sections at
+ * headings (outside fenced code and a leading frontmatter block). Sections
+ * shorter than `minChars` are merged with the next one; sections longer than
+ * `maxChars` are split at blank lines, or hard-cut when a paragraph is longer.
+ * Offsets are UTF-16 indexes into `body`; the sections never overlap.
+ */
+export function splitDocumentSections(
+  body: string,
+  options: { minChars?: number; maxChars?: number } = {},
+): { startUtf16: number; endUtf16: number }[] {
+  const minChars = options.minChars ?? SECTION_MIN_CHARS;
+  const maxChars = options.maxChars ?? SECTION_MAX_CHARS;
+  const starts = [0];
+  let offset = 0;
+  let inFence = false;
+  let inFrontmatter = /^(?:﻿)?---\r?\n/u.test(body);
+  let first = true;
+  for (const line of body.split(/(?<=\n)/u)) {
+    if (inFrontmatter && !first && /^---\s*$/u.test(line)) {
+      inFrontmatter = false;
+      starts.push(offset + line.length);
+    } else if (!inFrontmatter) {
+      if (/^\s{0,3}(?:```|~~~)/u.test(line)) inFence = !inFence;
+      else if (!inFence && offset > 0 && /^#{1,6}(?:[ \t]|\r?\n|$)/u.test(line))
+        starts.push(offset);
+    }
+    first = false;
+    offset += line.length;
+  }
+  starts.push(body.length);
+
+  const trimmed: { startUtf16: number; endUtf16: number }[] = [];
+  for (let i = 0; i + 1 < starts.length; i += 1) {
+    let start = starts[i]!;
+    let end = starts[i + 1]!;
+    while (start < end && isSpace(body.charCodeAt(start))) start += 1;
+    while (end > start && isSpace(body.charCodeAt(end - 1))) end -= 1;
+    if (end > start) trimmed.push({ startUtf16: start, endUtf16: end });
+  }
+
+  const merged: { startUtf16: number; endUtf16: number }[] = [];
+  for (const section of trimmed) {
+    const last = merged.at(-1);
+    if (
+      last &&
+      last.endUtf16 - last.startUtf16 < minChars &&
+      section.endUtf16 - last.startUtf16 <= maxChars
+    )
+      last.endUtf16 = section.endUtf16;
+    else merged.push({ ...section });
+  }
+  const tail = merged.at(-1);
+  const beforeTail = merged.at(-2);
+  if (
+    tail &&
+    beforeTail &&
+    tail.endUtf16 - tail.startUtf16 < minChars &&
+    tail.endUtf16 - beforeTail.startUtf16 <= maxChars
+  ) {
+    beforeTail.endUtf16 = tail.endUtf16;
+    merged.pop();
+  }
+
+  const sections: { startUtf16: number; endUtf16: number }[] = [];
+  for (const section of merged) {
+    let start = section.startUtf16;
+    while (section.endUtf16 - start > maxChars) {
+      const window = body.slice(start, start + maxChars);
+      const blank = window.lastIndexOf("\n\n");
+      let cut =
+        blank > minChars ? start + blank : safeCut(body, start + maxChars);
+      if (cut <= start) cut = start + maxChars;
+      let end = cut;
+      while (end > start && isSpace(body.charCodeAt(end - 1))) end -= 1;
+      sections.push({ startUtf16: start, endUtf16: end });
+      start = cut;
+      while (start < section.endUtf16 && isSpace(body.charCodeAt(start)))
+        start += 1;
+    }
+    if (section.endUtf16 > start)
+      sections.push({ startUtf16: start, endUtf16: section.endUtf16 });
+  }
+  return sections;
+}
+
+export interface AnswerContextDocument {
+  id: string;
+  vaultId: string;
+  revision: string;
+  path: string;
+  body: string;
+}
+
+export interface AnswerContextPassage {
+  documentId: string;
+  vaultId: string;
+  revision: string;
+  path: string;
+  unitId: string | null;
+  startUtf16: number;
+  endUtf16: number;
+  text: string;
+  /** Provenance shown to the Writer next to the passage. */
+  label: string;
+}
+
+/** The leading document's passages of a context built by buildAnswerContext. */
+export function leadDocumentContext(
+  context: readonly AnswerContextPassage[],
+): AnswerContextPassage[] {
+  const lead = context[0]?.documentId;
+  return context.filter((passage) => passage.documentId === lead);
+}
+
+/**
+ * Writer context: the top `rankedPassages` retrieved passages, with the
+ * leading document (the one holding the best-ranked passage) expanded to its
+ * own sections in document order. A short leading document is supplied whole
+ * and marked complete, so questions about "the document" are answered from
+ * one source and absence can be stated; a long one is supplied from the
+ * sections around its retrieved passages outwards, within a character budget.
+ * Passages from other documents follow in rank order.
+ */
+export function buildAnswerContext(
+  ranked: readonly SearchHit[],
+  documents: ReadonlyMap<string, AnswerContextDocument>,
+  options: {
+    rankedPassages: number;
+    maxPassages?: number;
+    leadDocumentChars?: number;
+  },
+): AnswerContextPassage[] {
+  const maxPassages = Math.min(
+    options.maxPassages ?? MAX_CONTEXT_PASSAGES,
+    MAX_CONTEXT_PASSAGES,
+  );
+  const leadBudget = options.leadDocumentChars ?? LEAD_DOCUMENT_CHARS;
+  const top: AnswerContextPassage[] = [];
+  const spanKeys = new Set<string>();
+  for (const hit of ranked) {
+    if (top.length >= Math.min(options.rankedPassages, maxPassages)) break;
+    const document = documents.get(hit.documentId);
+    if (
+      !document ||
+      document.vaultId !== hit.vaultId ||
+      document.revision !== hit.revision
+    )
+      continue;
+    const span = locatePassage(document.body, hit.excerpt);
+    if (!span) continue;
+    const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
+    if (spanKeys.has(spanKey)) continue;
+    spanKeys.add(spanKey);
+    top.push({
+      documentId: document.id,
+      vaultId: document.vaultId,
+      revision: document.revision,
+      path: document.path,
+      unitId: hit.unitId ?? null,
+      startUtf16: span.startUtf16,
+      endUtf16: span.endUtf16,
+      text: span.text,
+      label: `${document.path} (excerpt)`,
+    });
+  }
+  if (!top.length) return [];
+
+  const lead = documents.get(top[0]!.documentId)!;
+  const others = top.filter((passage) => passage.documentId !== lead.id);
+  const leadSlots = Math.max(1, maxPassages - others.length);
+  const sections = splitDocumentSections(lead.body);
+  const length = (s: { startUtf16: number; endUtf16: number }) =>
+    s.endUtf16 - s.startUtf16;
+  const total = sections.reduce((sum, s) => sum + length(s), 0);
+  let chosen: number[];
+  const complete = total <= leadBudget && sections.length <= leadSlots;
+  if (complete) chosen = sections.map((_, index) => index);
+  else {
+    const leadHits = top.filter((passage) => passage.documentId === lead.id);
+    const seeds = sections
+      .map((section, index) => ({ section, index }))
+      .filter(({ section }) =>
+        leadHits.some(
+          (hit) =>
+            hit.startUtf16 < section.endUtf16 &&
+            hit.endUtf16 > section.startUtf16,
+        ),
+      )
+      .map(({ index }) => index);
+    const distance = (index: number) =>
+      Math.min(...seeds.map((seed) => Math.abs(seed - index)));
+    const order = sections
+      .map((_, index) => index)
+      .sort((a, b) => distance(a) - distance(b) || a - b);
+    chosen = [];
+    let used = 0;
+    for (const index of order) {
+      if (chosen.length >= leadSlots) break;
+      const size = length(sections[index]!);
+      if (chosen.length > 0 && used + size > leadBudget) continue;
+      chosen.push(index);
+      used += size;
+    }
+    chosen.sort((a, b) => a - b);
+  }
+  const leadPassages = chosen.map((index): AnswerContextPassage => {
+    const section = sections[index]!;
+    return {
+      documentId: lead.id,
+      vaultId: lead.vaultId,
+      revision: lead.revision,
+      path: lead.path,
+      unitId: null,
+      startUtf16: section.startUtf16,
+      endUtf16: section.endUtf16,
+      text: lead.body.slice(section.startUtf16, section.endUtf16),
+      label: `${lead.path} (${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
+    };
+  });
+  return [...leadPassages, ...others].slice(0, maxPassages);
+}
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -215,58 +469,25 @@ export function registerAnswerRoutes(
           [input.spaceId, documentIds],
         )
       : { rows: [] as DocumentRow[] };
-    const byId = new Map(documents.rows.map((row) => [row.id, row]));
-    const passages: WriterProbeInput["passages"] = [];
-    const citations = new Map<string, AnswerCitation>();
-    const originals = new Map<string, FrozenOriginalReference>();
-    const spanKeys = new Set<string>();
-    for (const hit of ranked) {
-      if (passages.length >= input.contextPassages) break;
-      const document = byId.get(hit.documentId);
-      if (
-        !document ||
-        document.vault_id !== hit.vaultId ||
-        document.current_revision !== hit.revision
-      )
-        continue;
-      const span = locatePassage(document.body_cache, hit.excerpt);
-      if (!span) continue;
-      const bytes = new TextEncoder().encode(document.body_cache);
-      const fileSha256 = sha(bytes);
-      const spanKey = `${fileSha256}:${span.startUtf16}:${span.endUtf16}`;
-      if (spanKeys.has(spanKey)) continue;
-      spanKeys.add(spanKey);
-      const id = "SECTION" + (passages.length + 1);
-      passages.push({
-        id,
-        text: span.text,
-        original: {
-          documentKeySha256: fileSha256,
-          fileSha256,
-          startUtf16: span.startUtf16,
-          endUtf16: span.endUtf16,
+    const paths = new Map(
+      ranked.map((hit) => [hit.documentId, hit.document.path]),
+    );
+    const contextDocuments = new Map<string, AnswerContextDocument>(
+      documents.rows.map((row) => [
+        row.id,
+        {
+          id: row.id,
+          vaultId: row.vault_id,
+          revision: row.current_revision,
+          path: paths.get(row.id) ?? row.id,
+          body: row.body_cache,
         },
-      });
-      originals.set(fileSha256, {
-        documentKeySha256: fileSha256,
-        fileSha256,
-        fileBytes: bytes,
-        bodyStartUtf16: 0,
-        bodyEndUtf16: document.body_cache.length,
-      });
-      citations.set(id, {
-        passageId: id,
-        documentId: hit.documentId,
-        vaultId: hit.vaultId,
-        unitId: hit.unitId ?? null,
-        path: hit.document.path,
-        revision: hit.revision,
-        startUtf16: span.startUtf16,
-        endUtf16: span.endUtf16,
-        passageSha256: sha(span.text),
-      });
-    }
-    if (!passages.length)
+      ]),
+    );
+    const context = buildAnswerContext(ranked, contextDocuments, {
+      rankedPassages: input.contextPassages,
+    });
+    if (!context.length)
       return {
         status: "NO_CANDIDATES" satisfies AnswerStatus,
         answer: null,
@@ -275,43 +496,103 @@ export function registerAnswerRoutes(
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
       };
 
-    const sources = [...originals.keys()].sort();
-    const probe: WriterProbeInput = {
-      caseKeySha256: sha(input.language + "\0" + input.query),
-      caseManifestSha256: sha("akp.answer.v1"),
-      sourceManifestSha256: sha(JSON.stringify(sources)),
-      executedCommitSha: dependencies.writer.codeCommitSha,
-      sourceFamilySha256: sha(sources.join("\n")),
-      language: input.language,
-      question: input.query,
-      model: dependencies.writer.model,
-      modelDigestSha256: dependencies.writer.modelDigestSha256,
-      systemPrompt: SYSTEM_PROMPT,
-      temperature: 0,
-      seed: 20261104,
-      maxTokens: maxOutputTokens,
-      passages,
-    };
-    const frozen = freezeS2AtomicNativeWriter({
-      case: probe,
-      originals: [...originals.values()],
-      contextTokens,
-      maxOutputTokens,
-      disableThinking: true,
-      answerContract: "CANONICAL_CLAIMS",
-      schemaFieldOrder: "STATEMENTS_FIRST",
-    });
-    let observation;
-    try {
+    const runWriter = async (selected: readonly AnswerContextPassage[]) => {
+      const passages: WriterProbeInput["passages"] = [];
+      const citations = new Map<string, AnswerCitation>();
+      const originals = new Map<string, FrozenOriginalReference>();
+      for (const passage of selected) {
+        const body = contextDocuments.get(passage.documentId)!.body;
+        const bytes = new TextEncoder().encode(body);
+        const fileSha256 = sha(bytes);
+        const id = "SECTION" + (passages.length + 1);
+        passages.push({
+          id,
+          text: passage.text,
+          label: passage.label,
+          original: {
+            documentKeySha256: fileSha256,
+            fileSha256,
+            startUtf16: passage.startUtf16,
+            endUtf16: passage.endUtf16,
+          },
+        });
+        originals.set(fileSha256, {
+          documentKeySha256: fileSha256,
+          fileSha256,
+          fileBytes: bytes,
+          bodyStartUtf16: 0,
+          bodyEndUtf16: body.length,
+        });
+        citations.set(id, {
+          passageId: id,
+          documentId: passage.documentId,
+          vaultId: passage.vaultId,
+          unitId: passage.unitId,
+          path: passage.path,
+          revision: passage.revision,
+          startUtf16: passage.startUtf16,
+          endUtf16: passage.endUtf16,
+          passageSha256: sha(passage.text),
+        });
+      }
+      const sources = [...originals.keys()].sort();
+      const probe: WriterProbeInput = {
+        caseKeySha256: sha(input.language + "\0" + input.query),
+        caseManifestSha256: sha("akp.answer.v1"),
+        sourceManifestSha256: sha(JSON.stringify(sources)),
+        executedCommitSha: dependencies.writer.codeCommitSha,
+        sourceFamilySha256: sha(sources.join("\n")),
+        language: input.language,
+        question: input.query,
+        model: dependencies.writer.model,
+        modelDigestSha256: dependencies.writer.modelDigestSha256,
+        systemPrompt: SYSTEM_PROMPT,
+        temperature: 0,
+        seed: 20261104,
+        maxTokens: maxOutputTokens,
+        passages,
+      };
+      const frozen = freezeS2AtomicNativeWriter({
+        case: probe,
+        originals: [...originals.values()],
+        contextTokens,
+        maxOutputTokens,
+        disableThinking: true,
+        answerContract: "CANONICAL_CLAIMS",
+        schemaFieldOrder: "STATEMENTS_FIRST",
+      });
       const response = await dependencies.writer.generate(frozen.requestBytes);
-      observation = observeS2AtomicNativeWriter(
-        frozen.freeze,
-        frozen.requestBytes,
-        response,
-      );
+      return {
+        citations,
+        observation: observeS2AtomicNativeWriter(
+          frozen.freeze,
+          frozen.requestBytes,
+          response,
+        ),
+      };
+    };
+
+    let attempt;
+    try {
+      attempt = await runWriter(context);
+      // Passages from other documents can make the Writer withhold an answer
+      // that the leading document fully supports. One focused retry on the
+      // leading document alone; its own answer is still fully cited.
+      const lead = leadDocumentContext(context);
+      if (
+        attempt.observation.status === "STRUCTURALLY_VALID" &&
+        (attempt.observation.abstained ||
+          attempt.observation.statements.length === 0) &&
+        lead.length < context.length
+      ) {
+        const focused = await runWriter(lead);
+        if (focused.observation.status === "STRUCTURALLY_VALID")
+          attempt = focused;
+      }
     } catch {
       return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
     }
+    const { citations, observation } = attempt;
 
     // Revalidate authority and revisions AFTER inference, before any text.
     try {

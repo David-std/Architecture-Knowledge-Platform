@@ -167,7 +167,11 @@ export function freezeS2AtomicNativeWriter(input: {
   const user = [
     "Authorized, original-byte verified source sections:",
     ...input.case.passages.map((p) =>
-      JSON.stringify({ id: p.id, text: p.text }),
+      JSON.stringify(
+        p.label === undefined
+          ? { id: p.id, text: p.text }
+          : { id: p.id, source: p.label, text: p.text },
+      ),
     ),
     "Question (answer the original language):",
     input.case.question,

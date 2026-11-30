@@ -109,8 +109,12 @@ degrade explicitly while permitted deterministic channels continue.
 
 `POST /v1/answer` returns statements that each cite one of the top-ranked
 authorized passages, bound to exact UTF-16 spans of the current approved
-revision, or an explicit abstention. It is off unless enabled, and its Writer
-is either a local Ollama model pinned by digest or a hosted Anthropic model:
+revision, or an explicit abstention. The Writer receives the top-ranked
+passages plus the sections of the leading document (the whole document when it
+fits in about 16,000 characters, marked complete), each labelled with its source
+path; if it abstains on that mixed context it is asked once more with the
+leading document alone. It is off unless enabled, and its Writer is either a
+local Ollama model pinned by digest or a hosted Anthropic model:
 
 ```powershell
 $env:AKP_ANSWER_ENABLED = 'true'

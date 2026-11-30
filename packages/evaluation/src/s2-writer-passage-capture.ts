@@ -35,6 +35,11 @@ export interface FrozenOriginalReference {
 export type S2Passage = {
   id: string;
   text: string;
+  /**
+   * Optional provenance shown to the atomic Writer next to the passage (for
+   * example the source document path). Not part of the cited text.
+   */
+  label?: string;
   /** No invented offsets: leave null if derived/normalized text is not literal. */
   original: null | {
     documentKeySha256: string;
@@ -166,7 +171,13 @@ export function freezeExactWriterRequest(
       seen.has(item.id) ||
       typeof item.text !== "string" ||
       item.text.length === 0 ||
-      item.text.length > 20_000
+      item.text.length > 20_000 ||
+      (item.label !== undefined &&
+        (typeof item.label !== "string" ||
+          !item.label.trim() ||
+          item.label.length > 512 ||
+          // eslint-disable-next-line no-control-regex
+          /[\u0000-\u001f\u007f]/u.test(item.label)))
     )
       fail("INVALID_PASSAGE");
     seen.add(item.id);

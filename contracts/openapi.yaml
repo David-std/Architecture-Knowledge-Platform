@@ -582,7 +582,14 @@ paths:
                 query: { type: string, minLength: 1, maxLength: 2000 }
                 language: { type: string, enum: [en, es] }
                 contextPassages:
-                  { type: integer, minimum: 1, maximum: 8, default: 4 }
+                  type: integer
+                  minimum: 1
+                  maximum: 8
+                  default: 4
+                  description: >-
+                    Top-ranked retrieved passages given to the Writer. The
+                    leading document is additionally supplied as its own
+                    sections.
       responses:
         "200":
           description: Cited answer, abstention or no candidates
