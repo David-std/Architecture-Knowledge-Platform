@@ -4806,7 +4806,7 @@ export function registerSearchRoutes(
       }
       if (sourceDiscoveryRun) reply.header("Cache-Control", "no-store");
 
-      // G130: a semantic Reader may spend seconds on protected SOURCE.
+      // A semantic Reader may spend seconds on protected SOURCE.
       // Re-resolve live DB authorization AFTER all inference and discovery,
       // before returning any admitted or exploratory Search hit. Revocation
       // must not inherit the pre-inference access snapshot.
@@ -6301,7 +6301,7 @@ export function registerSearchRoutes(
           .code(409)
           .send({ code: "SOURCE_DISCOVERY_REVISION_CHANGED" });
       }
-      // G132: Context may spend seconds inside a layered Reader before its
+      // Context may spend seconds inside a layered Reader before its
       // packet is saved. Re-resolve the current database authority immediately
       // before persistence, including every supported/conflicting source
       // section. A revoked vault, narrowed path or changed SOURCE scope must

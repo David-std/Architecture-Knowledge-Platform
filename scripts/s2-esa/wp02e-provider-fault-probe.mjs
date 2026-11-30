@@ -6,8 +6,8 @@
 import { createHash } from "node:crypto";
 import { writeFile, readFile } from "node:fs/promises";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
 } from "../../packages/evaluation/dist/index.js";
 import { diagnoseClaimBindingSurface } from "./claim-binding-diagnostics.mjs";
 
@@ -33,7 +33,7 @@ export function freezeSyntheticCase() {
   });
   const question = "Who archived AL-71 and signed AL-72?";
   const model = "wp02e-synthetic-transport";
-  const built = freezeS2AtomicNativeWriter({
+  const built = freezeAtomicNativeWriter({
     answerContract: "CANONICAL_CLAIMS",
     schemaFieldOrder: "STATEMENTS_FIRST",
     case: {
@@ -270,7 +270,7 @@ export function evaluateFaultScenario(
   if (scenario.missingActor) actorMap.delete(fixture.missingActorKey);
   const calls = scenario.calls.map((content) => {
     const response = envelope(content);
-    const observed = observeS2AtomicNativeWriter(
+    const observed = observeAtomicNativeWriter(
       fixture.built.freeze,
       fixture.built.requestBytes,
       response,
@@ -401,7 +401,7 @@ export async function writePrivateReceipts(ndjsonFile, summaryFile) {
     state: "SYNTHETIC_FAULT_COVERAGE_VERIFIED_NO_HTTP",
     caseCount: rows.length,
     executedParser:
-      "freezeS2AtomicNativeWriter/observeS2AtomicNativeWriter compiled",
+      "freezeAtomicNativeWriter/observeAtomicNativeWriter compiled",
     sourceType: "TWO_ORIGINAL_FICTIONAL_IN_MEMORY",
     realModelCalls: 0,
     realHttpCalls: 0,

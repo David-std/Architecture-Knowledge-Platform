@@ -3,7 +3,7 @@ import {
   freezeExactWriterRequest,
   type FrozenOriginalReference,
   type WriterProbeInput,
-} from "./s2-writer-passage-capture.js";
+} from "./writer-passage-capture.js";
 
 const sha = (x: Uint8Array | string) =>
   createHash("sha256").update(x).digest("hex");
@@ -80,7 +80,7 @@ export interface AtomicNativeWriterBuild {
   requestBytes: Uint8Array;
   freeze: AtomicNativeWriterFreeze;
 }
-export function freezeS2AtomicNativeWriter(input: {
+export function freezeAtomicNativeWriter(input: {
   case: WriterProbeInput;
   originals: readonly FrozenOriginalReference[];
   contextTokens: 4096 | 8192 | 16384;
@@ -248,7 +248,7 @@ export function freezeS2AtomicNativeWriter(input: {
     },
   };
 }
-export function observeS2AtomicNativeWriter(
+export function observeAtomicNativeWriter(
   freeze: AtomicNativeWriterFreeze,
   requestBytes: Uint8Array,
   responseBytes: Uint8Array,

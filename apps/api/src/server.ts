@@ -84,9 +84,9 @@ import type {
   S2G25SemanticModel,
 } from "@akp/evaluation";
 import {
-  S2PinnedLocalOllamaWriter,
-  type S2AtomicWriterProvider,
-} from "./s2-local-atomic-provider.js";
+  PinnedOllamaAnswerWriter,
+  type AnswerWriterProvider,
+} from "./answer-writer-ollama.js";
 
 config({
   path: path.resolve(
@@ -111,7 +111,7 @@ export interface ApiServerDependencies {
   /** Service-owned, permission-checked SOURCE projection port; never user JSON. */
   governedPropositionPort?: GovernedLayeredPropositionPort;
   /** Deliberate evaluation-only dependency; NEVER promotes evidence to production. */
-  s2AtomicWriterProvider?: S2AtomicWriterProvider;
+  s2AtomicWriterProvider?: AnswerWriterProvider;
   /** Trusted in-process review collector; only ever invoked under 3 opt-in flags
    * after the second SOURCE and ACL check, never exposed by HTTP. */
   s2PrivateShadowReviewSink?: S2PrivateShadowReviewSink;
@@ -121,7 +121,7 @@ export interface ApiServerDependencies {
   s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
   /** Pinned Writer for POST /v1/answer; when absent the route is not registered
    * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
-  answerWriterProvider?: S2AtomicWriterProvider;
+  answerWriterProvider?: AnswerWriterProvider;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
@@ -427,7 +427,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     nativeWriterEnabled &&
     (s2ReviewedSourceEnabled || sourceDiscoveryShadowEnabled)
       ? (dependencies.s2AtomicWriterProvider ??
-        new S2PinnedLocalOllamaWriter({
+        new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_ATOMIC_WRITER_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_ATOMIC_WRITER_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -578,7 +578,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
             model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
             codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
           })
-        : new S2PinnedLocalOllamaWriter({
+        : new PinnedOllamaAnswerWriter({
             model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
             modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
             codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",

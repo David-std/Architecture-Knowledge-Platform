@@ -14,7 +14,7 @@ import { MinioObjectStore } from "@akp/object-store";
 import { LocalSemanticEmbeddingAdapter } from "@akp/retrieval";
 import { buildEmbeddingIndex } from "@akp/indexing";
 import { buildServer } from "../src/server.js";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 
 const enabled =
   process.env.AKP_S2_LIVE_ROUTE_TEST === "1" &&
@@ -136,7 +136,7 @@ run("G160 new source-family Context -> real Writer DEV investigation", () => {
       accessKey: process.env.AKP_RAW_ACCESS_KEY!,
       secretKey: process.env.AKP_RAW_SECRET_KEY!,
     });
-    const provider = new S2PinnedLocalOllamaWriter({
+    const provider = new PinnedOllamaAnswerWriter({
       model,
       modelDigestSha256: modelSha,
       codeCommitSha: buildSha,

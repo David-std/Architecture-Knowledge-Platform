@@ -3,7 +3,7 @@
  * current identity/revision/dual-review checks BEFORE calling generate().
  * No caller-supplied URL, model, token, prompt or redirect is accepted.
  */
-export interface S2AtomicWriterProvider {
+export interface AnswerWriterProvider {
   readonly model: string;
   readonly modelDigestSha256: string;
   readonly codeCommitSha: string;
@@ -11,7 +11,7 @@ export interface S2AtomicWriterProvider {
   generate(requestBytes: Uint8Array): Promise<Uint8Array>;
 }
 /** Private DEV timing only. Never carries prompts, responses, URLs, identities or hashes. */
-export interface S2LocalWriterPhaseTiming {
+export interface OllamaWriterPhaseTiming {
   schema: "akp.s2.local-writer-phase-timing.v1";
   phase: "PRECHECK" | "PIN" | "CHAT" | "DONE";
   pinMs: number | null;
@@ -51,7 +51,7 @@ async function capped(resp: Response, limit: number): Promise<Uint8Array> {
   }
   return merged;
 }
-export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
+export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
   readonly id = "s2:local-ollama-atomic-writer-v1";
   readonly model: string;
   readonly modelDigestSha256: string;
@@ -59,9 +59,9 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
   private readonly base: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
   /** One resident model call at a time: reject concurrent GPU overload. */
   private inFlight = false;
-  private lastPhaseTiming: S2LocalWriterPhaseTiming | null = null;
+  private lastPhaseTiming: OllamaWriterPhaseTiming | null = null;
   /** Local diagnostic access only; never serialize or return via API. */
-  getLastPhaseTiming(): S2LocalWriterPhaseTiming | null {
+  getLastPhaseTiming(): OllamaWriterPhaseTiming | null {
     return this.lastPhaseTiming;
   }
   constructor(config: {
@@ -93,7 +93,7 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
     let pinStarted: number | null = null;
     let chatStarted: number | null = null;
     let pinMs: number | null = null;
-    let phase: S2LocalWriterPhaseTiming["phase"] = "PRECHECK";
+    let phase: OllamaWriterPhaseTiming["phase"] = "PRECHECK";
     try {
       assert(
         requestBytes.length > 0 && requestBytes.length <= 65536,

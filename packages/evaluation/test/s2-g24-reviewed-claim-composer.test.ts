@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
-} from "../src/s2-atomic-native-writer.js";
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
+} from "../src/atomic-native-writer.js";
 import {
   proposeS2G24ReviewedClaimComposition,
   composeS2G24ReviewedAtomicAnswer,
@@ -24,7 +24,7 @@ const sample = (
   const text = src;
   const sectionStart = 0;
   const sectionEnd = text.length;
-  const built = freezeS2AtomicNativeWriter({
+  const built = freezeAtomicNativeWriter({
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("manifest"),
@@ -81,7 +81,7 @@ const sample = (
       },
     }),
   );
-  const observed = observeS2AtomicNativeWriter(
+  const observed = observeAtomicNativeWriter(
     built.freeze,
     built.requestBytes,
     outer,
@@ -533,7 +533,7 @@ describe("G24 native responsive-Writer / reviewed-claim composer (EVALUATION ONL
         },
       }),
     );
-    const original = observeS2AtomicNativeWriter(x.freeze, x.requestBytes, raw);
+    const original = observeAtomicNativeWriter(x.freeze, x.requestBytes, raw);
     const result = proposeS2G24ReviewedClaimComposition({
       ...x,
       providerResponseBytes: raw,

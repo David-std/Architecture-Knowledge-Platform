@@ -3,10 +3,10 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
 } from "@akp/evaluation";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 import {
   rankFrozenSourcePassagesForExplicitClause,
   splitExplicitTwoQuestionClauses,
@@ -100,7 +100,7 @@ describe("G245 new three-original SOURCE clause ordering with real pinned Qwen",
     async () => {
       if (process.env.AKP_S2_G245_PRIVATE_OLLAMA !== "http://127.0.0.1:11439")
         throw Error("G245_REFUSE_NON_PRIVATE_PINNED_MODEL");
-      const provider = new S2PinnedLocalOllamaWriter({
+      const provider = new PinnedOllamaAnswerWriter({
         model: expectedModel,
         modelDigestSha256: expectedDigest,
         codeCommitSha: expectedHead,
@@ -145,7 +145,7 @@ describe("G245 new three-original SOURCE clause ordering with real pinned Qwen",
                     docs.map((doc) => doc.passage),
                   )
                 : docs.map((doc) => doc.passage);
-            const frozen = freezeS2AtomicNativeWriter({
+            const frozen = freezeAtomicNativeWriter({
               case: {
                 caseKeySha256: sha(testCase.lang + "\0" + clause),
                 caseManifestSha256: sha("g245-authored-manifest-v1"),
@@ -174,7 +174,7 @@ describe("G245 new three-original SOURCE clause ordering with real pinned Qwen",
               schemaFieldOrder: "STATEMENTS_FIRST",
             });
             const rawResponse = await provider.generate(frozen.requestBytes);
-            const result = observeS2AtomicNativeWriter(
+            const result = observeAtomicNativeWriter(
               frozen.freeze,
               frozen.requestBytes,
               rawResponse,

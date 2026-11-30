@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 const digest = "e".repeat(64),
   commit = "a".repeat(40);
 const provider = () =>
-  new S2PinnedLocalOllamaWriter({
+  new PinnedOllamaAnswerWriter({
     model: "qwen2.5:7b-instruct",
     modelDigestSha256: digest,
     codeCommitSha: commit,
@@ -45,7 +45,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
       "COMMIT_REQUIRED",
     ],
   ])("rejects unsafe or unpinned provider configuration", (cfg, code) => {
-    expect(() => new S2PinnedLocalOllamaWriter(cfg)).toThrow(code);
+    expect(() => new PinnedOllamaAnswerWriter(cfg)).toThrow(code);
   });
   it("allows only the explicitly isolated local DEV port, never a third-party endpoint", async () => {
     for (const unsafe of [
@@ -56,7 +56,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
     ]) {
       expect(
         () =>
-          new S2PinnedLocalOllamaWriter({
+          new PinnedOllamaAnswerWriter({
             model: "qwen2.5:7b-instruct",
             modelDigestSha256: digest,
             codeCommitSha: commit,
@@ -75,7 +75,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
       )
       .mockResolvedValueOnce(new Response('{"done":true}'));
     vi.stubGlobal("fetch", mock);
-    const native = new S2PinnedLocalOllamaWriter({
+    const native = new PinnedOllamaAnswerWriter({
       model: "qwen2.5:7b-instruct",
       modelDigestSha256: digest,
       codeCommitSha: commit,

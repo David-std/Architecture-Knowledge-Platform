@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { explicitClaimNumbersBoundToQuote } from "./s2-claim-numeric-integrity.js";
 import { s2ExplicitQualifierReviewHints } from "./s2-complete-answer-evidence.js";
-import { observeS2AtomicNativeWriter } from "./s2-atomic-native-writer.js";
+import { observeAtomicNativeWriter } from "./atomic-native-writer.js";
 import type {
   AtomicNativeWriterFreeze,
   AtomicNativeWriterObservation,
-} from "./s2-atomic-native-writer.js";
+} from "./atomic-native-writer.js";
 
 const sha = (v: string | Uint8Array): string =>
   createHash("sha256").update(v).digest("hex");
@@ -212,7 +212,7 @@ export function proposeS2G24ReviewedClaimComposition(
     );
   let replayed: AtomicNativeWriterObservation;
   try {
-    replayed = observeS2AtomicNativeWriter(
+    replayed = observeAtomicNativeWriter(
       freeze,
       input.requestBytes,
       input.providerResponseBytes,

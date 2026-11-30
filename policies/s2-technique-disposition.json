@@ -317,10 +317,10 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-passage-capture.ts",
+      "path": "packages/evaluation/src/writer-passage-capture.ts",
       "sourceSection": 45,
       "disposition": "RUNTIME_OPT_IN",
-      "decision": "On the opt-in POST /v1/answer path: s2-atomic-native-writer freezes and validates the exact Writer request with it, and the answer route uses its frozen-original types."
+      "decision": "On the opt-in POST /v1/answer path: atomic-native-writer freezes and validates the exact Writer request with it, and the answer route uses its frozen-original types."
     },
     {
       "path": "packages/evaluation/src/s2-writer-review-compat.ts",
@@ -796,8 +796,8 @@
         "apps/api/src/routes/s2-native-writer.ts",
         "apps/api/src/s2-writer-context.ts",
         "apps/api/src/s2-writer-audit-core.ts",
-        "apps/api/src/s2-local-atomic-provider.ts",
-        "packages/evaluation/src/s2-atomic-native-writer.ts"
+        "apps/api/src/answer-writer-ollama.ts",
+        "packages/evaluation/src/atomic-native-writer.ts"
       ],
       "decision": "Native local Writer is provider-pin-gated and sends ONLY currently authorized two-review SOURCE; typed full claim coverage and UTF-16 citations are re-evaluated by existing R5 audit, never as independent acceptance or release permission."
     },
@@ -955,7 +955,7 @@
       "sourceSection": 140,
       "files": [
         "apps/api/src/routes/answer.ts",
-        "packages/evaluation/src/s2-atomic-native-writer.ts"
+        "packages/evaluation/src/atomic-native-writer.ts"
       ],
       "decision": "Opt-in /v1/answer gives the Writer the leading document's labelled sections plus one focused retry; G36 hosted Writer 105->122/129 against a frozen key; every statement still cites an exact UTF-16 span."
     }

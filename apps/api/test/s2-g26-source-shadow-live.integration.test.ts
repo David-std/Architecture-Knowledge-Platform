@@ -30,9 +30,9 @@ import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { buildServer } from "../src/server.js";
 import { discoverSourcePassageCandidates } from "../src/source-passage-candidates.js";
 import {
-  S2PinnedLocalOllamaWriter,
-  type S2AtomicWriterProvider,
-} from "../src/s2-local-atomic-provider.js";
+  PinnedOllamaAnswerWriter,
+  type AnswerWriterProvider,
+} from "../src/answer-writer-ollama.js";
 
 const enabled =
   process.env.AKP_S2_G26_LIVE_ROUTE_TEST === "1" &&
@@ -242,7 +242,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
   let semanticCalls = 0;
   let onSemantic: () => Promise<void> = async () => {};
   const privateResults: S2G25DualSemanticResult[] = [];
-  let provider: S2AtomicWriterProvider = {
+  let provider: AnswerWriterProvider = {
     id: "g26-synthetic-transport-only",
     model: "g26-synthetic-writer",
     modelDigestSha256: sha("g26 synthetic writer"),
@@ -336,7 +336,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
           process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED !== "true"
         )
           throw Error("G249_REFUSE_UNPINNED_OR_UNPROTECTED_WRITER");
-        const native = new S2PinnedLocalOllamaWriter({
+        const native = new PinnedOllamaAnswerWriter({
           model: "qwen2.5:7b-instruct",
           modelDigestSha256:
             "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
@@ -2571,7 +2571,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
           : process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED !== "true")
       )
         throw Error("G172_REFUSE_UNSAFE_OR_MIXED_CONTRACT_TARGET");
-      const native = new S2PinnedLocalOllamaWriter({
+      const native = new PinnedOllamaAnswerWriter({
         model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
         modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
         codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -2586,7 +2586,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
         claimCount: number;
         generatedAnswerSha256: string | null;
       }> = [];
-      const observedProvider: S2AtomicWriterProvider = {
+      const observedProvider: AnswerWriterProvider = {
         id: native.id,
         model: native.model,
         modelDigestSha256: native.modelDigestSha256,
@@ -3030,7 +3030,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
             process.env.AKP_S2_SOURCE_CODE_REQUIRED_EVAL_ENABLED === "true")
       )
         throw Error("G174_175_REFUSE_CROSS_LAB_OR_CONTRACT");
-      const native = new S2PinnedLocalOllamaWriter({
+      const native = new PinnedOllamaAnswerWriter({
         model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
         modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
         codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -3076,7 +3076,7 @@ run("G26 live SOURCE-bound dual-semantic opt-in", () => {
         secondActorCited: boolean;
         answerSha256: string | null;
       }> = [];
-      const observedProvider: S2AtomicWriterProvider = {
+      const observedProvider: AnswerWriterProvider = {
         id: native.id,
         model: native.model,
         modelDigestSha256: native.modelDigestSha256,

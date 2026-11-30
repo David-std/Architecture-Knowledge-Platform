@@ -67,6 +67,8 @@ test("the G249 HTTP branch has no native Ollama provider or live model target", 
   assert.ok(
     block.includes("process.env.AKP_S2_G249_PRIVATE_OLLAMA !== undefined"),
   );
+  // The frozen private fixture predates the provider rename; reject both names.
+  assert.equal(block.includes("new PinnedOllamaAnswerWriter("), false);
   assert.equal(block.includes("new S2PinnedLocalOllamaWriter("), false);
   assert.equal(
     block.includes("native.generate") &&

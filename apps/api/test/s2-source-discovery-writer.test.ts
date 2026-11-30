@@ -6,7 +6,7 @@ import type { ObjectStore } from "@akp/object-store";
 import type { Postgres } from "@akp/postgres";
 import type { QueryConditionedEvidenceVerifierInput } from "@akp/retrieval";
 import { registerS2SourceDiscoveryWriterRoutes } from "../src/routes/s2-source-discovery-writer.js";
-import type { S2AtomicWriterProvider } from "../src/s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 import { makeSyntheticHttpWriterResponse } from "../../../scripts/s2-esa/wp02f-synthetic-http-provider.mjs";
 import { diagnoseClaimBindingSurface } from "../../../scripts/s2-esa/claim-binding-diagnostics.mjs";
 
@@ -319,7 +319,7 @@ function setup(params?: {
       }),
     );
   });
-  const provider: S2AtomicWriterProvider = {
+  const provider: AnswerWriterProvider = {
     id: "fake",
     model: "test-model",
     modelDigestSha256: "f".repeat(64),

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { freezeS2AtomicNativeWriter } from "../../packages/evaluation/dist/index.js";
+import { freezeAtomicNativeWriter } from "../../packages/evaluation/dist/index.js";
 import { prepareSyntheticWarmup } from "./lab-warm.mjs";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -13,7 +13,7 @@ test("WP02: warmup inherits the actual CANONICAL_CLAIMS Writer schema without SO
   const offset = original.indexOf(passage);
   const key = sha("synthetic-authority");
   const question = "Who archived AL-71?";
-  const frozen = freezeS2AtomicNativeWriter({
+  const frozen = freezeAtomicNativeWriter({
     answerContract: "CANONICAL_CLAIMS",
     schemaFieldOrder: "STATEMENTS_FIRST",
     case: {
