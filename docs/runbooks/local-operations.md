@@ -131,7 +131,7 @@ share of questions whose evidence reaches the Writer:
 
 ```powershell
 $env:AKP_S2_BGE_RERANK_ENABLED = 'true'
-$env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '12'
+$env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '32'
 ```
 
 The Search answerability gate is not an evidence veto for this route; citation

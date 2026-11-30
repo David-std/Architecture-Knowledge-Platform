@@ -57,7 +57,7 @@ describe("API runtime configuration", () => {
     });
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "17",
+        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "33",
       }),
     ).toThrow("AKP_S2_BGE_RERANK_MAX_CANDIDATES");
     expect(() =>

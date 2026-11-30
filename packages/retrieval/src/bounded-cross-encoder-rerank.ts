@@ -38,7 +38,7 @@ export async function rerankBoundedHitsWithCrossEncoder(
   if (
     !Number.isSafeInteger(maxCandidates) ||
     maxCandidates < 1 ||
-    maxCandidates > 16
+    maxCandidates > 32
   ) {
     throw new Error("BGE_RERANK_CANDIDATE_BOUND_INVALID");
   }
