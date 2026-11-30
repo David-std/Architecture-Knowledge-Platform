@@ -105,6 +105,12 @@ selection reasons, citations, conflicts and gaps. Follow continuation handles
 rather than loading an entire vault. A missing semantic/optional provider should
 degrade explicitly while permitted deterministic channels continue.
 
+The lexical channel ranks authorized units with BM25 (selection reason
+`lexical:bm25-unit-terms`), so a question only needs to share some words with a
+passage; matches of every query word and claim assertions keep their rank ahead
+of it. Set `AKP_LEXICAL_BM25_ENABLED=false` to fall back to whole-query lexical
+matching.
+
 ### Source-cited answers (opt-in)
 
 `POST /v1/answer` returns statements that each cite one of the top-ranked
@@ -136,6 +142,10 @@ share of questions whose evidence reaches the Writer:
 ```powershell
 $env:AKP_S2_BGE_RERANK_ENABLED = 'true'
 $env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '32'
+# With the reranker on, BM25 candidates displace vector candidates from the 32
+# reranked ones; measured evidence reaching the Writer drops slightly
+# (117 -> 115 of 120 and 40 -> 39 of 43), so turn BM25 off for this profile.
+$env:AKP_LEXICAL_BM25_ENABLED = 'false'
 ```
 
 The Search answerability gate is not an evidence veto for this route; citation

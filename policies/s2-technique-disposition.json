@@ -4,7 +4,7 @@
   "pr": 38,
   "sourceLedger": "docs/architecture/s2-semantic-experiments-and-integration-ledger.md",
   "gateStatus": "OPEN",
-  "lastReviewed": "2026-10-29",
+  "lastReviewed": "2026-12-01",
   "dispositionDefinitions": {
     "RUNTIME_DEFAULT": "On the maintained production path; security/sufficiency authority still bounded by code.",
     "RUNTIME_OPT_IN": "Connected to maintained path behind opt-in configuration or guarded injection; not promoted.",
@@ -1025,6 +1025,28 @@
         "apps/api/test/s2-reviewed-source-live.integration.test.ts"
       ],
       "decision": "Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
+    },
+    {
+      "id": "bm25-unit-lexical",
+      "stage": "B",
+      "disposition": "RUNTIME_DEFAULT",
+      "sourceSection": 140,
+      "files": [
+        "apps/api/src/routes/search.ts",
+        "db/migrations/096_knowledge_unit_bm25_vector.sql"
+      ],
+      "decision": "Okapi BM25 over authorized units replaces the all-words-required channel for questions (1/200 G36 matches before); RRF with E5 raises unit recall@4 100->104; rank, not truth; AKP_LEXICAL_BM25_ENABLED=false disables."
+    },
+    {
+      "id": "answer-leading-document-context",
+      "stage": "H",
+      "disposition": "RUNTIME_OPT_IN",
+      "sourceSection": 140,
+      "files": [
+        "apps/api/src/routes/answer.ts",
+        "packages/evaluation/src/s2-atomic-native-writer.ts"
+      ],
+      "decision": "Opt-in /v1/answer gives the Writer the leading document's labelled sections plus one focused retry; G36 hosted Writer 105->122/129 against a frozen key; every statement still cites an exact UTF-16 span."
     }
   ]
 }

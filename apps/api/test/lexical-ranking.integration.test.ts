@@ -682,14 +682,17 @@ describe("production lexical ranking", () => {
           ...searchRequest(fixture),
           query: "¿Quién aprobó la ampliación de acceso tras la auditoría?",
         };
+        // Isolates the experimental bounded recall; BM25 is covered below.
         const options = {
           channels: ["lexical"] as const,
           vaultIds: [fixture.vaultId],
           experimentalBoundedUnitLexicalRecall: true,
+          lexicalBm25: false,
         };
         const ordinary = await queryKnowledge(db, request, {
           channels: ["lexical"] as const,
           vaultIds: [fixture.vaultId],
+          lexicalBm25: false,
         });
         expect(
           ordinary.some(
@@ -698,6 +701,16 @@ describe("production lexical ranking", () => {
               hit.unitId === siblingId,
           ),
         ).toBe(false);
+        // BM25 ranks partially matching units, so the default channel already
+        // reaches the answer-bearing unit without the experimental recall.
+        const ranked = await queryKnowledge(db, request, {
+          channels: ["lexical"] as const,
+          vaultIds: [fixture.vaultId],
+          lexicalBm25: true,
+        });
+        expect(
+          ranked.some((hit) => hit.unitId === fixture.units.titleTerms),
+        ).toBe(true);
         const hits = await queryKnowledge(db, request, options);
         const siblings = hits.filter(
           (hit) => hit.documentId === fixture.documents.titleTerms,
@@ -837,9 +850,11 @@ describe("production lexical ranking", () => {
           );
         }
         const request = { ...searchRequest(fixture), query };
+        // Isolates the experimental bounded recall; BM25 is covered below.
         const options = {
           channels: ["lexical"] as const,
           vaultIds: [fixture.vaultId],
+          lexicalBm25: false,
         };
         const missedGoldDiagnostics: Array<{
           case: string;
@@ -874,10 +889,20 @@ describe("production lexical ranking", () => {
           missedGoldDiagnostics.push(item);
           console.log("S2_BASELINE_MISS_DEV_ONLY", JSON.stringify(item));
         };
-        const strict = await queryKnowledge(db, request, options);
+        const strict = await queryKnowledge(db, request, {
+          ...options,
+          lexicalBm25: false,
+        });
         expect(
           strict.some((hit) => hit.unitId === fixture.units.titleTerms),
         ).toBe(false);
+        const ranked = await queryKnowledge(db, request, {
+          ...options,
+          lexicalBm25: true,
+        });
+        expect(
+          ranked.some((hit) => hit.unitId === fixture.units.titleTerms),
+        ).toBe(true);
         const relaxed = await queryKnowledge(db, request, {
           ...options,
           experimentalBoundedUnitLexicalRecall: true,
@@ -1677,6 +1702,143 @@ describe("bounded assertion recall", () => {
         expect(accepted).not.toContain("PRO-BLUE-WIDGET");
       } finally {
         await cleanupLexical(db, fixture);
+        await db.close();
+      }
+    },
+  );
+});
+
+describe("BM25 unit ranking", () => {
+  const rewrite = async (
+    db: Postgres,
+    documentId: string,
+    unitId: string,
+    body: string,
+  ) => {
+    const hash = createHash("sha256").update(body).digest("hex");
+    await db.pool.query(
+      `update knowledge_documents
+          set title='Operations notes',type='concept',body_cache=$2,
+              content_hash=$3
+        where id=$1`,
+      [documentId, body, hash],
+    );
+    await db.pool.query(
+      `update knowledge_units
+          set heading_path=$2,body=$3,content_hash=$4
+        where id=$1`,
+      [unitId, ["Operations notes"], body, hash],
+    );
+  };
+
+  it.skipIf(!databaseUrl)(
+    "ranks a unit that shares only some of a question's words, in both languages",
+    async () => {
+      if (!databaseUrl) return;
+      const fixture = lexicalFixture();
+      const db = new Postgres(databaseUrl);
+      try {
+        await seedLexical(db, fixture);
+        await rewrite(
+          db,
+          fixture.documents.bodyTerms,
+          fixture.units.bodyTerms,
+          "The platform team approved deploying a rollback once the incident review ended. " +
+            "El equipo de plataforma aprobó desplegar la reversión al terminar la revisión del incidente.",
+        );
+        await rewrite(
+          db,
+          fixture.documents.titleTerms,
+          fixture.units.titleTerms,
+          "Release calendars are published every quarter by the documentation group.",
+        );
+        for (const query of [
+          "Which team approved the deployment rollback after the incident?",
+          "¿Qué equipo aprobó el despliegue de la reversión tras el incidente?",
+        ]) {
+          const hits = await queryKnowledge(
+            db,
+            { ...searchRequest(fixture), query },
+            {
+              channels: ["lexical"],
+              vaultIds: [fixture.vaultId],
+              lexicalBm25: true,
+            },
+          );
+          expect(hits[0]?.documentId).toBe(fixture.documents.bodyTerms);
+          expect(
+            hits[0]?.reasons.some((reason) =>
+              reason.includes("lexical:bm25-unit-terms"),
+            ),
+          ).toBe(true);
+          const unrelated = hits.findIndex(
+            (hit) => hit.documentId === fixture.documents.titleTerms,
+          );
+          expect(unrelated === -1 || unrelated > 0).toBe(true);
+          const withoutBm25 = await queryKnowledge(
+            db,
+            { ...searchRequest(fixture), query },
+            {
+              channels: ["lexical"],
+              vaultIds: [fixture.vaultId],
+              lexicalBm25: false,
+            },
+          );
+          expect(
+            withoutBm25.some((hit) =>
+              hit.reasons.some((reason) =>
+                reason.includes("lexical:bm25-unit-terms"),
+              ),
+            ),
+          ).toBe(false);
+        }
+      } finally {
+        await cleanupLexical(db, fixture);
+        await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
+    "never ranks or counts units from another space",
+    async () => {
+      if (!databaseUrl) return;
+      const own = lexicalFixture();
+      const other = lexicalFixture();
+      const db = new Postgres(databaseUrl);
+      try {
+        await seedLexical(db, own);
+        await seedLexical(db, other);
+        const text =
+          "The platform team approved deploying a rollback once the incident review ended.";
+        await rewrite(
+          db,
+          other.documents.bodyTerms,
+          other.units.bodyTerms,
+          text,
+        );
+        const query =
+          "Which team approved the deployment rollback after the incident?";
+        const hits = await queryKnowledge(
+          db,
+          { ...searchRequest(own), query },
+          { channels: ["lexical"], vaultIds: [own.vaultId], lexicalBm25: true },
+        );
+        expect(
+          hits.some((hit) =>
+            Object.values(other.documents).includes(hit.documentId),
+          ),
+        ).toBe(false);
+        expect(
+          hits.some((hit) =>
+            hit.reasons.some((reason) =>
+              reason.includes("lexical:bm25-unit-terms"),
+            ),
+          ),
+        ).toBe(false);
+      } finally {
+        await cleanupLexical(db, own);
+        await cleanupLexical(db, other);
         await db.close();
       }
     },

@@ -584,6 +584,11 @@ export interface RetrievalExecutionOptions {
   experimentalStructuredRowLexicalContext?: boolean;
   /** Library/test-only source-unit lexical recall experiment; never exposed as an HTTP request switch. */
   experimentalBoundedUnitLexicalRecall?: boolean;
+  /**
+   * BM25 ranking of authorized units in the lexical channel. Defaults to on;
+   * `AKP_LEXICAL_BM25_ENABLED=false` turns it off.
+   */
+  lexicalBm25?: boolean;
   /** Diagnostic-only 1/2/4 sibling depth; not accepted without the opt-in. */
   experimentalBoundedUnitPerDocumentLimit?: 1 | 2 | 4;
   vaultIds?: string[];
@@ -2206,6 +2211,94 @@ export async function queryKnowledge(
   if (channels.has("exact")) options.availableChannelSink?.add("exact");
 
   const lexicalRows: LexicalSearchRow[] = [];
+  const bm25Rows: LexicalSearchRow[] = [];
+  const lexicalBm25 =
+    options.lexicalBm25 ?? process.env.AKP_LEXICAL_BM25_ENABLED !== "false";
+  // Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units.
+  // Question words are OR-ed, so a unit needs only some of them. Alphabetic
+  // words longer than five characters match by their five-character prefix,
+  // a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
+  // deployment). Document frequency, unit count and average length come from
+  // the same authorized scope, so ranking never depends on unauthorized text.
+  const queryBm25Units = (query: string) =>
+    db.pool.query<LexicalSearchRow>(
+      `
+      with query_terms as (
+        select distinct
+               case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
+                    then left(lexeme,5) else lexeme end term,
+               length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
+          from unnest(to_tsvector(
+                 'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
+      ), query_tsquery as (
+        select to_tsquery('simple', string_agg(
+                 quote_literal(term) || case when prefix then ':*' else '' end,
+                 ' | ')) terms
+          from query_terms
+        having count(*) > 0
+      ), scoped_units as (
+        select u.id unit_id,u.unit_type,u.document_id,
+               d.current_revision document_revision,u.lexical_bm25_vector v
+          from knowledge_documents d
+          join vault_index_revisions i
+            on i.space_id=d.space_id and i.vault_id=d.vault_id
+           and i.lexical_revision=i.corpus_revision
+          join knowledge_units u
+            on u.document_id=d.id and u.space_id=d.space_id
+           and u.vault_id=d.vault_id and u.corpus_revision=i.lexical_revision
+         where d.space_id=$1
+           ${vaultFilter("d.")}
+           and d.lifecycle ${lifecycleClause}
+           and ${trustClause("d.")}
+           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           ${documentScopeClause("d.", 5)}
+           ${modeClause("d.")}
+           ${rawAuthorizationClause("d.", 4)}
+           and u.lifecycle ${lifecycleClause}
+           and ${trustClause("u.")}
+      ), corpus as (
+        select count(*)::float8 n,
+               greatest(avg(length(v)),1)::float8 average_length
+          from scoped_units
+      ), matching as (
+        select s.*,length(s.v)::float8 unit_length
+          from scoped_units s,query_tsquery q
+         where s.v @@ q.terms
+      ), term_frequency as (
+        select m.unit_id,t.term,
+               sum(coalesce(array_length(entry.positions,1),1))::float8 tf
+          from matching m
+          cross join lateral unnest(m.v) entry
+          join query_terms t
+            on case when t.prefix then starts_with(entry.lexeme,t.term)
+                    else entry.lexeme=t.term end
+         group by m.unit_id,t.term
+      ), document_frequency as (
+        select term,count(*)::float8 df from term_frequency group by term
+      ), scored as (
+        select f.unit_id,
+               sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
+                   (f.tf + 1.2*(0.25 + 0.75*m.unit_length/c.average_length))) score
+          from term_frequency f
+          join document_frequency df using (term)
+          join matching m using (unit_id)
+          cross join corpus c
+         group by f.unit_id
+      )
+      select m.document_id id,m.unit_id,m.unit_type,m.document_revision,
+             s.score,'lexical:bm25-unit-terms' match_reason
+        from scored s join matching m using (unit_id)
+       order by s.score desc,m.document_id,m.unit_id
+       limit $3
+      `,
+      [
+        spaceId,
+        query,
+        internalCandidateLimit,
+        rawAuthorizationJson,
+        documentScopeJson,
+      ],
+    );
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   const unitLexicalSearchVector = (alias: string) =>
@@ -2367,6 +2460,26 @@ export async function queryKnowledge(
           ),
         );
       const strict = await queryLexical(null);
+      if (lexicalBm25) {
+        const ranked = await observedRetrieval("lexical", () =>
+          queryBm25Units(assisted.query),
+        );
+        bm25Rows.push(
+          ...ranked.rows.map((row) =>
+            assisted.variant
+              ? {
+                  ...row,
+                  match_reason: `lexical:transformed:${assisted.variant.kind}:${row.match_reason}`,
+                  query_variant_kind: assisted.variant.kind,
+                  query_variant_ordinal: assisted.variant.ordinal,
+                  ...(assisted.trace
+                    ? { query_transform_trace: assisted.trace }
+                    : {}),
+                }
+              : row,
+          ),
+        );
+      }
       lexicalRows.push(
         ...strict.rows.map((row) =>
           assisted.variant
@@ -2445,8 +2558,21 @@ export async function queryKnowledge(
   const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
     .filter((row) => !strictLexicalKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
-  const precedingKeys = new Set(
+  // Every-term and assertion matches keep their place; BM25 then ranks the
+  // units that share only some of the question's terms, which is the usual
+  // case for natural-language questions.
+  const assertionKeys = new Set(
     [...strictLexicalRows, ...directAssertionRecallRows].map(lexicalRowKey),
+  );
+  const bm25LexicalRows = mergeLexicalRows(bm25Rows)
+    .filter((row) => !assertionKeys.has(lexicalRowKey(row)))
+    .slice(0, internalCandidateLimit);
+  const precedingKeys = new Set(
+    [
+      ...strictLexicalRows,
+      ...bm25LexicalRows,
+      ...directAssertionRecallRows,
+    ].map(lexicalRowKey),
   );
   const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows)
     .filter((row) => !precedingKeys.has(lexicalRowKey(row)))
@@ -2455,6 +2581,7 @@ export async function queryKnowledge(
     rows: [
       ...strictLexicalRows,
       ...directAssertionRecallRows,
+      ...bm25LexicalRows,
       ...additionalUnitRows,
     ],
   };
