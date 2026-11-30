@@ -49,15 +49,15 @@ describe("API runtime configuration", () => {
     expect(
       loadApiRuntimeConfig({
         AKP_S2_BGE_RERANK_ENABLED: "true",
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "8",
+        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "12",
       }),
     ).toMatchObject({
       bgeRerankEnabled: true,
-      bgeRerankMaxCandidates: 8,
+      bgeRerankMaxCandidates: 12,
     });
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "9",
+        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "17",
       }),
     ).toThrow("AKP_S2_BGE_RERANK_MAX_CANDIDATES");
     expect(() =>

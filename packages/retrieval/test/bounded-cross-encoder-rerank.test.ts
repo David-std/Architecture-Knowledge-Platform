@@ -114,7 +114,7 @@ describe("bounded live candidate-only BGE reranking", () => {
         "test",
         [hit(1)],
         { scoreMany: async () => [1] },
-        9,
+        17,
       ),
     ).rejects.toThrow("BGE_RERANK_CANDIDATE_BOUND_INVALID");
   });

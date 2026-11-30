@@ -46,6 +46,18 @@ describe("rankAnswerCandidates", () => {
     const ranked = rankAnswerCandidates([hit("1", 0.5)], [hit("1", 0.5)]);
     expect(ranked).toHaveLength(1);
   });
+
+  it("keeps the cross-encoder order instead of re-sorting by fused score", () => {
+    const rr = (id: string, score: number, postRank: number): SearchHit => ({
+      ...hit(id, score),
+      rerankTrace: { reranker: "bge", preRank: 1, postRank },
+    });
+    const ranked = rankAnswerCandidates(
+      [rr("a", 0.9, 2)],
+      [rr("b", 0.1, 1), hit("c", 0.95)],
+    );
+    expect(ranked.map((h) => h.title)).toEqual(["b", "a", "c"]);
+  });
 });
 
 describe("locatePassage", () => {

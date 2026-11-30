@@ -101,17 +101,29 @@ export function locatePassage(
 }
 
 /**
- * Admitted and exploratory hits are one authorized, ranked pool. Order by the
- * fused retrieval score; ties keep the Search response order.
+ * Admitted and exploratory hits are one authorized, ranked pool. Passages
+ * ordered by the bounded cross-encoder come first in its post-rerank order
+ * (the rerank keeps the fused score, so score alone would undo it); the rest
+ * follow by fused retrieval score. Ties keep the Search response order.
  */
 export function rankAnswerCandidates(
   hits: readonly SearchHit[],
   exploratoryHits: readonly SearchHit[],
 ): SearchHit[] {
   const seen = new Set<string>();
+  const reranked = (hit: SearchHit) => hit.rerankTrace?.postRank;
   return [...hits, ...exploratoryHits]
     .map((hit, order) => ({ hit, order }))
-    .sort((a, b) => b.hit.score - a.hit.score || a.order - b.order)
+    .sort((a, b) => {
+      const ra = reranked(a.hit),
+        rb = reranked(b.hit);
+      if (ra !== undefined || rb !== undefined) {
+        if (ra === undefined) return 1;
+        if (rb === undefined) return -1;
+        if (ra !== rb) return ra - rb;
+      }
+      return b.hit.score - a.hit.score || a.order - b.order;
+    })
     .map(({ hit }) => hit)
     .filter((hit) => {
       const key = `${hit.documentId}:${hit.unitId ?? ""}:${hit.revision}`;

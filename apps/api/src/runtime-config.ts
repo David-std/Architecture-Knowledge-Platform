@@ -375,7 +375,7 @@ export function loadApiRuntimeConfig(
       "AKP_S2_BGE_RERANK_MAX_CANDIDATES",
       4,
       1,
-      8,
+      16,
     ),
     queryTranslation:
       transformProvider === "openai-compatible-translation"
