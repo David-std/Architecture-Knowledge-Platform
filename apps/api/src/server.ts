@@ -77,6 +77,7 @@ import {
 } from "./routes/s2-native-writer.js";
 import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
+import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import type {
   S2G25DualSemanticResult,
   S2G25SemanticModel,
@@ -544,20 +545,34 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   });
-  // Source-cited answers are opt-in: the local Writer must be pinned by digest.
+  // Source-cited answers are opt-in. The Writer is a local model pinned by
+  // digest (default) or, when explicitly selected, a hosted Anthropic model.
+  const answerWriterProvider =
+    process.env.AKP_ANSWER_WRITER_PROVIDER ?? "ollama";
+  if (
+    process.env.AKP_ANSWER_ENABLED === "true" &&
+    answerWriterProvider !== "ollama" &&
+    answerWriterProvider !== "anthropic"
+  )
+    throw new Error("AKP_ANSWER_WRITER_PROVIDER must be ollama or anthropic");
   const answerWriter =
     dependencies.answerWriterProvider ??
-    (process.env.AKP_ANSWER_ENABLED === "true"
-      ? new S2PinnedLocalOllamaWriter({
-          model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
-          modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
-          codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-          ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
-          "http://127.0.0.1:11439"
-            ? { baseUrl: "http://127.0.0.1:11439" as const }
-            : {}),
-        })
-      : undefined);
+    (process.env.AKP_ANSWER_ENABLED !== "true"
+      ? undefined
+      : answerWriterProvider === "anthropic"
+        ? new AnthropicAnswerWriter({
+            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+          })
+        : new S2PinnedLocalOllamaWriter({
+            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+            modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
+            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+            ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
+            "http://127.0.0.1:11439"
+              ? { baseUrl: "http://127.0.0.1:11439" as const }
+              : {}),
+          }));
   if (answerWriter) registerAnswerRoutes(app, db, { writer: answerWriter });
   registerIngestRoutes(app, db);
   registerKnowledgeRoutes(app, db);

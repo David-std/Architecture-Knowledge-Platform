@@ -109,21 +109,35 @@ degrade explicitly while permitted deterministic channels continue.
 
 `POST /v1/answer` returns statements that each cite one of the top-ranked
 authorized passages, bound to exact UTF-16 spans of the current approved
-revision, or an explicit abstention. It needs a local Ollama Writer pinned by
-digest and is off unless enabled:
+revision, or an explicit abstention. It is off unless enabled, and its Writer
+is either a local Ollama model pinned by digest or a hosted Anthropic model:
 
 ```powershell
 $env:AKP_ANSWER_ENABLED = 'true'
+$env:AKP_BUILD_COMMIT_SHA = (git rev-parse HEAD)
+# Local Writer (default provider):
+$env:AKP_ANSWER_WRITER_PROVIDER = 'ollama'
 $env:AKP_ANSWER_WRITER_MODEL = 'qwen2.5:7b-instruct'
 $env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
-$env:AKP_BUILD_COMMIT_SHA = (git rev-parse HEAD)
-# Optional private instance instead of the shared 11434 server:
-$env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'
+$env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'  # optional private instance
+# Hosted Writer (sends the retrieved passage text to Anthropic):
+$env:AKP_ANSWER_WRITER_PROVIDER = 'anthropic'
+$env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
+# Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile.
+```
+
+Optional cross-encoder reranking of Search candidates, measured to raise the
+share of questions whose evidence reaches the Writer:
+
+```powershell
+$env:AKP_S2_BGE_RERANK_ENABLED = 'true'
+$env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '12'
 ```
 
 The Search answerability gate is not an evidence veto for this route; citation
-binding and post-inference reauthorization are. Treat any status other than
-`ANSWERED` as no answer.
+binding and post-inference reauthorization are. The hosted Writer is validated
+by the same Writer contract as the local one; refusals and truncations return
+503 without answer text. Treat any status other than `ANSWERED` as no answer.
 
 ## Rebuild derived projections
 
