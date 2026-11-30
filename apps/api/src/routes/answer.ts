@@ -91,6 +91,12 @@ const SYSTEM_PROMPT =
   "supplied: a statement that it does not mention or specify something is then source-backed, so say so and cite one of its sections. " +
   "Respond in the question language.";
 
+/** Trust tiers that come from review; anything else is an unreviewed source. */
+const REVIEWED_TRUST: ReadonlySet<string> = new Set([
+  "HUMAN_REVIEWED",
+  "ATTESTED",
+]);
+
 /** Character budget for the leading document and its section sizes. */
 const LEAD_DOCUMENT_CHARS = 16_000;
 const SECTION_MIN_CHARS = 400;
@@ -704,6 +710,13 @@ export function registerAnswerRoutes(
         text: statement.text,
         citation: citations.get(statement.citationId)!,
       })),
+      // A cited quote proves the text exists, not that it is governed policy.
+      warnings: observation.statements.some(
+        (statement) =>
+          !REVIEWED_TRUST.has(citations.get(statement.citationId)!.trust),
+      )
+        ? ["CITES_UNREVIEWED_SOURCES"]
+        : [],
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
       timings: finish(),
