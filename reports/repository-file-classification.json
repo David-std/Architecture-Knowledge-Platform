@@ -2612,6 +2612,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/s2-technique-disposition.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/selective-semantic-admission.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -3417,11 +3422,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-actor-binding.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-atomic-native-writer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3472,27 +3472,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-discovery-review-plan.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-dual-axis.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-end-to-end-evidence-trace.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-esa-outcome.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-evidence-portfolio.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3572,11 +3557,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-preinference-blind-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3632,27 +3612,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-semantic-pipeline-trace.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-semantic-probes.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "packages/evaluation/src/s2-source-span.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-temporal-source-scope-review.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-windowed-claim-diagnostics.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3757,16 +3722,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-actor-binding.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-atomic-evidence-portfolio.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-atomic-native-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3817,27 +3772,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-discovery-review-plan.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-dual-axis.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-end-to-end-evidence-trace.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-esa-outcome.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-evidence-portfolio.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3917,11 +3857,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-pre-admission-source-discovery.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-private-unseen-review.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3987,27 +3922,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-semantic-pipeline-trace.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-source-bound-relation-dev.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/evaluation/test/s2-source-span.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-temporal-source-scope-review.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-windowed-claim-diagnostics.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4862,37 +4782,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/s2-adaptive-original-windows.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-bilingual-candidate-shadow.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-composed-source-context.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/s2-native-lexical-window.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-original-clause-witness.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-original-overlap-coalescer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-original-slot-clause.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4908,11 +4798,6 @@
     },
     {
       "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-source-record-scoped-section.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5172,37 +5057,7 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/retrieval/test/s2-adaptive-original-windows.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-bilingual-candidate-shadow.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-composed-source-context.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/retrieval/test/s2-native-lexical-window.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-original-clause-witness.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-original-overlap-coalescer.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-original-slot-clause.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5218,11 +5073,6 @@
     },
     {
       "path": "packages/retrieval/test/s2-source-bound-candidate-fusion.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-source-record-scoped-section.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
