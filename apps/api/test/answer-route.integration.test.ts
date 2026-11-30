@@ -246,6 +246,10 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     };
     expect(body.status).toBe("ANSWERED");
     expect(requests).toHaveLength(1);
+    const timings = (response.json() as { timings: Record<string, number> })
+      .timings;
+    expect(timings.writerCalls).toBe(1);
+    expect(timings.totalMs).toBeGreaterThanOrEqual(timings.searchMs);
     expect(requests[0]).toContain(
       '"source":"notes/rollback.md (complete document',
     );
@@ -277,6 +281,7 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().status).toBe("ANSWERED");
     expect(requests).toHaveLength(2);
+    expect(response.json().timings.writerCalls).toBe(2);
     const paths = ["notes/rollback.md", "notes/calendar.md"];
     // First request mixes both documents; the retry holds only the leading one.
     expect(paths.every((path) => requests[0]!.includes(path))).toBe(true);

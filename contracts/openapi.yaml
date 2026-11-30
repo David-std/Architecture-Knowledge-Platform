@@ -623,6 +623,27 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/AnswerCitation" }
                   retrievalOutcome: { type: [string, "null"] }
+                  timings:
+                    type: object
+                    description: >-
+                      Stage durations in milliseconds and the number of Writer
+                      calls (2 when the focused retry ran). No content.
+                    required:
+                      [
+                        searchMs,
+                        contextMs,
+                        writerMs,
+                        writerCalls,
+                        verificationMs,
+                        totalMs,
+                      ]
+                    properties:
+                      searchMs: { type: integer, minimum: 0 }
+                      contextMs: { type: integer, minimum: 0 }
+                      writerMs: { type: integer, minimum: 0 }
+                      writerCalls: { type: integer, minimum: 0, maximum: 2 }
+                      verificationMs: { type: integer, minimum: 0 }
+                      totalMs: { type: integer, minimum: 0 }
                   writer:
                     type: object
                     properties:

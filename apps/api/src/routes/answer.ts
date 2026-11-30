@@ -419,6 +419,27 @@ export function registerAnswerRoutes(
       return reply.code(400).send({ code: "INVALID_ANSWER_REQUEST" });
     const input = parsed.data;
     reply.header("Cache-Control", "no-store");
+    // Stage timings only: no question, passage or answer text.
+    const started = performance.now();
+    const timings = {
+      searchMs: 0,
+      contextMs: 0,
+      writerMs: 0,
+      writerCalls: 0,
+      verificationMs: 0,
+      totalMs: 0,
+    };
+    let stage = started;
+    const lap = () => {
+      const now = performance.now();
+      const elapsed = Math.round(now - stage);
+      stage = now;
+      return elapsed;
+    };
+    const finish = () => {
+      timings.totalMs = Math.round(performance.now() - started);
+      return timings;
+    };
 
     let before;
     try {
@@ -459,6 +480,7 @@ export function registerAnswerRoutes(
       exploratoryHits?: SearchHit[];
       retrievalOutcome?: string;
     };
+    timings.searchMs = lap();
     const ranked = rankAnswerCandidates(
       searchBody.hits ?? [],
       searchBody.exploratoryHits ?? [],
@@ -492,6 +514,7 @@ export function registerAnswerRoutes(
     const context = buildAnswerContext(ranked, contextDocuments, {
       rankedPassages: input.contextPassages,
     });
+    timings.contextMs = lap();
     if (!context.length)
       return {
         status: "NO_CANDIDATES" satisfies AnswerStatus,
@@ -499,6 +522,7 @@ export function registerAnswerRoutes(
         claims: [],
         evidence: [],
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
+        timings: finish(),
       };
 
     const runWriter = async (selected: readonly AnswerContextPassage[]) => {
@@ -566,6 +590,7 @@ export function registerAnswerRoutes(
         answerContract: "CANONICAL_CLAIMS",
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
+      timings.writerCalls += 1;
       const response = await dependencies.writer.generate(frozen.requestBytes);
       return {
         citations,
@@ -599,6 +624,7 @@ export function registerAnswerRoutes(
     }
     const { citations, observation } = attempt;
 
+    timings.writerMs = lap();
     // Revalidate authority and revisions AFTER inference, before any text.
     try {
       const after = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
@@ -630,6 +656,7 @@ export function registerAnswerRoutes(
         .send({ code: "ANSWER_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
     }
 
+    timings.verificationMs = lap();
     const evidence = [...citations.values()];
     if (observation.status !== "STRUCTURALLY_VALID")
       return {
@@ -639,6 +666,7 @@ export function registerAnswerRoutes(
         claims: [],
         evidence,
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
+        timings: finish(),
       };
     if (observation.abstained || observation.statements.length === 0)
       return {
@@ -647,6 +675,7 @@ export function registerAnswerRoutes(
         claims: [],
         evidence,
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
+        timings: finish(),
       };
     return {
       status: "ANSWERED" satisfies AnswerStatus,
@@ -657,6 +686,7 @@ export function registerAnswerRoutes(
       })),
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
+      timings: finish(),
       writer: {
         id: dependencies.writer.id,
         model: dependencies.writer.model,
