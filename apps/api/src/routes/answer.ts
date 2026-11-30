@@ -305,7 +305,10 @@ export function registerAnswerRoutes(
     try {
       const after = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
       const cited = [...citations.values()];
-      const current = await db.pool.query<{ id: string; current_revision: string }>(
+      const current = await db.pool.query<{
+        id: string;
+        current_revision: string;
+      }>(
         `select id,current_revision from knowledge_documents
           where space_id=$1 and id=any($2::uuid[])`,
         [input.spaceId, cited.map((c) => c.documentId)],

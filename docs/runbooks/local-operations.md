@@ -105,6 +105,26 @@ selection reasons, citations, conflicts and gaps. Follow continuation handles
 rather than loading an entire vault. A missing semantic/optional provider should
 degrade explicitly while permitted deterministic channels continue.
 
+### Source-cited answers (opt-in)
+
+`POST /v1/answer` returns statements that each cite one of the top-ranked
+authorized passages, bound to exact UTF-16 spans of the current approved
+revision, or an explicit abstention. It needs a local Ollama Writer pinned by
+digest and is off unless enabled:
+
+```powershell
+$env:AKP_ANSWER_ENABLED = 'true'
+$env:AKP_ANSWER_WRITER_MODEL = 'qwen2.5:7b-instruct'
+$env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
+$env:AKP_BUILD_COMMIT_SHA = (git rev-parse HEAD)
+# Optional private instance instead of the shared 11434 server:
+$env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'
+```
+
+The Search answerability gate is not an evidence veto for this route; citation
+binding and post-inference reauthorization are. Treat any status other than
+`ANSWERED` as no answer.
+
 ## Rebuild derived projections
 
 ```powershell

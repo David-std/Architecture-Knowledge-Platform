@@ -552,7 +552,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
           modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-          ...(process.env.AKP_ANSWER_WRITER_BASE_URL === "http://127.0.0.1:11439"
+          ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
+          "http://127.0.0.1:11439"
             ? { baseUrl: "http://127.0.0.1:11439" as const }
             : {}),
         })

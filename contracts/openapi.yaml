@@ -594,13 +594,7 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum:
-                      [
-                        ANSWERED,
-                        ABSTAINED,
-                        NO_CANDIDATES,
-                        WRITER_REJECTED,
-                      ]
+                    enum: [ANSWERED, ABSTAINED, NO_CANDIDATES, WRITER_REJECTED]
                   reason: { type: string }
                   answer: { type: [string, "null"] }
                   claims:
@@ -610,7 +604,8 @@ paths:
                       required: [text, citation]
                       properties:
                         text: { type: string }
-                        citation: { $ref: "#/components/schemas/AnswerCitation" }
+                        citation:
+                          { $ref: "#/components/schemas/AnswerCitation" }
                   evidence:
                     type: array
                     items: { $ref: "#/components/schemas/AnswerCitation" }

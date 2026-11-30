@@ -35,7 +35,10 @@ describe("rankAnswerCandidates", () => {
   it("does not drop the admitted hit when it is the best candidate", () => {
     // G36 lost 33 answerable questions by building context from exploratory
     // hits only; the admitted top passage must stay first.
-    const ranked = rankAnswerCandidates([hit("best", 0.016)], [hit("x", 0.015)]);
+    const ranked = rankAnswerCandidates(
+      [hit("best", 0.016)],
+      [hit("x", 0.015)],
+    );
     expect(ranked[0]?.title).toBe("best");
   });
 
@@ -49,7 +52,11 @@ describe("locatePassage", () => {
   const doc = "# Title\n\nLayered keeps   simple\nCRUD   areas stable.\n";
   it("binds an exact passage to UTF-16 offsets", () => {
     const span = locatePassage(doc, "Layered keeps   simple");
-    expect(span).toEqual({ startUtf16: 9, endUtf16: 31, text: "Layered keeps   simple" });
+    expect(span).toEqual({
+      startUtf16: 9,
+      endUtf16: 31,
+      text: "Layered keeps   simple",
+    });
   });
   it("accepts whitespace-equivalent excerpts and returns original text", () => {
     const span = locatePassage(doc, "Layered keeps simple CRUD areas stable.");
@@ -72,8 +79,12 @@ describe("AnswerRequest", () => {
       spaceId: "00000000-0000-4000-8000-000000000001",
       query: "When should Clean be applied?",
     };
-    expect(AnswerRequest.safeParse({ ...base, language: "en" }).success).toBe(true);
-    expect(AnswerRequest.safeParse({ ...base, language: "fr" }).success).toBe(false);
+    expect(AnswerRequest.safeParse({ ...base, language: "en" }).success).toBe(
+      true,
+    );
+    expect(AnswerRequest.safeParse({ ...base, language: "fr" }).success).toBe(
+      false,
+    );
     expect(
       AnswerRequest.safeParse({ ...base, language: "en", model: "x" }).success,
     ).toBe(false);
