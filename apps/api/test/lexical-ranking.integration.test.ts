@@ -1775,6 +1775,27 @@ describe("BM25 unit ranking", () => {
             (hit) => hit.documentId === fixture.documents.titleTerms,
           );
           expect(unrelated === -1 || unrelated > 0).toBe(true);
+          // The per-request field selects the ranking without options/env.
+          const requestedAllTerms = await queryKnowledge(
+            db,
+            { ...searchRequest(fixture), query, lexicalRanking: "ALL_TERMS" },
+            { channels: ["lexical"], vaultIds: [fixture.vaultId] },
+          );
+          expect(
+            requestedAllTerms.some((hit) =>
+              hit.reasons.some((reason) =>
+                reason.includes("lexical:bm25-unit-terms"),
+              ),
+            ),
+          ).toBe(false);
+          const requestedBm25 = await queryKnowledge(
+            db,
+            { ...searchRequest(fixture), query, lexicalRanking: "BM25" },
+            { channels: ["lexical"], vaultIds: [fixture.vaultId] },
+          );
+          expect(requestedBm25[0]?.documentId).toBe(
+            fixture.documents.bodyTerms,
+          );
           const withoutBm25 = await queryKnowledge(
             db,
             { ...searchRequest(fixture), query },

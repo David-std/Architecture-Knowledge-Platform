@@ -448,6 +448,8 @@ export const ReasoningPlan = z
   .strict();
 export type ReasoningPlan = z.infer<typeof ReasoningPlan>;
 
+export const LexicalRanking = z.enum(["BM25", "ALL_TERMS"]);
+export type LexicalRanking = z.infer<typeof LexicalRanking>;
 export const SearchRequest = z.object({
   query: z.string().min(1),
   intent: QueryIntent.optional(),
@@ -469,6 +471,11 @@ export const SearchRequest = z.object({
       "DRAFT_INCLUDED",
     ])
     .default("SOURCE_BACKED"),
+  /**
+   * Lexical channel ranking: BM25 over units (partial word overlap) or the
+   * whole-query match. Omitted: the deployment default.
+   */
+  lexicalRanking: LexicalRanking.optional(),
   limit: z.number().int().min(1).max(100).default(20),
 });
 export type SearchRequest = z.infer<typeof SearchRequest>;

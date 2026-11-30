@@ -109,7 +109,9 @@ The lexical channel ranks authorized units with BM25 (selection reason
 `lexical:bm25-unit-terms`), so a question only needs to share some words with a
 passage; matches of every query word and claim assertions keep their rank ahead
 of it. Set `AKP_LEXICAL_BM25_ENABLED=false` to fall back to whole-query lexical
-matching.
+matching by default; a single request can choose either with `lexicalRanking`
+(`BM25` or `ALL_TERMS`) on `/v1/search`, `/v1/answer` and the `akp_search` MCP
+tool.
 
 ### Source-cited answers (opt-in)
 

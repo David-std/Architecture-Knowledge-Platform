@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Postgres } from "@akp/postgres";
-import type { SearchHit } from "@akp/contracts";
+import { LexicalRanking, type SearchHit } from "@akp/contracts";
 import {
   freezeS2AtomicNativeWriter,
   observeS2AtomicNativeWriter,
@@ -40,6 +40,8 @@ export const AnswerRequest = z
     federated: z.boolean().default(false),
     query: z.string().trim().min(1).max(2000),
     language: z.enum(["en", "es"]),
+    /** Lexical ranking of the underlying Search; deployment default if omitted. */
+    lexicalRanking: LexicalRanking.optional(),
     /**
      * Top-ranked retrieved passages given to the Writer; the leading
      * document is additionally expanded to its own sections.
@@ -444,6 +446,9 @@ export function registerAnswerRoutes(
         vaultIds: input.vaultIds,
         federated: input.federated,
         query: input.query,
+        ...(input.lexicalRanking
+          ? { lexicalRanking: input.lexicalRanking }
+          : {}),
         limit: 20,
       },
     });

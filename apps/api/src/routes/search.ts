@@ -2213,7 +2213,10 @@ export async function queryKnowledge(
   const lexicalRows: LexicalSearchRow[] = [];
   const bm25Rows: LexicalSearchRow[] = [];
   const lexicalBm25 =
-    options.lexicalBm25 ?? process.env.AKP_LEXICAL_BM25_ENABLED !== "false";
+    options.lexicalBm25 ??
+    (input.lexicalRanking
+      ? input.lexicalRanking === "BM25"
+      : process.env.AKP_LEXICAL_BM25_ENABLED !== "false");
   // Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units.
   // Question words are OR-ed, so a unit needs only some of them. Alphabetic
   // words longer than five characters match by their five-character prefix,

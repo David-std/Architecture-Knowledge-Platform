@@ -581,6 +581,12 @@ paths:
                 federated: { type: boolean, default: false }
                 query: { type: string, minLength: 1, maxLength: 2000 }
                 language: { type: string, enum: [en, es] }
+                lexicalRanking:
+                  type: string
+                  enum: [BM25, ALL_TERMS]
+                  description: >-
+                    Lexical ranking of the underlying Search; the deployment
+                    default when omitted.
                 contextPassages:
                   type: integer
                   minimum: 1
@@ -5609,6 +5615,13 @@ components:
             noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
             unavailable for compact packets. Never changes canonical support,
             knowledge trust, noAnswer or retrievalOutcome.
+        lexicalRanking:
+          type: string
+          enum: [BM25, ALL_TERMS]
+          description: >
+            Lexical channel ranking. BM25 ranks units that share some of the
+            query words; ALL_TERMS requires every word. Omitted: the
+            deployment default (AKP_LEXICAL_BM25_ENABLED).
         limit: { type: integer, minimum: 1, maximum: 100, default: 20 }
       anyOf:
         - required: [vaultId]

@@ -69,6 +69,11 @@
             "IMPACT_ANALYSIS",
             "NO_RETRIEVAL_REQUIRED"
           ]
+        },
+        "lexicalRanking": {
+          "type": "string",
+          "enum": ["BM25", "ALL_TERMS"],
+          "description": "Lexical ranking: BM25 for partial word overlap, ALL_TERMS for whole-query matches. Omitted: deployment default."
         }
       }
     },
