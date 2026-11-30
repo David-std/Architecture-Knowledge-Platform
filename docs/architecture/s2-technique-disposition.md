@@ -65,10 +65,19 @@ and `lastCommit`.
 adapter for the `nli-diagnostic` technique and shares that technique's test,
 so it stays with it.
 
-One classification was corrected: `packages/evaluation/src/s2-writer-passage-capture.ts`
+One classification was corrected: `packages/evaluation/src/writer-passage-capture.ts`
 moves from `EVALUATION_ONLY` to `RUNTIME_OPT_IN`, because
-`s2-atomic-native-writer` uses it to freeze and validate the exact Writer
+`atomic-native-writer` uses it to freeze and validate the exact Writer
 request on the opt-in `/v1/answer` path.
+
+Three answer-path modules were renamed by role, and all callers were migrated
+in the same commit: `s2-local-atomic-provider` → `answer-writer-ollama`,
+`s2-atomic-native-writer` → `atomic-native-writer` and
+`s2-writer-passage-capture` → `writer-passage-capture`. The policy follows
+their new paths. The
+[runtime hygiene inventory](runtime-hygiene-inventory.md) lists the renamed
+symbols, every remaining labelled name, and the provider and `search.ts`
+findings.
 
 No runtime flag was retired. No flag is tied to a `REJECTED` technique, and
 every flag that no production path reads is still read by the evaluation
@@ -81,9 +90,9 @@ is the first pending owner decision below.
 
 | Module                                                                                          | Policy         | Path that uses it                                                     |
 | ----------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------- |
-| `packages/evaluation/src/s2-atomic-native-writer.ts`                                            | RUNTIME_OPT_IN | `/v1/answer` Writer freeze and observation.                           |
-| `packages/evaluation/src/s2-writer-passage-capture.ts`                                          | RUNTIME_OPT_IN | `/v1/answer` exact Writer request, via the writer above.              |
-| `apps/api/src/s2-local-atomic-provider.ts`                                                      | RUNTIME_OPT_IN | `/v1/answer` Writer provider type and pinned Ollama Writer.           |
+| `packages/evaluation/src/atomic-native-writer.ts`                                               | RUNTIME_OPT_IN | `/v1/answer` Writer freeze and observation.                           |
+| `packages/evaluation/src/writer-passage-capture.ts`                                             | RUNTIME_OPT_IN | `/v1/answer` exact Writer request, via the writer above.              |
+| `apps/api/src/answer-writer-ollama.ts`                                                          | RUNTIME_OPT_IN | `/v1/answer` Writer provider type and pinned Ollama Writer.           |
 | `apps/api/src/s2-admission-shadow.ts`                                                           | RUNTIME_OPT_IN | Search route observation type; no admission authority.                |
 | `apps/api/src/s2-reviewed-source-proposition-service.ts`                                        | RUNTIME_OPT_IN | Reviewed SOURCE routes; CI `s2-reviewed-source-live`.                 |
 | `apps/api/src/s2-writer-context.ts`, `s2-writer-audit-core.ts`                                  | RUNTIME_OPT_IN | Native reviewed Writer route; CI-exercised.                           |
@@ -158,11 +167,11 @@ All of these default off, and none is read by `/v1/answer`.
    `/v1/s2/writer-claims/*` and the native reviewed Writer are opt-in, in the
    OpenAPI contract and in CI. Either promote them as a product feature under
    non-S2 names or retire them in favour of `/v1/answer`.
-3. **Rename and relocate the production answer modules.** `/v1/answer` imports
-   `s2-atomic-native-writer` and `s2-writer-passage-capture` from
+3. **Relocate the production answer modules.** `/v1/answer` still imports
+   `atomic-native-writer` and `writer-passage-capture` from
    `@akp/evaluation`, so the product path depends on the evaluation package.
-   Moving them (and `s2-local-atomic-provider`, `s2-admission-shadow`, the
-   `AKP_S2_BGE_RERANK_*` flags) to stable names changes exports and
+   Moving them into a product package, and renaming `s2-admission-shadow` and
+   the `AKP_S2_BGE_RERANK_*` flags, changes package exports and
    configuration, so it needs an explicit compatibility decision.
 4. **Archive and consolidate documents.** Move the dated narratives listed
    above to an archive folder and fold the two plans into one current

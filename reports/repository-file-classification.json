@@ -167,6 +167,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/answer-writer-ollama.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/auth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -397,11 +402,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/s2-local-atomic-provider.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/s2-projected-question-source-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -483,6 +483,11 @@
     },
     {
       "path": "apps/api/test/answer-writer-anthropic.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/answer-writer-ollama.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -753,11 +758,6 @@
     },
     {
       "path": "apps/api/test/s2-g26-source-shadow-live.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-local-atomic-provider.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2482,6 +2482,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/runtime-hygiene-inventory.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/s0-architecture-inventory.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -3382,6 +3387,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/atomic-native-writer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3418,11 +3428,6 @@
     },
     {
       "path": "packages/evaluation/src/parity-exclusion.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-atomic-native-writer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3627,11 +3632,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-passage-capture.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-writer-review-compat.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3648,6 +3648,11 @@
     },
     {
       "path": "packages/evaluation/src/tool-ergonomics.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/writer-passage-capture.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3673,6 +3678,11 @@
     },
     {
       "path": "packages/evaluation/test/ann-decision.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/atomic-native-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3718,11 +3728,6 @@
     },
     {
       "path": "packages/evaluation/test/parity-exclusion.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-atomic-native-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3942,11 +3947,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-writer-passage-capture.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-writer-review-compat.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3968,6 +3968,11 @@
     },
     {
       "path": "packages/evaluation/test/tool-ergonomics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-passage-capture.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5493,6 +5498,11 @@
     },
     {
       "path": "scripts/report-architecture-inventory.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/report-iteration-label-names.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
