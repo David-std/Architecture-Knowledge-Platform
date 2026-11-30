@@ -108,6 +108,19 @@ describe("one-retrieval Context to Writer HTTP development metrics", () => {
       releaseGateAccepted: false,
     });
   });
+  it("counts actual Writer invocation separately from HTTP 200 receipts", () => {
+    const rows = [
+      { ...contextWriterSample(150), writerModelInvoked: false },
+      contextWriterSample(170),
+    ];
+    const result = summarizeS2DevelopmentContextWriter(rows);
+    expect(result.all).toMatchObject({
+      count: 2,
+      writerReceipts: 2,
+      writerModelInvokedCount: 1,
+      writerNotInvokedCount: 1,
+    });
+  });
   it("includes context 503/timeout, Writer 503 and pre-Writer withholding", () => {
     const samples: S2ContextWriterSample[] = [
       {

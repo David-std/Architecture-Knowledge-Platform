@@ -9,7 +9,7 @@
     "start": "node ./dist/apps/api/src/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests --exclude \"**/*.integration.test.ts\"",
+    "test": "vitest run --passWithNoTests --exclude \"**/*.integration.test.ts\" --maxWorkers=2",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {

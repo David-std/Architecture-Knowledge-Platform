@@ -14,11 +14,15 @@ import type { QueryConditionedEvidenceVerifier } from "@akp/retrieval";
 import {
   freezeS2AtomicNativeWriter,
   observeS2AtomicNativeWriter,
+  assessS2G25DualSemanticShadow,
+  type S2G25DualSemanticResult,
+  type S2G25SemanticModel,
   type WriterProbeInput,
   type FrozenOriginalReference,
 } from "@akp/evaluation";
 import { actorOf, hasSpaceAccess, requirePermission } from "../auth.js";
 import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
+import { createS2G25LiveSourceRevalidator } from "../s2-g25-source-read-revalidation.js";
 import { readAndVerifyRawEvidence } from "./audit-export.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
 import {
@@ -29,6 +33,15 @@ import {
   type OriginalSourceSpan,
 } from "../original-source-span.js";
 import { observeSourcePassageEvidence } from "../source-reader-observations.js";
+import {
+  splitExplicitTwoQuestionClauses,
+  assembleTwoClauseNativeEvidence,
+  rankFrozenSourcePassagesForExplicitClause,
+} from "../s2-source-composite-coverage.js";
+import {
+  observeS2NativeSourceLexicalShadow,
+  type S2PrivateNativeSourceShadowSink,
+} from "../s2-source-native-lexical-shadow.js";
 import type {
   S2PrivateShadowReviewSample,
   S2PrivateShadowReviewSink,
@@ -208,7 +221,20 @@ export function registerS2SourceDiscoveryWriterRoutes(
   provider: S2AtomicWriterProvider,
   verifier?: QueryConditionedEvidenceVerifier,
   privateReviewSink?: S2PrivateShadowReviewSink,
+  nativeLexicalShadowSink?: S2PrivateNativeSourceShadowSink,
+  g25Reviewers?: readonly S2G25SemanticModel[],
+  g25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void,
 ): void {
+  const g25ShadowEnabled =
+    process.env.AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED === "true";
+  if (g25ShadowEnabled && (!g25Reviewers || !g25PrivateSink))
+    throw new Error(
+      "S2_G25_LIVE_SOURCE_SHADOW_REQUIRES_PINNED_MODELS_AND_PRIVATE_SINK",
+    );
+  const nativeLexicalShadowEnabled =
+    process.env.AKP_S2_SOURCE_NATIVE_LEXICAL_SHADOW_ENABLED === "true";
+  if (nativeLexicalShadowEnabled && !nativeLexicalShadowSink)
+    throw new Error("S2_NATIVE_LEXICAL_SHADOW_SINK_REQUIRED");
   const privateReviewCaptureEnabled =
     process.env.AKP_S2_SOURCE_PRIVATE_REVIEW_CAPTURE_ENABLED === "true";
   if (privateReviewCaptureEnabled && !privateReviewSink)
@@ -361,6 +387,38 @@ export function registerS2SourceDiscoveryWriterRoutes(
       const passageBindings = verified.map((_, i) => i);
       let queryWindowAdded = false;
       let queryWindowBudgetFallback = false;
+      // The native lexical lane is observational only. It uses exactly the
+      // originals authenticated by SOURCE and never changes Writer passages.
+      let nativeShadow: ReturnType<
+        typeof observeS2NativeSourceLexicalShadow
+      > | null = null;
+      if (nativeLexicalShadowEnabled) {
+        try {
+          nativeShadow = observeS2NativeSourceLexicalShadow({
+            caseSha256: digest(input.data.language + "\0" + packet.query),
+            question: packet.query,
+            sources: verified.map((entry, i) => ({
+              vaultId: verifiedRefs[i]!.vaultId,
+              sourceId: verifiedRefs[i]!.sourceId,
+              artifactRevision: verifiedRefs[i]!.sourceArtifactId,
+              sourceSha256: entry.original.fileSha256,
+              originalText: new TextDecoder("utf-8", {
+                fatal: true,
+              }).decode(entry.original.fileBytes),
+              existingStartUtf16: passages[i]!.original!.startUtf16,
+              existingEndUtf16: passages[i]!.original!.endUtf16,
+              existingText: passages[i]!.text,
+            })),
+          });
+        } catch {
+          return {
+            status: "WITHHELD_SOURCE_NATIVE_LEXICAL_SHADOW_INVALID",
+            modelInvoked: false,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
+      }
       if (process.env.AKP_S2_SOURCE_QUERY_WINDOW_EVAL_ENABLED === "true") {
         for (const [i, entry] of verified.entries()) {
           const base = passages[i]!.original!;
@@ -425,16 +483,46 @@ export function registerS2SourceDiscoveryWriterRoutes(
         maxTokens: 384,
         passages,
       };
+      const claimsOnlyEval =
+        process.env.AKP_S2_SOURCE_CLAIMS_ONLY_EVAL_ENABLED === "true";
+      // DEV-only compact native context. Preserve complete original spans and
+      // fail closed on budget, never silently truncate or weaken citations.
+      const writerContextTokens: 4096 | 8192 =
+        process.env.AKP_S2_SOURCE_COMPACT_CONTEXT_EVAL_ENABLED === "true"
+          ? 4096
+          : 8192;
+      if (
+        claimsOnlyEval &&
+        (process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true" ||
+          process.env.AKP_S2_SOURCE_ANSWERABILITY_GUIDANCE_EVAL_ENABLED ===
+            "true" ||
+          process.env.AKP_S2_SOURCE_STATEMENTS_FIRST_EVAL_ENABLED === "true")
+      )
+        return {
+          status: "WITHHELD_SOURCE_EVAL_CONTRACT_MISMATCH",
+          modelInvoked: false,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
       let frozen: ReturnType<typeof freezeS2AtomicNativeWriter>;
       try {
         frozen = freezeS2AtomicNativeWriter({
           case: testCase,
           originals,
-          contextTokens: 8192,
+          contextTokens: writerContextTokens,
           maxOutputTokens: 384,
           disableThinking: true,
-          ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
-            ? { answerContract: "CANONICAL_CLAIMS" as const }
+          ...(claimsOnlyEval
+            ? { answerContract: "CLAIMS_ONLY" as const }
+            : process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+              ? { answerContract: "CANONICAL_CLAIMS" as const }
+              : {}),
+          ...(process.env.AKP_S2_SOURCE_ANSWERABILITY_GUIDANCE_EVAL_ENABLED ===
+          "true"
+            ? { promptGuidance: "SOURCE_ATOMIC_V2" as const }
+            : {}),
+          ...(process.env.AKP_S2_SOURCE_STATEMENTS_FIRST_EVAL_ENABLED === "true"
+            ? { schemaFieldOrder: "STATEMENTS_FIRST" as const }
             : {}),
         });
       } catch {
@@ -452,11 +540,21 @@ export function registerS2SourceDiscoveryWriterRoutes(
             frozen = freezeS2AtomicNativeWriter({
               case: testCase,
               originals,
-              contextTokens: 8192,
+              contextTokens: writerContextTokens,
               maxOutputTokens: 384,
               disableThinking: true,
-              ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
-                ? { answerContract: "CANONICAL_CLAIMS" as const }
+              ...(claimsOnlyEval
+                ? { answerContract: "CLAIMS_ONLY" as const }
+                : process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+                  ? { answerContract: "CANONICAL_CLAIMS" as const }
+                  : {}),
+              ...(process.env
+                .AKP_S2_SOURCE_ANSWERABILITY_GUIDANCE_EVAL_ENABLED === "true"
+                ? { promptGuidance: "SOURCE_ATOMIC_V2" as const }
+                : {}),
+              ...(process.env.AKP_S2_SOURCE_STATEMENTS_FIRST_EVAL_ENABLED ===
+              "true"
+                ? { schemaFieldOrder: "STATEMENTS_FIRST" as const }
                 : {}),
             });
           } catch {
@@ -476,10 +574,148 @@ export function registerS2SourceDiscoveryWriterRoutes(
           };
         }
       }
+      // Guard the *effective* compiled evaluator contract, not only flags.
+      // Stale package dist must fail closed instead of silently running a
+      // baseline request that invalidates an opt-in live experiment.
+      if (
+        (claimsOnlyEval && frozen.freeze.answerContract !== "CLAIMS_ONLY") ||
+        (process.env.AKP_S2_SOURCE_ANSWERABILITY_GUIDANCE_EVAL_ENABLED ===
+          "true" &&
+          frozen.freeze.promptGuidance !== "SOURCE_ATOMIC_V2") ||
+        (process.env.AKP_S2_SOURCE_STATEMENTS_FIRST_EVAL_ENABLED === "true" &&
+          frozen.freeze.schemaFieldOrder !== "STATEMENTS_FIRST")
+      )
+        return {
+          status: "WITHHELD_SOURCE_EVAL_CONTRACT_MISMATCH",
+          modelInvoked: false,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      // G232: explicitly opt-in two-clause Writer composition. This is NOT
+      // implicit question decomposition, an inference about causal structure,
+      // or a semantic admission gate. The existing frozen original-bound
+      // passages, Reader checks and post-inference ACL remain mandatory.
+      const clauseCoverageEnabled =
+        process.env.AKP_S2_SOURCE_TWO_CLAUSE_COVERAGE_EVAL_ENABLED === "true";
+      const explicitClauses = clauseCoverageEnabled
+        ? splitExplicitTwoQuestionClauses(packet.query)
+        : null;
+      if (
+        explicitClauses &&
+        (frozen.freeze.answerContract !== "CANONICAL_CLAIMS" ||
+          frozen.freeze.schemaFieldOrder !== "STATEMENTS_FIRST" ||
+          writerContextTokens !== 4096 ||
+          g25ShadowEnabled ||
+          privateReviewCaptureEnabled ||
+          claimsOnlyEval ||
+          process.env.AKP_S2_SOURCE_ANSWERABILITY_GUIDANCE_EVAL_ENABLED ===
+            "true")
+      ) {
+        return {
+          status: "WITHHELD_SOURCE_COMPOSITE_PROTOCOL_INCOMPATIBLE",
+          modelInvoked: false,
+          productionAdmission: false,
+          releaseGateAccepted: false,
+        };
+      }
+      const expectedInput = input.data;
+      const expectedPrincipal = principal;
+      const expectedSpaceId = stored.space_id;
+      const expectedDiscovery = discovery;
+      const clauseRequestHashes: string[] = [];
+      const clauseResponseHashes: string[] = [];
       const started = performance.now();
       let responseBytes: Uint8Array;
       try {
-        responseBytes = await provider.generate(frozen.requestBytes);
+        if (explicitClauses) {
+          const parts: ReturnType<typeof observeS2AtomicNativeWriter>[] = [];
+          const clausePriorityEnabled =
+            process.env.AKP_S2_SOURCE_CLAUSE_FIRST_EVAL_ENABLED === "true";
+          for (const clause of explicitClauses) {
+            const clausePassages = clausePriorityEnabled
+              ? rankFrozenSourcePassagesForExplicitClause(
+                  clause,
+                  testCase.passages,
+                )
+              : testCase.passages;
+            const clauseCase: WriterProbeInput = {
+              ...testCase,
+              caseKeySha256: digest(input.data.language + "\0" + clause),
+              sourceManifestSha256: digest(
+                JSON.stringify(clausePassages.map((p) => p.original)),
+              ),
+              question: clause,
+              passages: [...clausePassages],
+            };
+            const next = freezeS2AtomicNativeWriter({
+              case: clauseCase,
+              originals,
+              contextTokens: 4096,
+              maxOutputTokens: 384,
+              disableThinking: true,
+              answerContract: "CANONICAL_CLAIMS",
+              schemaFieldOrder: "STATEMENTS_FIRST",
+            });
+            if (
+              next.freeze.answerContract !== frozen.freeze.answerContract ||
+              next.freeze.schemaFieldOrder !== frozen.freeze.schemaFieldOrder ||
+              JSON.stringify(
+                [...next.freeze.exactSourcePassages].sort((a, b) =>
+                  a.id.localeCompare(b.id),
+                ),
+              ) !==
+                JSON.stringify(
+                  [...frozen.freeze.exactSourcePassages].sort((a, b) =>
+                    a.id.localeCompare(b.id),
+                  ),
+                )
+            )
+              throw new Error("COMPOSITE_SOURCE_FREEZE_MISMATCH");
+            const bytes = await provider.generate(next.requestBytes);
+            const clauseObservation = observeS2AtomicNativeWriter(
+              next.freeze,
+              next.requestBytes,
+              bytes,
+            );
+            clauseRequestHashes.push(digest(next.requestBytes));
+            clauseResponseHashes.push(digest(bytes));
+            if (
+              clauseObservation.status !== "STRUCTURALLY_VALID" ||
+              clauseObservation.abstained ||
+              !clauseObservation.statements.length
+            )
+              return {
+                status: "WITHHELD_SOURCE_COMPOSITE_CLAUSE_INCOMPLETE",
+                modelInvoked: true,
+                completedClauseCount: parts.length,
+                clauseCount: 2,
+                productionAdmission: false,
+                releaseGateAccepted: false,
+              };
+            parts.push(clauseObservation);
+            // The source must remain current BETWEEN independent LLM calls,
+            // not only once after all calls. Stop without exposing either.
+            if (!(await sourceStillCurrentAfterInference()))
+              return reply
+                .code(409)
+                .send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
+          }
+          const assembled = assembleTwoClauseNativeEvidence(parts);
+          if (!assembled)
+            return {
+              status: "WITHHELD_SOURCE_COMPOSITE_COVERAGE_INVALID",
+              modelInvoked: true,
+              clauseCount: 2,
+              productionAdmission: false,
+              releaseGateAccepted: false,
+            };
+          // This is a deterministic server-side concatenation of TWO exact
+          // model outputs. The main frozen schema will validate it again.
+          // Never describe these assembled bytes as a single model response.
+          responseBytes = assembled;
+        } else {
+          responseBytes = await provider.generate(frozen.requestBytes);
+        }
       } catch {
         return reply.code(503).send({
           code: "S2_SOURCE_WRITER_UNAVAILABLE",
@@ -489,10 +725,6 @@ export function registerS2SourceDiscoveryWriterRoutes(
         });
       }
       const providerMs = Math.round((performance.now() - started) * 100) / 100;
-      const expectedInput = input.data;
-      const expectedPrincipal = principal;
-      const expectedSpaceId = stored.space_id;
-      const expectedDiscovery = discovery;
       async function sourceStillCurrentAfterInference(): Promise<boolean> {
         const fresh = await db.pool.query<{
           packet_hash: string;
@@ -581,6 +813,81 @@ export function registerS2SourceDiscoveryWriterRoutes(
           productionAdmission: false,
           releaseGateAccepted: false,
         };
+      // This is an opt-in, private *observation* of G25, never another
+      // SOURCE route, authorization decision, or production release gate.
+      // Every model-bound SECTION is tied to the frozen authenticated packet
+      // and is reread from the real PostgreSQL/object-store custody path.
+      let g25ShadowStatus: S2G25DualSemanticResult["status"] | null = null;
+      if (g25ShadowEnabled) {
+        let g25Stage = "SOURCE_BINDING";
+        try {
+          const revalidateSource = createS2G25LiveSourceRevalidator({
+            db,
+            actor: principal,
+            spaceId: stored.space_id,
+            question: packet.query,
+            questionSha256: digest(packet.query),
+            requestSha256: observed.requestSha256,
+            discovery,
+            sections: passages.map((passage, index) => ({
+              sectionId: passage.id,
+              originalSha256: originals[passageBindings[index]!]!.fileSha256,
+              reference: verifiedRefs[passageBindings[index]!]!,
+            })),
+            reReadCurrentRawSource: async (ref) => {
+              const current = await originalBoundSourcePassage(
+                db,
+                store,
+                stored.space_id,
+                ref,
+              );
+              return {
+                sourceSha256: current.original.fileSha256,
+                originalUtf8: current.original.fileBytes,
+              };
+            },
+          });
+          g25Stage = "SEMANTIC_PROBE";
+          const g25Observation = await assessS2G25DualSemanticShadow({
+            snapshot: {
+              freeze: frozen.freeze,
+              requestBytes: frozen.requestBytes,
+              providerResponseBytes: responseBytes,
+              observation: observed,
+              originals: passages.map((passage, index) => ({
+                sectionId: passage.id,
+                originalSha256: originals[passageBindings[index]!]!.fileSha256,
+                originalUtf8: originals[passageBindings[index]!]!.fileBytes,
+                startUtf16: passage.original!.startUtf16,
+                endUtf16: passage.original!.endUtf16,
+              })),
+            },
+            reviewers: g25Reviewers!,
+            revalidateSource,
+          });
+          g25Stage = "FINAL_SOURCE_SCOPE";
+          if (
+            g25Observation.status === "WITHHELD_SOURCE_REVOKED_OR_CHANGED" ||
+            !(await sourceStillCurrentAfterInference())
+          )
+            return reply
+              .code(409)
+              .send({ code: "S2_SOURCE_CHANGED_DURING_G25_SHADOW" });
+          // A private, explicitly injected sink receives hashes and verdict
+          // codes only, not original text, model prompts, or answers.
+          g25Stage = "PRIVATE_CAPTURE";
+          await g25PrivateSink!(g25Observation);
+          g25ShadowStatus = g25Observation.status;
+        } catch {
+          return {
+            status: "WITHHELD_G25_PRIVATE_SHADOW_FAILURE",
+            reasonCode: "G25_" + g25Stage + "_FAILED",
+            modelInvoked: true,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
+      }
       const passageCandidates = passageBindings.map(
         (index) => verified[index]!.candidate,
       );
@@ -592,6 +899,31 @@ export function registerS2SourceDiscoveryWriterRoutes(
         startUtf16: passages[i]!.original!.startUtf16,
         endUtf16: passages[i]!.original!.endUtf16,
       }));
+      // Independent checks may overlap in DEV for one claim. Never skip
+      // either Reader, change the cited source, or bypass post-Reader ACL.
+      // Bound concurrency to two (question + one claim) to protect local GPU.
+      const loneClaim =
+        observed.statements.length === 1 ? observed.statements[0] : undefined;
+      const loneCitationIndex = loneClaim
+        ? Number(loneClaim.citationId.replace("SECTION", "")) - 1
+        : -1;
+      const loneBound =
+        Number.isSafeInteger(loneCitationIndex) && loneCitationIndex >= 0
+          ? verified[passageBindings[loneCitationIndex]!]
+          : undefined;
+      const parallelClaimEvidence =
+        process.env.AKP_S2_SOURCE_PARALLEL_READER_EVAL_ENABLED === "true" &&
+        verifier &&
+        loneClaim &&
+        loneBound &&
+        readerWindows[loneCitationIndex]
+          ? observeSourcePassageEvidence(
+              loneClaim.text,
+              [loneBound.candidate],
+              verifier,
+              [readerWindows[loneCitationIndex]!],
+            ).catch(() => null)
+          : null;
       // A claim can be faithful to a source while the generated answer
       // does not address the original question. Audit BOTH independently.
       const questionEvidence = await observeSourcePassageEvidence(
@@ -619,14 +951,24 @@ export function registerS2SourceDiscoveryWriterRoutes(
             productionAdmission: false,
             releaseGateAccepted: false,
           };
-        const check = (
-          await observeSourcePassageEvidence(
-            statement.text,
-            [bound.candidate],
-            verifier,
-            [readerWindows[i]!],
-          )
-        )[0];
+        const claimEvidence =
+          parallelClaimEvidence && statement === loneClaim
+            ? await parallelClaimEvidence
+            : await observeSourcePassageEvidence(
+                statement.text,
+                [bound.candidate],
+                verifier,
+                [readerWindows[i]!],
+              );
+        // Unexpected Reader rejection cannot become a valid observation.
+        if (claimEvidence === null)
+          return {
+            status: "WITHHELD_SOURCE_READER_FAILURE",
+            modelInvoked: true,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        const check = claimEvidence[0];
         claimObservations.push({
           claimSha256: digest(statement.text),
           originalSourceSha256: bound.candidate.sourceSha256,
@@ -647,6 +989,28 @@ export function registerS2SourceDiscoveryWriterRoutes(
       }
       if (verifier && !(await sourceStillCurrentAfterInference()))
         return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_READER" });
+      // A private aggregate-only shadow observation is emitted only after
+      // the existing post-model SOURCE/custody revalidation, including a fresh
+      // check after Reader. No source or answer prose enters the sink.
+      if (nativeShadow && nativeLexicalShadowSink) {
+        if (!(await sourceStillCurrentAfterInference()))
+          return reply
+            .code(409)
+            .send({ code: "S2_SOURCE_CHANGED_AFTER_SHADOW" });
+        try {
+          await nativeLexicalShadowSink({
+            ...nativeShadow,
+            sourceAuthorizationRecheckedAfterModel: true,
+          });
+        } catch {
+          return {
+            status: "WITHHELD_PRIVATE_NATIVE_SHADOW_CAPTURE_FAILED",
+            modelInvoked: true,
+            productionAdmission: false,
+            releaseGateAccepted: false,
+          };
+        }
+      }
       // Reuse the governed Writer's existing PRIVATE reviewer sample contract
       // rather than exposing untrusted answer prose over HTTP or promoting it.
       // Capture is permitted only after current ACL, packet and raw-object
@@ -712,6 +1076,17 @@ export function registerS2SourceDiscoveryWriterRoutes(
         answerSha256: observed.answerText ? digest(observed.answerText) : null,
         modelDigestSha256: provider.modelDigestSha256,
         providerMs,
+        ...(explicitClauses
+          ? {
+              compositeCoverageMode: "TWO_EXPLICIT_CLAUSES_DEV",
+              deterministicClauseAssembly: true,
+              nativeModelCallCount: clauseRequestHashes.length,
+              clauseRequestSha256s: clauseRequestHashes,
+              clauseResponseSha256s: clauseResponseHashes,
+              allExplicitClausesStructurallyCited: true,
+              // No independent semantic gold or production admission.
+            }
+          : {}),
         promptTokens: observed.promptTokens,
         completionTokens: observed.completionTokens,
         claimCount: claimObservations.length,
@@ -738,6 +1113,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
         questionContradictionCount,
         questionReaderCheckedCount: questionEvidence.length,
         questionReaderObservations: questionEvidence,
+        ...(g25ShadowEnabled ? { g25ShadowStatus } : {}),
         claimReaderSupportCount: claimObservations.filter(
           (item) => item.status === "READER_PROPOSED_SUPPORT",
         ).length,

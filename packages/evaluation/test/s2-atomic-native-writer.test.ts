@@ -13,9 +13,15 @@ const sample = "Elian Sora approved the fixed order on 2024-05-01.";
 const start = source.indexOf(sample);
 const key = sha("document-vault-revision");
 const question = "Who approved the fixed order?";
-const fixture = (answerContract?: "CANONICAL_CLAIMS") =>
+const fixture = (
+  answerContract?: "CANONICAL_CLAIMS" | "CLAIMS_ONLY",
+  promptGuidance?: "SOURCE_ATOMIC_V2",
+  schemaFieldOrder?: "STATEMENTS_FIRST",
+) =>
   freezeS2AtomicNativeWriter({
     answerContract,
+    promptGuidance,
+    schemaFieldOrder,
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("manifest"),
@@ -87,6 +93,183 @@ const run = (payload: unknown, opts: Parameters<typeof response>[1] = {}) => {
   );
 };
 describe("S2 provider-generated atomic Writer strict original-SOURCE custody", () => {
+  it("keeps the baseline Writer prompt and original SOURCE frozen without the V2 opt-in", () => {
+    const before = fixture("CANONICAL_CLAIMS");
+    const after = fixture("CANONICAL_CLAIMS");
+    const b = JSON.parse(Buffer.from(before.requestBytes).toString("utf8")) as {
+      messages: Array<{ content: string }>;
+      format: { required: string[]; properties: Record<string, unknown> };
+    };
+    expect(before.freeze.promptGuidance).toBe("BASELINE");
+    expect(before.freeze.exactRequestSha256).toBe(
+      after.freeze.exactRequestSha256,
+    );
+    expect(before.freeze.releaseGateAccepted).toBe(false);
+    expect(b.format.required).toEqual(["statements", "abstained"]);
+    expect(b.messages[1]?.content).not.toContain(
+      "Source-faithful answerability check",
+    );
+  });
+  it("enables domain-neutral atomic guidance only by explicit opt-in without changing sources, authority or JSON schema", () => {
+    const baseline = fixture("CANONICAL_CLAIMS");
+    const guided = fixture("CANONICAL_CLAIMS", "SOURCE_ATOMIC_V2");
+    const b = JSON.parse(
+      Buffer.from(baseline.requestBytes).toString("utf8"),
+    ) as {
+      messages: Array<{ content: string }>;
+      format: unknown;
+    };
+    const g = JSON.parse(Buffer.from(guided.requestBytes).toString("utf8")) as {
+      messages: Array<{ content: string }>;
+      format: unknown;
+    };
+    expect(guided.freeze.promptGuidance).toBe("SOURCE_ATOMIC_V2");
+    expect(guided.freeze.answerContract).toBe("CANONICAL_CLAIMS");
+    expect(guided.freeze.exactSourcePassages).toEqual(
+      baseline.freeze.exactSourcePassages,
+    );
+    expect(g.format).toEqual(b.format);
+    expect(g.messages[1]?.content).toContain(
+      "Source-faithful answerability check",
+    );
+    expect(g.messages[1]?.content).toContain("If a requested actor, date");
+    expect(guided.freeze.exactRequestSha256).not.toBe(
+      baseline.freeze.exactRequestSha256,
+    );
+    expect(guided.freeze.releaseGateAccepted).toBe(false);
+    const abstention = {
+      statements: [],
+      abstained: true,
+    };
+    expect(
+      observeS2AtomicNativeWriter(
+        guided.freeze,
+        guided.requestBytes,
+        response(abstention),
+      ),
+    ).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      abstained: true,
+      allClaimsSemanticallyVerified: false,
+      releaseGateAccepted: false,
+    });
+  });
+  it("keeps canonical field order stable by default, but offers explicit statements-first constrained decoding", () => {
+    const baseline = fixture("CANONICAL_CLAIMS");
+    const ordered = fixture("CANONICAL_CLAIMS", undefined, "STATEMENTS_FIRST");
+    const b = JSON.parse(
+      Buffer.from(baseline.requestBytes).toString("utf8"),
+    ) as {
+      format: { required: string[]; properties: Record<string, unknown> };
+      messages: unknown[];
+    };
+    const g = JSON.parse(
+      Buffer.from(ordered.requestBytes).toString("utf8"),
+    ) as {
+      format: { required: string[]; properties: Record<string, unknown> };
+      messages: unknown[];
+    };
+    expect(baseline.freeze.schemaFieldOrder).toBe("BASELINE");
+    expect(ordered.freeze.schemaFieldOrder).toBe("STATEMENTS_FIRST");
+    expect(Object.keys(b.format.properties)).toEqual([
+      "abstained",
+      "statements",
+    ]);
+    expect(Object.keys(g.format.properties)).toEqual([
+      "statements",
+      "abstained",
+    ]);
+    expect(g.format.required).toEqual(b.format.required);
+    expect(g.messages).toEqual(b.messages);
+    expect(ordered.freeze.exactSourcePassages).toEqual(
+      baseline.freeze.exactSourcePassages,
+    );
+    expect(ordered.freeze.exactRequestSha256).not.toBe(
+      baseline.freeze.exactRequestSha256,
+    );
+    expect(ordered.freeze.releaseGateAccepted).toBe(false);
+    expect(
+      observeS2AtomicNativeWriter(
+        ordered.freeze,
+        ordered.requestBytes,
+        response({
+          statements: [{ text: sample, citationId: "SECTION1" }],
+          abstained: false,
+        }),
+      ),
+    ).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      allClaimsSemanticallyVerified: false,
+      releaseGateAccepted: false,
+    });
+  });
+  it("refuses statements-first on the duplicated-answer contract", () => {
+    expect(() => fixture(undefined, undefined, "STATEMENTS_FIRST")).toThrow(
+      "S2_ATOMIC_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
+    );
+  });
+  it("accepts claims-only source-bound citations and derives abstention without a model bool", () => {
+    const f = fixture("CLAIMS_ONLY");
+    const request = JSON.parse(Buffer.from(f.requestBytes).toString("utf8"));
+    expect(f.freeze.answerContract).toBe("CLAIMS_ONLY");
+    expect(request.format.required).toEqual(["statements"]);
+    expect(Object.keys(request.format.properties)).toEqual(["statements"]);
+    const positive = observeS2AtomicNativeWriter(
+      f.freeze,
+      f.requestBytes,
+      response({ statements: [{ text: sample, citationId: "SECTION1" }] }),
+    );
+    expect(positive).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      abstained: false,
+      answerText: sample,
+      statements: [
+        {
+          text: sample,
+          citationId: "SECTION1",
+          startUtf16: 0,
+          endUtf16: sample.length,
+        },
+      ],
+      allClaimsSemanticallyVerified: false,
+      releaseGateAccepted: false,
+    });
+    const negative = observeS2AtomicNativeWriter(
+      f.freeze,
+      f.requestBytes,
+      response({ statements: [] }),
+    );
+    expect(negative).toMatchObject({
+      status: "STRUCTURALLY_VALID",
+      abstained: true,
+      answerText: "",
+      statements: [],
+      releaseGateAccepted: false,
+    });
+  });
+  it("rejects hidden content, forbidden bool and unauthorized citations on claims-only protocol", () => {
+    const f = fixture("CLAIMS_ONLY");
+    for (const payload of [
+      { statements: [], abstained: true },
+      { statements: [], answerText: "leak" },
+      { statements: [{ text: sample, citationId: "SECTION2" }] },
+      { statements: [{ text: "", citationId: "SECTION1" }] },
+    ]) {
+      const observed = observeS2AtomicNativeWriter(
+        f.freeze,
+        f.requestBytes,
+        response(payload),
+      );
+      expect(observed.status).toBe("REJECTED");
+      expect(observed.releaseGateAccepted).toBe(false);
+    }
+    expect(() => fixture("CLAIMS_ONLY", "SOURCE_ATOMIC_V2")).toThrow(
+      "S2_ATOMIC_WRITER_CLAIMS_ONLY_REQUIRES_BASELINE_GUIDANCE",
+    );
+    expect(() => fixture("CLAIMS_ONLY", undefined, "STATEMENTS_FIRST")).toThrow(
+      "S2_ATOMIC_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
+    );
+  });
   it("freezes exact source spans and SECTION citations without implicit admission", () => {
     const f = fixture();
     const request = JSON.parse(Buffer.from(f.requestBytes).toString("utf8"));

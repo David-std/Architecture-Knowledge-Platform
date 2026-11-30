@@ -680,7 +680,50 @@ function recordAnswerabilityDiagnostics(
   }
 }
 
+/** Fixed-schema local timings: stage and duration only, never query, actor or SOURCE. */
+export type S2ContextPhase =
+  | "AUTHORIZE_SCOPE"
+  | "PLAN_INDEX"
+  | "RETRIEVE"
+  | "ANSWERABILITY"
+  | "CONFLICT_CONTEXT"
+  | "SOURCE_DISCOVERY"
+  | "SOURCE_READER"
+  | "PACKET_BUILD"
+  | "REVALIDATE"
+  | "PERSIST";
+export interface S2ContextPhaseTiming {
+  readonly schema: "akp.s2.context-phase-timing.dev.v1";
+  readonly stage: S2ContextPhase;
+  readonly elapsedMs: number;
+}
+
+/** The DEV deferral is safe to request only for explicitly configured
+ * SOURCE-backed native Writer evaluations; it never grants SOURCE authority. */
+export function canDeferS2ContextSourceReader(
+  request: { includeSourceCandidates?: boolean; mode: string },
+  flags: {
+    requested: boolean;
+    evaluatorAuthorized: boolean;
+    shadow: boolean;
+    nativeWriter: boolean;
+    compact: boolean;
+  },
+): boolean {
+  return (
+    flags.requested &&
+    flags.evaluatorAuthorized &&
+    request.mode === "SOURCE_BACKED" &&
+    request.includeSourceCandidates === true &&
+    flags.shadow &&
+    flags.nativeWriter &&
+    flags.compact
+  );
+}
+
 export interface SearchRouteDependencies {
+  /** Private opt-in telemetry. No questions, identities, hashes, URLs or sources. */
+  contextPhaseTimingSink?: (record: S2ContextPhaseTiming) => void;
   /** Opt-in, redacted S2 evaluator hook. Never an admission authority. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
@@ -4191,6 +4234,95 @@ export function retrievalAuthorizationErrorStatus(code: string): number {
   }
 }
 
+/** Recheck exactly the same authority AFTER any long-running semantic Reader.
+ * A valid pre-inference snapshot cannot justify a later Search hit if current
+ * database membership or path restrictions changed during model execution.
+ * This does NOT establish SOURCE object-store SHA or semantic truth.
+ */
+export function searchPostInferenceAuthorityUnchanged(
+  before: Pick<
+    AuthorizedRetrievalScope,
+    | "spaceId"
+    | "vaultIds"
+    | "principalVaultId"
+    | "accessByVault"
+    | "graphScopes"
+    | "rawScopes"
+    | "pathAuthorizer"
+  >,
+  after: Pick<
+    AuthorizedRetrievalScope,
+    | "spaceId"
+    | "vaultIds"
+    | "principalVaultId"
+    | "accessByVault"
+    | "graphScopes"
+    | "rawScopes"
+    | "pathAuthorizer"
+  >,
+  returned: readonly Pick<SearchHit, "vaultId" | "document">[],
+): boolean {
+  if (
+    before.spaceId !== after.spaceId ||
+    before.principalVaultId !== after.principalVaultId ||
+    !before.vaultIds.length ||
+    !sameStringSet(before.vaultIds, after.vaultIds)
+  )
+    return false;
+
+  const authorityAccess = (scope: typeof before): string[] | null => {
+    const result: string[] = [];
+    const allowed = new Set(scope.vaultIds);
+    const ids = Object.keys(scope.accessByVault);
+    if (ids.length !== allowed.size || ids.some((id) => !allowed.has(id)))
+      return null;
+    for (const id of [...scope.vaultIds].sort()) {
+      const access = scope.accessByVault[id];
+      if (!access) return null;
+      result.push(id + ":" + (access.pathPrefix ?? ""));
+    }
+    return result;
+  };
+  const scopeGrants = (
+    grants: readonly { vaultId: string; pathPrefix: string | null }[],
+    valid: Set<string>,
+  ): string[] | null => {
+    if (grants.some((grant) => !valid.has(grant.vaultId))) return null;
+    return grants
+      .map((grant) => grant.vaultId + ":" + (grant.pathPrefix ?? ""))
+      .sort();
+  };
+  const sameArray = (
+    a: readonly string[] | null,
+    b: readonly string[] | null,
+  ) =>
+    a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every((item, index) => item === b[index]);
+  const ids = new Set(before.vaultIds);
+  if (
+    !sameArray(authorityAccess(before), authorityAccess(after)) ||
+    !sameArray(
+      scopeGrants(before.graphScopes, ids),
+      scopeGrants(after.graphScopes, ids),
+    ) ||
+    !sameArray(
+      scopeGrants(before.rawScopes, ids),
+      scopeGrants(after.rawScopes, ids),
+    )
+  )
+    return false;
+  return returned.every(
+    (hit) =>
+      ids.has(hit.vaultId) &&
+      typeof hit.document?.path === "string" &&
+      hit.document.path.length > 0 &&
+      before.pathAuthorizer(hit.document.path, hit.vaultId) &&
+      after.pathAuthorizer(hit.document.path, hit.vaultId),
+  );
+}
+
 /** No downstream operation may widen a resolved authority through its query. */
 export function assertAuthorizedRetrievalRequest(
   input: Pick<SearchInput, "spaceId" | "vaultId" | "vaultIds" | "federated">,
@@ -4484,6 +4616,33 @@ export function registerSearchRoutes(
       }
       if (sourceDiscoveryRun) reply.header("Cache-Control", "no-store");
 
+      // G130: a semantic Reader may spend seconds on protected SOURCE.
+      // Re-resolve live DB authorization AFTER all inference and discovery,
+      // before returning any admitted or exploratory Search hit. Revocation
+      // must not inherit the pre-inference access snapshot.
+      // Writer requires its own independent original SOURCE revalidation.
+      if (s2AdmissionMode(dependencies) === "LAYERED") {
+        try {
+          const freshScope = await resolveAuthorizedKnowledgeRetrieval(
+            db,
+            actor,
+            parsed.data,
+          );
+          if (
+            !searchPostInferenceAuthorityUnchanged(actorScope, freshScope, [
+              ...hits,
+              ...exploratoryHits,
+            ])
+          ) {
+            throw new Error("SEARCH_POST_INFERENCE_AUTHORITY_CHANGED");
+          }
+        } catch {
+          return reply
+            .code(409)
+            .send({ code: "SEARCH_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
+        }
+      }
+
       const channelState = channelsConsistentWithIndex(
         plan.channels,
         index,
@@ -4696,6 +4855,25 @@ export function registerSearchRoutes(
           code: "SOURCE_DISCOVERY_FULL_PACKET_REQUIRED",
         });
       }
+      const phaseTimingOn =
+        process.env.AKP_S2_CONTEXT_PHASE_TIMING_EVAL_ENABLED === "true" &&
+        typeof dependencies.contextPhaseTimingSink === "function";
+      let contextPhaseStarted = performance.now();
+      const markContextPhase = (stage: S2ContextPhase): void => {
+        if (!phaseTimingOn) return;
+        const now = performance.now();
+        const record: S2ContextPhaseTiming = Object.freeze({
+          schema: "akp.s2.context-phase-timing.dev.v1",
+          stage,
+          elapsedMs: Math.max(0, Math.round(now - contextPhaseStarted)),
+        });
+        contextPhaseStarted = now;
+        // The private experimental observer must never affect retrieval,
+        // custody, ACL revalidation or persistence even if it fails.
+        try {
+          dependencies.contextPhaseTimingSink?.(record);
+        } catch {}
+      };
       const packetMode = parsed.data.packetMode;
       const requestedSpace = parsed.data.spaceId;
       if (!hasSpaceAccess(actorOf(request), requestedSpace, "knowledge:read")) {
@@ -4703,6 +4881,40 @@ export function registerSearchRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Server feature flags alone must NEVER change Context semantics for
+      // other clients: explicit request header + scoped evaluation permission.
+      const readerModeHeader = request.headers["x-akp-s2-eval-reader-mode"];
+      const requestedDeferredReader = readerModeHeader !== undefined;
+      if (
+        requestedDeferredReader &&
+        readerModeHeader !== "defer-to-writer-v1"
+      ) {
+        return reply.code(400).send({ code: "INVALID_S2_EVAL_READER_MODE" });
+      }
+      if (
+        requestedDeferredReader &&
+        !hasSpaceAccess(actor, requestedSpace, "eval:run")
+      ) {
+        return reply.code(403).send({ code: "EVAL_PERMISSION_DENIED" });
+      }
+      const deferSourceReader =
+        requestedDeferredReader &&
+        process.env.AKP_S2_CONTEXT_DEFER_SOURCE_READER_EVAL_ENABLED ===
+          "true" &&
+        canDeferS2ContextSourceReader(parsed.data, {
+          requested: requestedDeferredReader,
+          evaluatorAuthorized: true,
+          shadow: process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true",
+          nativeWriter:
+            process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true",
+          compact:
+            process.env.AKP_S2_SOURCE_COMPACT_CONTEXT_EVAL_ENABLED === "true",
+        });
+      if (requestedDeferredReader && !deferSourceReader) {
+        return reply
+          .code(409)
+          .send({ code: "SOURCE_READER_DEFER_REQUIRES_SHADOW_WRITER" });
+      }
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -4795,6 +5007,7 @@ export function registerSearchRoutes(
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
+      markContextPhase("AUTHORIZE_SCOPE");
       let projectCode;
       try {
         projectCode = await resolveProjectCodeRetrieval(db, {
@@ -5062,6 +5275,7 @@ export function registerSearchRoutes(
         return result;
       };
 
+      markContextPhase("PLAN_INDEX");
       let hits: SearchHit[];
       try {
         if (requestedReasoningMode === "PLAN") {
@@ -5388,6 +5602,7 @@ export function registerSearchRoutes(
         }
         throw error;
       }
+      markContextPhase("RETRIEVE");
       const answerabilityPool =
         reasoningExecutionMode !== "PLAN" && directAnswerabilityCandidates
           ? directAnswerabilityCandidates
@@ -5451,6 +5666,7 @@ export function registerSearchRoutes(
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
 
+      markContextPhase("ANSWERABILITY");
       type MaterialConflictRow = {
         id: string;
         topic: string;
@@ -5679,6 +5895,7 @@ export function registerSearchRoutes(
       );
       // Only source identities enter the packet, never original SOURCE body.
       // These references are discovery-only and cannot satisfy answerability.
+      markContextPhase("CONFLICT_CONTEXT");
       const sourceDiscoveryRunForContext = parsed.data.includeSourceCandidates
         ? await runAuthorizedSourceDiscovery(db, actor, {
             spaceId: requestedSpace,
@@ -5688,10 +5905,16 @@ export function registerSearchRoutes(
             limit: Math.min(6, scopedRequest.limit),
           })
         : null;
-      // Source Reader observations are provisional; only the existing
-      // governed knowledge path may admit ContextSection or Writer citations.
+      // Source Reader observations are diagnostic only: SOURCE candidates
+      // cannot satisfy answerability or be admitted as ContextSections.
+      // DEV experimental Context -> native Writer flow may defer this
+      // duplicate probe, provided the independent guarded Writer is enabled.
+      // The Writer still runs question + per-claim Readers, verifies original
+      // bytes and reauthorizes SOURCE after inference; Context never admits.
+      markContextPhase("SOURCE_DISCOVERY");
       const sourceReaderObservations =
-        sourceDiscoveryRunForContext?.status === "SEARCHED"
+        sourceDiscoveryRunForContext?.status === "SEARCHED" &&
+        !deferSourceReader
           ? await observeSourcePassageEvidence(
               parsed.data.query,
               sourceDiscoveryRunForContext.candidates,
@@ -5701,6 +5924,7 @@ export function registerSearchRoutes(
                 : undefined,
             )
           : [];
+      markContextPhase("SOURCE_READER");
       const sourceDiscovery = sourceDiscoveryRunForContext
         ? sourceDiscoveryFromCandidates(
             sourceDiscoveryRunForContext.status,
@@ -5760,7 +5984,13 @@ export function registerSearchRoutes(
                   sourceRevision: projectCode.sourceRevision,
                 }
               : null,
-            warnings: effectiveChannelState.warnings,
+            warnings: [
+              ...effectiveChannelState.warnings,
+              ...(deferSourceReader &&
+              sourceDiscoveryRunForContext?.status === "SEARCHED"
+                ? ["SOURCE_READER_DEFERRED_TO_WRITER_DEV"]
+                : []),
+            ],
             truth: truthState
               ? {
                   consistency: truthState.consistency,
@@ -5856,6 +6086,7 @@ export function registerSearchRoutes(
         }
         throw error;
       }
+      markContextPhase("PACKET_BUILD");
       const publicHandles = new Set(
         responsePacket.continuations.map((continuation) => continuation.handle),
       );
@@ -5880,6 +6111,36 @@ export function registerSearchRoutes(
           .code(409)
           .send({ code: "SOURCE_DISCOVERY_REVISION_CHANGED" });
       }
+      // G132: Context may spend seconds inside a layered Reader before its
+      // packet is saved. Re-resolve the current database authority immediately
+      // before persistence, including every supported/conflicting source
+      // section. A revoked vault, narrowed path or changed SOURCE scope must
+      // never leave a persistently retrievable stale ContextPacket.
+      // Original object-store revision is separately checked by SOURCE Writer.
+      if (s2AdmissionMode(dependencies) === "LAYERED") {
+        try {
+          const freshScope = await resolveAuthorizedKnowledgeRetrieval(
+            db,
+            actor,
+            parsed.data,
+          );
+          if (
+            !searchPostInferenceAuthorityUnchanged(
+              actorScope,
+              freshScope,
+              contextHits,
+            )
+          ) {
+            throw new Error("CONTEXT_POST_INFERENCE_AUTHORITY_CHANGED");
+          }
+        } catch {
+          return reply
+            .code(409)
+            .send({ code: "CONTEXT_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
+        }
+      }
+
+      markContextPhase("REVALIDATE");
       const client = await db.pool.connect();
       try {
         await client.query("begin");
@@ -5947,6 +6208,7 @@ export function registerSearchRoutes(
       } finally {
         client.release();
       }
+      markContextPhase("PERSIST");
       return responsePacket;
     },
   );

@@ -47,6 +47,47 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
   ])("rejects unsafe or unpinned provider configuration", (cfg, code) => {
     expect(() => new S2PinnedLocalOllamaWriter(cfg)).toThrow(code);
   });
+  it("allows only the explicitly isolated local DEV port, never a third-party endpoint", async () => {
+    for (const unsafe of [
+      "http://localhost:11439",
+      "http://127.0.0.1:11440",
+      "http://evil.invalid:11439",
+      "http://127.0.0.1:11439/user-controlled-path",
+    ]) {
+      expect(
+        () =>
+          new S2PinnedLocalOllamaWriter({
+            model: "qwen2.5:7b-instruct",
+            modelDigestSha256: digest,
+            codeCommitSha: commit,
+            baseUrl: unsafe as "http://127.0.0.1:11439",
+          }),
+      ).toThrow("UNSAFE_PROVIDER_BASE");
+    }
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5:7b-instruct", digest }],
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(new Response('{"done":true}'));
+    vi.stubGlobal("fetch", mock);
+    const native = new S2PinnedLocalOllamaWriter({
+      model: "qwen2.5:7b-instruct",
+      modelDigestSha256: digest,
+      codeCommitSha: commit,
+      baseUrl: "http://127.0.0.1:11439",
+    });
+    expect(new TextDecoder().decode(await native.generate(req))).toBe(
+      '{"done":true}',
+    );
+    expect(mock.mock.calls[0]?.[0]).toBe("http://127.0.0.1:11439/api/tags");
+    expect(mock.mock.calls[1]?.[0]).toBe("http://127.0.0.1:11439/api/chat");
+  });
+
   it("refuses stale model digest BEFORE sending any source to /api/chat", async () => {
     const mock = vi.fn(
       async () =>
@@ -214,6 +255,162 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
       '{"done":true}',
     );
   });
+  it("propagates a bounded chat timeout and safely releases the single-flight lease", async () => {
+    const tags = () =>
+      new Response(
+        JSON.stringify({
+          models: [{ name: "qwen2.5:7b-instruct", digest }],
+        }),
+        { status: 200 },
+      );
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(tags())
+      .mockRejectedValueOnce(new DOMException("synthetic", "TimeoutError"));
+    vi.stubGlobal("fetch", mock);
+    const local = provider();
+    await expect(local.generate(req)).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+    expect(mock).toHaveBeenCalledTimes(2);
+    mock
+      .mockReset()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response('{"done":true}', { status: 200 }));
+    expect(new TextDecoder().decode(await local.generate(req))).toBe(
+      '{"done":true}',
+    );
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+  it("measures digest pin and chat separately without retaining prompt or response content", async () => {
+    const local = provider();
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5:7b-instruct", digest }],
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(new Response('{"done":true}'));
+    vi.stubGlobal("fetch", mock);
+    expect(new TextDecoder().decode(await local.generate(req))).toBe(
+      '{"done":true}',
+    );
+    expect(local.getLastPhaseTiming()).toMatchObject({
+      schema: "akp.s2.local-writer-phase-timing.v1",
+      phase: "DONE",
+    });
+    const timing = local.getLastPhaseTiming()!;
+    expect(timing.pinMs).toBeGreaterThanOrEqual(0);
+    expect(timing.chatMs).toBeGreaterThanOrEqual(0);
+    expect(timing.totalMs).toBeGreaterThanOrEqual(0);
+    expect(Object.isFrozen(timing)).toBe(true);
+    expect(Object.keys(timing).sort()).toEqual([
+      "chatMs",
+      "phase",
+      "pinMs",
+      "schema",
+      "totalMs",
+    ]);
+    expect(JSON.stringify(timing)).not.toContain("qwen2.5");
+    expect(JSON.stringify(timing)).not.toContain("done");
+  });
+  it("retains only phase and elapsed time when a pinned chat fails, never the model response", async () => {
+    const local = provider();
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5:7b-instruct", digest }],
+          }),
+        ),
+      )
+      .mockRejectedValueOnce(
+        new DOMException("private synthetic response", "TimeoutError"),
+      );
+    vi.stubGlobal("fetch", mock);
+    await expect(local.generate(req)).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+    const timing = local.getLastPhaseTiming()!;
+    expect(timing).toMatchObject({ phase: "CHAT" });
+    expect(timing.pinMs).toBeGreaterThanOrEqual(0);
+    expect(timing.chatMs).toBeGreaterThanOrEqual(0);
+    expect(JSON.stringify(timing)).not.toContain("private synthetic");
+    mock
+      .mockReset()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ models: [{ name: "qwen2.5:7b-instruct", digest }] }),
+        ),
+      )
+      .mockResolvedValueOnce(new Response('{"done":true}'));
+    await local.generate(req);
+    expect(local.getLastPhaseTiming()?.phase).toBe("DONE");
+  });
+  it("fails closed on a provider HTTP 500 and permits a clean retry without retaining backend details", async () => {
+    const local = provider();
+    const tags = () =>
+      new Response(
+        JSON.stringify({
+          models: [{ name: "qwen2.5:7b-instruct", digest }],
+        }),
+        { status: 200 },
+      );
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(
+        new Response("synthetic private backend diagnostic", {
+          status: 500,
+        }),
+      );
+    vi.stubGlobal("fetch", mock);
+
+    await expect(local.generate(req)).rejects.toThrow(
+      "S2_WRITER_PROVIDER_HTTP_ERROR",
+    );
+    expect(mock).toHaveBeenCalledTimes(2);
+    const timing = local.getLastPhaseTiming();
+    expect(timing).toMatchObject({
+      schema: "akp.s2.local-writer-phase-timing.v1",
+      phase: "CHAT",
+    });
+    expect(JSON.stringify(timing)).not.toContain(
+      "synthetic private backend diagnostic",
+    );
+
+    mock
+      .mockReset()
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response('{"done":true}', { status: 200 }));
+    expect(new TextDecoder().decode(await local.generate(req))).toBe(
+      '{"done":true}',
+    );
+    expect(local.getLastPhaseTiming()?.phase).toBe("DONE");
+  });
+
+  it("records pin-only timing and sends no SOURCE on digest mismatch", async () => {
+    const local = provider();
+    const mock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          models: [{ name: "qwen2.5:7b-instruct", digest: "f".repeat(64) }],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", mock);
+    await expect(local.generate(req)).rejects.toThrow("MODEL_DIGEST_MISMATCH");
+    expect(local.getLastPhaseTiming()).toMatchObject({
+      phase: "PIN",
+      chatMs: null,
+    });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects oversized untrusted provider bytes", async () => {
     const mock = vi
       .fn()

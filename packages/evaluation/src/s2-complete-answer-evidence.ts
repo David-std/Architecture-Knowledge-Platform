@@ -93,11 +93,58 @@ export type S2RelationFacetAuditStatus =
   | "NOT_REQUESTED"
   | "SOURCE_OR_REVIEW_BINDING_INVALID"
   | "APPLICABILITY_REVIEW_REQUIRED"
+  | "CORE_RELATION_REVIEW_REQUIRED"
+  | "QUALIFIED_RELATION_REVIEW_REQUIRED"
   | "RELATION_CONFLICT_PROPOSED"
   | "APPLICABLE_OBSERVATION_UNCERTAIN"
   | "ALL_APPLICABLE_FACETS_ALIGNED_PROPOSAL_ONLY";
 const digest = (text: string) =>
   createHash("sha256").update(text, "utf8").digest("hex");
+
+/**
+ * Conservative review-coverage hints; NEVER infer alignment or entailment.
+ * Signals prompt a closer look when an exact source quote or its claim uses
+ * an explicit qualifier. False positives can only withhold a proposal, never
+ * authorize a claim. No topic, entity, vault or benchmark vocabulary is used.
+ */
+export function s2ExplicitQualifierReviewHints(
+  claim: string,
+  exactQuote: string,
+): readonly S2RelationFacet[] {
+  const text = `${claim} \n${exactQuote}`.normalize("NFC");
+  const required: S2RelationFacet[] = [];
+  if (
+    /\b(?:if|unless|provided\s+that|only\s+(?:if|when)|except\s+when|in\s+case\s+of|si|salvo|a\s+menos\s+que|solo\s+si|solamente\s+si|excepto\s+cuando)\b/iu.test(
+      text,
+    )
+  )
+    required.push("conditions");
+  if (
+    /\b(?:must|may|might|should|shall|cannot|can't|prohibited|required|permitted|optional|debe|deben|puede|pueden|podr[ií]a|podr[ií]an|prohibid[ao]s?|obligatori[ao]s?|permitid[ao]s?)\b/iu.test(
+      text,
+    )
+  )
+    required.push("modality");
+  if (
+    /\b(?:before|after|since|until|during|as\s+of|effective\s+(?:on|from)|antes|despu[eé]s|desde|hasta|durante|vigente\s+desde|a\s+partir\s+de)\b/iu.test(
+      text,
+    ) ||
+    /\b(?:1[0-9]{3}|20[0-9]{2}|21[0-9]{2})\b/u.test(text)
+  )
+    required.push("temporal");
+  return required;
+}
+
+/** The assertion's role and polarity cannot be declared N/A and yet
+ * count as a fully reviewed relation. Neither a review nor this hint
+ * constitutes independent semantic ground truth. */
+const S2_CORE_RELATION_FACETS = new Set<S2RelationFacet>([
+  "subject",
+  "predicate",
+  "direction",
+  "polarity",
+  "answerRole",
+]);
 const wellFormedUtf16 = (text: string): boolean => {
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
@@ -133,7 +180,9 @@ export function inspectS2SourceBoundRelationFacets(
   let applicableCount = 0;
   let unresolved = false,
     conflict = false,
-    unknown = false;
+    unknown = false,
+    missingCore = false,
+    missingQualifiedFacet = false;
   for (let i = 0; i < input.claims.length; i++) {
     const claim = input.claims[i]!;
     const review = reviews[i];
@@ -162,6 +211,9 @@ export function inspectS2SourceBoundRelationFacets(
     )
       return "SOURCE_OR_REVIEW_BINDING_INVALID";
     const facets = new Set<string>();
+    const qualifierHints = new Set(
+      s2ExplicitQualifierReviewHints(claim.claimText, claim.evidenceQuote),
+    );
     let claimApplicableCount = 0;
     for (const v of review.facets) {
       if (
@@ -175,6 +227,13 @@ export function inspectS2SourceBoundRelationFacets(
       )
         return "SOURCE_OR_REVIEW_BINDING_INVALID";
       facets.add(v.facet);
+      if (
+        S2_CORE_RELATION_FACETS.has(v.facet) &&
+        v.applicability !== "APPLICABLE"
+      )
+        missingCore = true;
+      if (qualifierHints.has(v.facet) && v.applicability !== "APPLICABLE")
+        missingQualifiedFacet = true;
       if (v.applicability === "UNRESOLVED") unresolved = true;
       else if (v.applicability === "APPLICABLE") {
         applicableCount++;
@@ -192,6 +251,8 @@ export function inspectS2SourceBoundRelationFacets(
   if (unresolved) return "APPLICABILITY_REVIEW_REQUIRED";
   if (conflict) return "RELATION_CONFLICT_PROPOSED";
   if (unknown) return "APPLICABLE_OBSERVATION_UNCERTAIN";
+  if (missingCore) return "CORE_RELATION_REVIEW_REQUIRED";
+  if (missingQualifiedFacet) return "QUALIFIED_RELATION_REVIEW_REQUIRED";
   return "ALL_APPLICABLE_FACETS_ALIGNED_PROPOSAL_ONLY";
 }
 

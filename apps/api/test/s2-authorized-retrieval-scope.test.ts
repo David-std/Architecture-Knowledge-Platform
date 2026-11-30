@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assertAuthorizedRetrievalRequest } from "../src/routes/search.js";
+import {
+  assertAuthorizedRetrievalRequest,
+  searchPostInferenceAuthorityUnchanged,
+} from "../src/routes/search.js";
 
 const vaultA = "11111111-1111-4111-8111-111111111111";
 const vaultB = "22222222-2222-4222-8222-222222222222";
@@ -100,5 +103,110 @@ describe("S2.1 shared typed authorized retrieval boundary", () => {
         { spaceId: space, vaultIds: [] },
       ),
     ).toThrow("RETRIEVAL_AUTHORIZED_SCOPE_MISMATCH");
+  });
+});
+
+describe("G130 post-inference SEARCH authority closure", () => {
+  const scope = {
+    principalVaultId: null,
+    spaceId: space,
+    vaultIds: [vaultA],
+    accessByVault: {
+      [vaultA]: { pathPrefix: "projects/a" },
+    },
+    graphScopes: [{ vaultId: vaultA, pathPrefix: "projects/a" }],
+    rawScopes: [{ vaultId: vaultA, pathPrefix: "projects/a" }],
+    pathAuthorizer: (path: string, vault: string) =>
+      vault === vaultA && path.startsWith("projects/a/"),
+  };
+  const candidate = {
+    vaultId: vaultA,
+    document: { path: "projects/a/original.md" },
+  };
+  it("retains the exact already-authorized SOURCE path and vault", () => {
+    expect(
+      searchPostInferenceAuthorityUnchanged(scope, scope, [candidate]),
+    ).toBe(true);
+  });
+  it("withholds when read rights disappear during model inference", () => {
+    expect(
+      searchPostInferenceAuthorityUnchanged(
+        scope,
+        {
+          ...scope,
+          vaultIds: [],
+          accessByVault: {},
+          graphScopes: [],
+          rawScopes: [],
+          pathAuthorizer: () => false,
+        },
+        [candidate],
+      ),
+    ).toBe(false);
+  });
+  it("withholds on a new narrower path prefix or removed SOURCE permission", () => {
+    expect(
+      searchPostInferenceAuthorityUnchanged(
+        scope,
+        {
+          ...scope,
+          accessByVault: { [vaultA]: { pathPrefix: "projects/a/subfolder" } },
+          graphScopes: [
+            { vaultId: vaultA, pathPrefix: "projects/a/subfolder" },
+          ],
+          rawScopes: [{ vaultId: vaultA, pathPrefix: "projects/a/subfolder" }],
+          pathAuthorizer: () => false,
+        },
+        [candidate],
+      ),
+    ).toBe(false);
+    expect(
+      searchPostInferenceAuthorityUnchanged(
+        scope,
+        {
+          ...scope,
+          rawScopes: [],
+        },
+        [candidate],
+      ),
+    ).toBe(false);
+  });
+  it("withholds on a silently widened vault/scope or source path outside the authority", () => {
+    const wider = { ...scope, vaultIds: [vaultA, vaultB] };
+    expect(
+      searchPostInferenceAuthorityUnchanged(scope, wider, [candidate]),
+    ).toBe(false);
+    expect(
+      searchPostInferenceAuthorityUnchanged(scope, scope, [
+        { ...candidate, document: { path: "projects/b/foreign.md" } },
+      ]),
+    ).toBe(false);
+    expect(
+      searchPostInferenceAuthorityUnchanged(scope, scope, [
+        { ...candidate, vaultId: vaultB },
+      ]),
+    ).toBe(false);
+  });
+  it("fails closed if access_by_vault is inconsistent or a graph scope changes", () => {
+    expect(
+      searchPostInferenceAuthorityUnchanged(
+        scope,
+        {
+          ...scope,
+          accessByVault: {},
+        },
+        [candidate],
+      ),
+    ).toBe(false);
+    expect(
+      searchPostInferenceAuthorityUnchanged(
+        scope,
+        {
+          ...scope,
+          graphScopes: [],
+        },
+        [candidate],
+      ),
+    ).toBe(false);
   });
 });

@@ -11,6 +11,8 @@ export type { SourcePassageCandidate } from "@akp/contracts";
 
 import {
   boundedUnitLexicalRecallQuery,
+  buildS2PartialLexicalTsqueryParameter,
+  s2NativeLexicalContentTerms,
   LocalSemanticEmbeddingAdapter,
   SOURCE_E5_PROFILE_SHA256,
 } from "@akp/retrieval";
@@ -119,14 +121,26 @@ const SOURCE_DISCOVERY_STOP_WORDS = new Set([
 
 export function sourceAnchorLexicalQuery(query: string): string | null {
   if (query.length > 256) return null;
-  const terms = [
-    ...new Set(
-      query
-        .normalize("NFC")
-        .toLocaleLowerCase("und")
-        .match(/[\p{L}\p{N}]+/gu) ?? [],
-    ),
-  ]
+  const normalized = query.normalize("NFC").toLocaleLowerCase("und");
+  // Experimental SOURCE-candidate recall only: keep both short components
+  // of a hyphenated identifier as a CONJUNCTION within the same indexed unit.
+  // PostgreSQL simple TSV indexes e.g. ZF-19 as lexemes 'zf' and '-19';
+  // quoting the signed numeric lexeme is required for accurate matching.
+  // Do not treat an ID match as a claim or bypass current SOURCE/ACL gates.
+  // The default lexical query is byte-for-byte unchanged with this flag off.
+  const codeAnchors =
+    process.env.AKP_S2_SOURCE_SEGMENTED_ID_RECALL_EVAL_ENABLED === "true"
+      ? [
+          ...new Set(
+            [
+              ...normalized.matchAll(
+                /(?<![\p{L}\p{N}])([\p{L}]{2,3})-([\p{N}]{1,4})(?![\p{L}\p{N}])/gu,
+              ),
+            ].map((match) => `(${match[1]} & '-${match[2]}')`),
+          ),
+        ].slice(0, 2)
+      : [];
+  const terms = [...new Set(normalized.match(/[\p{L}\p{N}]+/gu) ?? [])]
     .filter(
       (token) =>
         token.length >= 3 &&
@@ -135,9 +149,18 @@ export function sourceAnchorLexicalQuery(query: string): string | null {
           token.normalize("NFD").replace(/\p{M}/gu, ""),
         ),
     )
-    .slice(0, 8);
-  if (!terms.length) return null;
-  return terms.join(" | ");
+    .slice(0, 8 - codeAnchors.length);
+  // Optional precision control: when a query explicitly names a short
+  // hyphenated identifier, unrelated common words must not retrieve a SOURCE
+  // candidate that lacks that identifier. Keep every current ACL/revision
+  // check and leave the default retrieval behavior untouched.
+  const anchors =
+    process.env.AKP_S2_SOURCE_CODE_REQUIRED_EVAL_ENABLED === "true" &&
+    codeAnchors.length > 0
+      ? codeAnchors
+      : [...codeAnchors, ...terms];
+  if (!anchors.length) return null;
+  return anchors.join(" | ");
 }
 
 /**
@@ -265,18 +288,33 @@ export async function discoverSourcePassageCandidates(
     authorizedSourceVaultIds: readonly string[];
     query: string;
     limit?: number;
-    recallMode?: "PAIR" | "ANCHOR" | "E5";
+    recallMode?: "PAIR" | "ANCHOR" | "E5" | "PARTIAL_SQL_EVAL";
     vector?: readonly number[];
   },
 ): Promise<SourcePassageCandidate[]> {
   const vaultIds = [...new Set(input.authorizedSourceVaultIds)];
   if (!vaultIds.length) return [];
   const vectorMode = input.recallMode === "E5";
+  const partialMode = input.recallMode === "PARTIAL_SQL_EVAL";
+  // This is a bounded, evaluation-only alternative over the SAME indexed
+  // SOURCE projection. It is not reachable from ordinary Search/Context.
+  if (
+    partialMode &&
+    process.env.AKP_S2_SOURCE_PARTIAL_SQL_EVAL_ENABLED !== "true"
+  )
+    throw new Error("SOURCE_PARTIAL_SQL_EVAL_DISABLED");
+  const partialQuery = partialMode
+    ? buildS2PartialLexicalTsqueryParameter(input.query)
+    : null;
   const terms = vectorMode
     ? null
-    : input.recallMode === "ANCHOR"
-      ? sourceAnchorLexicalQuery(input.query)
-      : sourcePassageQueryTerms(input.query);
+    : partialMode
+      ? partialQuery?.status === "READY"
+        ? partialQuery.tsqueryParameter
+        : null
+      : input.recallMode === "ANCHOR"
+        ? sourceAnchorLexicalQuery(input.query)
+        : sourcePassageQueryTerms(input.query);
   if (!vectorMode && !terms) throw new Error("SOURCE_UNIT_QUERY_INVALID");
   if (
     vectorMode &&
@@ -286,6 +324,10 @@ export async function discoverSourcePassageCandidates(
   )
     throw new Error("SOURCE_E5_VECTOR_INVALID");
   const limit = Math.min(24, Math.max(1, Math.trunc(input.limit ?? 12)));
+  // A 24-row SQL OR pool is prone to one-token rank starvation. Fetch at
+  // most 200 first, require distinct native content-term agreement, then
+  // deterministically rank and return only the usual bounded count.
+  const sqlLimit = partialMode ? 200 : limit;
   // Evaluation-only recall control: tiny projected units cannot satisfy the
   // existing >=12-UTF-16-unit ORIGINAL-bound Writer custody check. Removing
   // them BEFORE SQL LIMIT prevents rank starvation without giving longer
@@ -301,8 +343,10 @@ export async function discoverSourcePassageCandidates(
             s.media_type source_media_type,
             a.id source_artifact_id,a.source_hash artifact_source_hash,
             a.extractor,a.extractor_version,a.configuration_hash,
-            a.structured_content_hash,a.document_artifact,
-            a.source_markdown,a.source_markdown_hash,
+            a.structured_content_hash,
+            ${partialMode ? "NULL::jsonb document_artifact" : "a.document_artifact"},
+            ${partialMode ? "NULL::text source_markdown" : "a.source_markdown"},
+            a.source_markdown_hash,
             a.source_markdown_renderer_version,
             s.vault_id,u.unit_key,u.unit_type,u.heading_path,
             u.body,u.body_sha256,u.source_span_sha256,
@@ -360,15 +404,117 @@ export async function discoverSourcePassageCandidates(
       input.spaceId,
       vaultIds,
       vectorMode ? JSON.stringify(input.vector) : terms,
-      limit,
+      sqlLimit,
       ...(vectorMode ? [SOURCE_E5_PROFILE_SHA256] : []),
     ],
   );
   const candidates: SourcePassageCandidate[] = [];
+  const questionTerms = partialMode
+    ? new Set(s2NativeLexicalContentTerms(input.query))
+    : null;
+  let filteredRows = partialMode
+    ? rows.rows
+        .map((row) => ({
+          row,
+          overlap: [...new Set(s2NativeLexicalContentTerms(row.body))].filter(
+            (term) => questionTerms!.has(term),
+          ).length,
+        }))
+        .filter(
+          ({ overlap }) =>
+            overlap >=
+            (partialQuery?.status === "READY"
+              ? partialQuery.minimumDistinctNativeTermMatchesAfterSql
+              : 2),
+        )
+        .sort(
+          (a, b) =>
+            b.overlap - a.overlap ||
+            Number(b.row.lexical_score) - Number(a.row.lexical_score) ||
+            a.row.source_id.localeCompare(b.row.source_id) ||
+            a.row.structural_order - b.row.structural_order ||
+            a.row.unit_key.localeCompare(b.row.unit_key),
+        )
+        .slice(0, limit)
+        .map(({ row }) => row)
+    : rows.rows;
+  // G28 evaluation-only cost guard: the 200-row OR discovery query selected
+  // NULL for the two potentially huge artifact fields. Retrieve them only for
+  // the final <=24 candidates. The second query must independently re-check
+  // current source/vault/revision; a source changed between SQL stages must
+  // fail closed rather than silently disappear or bypass integrity checks.
+  if (partialMode && filteredRows.length) {
+    const keys = filteredRows.map((row) => ({
+      artifactId: row.source_artifact_id,
+      unitKey: row.unit_key,
+    }));
+    const hydrated = await db.pool.query<IndexedSourcePassageRow>(
+      `with picks as (
+         select (entry->>'artifactId')::uuid as artifact_id,
+                entry->>'unitKey' as unit_key
+           from jsonb_array_elements($3::jsonb) entry
+       )
+       select s.id source_id,s.sha256 source_sha256,
+              s.media_type source_media_type,
+              a.id source_artifact_id,a.source_hash artifact_source_hash,
+              a.extractor,a.extractor_version,a.configuration_hash,
+              a.structured_content_hash,a.document_artifact,
+              a.source_markdown,a.source_markdown_hash,
+              a.source_markdown_renderer_version,
+              s.vault_id,u.unit_key,u.unit_type,u.heading_path,
+              u.body,u.body_sha256,u.source_span_sha256,
+              u.locator,u.structural_order,0::float8 lexical_score
+         from picks
+         join source_projection_units u
+           on u.source_artifact_id=picks.artifact_id
+          and u.unit_key=picks.unit_key
+         join sources s on s.id=u.source_id
+         join source_artifacts a on a.id=u.source_artifact_id
+         join vaults v on v.id=s.vault_id and v.space_id=s.space_id
+        where s.space_id=$1 and s.vault_id=any($2::uuid[])
+          and s.status='ACTIVE' and v.enabled
+          and a.kind='document-artifact'
+          and a.source_id=s.id and a.source_hash=s.sha256
+          and a.id=(select recent.id from source_artifacts recent
+                    where recent.source_id=s.id and recent.kind='document-artifact'
+                    order by recent.created_at desc,recent.id desc limit 1)
+          and u.source_sha256=s.sha256
+          and u.markdown_sha256=a.source_markdown_hash`,
+      [input.spaceId, vaultIds, JSON.stringify(keys)],
+    );
+    if (hydrated.rows.length !== filteredRows.length)
+      throw new Error("SOURCE_PASSAGE_CHANGED_DURING_PARTIAL_RECALL");
+    const byIdentity = new Map(
+      hydrated.rows.map((row) => [
+        JSON.stringify([row.source_artifact_id, row.unit_key]),
+        row,
+      ]),
+    );
+    if (byIdentity.size !== filteredRows.length)
+      throw new Error("SOURCE_PASSAGE_CHANGED_DURING_PARTIAL_RECALL");
+    filteredRows = filteredRows.map((candidate) => {
+      const current = byIdentity.get(
+        JSON.stringify([candidate.source_artifact_id, candidate.unit_key]),
+      );
+      if (
+        !current ||
+        current.source_id !== candidate.source_id ||
+        current.vault_id !== candidate.vault_id ||
+        current.source_sha256 !== candidate.source_sha256 ||
+        current.source_markdown_hash !== candidate.source_markdown_hash ||
+        current.body_sha256 !== candidate.body_sha256 ||
+        current.source_span_sha256 !== candidate.source_span_sha256 ||
+        current.body !== candidate.body ||
+        current.structural_order !== candidate.structural_order
+      )
+        throw new Error("SOURCE_PASSAGE_CHANGED_DURING_PARTIAL_RECALL");
+      return { ...current, lexical_score: candidate.lexical_score };
+    });
+  }
   // A single SQL snapshot may yield several units for one immutable artifact.
   // Verify its full Markdown once, then verify every atomic unit separately.
   const verifiedArtifacts = new Map<string, string>();
-  for (const row of rows.rows) {
+  for (const row of filteredRows) {
     const identity = row.source_sha256 + ":" + row.source_markdown_hash;
     const priorIdentity = verifiedArtifacts.get(row.source_artifact_id);
     if (priorIdentity !== undefined && priorIdentity !== identity) {

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   assessS2CompleteAnswer,
+  s2ExplicitQualifierReviewHints,
   S2_RELATION_FACETS,
   type S2SourceBoundRelationFacetReview,
   type S2WholeAnswerCheck,
@@ -295,16 +296,232 @@ describe("S2 complete multi-claim answer proof in shadow", () => {
       reviewerId: "development-annotation@frozen-v1",
       facets: S2_RELATION_FACETS.map((facet) => ({
         facet,
-        applicability: (["subject", "predicate", "answerRole"].includes(facet)
+        applicability: ([
+          "subject",
+          "predicate",
+          "direction",
+          "polarity",
+          "answerRole",
+        ].includes(facet) ||
+        (facet === "temporal" && claim.claimText.includes("2031"))
           ? "APPLICABLE"
           : "NOT_APPLICABLE") as const,
-        modelObservation: (["subject", "predicate", "answerRole"].includes(
-          facet,
-        )
+        modelObservation: ([
+          "subject",
+          "predicate",
+          "direction",
+          "polarity",
+          "answerRole",
+        ].includes(facet) ||
+        (facet === "temporal" && claim.claimText.includes("2031"))
           ? "ALIGNED"
           : "UNKNOWN") as const,
       })),
     }));
+
+  it("G19 refuses to call a relation fully reviewed when any core facet is N/A", async () => {
+    for (const facet of [
+      "subject",
+      "predicate",
+      "direction",
+      "polarity",
+      "answerRole",
+    ] as const) {
+      const packets = facetPackets();
+      packets[0] = {
+        ...packets[0]!,
+        facets: packets[0]!.facets.map((x) =>
+          x.facet === facet
+            ? {
+                ...x,
+                applicability: "NOT_APPLICABLE" as const,
+                modelObservation: "UNKNOWN" as const,
+              }
+            : x,
+        ),
+      };
+      const conf = { ...cfg(), sourceBoundRelationFacetReviews: packets };
+      const observed = await assessS2CompleteAnswer(input, [original], conf);
+      expect(observed).toMatchObject({
+        status: "INSUFFICIENT",
+        relationFacetAudit: "CORE_RELATION_REVIEW_REQUIRED",
+        productionAdmission: false,
+        releaseGateAccepted: false,
+      });
+      expect(conf.atomicityVerifier.verify).not.toHaveBeenCalled();
+      expect(conf.consistencyVerifier.verify).not.toHaveBeenCalled();
+    }
+  });
+
+  it("G19 source-bound conflicts over subject, direction or negation veto positive model claims", async () => {
+    for (const facet of ["subject", "direction", "polarity"] as const) {
+      const packets = facetPackets();
+      packets[0] = {
+        ...packets[0]!,
+        facets: packets[0]!.facets.map((x) =>
+          x.facet === facet
+            ? { ...x, modelObservation: "CONFLICT" as const }
+            : x,
+        ),
+      };
+      const conf = { ...cfg(), sourceBoundRelationFacetReviews: packets };
+      const observed = await assessS2CompleteAnswer(input, [original], conf);
+      expect(observed).toMatchObject({
+        status: "INSUFFICIENT",
+        relationFacetAudit: "RELATION_CONFLICT_PROPOSED",
+        relationFacetIndependentAdjudicationVerified: false,
+        productionAdmission: false,
+      });
+      expect(conf.sourceContextVerifier.verify).not.toHaveBeenCalled();
+      expect(conf.consistencyVerifier.verify).not.toHaveBeenCalled();
+    }
+  });
+
+  it("G19 requires a reviewed temporal qualifier rather than trusting an aligned predicate", async () => {
+    const packets = facetPackets();
+    packets[1] = {
+      ...packets[1]!,
+      facets: packets[1]!.facets.map((x) =>
+        x.facet === "temporal"
+          ? {
+              ...x,
+              applicability: "NOT_APPLICABLE" as const,
+              modelObservation: "UNKNOWN" as const,
+            }
+          : x,
+      ),
+    };
+    const conf = { ...cfg(), sourceBoundRelationFacetReviews: packets };
+    const observed = await assessS2CompleteAnswer(input, [original], conf);
+    expect(observed).toMatchObject({
+      status: "INSUFFICIENT",
+      relationFacetAudit: "QUALIFIED_RELATION_REVIEW_REQUIRED",
+      productionAdmission: false,
+    });
+    expect(conf.sourceContextVerifier.verify).not.toHaveBeenCalled();
+  });
+
+  it("G19 only proposes review needs for qualifiers; EN/ES clues never certify truth", () => {
+    expect(
+      s2ExplicitQualifierReviewHints(
+        "Orion may launch if validated before 2031.",
+        "Orion may not launch unless the operator approves after 2031.",
+      ),
+    ).toEqual(["conditions", "modality", "temporal"]);
+    expect(
+      s2ExplicitQualifierReviewHints(
+        "El sistema puede activarse solo si hay permiso desde 2030.",
+        "El sistema debe permanecer cerrado hasta 2031.",
+      ),
+    ).toEqual(["conditions", "modality", "temporal"]);
+    expect(s2ExplicitQualifierReviewHints("A uses B.", "A uses B.")).toEqual(
+      [],
+    );
+  });
+
+  it("G19 refuses partial or unreviewed conditional and modal relationships despite positive model support", async () => {
+    const sourceText =
+      "If the technician approves, unit S may open after 2031. Otherwise it must remain closed.";
+    const sourceBytes = Buffer.from(sourceText);
+    const claimText = "Unit S may open before 2031.";
+    const questionText = "When may unit S open?";
+    const claimInput = {
+      originalQuestion: questionText,
+      answerText: claimText,
+      abstained: false,
+      claims: [
+        {
+          claimText,
+          startUtf16: 0,
+          endUtf16: claimText.length,
+          evidenceQuote: sourceText,
+          claimedSourceId: "S19",
+        },
+      ],
+    };
+    const sourceOriginal = {
+      assignedSourceId: "S19",
+      sourceSha256: createHash("sha256").update(sourceBytes).digest("hex"),
+      exactUtf8Bytes: sourceBytes,
+      bodyStartUtf16: 0,
+      bodyEndUtf16: sourceText.length,
+    };
+    const reviews: S2SourceBoundRelationFacetReview[] = [
+      {
+        claimIndex: 0,
+        questionSha256: shaText(questionText),
+        claimSha256: shaText(claimText),
+        exactQuoteSha256: shaText(sourceText),
+        sourceSha256: sourceOriginal.sourceSha256,
+        reviewerId: "illustrative-relations@synthetic-v1",
+        facets: S2_RELATION_FACETS.map((facet) => ({
+          facet,
+          applicability: ([
+            "subject",
+            "predicate",
+            "direction",
+            "polarity",
+            "answerRole",
+          ].includes(facet)
+            ? "APPLICABLE"
+            : "NOT_APPLICABLE") as const,
+          modelObservation: ([
+            "subject",
+            "predicate",
+            "direction",
+            "polarity",
+            "answerRole",
+          ].includes(facet)
+            ? "ALIGNED"
+            : "UNKNOWN") as const,
+        })),
+      },
+    ];
+    const unreviewed = await assessS2CompleteAnswer(
+      claimInput,
+      [sourceOriginal],
+      {
+        ...cfg(),
+        sourceBoundRelationFacetReviews: reviews,
+      },
+    );
+    expect(unreviewed).toMatchObject({
+      status: "INSUFFICIENT",
+      relationFacetAudit: "QUALIFIED_RELATION_REVIEW_REQUIRED",
+      relationFacetIndependentAdjudicationVerified: false,
+    });
+    // Once all qualifiers are reviewed, an explicit conflict still withholds.
+    reviews[0] = {
+      ...reviews[0]!,
+      facets: reviews[0]!.facets.map((entry) =>
+        entry.facet === "temporal" ||
+        entry.facet === "conditions" ||
+        entry.facet === "modality"
+          ? {
+              ...entry,
+              applicability: "APPLICABLE" as const,
+              modelObservation:
+                entry.facet === "temporal"
+                  ? ("CONFLICT" as const)
+                  : ("ALIGNED" as const),
+            }
+          : entry,
+      ),
+    };
+    const conflicted = await assessS2CompleteAnswer(
+      claimInput,
+      [sourceOriginal],
+      {
+        ...cfg(),
+        sourceBoundRelationFacetReviews: reviews,
+      },
+    );
+    expect(conflicted).toMatchObject({
+      status: "INSUFFICIENT",
+      relationFacetAudit: "RELATION_CONFLICT_PROPOSED",
+      productionAdmission: false,
+    });
+  });
 
   it("an optional source-bound applicability packet observes only applicable facets without promoting the claim", async () => {
     const conf = { ...cfg(), sourceBoundRelationFacetReviews: facetPackets() };

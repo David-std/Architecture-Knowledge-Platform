@@ -258,6 +258,12 @@ export function registerS2NativeReviewedWriterRoutes(
           contextTokens: 8192,
           maxOutputTokens: 384,
           disableThinking: true,
+          // DEV-only alternative already supported by the atomic evaluator.
+          // Never changes default Writer custody or bypasses the second ACL,
+          // SOURCE review or semantic admission. No production promotion.
+          ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+            ? { answerContract: "CANONICAL_CLAIMS" as const }
+            : {}),
         });
       } catch {
         return {

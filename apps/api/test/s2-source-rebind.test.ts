@@ -115,6 +115,29 @@ describe("S2 authorized source rebinding", () => {
     expect(serialized).not.toContain("vault-7");
   });
 
+  it("never manufactures a source quote from deterministic admission alone", () => {
+    const { observation, snapshot } = scenario();
+    observation.admissionMode = "DETERMINISTIC";
+    observation.candidates[0]!.readerMode = null;
+    observation.candidates[0]!.readerDecision = null;
+    observation.candidates[0]!.readerIdSha256 = null;
+    observation.candidates[0]!.readerReasonCode = null;
+    observation.candidates[0]!.readerReasonSha256 = null;
+    observation.candidates[0]!.evidenceSpan = null;
+    observation.candidates[0]!.evidenceSpanStatus = "NOT_PROVIDED";
+
+    // The full original SOURCE is present, hash-pinned, uniquely matchable,
+    // and authorized. None of that authorizes a synthetic semantic quote.
+    const result = rebindS2AdmissionToSource(observation, snapshot);
+    expect(result).toMatchObject({
+      admittedCount: 1,
+      admittedWithSourceReboundSpan: 0,
+      admittedWithoutSourceReboundSpan: 1,
+      gateAccepted: false,
+      results: [{ status: "ADMITTED_NO_READER_SPAN", sourceSpan: null }],
+    });
+  });
+
   it("never counts a shadow reader quote as application admission", () => {
     const { observation, snapshot } = scenario(false);
     expect(rebindS2AdmissionToSource(observation, snapshot)).toMatchObject({

@@ -45,7 +45,11 @@ export interface AtomicNativeWriterFreeze {
   contextTokens: number;
   outputTokens: number;
   /** Frozen protocol selection: never infer the contract from model output. */
-  answerContract: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS";
+  answerContract: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS" | "CLAIMS_ONLY";
+  /** The guided protocol is evaluation-only and never chosen from output. */
+  promptGuidance: "BASELINE" | "SOURCE_ATOMIC_V2";
+  /** Schema field ordering for constrained decoding; baseline remains unchanged. */
+  schemaFieldOrder: "BASELINE" | "STATEMENTS_FIRST";
   independentGoldVerified: false;
   releaseGateAccepted: false;
 }
@@ -83,7 +87,11 @@ export function freezeS2AtomicNativeWriter(input: {
   maxOutputTokens: number;
   disableThinking?: boolean;
   /** Evaluation-only protocol; legacy duplicated-answer behavior stays default. */
-  answerContract?: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS";
+  answerContract?: "DUPLICATED_ANSWER" | "CANONICAL_CLAIMS" | "CLAIMS_ONLY";
+  /** Opt-in, source-faithful answerability guidance; no change to schema/ACL. */
+  promptGuidance?: "BASELINE" | "SOURCE_ATOMIC_V2";
+  /** Evaluation-only alternative JSON property ordering, canonical-only. */
+  schemaFieldOrder?: "BASELINE" | "STATEMENTS_FIRST";
 }): AtomicNativeWriterBuild {
   const frozen = freezeExactWriterRequest(input.case, input.originals);
   const passages = frozen.frozen.passages;
@@ -107,31 +115,49 @@ export function freezeS2AtomicNativeWriter(input: {
     fail("INVALID_BUDGET");
   const ids = input.case.passages.map((p) => p.id);
   const answerContract = input.answerContract ?? "DUPLICATED_ANSWER";
-  const canonicalClaims = answerContract === "CANONICAL_CLAIMS";
+  const claimsOnly = answerContract === "CLAIMS_ONLY";
+  const canonicalClaims = answerContract === "CANONICAL_CLAIMS" || claimsOnly;
+  const promptGuidance = input.promptGuidance ?? "BASELINE";
+  const schemaFieldOrder = input.schemaFieldOrder ?? "BASELINE";
+  if (
+    schemaFieldOrder === "STATEMENTS_FIRST" &&
+    answerContract !== "CANONICAL_CLAIMS"
+  )
+    fail("CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT");
+  if (claimsOnly && promptGuidance !== "BASELINE")
+    fail("CLAIMS_ONLY_REQUIRES_BASELINE_GUIDANCE");
+  const statementSchema = {
+    type: "array",
+    maxItems: 16,
+    items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["text", "citationId"],
+      properties: {
+        text: { type: "string", minLength: 1, maxLength: 4096 },
+        citationId: { type: "string", enum: ids },
+      },
+    },
+  };
   const format = {
     type: "object",
     additionalProperties: false,
-    required: canonicalClaims
-      ? ["statements", "abstained"]
-      : ["answerText", "statements", "abstained"],
+    required: claimsOnly
+      ? ["statements"]
+      : canonicalClaims
+        ? ["statements", "abstained"]
+        : ["answerText", "statements", "abstained"],
     properties: {
       ...(!canonicalClaims
         ? { answerText: { type: "string", maxLength: 4096 } }
         : {}),
-      abstained: { type: "boolean" },
-      statements: {
-        type: "array",
-        maxItems: 16,
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["text", "citationId"],
-          properties: {
-            text: { type: "string", minLength: 1, maxLength: 4096 },
-            citationId: { type: "string", enum: ids },
-          },
-        },
-      },
+      ...(schemaFieldOrder === "STATEMENTS_FIRST"
+        ? { statements: statementSchema }
+        : {}),
+      ...(!claimsOnly ? { abstained: { type: "boolean" } } : {}),
+      ...(schemaFieldOrder === "BASELINE"
+        ? { statements: statementSchema }
+        : {}),
     },
   };
   const system =
@@ -145,21 +171,36 @@ export function freezeS2AtomicNativeWriter(input: {
     ),
     "Question (answer the original language):",
     input.case.question,
-    canonicalClaims
-      ? "If the answer is absent: statements=[], abstained=true. Never invent answerText."
-      : "If the answer is absent: answerText='', statements=[], abstained=true.",
+    claimsOnly
+      ? "If and only if no complete source-backed answer exists, output statements=[]. No abstained key and no answerText key."
+      : canonicalClaims
+        ? "If the answer is absent: statements=[], abstained=true. Never invent answerText."
+        : "If the answer is absent: answerText='', statements=[], abstained=true.",
     "If answering: split into complete independently cited statements.",
     "Each statement must contain one complete atomic claim, with one authorized section ID.",
-    ...(canonicalClaims
+    ...(claimsOnly
       ? [
-          "Output ONLY the statements and abstained keys. Each statement's text must be a complete, independently understandable answer to the question; the client derives the answer exactly from those texts.",
+          "Output ONLY statements: a list of complete atomic answers with a single authorized SECTION citation each. Return an empty list if the source does not answer the full question. The server derives abstention and answer text.",
         ]
-      : [
-          "answerText MUST be exactly the concatenation of statements[].text in order,",
-          "including whitespace needed between them INSIDE statement text; no gaps.",
-        ]),
+      : canonicalClaims
+        ? [
+            "Output ONLY the statements and abstained keys. Each statement's text must be a complete, independently understandable answer to the question; the client derives the answer exactly from those texts.",
+          ]
+        : [
+            "answerText MUST be exactly the concatenation of statements[].text in order,",
+            "including whitespace needed between them INSIDE statement text; no gaps.",
+          ]),
     "Do not join unrelated facts, and do not invent citations or rewrite SOURCE quotes.",
     "Citations are SECTION identifiers only. If no complete sourced answer exists, abstain.",
+    ...(promptGuidance === "SOURCE_ATOMIC_V2"
+      ? [
+          "Source-faithful answerability check, before deciding to abstain:",
+          "A directly stated SOURCE relationship can answer a question even when its wording or language differs. Translate or minimally paraphrase the verified relationship without adding new facts.",
+          "For an answerable question, write the shortest complete factual statement naming the source entity, its relationship and the requested value, citing the section that directly supports them.",
+          "If a requested actor, date, quantity, condition, comparison, negation or combined requirement is not supported in the cited SOURCE, abstain. Do not infer it from a nearby or related fact.",
+          "An exact keyword overlap alone is not sufficient to answer; verify the complete requested relationship.",
+        ]
+      : []),
   ].join("\n\n");
   const req = {
     model: input.case.model,
@@ -196,6 +237,8 @@ export function freezeS2AtomicNativeWriter(input: {
       contextTokens: input.contextTokens,
       outputTokens: input.maxOutputTokens,
       answerContract,
+      promptGuidance,
+      schemaFieldOrder,
       independentGoldVerified: false,
       releaseGateAccepted: false,
     },
@@ -269,15 +312,19 @@ export function observeS2AtomicNativeWriter(
   } catch {
     return reject("OUTPUT_NOT_JSON");
   }
-  const canonicalClaims = freeze.answerContract === "CANONICAL_CLAIMS";
+  const claimsOnly = freeze.answerContract === "CLAIMS_ONLY";
+  const canonicalClaims =
+    freeze.answerContract === "CANONICAL_CLAIMS" || claimsOnly;
   if (
     !record(raw) ||
     Object.keys(raw).sort().join(",") !==
-      (canonicalClaims
-        ? "abstained,statements"
-        : "abstained,answerText,statements") ||
+      (claimsOnly
+        ? "statements"
+        : canonicalClaims
+          ? "abstained,statements"
+          : "abstained,answerText,statements") ||
     (!canonicalClaims && typeof raw.answerText !== "string") ||
-    typeof raw.abstained !== "boolean" ||
+    (!claimsOnly && typeof raw.abstained !== "boolean") ||
     !Array.isArray(raw.statements) ||
     (!canonicalClaims && (raw.answerText as string).length > 4096) ||
     raw.statements.length > 16
@@ -293,7 +340,8 @@ export function observeS2AtomicNativeWriter(
       : ""
     : (raw.answerText as string);
   if (answerText.length > 4096) return reject("MODEL_SCHEMA_INVALID");
-  if (raw.abstained === true) {
+  const abstained = claimsOnly ? raw.statements.length === 0 : raw.abstained;
+  if (abstained === true) {
     if (answerText !== "" || raw.statements.length !== 0)
       return reject(
         "ABSTENTION_WITH_HIDDEN_CLAIMS",

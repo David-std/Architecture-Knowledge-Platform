@@ -53,7 +53,22 @@ export * from "./s2-windowed-claim-diagnostics.js";
 export * from "./s2-pipeline-stage-ledger.js";
 export * from "./s2-http-evidence-replay.js";
 export * from "./s2-atomic-native-writer.js";
+export * from "./s2-g24-reviewed-claim-composer.js";
+export * from "./s2-g25-dual-semantic-shadow.js";
+export * from "./s2-temporal-source-scope-review.js";
 export * from "./s2-bm25-same-pool-shadow.js";
+export {
+  ESA_OUTCOMES,
+  classifyEsaOutcome,
+  summarizeEsaOutcomes,
+} from "./s2-esa-outcome.js";
+export type {
+  EsaOutcome,
+  EsaPrivateReason,
+  EsaOutcomeObservation,
+  EsaClassifiedOutcome,
+  EsaPrivateOutcomeSample,
+} from "./s2-esa-outcome.js";
 
 export interface RetrievalMetrics {
   recallAtK: number;

@@ -106,6 +106,160 @@ describe("retrieval answerability", () => {
     expect(result.candidateSignals[2]?.passageSupport.supported).toBe(false);
   });
 
+  it("does not treat an inverse reviewed relation as support for the requested direction in EN or ES", () => {
+    for (const [query, forward, inverse] of [
+      [
+        "Does ORION require NIMBUS?",
+        "ORION requires NIMBUS.",
+        "NIMBUS requires ORION.",
+      ],
+      [
+        "¿ORION requiere NIMBUS?",
+        "ORION requiere NIMBUS.",
+        "NIMBUS requiere ORION.",
+      ],
+    ] as const) {
+      const positive = hit(981, {
+        title: "ORION",
+        type: "claim",
+        excerpt: forward,
+        contributions: [contribution("vector", 0.9)],
+      });
+      const inverted = hit(982, {
+        title: "NIMBUS",
+        type: "claim",
+        excerpt: inverse,
+        contributions: [contribution("vector", 0.9)],
+      });
+      expect(assessRetrievalAnswerability([positive], query).supported).toBe(
+        true,
+      );
+      const assessment = assessRetrievalAnswerability([inverted], query);
+      expect(assessment.supported).toBe(false);
+      expect(assessment.supportedCandidateKeys).toEqual([]);
+    }
+  });
+
+  it("does not derive a direct relation across unrelated sentences around an inverse relation", () => {
+    for (const [query, excerpt] of [
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS and ORION are both listed in the catalog. ORION requires NIMBUS. ORION has a review record.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "NIMBUS y ORION figuran en el catálogo. ORION requiere NIMBUS. ORION tiene un registro.",
+      ],
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS and ORION are cataloged; ORION requires NIMBUS; ORION records an event.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "NIMBUS y ORION están catalogados; ORION requiere NIMBUS; ORION registra un evento.",
+      ],
+    ] as const) {
+      const onlyInverse = hit(984, {
+        title: "Review catalog",
+        type: "claim",
+        excerpt,
+        contributions: [contribution("vector", 0.92, 1)],
+      });
+      const result = assessRetrievalAnswerability([onlyInverse], query);
+      expect(result.supported).toBe(false);
+      expect(result.supportedCandidateKeys).toEqual([]);
+    }
+  });
+
+  it("G59 refuses a requested direct relation assembled from unrelated subjects across clauses", () => {
+    for (const [query, excerpt] of [
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS has an audit catalog. Reviewers require ORION to register their notes.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "NIMBUS tiene un catálogo de auditoría. Los revisores requieren ORION para registrar sus notas.",
+      ],
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS has an audit catalog; reviewers require ORION to register notes.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "NIMBUS tiene un catálogo; los revisores requieren ORION para anotar resultados.",
+      ],
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS has a catalog; no reviewers require ORION to access it.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "NIMBUS tiene un catálogo; no revisores requieren ORION para consultarlo.",
+      ],
+      [
+        "Does NIMBUS require ORION?",
+        "NIMBUS has a catalog; reviewers do not require ORION to access it.",
+      ],
+    ] as const) {
+      const unrelated = hit(987, {
+        title: "Audit instructions",
+        type: "claim",
+        excerpt,
+        contributions: [contribution("vector", 0.92, 1)],
+      });
+      const signal = assessRetrievalAnswerability([unrelated], query);
+      expect(signal.supported).toBe(false);
+      expect(signal.supportedCandidateKeys).toEqual([]);
+    }
+  });
+
+  it("preserves explicit correctly directed claims within paragraphs and semicolon clauses", () => {
+    for (const [query, excerpt] of [
+      [
+        "Does NIMBUS require ORION?",
+        "The catalog lists NIMBUS and ORION. NIMBUS requires ORION. Other systems retain their own keys.",
+      ],
+      [
+        "¿NIMBUS requiere ORION?",
+        "El catálogo enumera NIMBUS y ORION; NIMBUS requiere ORION; otros sistemas usan otras claves.",
+      ],
+    ] as const) {
+      const direct = hit(986, {
+        title: "Review catalog",
+        type: "claim",
+        excerpt,
+        contributions: [contribution("vector", 0.92, 1)],
+      });
+      expect(assessRetrievalAnswerability([direct], query).supported).toBe(
+        true,
+      );
+    }
+  });
+
+  it("rejects a generic yes/no predicate assembled across unrelated clauses", () => {
+    for (const [query, excerpt] of [
+      [
+        "Can NIMBUS use ORION?",
+        "NIMBUS monitors performance. Reviewers can use ORION during inspections.",
+      ],
+      [
+        "¿NIMBUS puede usar ORION?",
+        "NIMBUS registra indicadores. Los revisores pueden usar ORION durante inspecciones.",
+      ],
+    ] as const) {
+      const unrelated = hit(985, {
+        title: "Review notes",
+        type: "claim",
+        excerpt,
+        contributions: [contribution("vector", 0.92, 1)],
+      });
+      expect(assessRetrievalAnswerability([unrelated], query).supported).toBe(
+        false,
+      );
+    }
+  });
+
   it("does not infer a relation from a catalog sentence that lists both entities", () => {
     const catalog = hit(904, {
       title: "FINP and LEDG catalog",
@@ -2798,8 +2952,13 @@ describe("reader explicit reporting-period boundary", () => {
         { mode: "ENFORCE" },
       );
       expect(result.supported).toBe(false);
-      expect(result.candidateSignals[0]?.queryConditionedEvidence?.reason).toBe(
+      // Both an exact period contradiction in the reanchored span and an
+      // earlier G103 source-temporal veto must keep this candidate rejected.
+      expect([
         "EVIDENCE_SPAN_MISSING_REQUIRED_FACT",
+        "READER_REQUESTED_TEMPORAL_SCOPE_NOT_IN_SOURCE",
+      ]).toContain(
+        result.candidateSignals[0]?.queryConditionedEvidence?.reason,
       );
     },
   );
@@ -3037,4 +3196,124 @@ describe("reader row context without numeric donation", () => {
       expect(result.supported).toBe(supported);
     },
   );
+});
+
+describe("G84 exact-query identity cannot be borrowed from another source actor", () => {
+  const evidence =
+    "On 2026-09-30, Seabright buoy M-7 reported 81% battery; Seabright buoy M-8 reported 63% battery.";
+  it.each([
+    ["What was the M-9 battery reading on September 30, 2026?", false],
+    ["What was the M-7 battery reading on September 30, 2026?", true],
+    ["What was the M-8 battery reading on September 30, 2026?", true],
+    ["¿Cuál fue la batería de la boya M-9 el 30 de septiembre de 2026?", false],
+  ])("binds full hyphenated entity identities for %s", (query, expected) => {
+    const candidate = hit(2600, {
+      title: "Marine operations observation",
+      excerpt: evidence,
+      contributions: [contribution("vector", 0.97)],
+    });
+    const result = assessRetrievalAnswerability([candidate], query);
+    expect(result.supported, query).toBe(expected);
+  });
+});
+
+describe("G102 explicit full calendar date cannot be borrowed from a different day", () => {
+  const query = "What was ZX-91 battery charge on September 30, 2026?";
+  it.each([
+    [
+      "same ISO calendar day",
+      "ZX-91 battery charge was 82% on 2026-09-30.",
+      true,
+    ],
+    [
+      "same spelled calendar day",
+      "ZX-91 battery charge was 82% on September 30, 2026.",
+      true,
+    ],
+    [
+      "different ISO day, same year",
+      "ZX-91 battery charge was 82% on 2026-09-29.",
+      false,
+    ],
+    [
+      "different spelled day, same year",
+      "ZX-91 battery charge was 82% on September 29, 2026.",
+      false,
+    ],
+    [
+      "different ISO year",
+      "ZX-91 battery charge was 82% on 2027-09-30.",
+      false,
+    ],
+  ])("enforces %s", (_label, excerpt, expected) => {
+    const candidate = hit(3302, {
+      title: "Telemetry log",
+      excerpt,
+      contributions: [contribution("vector", 0.97)],
+    });
+    const result = assessRetrievalAnswerability([candidate], query);
+    expect(result.supported).toBe(expected);
+  });
+  it.each([
+    // The source has a precisely matching asset and day; the bounded
+    // lexical gate may consider this a support candidate, but this is not
+    // independent semantic attribution or answer correctness.
+    [
+      "same EN source ISO date remains lexically eligible",
+      "On 2026-09-30, ZX-91 battery charge was 82%.",
+      true,
+    ],
+    [
+      "wrong EN source ISO date",
+      "On 2026-09-29, ZX-91 battery charge was 82%.",
+      false,
+    ],
+  ])(
+    "cross-language Spanish query refuses wrong date: %s",
+    (_label, excerpt, expected) => {
+      const queryEs =
+        "\u00bfCu\u00e1l fue la carga de bater\u00eda ZX-91 el 30 de septiembre de 2026?";
+      const candidate = hit(3303, {
+        title: "Telemetry log",
+        excerpt,
+        contributions: [contribution("vector", 0.97)],
+      });
+      const result = assessRetrievalAnswerability([candidate], queryEs);
+      expect(result.supported).toBe(expected);
+    },
+  );
+});
+
+describe("G93 entity predicate cannot borrow another clause's value", () => {
+  const question = "What was the M-9 battery reading on September 30, 2026?";
+  it.each([
+    [
+      "different sentence",
+      "M-9 was installed on site. M-7 battery reading on September 30, 2026 was 81%.",
+      false,
+    ],
+    [
+      "different semicolon clause",
+      "M-9 was installed on site; M-7 battery reading on September 30, 2026 was 81%.",
+      false,
+    ],
+    [
+      "directly attributed battery",
+      "M-9 battery reading on September 30, 2026 was 74%.",
+      true,
+    ],
+    [
+      "multi-entity valid second clause",
+      "On September 30, 2026, M-7 battery was 81%; M-9 battery was 74%.",
+      true,
+    ],
+  ])("binds the entity to its predicate in %s", (_label, excerpt, expected) => {
+    const candidate = hit(2603, {
+      title: "Synthetic numbered-assets log",
+      excerpt,
+      contributions: [contribution("vector", 0.97)],
+    });
+    const result = assessRetrievalAnswerability([candidate], question);
+    expect(result.supported).toBe(expected);
+  });
 });

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import path from "node:path";
@@ -36,6 +36,77 @@ const datasetPath = path.resolve(
 const datasetBytes = readFileSync(datasetPath);
 const frozenBlobSha1 = "a61a24df46c0351115cd09e079ae0d8383033082";
 const dataset = JSON.parse(datasetBytes.toString("utf8")) as S2SpanFixture;
+
+/**
+ * G91: the targeted Vitest invocation does NOT run pnpm/turbo dependency
+ * builds. E2E claims are invalid if @akp/retrieval resolves old dist JS.
+ * This gate is strictly limited to our exclusive local private runs; CI
+ * continues to rely on its existing ^build dependency.
+ */
+function assertFreshPrivateS2RetrievalBuild(): void {
+  if (process.env.AKP_S2_G80_PRIVATE_STAGE_REPORT !== "1") return;
+  const root = path.resolve(import.meta.dirname, "../../..");
+  // Every source module that can decide private G80+ admissions must be
+  // freshly compiled; direct Vitest imports @akp/retrieval from dist.
+  // G84/G93-only checks would miss later G102/G103 temporal changes.
+  const modules = [
+    {
+      name: "support-verifier",
+      symbols: [
+        "explicitSourceEntityIdentifiersMatch",
+        "exactSourceEntityPredicateClauseMatches",
+        "explicitFullCalendarDateBindingsMatch",
+      ],
+    },
+    {
+      name: "markdown-visible-source",
+      symbols: [
+        "explicitSourceEntityIdentifiersMatch",
+        "exactSourceEntityPredicateClauseMatches",
+      ],
+    },
+    {
+      name: "evidence-reader",
+      symbols: [
+        "explicitFullCalendarDateBindingsMatch",
+        "READER_REQUESTED_TEMPORAL_SCOPE_NOT_IN_SOURCE",
+      ],
+    },
+    {
+      name: "explicit-calendar-date",
+      symbols: [
+        "explicitFullCalendarDateKeys",
+        "explicitFullCalendarDateBindingsMatch",
+      ],
+    },
+    {
+      name: "source-temporal-quote",
+      symbols: ["boundedTemporalPreambleSourceSpan"],
+    },
+  ] as const;
+  for (const { name, symbols } of modules) {
+    const src = path.resolve(root, "packages/retrieval/src", name + ".ts");
+    const dist = path.resolve(
+      root,
+      "packages/retrieval/dist/retrieval/src",
+      name + ".js",
+    );
+    try {
+      if (statSync(dist).mtimeMs < statSync(src).mtimeMs) {
+        throw new Error("outdated");
+      }
+      const generated = readFileSync(dist, "utf8");
+      if (symbols.some((symbol) => !generated.includes(symbol))) {
+        throw new Error("missing required compiled guard symbol");
+      }
+    } catch {
+      throw new Error(
+        "S2_PRIVATE_DIAGNOSTIC_REFUSES_STALE_RETRIEVAL_DIST: run pnpm --filter @akp/retrieval build",
+      );
+    }
+  }
+}
+assertFreshPrivateS2RetrievalBuild();
 
 interface Fixture {
   organizationId: string;
@@ -257,6 +328,21 @@ describe("S2 frozen holdout on real PostgreSQL retrieval", () => {
       );
       const observations: S2SpanObservation[] = [];
       const caseDiagnostics = [];
+      // G81 compares only source-scoped candidate retrieval. Never infer
+      // admission quality from one of these SQL-returned documents.
+      const G81BoundedEnabled =
+        process.env.AKP_S2_G80_PRIVATE_STAGE_REPORT === "1" &&
+        process.env.AKP_S2_G81_BOUNDED_RECALL === "1";
+      const G81BoundedRows: Array<{
+        caseId: string;
+        language: string;
+        answerable: boolean;
+        depth: 1 | 2 | 4;
+        candidateCount: number;
+        returnedHits: number;
+        firstGoldUnitRank: number | null;
+        warnings: string[];
+      }> = [];
       const controlDiagnostics: Array<{
         query: string;
         sourceId: string;
@@ -350,6 +436,62 @@ describe("S2 frozen holdout on real PostgreSQL retrieval", () => {
           const rank = rankedUnitIds.findIndex((unitId) =>
             goldUnits.has(unitId),
           );
+          if (G81BoundedEnabled) {
+            // The existing queryKnowledge experimental library flag is the
+            // ONLY change: same scopes, source units, original query, trust,
+            // fusion and returned-hit limit. Labels are scored afterward.
+            for (const depth of [1, 2, 4] as const) {
+              let alternateCandidateHits: readonly SearchHit[] | undefined;
+              const alternateWarnings: string[] = [];
+              const alternateHits = await queryKnowledge(
+                db,
+                {
+                  query: q.query,
+                  spaceId: f.spaceId,
+                  vaultId,
+                  vaultIds: [],
+                  federated: false,
+                  types: [],
+                  minimumTrust: "MACHINE_SUPPORTED",
+                  mode: "SOURCE_BACKED",
+                  limit: 10,
+                },
+                {
+                  vaultIds: [vaultId],
+                  channels: ["exact", "lexical"],
+                  experimentalBoundedUnitLexicalRecall: true,
+                  experimentalBoundedUnitPerDocumentLimit: depth,
+                  warningSink: alternateWarnings,
+                  answerabilityCandidateSink: (candidates) => {
+                    alternateCandidateHits = candidates;
+                  },
+                },
+              );
+              expect(
+                alternateHits.every((hit) => hit.vaultId === vaultId),
+              ).toBe(true);
+              const alternatePool = alternateCandidateHits ?? alternateHits;
+              expect(
+                alternatePool.every((hit) => hit.vaultId === vaultId),
+              ).toBe(true);
+              const units = alternatePool
+                .map((hit) => logicalByUuid.get(hit.unitId ?? ""))
+                .filter((value): value is string => Boolean(value));
+              const first = units.findIndex((unit) => goldUnits.has(unit));
+              G81BoundedRows.push({
+                caseId: q.id,
+                language: q.language,
+                answerable: q.answerable,
+                depth,
+                candidateCount: alternatePool.length,
+                returnedHits: alternateHits.length,
+                firstGoldUnitRank: first < 0 ? null : first + 1,
+                warnings: alternateWarnings
+                  .filter((warning) => /^[A-Z_]+(?::|$)/u.test(warning))
+                  .slice(0, 10),
+              });
+            }
+          }
           observations.push({
             caseId: q.id,
             rankedUnitIds,
@@ -390,9 +532,17 @@ describe("S2 frozen holdout on real PostgreSQL retrieval", () => {
         expect(score.exactGoldQuoteCoverage).toBeNull();
         expect(score.finalAnswerCorrectRate).toBeNull();
         expect(score.meanExactInputTokens).toBeNull();
+        // Reproducible local pipeline diagnosis must not replace the CI
+        // baseline receipt. The opt-in output lives in ignored reports/local.
+        const privateG80Output =
+          process.env.AKP_S2_G80_PRIVATE_STAGE_REPORT === "1";
         const output = path.resolve(
           import.meta.dirname,
-          "../../../reports/ci/s2-postgres-retrieval-baseline.json",
+          privateG80Output
+            ? G81BoundedEnabled
+              ? "../../../reports/local/s2-g80-pipeline-20261107/G81-48-BOUNDED-UNIT-PAIRED.json"
+              : "../../../reports/local/s2-g80-pipeline-20261107/G80-48-POSTGRES-STAGE-BASELINE.json"
+            : "../../../reports/ci/s2-postgres-retrieval-baseline.json",
         );
         const report = {
           schemaVersion: "akp.s2.postgres-retrieval-baseline.v1",
@@ -424,6 +574,19 @@ describe("S2 frozen holdout on real PostgreSQL retrieval", () => {
           fixturePositiveControls: controlDiagnostics,
           score,
           caseDiagnostics,
+          ...(G81BoundedEnabled
+            ? {
+                candidateOnlyBoundedRecallComparison: {
+                  schema: "akp.s2.g81.same-frozen-48-bounded-unit-only.v1",
+                  experimentalRuntimeSettingLeftUnchanged: true,
+                  noActorAuthorizedRawSourceClaim: true,
+                  noNewEvidenceAdmission: true,
+                  noModelOrWriterCalls: true,
+                  pairedDepths: [1, 2, 4],
+                  rows: G81BoundedRows,
+                },
+              }
+            : {}),
           indexProbeSummary: {
             positiveGoldUnitCount: caseDiagnostics
               .filter((item) => item.caseId.includes("-p"))
@@ -445,7 +608,10 @@ describe("S2 frozen holdout on real PostgreSQL retrieval", () => {
           },
         };
         await mkdir(path.dirname(output), { recursive: true });
-        await writeFile(output, JSON.stringify(report, null, 2) + "\n", "utf8");
+        await writeFile(output, JSON.stringify(report, null, 2) + "\n", {
+          encoding: "utf8",
+          flag: privateG80Output ? "wx" : "w",
+        });
         console.log(
           "S2_POSTGRES_BASELINE " +
             JSON.stringify({
@@ -809,15 +975,22 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
           quoteOffsetConvention: "UTF16_OFFSETS_IN_EXACT_PASSAGE",
           cases: adjudicationCases,
         };
+        // G82 must never replace published CI receipts or leak SOURCE into
+        // a tracked path. Both packets are written to ignored reports/local
+        // with exclusive create, unlike the established CI workflow.
+        const privateG82Output =
+          process.env.AKP_S2_G82_PRIVATE_E5_REPORT === "1";
         const reviewPacketFile = path.resolve(
           import.meta.dirname,
-          "../../../reports/ci/s2-adjudication-review-packet.json",
+          privateG82Output
+            ? "../../../reports/local/s2-g80-pipeline-20261107/G82-SOURCE-REVIEW-PACKET-PRIVATE.json"
+            : "../../../reports/ci/s2-adjudication-review-packet.json",
         );
         await mkdir(path.dirname(reviewPacketFile), { recursive: true });
         await writeFile(
           reviewPacketFile,
           JSON.stringify(reviewPacket, null, 2) + "\n",
-          "utf8",
+          { encoding: "utf8", flag: privateG82Output ? "wx" : "w" },
         );
         const report = {
           schemaVersion: "akp.s2.real-multilingual-shadow.v1",
@@ -855,10 +1028,15 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
         };
         const file = path.resolve(
           import.meta.dirname,
-          "../../../reports/ci/s2-multilingual-shadow-baseline.json",
+          privateG82Output
+            ? "../../../reports/local/s2-g80-pipeline-20261107/G82-MULTILINGUAL-E5-REAL-POSTGRES.json"
+            : "../../../reports/ci/s2-multilingual-shadow-baseline.json",
         );
         await mkdir(path.dirname(file), { recursive: true });
-        await writeFile(file, JSON.stringify(report, null, 2) + "\n", "utf8");
+        await writeFile(file, JSON.stringify(report, null, 2) + "\n", {
+          encoding: "utf8",
+          flag: privateG82Output ? "wx" : "w",
+        });
         console.log(
           "S2_MULTILINGUAL_SHADOW " +
             JSON.stringify({
@@ -928,6 +1106,8 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
         totalTokens: number;
       }> = [];
       const originalFetch = globalThis.fetch;
+      let revokeVaultDuringInference: string | null = null;
+      let actualReaderResponseRevoked = false;
       if (expectedMode === "LAYERED") {
         globalThis.fetch = async (input, init) => {
           const response = await originalFetch(input, init);
@@ -970,6 +1150,34 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
             }
           } catch {
             // Token diagnostics are best effort and never modify admissions.
+          }
+          // G130: revocation happens only after a real Ollama response
+          // completes but BEFORE the API's waiting Reader receives it.
+          // A source access change must never become a partial Search reply.
+          if (revokeVaultDuringInference !== null) {
+            const target = new URL(
+              typeof input === "string"
+                ? input
+                : input instanceof URL
+                  ? input.href
+                  : input.url,
+            );
+            if (
+              target.hostname === "127.0.0.1" &&
+              target.port === "11434" &&
+              target.pathname.endsWith("/chat/completions")
+            ) {
+              const revokedVault = revokeVaultDuringInference;
+              revokeVaultDuringInference = null;
+              const revoked = await db.pool.query(
+                "update vault_memberships set enabled=false " +
+                  "where user_id=$1 and vault_id=$2 and enabled=true",
+                [actorId, revokedVault],
+              );
+              if (revoked.rowCount !== 1)
+                throw new Error("G130_SCOPE_REVOCATION_NOT_APPLIED");
+              actualReaderResponseRevoked = true;
+            }
           }
           return response;
         };
@@ -1322,14 +1530,64 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
           exactModelTokensMeasured: false,
           gateAccepted: false,
         };
+        const privateG83Output =
+          process.env.AKP_S2_G83_PRIVATE_ROUTE_REPORT === "1";
+        const privateG85Output =
+          privateG83Output &&
+          process.env.AKP_S2_G85_PRIVATE_ROUTE_REPORT === "1";
+        const privateG87Output =
+          privateG85Output &&
+          process.env.AKP_S2_G87_PRIVATE_ROUTE_REPORT === "1";
+        const privateG94Output =
+          privateG87Output &&
+          process.env.AKP_S2_G94_PRIVATE_ROUTE_REPORT === "1";
+        const privateG107Output =
+          privateG94Output &&
+          process.env.AKP_S2_G107_PRIVATE_ROUTE_REPORT === "1";
+        const privateG110Output =
+          privateG107Output &&
+          process.env.AKP_S2_G110_PRIVATE_ROUTE_REPORT === "1";
+        const privateG126Output =
+          privateG110Output &&
+          process.env.AKP_S2_G126_PRIVATE_ROUTE_REPORT === "1";
+        const privateG131Output =
+          privateG126Output &&
+          process.env.AKP_S2_G131_PRIVATE_ROUTE_REPORT === "1";
+        const privateG132Output =
+          privateG131Output &&
+          process.env.AKP_S2_G132_PRIVATE_ROUTE_REPORT === "1";
         const file = path.resolve(
           import.meta.dirname,
-          "../../../reports/ci/s2-live-route-" +
-            expectedMode.toLowerCase() +
-            "-observation.json",
+          privateG83Output
+            ? "../../../reports/local/s2-g80-pipeline-20261107/" +
+                (privateG132Output
+                  ? "G132-LIVE-ROUTE-"
+                  : privateG131Output
+                    ? "G131-LIVE-ROUTE-"
+                    : privateG126Output
+                      ? "G126-LIVE-ROUTE-"
+                      : privateG110Output
+                        ? "G110-LIVE-ROUTE-"
+                        : privateG107Output
+                          ? "G107-LIVE-ROUTE-"
+                          : privateG94Output
+                            ? "G94-LIVE-ROUTE-"
+                            : privateG87Output
+                              ? "G87-LIVE-ROUTE-"
+                              : privateG85Output
+                                ? "G85-LIVE-ROUTE-"
+                                : "G83-LIVE-ROUTE-") +
+                expectedMode.toLowerCase() +
+                "-private.json"
+            : "../../../reports/ci/s2-live-route-" +
+                expectedMode.toLowerCase() +
+                "-observation.json",
         );
         await mkdir(path.dirname(file), { recursive: true });
-        await writeFile(file, JSON.stringify(report, null, 2) + "\n");
+        await writeFile(file, JSON.stringify(report, null, 2) + "\n", {
+          encoding: "utf8",
+          flag: privateG83Output ? "wx" : "w",
+        });
         const traceDirectory = path.dirname(file);
         const modeKey = expectedMode.toLowerCase();
         const admissionRun = {
@@ -1347,19 +1605,61 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
         };
         const admissionFile = path.join(
           traceDirectory,
-          `s2-live-route-${modeKey}-observations.json`,
+          privateG83Output
+            ? (privateG132Output
+                ? "G132-LIVE-ROUTE-"
+                : privateG131Output
+                  ? "G131-LIVE-ROUTE-"
+                  : privateG126Output
+                    ? "G126-LIVE-ROUTE-"
+                    : privateG110Output
+                      ? "G110-LIVE-ROUTE-"
+                      : privateG107Output
+                        ? "G107-LIVE-ROUTE-"
+                        : privateG94Output
+                          ? "G94-LIVE-ROUTE-"
+                          : privateG87Output
+                            ? "G87-LIVE-ROUTE-"
+                            : privateG85Output
+                              ? "G85-LIVE-ROUTE-"
+                              : "G83-LIVE-ROUTE-") +
+                modeKey +
+                "-observations-private.json"
+            : "s2-live-route-" + modeKey + "-observations.json",
         );
         const sourceFile = path.join(
           traceDirectory,
-          `s2-live-route-${modeKey}-authorized-sources.json`,
+          privateG83Output
+            ? (privateG132Output
+                ? "G132-LIVE-ROUTE-"
+                : privateG131Output
+                  ? "G131-LIVE-ROUTE-"
+                  : privateG126Output
+                    ? "G126-LIVE-ROUTE-"
+                    : privateG110Output
+                      ? "G110-LIVE-ROUTE-"
+                      : privateG107Output
+                        ? "G107-LIVE-ROUTE-"
+                        : privateG94Output
+                          ? "G94-LIVE-ROUTE-"
+                          : privateG87Output
+                            ? "G87-LIVE-ROUTE-"
+                            : privateG85Output
+                              ? "G85-LIVE-ROUTE-"
+                              : "G83-LIVE-ROUTE-") +
+                modeKey +
+                "-authorized-sources-private.json"
+            : "s2-live-route-" + modeKey + "-authorized-sources.json",
         );
         await writeFile(
           admissionFile,
           JSON.stringify(admissionRun, null, 2) + "\n",
+          { encoding: "utf8", flag: privateG83Output ? "wx" : "w" },
         );
         await writeFile(
           sourceFile,
           JSON.stringify(sourceBatch, null, 2) + "\n",
+          { encoding: "utf8", flag: privateG83Output ? "wx" : "w" },
         );
         console.log(
           "S2_LIVE_ROUTE " +
@@ -1375,6 +1675,150 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
               gateAccepted: false,
             }),
         );
+        if (process.env.AKP_S2_G130_REVOKE_DURING_READER === "1") {
+          // G130: preserve the preceding frozen observations, then run one
+          // additional LIVE same-question refusal experiment. Only the
+          // disposable lab actor/vault is touched, and it is restored even
+          // on failure. No SOURCE text or token is written to the log.
+          expect(expectedMode).toBe("LAYERED");
+          const control = questions[0]!;
+          const controlVault = fixture.vaultIds.get(control.sourceId)!;
+          revokeVaultDuringInference = controlVault;
+          let rejectedCode = "NOT_RUN";
+          let rejectedHttp = -1;
+          const beforeReaderUsage = readerUsage.length;
+          try {
+            const afterRevoke = await app.inject({
+              method: "POST",
+              url: "/v1/search",
+              headers: { authorization: "Bearer " + accessToken },
+              payload: {
+                query: control.query,
+                spaceId: fixture.spaceId,
+                vaultId: controlVault,
+                vaultIds: [],
+                federated: false,
+                intent: "CONCEPTUAL",
+                types: [],
+                minimumTrust: "MACHINE_SUPPORTED",
+                mode: "SOURCE_BACKED",
+                limit: 10,
+              },
+            });
+            rejectedHttp = afterRevoke.statusCode;
+            rejectedCode = String(afterRevoke.json().code ?? "UNKNOWN");
+            expect(actualReaderResponseRevoked).toBe(true);
+            expect(readerUsage.length - beforeReaderUsage).toBe(1);
+            expect(rejectedHttp).toBe(409);
+            expect(rejectedCode).toBe(
+              "SEARCH_AUTHORIZATION_CHANGED_AFTER_INFERENCE",
+            );
+            expect(afterRevoke.body).not.toContain(control.query);
+            expect(afterRevoke.body).not.toContain(
+              dataset.sourceDocuments[0]?.units[0]?.text ?? "NO_SOURCE",
+            );
+          } finally {
+            revokeVaultDuringInference = null;
+            const restored = await db.pool.query(
+              "update vault_memberships set enabled=true " +
+                "where user_id=$1 and vault_id=$2 and enabled=false",
+              [actorId, controlVault],
+            );
+            if (!actualReaderResponseRevoked || restored.rowCount !== 1) {
+              throw new Error("G130_REVOCATION_OR_RESTORE_UNVERIFIED");
+            }
+          }
+          console.log(
+            "G130_SEARCH_AUTH_REVOKED_DURING_REAL_READER " +
+              JSON.stringify({
+                oneExtraReaderModelCall: true,
+                revocationAppliedAfterModelBeforeHttpReply: true,
+                rejectedHttp,
+                rejectedCode,
+                sameAuthoredQuestionAsFirstFrozenCase: true,
+                sourceBytesInResponse: false,
+                grantRestoredAfterProbe: true,
+                releaseGateAccepted: false,
+              }),
+          );
+        }
+        if (process.env.AKP_S2_G132_REVOKE_CONTEXT_DURING_READER === "1") {
+          expect(expectedMode).toBe("LAYERED");
+          const control = questions[0]!;
+          const controlVault = fixture.vaultIds.get(control.sourceId)!;
+          const storedBefore = await db.pool.query<{ total: string }>(
+            "select count(*)::text as total from context_packets " +
+              "where actor_id=$1 and space_id=$2",
+            [actorId, fixture.spaceId],
+          );
+          actualReaderResponseRevoked = false;
+          revokeVaultDuringInference = controlVault;
+          let rejectedHttp = -1;
+          let rejectedCode = "NOT_RUN";
+          const beforeReaderCalls = readerUsage.length;
+          try {
+            const response = await app.inject({
+              method: "POST",
+              url: "/v1/context",
+              headers: { authorization: "Bearer " + accessToken },
+              payload: {
+                query: control.query,
+                spaceId: fixture.spaceId,
+                vaultId: controlVault,
+                vaultIds: [],
+                federated: false,
+                mode: "SOURCE_BACKED",
+                packetMode: "FULL_CONTEXT_PACKET",
+                contextLevel: "L2",
+                maxTokens: 1200,
+                limit: 6,
+              },
+            });
+            rejectedHttp = response.statusCode;
+            rejectedCode = String(response.json().code ?? "UNKNOWN");
+            expect(actualReaderResponseRevoked).toBe(true);
+            expect(readerUsage.length - beforeReaderCalls).toBeGreaterThan(0);
+            expect(rejectedHttp).toBe(409);
+            expect(rejectedCode).toBe(
+              "CONTEXT_AUTHORIZATION_CHANGED_AFTER_INFERENCE",
+            );
+            expect(response.body).not.toContain(control.query);
+            expect(response.body).not.toContain(
+              dataset.sourceDocuments[0]?.units[0]?.text ?? "NO_SOURCE",
+            );
+            const storedAfter = await db.pool.query<{ total: string }>(
+              "select count(*)::text as total from context_packets " +
+                "where actor_id=$1 and space_id=$2",
+              [actorId, fixture.spaceId],
+            );
+            expect(storedAfter.rows[0]?.total).toBe(
+              storedBefore.rows[0]?.total,
+            );
+          } finally {
+            revokeVaultDuringInference = null;
+            const restored = await db.pool.query(
+              "update vault_memberships set enabled=true " +
+                "where user_id=$1 and vault_id=$2 and enabled=false",
+              [actorId, controlVault],
+            );
+            if (!actualReaderResponseRevoked || restored.rowCount !== 1) {
+              throw new Error("G132_CONTEXT_REVOCATION_OR_RESTORE_UNVERIFIED");
+            }
+          }
+          console.log(
+            "G132_CONTEXT_AUTH_REVOKED_DURING_REAL_READER " +
+              JSON.stringify({
+                modelUsed: true,
+                revokedAfterModelBeforeHttpReply: true,
+                rejectedHttp,
+                rejectedCode,
+                persistedContextPacket: false,
+                sourceBytesInResponse: false,
+                grantRestoredAfterProbe: true,
+                releaseGateAccepted: false,
+              }),
+          );
+        }
       } finally {
         globalThis.fetch = originalFetch;
         await app.close();

@@ -16,6 +16,48 @@
   },
   "supplementalModules": [
     {
+      "path": "packages/evaluation/src/s2-esa-outcome.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Pure ESA WP-03 outcome and denominator accounting for a future explicitly opted-in evaluation. Never grants SOURCE authorization, validates semantic truth, publishes private denial reasons or changes the current HTTP route."
+    },
+    {
+      "path": "apps/api/src/s2-source-composite-coverage.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "DEV-only explicit two-question parsing and complete answer assembly, consumed only by the gated source-discovery Writer evaluation route; no admission authority."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-clause-witness.ts",
+      "sourceSection": 54,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Candidate-only original-bound clause localization; does not authorize SOURCE, attest entailment, or enable product answers."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-slot-clause.ts",
+      "sourceSection": 56,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Optional role-aware clause candidate localization; explicitly non-admitting and requires caller ACL/revision checks."
+    },
+    {
+      "path": "scripts/s2-g248-build-200-dev-cohort.mjs",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Deterministic authored synthetic cohort generator; integration evidence only, not independent semantic gold."
+    },
+    {
+      "path": "scripts/s2-g251-build-codefree-extension.mjs",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Development-only authored-case extension and diagnostic; not evidence for acceptance or production source admission."
+    },
+    {
+      "path": "apps/api/src/s2-projected-question-source-shadow.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Unreviewed question-role projection is compared only with current approved SOURCE through the existing actor-scoped port and exact matcher; model proposals cannot grant truth, permissions, or runtime admission."
+    },
+    {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
       "sourceSection": 37,
       "disposition": "EVALUATION_ONLY",
@@ -488,6 +530,78 @@
       "sourceSection": 110,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic metric calculation, failure inclusion, malformed latency, stage-timing nonaddition tests."
+    },
+    {
+      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
+      "sourceSection": 128,
+      "disposition": "RUNTIME_OPT_IN",
+      "decision": "Explicitly gated G26-A adapter reuses the existing actor/vault/source-revision authorization and SHA-verified raw object re-reader; an opt-in evaluation-only hook, not new SOURCE permission or admission."
+    },
+    {
+      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Computes bounded original-byte lexical diagnostics only after authenticated SOURCE custody, with private aggregate observations and no Writer context or runtime admission changes."
+    },
+    {
+      "path": "packages/retrieval/src/s2-adaptive-original-windows.ts",
+      "sourceSection": 128,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Offline bounded adaptive original-window packer over already-authorized source bytes; has neither actor authorization nor independent answer-quality authority."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-overlap-coalescer.ts",
+      "sourceSection": 135,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "G31 original-SHA/UTF16-bound overlap packing; reduces repeated SOURCE context while preserving entire original spans. Candidate-only: no model evidence, live actor authorization, or production promotion."
+    },
+    {
+      "path": "packages/retrieval/src/s2-source-record-scoped-section.ts",
+      "sourceSection": 136,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "G32 only selects an exact named Markdown record subsection from SHA/UTF16-verified authorized originals; ambiguous/missing identifiers fail closed. Does not establish source permissions, fact entailment, or independent answer correctness."
+    },
+    {
+      "path": "packages/retrieval/src/s2-composed-source-context.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Composes evaluation-only original-bound adaptive windows and ranked candidate fusion, without producing a governed ContextPacket or verified response."
+    },
+    {
+      "path": "packages/retrieval/src/s2-native-lexical-window.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Model-free source-native lexical candidate selector requiring separately authenticated original bytes and post-inference scope rechecks; scores confer no evidence truth."
+    },
+    {
+      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
+      "sourceSection": 128,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Only prepares a bounded PostgreSQL tsquery parameter value; no interpolated SQL, live ACL proof, or default lexical retrieval change has been accepted."
+    },
+    {
+      "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Rank-only fusion of source-window candidates using current original SHA bindings from the caller; not an authorization service or a production evidence verifier."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
+      "sourceSection": 128,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Original-quote and optional external-review candidate composition over frozen SOURCE bytes; no verified human identity, SQL permission attestation or released answer."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Two pinned model-family semantic proposals with source checks and strict multistatement hold; model agreement cannot grant human gold or production admission."
+    },
+    {
+      "path": "packages/evaluation/src/s2-temporal-source-scope-review.ts",
+      "sourceSection": 135,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "G31 SOURCE original-byte bound explicit as-of/effective-date mismatch proposal, requiring external review. Narrow literal grammar, no source actor authorization, no independently verified temporal entailment, and no production admission."
     }
   ],
   "techniques": [

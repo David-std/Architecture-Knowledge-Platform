@@ -10,6 +10,14 @@ export interface S2AtomicWriterProvider {
   readonly id: string;
   generate(requestBytes: Uint8Array): Promise<Uint8Array>;
 }
+/** Private DEV timing only. Never carries prompts, responses, URLs, identities or hashes. */
+export interface S2LocalWriterPhaseTiming {
+  schema: "akp.s2.local-writer-phase-timing.v1";
+  phase: "PRECHECK" | "PIN" | "CHAT" | "DONE";
+  pinMs: number | null;
+  chatMs: number | null;
+  totalMs: number;
+}
 const HEX = /^[0-9a-f]{64}$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const MODEL = /^[a-zA-Z0-9_.:-]{1,100}$/u;
@@ -48,15 +56,29 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
   readonly model: string;
   readonly modelDigestSha256: string;
   readonly codeCommitSha: string;
-  private readonly base = "http://127.0.0.1:11434";
+  private readonly base: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
   /** One resident model call at a time: reject concurrent GPU overload. */
   private inFlight = false;
+  private lastPhaseTiming: S2LocalWriterPhaseTiming | null = null;
+  /** Local diagnostic access only; never serialize or return via API. */
+  getLastPhaseTiming(): S2LocalWriterPhaseTiming | null {
+    return this.lastPhaseTiming;
+  }
   constructor(config: {
     model: string;
     modelDigestSha256: string;
     codeCommitSha: string;
+    /** Local DEV isolation only; never accepts arbitrary external destinations. */
+    baseUrl?: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
   }) {
     assert(MODEL.test(config.model), "UNSAFE_MODEL_NAME");
+    assert(
+      config.baseUrl === undefined ||
+        config.baseUrl === "http://127.0.0.1:11434" ||
+        config.baseUrl === "http://127.0.0.1:11439",
+      "UNSAFE_PROVIDER_BASE",
+    );
+    this.base = config.baseUrl ?? "http://127.0.0.1:11434";
     assert(HEX.test(config.modelDigestSha256), "DIGEST_REQUIRED");
     assert(COMMIT.test(config.codeCommitSha), "COMMIT_REQUIRED");
     this.model = config.model;
@@ -66,6 +88,12 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
   async generate(requestBytes: Uint8Array): Promise<Uint8Array> {
     assert(!this.inFlight, "PROVIDER_BUSY");
     this.inFlight = true;
+    this.lastPhaseTiming = null;
+    const started = performance.now();
+    let pinStarted: number | null = null;
+    let chatStarted: number | null = null;
+    let pinMs: number | null = null;
+    let phase: S2LocalWriterPhaseTiming["phase"] = "PRECHECK";
     try {
       assert(
         requestBytes.length > 0 && requestBytes.length <= 65536,
@@ -87,6 +115,8 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
       // Pin before sending any protected SOURCE bytes. The local Ollama server
       // must advertise the expected immutable digest for the configured model.
       const signal = AbortSignal.timeout(18000);
+      phase = "PIN";
+      pinStarted = performance.now();
       const tags = await fetch(this.base + "/api/tags", {
         signal,
         redirect: "error",
@@ -116,6 +146,9 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
           ),
         "MODEL_DIGEST_MISMATCH",
       );
+      pinMs = Math.round(performance.now() - pinStarted);
+      phase = "CHAT";
+      chatStarted = performance.now();
       const provider = await fetch(this.base + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,8 +158,26 @@ export class S2PinnedLocalOllamaWriter implements S2AtomicWriterProvider {
       });
       // Retain the single-flight lease through body consumption, not only
       // until response headers arrive. finally must run after this settles.
-      return await capped(provider, 262144);
+      const result = await capped(provider, 262144);
+      phase = "DONE";
+      return result;
     } finally {
+      // Counts elapsed time for the interrupted stage as well as successes.
+      // No SOURCE bytes or provider error details are retained.
+      this.lastPhaseTiming = Object.freeze({
+        schema: "akp.s2.local-writer-phase-timing.v1",
+        phase,
+        pinMs:
+          pinMs ??
+          (pinStarted === null
+            ? null
+            : Math.round(performance.now() - pinStarted)),
+        chatMs:
+          chatStarted === null
+            ? null
+            : Math.round(performance.now() - chatStarted),
+        totalMs: Math.round(performance.now() - started),
+      });
       this.inFlight = false;
     }
   }

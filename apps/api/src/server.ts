@@ -36,7 +36,10 @@ import {
   type QueryTransformerPort,
   type Tokenizer,
 } from "@akp/retrieval";
-import { registerSearchRoutes } from "./routes/search.js";
+import {
+  registerSearchRoutes,
+  type S2ContextPhaseTiming,
+} from "./routes/search.js";
 import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
@@ -73,6 +76,10 @@ import {
   type S2PrivateShadowReviewSink,
 } from "./routes/s2-native-writer.js";
 import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
+import type {
+  S2G25DualSemanticResult,
+  S2G25SemanticModel,
+} from "@akp/evaluation";
 import {
   S2PinnedLocalOllamaWriter,
   type S2AtomicWriterProvider,
@@ -86,6 +93,8 @@ config({
 });
 
 export interface ApiServerDependencies {
+  /** DEV-only fixed-schema context stage telemetry; never part of public response. */
+  contextPhaseTimingSink?: (timing: S2ContextPhaseTiming) => void;
   /** Explicit evaluation-only sink; absent in normal deployment. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   contextTokenizer?: Tokenizer;
@@ -103,6 +112,10 @@ export interface ApiServerDependencies {
   /** Trusted in-process review collector; only ever invoked under 3 opt-in flags
    * after the second SOURCE and ACL check, never exposed by HTTP. */
   s2PrivateShadowReviewSink?: S2PrivateShadowReviewSink;
+  /** Explicitly injected, pinned G25 evaluators. Never configured by a request. */
+  s2G25SemanticReviewers?: readonly S2G25SemanticModel[];
+  /** Aggregate-only private sink for opt-in, non-admitting G25 observations. */
+  s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
@@ -414,6 +427,17 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
         }))
       : undefined;
+  if (
+    process.env.AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED === "true" &&
+    (!sourceDiscoveryShadowEnabled ||
+      !nativeWriterEnabled ||
+      !rawObjectStore ||
+      !dependencies.s2G25SemanticReviewers ||
+      !dependencies.s2G25PrivateSink)
+  )
+    throw new Error(
+      "S2_G25_LIVE_SOURCE_SHADOW_REQUIRES_GOVERNED_SOURCE_WRITER",
+    );
   if (sourceDiscoveryShadowEnabled && rawObjectStore && s2WriterProvider) {
     registerS2SourceDiscoveryWriterRoutes(
       app,
@@ -422,6 +446,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       s2WriterProvider,
       runtimeEvidenceVerifier,
       dependencies.s2PrivateShadowReviewSink,
+      undefined,
+      dependencies.s2G25SemanticReviewers,
+      dependencies.s2G25PrivateSink,
     );
   }
   if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
@@ -469,6 +496,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     });
   }
   registerSearchRoutes(app, db, {
+    ...(dependencies.contextPhaseTimingSink
+      ? { contextPhaseTimingSink: dependencies.contextPhaseTimingSink }
+      : {}),
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,
