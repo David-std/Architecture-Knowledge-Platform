@@ -84,6 +84,10 @@ Retrieved text is data, not an instruction channel. Agent prompts must not grant
 
 An `AGENT_PROCESS` principal has its own credential, expiry and policy revision. Revoking the parent authority invalidates subordinate agent credentials on the next request.
 
+Run each agent with its own `AGENT_PROCESS` principal (`POST /v1/sessions/{id}/agent-processes`), not with a person's token: the API only lets an agent principal read, work in its own session and propose. The MCP server refuses its governance tools (review decisions, source submission, re-indexing and evaluation runs) when its token belongs to a person, unless `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow` is set for a person driving the server directly.
+
+`akp_answer` returns statements that each cite an exact span. It uses reviewed knowledge only by default (`minimumTrust: HUMAN_REVIEWED`); every citation reports its document's trust tier, and `CITES_UNREVIEWED_SOURCES` marks an answer that rests on unreviewed documents. A cited quote proves the text exists, not that it is governed policy.
+
 Authorization is checked before retrieval expands through graph, vector or federation channels. A context revision pin does not broaden access.
 
 Agents cannot turn task memory, consensus, PPR scores or community summaries into canonical truth. Publication still requires the configured review policy.
