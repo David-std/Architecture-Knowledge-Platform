@@ -347,21 +347,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/s2-native-writer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/routes/s2-reviewed-propositions.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/routes/s2-writer-claims.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/schema-governance.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -422,27 +407,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/s2-projected-question-source-shadow.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/s2-reviewed-source-proposition-service.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/s2-source-rebind.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/s2-writer-audit-core.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/s2-writer-context.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -563,11 +528,6 @@
     },
     {
       "path": "apps/api/test/governed-product-flow.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/governed-proposition-port.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -747,32 +707,7 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/s2-g160-multifamily-context-writer.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/s2-owner-v3-product.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-projected-question-source-shadow.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-reviewed-propositions.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-reviewed-source-live.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-reviewed-source-proposition-service.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -788,11 +723,6 @@
     },
     {
       "path": "apps/api/test/s2-wp01-post-inference-authority-matrix.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-writer-claims.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3637,16 +3567,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-development-http-journey-metrics.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-development-http-writer-metrics.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-dual-axis.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3923,16 +3843,6 @@
     },
     {
       "path": "packages/evaluation/test/s2-complete-answer-evidence.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-development-http-journey-metrics.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-development-http-writer-metrics.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4822,11 +4732,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/governed-writer-claims.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4952,17 +4857,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/s2-native-lexical-window.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/s2-question-candidate-transform.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5097,11 +4992,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/retrieval/test/governed-writer-claims.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/retrieval/test/layered-answerability.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5222,17 +5112,7 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/retrieval/test/s2-native-lexical-window.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/retrieval/test/s2-question-candidate-transform.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-source-bound-candidate-fusion.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
