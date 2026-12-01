@@ -57,6 +57,8 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
   readonly modelDigestSha256: string;
   readonly codeCommitSha: string;
   private readonly base: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
+  /** Whole-call budget (pin + chat); a cold model or long context needs more. */
+  private readonly timeoutMs: number;
   /** One resident model call at a time: reject concurrent GPU overload. */
   private inFlight = false;
   private lastPhaseTiming: OllamaWriterPhaseTiming | null = null;
@@ -70,7 +72,16 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
     codeCommitSha: string;
     /** Local DEV isolation only; never accepts arbitrary external destinations. */
     baseUrl?: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
+    timeoutMs?: number;
   }) {
+    const timeoutMs = config.timeoutMs ?? 18000;
+    assert(
+      Number.isSafeInteger(timeoutMs) &&
+        timeoutMs >= 1000 &&
+        timeoutMs <= 600000,
+      "INVALID_TIMEOUT",
+    );
+    this.timeoutMs = timeoutMs;
     assert(MODEL.test(config.model), "UNSAFE_MODEL_NAME");
     assert(
       config.baseUrl === undefined ||
@@ -114,7 +125,7 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
       );
       // Pin before sending any protected SOURCE bytes. The local Ollama server
       // must advertise the expected immutable digest for the configured model.
-      const signal = AbortSignal.timeout(18000);
+      const signal = AbortSignal.timeout(this.timeoutMs);
       phase = "PIN";
       pinStarted = performance.now();
       const tags = await fetch(this.base + "/api/tags", {

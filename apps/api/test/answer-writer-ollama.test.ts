@@ -47,6 +47,20 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
   ])("rejects unsafe or unpinned provider configuration", (cfg, code) => {
     expect(() => new PinnedOllamaAnswerWriter(cfg)).toThrow(code);
   });
+  it("bounds the configurable call budget", () => {
+    const base = {
+      model: "qwen2.5:7b-instruct",
+      modelDigestSha256: digest,
+      codeCommitSha: commit,
+    };
+    for (const timeoutMs of [0, 999, 600001, 1.5])
+      expect(
+        () => new PinnedOllamaAnswerWriter({ ...base, timeoutMs }),
+      ).toThrow("INVALID_TIMEOUT");
+    expect(
+      () => new PinnedOllamaAnswerWriter({ ...base, timeoutMs: 120000 }),
+    ).not.toThrow();
+  });
   it("allows only the explicitly isolated local DEV port, never a third-party endpoint", async () => {
     for (const unsafe of [
       "http://localhost:11439",
