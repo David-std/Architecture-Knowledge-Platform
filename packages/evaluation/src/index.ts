@@ -46,8 +46,6 @@ export * from "./s2-evidence-window-selection.js";
 export * from "./s2-pipeline-stage-ledger.js";
 export * from "./s2-http-evidence-replay.js";
 export * from "./atomic-native-writer.js";
-export * from "./s2-g24-reviewed-claim-composer.js";
-export * from "./s2-g25-dual-semantic-shadow.js";
 export * from "./s2-bm25-same-pool-shadow.js";
 export {
   ESA_OUTCOMES,

@@ -686,50 +686,7 @@ function recordAnswerabilityDiagnostics(
   }
 }
 
-/** Fixed-schema local timings: stage and duration only, never query, actor or SOURCE. */
-export type S2ContextPhase =
-  | "AUTHORIZE_SCOPE"
-  | "PLAN_INDEX"
-  | "RETRIEVE"
-  | "ANSWERABILITY"
-  | "CONFLICT_CONTEXT"
-  | "SOURCE_DISCOVERY"
-  | "SOURCE_READER"
-  | "PACKET_BUILD"
-  | "REVALIDATE"
-  | "PERSIST";
-export interface S2ContextPhaseTiming {
-  readonly schema: "akp.s2.context-phase-timing.dev.v1";
-  readonly stage: S2ContextPhase;
-  readonly elapsedMs: number;
-}
-
-/** The DEV deferral is safe to request only for explicitly configured
- * SOURCE-backed native Writer evaluations; it never grants SOURCE authority. */
-export function canDeferS2ContextSourceReader(
-  request: { includeSourceCandidates?: boolean; mode: string },
-  flags: {
-    requested: boolean;
-    evaluatorAuthorized: boolean;
-    shadow: boolean;
-    nativeWriter: boolean;
-    compact: boolean;
-  },
-): boolean {
-  return (
-    flags.requested &&
-    flags.evaluatorAuthorized &&
-    request.mode === "SOURCE_BACKED" &&
-    request.includeSourceCandidates === true &&
-    flags.shadow &&
-    flags.nativeWriter &&
-    flags.compact
-  );
-}
-
 export interface SearchRouteDependencies {
-  /** Private opt-in telemetry. No questions, identities, hashes, URLs or sources. */
-  contextPhaseTimingSink?: (record: S2ContextPhaseTiming) => void;
   /** Opt-in, redacted S2 evaluator hook. Never an admission authority. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
@@ -5065,25 +5022,6 @@ export function registerSearchRoutes(
           code: "SOURCE_DISCOVERY_FULL_PACKET_REQUIRED",
         });
       }
-      const phaseTimingOn =
-        process.env.AKP_S2_CONTEXT_PHASE_TIMING_EVAL_ENABLED === "true" &&
-        typeof dependencies.contextPhaseTimingSink === "function";
-      let contextPhaseStarted = performance.now();
-      const markContextPhase = (stage: S2ContextPhase): void => {
-        if (!phaseTimingOn) return;
-        const now = performance.now();
-        const record: S2ContextPhaseTiming = Object.freeze({
-          schema: "akp.s2.context-phase-timing.dev.v1",
-          stage,
-          elapsedMs: Math.max(0, Math.round(now - contextPhaseStarted)),
-        });
-        contextPhaseStarted = now;
-        // The private experimental observer must never affect retrieval,
-        // custody, ACL revalidation or persistence even if it fails.
-        try {
-          dependencies.contextPhaseTimingSink?.(record);
-        } catch {}
-      };
       const packetMode = parsed.data.packetMode;
       const requestedSpace = parsed.data.spaceId;
       if (!hasSpaceAccess(actorOf(request), requestedSpace, "knowledge:read")) {
@@ -5091,40 +5029,6 @@ export function registerSearchRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      // Server feature flags alone must NEVER change Context semantics for
-      // other clients: explicit request header + scoped evaluation permission.
-      const readerModeHeader = request.headers["x-akp-s2-eval-reader-mode"];
-      const requestedDeferredReader = readerModeHeader !== undefined;
-      if (
-        requestedDeferredReader &&
-        readerModeHeader !== "defer-to-writer-v1"
-      ) {
-        return reply.code(400).send({ code: "INVALID_S2_EVAL_READER_MODE" });
-      }
-      if (
-        requestedDeferredReader &&
-        !hasSpaceAccess(actor, requestedSpace, "eval:run")
-      ) {
-        return reply.code(403).send({ code: "EVAL_PERMISSION_DENIED" });
-      }
-      const deferSourceReader =
-        requestedDeferredReader &&
-        process.env.AKP_S2_CONTEXT_DEFER_SOURCE_READER_EVAL_ENABLED ===
-          "true" &&
-        canDeferS2ContextSourceReader(parsed.data, {
-          requested: requestedDeferredReader,
-          evaluatorAuthorized: true,
-          shadow: process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true",
-          nativeWriter:
-            process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true",
-          compact:
-            process.env.AKP_S2_SOURCE_COMPACT_CONTEXT_EVAL_ENABLED === "true",
-        });
-      if (requestedDeferredReader && !deferSourceReader) {
-        return reply
-          .code(409)
-          .send({ code: "SOURCE_READER_DEFER_REQUIRES_SHADOW_WRITER" });
-      }
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -5217,7 +5121,6 @@ export function registerSearchRoutes(
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
-      markContextPhase("AUTHORIZE_SCOPE");
       let projectCode;
       try {
         projectCode = await resolveProjectCodeRetrieval(db, {
@@ -5485,7 +5388,6 @@ export function registerSearchRoutes(
         return result;
       };
 
-      markContextPhase("PLAN_INDEX");
       let hits: SearchHit[];
       try {
         if (requestedReasoningMode === "PLAN") {
@@ -5812,7 +5714,6 @@ export function registerSearchRoutes(
         }
         throw error;
       }
-      markContextPhase("RETRIEVE");
       const answerabilityPool =
         reasoningExecutionMode !== "PLAN" && directAnswerabilityCandidates
           ? directAnswerabilityCandidates
@@ -5876,7 +5777,6 @@ export function registerSearchRoutes(
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
 
-      markContextPhase("ANSWERABILITY");
       type MaterialConflictRow = {
         id: string;
         topic: string;
@@ -6105,7 +6005,6 @@ export function registerSearchRoutes(
       );
       // Only source identities enter the packet, never original SOURCE body.
       // These references are discovery-only and cannot satisfy answerability.
-      markContextPhase("CONFLICT_CONTEXT");
       const sourceDiscoveryRunForContext = parsed.data.includeSourceCandidates
         ? await runAuthorizedSourceDiscovery(db, actor, {
             spaceId: requestedSpace,
@@ -6117,14 +6016,8 @@ export function registerSearchRoutes(
         : null;
       // Source Reader observations are diagnostic only: SOURCE candidates
       // cannot satisfy answerability or be admitted as ContextSections.
-      // DEV experimental Context -> native Writer flow may defer this
-      // duplicate probe, provided the independent guarded Writer is enabled.
-      // The Writer still runs question + per-claim Readers, verifies original
-      // bytes and reauthorizes SOURCE after inference; Context never admits.
-      markContextPhase("SOURCE_DISCOVERY");
       const sourceReaderObservations =
-        sourceDiscoveryRunForContext?.status === "SEARCHED" &&
-        !deferSourceReader
+        sourceDiscoveryRunForContext?.status === "SEARCHED"
           ? await observeSourcePassageEvidence(
               parsed.data.query,
               sourceDiscoveryRunForContext.candidates,
@@ -6134,7 +6027,6 @@ export function registerSearchRoutes(
                 : undefined,
             )
           : [];
-      markContextPhase("SOURCE_READER");
       const sourceDiscovery = sourceDiscoveryRunForContext
         ? sourceDiscoveryFromCandidates(
             sourceDiscoveryRunForContext.status,
@@ -6194,13 +6086,7 @@ export function registerSearchRoutes(
                   sourceRevision: projectCode.sourceRevision,
                 }
               : null,
-            warnings: [
-              ...effectiveChannelState.warnings,
-              ...(deferSourceReader &&
-              sourceDiscoveryRunForContext?.status === "SEARCHED"
-                ? ["SOURCE_READER_DEFERRED_TO_WRITER_DEV"]
-                : []),
-            ],
+            warnings: [...effectiveChannelState.warnings],
             truth: truthState
               ? {
                   consistency: truthState.consistency,
@@ -6296,7 +6182,6 @@ export function registerSearchRoutes(
         }
         throw error;
       }
-      markContextPhase("PACKET_BUILD");
       const publicHandles = new Set(
         responsePacket.continuations.map((continuation) => continuation.handle),
       );
@@ -6350,7 +6235,6 @@ export function registerSearchRoutes(
         }
       }
 
-      markContextPhase("REVALIDATE");
       const client = await db.pool.connect();
       try {
         await client.query("begin");
@@ -6418,7 +6302,6 @@ export function registerSearchRoutes(
       } finally {
         client.release();
       }
-      markContextPhase("PERSIST");
       return responsePacket;
     },
   );

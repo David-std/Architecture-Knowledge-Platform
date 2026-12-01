@@ -25,7 +25,6 @@ export * from "./reasoning-planner.js";
 export * from "./query-transform.js";
 export * from "./s2-question-candidate-transform.js";
 export * from "./s2-native-lexical-window.js";
-export * from "./s2-partial-lexical-candidate-query.js";
 export * from "./s2-source-bound-candidate-fusion.js";
 export * from "./query-translation.js";
 export * from "./support-verifier.js";

@@ -43,7 +43,6 @@ import {
 import {
   registerSearchRoutes,
   warmUpRetrievalModels,
-  type S2ContextPhaseTiming,
 } from "./routes/search.js";
 import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
@@ -82,13 +81,8 @@ import {
   registerS2NativeReviewedWriterRoutes,
   type S2PrivateShadowReviewSink,
 } from "./routes/s2-native-writer.js";
-import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
-import type {
-  S2G25DualSemanticResult,
-  S2G25SemanticModel,
-} from "@akp/evaluation";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
@@ -102,8 +96,6 @@ config({
 });
 
 export interface ApiServerDependencies {
-  /** DEV-only fixed-schema context stage telemetry; never part of public response. */
-  contextPhaseTimingSink?: (timing: S2ContextPhaseTiming) => void;
   /** Explicit evaluation-only sink; absent in normal deployment. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   contextTokenizer?: Tokenizer;
@@ -121,10 +113,6 @@ export interface ApiServerDependencies {
   /** Trusted in-process review collector; only ever invoked under 3 opt-in flags
    * after the second SOURCE and ACL check, never exposed by HTTP. */
   s2PrivateShadowReviewSink?: S2PrivateShadowReviewSink;
-  /** Explicitly injected, pinned G25 evaluators. Never configured by a request. */
-  s2G25SemanticReviewers?: readonly S2G25SemanticModel[];
-  /** Aggregate-only private sink for opt-in, non-admitting G25 observations. */
-  s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
   /** Pinned Writer for POST /v1/answer; when absent the route is not registered
    * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
   answerWriterProvider?: AnswerWriterProvider;
@@ -391,17 +379,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
-  const sourceDiscoveryShadowEnabled =
-    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
   const nativeWriterEnabled =
     process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
-  // The reviewed Writer and the separately guarded SOURCE discovery shadow
-  // may each opt into the local Writer. Neither flag admits evidence.
-  if (
-    nativeWriterEnabled &&
-    !s2ReviewedSourceEnabled &&
-    !sourceDiscoveryShadowEnabled
-  )
+  // The reviewed Writer may opt into the local Writer. The flag admits no
+  // evidence on its own.
+  if (nativeWriterEnabled && !s2ReviewedSourceEnabled)
     throw new Error("S2_ATOMIC_WRITER_REQUIRES_REVIEWED_SOURCE");
   // A diagnostic on an unreviewed question can never stand on its own:
   // the authenticated native Writer and original SOURCE review must both be
@@ -425,15 +407,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   )
     throw new Error("S2_PRIVATE_SHADOW_REVIEW_REQUIRES_TRUSTED_SINK");
 
-  if (
-    sourceDiscoveryShadowEnabled &&
-    (!nativeWriterEnabled || !rawObjectStore)
-  ) {
-    throw new Error("S2_SOURCE_DISCOVERY_SHADOW_REQUIRES_RAW_STORE_AND_WRITER");
-  }
   const s2WriterProvider =
-    nativeWriterEnabled &&
-    (s2ReviewedSourceEnabled || sourceDiscoveryShadowEnabled)
+    nativeWriterEnabled && s2ReviewedSourceEnabled
       ? (dependencies.s2AtomicWriterProvider ??
         new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_ATOMIC_WRITER_MODEL ?? "",
@@ -441,30 +416,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
         }))
       : undefined;
-  if (
-    process.env.AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED === "true" &&
-    (!sourceDiscoveryShadowEnabled ||
-      !nativeWriterEnabled ||
-      !rawObjectStore ||
-      !dependencies.s2G25SemanticReviewers ||
-      !dependencies.s2G25PrivateSink)
-  )
-    throw new Error(
-      "S2_G25_LIVE_SOURCE_SHADOW_REQUIRES_GOVERNED_SOURCE_WRITER",
-    );
-  if (sourceDiscoveryShadowEnabled && rawObjectStore && s2WriterProvider) {
-    registerS2SourceDiscoveryWriterRoutes(
-      app,
-      db,
-      rawObjectStore,
-      s2WriterProvider,
-      runtimeEvidenceVerifier,
-      dependencies.s2PrivateShadowReviewSink,
-      undefined,
-      dependencies.s2G25SemanticReviewers,
-      dependencies.s2G25PrivateSink,
-    );
-  }
   if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
     registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
     registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
@@ -523,9 +474,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     });
   }
   registerSearchRoutes(app, db, {
-    ...(dependencies.contextPhaseTimingSink
-      ? { contextPhaseTimingSink: dependencies.contextPhaseTimingSink }
-      : {}),
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,

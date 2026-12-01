@@ -397,6 +397,6 @@ Opted-in SOURCE discovery reuses the same persisted query variants produced duri
 
 The standalone SOURCE-search endpoint and the SOURCE candidate sidecars of Search/Context now share the same authorized retrieval owner, lexical pair ranking and controlled anchor fallback. The standalone route retains strict all-requested-vault authorization and its explicit principal action check. The opt-in returns candidates for inspection, not admitted Writer evidence.
 
-### SOURCE original-bound Writer (evaluation only)
+### Source-cited answers
 
-Enable AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED=true only alongside the existing local atomic Writer and configured raw ObjectStore. POST /v1/s2/source-discovery/generate-audit accepts packetId, packetHash and language (en/es), never caller-supplied SOURCE or prompts. The original HUMAN owner must have eval:run and source:read. Exact original byte SHA, literal UTF-16 passage spans, current artifact and read-time/post-inference authorization are verified before any metadata is returned. All Writer statements undergo the existing atomic structural observer and separate non-admitted SOURCE Reader observation. Responses omit both SOURCE and generated prose. Every status retains productionAdmission=false and releaseGateAccepted=false. Do not use this evaluation-only path for production answers or claim accuracy without independent review and real corpus measurements.
+Use `POST /v1/answer` for answers. It retrieves through the same authorized Search path, cites an exact UTF-16 span of the approved revision for every statement and re-checks authorization after inference. The earlier evaluation-only SOURCE Writer route (`/v1/s2/source-discovery/generate-audit`) was retired; see the changelog upgrade notes.

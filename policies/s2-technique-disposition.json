@@ -23,12 +23,6 @@
       "decision": "Pure ESA WP-03 outcome and denominator accounting for a future explicitly opted-in evaluation. Never grants SOURCE authorization, validates semantic truth, publishes private denial reasons or changes the current HTTP route."
     },
     {
-      "path": "apps/api/src/s2-source-composite-coverage.ts",
-      "sourceSection": 139,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "DEV-only explicit two-question parsing and complete answer assembly, consumed only by the gated source-discovery Writer evaluation route; no admission authority."
-    },
-    {
       "path": "scripts/s2-g248-build-200-dev-cohort.mjs",
       "sourceSection": 139,
       "disposition": "EVALUATION_ONLY",
@@ -473,46 +467,16 @@
       "decision": "Synthetic metric calculation, failure inclusion, malformed latency, stage-timing nonaddition tests."
     },
     {
-      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
-      "sourceSection": 128,
-      "disposition": "RUNTIME_OPT_IN",
-      "decision": "Explicitly gated G26-A adapter reuses the existing actor/vault/source-revision authorization and SHA-verified raw object re-reader; an opt-in evaluation-only hook, not new SOURCE permission or admission."
-    },
-    {
-      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Computes bounded original-byte lexical diagnostics only after authenticated SOURCE custody, with private aggregate observations and no Writer context or runtime admission changes."
-    },
-    {
       "path": "packages/retrieval/src/s2-native-lexical-window.ts",
       "sourceSection": 128,
       "disposition": "SHADOW_ONLY",
       "decision": "Model-free source-native lexical candidate selector requiring separately authenticated original bytes and post-inference scope rechecks; scores confer no evidence truth."
     },
     {
-      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
-      "sourceSection": 128,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Only prepares a bounded PostgreSQL tsquery parameter value; no interpolated SQL, live ACL proof, or default lexical retrieval change has been accepted."
-    },
-    {
       "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
       "sourceSection": 128,
       "disposition": "SHADOW_ONLY",
       "decision": "Rank-only fusion of source-window candidates using current original SHA bindings from the caller; not an authorization service or a production evidence verifier."
-    },
-    {
-      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
-      "sourceSection": 128,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Original-quote and optional external-review candidate composition over frozen SOURCE bytes; no verified human identity, SQL permission attestation or released answer."
-    },
-    {
-      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Two pinned model-family semantic proposals with source checks and strict multistatement hold; model agreement cannot grant human gold or production admission."
     }
   ],
   "techniques": [
@@ -962,6 +926,27 @@
   ],
   "retiredModules": [
     {
+      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-source-composite-coverage.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 139,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
       "path": "packages/evaluation/src/s2-actor-binding.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 21,
@@ -988,6 +973,20 @@
       "sourceSection": 30,
       "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
       "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",
@@ -1058,6 +1057,13 @@
       "sourceSection": 56,
       "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/retrieval/src/s2-source-record-scoped-section.ts",

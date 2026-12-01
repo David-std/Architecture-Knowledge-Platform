@@ -5342,47 +5342,6 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "503": { $ref: "#/components/responses/ObjectResponse" }
 
-  /v1/s2/source-discovery/generate-audit:
-    post:
-      tags: [Evaluation]
-      operationId: generateAndAuditSourceDiscoveryWriter
-      summary: Audit the native Writer against original-bound SOURCE references (opt-in)
-      description: >
-        Disabled-by-default evaluation route, restricted to human eval:run
-        principals and their persisted current ContextPacket. Independently
-        checks source:read scopes, original raw SHA and packet/source revisions
-        before and after local pinned-model inference. Unlocatable converted
-        passages may be omitted individually; raw custody or permission drift
-        withholds the operation. HTTP returns redacted hashes/counts only,
-        never original prose, generated answers, canonical admission or semantic
-        approval. Optional private review capture is server-side and local only.
-      x-akp-permission: eval:run
-      x-akp-idempotency-exempt: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [packetId, packetHash, language]
-              properties:
-                packetId: { type: string, format: uuid }
-                packetHash: { type: string, pattern: "^[a-f0-9]{64}$" }
-                language: { type: string, enum: [en, es] }
-      responses:
-        "200":
-          description: Redacted evaluation observation or withheld result; never semantic acceptance
-          content:
-            application/json:
-              schema: { type: object }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "503": { $ref: "#/components/responses/ObjectResponse" }
-
 components:
   securitySchemes:
     bearerAuth:

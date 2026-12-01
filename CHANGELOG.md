@@ -18,6 +18,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Added same-revision capability acceptance, domain-quality, federation, scale/concurrency, agent and release-assurance workflows with explicit limitation reporting.
 - Completed the v0.4 product documentation set and strengthened repository hygiene requirements.
 
+### Upgrade notes
+
+- **Retired the SOURCE-discovery evaluation route.** `POST /v1/s2/source-discovery/generate-audit` is removed; use `POST /v1/answer`. These evaluation flags no longer have any effect and can be deleted from deployments: `AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED`, `AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED`, `AKP_S2_CONTEXT_PHASE_TIMING_EVAL_ENABLED`, `AKP_S2_CONTEXT_DEFER_SOURCE_READER_EVAL_ENABLED`, and every `AKP_S2_SOURCE_*` flag (`HTML_ORIGINAL`, `ANCHOR_BRIDGE`, `NATIVE_LEXICAL_SHADOW`, `PRIVATE_REVIEW_CAPTURE`, `ORIGINAL_WINDOW`, `QUERY_WINDOW_EVAL`, `CLAIMS_ONLY_EVAL`, `COMPACT_CONTEXT_EVAL`, `ANSWERABILITY_GUIDANCE_EVAL`, `STATEMENTS_FIRST_EVAL`, `TWO_CLAUSE_COVERAGE_EVAL`, `CLAUSE_FIRST_EVAL`, `PARALLEL_READER_EVAL`, `SEGMENTED_ID_RECALL_EVAL`, `CODE_REQUIRED_EVAL`, `PARTIAL_SQL_EVAL`, `ORIGINAL_BOUND_RECALL`). `POST /v1/context` now ignores the `x-akp-s2-eval-reader-mode` request header instead of rejecting it with 400, 403 or 409, and never emits the `SOURCE_READER_DEFERRED_TO_WRITER_DEV` warning. Default Search, Context and SOURCE discovery behaviour is unchanged.
+
 ## 0.3.0 — Product completion
 
 - Expanded the operator console with search, graph, source, durable-job, review, evaluation and health views.

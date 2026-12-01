@@ -357,11 +357,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/s2-source-discovery-writer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/s2-writer-claims.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -427,27 +422,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/s2-projected-question-source-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/api/src/s2-reviewed-source-proposition-service.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/s2-source-composite-coverage.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -772,31 +752,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/s2-g203-local-pinned-phase.live.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-g240-frozen-source-order.live.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-g245-three-original-clause-priority.live.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-g25-source-read-revalidation.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-g26-source-shadow-live.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/s2-owner-v3-product.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -818,21 +773,6 @@
     },
     {
       "path": "apps/api/test/s2-reviewed-source-proposition-service.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-source-composite-coverage.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-source-discovery-writer.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-source-native-lexical-shadow.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3737,16 +3677,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-holdout-freeze.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4028,16 +3958,6 @@
     },
     {
       "path": "packages/evaluation/test/s2-frozen-reader-source-bridge.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-g24-reviewed-claim-composer.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-g25-dual-semantic-shadow.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5037,11 +4957,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/s2-question-candidate-transform.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5308,11 +5223,6 @@
     },
     {
       "path": "packages/retrieval/test/s2-native-lexical-window.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-partial-lexical-candidate-query.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5957,62 +5867,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2-esa/assert-dist-fresh.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/assert-dist-fresh.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "scripts/s2-esa/build-wp04-human-review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/claim-binding-diagnostics.d.mts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/claim-binding-diagnostics.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/claim-binding-diagnostics.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/lab-warm-writer-contract.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/lab-warm.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/lab-warm.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/reconcile-legacy-writer.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/reconcile-legacy-writer.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/run-wp02e-private.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6020,46 +5875,6 @@
       "path": "scripts/s2-esa/validate-wp04-human-review.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/verify-wp02e-private.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/verify-wp02e-private.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/wp02e-provider-fault-probe.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/wp02e-provider-fault-probe.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/wp02f-http-isolation.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "scripts/s2-esa/wp02f-synthetic-http-provider.d.mts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/wp02f-synthetic-http-provider.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/wp02f-synthetic-http-provider.test.mjs",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
     },
     {
       "path": "scripts/s2-export-private-unseen-review.ts",
@@ -6088,11 +5903,6 @@
     },
     {
       "path": "scripts/s2-http-source-recall.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-http-source-writer-audit.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6288,11 +6098,6 @@
     },
     {
       "path": "scripts/test_s2_http_source_recall.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_http_source_writer_audit.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
