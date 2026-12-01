@@ -597,13 +597,10 @@
     {
       "id": "source-section-independent-selection",
       "stage": "D",
-      "disposition": "REQUIRES_CUTOVER",
+      "disposition": "RETIRED",
       "sourceSection": 22,
-      "files": [
-        "apps/api/src/section-candidate-shadow.ts",
-        "packages/retrieval/src/contextual-evidence.ts"
-      ],
-      "decision": "Only original authorized standalone SECTION can be evidence; parentContext must never masquerade as an original quote."
+      "files": [],
+      "decision": "Retired instead of cut over: the SECTION candidate shadow and its manifest/original rebind helpers were reachable only through a test-injected sink and never fed /v1/search, /v1/context or /v1/answer. POST /v1/answer cites exact spans of approved revisions, so no SECTION promotion path is planned."
     },
     {
       "id": "source-original-window-choice",
@@ -627,13 +624,13 @@
     {
       "id": "complete-atomic-answer-coverage",
       "stage": "G",
-      "disposition": "REQUIRES_CUTOVER",
+      "disposition": "EVALUATION_ONLY",
       "sourceSection": 36,
       "files": [
         "packages/evaluation/src/s2-complete-answer-evidence.ts",
         "packages/evaluation/src/s2-writer-semantic-audit.ts"
       ],
-      "decision": "Per-atomic-claim + full question-slot coverage not connected to a production writer answer endpoint."
+      "decision": "Not cut over: POST /v1/answer already requires every statement to cite an exact UTF-16 span of a top-ranked approved passage. Per-atomic-claim and full question-slot coverage stay as offline Writer review tooling used by the writer semantic review scripts."
     },
     {
       "id": "native-writer-source-frozen-probe",
@@ -907,6 +904,27 @@
       "sourceSection": 95,
       "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/section-candidate-shadow.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
+    },
+    {
+      "path": "apps/api/src/section-manifest-rebind.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
+    },
+    {
+      "path": "apps/api/src/section-original-rebind.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
     },
     {
       "path": "apps/api/test/s2-reviewed-source-live.integration.test.ts",
