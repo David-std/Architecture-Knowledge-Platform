@@ -1500,6 +1500,64 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/vaults/{vaultId}/documents:
+    get:
+      tags: [Knowledge]
+      operationId: listVaultDocuments
+      summary: List the documents of one vault that the caller may read
+      parameters:
+        - {
+            name: vaultId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: q,
+            in: query,
+            required: false,
+            schema: { type: string, maxLength: 200 },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+        - {
+            name: offset,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 0, default: 0 },
+          }
+      responses:
+        "200":
+          description: Readable documents ordered by path, with path-prefix grants applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents, total, limit, offset]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        path: { type: string }
+                        title: { type: string }
+                        type: { type: string }
+                        lifecycle: { type: string }
+                        trust_tier: { type: string }
+                        current_revision: { type: string }
+                        token_estimate: { type: integer }
+                        updated_at: { type: string, format: date-time }
+                  total: { type: integer, minimum: 0 }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        "403": { description: No knowledge read permission }
+        "404": { description: Vault not found or not readable }
   /v1/vaults:
     get:
       tags: [Knowledge]

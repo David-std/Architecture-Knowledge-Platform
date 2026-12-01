@@ -714,6 +714,63 @@ export function registerKnowledgeRoutes(
     },
   );
 
+  /**
+   * Lists the documents of one vault that the caller may read, for knowledge
+   * base browsing. Path-prefix grants are applied per document, exactly as
+   * for a single document read; an unreadable vault is indistinguishable from
+   * a missing one.
+   */
+  app.get<{
+    Params: { vaultId: string };
+    Querystring: { q?: string; limit?: string; offset?: string };
+  }>(
+    "/v1/vaults/:vaultId/documents",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const scope = await authorizedVaultIds(
+        db,
+        actor,
+        "knowledge:read",
+        false,
+      );
+      const vaultId = request.params.vaultId;
+      if (!scope.vaultIds.includes(vaultId))
+        return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      const limit = Math.min(
+        Math.max(Number.parseInt(request.query.limit ?? "50", 10) || 50, 1),
+        200,
+      );
+      const offset = Math.max(
+        Number.parseInt(request.query.offset ?? "0", 10) || 0,
+        0,
+      );
+      const filter = (request.query.q ?? "").trim().slice(0, 200);
+      const result = await db.pool.query(
+        `
+        select id,space_id,vault_id,path,title,type,lifecycle,trust_tier,
+               current_revision,token_estimate,updated_at
+          from knowledge_documents
+         where space_id=any($1::uuid[]) and vault_id=$2
+           and ($3='' or position(lower($3) in lower(path))>0
+                or position(lower($3) in lower(title))>0)
+         order by path
+         limit 5000
+        `,
+        [scope.spaces, vaultId, filter],
+      );
+      const readable = result.rows.filter((row) =>
+        readableDocument(actor, row, "knowledge:read", scope.accessByVault),
+      );
+      return {
+        documents: readable.slice(offset, offset + limit),
+        total: readable.length,
+        limit,
+        offset,
+      };
+    },
+  );
+
   app.get(
     "/v1/graph/summary",
     { preHandler: requirePermission("knowledge:read") },

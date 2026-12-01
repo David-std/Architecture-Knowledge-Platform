@@ -289,6 +289,35 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(requests[1]).toContain("(complete document");
   });
 
+  it("lists a vault's readable documents for browsing, filtered and paged", async () => {
+    const list = (token: string, query = "") =>
+      app.inject({
+        method: "GET",
+        url: `/v1/vaults/${vaultId}/documents${query}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    const all = await list(readerToken);
+    expect(all.statusCode).toBe(200);
+    const body = all.json() as {
+      documents: { path: string; trust_tier: string }[];
+      total: number;
+    };
+    expect(body.total).toBe(2);
+    expect(body.documents.map((doc) => doc.path)).toEqual([
+      "notes/calendar.md",
+      "notes/rollback.md",
+    ]);
+    const filtered = await list(readerToken, "?q=ROLLBACK&limit=1");
+    expect(
+      (filtered.json() as { documents: { path: string }[] }).documents.map(
+        (doc) => doc.path,
+      ),
+    ).toEqual(["notes/rollback.md"]);
+    const outsider = await list(outsiderToken);
+    expect([403, 404]).toContain(outsider.statusCode);
+    expect(outsider.body).not.toContain("notes/");
+  });
+
   it("gives a caller without vault access no evidence and no Writer call", async () => {
     replies = [];
     requests = [];
