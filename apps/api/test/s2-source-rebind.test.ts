@@ -5,7 +5,7 @@ import {
   assessRetrievalAnswerability,
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
-import { buildS2AdmissionShadowObservation } from "../src/s2-admission-shadow.js";
+import { buildAdmissionObservation } from "../src/admission-observation.js";
 import {
   rebindS2AdmissionToSource,
   type S2AuthorizedSourceSnapshot,
@@ -42,7 +42,7 @@ const scenario = (admitted = true) => {
   const baseline = assessRetrievalAnswerability([hit], "What is M-7 battery?");
   const trimmed = excerpt.trim();
   const spanStart = trimmed.indexOf("63%");
-  const observation = buildS2AdmissionShadowObservation({
+  const observation = buildAdmissionObservation({
     surface: "search",
     mode: "LAYERED",
     query: "What is M-7 battery?",

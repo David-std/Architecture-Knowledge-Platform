@@ -14,7 +14,7 @@ import {
 import type {
   WriterProbeInput,
   FrozenOriginalReference,
-} from "../packages/evaluation/src/writer-passage-capture.js";
+} from "../packages/retrieval/src/answer-writer-request.js";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const argv = process.argv.slice(2);
 const execute = argv.includes("--execute-local");

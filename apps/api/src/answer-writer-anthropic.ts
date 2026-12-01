@@ -8,7 +8,7 @@ import type { AnswerWriterProvider } from "./answer-writer-ollama.js";
  * It receives the exact frozen Writer request (the same bytes the local
  * Writer would send), translates it to one Messages call with a JSON-schema
  * structured output, and returns a provider-neutral completion envelope that
- * observeAtomicNativeWriter validates exactly as it validates the local
+ * observeAnswerWriter validates exactly as it validates the local
  * Writer: same schema, same citation rules, same custody. Nothing here can add
  * passages, change the schema or skip validation.
  *

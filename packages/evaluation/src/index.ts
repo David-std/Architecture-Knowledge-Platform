@@ -21,7 +21,6 @@ export * from "./s2-dual-axis.js";
 export * from "./s2-writer-semantic-packets.js";
 export * from "./s2-writer-semantic-audit.js";
 export * from "./s2-writer-review-compat.js";
-export * from "./writer-passage-capture.js";
 export * from "./s2-holdout-freeze.js";
 export * from "./s2-owner-holdout.js";
 export * from "./s2-owner-review-audit.js";
@@ -44,7 +43,6 @@ export * from "./s2-paired-semantic-probe.js";
 export * from "./s2-claim-numeric-integrity.js";
 export * from "./s2-evidence-window-selection.js";
 export * from "./s2-http-evidence-replay.js";
-export * from "./atomic-native-writer.js";
 export * from "./s2-bm25-same-pool-shadow.js";
 
 export interface RetrievalMetrics {

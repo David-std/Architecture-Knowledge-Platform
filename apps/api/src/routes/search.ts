@@ -1,10 +1,10 @@
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { createHash } from "node:crypto";
 import {
-  notifyS2AdmissionShadow,
-  type S2AdmissionShadowObservation,
-  type S2AdmissionMode,
-} from "../s2-admission-shadow.js";
+  notifyAdmissionObservation,
+  type AdmissionObservation,
+  type AdmissionMode,
+} from "../admission-observation.js";
 import type { FastifyInstance } from "fastify";
 import {
   intersectVaultPathPrefixes,
@@ -676,7 +676,7 @@ function recordAnswerabilityDiagnostics(
 
 export interface SearchRouteDependencies {
   /** Opt-in, redacted S2 evaluator hook. Never an admission authority. */
-  s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
+  admissionObservationSink?: (record: AdmissionObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
   contextTokenizer?: Tokenizer;
   /** Optional experimental query transformer, normally controlled by feature flag. */
@@ -702,9 +702,7 @@ export interface SearchRouteDependencies {
   evidenceAdmissionAbstainOnConflict?: boolean;
 }
 
-function s2AdmissionMode(
-  dependencies: SearchRouteDependencies,
-): S2AdmissionMode {
+function admissionModeOf(dependencies: SearchRouteDependencies): AdmissionMode {
   if (dependencies.evidenceVerifierMode === "LAYERED") return "LAYERED";
   if (!dependencies.evidenceVerifier) return "DETERMINISTIC";
   return dependencies.evidenceVerifierMode === "ENFORCE"
@@ -4659,9 +4657,9 @@ export function registerSearchRoutes(
         parsed.data.query,
         answerabilityContext,
       );
-      notifyS2AdmissionShadow(dependencies.s2AdmissionShadowSink, {
+      notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "search",
-        mode: s2AdmissionMode(dependencies),
+        mode: admissionModeOf(dependencies),
         query: parsed.data.query,
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
@@ -4716,7 +4714,7 @@ export function registerSearchRoutes(
       // before returning any admitted or exploratory Search hit. Revocation
       // must not inherit the pre-inference access snapshot.
       // Writer requires its own independent original SOURCE revalidation.
-      if (s2AdmissionMode(dependencies) === "LAYERED") {
+      if (admissionModeOf(dependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,
@@ -5666,9 +5664,9 @@ export function registerSearchRoutes(
         parsed.data.query,
         answerabilityContext,
       );
-      notifyS2AdmissionShadow(dependencies.s2AdmissionShadowSink, {
+      notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "context",
-        mode: s2AdmissionMode(dependencies),
+        mode: admissionModeOf(dependencies),
         query: parsed.data.query,
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
@@ -6139,7 +6137,7 @@ export function registerSearchRoutes(
       // section. A revoked vault, narrowed path or changed SOURCE scope must
       // never leave a persistently retrievable stale ContextPacket.
       // Original object-store revision is separately checked by SOURCE Writer.
-      if (s2AdmissionMode(dependencies) === "LAYERED") {
+      if (admissionModeOf(dependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,

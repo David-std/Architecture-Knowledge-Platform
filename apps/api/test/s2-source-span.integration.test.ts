@@ -19,7 +19,7 @@ import {
   type S2SpanObservation,
 } from "@akp/evaluation";
 import { queryKnowledge } from "../src/routes/search.js";
-import type { S2AdmissionShadowObservation } from "../src/s2-admission-shadow.js";
+import type { AdmissionObservation } from "../src/admission-observation.js";
 import {
   rebindS2AdmissionToSource,
   type S2AuthorizedSourceSnapshot,
@@ -1098,7 +1098,7 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
       const accessToken = "s2-disposable-" + randomUUID();
       const tokenHash = digest(accessToken);
       const runId = "s2route-" + randomUUID();
-      const observed: S2AdmissionShadowObservation[] = [];
+      const observed: AdmissionObservation[] = [];
       const authorizedSnapshots: S2AuthorizedSourceSnapshot[] = [];
       const readerUsage: Array<{
         promptTokens: number;
@@ -1183,7 +1183,7 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
         };
       }
       const app = buildServer({
-        s2AdmissionShadowSink: (record) => observed.push(record),
+        admissionObservationSink: (record) => observed.push(record),
       });
       const maxCases = Number(
         process.env.AKP_S2_LIVE_ROUTE_MAX_CASES ?? dataset.cases.length,

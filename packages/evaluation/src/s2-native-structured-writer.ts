@@ -4,7 +4,7 @@ import {
   type FrozenOriginalReference,
   type WriterProbeInput,
   type WriterPassage,
-} from "./writer-passage-capture.js";
+} from "@akp/retrieval";
 
 const sha = (v: Uint8Array | string): string =>
   createHash("sha256").update(v).digest("hex");

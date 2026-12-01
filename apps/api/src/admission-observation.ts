@@ -10,14 +10,14 @@ import {
   type RetrievalAnswerabilityAssessment,
 } from "@akp/retrieval";
 
-export type S2AdmissionMode =
+export type AdmissionMode =
   "DETERMINISTIC" | "VERIFIER_SHADOW" | "VERIFIER_ENFORCE" | "LAYERED";
 
-export interface S2AdmissionShadowObservation {
+export interface AdmissionObservation {
   schemaVersion: "akp.s2.admission-shadow.v1";
   status: "ACTUAL_APPLICATION_ADMISSION_DECISION_NOT_GOLD_SCORED";
   surface: "search" | "context";
-  admissionMode: S2AdmissionMode;
+  admissionMode: AdmissionMode;
   querySha256: string;
   scopeSha256: string;
   admissionElapsedMs: number;
@@ -121,15 +121,15 @@ function codePointBoundary(text: string, offset: number): boolean {
   );
 }
 
-export function buildS2AdmissionShadowObservation(input: {
+export function buildAdmissionObservation(input: {
   surface: "search" | "context";
-  mode: S2AdmissionMode;
+  mode: AdmissionMode;
   query: string;
   authorizedVaultIds: readonly string[];
   pool: readonly SearchHit[];
   assessment: RetrievalAnswerabilityAssessment;
   admissionElapsedMs: number;
-}): S2AdmissionShadowObservation {
+}): AdmissionObservation {
   if (
     !Number.isFinite(input.admissionElapsedMs) ||
     input.admissionElapsedMs < 0
@@ -226,13 +226,13 @@ export function buildS2AdmissionShadowObservation(input: {
 }
 
 /** Evaluation-only hook: a faulty observer must never change the user result. */
-export function notifyS2AdmissionShadow(
-  sink: ((record: S2AdmissionShadowObservation) => void) | undefined,
-  input: Parameters<typeof buildS2AdmissionShadowObservation>[0],
+export function notifyAdmissionObservation(
+  sink: ((record: AdmissionObservation) => void) | undefined,
+  input: Parameters<typeof buildAdmissionObservation>[0],
 ): void {
   if (!sink) return;
   try {
-    sink(buildS2AdmissionShadowObservation(input));
+    sink(buildAdmissionObservation(input));
   } catch {
     // Best-effort diagnostic side-channel, never an admission authority.
   }

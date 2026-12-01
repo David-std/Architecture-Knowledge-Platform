@@ -6,9 +6,9 @@ import {
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
 import {
-  buildS2AdmissionShadowObservation,
-  notifyS2AdmissionShadow,
-} from "../src/s2-admission-shadow.js";
+  buildAdmissionObservation,
+  notifyAdmissionObservation,
+} from "../src/admission-observation.js";
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -73,7 +73,7 @@ const input = () => {
 
 describe("S2 redacted actual-admission shadow", () => {
   it("records the admitted reader span without exposing source or question bytes", () => {
-    const recorded = buildS2AdmissionShadowObservation(input());
+    const recorded = buildAdmissionObservation(input());
     expect(recorded).toMatchObject({
       status: "ACTUAL_APPLICATION_ADMISSION_DECISION_NOT_GOLD_SCORED",
       admissionMode: "LAYERED",
@@ -141,7 +141,7 @@ describe("S2 redacted actual-admission shadow", () => {
       [enriched],
       "What is M-7 battery?",
     );
-    const record = buildS2AdmissionShadowObservation({
+    const record = buildAdmissionObservation({
       ...base,
       pool: [enriched],
       assessment,
@@ -164,7 +164,7 @@ describe("S2 redacted actual-admission shadow", () => {
   });
 
   it("keeps a shadow verifier verdict separate from actual admission", () => {
-    const recorded = buildS2AdmissionShadowObservation({
+    const recorded = buildAdmissionObservation({
       ...input(),
       mode: "VERIFIER_SHADOW",
       assessment: {
@@ -189,7 +189,7 @@ describe("S2 redacted actual-admission shadow", () => {
 
   it("rejects a UTF-16 surrogate split and never invents a quote", () => {
     const current = input();
-    const invalid = buildS2AdmissionShadowObservation({
+    const invalid = buildAdmissionObservation({
       ...current,
       assessment: {
         ...current.assessment,
@@ -208,7 +208,7 @@ describe("S2 redacted actual-admission shadow", () => {
 
   it("redacts free-form reader reason text", () => {
     const current = input();
-    const recorded = buildS2AdmissionShadowObservation({
+    const recorded = buildAdmissionObservation({
       ...current,
       assessment: {
         ...current.assessment,
@@ -229,13 +229,13 @@ describe("S2 redacted actual-admission shadow", () => {
 
   it("fails closed on foreign candidates and isolates observer failures", () => {
     expect(() =>
-      buildS2AdmissionShadowObservation({
+      buildAdmissionObservation({
         ...input(),
         authorizedVaultIds: ["other-vault"],
       }),
     ).toThrow("S2_ADMISSION_SHADOW_SCOPE_OR_CANDIDATE_MISMATCH");
     expect(() =>
-      notifyS2AdmissionShadow(() => {
+      notifyAdmissionObservation(() => {
         throw new Error("observer broken");
       }, input()),
     ).not.toThrow();

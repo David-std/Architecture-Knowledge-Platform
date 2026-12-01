@@ -14,13 +14,13 @@ import {
   rebindS2AdmissionToSource,
   type S2AuthorizedSourceSnapshot,
 } from "../apps/api/src/s2-source-rebind.js";
-import type { S2AdmissionShadowObservation } from "../apps/api/src/s2-admission-shadow.js";
+import type { AdmissionObservation } from "../apps/api/src/admission-observation.js";
 
 interface AdmissionRun {
   schemaVersion: "akp.s2.observed-admission-run.v1";
   runId: string;
   executedCommitSha: string;
-  observations: S2AdmissionShadowObservation[];
+  observations: AdmissionObservation[];
 }
 
 interface AuthorizedSnapshotBatch {

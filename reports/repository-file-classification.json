@@ -162,6 +162,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/admission-observation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -362,17 +367,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/source-classification.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/source-connectors.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/routes/source-original.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -402,11 +397,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/s2-admission-shadow.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/s2-source-rebind.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -432,9 +422,9 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/upload-media.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
+      "path": "apps/api/test/admission-observation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/api/test/answer-route.integration.test.ts",
@@ -672,11 +662,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/s2-admission-shadow.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/s2-authorized-retrieval-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -782,11 +767,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/source-upload.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/symbol-lexical.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -803,11 +783,6 @@
     },
     {
       "path": "apps/api/test/temporal-truth-retrieval.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/upload-media.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1217,16 +1192,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/api/sources/[id]/original/route.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/app/api/upload/route.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/web/app/ask/ask-panel.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1337,11 +1302,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/ingest/upload-panel.tsx",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/web/app/jobs/[id]/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1447,22 +1407,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/sources/[id]/actions.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/app/sources/[id]/classification-panel.tsx",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/web/app/sources/[id]/page.tsx",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/app/sources/[id]/source-viewer.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1503,16 +1448,6 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/lib/ingest.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/web/lib/ingest.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1692,11 +1627,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/worker/src/model-json.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/worker/src/operational-error.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1713,11 +1643,6 @@
     },
     {
       "path": "apps/worker/src/source-boundary.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/worker/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1848,16 +1773,6 @@
     },
     {
       "path": "apps/worker/test/source-boundary.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/worker/test/source-classification.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/worker/test/source-classification.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2428,11 +2343,6 @@
     },
     {
       "path": "db/migrations/098_source_screenings.sql",
-      "category": "MIGRATION",
-      "reason": "append-only database migration"
-    },
-    {
-      "path": "db/migrations/099_source_classifications.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -3452,11 +3362,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/atomic-native-writer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3687,11 +3592,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/writer-passage-capture.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/test/agent-ab-registered.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3713,11 +3613,6 @@
     },
     {
       "path": "packages/evaluation/test/ann-decision.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/atomic-native-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3973,11 +3868,6 @@
     },
     {
       "path": "packages/evaluation/test/tool-ergonomics.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/writer-passage-capture.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4258,11 +4148,6 @@
     },
     {
       "path": "packages/postgres/src/principals.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/postgres/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4607,6 +4492,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/answer-writer-request.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/answer-writer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/answerability.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4843,6 +4738,16 @@
     },
     {
       "path": "packages/retrieval/test/answer-value-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/answer-writer-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/answer-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

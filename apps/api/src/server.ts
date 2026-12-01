@@ -43,7 +43,7 @@ import {
   registerSearchRoutes,
   warmUpRetrievalModels,
 } from "./routes/search.js";
-import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
+import type { AdmissionObservation } from "./admission-observation.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerSourceOriginalRoutes } from "./routes/source-original.js";
@@ -89,7 +89,7 @@ config({
 
 export interface ApiServerDependencies {
   /** Explicit evaluation-only sink; absent in normal deployment. */
-  s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
+  admissionObservationSink?: (record: AdmissionObservation) => void;
   contextTokenizer?: Tokenizer;
   queryTransformer?: QueryTransformerPort;
   /** Optional injected relevance-only model for controlled experiments. */
@@ -405,8 +405,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           crossEncoderRerankMaxCandidates: runtimeConfig.bgeRerankMaxCandidates,
         }
       : {}),
-    ...(dependencies.s2AdmissionShadowSink
-      ? { s2AdmissionShadowSink: dependencies.s2AdmissionShadowSink }
+    ...(dependencies.admissionObservationSink
+      ? { admissionObservationSink: dependencies.admissionObservationSink }
       : {}),
     ...(dependencies.contextTokenizer
       ? { contextTokenizer: dependencies.contextTokenizer }

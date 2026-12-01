@@ -4,7 +4,7 @@
  * reader, and it never accepts gold labels or returns source text.
  */
 import { createHash } from "node:crypto";
-import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
+import type { AdmissionObservation } from "./admission-observation.js";
 
 const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
@@ -80,7 +80,7 @@ export interface S2SourceRebindResult {
  * identical occurrences would fabricate an original-source offset.
  */
 export function rebindS2AdmissionToSource(
-  observation: S2AdmissionShadowObservation,
+  observation: AdmissionObservation,
   source: S2AuthorizedSourceSnapshot,
 ): S2SourceRebindResult {
   if (

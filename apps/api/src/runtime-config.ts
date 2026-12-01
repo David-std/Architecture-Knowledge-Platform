@@ -187,9 +187,27 @@ function optionalFraction(env: NodeJS.ProcessEnv, name: string): number | null {
   return parsed;
 }
 
+/**
+ * Settings renamed in the 0.4 release. A deployment that still sets an old
+ * name fails at start-up instead of silently losing the setting. Remove this
+ * guard in the first release after 0.4.
+ */
+const RENAMED_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
+  AKP_S2_BGE_RERANK_ENABLED: "AKP_BGE_RERANK_ENABLED",
+  AKP_S2_BGE_RERANK_MAX_CANDIDATES: "AKP_BGE_RERANK_MAX_CANDIDATES",
+});
+
+function rejectRenamedSettings(env: NodeJS.ProcessEnv): void {
+  for (const [previous, current] of Object.entries(RENAMED_SETTINGS)) {
+    if (env[previous] !== undefined)
+      throw new Error(`${previous} was renamed to ${current}`);
+  }
+}
+
 export function loadApiRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): ApiRuntimeConfig {
+  rejectRenamedSettings(env);
   const evidenceVerifierProvider = verifierProvider(env);
   const transformProvider = queryTransformProvider(env);
   const evidenceVerifierMode = env.AKP_EVIDENCE_VERIFIER_MODE ?? "SHADOW";
@@ -371,7 +389,7 @@ export function loadApiRuntimeConfig(
     ),
     evidenceReader,
     queryTransformProvider: transformProvider,
-    bgeRerankEnabled: booleanSetting(env, "AKP_S2_BGE_RERANK_ENABLED", false),
+    bgeRerankEnabled: booleanSetting(env, "AKP_BGE_RERANK_ENABLED", false),
     modelWarmUp: booleanSetting(
       env,
       "AKP_MODEL_WARMUP",
@@ -379,7 +397,7 @@ export function loadApiRuntimeConfig(
     ),
     bgeRerankMaxCandidates: integerSetting(
       env,
-      "AKP_S2_BGE_RERANK_MAX_CANDIDATES",
+      "AKP_BGE_RERANK_MAX_CANDIDATES",
       4,
       1,
       32,

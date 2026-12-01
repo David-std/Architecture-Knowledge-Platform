@@ -313,7 +313,11 @@ importers:
 
   packages/domain: {}
 
-  packages/evaluation: {}
+  packages/evaluation:
+    dependencies:
+      "@akp/retrieval":
+        specifier: "*"
+        version: link:../retrieval
 
   packages/git-store:
     dependencies:

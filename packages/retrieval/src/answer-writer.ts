@@ -3,7 +3,7 @@ import {
   freezeExactWriterRequest,
   type FrozenOriginalReference,
   type WriterProbeInput,
-} from "./writer-passage-capture.js";
+} from "./answer-writer-request.js";
 
 const sha = (x: Uint8Array | string) =>
   createHash("sha256").update(x).digest("hex");
@@ -25,13 +25,13 @@ const boundary = (s: string, i: number) =>
     s.charCodeAt(i) <= 0xdfff
   );
 
-export interface AtomicWriterStatement {
+export interface AnswerWriterStatement {
   text: string;
   startUtf16: number;
   endUtf16: number;
   citationId: string;
 }
-export interface AtomicNativeWriterFreeze {
+export interface AnswerWriterFreeze {
   schemaVersion: "akp.s2.atomic-native-writer-freeze.v1";
   status: "EVALUATION_ONLY_NO_PRODUCTION_ADMISSION";
   exactRequestSha256: string;
@@ -53,7 +53,7 @@ export interface AtomicNativeWriterFreeze {
   independentGoldVerified: false;
   releaseGateAccepted: false;
 }
-export interface AtomicNativeWriterObservation {
+export interface AnswerWriterObservation {
   schemaVersion: "akp.s2.atomic-native-writer-observation.v1";
   status: "STRUCTURALLY_VALID" | "REJECTED";
   reason: string;
@@ -71,16 +71,16 @@ export interface AtomicNativeWriterObservation {
   completionTokens: number | null;
   answerText: string | null;
   abstained: boolean | null;
-  statements: AtomicWriterStatement[];
+  statements: AnswerWriterStatement[];
   allClaimsSemanticallyVerified: false;
   sourceAuthorityVerifiedByModel: false;
   releaseGateAccepted: false;
 }
-export interface AtomicNativeWriterBuild {
+export interface AnswerWriterBuild {
   requestBytes: Uint8Array;
-  freeze: AtomicNativeWriterFreeze;
+  freeze: AnswerWriterFreeze;
 }
-export function freezeAtomicNativeWriter(input: {
+export function freezeAnswerWriter(input: {
   case: WriterProbeInput;
   originals: readonly FrozenOriginalReference[];
   contextTokens: 4096 | 8192 | 16384;
@@ -92,7 +92,7 @@ export function freezeAtomicNativeWriter(input: {
   promptGuidance?: "BASELINE" | "SOURCE_ATOMIC_V2";
   /** Evaluation-only alternative JSON property ordering, canonical-only. */
   schemaFieldOrder?: "BASELINE" | "STATEMENTS_FIRST";
-}): AtomicNativeWriterBuild {
+}): AnswerWriterBuild {
   const frozen = freezeExactWriterRequest(input.case, input.originals);
   const passages = frozen.frozen.passages;
   if (
@@ -248,11 +248,11 @@ export function freezeAtomicNativeWriter(input: {
     },
   };
 }
-export function observeAtomicNativeWriter(
-  freeze: AtomicNativeWriterFreeze,
+export function observeAnswerWriter(
+  freeze: AnswerWriterFreeze,
   requestBytes: Uint8Array,
   responseBytes: Uint8Array,
-): AtomicNativeWriterObservation {
+): AnswerWriterObservation {
   if (sha(requestBytes) !== freeze.exactRequestSha256)
     fail("REQUEST_CHANGED_AFTER_FREEZE");
   if (responseBytes.length === 0 || responseBytes.length > 262144)
@@ -285,8 +285,8 @@ export function observeAtomicNativeWriter(
       : null;
   const reject = (
     reason: string,
-    rejectionDetail: AtomicNativeWriterObservation["rejectionDetail"] = null,
-  ): AtomicNativeWriterObservation => ({
+    rejectionDetail: AnswerWriterObservation["rejectionDetail"] = null,
+  ): AnswerWriterObservation => ({
     ...common,
     status: "REJECTED",
     reason,
@@ -368,7 +368,7 @@ export function observeAtomicNativeWriter(
   if (!answerText.trim() || raw.statements.length === 0)
     return reject("EMPTY_AFFIRMATIVE_ANSWER");
   const allowed = new Set(freeze.exactSourcePassages.map((p) => p.id));
-  const statements: AtomicWriterStatement[] = [];
+  const statements: AnswerWriterStatement[] = [];
   let cursor = 0;
   for (const value of raw.statements) {
     if (

@@ -64,7 +64,7 @@ export type WriterProbeInput = {
   maxTokens: number;
   passages: WriterPassage[];
 };
-export type FrozenRequest = {
+export type AnswerWriterFrozenRequest = {
   schemaVersion: "akp.s2.writer-exact-request.v1";
   status: "PRIVATE_DEVELOPMENT_PRE_PROVIDER";
   caseKeySha256: string;
@@ -88,9 +88,9 @@ export type FrozenRequest = {
   modelCitationFaithfulnessIndependentlyAdjudicated: false;
   gateAccepted: false;
 };
-export type RequestBuild = {
+export type AnswerWriterRequestBuild = {
   requestBodyBytes: Uint8Array;
-  frozen: FrozenRequest;
+  frozen: AnswerWriterFrozenRequest;
 };
 
 function decodeOriginal(ref: FrozenOriginalReference): string {
@@ -122,7 +122,7 @@ function decodeOriginal(ref: FrozenOriginalReference): string {
 export function freezeExactWriterRequest(
   input: WriterProbeInput,
   originals: readonly FrozenOriginalReference[],
-): RequestBuild {
+): AnswerWriterRequestBuild {
   if (
     ![
       input.caseKeySha256,
@@ -164,7 +164,7 @@ export function freezeExactWriterRequest(
     });
   }
   const seen = new Set<string>();
-  const passages: FrozenRequest["passages"] = [];
+  const passages: AnswerWriterFrozenRequest["passages"] = [];
   for (const item of input.passages) {
     if (
       !/^(SRC|SECTION)[1-9][0-9]*$/u.test(item.id) ||
@@ -251,7 +251,7 @@ export function freezeExactWriterRequest(
   };
 }
 export function validateExactWriterRequest(
-  frozen: FrozenRequest,
+  frozen: AnswerWriterFrozenRequest,
   sent: Uint8Array,
 ) {
   if (
@@ -282,7 +282,7 @@ export function validateExactWriterRequest(
   return true;
 }
 export function sealExactWriterResponse(
-  frozen: FrozenRequest,
+  frozen: AnswerWriterFrozenRequest,
   exactSentBytes: Uint8Array,
   rawResponseBytes: Uint8Array,
   elapsedMs: number,
