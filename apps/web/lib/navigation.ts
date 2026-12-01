@@ -14,6 +14,7 @@ export const navigation = [
     label: "Conocimiento",
     links: [
       { href: "/ask", label: "Preguntar" },
+      { href: "/knowledge-bases", label: "Bases de conocimiento" },
       { href: "/search", label: "Buscar" },
       { href: "/sources", label: "Fuentes" },
       { href: "/graph", label: "Grafo" },
@@ -61,7 +62,7 @@ export function areaForPath(pathname: string): NavigationArea | null {
   )
     return "work";
   if (
-    /^\/(ask|search|sources|graph|author|documents|knowledge)(\/|$)/.test(
+    /^\/(ask|knowledge-bases|search|sources|graph|author|documents|knowledge)(\/|$)/.test(
       pathname,
     )
   )

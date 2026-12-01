@@ -1447,6 +1447,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/knowledge/[id]/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1572,6 +1582,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/knowledge-base.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/knowledge-base.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/navigation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1618,6 +1638,11 @@
     },
     {
       "path": "apps/web/ROUTES.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/scripts/copy-standalone-assets.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
