@@ -7,8 +7,6 @@ import {
 } from "../admission-observation.js";
 import type { FastifyInstance } from "fastify";
 import {
-  intersectVaultPathPrefixes,
-  normalizeVaultPathPrefix,
   pathMatchesVaultPrefix,
   PostgresAuthorizationPort,
   PostgresTemporalTruthStore,
@@ -93,7 +91,6 @@ import {
   actorOf,
   hasPathAccess,
   hasSpaceAccess,
-  pathPrefixesForPermission,
   requirePermission,
   requirePrincipalAction,
 } from "../auth.js";
@@ -105,6 +102,27 @@ import {
   executeApplicationReasoning,
   type ReasoningRetrievalInvocation,
 } from "../reasoning-runtime.js";
+import {
+  assertAuthorizedRetrievalRequest,
+  AuthorizedRetrievalScope,
+  resolveAuthorizedKnowledgeRetrieval,
+  retrievalAuthorizationErrorStatus,
+  searchPostInferenceAuthorityUnchanged,
+} from "../retrieval/authorized-scope.js";
+import {
+  ALL_GRAPH_RELATION_TYPES,
+  GRAPH_HARD_MAX_FANOUT,
+  GraphScope,
+  GraphTraversalPolicy,
+  normalizeGraphPolicy,
+  normalizeGraphScopes,
+  normalizeRawScopes,
+  pathAllowedByScopes,
+  rawScopesForActor,
+  requiresSourceRead,
+  sameStringSet,
+  UUID_PATTERN,
+} from "../retrieval/scope-policy.js";
 
 const telemetry = new OpenTelemetryBridge();
 
@@ -157,24 +175,6 @@ const UNSAFE_LOCATOR_KEY =
   /^(?:source(?:uri|_uri)|local(?:path|_path)|absolute(?:path|_path)|repository(?:path|_path)|canonical(?:path|_path)|object(?:key|_key)|endpoint|host|file|url|uri)$/i;
 const ABSOLUTE_LOCATOR_TOKEN =
   /(?:[A-Za-z]:[\\/]|\\\\|file:\/\/|\/(?:Users|home|tmp|var)\/)[^\s"']+/;
-
-export type GraphDirectionPolicy = "outgoing" | "incoming" | "both";
-
-/** Bounded policy for recursive graph expansion at the API query boundary. */
-export interface GraphTraversalPolicy {
-  maxHops: number;
-  allowedRelationTypes: readonly GraphRelationType[];
-  relationWeights: Partial<Record<GraphRelationType, number>>;
-  decay: number;
-  directionPolicy: GraphDirectionPolicy;
-  maxPathsPerCandidate: number;
-  maxCandidates: number;
-}
-
-interface GraphScope {
-  vaultId: string;
-  pathPrefix: string | null;
-}
 
 interface GraphTraversalRow {
   seed_document_id: string;
@@ -249,220 +249,6 @@ interface CodeChannelRow extends DocumentChannelRow {
   match_reason?: string;
   code_support_text?: string;
   code_citations?: string[];
-}
-
-const ALL_GRAPH_RELATION_TYPES: readonly GraphRelationType[] =
-  GraphRelationType.options;
-
-const GRAPH_HARD_MAX_HOPS = 3;
-const GRAPH_HARD_MAX_PATHS = 10;
-const GRAPH_HARD_MAX_CANDIDATES = 100;
-const GRAPH_HARD_MAX_FANOUT = 10;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function boundedNumber(
-  value: unknown,
-  fallback: number,
-  minimum: number,
-  maximum: number,
-): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.max(minimum, Math.min(maximum, Math.trunc(value)));
-}
-
-function boundedNonNegativeNumber(value: unknown, fallback: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.max(0, Math.min(100, value));
-}
-
-function normalizeGraphScopes(
-  vaultIds: readonly string[],
-  graphScopes:
-    readonly { vaultId: string; pathPrefix: string | null }[] | undefined,
-): GraphScope[] {
-  const allowedVaults = new Set(vaultIds);
-  const source =
-    graphScopes ?? vaultIds.map((vaultId) => ({ vaultId, pathPrefix: null }));
-  const scopesByVault = new Map<string, GraphScope>();
-  const conflictingVaults = new Set<string>();
-  for (const scope of source) {
-    if (
-      typeof scope?.vaultId !== "string" ||
-      !allowedVaults.has(scope.vaultId) ||
-      (scope.pathPrefix !== null && typeof scope.pathPrefix !== "string")
-    ) {
-      continue;
-    }
-    const pathPrefix = normalizeVaultPathPrefix(scope.pathPrefix);
-    if (pathPrefix === undefined) {
-      scopesByVault.delete(scope.vaultId);
-      conflictingVaults.add(scope.vaultId);
-      continue;
-    }
-    const existing = scopesByVault.get(scope.vaultId);
-    if (!existing) {
-      scopesByVault.set(scope.vaultId, { vaultId: scope.vaultId, pathPrefix });
-      continue;
-    }
-    const intersection = intersectVaultPathPrefixes(
-      existing.pathPrefix,
-      pathPrefix,
-    );
-    if (intersection === undefined) {
-      scopesByVault.delete(scope.vaultId);
-      conflictingVaults.add(scope.vaultId);
-      continue;
-    }
-    scopesByVault.set(scope.vaultId, {
-      vaultId: scope.vaultId,
-      pathPrefix: intersection,
-    });
-  }
-  for (const vaultId of conflictingVaults) scopesByVault.delete(vaultId);
-  return [...scopesByVault.values()];
-}
-
-function normalizeRawScopes(
-  vaultIds: readonly string[],
-  rawScopes:
-    readonly { vaultId: string; pathPrefix: string | null }[] | undefined,
-  requireExplicit: boolean,
-): GraphScope[] {
-  const allowedVaults = new Set(vaultIds);
-  const source =
-    rawScopes ??
-    (requireExplicit
-      ? []
-      : vaultIds.map((vaultId) => ({ vaultId, pathPrefix: null })));
-  const seen = new Set<string>();
-  const normalized: GraphScope[] = [];
-  for (const scope of source) {
-    if (
-      typeof scope?.vaultId !== "string" ||
-      !allowedVaults.has(scope.vaultId) ||
-      (scope.pathPrefix !== null && typeof scope.pathPrefix !== "string")
-    ) {
-      continue;
-    }
-    const pathPrefix = normalizeVaultPathPrefix(scope.pathPrefix);
-    if (pathPrefix === undefined) continue;
-    const key = `${scope.vaultId}:${pathPrefix ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    normalized.push({ vaultId: scope.vaultId, pathPrefix });
-  }
-  return normalized;
-}
-
-function pathAllowedByScopes(
-  relativePath: string,
-  vaultId: string,
-  scopes: readonly GraphScope[],
-): boolean {
-  return scopes.some(
-    (scope) =>
-      scope.vaultId === vaultId &&
-      pathMatchesVaultPrefix(relativePath, scope.pathPrefix),
-  );
-}
-
-function rawScopesForActor(
-  actor: NonNullable<ReturnType<typeof actorOf>>,
-  spaceId: string,
-  accessByVault: AuthorizedVaultScope["accessByVault"],
-): GraphScope[] {
-  const knowledgePrefixes = pathPrefixesForPermission(
-    actor,
-    spaceId,
-    "knowledge:read",
-  );
-  const sourcePrefixes = pathPrefixesForPermission(
-    actor,
-    spaceId,
-    "source:read",
-  );
-  const scopes: GraphScope[] = [];
-  for (const [vaultId, access] of Object.entries(accessByVault)) {
-    if (!access.permissions.includes("source:read")) continue;
-    for (const knowledgePrefix of knowledgePrefixes) {
-      for (const sourcePrefix of sourcePrefixes) {
-        const actorPrefix = intersectVaultPathPrefixes(
-          knowledgePrefix,
-          sourcePrefix,
-        );
-        if (actorPrefix === undefined) continue;
-        const pathPrefix = intersectVaultPathPrefixes(
-          actorPrefix,
-          access.pathPrefix,
-        );
-        if (pathPrefix === undefined) continue;
-        scopes.push({ vaultId, pathPrefix });
-      }
-    }
-  }
-  return normalizeRawScopes(Object.keys(accessByVault), scopes, true);
-}
-
-function requiresSourceRead(layer: string, type: string): boolean {
-  return layer === "resource" || type === "raw-resource";
-}
-
-function normalizeGraphPolicy(
-  input: Partial<GraphTraversalPolicy> | undefined,
-  plan: QueryPlan,
-  limit: number,
-): GraphTraversalPolicy {
-  const maxHops = boundedNumber(
-    input?.maxHops,
-    boundedNumber(plan.maxGraphHops, 1, 0, GRAPH_HARD_MAX_HOPS),
-    0,
-    GRAPH_HARD_MAX_HOPS,
-  );
-  const maxPathsPerCandidate = boundedNumber(
-    input?.maxPathsPerCandidate,
-    3,
-    1,
-    GRAPH_HARD_MAX_PATHS,
-  );
-  const maxCandidates = boundedNumber(
-    input?.maxCandidates,
-    Math.max(Number.isFinite(limit) ? Math.trunc(limit) * 2 : 20, 20),
-    1,
-    GRAPH_HARD_MAX_CANDIDATES,
-  );
-  const allowedRelationTypes =
-    input?.allowedRelationTypes === undefined
-      ? [...ALL_GRAPH_RELATION_TYPES]
-      : ALL_GRAPH_RELATION_TYPES.filter((relationType) =>
-          input.allowedRelationTypes?.includes(relationType),
-        );
-  const relationWeights: Partial<Record<GraphRelationType, number>> = {};
-  for (const relationType of ALL_GRAPH_RELATION_TYPES) {
-    relationWeights[relationType] = boundedNonNegativeNumber(
-      input?.relationWeights?.[relationType],
-      1,
-    );
-  }
-  const directionPolicy =
-    input?.directionPolicy === "outgoing" ||
-    input?.directionPolicy === "incoming" ||
-    input?.directionPolicy === "both"
-      ? input.directionPolicy
-      : "both";
-  const decay =
-    typeof input?.decay === "number" && Number.isFinite(input.decay)
-      ? Math.max(0, Math.min(1, input.decay))
-      : 0.5;
-  return {
-    maxHops,
-    allowedRelationTypes,
-    relationWeights,
-    decay,
-    directionPolicy,
-    maxPathsPerCandidate,
-    maxCandidates,
-  };
 }
 
 /** A rule-themed source or unreviewed projection must not gain mandatory selection priority. */
@@ -792,12 +578,6 @@ interface CurrentContextDocumentRow {
   trust_tier: string;
   layer: string;
   type: string;
-}
-
-function sameStringSet(left: readonly string[], right: readonly string[]) {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((value) => rightSet.has(value));
 }
 
 function sameAuthorizedVaultAccess(
@@ -4211,216 +3991,6 @@ export async function queryKnowledge(
     });
   }
   return finalResults;
-}
-
-/** One API-owned authorization decision, reused by Search and Context (and MCP via HTTP). */
-export interface AuthorizedRetrievalScope {
-  principalVaultId: string | null;
-  spaceId: string;
-  vaultIds: string[];
-  accessByVault: AuthorizedVaultScope["accessByVault"];
-  graphScopes: GraphScope[];
-  rawScopes: GraphScope[];
-  pathAuthorizer: (documentPath: string, vaultId?: string) => boolean;
-}
-
-export async function resolveAuthorizedKnowledgeRetrieval(
-  db: Postgres,
-  actor: NonNullable<ReturnType<typeof actorOf>>,
-  input: Pick<SearchInput, "spaceId" | "vaultId" | "vaultIds" | "federated">,
-): Promise<AuthorizedRetrievalScope> {
-  if (!hasSpaceAccess(actor, input.spaceId, "knowledge:read")) {
-    throw new Error("SPACE_ACCESS_DENIED");
-  }
-  const principalVaultId =
-    actor.principalKind === "AGENT_PROCESS" ? actor.principalVaultId : null;
-  const explicitlyRequestedVaults = [
-    ...(input.vaultId ? [input.vaultId] : []),
-    ...input.vaultIds,
-  ];
-  if (
-    principalVaultId &&
-    (input.federated ||
-      explicitlyRequestedVaults.some((id) => id !== principalVaultId))
-  ) {
-    throw new Error("PRINCIPAL_VAULT_SCOPE_DENIED");
-  }
-  const resolved = await new PostgresAuthorizationPort(db).resolveVaultScope({
-    userId: actor.id,
-    spaceId: input.spaceId,
-    permission: "knowledge:read",
-    ...(principalVaultId
-      ? { vaultId: principalVaultId }
-      : input.vaultId
-        ? { vaultId: input.vaultId }
-        : {}),
-    vaultIds: principalVaultId ? [principalVaultId] : input.vaultIds,
-    federated: principalVaultId ? false : input.federated,
-  });
-  const vaultIds = resolved.vaultIds;
-  const accessByVault = resolved.accessByVault;
-  const actorPathPrefixes = pathPrefixesForPermission(
-    actor,
-    input.spaceId,
-    "knowledge:read",
-  );
-  const graphScopes = Object.entries(accessByVault).flatMap(
-    ([vaultId, access]) =>
-      actorPathPrefixes.flatMap((actorPathPrefix) => {
-        const pathPrefix = intersectVaultPathPrefixes(
-          actorPathPrefix,
-          access.pathPrefix,
-        );
-        return pathPrefix === undefined ? [] : [{ vaultId, pathPrefix }];
-      }),
-  );
-  const pathAuthorizer = (documentPath: string, vaultId?: string) => {
-    const access = accessByVault[String(vaultId ?? "")];
-    if (!access) return false;
-    return (
-      pathMatchesVaultPrefix(documentPath, access.pathPrefix) &&
-      hasPathAccess(actor, input.spaceId, "knowledge:read", documentPath)
-    );
-  };
-  return {
-    principalVaultId,
-    spaceId: input.spaceId,
-    vaultIds,
-    accessByVault,
-    graphScopes,
-    rawScopes: rawScopesForActor(actor, input.spaceId, accessByVault),
-    pathAuthorizer,
-  };
-}
-
-export function retrievalAuthorizationErrorStatus(code: string): number {
-  switch (code) {
-    case "SPACE_ACCESS_DENIED":
-    case "PRINCIPAL_VAULT_SCOPE_DENIED":
-    case "VAULT_ACCESS_DENIED":
-      return 403;
-    case "VAULT_SCOPE_NOT_FOUND":
-      return 404;
-    case "AUTHORIZATION_INDETERMINATE":
-    case "AUTHORIZATION_BACKEND_UNAVAILABLE":
-      return 503;
-    default:
-      return 400;
-  }
-}
-
-/** Recheck exactly the same authority AFTER any long-running semantic Reader.
- * A valid pre-inference snapshot cannot justify a later Search hit if current
- * database membership or path restrictions changed during model execution.
- * This does NOT establish SOURCE object-store SHA or semantic truth.
- */
-export function searchPostInferenceAuthorityUnchanged(
-  before: Pick<
-    AuthorizedRetrievalScope,
-    | "spaceId"
-    | "vaultIds"
-    | "principalVaultId"
-    | "accessByVault"
-    | "graphScopes"
-    | "rawScopes"
-    | "pathAuthorizer"
-  >,
-  after: Pick<
-    AuthorizedRetrievalScope,
-    | "spaceId"
-    | "vaultIds"
-    | "principalVaultId"
-    | "accessByVault"
-    | "graphScopes"
-    | "rawScopes"
-    | "pathAuthorizer"
-  >,
-  returned: readonly Pick<SearchHit, "vaultId" | "document">[],
-): boolean {
-  if (
-    before.spaceId !== after.spaceId ||
-    before.principalVaultId !== after.principalVaultId ||
-    !before.vaultIds.length ||
-    !sameStringSet(before.vaultIds, after.vaultIds)
-  )
-    return false;
-
-  const authorityAccess = (scope: typeof before): string[] | null => {
-    const result: string[] = [];
-    const allowed = new Set(scope.vaultIds);
-    const ids = Object.keys(scope.accessByVault);
-    if (ids.length !== allowed.size || ids.some((id) => !allowed.has(id)))
-      return null;
-    for (const id of [...scope.vaultIds].sort()) {
-      const access = scope.accessByVault[id];
-      if (!access) return null;
-      result.push(id + ":" + (access.pathPrefix ?? ""));
-    }
-    return result;
-  };
-  const scopeGrants = (
-    grants: readonly { vaultId: string; pathPrefix: string | null }[],
-    valid: Set<string>,
-  ): string[] | null => {
-    if (grants.some((grant) => !valid.has(grant.vaultId))) return null;
-    return grants
-      .map((grant) => grant.vaultId + ":" + (grant.pathPrefix ?? ""))
-      .sort();
-  };
-  const sameArray = (
-    a: readonly string[] | null,
-    b: readonly string[] | null,
-  ) =>
-    a !== null &&
-    b !== null &&
-    a.length === b.length &&
-    a.every((item, index) => item === b[index]);
-  const ids = new Set(before.vaultIds);
-  if (
-    !sameArray(authorityAccess(before), authorityAccess(after)) ||
-    !sameArray(
-      scopeGrants(before.graphScopes, ids),
-      scopeGrants(after.graphScopes, ids),
-    ) ||
-    !sameArray(
-      scopeGrants(before.rawScopes, ids),
-      scopeGrants(after.rawScopes, ids),
-    )
-  )
-    return false;
-  return returned.every(
-    (hit) =>
-      ids.has(hit.vaultId) &&
-      typeof hit.document?.path === "string" &&
-      hit.document.path.length > 0 &&
-      before.pathAuthorizer(hit.document.path, hit.vaultId) &&
-      after.pathAuthorizer(hit.document.path, hit.vaultId),
-  );
-}
-
-/** No downstream operation may widen a resolved authority through its query. */
-export function assertAuthorizedRetrievalRequest(
-  input: Pick<SearchInput, "spaceId" | "vaultId" | "vaultIds" | "federated">,
-  authority: Pick<AuthorizedRetrievalScope, "spaceId" | "vaultIds">,
-): void {
-  const authorized = new Set(authority.vaultIds);
-  const explicitlyRequested = new Set([
-    ...(input.vaultId ? [input.vaultId] : []),
-    ...input.vaultIds,
-  ]);
-  if (
-    !authority.vaultIds.length ||
-    input.spaceId !== authority.spaceId ||
-    // Reject widening in either direction. An explicitly narrowed federated
-    // query must never inherit the rest of a previously resolved vault set.
-    [...explicitlyRequested].some((id) => !authorized.has(id)) ||
-    (explicitlyRequested.size > 0 &&
-      authority.vaultIds.some((id) => !explicitlyRequested.has(id))) ||
-    (!input.federated &&
-      (authority.vaultIds.length > 1 || explicitlyRequested.size > 1))
-  ) {
-    throw new Error("RETRIEVAL_AUTHORIZED_SCOPE_MISMATCH");
-  }
 }
 
 /** The one typed, scoped query invocation for both HTTP search and context. */

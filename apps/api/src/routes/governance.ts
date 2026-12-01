@@ -25,11 +25,9 @@ import {
   rebuildManagedRelations,
   rebuildSpaceProjections,
 } from "../projections.js";
-import {
-  executeScopedKnowledgeRetrieval,
-  resolveAuthorizedKnowledgeRetrieval,
-  retrievalAuthorizationErrorStatus,
-} from "./search.js";
+import { executeScopedKnowledgeRetrieval } from "./search.js";
+import { retrievalAuthorizationErrorStatus } from "../retrieval/authorized-scope.js";
+import { resolveAuthorizedKnowledgeRetrieval } from "../retrieval/authorized-scope.js";
 
 function managedRepositoryPath(): string {
   return (

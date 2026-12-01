@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  assertAuthorizedRetrievalRequest,
-  searchPostInferenceAuthorityUnchanged,
-} from "../src/routes/search.js";
+import { assertAuthorizedRetrievalRequest } from "../src/retrieval/authorized-scope.js";
+import { searchPostInferenceAuthorityUnchanged } from "../src/retrieval/authorized-scope.js";
 
 const vaultA = "11111111-1111-4111-8111-111111111111";
 const vaultB = "22222222-2222-4222-8222-222222222222";

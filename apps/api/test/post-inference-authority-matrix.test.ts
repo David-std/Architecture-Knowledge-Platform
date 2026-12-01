@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  assertAuthorizedRetrievalRequest,
-  searchPostInferenceAuthorityUnchanged,
-} from "../src/routes/search.js";
+import { assertAuthorizedRetrievalRequest } from "../src/retrieval/authorized-scope.js";
+import { searchPostInferenceAuthorityUnchanged } from "../src/retrieval/authorized-scope.js";
 
 /**
  * WP-01-S: deterministic Search/Context post-inference authorization matrix.

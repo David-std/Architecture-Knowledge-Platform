@@ -232,6 +232,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/retrieval/authorized-scope.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/retrieval/scope-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/review-draft.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

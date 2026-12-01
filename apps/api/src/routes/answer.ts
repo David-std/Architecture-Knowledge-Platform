@@ -25,10 +25,8 @@ import {
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
 import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
-import {
-  resolveAuthorizedKnowledgeRetrieval,
-  searchPostInferenceAuthorityUnchanged,
-} from "./search.js";
+import { searchPostInferenceAuthorityUnchanged } from "../retrieval/authorized-scope.js";
+import { resolveAuthorizedKnowledgeRetrieval } from "../retrieval/authorized-scope.js";
 
 const sha = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
