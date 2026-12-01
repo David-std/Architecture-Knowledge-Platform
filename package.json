@@ -79,7 +79,6 @@
     "benchmark:structured-proposition-family-disjoint": "tsx scripts/structured-proposition-family-disjoint-benchmark.ts"
   },
   "devDependencies": {
-    "@types/mime-types": "^3.0.1",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.11.0",
     "dependency-cruiser": "^16.0.0",
@@ -91,13 +90,8 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@fastify/cors": "^11.3.0",
-    "@fastify/rate-limit": "^11.2.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "commander": "^15.0.0",
     "dotenv": "^17.4.2",
-    "gray-matter": "^4.0.3",
-    "mime-types": "^3.0.2",
     "minio": "^8.0.7",
     "pg": "^8.13.0",
     "yaml": "^2.9.0"

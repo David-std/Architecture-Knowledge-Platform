@@ -28,6 +28,7 @@
     "mime-types": "^3.0.2"
   },
   "devDependencies": {
+    "@types/mime-types": "^3.0.1",
     "tsx": "^4.0.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.12"
