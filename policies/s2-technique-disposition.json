@@ -595,7 +595,7 @@
       "disposition": "RETIRED",
       "sourceSection": 92,
       "files": [],
-      "decision": "Retired (dab4925b): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition RUNTIME_OPT_IN. Authenticated audit of externally supplied Writer statements; no provider generation or independent full answer proof."
+      "decision": "Retired (c6d2ad03): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition RUNTIME_OPT_IN. Authenticated audit of externally supplied Writer statements; no provider generation or independent full answer proof."
     },
     {
       "id": "source-section-independent-selection",
@@ -700,7 +700,7 @@
       "disposition": "RETIRED",
       "sourceSection": 97,
       "files": [],
-      "decision": "Retired (dab4925b): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition SHADOW_ONLY. Separately opted-in observation of previously unreviewed questions on exact currently authorized original SOURCE with an approved different-question anchor. Original SHA, ACL, revision, post-inference anchor proof and frozen native citations are checked, but the anchor's relation and model statements are NEVER semantically admitted; only redacted diagnostics are returned."
+      "decision": "Retired (c6d2ad03): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition SHADOW_ONLY. Separately opted-in observation of previously unreviewed questions on exact currently authorized original SOURCE with an approved different-question anchor. Original SHA, ACL, revision, post-inference anchor proof and frozen native citations are checked, but the anchor's relation and model statements are NEVER semantically admitted; only redacted diagnostics are returned."
     },
     {
       "id": "private-unseen-question-source-and-writer-review-custody",
@@ -818,7 +818,7 @@
       "disposition": "RETIRED",
       "sourceSection": 110,
       "files": [],
-      "decision": "Retired (dab4925b): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition EVALUATION_ONLY. Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
+      "decision": "Retired (c6d2ad03): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition EVALUATION_ONLY. Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
     },
     {
       "id": "bm25-unit-lexical",
@@ -849,14 +849,14 @@
       "path": "apps/api/src/routes/s2-native-writer.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 95,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "apps/api/src/routes/s2-writer-claims.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 92,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -870,14 +870,14 @@
       "path": "apps/api/src/s2-projected-question-source-shadow.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 139,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "apps/api/src/s2-reviewed-source-proposition-service.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 92,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -898,42 +898,42 @@
       "path": "apps/api/src/s2-writer-audit-core.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 95,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "apps/api/src/s2-writer-context.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 95,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "apps/api/src/section-candidate-shadow.ts",
       "formerDisposition": "REQUIRES_CUTOVER",
       "sourceSection": 22,
-      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "lastCommit": "1e363ae9e58434b9b0f7fe7eb5ab955e3528a189",
       "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
     },
     {
       "path": "apps/api/src/section-manifest-rebind.ts",
       "formerDisposition": "REQUIRES_CUTOVER",
       "sourceSection": 22,
-      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "lastCommit": "1e363ae9e58434b9b0f7fe7eb5ab955e3528a189",
       "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
     },
     {
       "path": "apps/api/src/section-original-rebind.ts",
       "formerDisposition": "REQUIRES_CUTOVER",
       "sourceSection": 22,
-      "lastCommit": "d28ed2fd1319b3bf726726bdc43c12f02a75b8b3",
+      "lastCommit": "1e363ae9e58434b9b0f7fe7eb5ab955e3528a189",
       "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
     },
     {
       "path": "apps/api/test/s2-reviewed-source-live.integration.test.ts",
       "formerDisposition": "UNIMPLEMENTED_GATE",
       "sourceSection": 93,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -947,14 +947,14 @@
       "path": "packages/evaluation/src/s2-development-http-journey-metrics.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 111,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/evaluation/src/s2-development-http-writer-metrics.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 110,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -975,7 +975,7 @@
       "path": "packages/evaluation/src/s2-esa-outcome.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 139,
-      "lastCommit": "a054a747ee01b033ab386adcb96a9475ff307095",
+      "lastCommit": "d151ca7c55cde839d7c26ecabb955dcd738c0bf6",
       "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
     },
     {
@@ -1003,7 +1003,7 @@
       "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 28,
-      "lastCommit": "a054a747ee01b033ab386adcb96a9475ff307095",
+      "lastCommit": "d151ca7c55cde839d7c26ecabb955dcd738c0bf6",
       "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
     },
     {
@@ -1038,21 +1038,21 @@
       "path": "packages/evaluation/test/s2-development-http-journey-metrics.test.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 111,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/evaluation/test/s2-development-http-writer-metrics.test.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 110,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/retrieval/src/governed-writer-claims.ts",
       "formerDisposition": "RUNTIME_OPT_IN",
       "sourceSection": 92,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -1080,7 +1080,7 @@
       "path": "packages/retrieval/src/s2-native-lexical-window.ts",
       "formerDisposition": "SHADOW_ONLY",
       "sourceSection": 128,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
@@ -1115,7 +1115,7 @@
       "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
       "formerDisposition": "SHADOW_ONLY",
       "sourceSection": 128,
-      "lastCommit": "dab4925b039641489b02f0814445b744f5d35631",
+      "lastCommit": "c6d2ad03000765cf308e6353df929cc0ec2c7e2a",
       "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
