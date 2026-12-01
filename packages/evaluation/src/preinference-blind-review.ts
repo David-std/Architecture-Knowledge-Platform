@@ -18,7 +18,7 @@ const h = (salt: string, s: string) =>
     .update(s, "utf8")
     .digest("hex");
 const fail = (s: string): never => {
-  throw Error("S2_PREINFERENCE_BLIND_" + s);
+  throw Error("PREINFERENCE_BLIND_" + s);
 };
 type ReviewerCase = {
   reviewCaseKey: string;

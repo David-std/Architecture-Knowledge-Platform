@@ -205,7 +205,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
   });
   it("refuses statements-first on the duplicated-answer contract", () => {
     expect(() => fixture(undefined, undefined, "STATEMENTS_FIRST")).toThrow(
-      "S2_ATOMIC_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
+      "ANSWER_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
     );
   });
   it("accepts claims-only source-bound citations and derives abstention without a model bool", () => {
@@ -264,10 +264,10 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       expect(observed.releaseGateAccepted).toBe(false);
     }
     expect(() => fixture("CLAIMS_ONLY", "SOURCE_ATOMIC_V2")).toThrow(
-      "S2_ATOMIC_WRITER_CLAIMS_ONLY_REQUIRES_BASELINE_GUIDANCE",
+      "ANSWER_WRITER_CLAIMS_ONLY_REQUIRES_BASELINE_GUIDANCE",
     );
     expect(() => fixture("CLAIMS_ONLY", undefined, "STATEMENTS_FIRST")).toThrow(
-      "S2_ATOMIC_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
+      "ANSWER_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",
     );
   });
   it("freezes exact source spans and SECTION citations without implicit admission", () => {
@@ -519,7 +519,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
         Buffer.from(f.requestBytes).subarray(1),
         response({ answerText: "", statements: [], abstained: true }),
       ),
-    ).toThrow("S2_ATOMIC_WRITER_REQUEST_CHANGED_AFTER_FREEZE");
+    ).toThrow("ANSWER_WRITER_REQUEST_CHANGED_AFTER_FREEZE");
   });
   it("refuses unbound passage rather than papering over missing original bytes", () => {
     expect(() =>
@@ -544,7 +544,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
         contextTokens: 8192,
         maxOutputTokens: 384,
       }),
-    ).toThrow("S2_ATOMIC_WRITER_NO_EXACT_ORIGINAL_PASSAGES");
+    ).toThrow("ANSWER_WRITER_NO_EXACT_ORIGINAL_PASSAGES");
   });
 });
 

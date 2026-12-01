@@ -16,7 +16,7 @@ const obj = (x: unknown): x is Record<string, unknown> =>
 const hex = /^[a-f0-9]{64}$/u,
   sha1 = /^[a-f0-9]{40}$/u;
 const fail = (x: string): never => {
-  throw Error("S2_OWNER_HOLDOUT_" + x);
+  throw Error("OWNER_HOLDOUT_" + x);
 };
 const parse = (buf: Uint8Array, reason: string): unknown => {
   if (!buf.length || buf.length > 1_000_000) fail(reason);
@@ -136,7 +136,7 @@ export function prepareOwnerHoldout(input: {
   );
   const caseManifest = parse(input.caseManifestBytes, "BAD_CASE_MANIFEST");
   if (!obj(originalManifest) || !obj(caseManifest))
-    throw Error("S2_OWNER_HOLDOUT_MANIFEST_SCOPE_OR_FREEZE_INVALID");
+    throw Error("OWNER_HOLDOUT_MANIFEST_SCOPE_OR_FREEZE_INVALID");
   if (
     !obj(originalManifest) ||
     originalManifest.schemaVersion !==
@@ -224,7 +224,7 @@ export function prepareOwnerHoldout(input: {
       blob(file.originalBytes) !== record.upstreamGitBlobSha1
     )
       fail("ORIGINAL_FILE_BYTES_NOT_FROZEN");
-    if (!record) throw Error("S2_OWNER_HOLDOUT_ORIGINAL_FILE_BYTES_NOT_FROZEN");
+    if (!record) throw Error("OWNER_HOLDOUT_ORIGINAL_FILE_BYTES_NOT_FROZEN");
     let text = "";
     try {
       text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
@@ -291,7 +291,7 @@ export function prepareOwnerHoldout(input: {
         x.publisher === v.sourceFamily && x.relativePath === v.relativePath,
     );
     if (!original)
-      throw Error("S2_OWNER_HOLDOUT_QUESTION_SOURCE_NOT_IN_CANDIDATES");
+      throw Error("OWNER_HOLDOUT_QUESTION_SOURCE_NOT_IN_CANDIDATES");
     if (v.proposedDisposition === "NOT_SUPPORTED") {
       unsupported++;
       if (

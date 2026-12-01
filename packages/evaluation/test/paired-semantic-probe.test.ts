@@ -137,9 +137,9 @@ describe("bounded single-inference paired semantic observations", () => {
   it("rejects unversioned readers, invalid cache sizes and alias port identities", () => {
     expect(() =>
       createPairedSemanticPorts({ ...reader(), id: "reader" }),
-    ).toThrow("S2_PAIRED_READER_INVALID");
+    ).toThrow("PAIRED_READER_INVALID");
     expect(() => createPairedSemanticPorts(reader(), 129)).toThrow(
-      "S2_PAIRED_READER_INVALID",
+      "PAIRED_READER_INVALID",
     );
   });
 });

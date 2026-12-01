@@ -6,7 +6,7 @@ const isSha = (s: unknown): s is string =>
   typeof s === "string" && /^[a-f0-9]{64}$/u.test(s);
 const isRev = (s: string) => /^[a-f0-9]{40}$/u.test(s);
 const fail = (x: string): never => {
-  throw Error("S2_EXTERNAL_INTAKE_" + x);
+  throw Error("EXTERNAL_INTAKE_" + x);
 };
 const HEAD = [
   "caseSeat",

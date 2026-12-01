@@ -137,19 +137,19 @@ describe("S2 offline BM25 shadow (not a source sufficiency or release gate)", ()
         query: "retrieved",
         candidates: [candidate, { ...candidate, passage: "another revision" }],
       }),
-    ).toThrow("S2_BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
+    ).toThrow("BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
     expect(() =>
       shadowBm25SamePool({
         query: "",
         candidates: [candidate],
       }),
-    ).toThrow("S2_BM25_INVALID_QUERY_OR_BOUNDED_POOL");
+    ).toThrow("BM25_INVALID_QUERY_OR_BOUNDED_POOL");
     expect(() =>
       shadowBm25SamePool({
         query: "retrieved",
         candidates: [{ ...candidate, passage: "x".repeat(16_385) }],
       }),
-    ).toThrow("S2_BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
+    ).toThrow("BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
   });
 
   it("is deterministic under input permutation when scores tie and uses no provider/model", () => {

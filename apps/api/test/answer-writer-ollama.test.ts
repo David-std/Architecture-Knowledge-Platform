@@ -385,7 +385,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
     vi.stubGlobal("fetch", mock);
 
     await expect(local.generate(req)).rejects.toThrow(
-      "S2_WRITER_PROVIDER_HTTP_ERROR",
+      "ANSWER_WRITER_PROVIDER_HTTP_ERROR",
     );
     expect(mock).toHaveBeenCalledTimes(2);
     const timing = local.getLastPhaseTiming();

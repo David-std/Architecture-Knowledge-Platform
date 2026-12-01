@@ -65,7 +65,7 @@ function prepared(input: HttpFrozenReaderInput): {
     !provider ||
     provider.sourcePassages.length === 0
   ) {
-    throw Error("S2_HTTP_FROZEN_NO_ADMITTED_PROVENANCE");
+    throw Error("HTTP_FROZEN_NO_ADMITTED_PROVENANCE");
   }
   // The complete original question and the HTTP-captured writer scope must
   // agree. The raw request digest was frozen by the existing HTTP bridge.
@@ -77,7 +77,7 @@ function prepared(input: HttpFrozenReaderInput): {
         provider.caseKeySha256,
     )
   )
-    throw Error("S2_HTTP_FROZEN_QUESTION_NOT_HTTP_BOUND");
+    throw Error("HTTP_FROZEN_QUESTION_NOT_HTTP_BOUND");
   const original = input.original;
   const key =
     original.vaultId +
@@ -101,7 +101,7 @@ function prepared(input: HttpFrozenReaderInput): {
     http.selectedSourceCount !== http.bridge.selectedEvidence.length ||
     provider.sourcePassages.length !== http.selectedSourceCount
   )
-    throw Error("S2_HTTP_FROZEN_SELECTED_EVIDENCE_NOT_ADMITTED");
+    throw Error("HTTP_FROZEN_SELECTED_EVIDENCE_NOT_ADMITTED");
   const evidence = selectedEvidence[0]!;
   const providerPassage = sameProviderPassage[0]!;
   if (
@@ -116,7 +116,7 @@ function prepared(input: HttpFrozenReaderInput): {
     providerPassage.original.startUtf16 !== evidence.bodyStartUtf16 ||
     providerPassage.original.endUtf16 !== evidence.bodyEndUtf16
   )
-    throw Error("S2_HTTP_FROZEN_SOURCE_REVISION_ORIGINAL_DRIFT");
+    throw Error("HTTP_FROZEN_SOURCE_REVISION_ORIGINAL_DRIFT");
   // Never infer offsets by trimming or translating. The source bytes and
   // original selection are owned by the existing retrieval-writer bridge.
   if (
@@ -124,7 +124,7 @@ function prepared(input: HttpFrozenReaderInput): {
     original.fileBytes.length > 2_000_000 ||
     sha(original.fileBytes) !== original.fileSha256
   )
-    throw Error("S2_HTTP_FROZEN_ORIGINAL_SHA_MISMATCH");
+    throw Error("HTTP_FROZEN_ORIGINAL_SHA_MISMATCH");
   const decoded = new TextDecoder("utf-8", {
     fatal: true,
     ignoreBOM: true,
@@ -141,7 +141,7 @@ function prepared(input: HttpFrozenReaderInput): {
     selectedWindow.indexOf(literal) !== selectedWindow.lastIndexOf(literal) ||
     sha(selectedWindow) !== providerPassage.textSha256
   )
-    throw Error("S2_HTTP_FROZEN_QUOTE_OUTSIDE_ADMITTED_PASSAGE");
+    throw Error("HTTP_FROZEN_QUOTE_OUTSIDE_ADMITTED_PASSAGE");
   // Reuse the raw Fastify HTTP/SOURCE replay instead of merely accepting
   // an in-memory postprocessed bridge result. This also forbids selecting
   // text from elsewhere in a full-document frozen writer window when the
@@ -181,7 +181,7 @@ function prepared(input: HttpFrozenReaderInput): {
     (replay.inlineCitationMarkers !== "ALL_PRESENT" &&
       replay.inlineCitationMarkers !== "SOME_ABSENT")
   )
-    throw Error("S2_HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
+    throw Error("HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
   const selected: FrozenReaderChoiceInput = {
     originalQuestion: input.originalQuestion,
     proposedClaim: input.proposedClaim,

@@ -50,13 +50,13 @@ export function freezeQuoteEvidenceOptions(
     maxChunkUtf16 < 256 ||
     maxChunkUtf16 > 4000
   )
-    throw Error("S2_EVIDENCE_CHOICES_INVALID_ORIGINAL");
+    throw Error("EVIDENCE_CHOICES_INVALID_ORIGINAL");
   const options: QuoteEvidenceOption[] = [];
   let start = 0;
   while (start < exactQuote.length) {
     let end = Math.min(start + maxChunkUtf16, exactQuote.length);
     if (!boundary(exactQuote, end)) end--;
-    if (end <= start) throw Error("S2_EVIDENCE_CHOICES_SPLIT_INVALID");
+    if (end <= start) throw Error("EVIDENCE_CHOICES_SPLIT_INVALID");
     const text = exactQuote.slice(start, end);
     options.push({
       id: "Q" + (options.length + 1),
@@ -65,7 +65,7 @@ export function freezeQuoteEvidenceOptions(
       text,
       textSha256: sha(text),
     });
-    if (options.length > 48) throw Error("S2_EVIDENCE_CHOICES_EXCESSIVE");
+    if (options.length > 48) throw Error("EVIDENCE_CHOICES_EXCESSIVE");
     start = end;
   }
   return {
@@ -91,7 +91,7 @@ export function buildQuoteEvidenceChoiceFormat(
       freezeQuoteEvidenceOptions(exactQuote, frozen.maxChunkUtf16),
     ) !== JSON.stringify(frozen)
   )
-    throw Error("S2_EVIDENCE_CHOICES_SCHEMA_SOURCE_DRIFT");
+    throw Error("EVIDENCE_CHOICES_SCHEMA_SOURCE_DRIFT");
   return {
     type: "object",
     additionalProperties: false,

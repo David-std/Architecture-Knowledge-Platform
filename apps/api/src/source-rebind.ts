@@ -101,7 +101,7 @@ export function rebindAdmissionToSource(
     observation.admittedCandidateCount !==
       observation.candidates.filter((item) => item.admittedByApplication).length
   ) {
-    throw new Error("S2_REBIND_OBSERVATION_OR_SCOPE_MISMATCH");
+    throw new Error("REBIND_OBSERVATION_OR_SCOPE_MISMATCH");
   }
   const authorized = new Set(source.authorizedVaultIds);
   const pinned = new Map<string, AuthorizedSourceCandidate>();
@@ -115,7 +115,7 @@ export function rebindAdmissionToSource(
       !/^[a-f0-9]{64}$/u.test(candidate.sourceUnitSha256) ||
       sha256(candidate.sourceUnitText) !== candidate.sourceUnitSha256
     ) {
-      throw new Error("S2_REBIND_UNAUTHORIZED_DUPLICATE_OR_UNPINNED_SOURCE");
+      throw new Error("REBIND_UNAUTHORIZED_DUPLICATE_OR_UNPINNED_SOURCE");
     }
     pinned.set(key, candidate);
   }
@@ -135,7 +135,7 @@ export function rebindAdmissionToSource(
         record.excerptSha256 !== sha256(snapshot.excerpt) ||
         record.trimmedExcerptUtf16Length !== snapshot.excerpt.trim().length
       ) {
-        throw new Error("S2_REBIND_IDENTITY_REVISION_OR_EXCERPT_MISMATCH");
+        throw new Error("REBIND_IDENTITY_REVISION_OR_EXCERPT_MISMATCH");
       }
       seen.add(key);
       const outcome = (

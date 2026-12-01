@@ -65,7 +65,7 @@ export function shadowBm25SamePool(input: {
     input.candidates.length === 0 ||
     input.candidates.length > 500
   ) {
-    throw new Error("S2_BM25_INVALID_QUERY_OR_BOUNDED_POOL");
+    throw new Error("BM25_INVALID_QUERY_OR_BOUNDED_POOL");
   }
   const keys = new Set<string>();
   const documents = input.candidates.map((candidate) => {
@@ -82,7 +82,7 @@ export function shadowBm25SamePool(input: {
         (!Number.isSafeInteger(candidate.baselineRank) ||
           candidate.baselineRank < 1))
     ) {
-      throw new Error("S2_BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
+      throw new Error("BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
     }
     keys.add(candidate.candidateKey);
     const tokens = s2Bm25Tokens(candidate.passage);

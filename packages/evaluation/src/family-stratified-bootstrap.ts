@@ -74,7 +74,7 @@ export function s2ClusterStratifiedPairedBootstrap(
 ) {
   const reps = options.replicates ?? 2048;
   if (!Number.isSafeInteger(reps) || reps < 128 || reps > 4096)
-    throw Error("S2_CLUSTER_BOOTSTRAP_REPLICATE_BUDGET");
+    throw Error("CLUSTER_BOOTSTRAP_REPLICATE_BUDGET");
   const families = [...new Set(cases.map((c) => c.publisherFamily))].sort();
   // Small-cluster bootstrap percentiles can be misleading; never report a CI
   // with fewer than eight complete source families.

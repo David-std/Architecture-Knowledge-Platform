@@ -11,7 +11,7 @@ import {
 const sha = (v: string | Uint8Array) =>
   createHash("sha256").update(v).digest("hex");
 const fail = (why: string): never => {
-  throw Error("S2_HTTP_WRITER_" + why);
+  throw Error("HTTP_WRITER_" + why);
 };
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -104,7 +104,7 @@ export function freezeWriterFromAuthenticatedSearchResponse(input: {
   )
     fail("ORIGINAL_HTTP_REQUEST_SCOPE_INVALID");
   if (!object(response)) {
-    throw new Error("S2_HTTP_WRITER_RESPONSE_UNTRUSTED_SCOPE_STATUS_OR_SHAPE");
+    throw new Error("HTTP_WRITER_RESPONSE_UNTRUSTED_SCOPE_STATUS_OR_SHAPE");
   }
   if (
     bridgeScope.question !== input.expectedQuestion ||
@@ -128,7 +128,7 @@ export function freezeWriterFromAuthenticatedSearchResponse(input: {
     !Array.isArray(response.hits) ||
     !Array.isArray(response.exploratoryHits)
   ) {
-    throw new Error("S2_HTTP_WRITER_RESPONSE_UNTRUSTED_SCOPE_STATUS_OR_SHAPE");
+    throw new Error("HTTP_WRITER_RESPONSE_UNTRUSTED_SCOPE_STATUS_OR_SHAPE");
   }
   if (response.hits.length > 100 || response.exploratoryHits.length > 100)
     fail("RESPONSE_LIST_SIZE_INVALID");

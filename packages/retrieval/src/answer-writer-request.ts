@@ -9,7 +9,7 @@ const hash = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
 const HEX = /^[a-f0-9]{64}$/u;
 const fail = (reason: string): never => {
-  throw new Error("S2_WRITER_CAPTURE_" + reason);
+  throw new Error("WRITER_REQUEST_" + reason);
 };
 const boundary = (s: string, n: number) =>
   Number.isSafeInteger(n) &&

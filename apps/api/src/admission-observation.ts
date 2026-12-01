@@ -134,7 +134,7 @@ export function buildAdmissionObservation(input: {
     !Number.isFinite(input.admissionElapsedMs) ||
     input.admissionElapsedMs < 0
   ) {
-    throw new Error("S2_ADMISSION_SHADOW_INVALID_DURATION");
+    throw new Error("ADMISSION_OBSERVATION_INVALID_DURATION");
   }
   const authorizedVaultIds = new Set(input.authorizedVaultIds);
   const candidateKeys = input.pool.map(retrievalAnswerabilityCandidateKey);
@@ -145,7 +145,7 @@ export function buildAdmissionObservation(input: {
       (key) => !candidateKeys.includes(key),
     )
   ) {
-    throw new Error("S2_ADMISSION_SHADOW_SCOPE_OR_CANDIDATE_MISMATCH");
+    throw new Error("ADMISSION_OBSERVATION_SCOPE_OR_CANDIDATE_MISMATCH");
   }
   const signals = new Map(
     input.assessment.candidateSignals.map((signal) => [

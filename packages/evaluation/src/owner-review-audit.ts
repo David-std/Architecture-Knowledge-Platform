@@ -7,7 +7,7 @@ const exact = (v: Record<string, unknown>, fields: string[]) =>
 const hex = (x: unknown): x is string =>
   typeof x === "string" && /^[a-f0-9]{64}$/u.test(x);
 const fail = (code: string): never => {
-  throw Error("S2_OWNER_AUDIT_" + code);
+  throw Error("OWNER_AUDIT_" + code);
 };
 const parse = (b: Uint8Array, code: string): unknown => {
   if (!b.length || b.length > 5_000_000) fail(code);
@@ -74,7 +74,7 @@ export function auditOwnerReviewPackets(input: {
   reviewerY?: unknown;
 }): OwnerReviewAudit {
   const receipt = parse(input.receiptBytes, "RECEIPT_INVALID");
-  if (!object(receipt)) throw Error("S2_OWNER_AUDIT_RECEIPT_SCHEMA_INVALID");
+  if (!object(receipt)) throw Error("OWNER_AUDIT_RECEIPT_SCHEMA_INVALID");
   if (
     !object(receipt) ||
     !exact(receipt, [
@@ -110,7 +110,7 @@ export function auditOwnerReviewPackets(input: {
     [1, "Y", input.packetYBytes],
   ] as const) {
     const proof = receiptRows[i];
-    if (!proof) throw Error("S2_OWNER_AUDIT_PACKET_RECEIPT_HASH_MISMATCH");
+    if (!proof) throw Error("OWNER_AUDIT_PACKET_RECEIPT_HASH_MISMATCH");
     if (
       !object(proof) ||
       !exact(proof, [
@@ -124,7 +124,7 @@ export function auditOwnerReviewPackets(input: {
     )
       fail("PACKET_RECEIPT_HASH_MISMATCH");
     const packet = packets[i];
-    if (!object(packet)) throw Error("S2_OWNER_AUDIT_PACKET_SCHEMA_INVALID");
+    if (!object(packet)) throw Error("OWNER_AUDIT_PACKET_SCHEMA_INVALID");
     if (
       !object(packet) ||
       packet.schemaVersion !== "akp.s2.owner-holdout-reviewer-packet.v1" ||
@@ -258,7 +258,7 @@ export function auditOwnerReviewPackets(input: {
     )
       fail("SUBMISSION_HEADER_INVALID");
     if (!object(submission))
-      throw Error("S2_OWNER_AUDIT_SUBMISSION_HEADER_INVALID");
+      throw Error("OWNER_AUDIT_SUBMISSION_HEADER_INVALID");
     const map = new Map<string, string>();
     for (const row of submission.cases as Record<string, unknown>[]) {
       if (

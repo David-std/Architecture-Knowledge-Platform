@@ -88,7 +88,7 @@ export interface SectionPairReport {
   gateAccepted: false;
 }
 const fail = (code: string): never => {
-  throw new Error("S2_SECTION_PAIR_" + code);
+  throw new Error("SECTION_PAIR_" + code);
 };
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);

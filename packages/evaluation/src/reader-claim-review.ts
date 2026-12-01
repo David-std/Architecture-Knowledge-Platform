@@ -93,7 +93,7 @@ export function prepareReaderClaimReview(
     rows.length === 0 ||
     rows.length > 500
   ) {
-    throw new Error("S2_READER_REVIEW_INPUT_INVALID");
+    throw new Error("READER_REVIEW_INPUT_INVALID");
   }
   const seen = new Set<string>();
   const cases: (ReaderReviewItem & { originalCaseId: string })[] = [];
@@ -122,7 +122,7 @@ export function prepareReaderClaimReview(
       r.sourcePassage.slice(r.quoteStartUtf16, r.quoteEndUtf16) !==
         r.evidenceQuote
     ) {
-      throw new Error("S2_READER_REVIEW_SOURCE_OR_SPAN_INVALID");
+      throw new Error("READER_REVIEW_SOURCE_OR_SPAN_INVALID");
     }
     seen.add(r.caseId);
     const responseKeySha256 = sha(
@@ -306,7 +306,7 @@ export function inspectReaderReviewPacketPair(
 } {
   const parse = (bytes: Uint8Array): unknown => {
     if (bytes.length === 0 || bytes.length > 12_000_000)
-      throw Error("S2_READER_REVIEW_PACKET_SIZE");
+      throw Error("READER_REVIEW_PACKET_SIZE");
     return JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     ) as unknown;
@@ -346,7 +346,7 @@ export function inspectReaderReviewPacketPair(
     x.cases.length !== r.caseCount ||
     y.cases.length !== r.caseCount
   )
-    throw Error("S2_READER_REVIEW_PACKET_BINDING_INVALID");
+    throw Error("READER_REVIEW_PACKET_BINDING_INVALID");
   const ids = (packet: ReaderReviewPacket) => {
     const result = new Set<string>();
     for (const c of packet.cases) {
@@ -372,7 +372,7 @@ export function inspectReaderReviewPacketPair(
         c.sourcePassage.slice(c.quoteStartUtf16, c.quoteEndUtf16) !==
           c.evidenceQuote
       )
-        throw Error("S2_READER_REVIEW_CASE_INVALID");
+        throw Error("READER_REVIEW_CASE_INVALID");
       result.add(c.responseKeySha256);
     }
     return result;
@@ -380,13 +380,13 @@ export function inspectReaderReviewPacketPair(
   const a = ids(x),
     b = ids(y);
   if (a.size !== b.size || [...a].some((k) => !b.has(k)))
-    throw Error("S2_READER_REVIEW_CASE_SET_MISMATCH");
+    throw Error("READER_REVIEW_CASE_SET_MISMATCH");
   const content = (p: ReaderReviewPacket) =>
     new Map(p.cases.map((c) => [c.responseKeySha256, serialize(c)]));
   const contentX = content(x),
     contentY = content(y);
   if ([...contentX].some(([k, v]) => v !== contentY.get(k)))
-    throw Error("S2_READER_REVIEW_CROSS_REVIEWER_MUTATION");
+    throw Error("READER_REVIEW_CROSS_REVIEWER_MUTATION");
   return {
     status: "PACKETS_VERIFIED_UNREVIEWED",
     caseCount: a.size,
@@ -434,13 +434,13 @@ export function inspectReaderClaimReviewSubmissions(input: {
   );
   const parse = (bytes: Uint8Array): unknown => {
     if (bytes.byteLength === 0 || bytes.byteLength > 12_000_000)
-      throw Error("S2_READER_REVIEW_SUBMISSION_SIZE");
+      throw Error("READER_REVIEW_SUBMISSION_SIZE");
     try {
       return JSON.parse(
         new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       ) as unknown;
     } catch {
-      throw Error("S2_READER_REVIEW_SUBMISSION_INVALID_JSON");
+      throw Error("READER_REVIEW_SUBMISSION_INVALID_JSON");
     }
   };
   const pX = parse(input.packetXBytes) as ReaderReviewPacket;
@@ -466,7 +466,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
   ): { reviewerId: string; indexed: Map<string, Review> } => {
     const raw = parse(bytes);
     if (!raw || typeof raw !== "object" || Array.isArray(raw))
-      throw Error("S2_READER_REVIEW_SUBMISSION_INVALID");
+      throw Error("READER_REVIEW_SUBMISSION_INVALID");
     const sub = raw as ReaderReviewSubmission;
     if (
       !exactKeys(sub, [
@@ -486,7 +486,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
       !Array.isArray(sub.cases) ||
       sub.cases.length !== packet.cases.length
     )
-      throw Error("S2_READER_REVIEW_SUBMISSION_METADATA_INVALID");
+      throw Error("READER_REVIEW_SUBMISSION_METADATA_INVALID");
     const indexed = new Map<string, Review>();
     const authorized = new Set(packet.cases.map((c) => c.responseKeySha256));
     for (const item of sub.cases) {
@@ -518,7 +518,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
               item.facets[f] === "CONFLICT" || item.facets[f] === "UNKNOWN",
           ))
       ) {
-        throw Error("S2_READER_REVIEW_SUBMISSION_CASE_INVALID");
+        throw Error("READER_REVIEW_SUBMISSION_CASE_INVALID");
       }
       indexed.set(item.responseKeySha256, item);
     }
@@ -527,7 +527,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
   const x = validate("X", pX, input.submissionXBytes, sha(input.packetXBytes));
   const y = validate("Y", pY, input.submissionYBytes, sha(input.packetYBytes));
   if (x.reviewerId === y.reviewerId)
-    throw Error("S2_READER_REVIEW_REVIEWERS_NOT_DISTINCT");
+    throw Error("READER_REVIEW_REVIEWERS_NOT_DISTINCT");
   let labelAgreements = 0,
     facetDisagreementCases = 0,
     bothSupported = 0,
@@ -539,7 +539,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
   for (const key of x.indexed.keys()) {
     const a = x.indexed.get(key)!,
       b = y.indexed.get(key);
-    if (!b) throw Error("S2_READER_REVIEW_SUBMISSION_PAIR_MISSING");
+    if (!b) throw Error("READER_REVIEW_SUBMISSION_PAIR_MISSING");
     const same = a.answerFaithfulness === b.answerFaithfulness;
     if (same) labelAgreements++;
     let facetsAgree = true;

@@ -24,7 +24,7 @@ import type {
 const sha = (v: Uint8Array | string): string =>
   createHash("sha256").update(v).digest("hex");
 const fail = (code: string): never => {
-  throw Error("S2_RETRIEVED_WRITER_" + code);
+  throw Error("RETRIEVED_WRITER_" + code);
 };
 const boundary = (s: string, n: number) =>
   Number.isSafeInteger(n) &&
@@ -198,7 +198,7 @@ export function freezeWriterFromRetrievedHits(input: {
       window.revision;
     const source = originals.get(key);
     if (!source) {
-      throw new Error("S2_RETRIEVED_WRITER_SOURCE_WINDOW_NOT_ORIGINAL_BOUND");
+      throw new Error("RETRIEVED_WRITER_SOURCE_WINDOW_NOT_ORIGINAL_BOUND");
     }
     if (
       !boundary(source.raw, window.startUtf16) ||

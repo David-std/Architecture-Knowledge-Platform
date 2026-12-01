@@ -6,7 +6,7 @@ const sha = (b: Uint8Array | string) =>
 const hex = /^[a-f0-9]{64}$/u,
   rev = /^[a-f0-9]{40}$/u;
 const fail = (x: string): never => {
-  throw Error("S2_HOLDOUT_FREEZE_" + x);
+  throw Error("HOLDOUT_FREEZE_" + x);
 };
 const obj = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === "object" && !Array.isArray(x);
@@ -74,7 +74,7 @@ export function verifyPrecommittedHoldoutFreeze(input: {
   try {
     publicKey = createPublicKey(input.externalPublicKeyPem);
   } catch {
-    throw new Error("S2_HOLDOUT_FREEZE_PUBLIC_KEY_INVALID");
+    throw new Error("HOLDOUT_FREEZE_PUBLIC_KEY_INVALID");
   }
   if (publicKey.asymmetricKeyType !== "ed25519") fail("EXPECTED_ED25519_KEY");
   const fingerprint = sha(
@@ -100,7 +100,7 @@ export function verifyPrecommittedHoldoutFreeze(input: {
     fail("MANIFEST_INVALID_JSON");
   }
   if (!obj(manifest))
-    throw new Error("S2_HOLDOUT_FREEZE_MANIFEST_SCHEMA_OR_BLINDING_INVALID");
+    throw new Error("HOLDOUT_FREEZE_MANIFEST_SCHEMA_OR_BLINDING_INVALID");
   if (
     !obj(manifest) ||
     !keys(manifest, [

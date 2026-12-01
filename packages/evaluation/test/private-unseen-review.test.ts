@@ -142,7 +142,7 @@ describe("S2 private unseen-question packets", () => {
     alter(x);
     expect(() =>
       buildPrivateUnseenReviewKit({ samples: [x], shuffleSalt: salt }),
-    ).toThrow(/S2_PRIVATE_REVIEW_/);
+    ).toThrow(/PRIVATE_REVIEW_/);
   });
   it("rejects duplicate cases and uncommitted shuffle salt", () => {
     const a = sample("Who approved release R-41?");

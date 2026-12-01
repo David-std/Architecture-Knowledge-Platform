@@ -9,7 +9,7 @@ import {
 const sha = (v: Uint8Array | string): string =>
   createHash("sha256").update(v).digest("hex");
 const fail = (why: string): never => {
-  throw new Error("S2_NATIVE_WRITER_" + why);
+  throw new Error("NATIVE_WRITER_" + why);
 };
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);

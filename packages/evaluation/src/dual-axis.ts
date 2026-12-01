@@ -59,17 +59,17 @@ function disposition(
 }
 function parse(bytes: Uint8Array, assignment: "A" | "B") {
   if (bytes.byteLength === 0 || bytes.byteLength > 1_000_000)
-    throw new Error("S2_DUAL_AXIS_INVALID_SUBMISSION_BYTES");
+    throw new Error("DUAL_AXIS_INVALID_SUBMISSION_BYTES");
   let parsed: unknown;
   try {
     parsed = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     );
   } catch {
-    throw new Error("S2_DUAL_AXIS_INVALID_SUBMISSION_JSON");
+    throw new Error("DUAL_AXIS_INVALID_SUBMISSION_JSON");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-    throw new Error("S2_DUAL_AXIS_INVALID_SUBMISSION");
+    throw new Error("DUAL_AXIS_INVALID_SUBMISSION");
   const result = parsed as Record<string, unknown>;
   if (
     Object.keys(result).sort().join(",") !==
@@ -82,11 +82,11 @@ function parse(bytes: Uint8Array, assignment: "A" | "B") {
     result.cases.length === 0 ||
     result.cases.length > 10_000
   )
-    throw new Error("S2_DUAL_AXIS_INVALID_SUBMISSION");
+    throw new Error("DUAL_AXIS_INVALID_SUBMISSION");
   const verdicts = new Map<string, string>();
   for (const row of result.cases) {
     if (!row || typeof row !== "object" || Array.isArray(row))
-      throw new Error("S2_DUAL_AXIS_INVALID_CASE");
+      throw new Error("DUAL_AXIS_INVALID_CASE");
     const v = row as Record<string, unknown>;
     if (
       Object.keys(v).sort().join(",") !==
@@ -96,7 +96,7 @@ function parse(bytes: Uint8Array, assignment: "A" | "B") {
       !fourWay.has(String(v.answerability)) ||
       verdicts.has(v.questionKey)
     )
-      throw new Error("S2_DUAL_AXIS_INVALID_CASE");
+      throw new Error("DUAL_AXIS_INVALID_CASE");
     verdicts.set(v.questionKey, v.answerability as string);
   }
   return verdicts;
@@ -113,7 +113,7 @@ export function summarizeDualAxisReviews(input: {
   structuralAuditStatus: "TWO_SUBMISSIONS_STRUCTURALLY_VERIFIED";
 }): DualAxisReport {
   if (input.structuralAuditStatus !== "TWO_SUBMISSIONS_STRUCTURALLY_VERIFIED")
-    throw new Error("S2_DUAL_AXIS_PRECONDITION_NOT_VERIFIED");
+    throw new Error("DUAL_AXIS_PRECONDITION_NOT_VERIFIED");
   const A = parse(input.submissionABytes, "A"),
     B = parse(input.submissionBBytes, "B");
   const keys = input.auditedQuestionKeys;
@@ -125,7 +125,7 @@ export function summarizeDualAxisReviews(input: {
     keys.length !== B.size ||
     keys.some((x) => !A.has(x) || !B.has(x))
   )
-    throw new Error("S2_DUAL_AXIS_CASE_SCOPE_MISMATCH");
+    throw new Error("DUAL_AXIS_CASE_SCOPE_MISMATCH");
   const cases: DualAxisCase[] = keys.map((questionKeySha256) => {
     const a = A.get(questionKeySha256)!,
       b = B.get(questionKeySha256)!;

@@ -1,7 +1,7 @@
 import { s2WilsonLower } from "./source-span.js";
 import { s2ClusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
 const fail = (x: string): never => {
-  throw Error("S2_PAIRED_SCORE_" + x);
+  throw Error("PAIRED_SCORE_" + x);
 };
 export type PairedAdjudicatedCase = {
   caseId: string;

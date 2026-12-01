@@ -9,17 +9,17 @@ function assertObject(
   value: unknown,
   code: string,
 ): asserts value is Record<string, unknown> {
-  if (!isObj(value)) throw new Error("S2_WRITER_REVIEW_" + code);
+  if (!isObj(value)) throw new Error("WRITER_REVIEW_" + code);
 }
 function assertObjectRows(
   value: unknown,
   code: string,
 ): asserts value is Record<string, unknown>[] {
   if (!Array.isArray(value) || !value.every(isObj))
-    throw new Error("S2_WRITER_REVIEW_" + code);
+    throw new Error("WRITER_REVIEW_" + code);
 }
 const refuse = (why: string): never => {
-  throw new Error("S2_WRITER_REVIEW_" + why);
+  throw new Error("WRITER_REVIEW_" + why);
 };
 const sortWithSalt = (salt: string, a: string, b: string) =>
   SHA(salt + "|" + a).localeCompare(SHA(salt + "|" + b));
@@ -192,7 +192,7 @@ export function buildBlindedWriterReviewPackets(input: {
   for (const file of input.sourceFiles) {
     const entry = frozenDocs.get(file.documentId);
     if (!entry)
-      throw new Error("S2_WRITER_REVIEW_SOURCE_BYTES_OR_IDENTITY_MISMATCH");
+      throw new Error("WRITER_REVIEW_SOURCE_BYTES_OR_IDENTITY_MISMATCH");
     if (
       files.has(file.documentId) ||
       file.bytes.byteLength > 1_000_000 ||

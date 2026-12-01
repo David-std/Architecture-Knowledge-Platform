@@ -232,7 +232,7 @@ describe("S2 actual HTTP-admitted source-bound evaluation composer (mock HTTP ca
     expect(data.http.status).toBe("HTTP_NO_ADMITTED_EVIDENCE");
     expect(data.http.exploratoryHitCount).toBe(1);
     expect(() => freezeHttpAdmittedReaderPlan(data)).toThrow(
-      "S2_HTTP_FROZEN_NO_ADMITTED_PROVENANCE",
+      "HTTP_FROZEN_NO_ADMITTED_PROVENANCE",
     );
   });
 
@@ -256,7 +256,7 @@ describe("S2 actual HTTP-admitted source-bound evaluation composer (mock HTTP ca
     };
     expect(data.http.status).toBe("HTTP_ADMITTED_WRITER_READY");
     expect(() => freezeHttpAdmittedReaderPlan(data)).toThrow(
-      "S2_HTTP_FROZEN_QUOTE_OUTSIDE_ADMITTED_PASSAGE",
+      "HTTP_FROZEN_QUOTE_OUTSIDE_ADMITTED_PASSAGE",
     );
   });
 
@@ -293,7 +293,7 @@ describe("S2 actual HTTP-admitted source-bound evaluation composer (mock HTTP ca
         http: admitted,
         rawHttpResponseBytes: bytes,
       }),
-    ).toThrow("S2_HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
+    ).toThrow("HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
   });
 
   it("rejects modified HTTP bytes even if preprocessed admission metadata is unchanged", () => {
@@ -309,7 +309,7 @@ describe("S2 actual HTTP-admitted source-bound evaluation composer (mock HTTP ca
         ...data,
         rawHttpResponseBytes: tampered,
       }),
-    ).toThrow("S2_HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
+    ).toThrow("HTTP_FROZEN_RAW_HTTP_OR_EXCERPT_REPLAY_FAILED");
   });
 
   it("rejects revision, path, question and selected passage drift after freezing", async () => {
@@ -407,7 +407,7 @@ describe("S2 HTTP-admitted original window selection stays inside the admitted e
   it("refuses exploratory-only Fastify responses even when source bytes and text are correct", async () => {
     await expect(
       freezeHttpAdmittedAtomicWindowPlan(input(false), config()),
-    ).rejects.toThrow("S2_HTTP_FROZEN_NO_ADMITTED_PROVENANCE");
+    ).rejects.toThrow("HTTP_FROZEN_NO_ADMITTED_PROVENANCE");
   });
 
   it("holds changed HTTP bytes, question, document source and frozen plan, without semantic probe calls", async () => {

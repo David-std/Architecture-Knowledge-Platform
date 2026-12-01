@@ -545,7 +545,7 @@ describe("production lexical ranking", () => {
             // Persist the observation in the test log BEFORE the invariant:
             // a RED on the branch-local bound retains the measured arm/provenance.
             console.log(
-              "S2_SIBLING_DEPTH_ARM_DEV_ONLY",
+              "SIBLING_DEPTH_ARM_DEV_ONLY",
               JSON.stringify(metrics.at(-1)),
             );
             // The branch-local SQL bound is not a total candidate-pool bound.
@@ -582,7 +582,7 @@ describe("production lexical ranking", () => {
           await db.close();
         }
       }
-      console.log("S2_SIBLING_DEPTH_DEV_ONLY", JSON.stringify(metrics));
+      console.log("SIBLING_DEPTH_DEV_ONLY", JSON.stringify(metrics));
       for (const language of ["ES", "EN"]) {
         const rows = metrics.filter((row) => row.language === language);
         expect(rows.map((row) => row.depth)).toEqual([1, 2, 4]);
@@ -887,7 +887,7 @@ describe("production lexical ranking", () => {
             totalPool: recovered.length,
           };
           missedGoldDiagnostics.push(item);
-          console.log("S2_BASELINE_MISS_DEV_ONLY", JSON.stringify(item));
+          console.log("BASELINE_MISS_DEV_ONLY", JSON.stringify(item));
         };
         const strict = await queryKnowledge(db, request, {
           ...options,

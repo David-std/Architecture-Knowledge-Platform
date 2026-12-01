@@ -23,7 +23,7 @@ export function createQaRelevanceProbe(
   id: string,
   qa: ExtractiveQaVerifier,
 ): SemanticProbe {
-  if (!id.includes("@")) throw new Error("S2_QA_MODEL_REVISION_REQUIRED");
+  if (!id.includes("@")) throw new Error("QA_MODEL_REVISION_REQUIRED");
   return {
     id,
     verify: async (input: SemanticProbeInput): Promise<SemanticProbeResult> => {
@@ -77,7 +77,7 @@ export function createQaQuestionFocusProbe(
   id: string,
   qa: ExtractiveQaVerifier,
 ): SemanticProbe {
-  if (!id.includes("@")) throw new Error("S2_QA_MODEL_REVISION_REQUIRED");
+  if (!id.includes("@")) throw new Error("QA_MODEL_REVISION_REQUIRED");
   return {
     id,
     verify: async (input): Promise<SemanticProbeResult> => {
@@ -160,7 +160,7 @@ export function createDirectNliClaimProbe(
     maxTokens <= 0 ||
     maxTokens > 512
   )
-    throw new Error("S2_NLI_UNPINNED_OR_INVALID_CONFIGURATION");
+    throw new Error("NLI_UNPINNED_OR_INVALID_CONFIGURATION");
 
   return {
     id,

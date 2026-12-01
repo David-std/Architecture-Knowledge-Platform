@@ -233,7 +233,7 @@ describe("S2 redacted actual-admission shadow", () => {
         ...input(),
         authorizedVaultIds: ["other-vault"],
       }),
-    ).toThrow("S2_ADMISSION_SHADOW_SCOPE_OR_CANDIDATE_MISMATCH");
+    ).toThrow("ADMISSION_OBSERVATION_SCOPE_OR_CANDIDATE_MISMATCH");
     expect(() =>
       notifyAdmissionObservation(() => {
         throw new Error("observer broken");

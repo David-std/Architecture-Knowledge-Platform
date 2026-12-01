@@ -9,7 +9,7 @@ const equalKeys = (x: Record<string, unknown>, keys: string[]) =>
 const hex = (x: unknown): x is string =>
   typeof x === "string" && /^[a-f0-9]{64}$/u.test(x);
 const fail = (s: string): never => {
-  throw Error("S2_WRITER_AUDIT_" + s);
+  throw Error("WRITER_AUDIT_" + s);
 };
 function parse(buf: Uint8Array): unknown {
   if (!buf.length || buf.byteLength > 8_000_000) fail("INVALID_SIZE");
@@ -77,7 +77,7 @@ export function auditWriterSemanticReviewPackets(input: {
   submissionY?: unknown;
 }): WriterSemanticAuditReport {
   const receipt = parse(input.receiptBytes);
-  if (!object(receipt)) throw Error("S2_WRITER_AUDIT_RECEIPT_INVALID");
+  if (!object(receipt)) throw Error("WRITER_AUDIT_RECEIPT_INVALID");
   if (
     !object(receipt) ||
     !equalKeys(receipt, [
@@ -120,7 +120,7 @@ export function auditWriterSemanticReviewPackets(input: {
     [1, "Y", input.packetYBytes],
   ] as const) {
     const proof = receiptRows[i];
-    if (!proof) throw Error("S2_WRITER_AUDIT_PACKET_RECEIPT_HASH_MISMATCH");
+    if (!proof) throw Error("WRITER_AUDIT_PACKET_RECEIPT_HASH_MISMATCH");
     if (
       !object(proof) ||
       !equalKeys(proof, ["assignment", "file", "sha256", "responseCount"]) ||
@@ -258,7 +258,7 @@ export function auditWriterSemanticReviewPackets(input: {
     ["Y", input.submissionY],
   ] as const) {
     const expected = packetMap.get(label)!;
-    if (!object(data)) throw Error("S2_WRITER_AUDIT_SUBMISSION_HEADER_INVALID");
+    if (!object(data)) throw Error("WRITER_AUDIT_SUBMISSION_HEADER_INVALID");
     if (
       !object(data) ||
       !equalKeys(data, submissionKeys) ||

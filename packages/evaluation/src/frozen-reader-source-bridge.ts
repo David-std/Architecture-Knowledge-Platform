@@ -82,7 +82,7 @@ export function freezeFrozenReaderChoicePlan(
     !input.proposedClaim.trim() ||
     input.proposedClaim.length > 4096
   ) {
-    throw new Error("S2_FROZEN_READER_QUESTION_OR_CLAIM_INVALID");
+    throw new Error("FROZEN_READER_QUESTION_OR_CLAIM_INVALID");
   }
   const { authorizedOriginal: original, exactSourceQuote: quote } = input;
   const attribution = attributeVerbatimQuote(
@@ -101,7 +101,7 @@ export function freezeFrozenReaderChoicePlan(
     attribution.startUtf16 === null ||
     attribution.endUtf16 === null
   ) {
-    throw new Error("S2_FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
+    throw new Error("FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
   }
   const frozen = freezeQuoteEvidenceOptions(quote, maxChunkUtf16);
   return {

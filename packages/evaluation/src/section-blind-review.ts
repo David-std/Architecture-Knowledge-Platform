@@ -10,7 +10,7 @@ const VERDICTS = new Set([
 const hash = (input: Uint8Array | string) =>
   createHash("sha256").update(input).digest("hex");
 const fail = (reason: string): never => {
-  throw new Error("S2_SECTION_BLIND_" + reason);
+  throw new Error("SECTION_BLIND_" + reason);
 };
 const record = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -28,7 +28,7 @@ function assertArray(
   code: string,
 ): asserts value is Record<string, unknown>[] {
   if (!Array.isArray(value) || !value.every(record))
-    throw new Error("S2_SECTION_BLIND_" + code);
+    throw new Error("SECTION_BLIND_" + code);
 }
 const validHex = (v: unknown): v is string =>
   typeof v === "string" && HEX.test(v);
@@ -230,7 +230,7 @@ export function auditSectionBlindReviews(input: {
     const key = hash(file.documentId),
       entry = originalFiles.get(key);
     if (!entry)
-      throw new Error("S2_SECTION_BLIND_SOURCE_FILE_HASH_OR_SCOPE_MISMATCH");
+      throw new Error("SECTION_BLIND_SOURCE_FILE_HASH_OR_SCOPE_MISMATCH");
     if (
       rawFileByDocumentKey.has(key) ||
       file.bytes.byteLength > 1_000_000 ||

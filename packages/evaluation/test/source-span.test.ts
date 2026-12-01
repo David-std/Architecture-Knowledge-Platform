@@ -127,7 +127,7 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
   it("rejects duplicate observations and fabricated gold references", () => {
     expect(() =>
       scoreSpanObservations(fixture, [observation("q1"), observation("q1")]),
-    ).toThrow("S2_OBSERVATION_UNKNOWN_OR_DUPLICATE_CASE");
+    ).toThrow("OBSERVATION_UNKNOWN_OR_DUPLICATE_CASE");
     const invalid: SpanFixture = {
       ...fixture,
       cases: [
@@ -138,7 +138,7 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
       ],
     };
     expect(() => scoreSpanObservations(invalid, [])).toThrow(
-      "S2_FIXTURE_GOLD_SPAN_NOT_SOURCE_BOUND",
+      "FIXTURE_GOLD_SPAN_NOT_SOURCE_BOUND",
     );
   });
 
@@ -147,12 +147,12 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
       scoreSpanObservations(fixture, [
         observation("q1", { rankedUnitIds: ["unit-a", "unit-a"] }),
       ]),
-    ).toThrow("S2_OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
+    ).toThrow("OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
     expect(() =>
       scoreSpanObservations(fixture, [
         observation("q1", { rankedUnitIds: ["other-vault-unit"] }),
       ]),
-    ).toThrow("S2_OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
+    ).toThrow("OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
     const otherVault: SpanFixture = {
       sourceDocuments: [
         ...fixture.sourceDocuments,
@@ -170,13 +170,13 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
       scoreSpanObservations(otherVault, [
         observation("q1", { rankedUnitIds: ["unit-foreign"] }),
       ]),
-    ).toThrow("S2_OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
+    ).toThrow("OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
   });
 
   it("never infers exact model tokens from missing tokenizer evidence", () => {
     const observations = [observation("q1", { exactInputTokens: 42 })];
     expect(() => scoreSpanObservations(fixture, observations)).toThrow(
-      "S2_OBSERVATION_TOKENIZER_NOT_PINNED",
+      "OBSERVATION_TOKENIZER_NOT_PINNED",
     );
     expect(s2WilsonLower(0, 0)).toBeNull();
     expect(s2WilsonLower(20, 20)).toBeLessThan(1);
@@ -205,7 +205,7 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
           ],
         }),
       ]),
-    ).toThrow("S2_OBSERVATION_MALFORMED");
+    ).toThrow("OBSERVATION_MALFORMED");
   });
 
   it("does not present partial runs or absent adjudication as final evidence", () => {

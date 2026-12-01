@@ -140,11 +140,11 @@ export function scoreSpanObservations(
     units.size !==
       fixture.sourceDocuments.reduce((n, doc) => n + doc.units.length, 0)
   ) {
-    throw new Error("S2_FIXTURE_IDENTITIES_NOT_UNIQUE");
+    throw new Error("FIXTURE_IDENTITIES_NOT_UNIQUE");
   }
   for (const item of fixture.cases) {
     if (!sources.has(item.sourceId)) {
-      throw new Error("S2_FIXTURE_SOURCE_NOT_FOUND");
+      throw new Error("FIXTURE_SOURCE_NOT_FOUND");
     }
     for (const gold of item.gold) {
       const sourceUnit = units.get(gold.unitId);
@@ -153,7 +153,7 @@ export function scoreSpanObservations(
         sourceUnit.sourceId !== item.sourceId ||
         !sourceUnit.text.includes(gold.quote)
       ) {
-        throw new Error("S2_FIXTURE_GOLD_SPAN_NOT_SOURCE_BOUND");
+        throw new Error("FIXTURE_GOLD_SPAN_NOT_SOURCE_BOUND");
       }
     }
   }
@@ -161,7 +161,7 @@ export function scoreSpanObservations(
   const failureKinds: Partial<Record<FailureKind, number>> = {};
   for (const item of observations) {
     if (observationsById.has(item.caseId) || !cases.has(item.caseId)) {
-      throw new Error("S2_OBSERVATION_UNKNOWN_OR_DUPLICATE_CASE");
+      throw new Error("OBSERVATION_UNKNOWN_OR_DUPLICATE_CASE");
     }
     if (
       !Number.isFinite(item.elapsedMs) ||
@@ -173,7 +173,7 @@ export function scoreSpanObservations(
         typeof item.admissionMeasured !== "boolean") ||
       (item.admissionMeasured === false && item.admitted.length > 0)
     ) {
-      throw new Error("S2_OBSERVATION_MALFORMED");
+      throw new Error("OBSERVATION_MALFORMED");
     }
     if (
       item.exactInputTokens !== undefined &&
@@ -181,7 +181,7 @@ export function scoreSpanObservations(
         item.exactInputTokens < 0 ||
         !item.tokenizerRevision)
     ) {
-      throw new Error("S2_OBSERVATION_TOKENIZER_NOT_PINNED");
+      throw new Error("OBSERVATION_TOKENIZER_NOT_PINNED");
     }
     // This frozen study authorizes one source vault per question. A
     // foreign/unknown ranked unit or duplicate rank is an invalid recorded
@@ -195,7 +195,7 @@ export function scoreSpanObservations(
         sourceUnit.sourceId !== scopedCase.sourceId ||
         seenRanks.has(unitId)
       ) {
-        throw new Error("S2_OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
+        throw new Error("OBSERVATION_UNSCOPED_OR_DUPLICATE_RANK");
       }
       seenRanks.add(unitId);
     }

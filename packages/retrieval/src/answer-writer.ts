@@ -10,7 +10,7 @@ const sha = (x: Uint8Array | string) =>
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const fail = (code: string): never => {
-  throw Error("S2_ATOMIC_WRITER_" + code);
+  throw Error("ANSWER_WRITER_" + code);
 };
 const boundary = (s: string, i: number) =>
   Number.isSafeInteger(i) &&

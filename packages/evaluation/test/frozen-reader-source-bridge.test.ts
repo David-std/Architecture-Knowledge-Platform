@@ -143,7 +143,7 @@ describe("S2 source-frozen reader bridge: source-bound semantics only", () => {
         ...original,
         exactSourceQuote: "The document approves itself",
       }),
-    ).toThrow("S2_FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
+    ).toThrow("FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
   });
 
   it("rejects forged tokens, mixed abstention and arbitrary model-provided quote text", async () => {
@@ -276,6 +276,6 @@ describe("S2 source-frozen reader bridge: source-bound semantics only", () => {
           bodyEndUtf16: duplicate.length,
         },
       }),
-    ).toThrow("S2_FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
+    ).toThrow("FROZEN_READER_ORIGINAL_SOURCE_NOT_BOUND");
   });
 });

@@ -29,7 +29,7 @@ export function s2CorroborationInputSha256(input: {
     bound.startUtf16 === null ||
     bound.endUtf16 === null
   )
-    throw Error("S2_CORROBORATION_QUOTE_NOT_ORIGINAL");
+    throw Error("CORROBORATION_QUOTE_NOT_ORIGINAL");
   const parts = [
     input.question,
     input.claim,

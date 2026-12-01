@@ -4,7 +4,7 @@ const sha = (x: Uint8Array | string) =>
   createHash("sha256").update(x).digest("hex");
 const digest = /^[a-f0-9]{64}$/u;
 const fail = (x: string): never => {
-  throw Error("S2_PROSPECTIVE_REVIEW_" + x);
+  throw Error("PROSPECTIVE_REVIEW_" + x);
 };
 function assertObject(x: unknown): asserts x is Record<string, unknown> {
   if (!obj(x)) fail("OBJECT_REQUIRED");

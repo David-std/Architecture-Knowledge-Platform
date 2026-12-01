@@ -142,7 +142,7 @@ export async function freezeAtomicOriginalWindowPlan(
     input.proposedClaim.length > 4096 ||
     !input.authorizedOriginal?.assignedSourceId
   )
-    throw Error("S2_ATOMIC_WINDOW_INPUT_INVALID");
+    throw Error("ATOMIC_WINDOW_INPUT_INVALID");
 
   const selected: EvidenceWindowResult = await selectClaimEvidenceWindows(
     input.authorizedOriginal,
@@ -151,7 +151,7 @@ export async function freezeAtomicOriginalWindowPlan(
     selector,
   );
   if (selected.status === "REJECTED")
-    throw Error("S2_ATOMIC_WINDOW_SOURCE_SELECTOR_REJECTED");
+    throw Error("ATOMIC_WINDOW_SOURCE_SELECTOR_REJECTED");
   const options: AtomicWindowChoice[] = [];
   for (const window of selected.windows) {
     const bound = bindVerbatimWindowQuote(input.authorizedOriginal, window);
@@ -167,7 +167,7 @@ export async function freezeAtomicOriginalWindowPlan(
       frozenReader.sourceStartUtf16 !== bound.startUtf16 ||
       frozenReader.sourceEndUtf16 !== bound.endUtf16
     )
-      throw Error("S2_ATOMIC_WINDOW_BINDING_DRIFT");
+      throw Error("ATOMIC_WINDOW_BINDING_DRIFT");
     options.push({
       id: "W" + (options.length + 1),
       exactSourceQuote: bound.quote,
@@ -301,7 +301,7 @@ function admittedAtomicInput(
     from >= to ||
     http.selection.sourceSha256 !== input.original.fileSha256
   )
-    throw Error("S2_HTTP_ATOMIC_ADMITTED_EXCERPT_INVALID");
+    throw Error("HTTP_ATOMIC_ADMITTED_EXCERPT_INVALID");
   return {
     originalQuestion: input.originalQuestion,
     proposedClaim: input.proposedClaim,

@@ -7,7 +7,7 @@ const hex = (v: unknown): v is string =>
 const obj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const fail = (code: string): never => {
-  throw Error("S2_WRITER_COMPAT_" + code);
+  throw Error("WRITER_COMPAT_" + code);
 };
 const hasKeys = (v: Record<string, unknown>, allowed: string[]) =>
   Object.keys(v).length === allowed.length &&
@@ -124,9 +124,8 @@ export function adaptWriterReviewSubmission(input: {
     fail("PACKET_HASH_MISMATCH");
   const packet = parse(input.frozenPacketBytes, "PACKET_INVALID");
   const submission = parse(input.rawSubmissionBytes, "SUBMISSION_INVALID");
-  if (!obj(packet)) throw Error("S2_WRITER_COMPAT_PACKET_HEADER_INVALID");
-  if (!obj(submission))
-    throw Error("S2_WRITER_COMPAT_SUBMISSION_SCOPE_INVALID");
+  if (!obj(packet)) throw Error("WRITER_COMPAT_PACKET_HEADER_INVALID");
+  if (!obj(submission)) throw Error("WRITER_COMPAT_SUBMISSION_SCOPE_INVALID");
   if (
     !obj(packet) ||
     packet.schemaVersion !== "akp.s2.writer-semantic-blind-packet.v1" ||

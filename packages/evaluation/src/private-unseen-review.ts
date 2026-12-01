@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const hex = /^[a-f0-9]{64}$/u;
 const fail = (reason: string): never => {
-  throw Error("S2_PRIVATE_REVIEW_" + reason);
+  throw Error("PRIVATE_REVIEW_" + reason);
 };
 const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);

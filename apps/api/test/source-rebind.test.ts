@@ -174,7 +174,7 @@ describe("S2 authorized source rebinding", () => {
       const { observation, snapshot } = scenario();
       mutation(snapshot);
       expect(() => rebindAdmissionToSource(observation, snapshot)).toThrow(
-        /S2_REBIND_/u,
+        /REBIND_/u,
       );
     }
   });

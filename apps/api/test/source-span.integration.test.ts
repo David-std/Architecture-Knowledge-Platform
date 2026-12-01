@@ -301,7 +301,7 @@ async function inspectStrictLexicalIndex(
     [vaultId, query, revision, [...goldIds]],
   );
   const row = rows[0];
-  if (!row) throw new Error("S2_LEXICAL_INDEX_PROBE_EMPTY");
+  if (!row) throw new Error("LEXICAL_INDEX_PROBE_EMPTY");
   return {
     queryTerms: row.query_terms,
     indexedUnitsInVault: row.indexed_units_in_vault,
@@ -763,7 +763,7 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
                   ).toBe(true);
                   candidateRanks = candidates.map((candidate) => {
                     const unitId = logicalByUuid.get(candidate.unitId ?? "");
-                    if (!unitId) throw new Error("S2_UNMAPPED_CANDIDATE_UNIT");
+                    if (!unitId) throw new Error("UNMAPPED_CANDIDATE_UNIT");
                     return unitId;
                   });
                 },
@@ -778,18 +778,18 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
             // pre-presentation candidate pool. It contains no gold labels,
             // deterministic-support verdicts, or generated answers.
             if (configuration.name === "EXISTING_E5_MULTILINGUAL_HYBRID") {
-              if (!candidateHits) throw new Error("S2_AUTHORIZED_POOL_MISSING");
+              if (!candidateHits) throw new Error("AUTHORIZED_POOL_MISSING");
               const source = dataset.sourceDocuments.find(
                 (item) => item.id === question.sourceId,
               );
-              if (!source) throw new Error("S2_REVIEW_SOURCE_UNKNOWN");
+              if (!source) throw new Error("REVIEW_SOURCE_UNKNOWN");
               const candidates = candidateHits.map((candidate) => {
                 const unitId = logicalByUuid.get(candidate.unitId ?? "");
                 const unit = source.units.find((item) => item.id === unitId);
-                if (!unit) throw new Error("S2_REVIEW_UNIT_OUT_OF_SCOPE");
+                if (!unit) throw new Error("REVIEW_UNIT_OUT_OF_SCOPE");
                 const sourceStartOffset = unit.text.indexOf(candidate.excerpt);
                 if (sourceStartOffset < 0) {
-                  throw new Error("S2_REVIEW_EXCERPT_NOT_SOURCE_BOUND");
+                  throw new Error("REVIEW_EXCERPT_NOT_SOURCE_BOUND");
                 }
                 return {
                   candidateKey: digest(
@@ -818,7 +818,7 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
             }
             const displayed = hits.map((hit) => {
               const unitId = logicalByUuid.get(hit.unitId ?? "");
-              if (!unitId) throw new Error("S2_UNMAPPED_DISPLAYED_UNIT");
+              if (!unitId) throw new Error("UNMAPPED_DISPLAYED_UNIT");
               return unitId;
             });
             const rankedUnitIds = candidateRanks ?? displayed;
@@ -836,7 +836,7 @@ describe("S2 pinned multilingual E5 shadow comparison", () => {
             );
             const assessedSupport = assessed.candidateSignals.map((signal) => {
               const unitId = logicalByUuid.get(signal.unitId ?? "");
-              if (!unitId) throw new Error("S2_VERIFIER_UNIT_OUT_OF_SCOPE");
+              if (!unitId) throw new Error("VERIFIER_UNIT_OUT_OF_SCOPE");
               return {
                 unitId,
                 supported: signal.passageSupport.supported,
@@ -1193,7 +1193,7 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
         maxCases < 1 ||
         maxCases > dataset.cases.length
       ) {
-        throw new Error("S2_INVALID_ROUTE_CASE_LIMIT");
+        throw new Error("INVALID_ROUTE_CASE_LIMIT");
       }
       const questions = dataset.cases.slice(0, maxCases);
       const beforeVector = process.env.AKP_VECTOR_ENABLED;
@@ -1334,16 +1334,15 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
                 ? sourceByUnitHash.get(candidate.unitIdSha256)
                 : undefined;
               if (!unit || unit.sourceId !== question.sourceId) {
-                throw new Error("S2_LIVE_ROUTE_UNIT_OUT_OF_SCOPE");
+                throw new Error("LIVE_ROUTE_UNIT_OUT_OF_SCOPE");
               }
               const documentId = documentIds.get(vaultId);
-              if (!documentId)
-                throw new Error("S2_LIVE_ROUTE_DOCUMENT_MISSING");
+              if (!documentId) throw new Error("LIVE_ROUTE_DOCUMENT_MISSING");
               // All frozen source units are short, single-paragraph units.
               // Refuse to manufacture an excerpt if retrieval did not use
               // exactly those bytes: a mismatch invalidates this run.
               if (digest(unit.text) !== candidate.excerptSha256) {
-                throw new Error("S2_LIVE_ROUTE_EXCERPT_NOT_SOURCE_EXACT");
+                throw new Error("LIVE_ROUTE_EXCERPT_NOT_SOURCE_EXACT");
               }
               return {
                 vaultId,
@@ -1370,7 +1369,7 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
             const unit = indexed
               ? sourceByUnitHash.get(digest(indexed.unitId!))
               : undefined;
-            if (!unit) throw new Error("S2_LIVE_ROUTE_REBOUND_UNIT_MISSING");
+            if (!unit) throw new Error("LIVE_ROUTE_REBOUND_UNIT_MISSING");
             return [
               {
                 unitId: unit.logicalUnitId,
@@ -1387,7 +1386,7 @@ describe("S2 live application admission on disposable PostgreSQL", () => {
             const mapped = candidate.unitIdSha256
               ? sourceByUnitHash.get(candidate.unitIdSha256)
               : undefined;
-            if (!mapped) throw new Error("S2_LIVE_ROUTE_UNKNOWN_RANKED_UNIT");
+            if (!mapped) throw new Error("LIVE_ROUTE_UNKNOWN_RANKED_UNIT");
             return mapped.logicalUnitId;
           });
           const warnings: string[] = Array.isArray(response.json().warnings)

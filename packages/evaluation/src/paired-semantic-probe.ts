@@ -68,7 +68,7 @@ export function createPairedSemanticPorts(
     maxEntries < 1 ||
     maxEntries > 128
   ) {
-    throw new Error("S2_PAIRED_READER_INVALID");
+    throw new Error("PAIRED_READER_INVALID");
   }
   const cache = new Map<string, Promise<PairedSemanticJudgment>>();
   const read = (input: SemanticProbeInput) => {
