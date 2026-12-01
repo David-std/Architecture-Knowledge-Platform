@@ -5,8 +5,10 @@ import {
   type EmbeddingProvider,
 } from "@akp/retrieval";
 import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
-import { effectiveRetrievalChannels } from "../src/retrieval/index-readiness.js";
-import { channelsConsistentWithIndex } from "../src/retrieval/index-readiness.js";
+import {
+  effectiveRetrievalChannels,
+  channelsConsistentWithIndex,
+} from "../src/retrieval/index-readiness.js";
 
 const spaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const vaultId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

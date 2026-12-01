@@ -24,8 +24,10 @@ import {
   requirePermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
-import { queryKnowledge } from "../retrieval/query-knowledge.js";
-import type { RetrievalExecutionOptions } from "../retrieval/query-knowledge.js";
+import {
+  queryKnowledge,
+  type RetrievalExecutionOptions,
+} from "../retrieval/query-knowledge.js";
 
 interface EvaluatedCase {
   slice: string;

@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import type { RetrievalBridgeHit } from "../src/retrieved-writer-bridge.js";
-import { freezeWriterFromRetrievedHits } from "../src/retrieved-writer-bridge.js";
+import {
+  type RetrievalBridgeHit,
+  freezeWriterFromRetrievedHits,
+} from "../src/retrieved-writer-bridge.js";
 const sha = (v: string | Uint8Array) =>
   createHash("sha256").update(v).digest("hex");
 const vaultId = randomUUID(),

@@ -28,7 +28,7 @@ jobs:
           pnpm exec prettier --check \
             evals/generic/optional-semantic-layer-rollback/manifest.json \
             evals/generic/resilience-failure-matrix.json \
-            apps/api/src/routes/search.ts \
+            apps/api/src/retrieval/answerability-assessment.ts \
             apps/api/test/optional-semantic-layer-rollback.test.ts \
             scripts/optional-semantic-layer-rollback-evidence.ts \
             .github/workflows/optional-semantic-layer-rollback.yml

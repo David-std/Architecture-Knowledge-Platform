@@ -9,7 +9,7 @@ import {
   Postgres,
 } from "../packages/postgres/src/index.js";
 import { buildContextPacket } from "../packages/retrieval/src/index.js";
-import { queryKnowledge } from "apps/api/src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "../apps/api/src/retrieval/query-knowledge.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required.");

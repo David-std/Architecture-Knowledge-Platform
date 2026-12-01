@@ -24,7 +24,7 @@
       "limitation": "The presence of dimension-specific HNSW indexes makes them planner-eligible; it does not prove that PostgreSQL uses one for every production query."
     },
     {
-      "path": "apps/api/src/routes/search.ts",
+      "path": "apps/api/src/retrieval/query-knowledge.ts",
       "role": "production vector query contract",
       "limitation": "The runtime supplies authorization/truth filters plus ORDER BY <=> LIMIT without an explicit exact/HNSW/IVFFlat hint, leaving the physical plan to PostgreSQL."
     },

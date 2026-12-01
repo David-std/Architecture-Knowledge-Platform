@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { reconcileWriterCitations } from "../src/writer-citation-reconciliation.js";
+import {
+  reconcileWriterCitations,
+  type ReviewedWriterCitation,
+} from "../src/writer-citation-reconciliation.js";
 import type { NativeWriterObservation } from "../src/native-structured-writer.js";
 import type { SemanticEvidenceAssessment } from "../src/semantic-evidence.js";
-import type { ReviewedWriterCitation } from "../src/writer-citation-reconciliation.js";
 
 const writer: NativeWriterObservation = {
   schemaVersion: "akp.s2.local-native-writer-observation.v1",

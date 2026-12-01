@@ -5,9 +5,11 @@ import {
   type AuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
-import { sameStringSet } from "./scope-policy.js";
-import { rawScopesForActor } from "./scope-policy.js";
-import { type GraphScope } from "./scope-policy.js";
+import {
+  sameStringSet,
+  rawScopesForActor,
+  type GraphScope,
+} from "./scope-policy.js";
 import type { SearchHit, SearchRequest as SearchInput } from "@akp/contracts";
 import {
   actorOf,
