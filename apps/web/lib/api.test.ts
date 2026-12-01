@@ -48,4 +48,25 @@ describe("AKP web authentication boundary", () => {
     await expect(akp("/v1/status")).rejects.toThrow("NEXT_REDIRECT:/login");
     expect(redirect).toHaveBeenCalledWith("/login");
   });
+
+  it("sends a JSON content type only when the request has a body", async () => {
+    process.env.AKP_API_TOKEN = "test-credential";
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { akp } = await import("./api.js");
+
+    await akp("/v1/resource", { method: "DELETE" });
+    await akp("/v1/resource", { method: "PUT", body: "{}" });
+    const headers = fetchMock.mock.calls.map(
+      (call) =>
+        (call as unknown as [string, RequestInit])[1].headers as Record<
+          string,
+          string
+        >,
+    );
+    expect(headers[0]?.["content-type"]).toBeUndefined();
+    expect(headers[1]?.["content-type"]).toBe("application/json");
+  });
 });

@@ -9,6 +9,13 @@ import {
   retrievalChannels,
   type IndexRevision,
 } from "../../../lib/knowledge-base";
+import {
+  isSuccessCode,
+  resultMessage,
+  type RetrievalCapabilities,
+  type RetrievalSettings,
+} from "../../../lib/settings";
+import { saveRetrievalSettings } from "./actions";
 
 interface Vault {
   id: string;
@@ -52,11 +59,15 @@ export default async function KnowledgeBasePage({
     q?: string;
     page?: string;
     test?: string;
+    result?: string;
   }>;
 }) {
   const { vaultId } = await params;
   const query = await searchParams;
-  const tab = query.tab === "retrieval" ? "retrieval" : "documents";
+  const tab =
+    query.tab === "retrieval" || query.tab === "settings"
+      ? query.tab
+      : "documents";
   const { vaults } = await akp<{ vaults: Vault[] }>("/v1/vaults");
   const vault = vaults.find((item) => item.id === vaultId);
   if (!vault) notFound();
@@ -102,6 +113,14 @@ export default async function KnowledgeBasePage({
         >
           Prueba de recuperación
         </Link>
+        <Link
+          role="tab"
+          aria-selected={tab === "settings"}
+          className={tab === "settings" ? "is-active" : undefined}
+          href={`${base}?tab=settings`}
+        >
+          Configuración
+        </Link>
       </div>
       {tab === "documents" ? (
         <Documents
@@ -110,12 +129,14 @@ export default async function KnowledgeBasePage({
           page={pageNumber(query.page)}
           base={base}
         />
-      ) : (
+      ) : tab === "retrieval" ? (
         <RetrievalTest
           vault={vault}
           question={(query.test ?? "").trim()}
           base={base}
         />
+      ) : (
+        <Settings vault={vault} result={query.result} />
       )}
     </main>
   );
@@ -308,6 +329,172 @@ async function RetrievalTest({
           </p>
         )
       ) : null}
+    </section>
+  );
+}
+
+const TRUST_OPTIONS = [
+  ["", "Cualquier documento (avisa si cita no revisados)"],
+  ["MACHINE_SUPPORTED", "Al menos respaldado por máquina"],
+  ["HUMAN_REVIEWED", "Solo revisados por una persona"],
+  ["ATTESTED", "Solo atestiguados"],
+] as const;
+
+async function Settings({
+  vault,
+  result,
+}: {
+  vault: Vault;
+  result: string | undefined;
+}) {
+  const { settings, capabilities } = await akp<{
+    settings: RetrievalSettings;
+    capabilities: RetrievalCapabilities;
+  }>(`/v1/vaults/${encodeURIComponent(vault.id)}/retrieval-settings`);
+  const message = resultMessage(result);
+  const rerankMode = settings.rerank
+    ? settings.rerank.enabled
+      ? "on"
+      : "off"
+    : "";
+  const lexicalDefault =
+    capabilities.deploymentLexicalRanking === "BM25"
+      ? "BM25"
+      : "todos los términos";
+  return (
+    <section aria-label="Configuración" className="settings-page">
+      <p className="kb-help">
+        Valores predeterminados de esta base para la búsqueda y las respuestas.
+        Una consulta puede fijar otros valores; si los deja vacíos, se usan
+        estos. Solo un administrador de toda la base puede cambiarlos y cada
+        cambio queda en la auditoría.
+      </p>
+      {message ? (
+        <p
+          role="status"
+          className={
+            isSuccessCode(result)
+              ? "settings-result is-ok"
+              : "settings-result is-error"
+          }
+        >
+          {message}
+        </p>
+      ) : null}
+      <form action={saveRetrievalSettings} className="settings-form">
+        <input type="hidden" name="vaultId" value={vault.id} />
+        <fieldset>
+          <legend>Recuperación</legend>
+          <label>
+            Coincidencia léxica
+            <select
+              name="lexicalRanking"
+              defaultValue={settings.lexicalRanking ?? ""}
+            >
+              <option value="">Del despliegue ({lexicalDefault})</option>
+              <option value="BM25">
+                BM25: puntúa por términos raros aunque falten otros
+              </option>
+              <option value="ALL_TERMS">
+                Todos los términos: solo fragmentos que los contienen todos
+              </option>
+            </select>
+          </label>
+          <label>
+            Reordenación
+            <select
+              name="rerank"
+              defaultValue={rerankMode}
+              disabled={!capabilities.rerankAvailable}
+            >
+              <option value="">Del despliegue</option>
+              <option value="on">Activada</option>
+              <option value="off">Desactivada</option>
+            </select>
+          </label>
+          <label>
+            Candidatos a reordenar
+            <input
+              name="rerankCandidates"
+              type="number"
+              min={1}
+              max={capabilities.maxRerankCandidates}
+              defaultValue={settings.rerank?.candidates ?? ""}
+              placeholder={String(
+                capabilities.deploymentRerankCandidates ??
+                  capabilities.maxRerankCandidates,
+              )}
+              disabled={!capabilities.rerankAvailable}
+            />
+          </label>
+          {!capabilities.rerankAvailable ? (
+            <p className="settings-help">
+              Este despliegue no tiene reordenador configurado.
+            </p>
+          ) : null}
+        </fieldset>
+        <fieldset>
+          <legend>Respuestas</legend>
+          <label>
+            Pasajes por respuesta
+            <input
+              name="contextPassages"
+              type="number"
+              min={1}
+              max={8}
+              defaultValue={settings.answer?.contextPassages ?? ""}
+              placeholder="4"
+            />
+          </label>
+          <label>
+            Confianza mínima de las fuentes
+            <select
+              name="minimumTrust"
+              defaultValue={settings.answer?.minimumTrust ?? ""}
+            >
+              {TRUST_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reintento enfocado
+            <select
+              name="focusedRetry"
+              defaultValue={
+                settings.answer?.focusedRetry === undefined
+                  ? ""
+                  : settings.answer.focusedRetry
+                    ? "on"
+                    : "off"
+              }
+            >
+              <option value="">Activado (predeterminado)</option>
+              <option value="on">Activado</option>
+              <option value="off">Desactivado</option>
+            </select>
+          </label>
+          <p className="settings-help">
+            Si el primer intento se abstiene, el reintento vuelve a preguntar
+            solo con el documento principal. Cuesta una segunda llamada al
+            modelo.
+          </p>
+        </fieldset>
+        <div className="settings-actions">
+          <button type="submit">Guardar</button>
+        </div>
+      </form>
+      <p className="settings-help">
+        El modelo que redacta las respuestas se elige por espacio en{" "}
+        <Link
+          href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
+        >
+          Administración · Modelos
+        </Link>
+        .
+      </p>
     </section>
   );
 }

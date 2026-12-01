@@ -666,7 +666,10 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "503":
-          description: The pinned Writer is unavailable; no answer text is returned
+          description: >-
+            The Writer is unavailable (the deployment Writer failed, or the
+            space's chosen provider has no credential here); no answer text is
+            returned
   /v1/context:
     post:
       tags: [Retrieval]
@@ -1499,6 +1502,130 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}/model-roles:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Governance]
+      operationId: getSpaceModelRoles
+      x-akp-permission: knowledge:read
+      summary: Which provider and model the space uses for each model role
+      responses:
+        "200":
+          description: Each role's space choice, or the deployment default
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "404": { description: Space not found or not readable }
+  /v1/spaces/{spaceId}/model-roles/{role}:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/ModelRole" },
+        }
+    put:
+      tags: [Governance]
+      operationId: updateSpaceModelRole
+      x-akp-permission: admin
+      summary: Choose the provider and model for one role (space admin, audited)
+      description: >-
+        Credentials are never accepted. A hosted provider names the server
+        environment variable that holds its key (ANTHROPIC_API_KEY or
+        AKP_*_API_KEY) and keeps its official endpoint; a local provider is
+        limited to loopback Ollama ports and pinned by digest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+      responses:
+        "200":
+          description: Saved choice
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "400": { description: Invalid or unsafe setting }
+        "403": { description: No admin permission }
+        "404":
+          {
+            description: Space or role not found,
+            or not administrable as a whole,
+          }
+    delete:
+      tags: [Governance]
+      operationId: resetSpaceModelRole
+      x-akp-permission: admin
+      summary: Return one role to the deployment default (space admin, audited)
+      responses:
+        "200":
+          description: Remaining choices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
+  /v1/spaces/{spaceId}/model-roles/{role}/verify:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/ModelRole" },
+        }
+    post:
+      tags: [Governance]
+      operationId: verifySpaceModelRole
+      x-akp-permission: admin
+      summary: Check a choice can run here without sending knowledge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+      responses:
+        "200":
+          description: Verification outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role, ok, code]
+                properties:
+                  role: { $ref: "#/components/schemas/ModelRole" }
+                  ok: { type: boolean }
+                  code:
+                    type: string
+                    enum:
+                      [
+                        CREDENTIAL_PRESENT,
+                        CREDENTIAL_MISSING,
+                        MODEL_DIGEST_MATCHES,
+                        MODEL_DIGEST_MISMATCH,
+                        MODEL_NOT_INSTALLED,
+                        PROVIDER_UNREACHABLE,
+                      ]
+        "400": { description: Invalid or unsafe setting }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
   /v1/vaults/{vaultId}/retrieval-settings:
     parameters:
       - {
@@ -5699,6 +5826,62 @@ components:
         lifecycle:
           allOf:
             - { $ref: "#/components/schemas/Lifecycle" }
+    ModelRole:
+      type: string
+      enum: [ANSWER_WRITER]
+    ModelRoleSetting:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [providerKind, model, modelDigest]
+          properties:
+            providerKind: { type: string, enum: [OLLAMA_LOCAL] }
+            model: { type: string, pattern: "^[a-z0-9][a-z0-9._:-]{0,127}$" }
+            modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+            baseUrl:
+              type: string
+              enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
+            timeoutMs: { type: integer, minimum: 1000, maximum: 600000 }
+        - type: object
+          additionalProperties: false
+          required: [providerKind, model]
+          properties:
+            providerKind: { type: string, enum: [ANTHROPIC] }
+            model: { type: string, pattern: "^[a-z][a-z0-9.:-]{1,100}$" }
+            credentialEnv:
+              type: string
+              pattern: "^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$"
+            effort: { type: string, enum: [low, medium, high] }
+      discriminator: { propertyName: providerKind }
+    SpaceModelRolesResponse:
+      type: object
+      required: [spaceId, roles, deployment]
+      properties:
+        spaceId: { type: string, format: uuid }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [role, setting, source, credentialPresent]
+            properties:
+              role: { $ref: "#/components/schemas/ModelRole" }
+              setting:
+                oneOf:
+                  - { $ref: "#/components/schemas/ModelRoleSetting" }
+                  - { type: "null" }
+              source: { type: string, enum: [SPACE, DEPLOYMENT] }
+              credentialPresent:
+                type: [boolean, "null"]
+                description: Whether the named credential variable is set; never its value
+        deployment:
+          type: object
+          required: [answerWriter]
+          properties:
+            answerWriter:
+              type: [object, "null"]
+              properties:
+                id: { type: string }
+                model: { type: string }
     VaultRetrievalSettings:
       type: object
       additionalProperties: false

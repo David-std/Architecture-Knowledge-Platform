@@ -156,6 +156,28 @@ $env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '32'
 $env:AKP_LEXICAL_BM25_ENABLED = 'false'
 ```
 
+These variables set the deployment defaults. Teams adjust them in the console
+without restarting the API:
+
+- **Administración → Modelos** chooses, per space, which provider and model
+  writes answers (`PUT /v1/spaces/{spaceId}/model-roles/ANSWER_WRITER`). A
+  local model is limited to loopback Ollama on 11434 or 11439 and pinned by
+  digest; a hosted model names the server variable that holds its key
+  (`ANTHROPIC_API_KEY` or `AKP_*_API_KEY`), never the key itself. **Verificar**
+  checks the installed digest or that the variable is set, without sending
+  knowledge. If the variable is missing, answers in that space return 503
+  `ANSWER_WRITER_UNAVAILABLE` rather than falling back to another provider.
+- **Bases de conocimiento → Configuración** sets one base's lexical ranking,
+  reranking, passages per answer, minimum source trust and focused retry
+  (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Values a request sets still
+  win.
+
+Both changes need unrestricted admin on the space or base and are audited
+(`space.model_role.update`, `space.model_role.reset`,
+`vault.retrieval_settings.update`). Agent principals can read them, not change
+them. Embeddings, reranker and extractor stay deployment settings because
+changing them requires reindexing.
+
 The Search answerability gate is not an evidence veto for this route; citation
 binding and post-inference reauthorization are. The hosted Writer is validated
 by the same Writer contract as the local one; refusals and truncations return

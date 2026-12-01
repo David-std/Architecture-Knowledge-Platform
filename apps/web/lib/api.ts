@@ -19,7 +19,10 @@ async function requestAkp<T>(
     ...init,
     cache: "no-store",
     headers: {
-      "content-type": "application/json",
+      // A JSON content type without a body is rejected by the API.
+      ...(init?.body !== undefined
+        ? { "content-type": "application/json" }
+        : {}),
       ...(session
         ? { cookie: `akp_session=${encodeURIComponent(session)}` }
         : {}),

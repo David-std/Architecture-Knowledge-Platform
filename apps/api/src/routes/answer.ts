@@ -415,7 +415,15 @@ interface DocumentRow {
 }
 
 export interface AnswerRouteDependencies {
+  /** Deployment Writer, used when the space has not chosen its own. */
   writer: AnswerWriterProvider;
+  /**
+   * The space's own Writer choice, when one is configured. Throws
+   * ANSWER_WRITER_UNAVAILABLE when the chosen provider cannot run here.
+   */
+  resolveWriter?: (
+    spaceId: string,
+  ) => Promise<AnswerWriterProvider | undefined>;
   /** Writer context window and output budget, fixed per deployment. */
   contextTokens?: 4096 | 8192 | 16384;
   maxOutputTokens?: number;
@@ -450,6 +458,19 @@ export function registerAnswerRoutes(
       input.contextPassages ?? answerSettings.contextPassages ?? 4;
     const minimumTrust = input.minimumTrust ?? answerSettings.minimumTrust;
     const focusedRetry = answerSettings.focusedRetry !== false;
+    let writer: AnswerWriterProvider;
+    try {
+      writer =
+        (await dependencies.resolveWriter?.(input.spaceId)) ??
+        dependencies.writer;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "ANSWER_WRITER_UNAVAILABLE"
+      )
+        return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
+      throw error;
+    }
     reply.header("Cache-Control", "no-store");
     // Stage timings only: no question, passage or answer text.
     const started = performance.now();
@@ -610,12 +631,12 @@ export function registerAnswerRoutes(
         caseKeySha256: sha(input.language + "\0" + input.query),
         caseManifestSha256: sha("akp.answer.v1"),
         sourceManifestSha256: sha(JSON.stringify(sources)),
-        executedCommitSha: dependencies.writer.codeCommitSha,
+        executedCommitSha: writer.codeCommitSha,
         sourceFamilySha256: sha(sources.join("\n")),
         language: input.language,
         question: input.query,
-        model: dependencies.writer.model,
-        modelDigestSha256: dependencies.writer.modelDigestSha256,
+        model: writer.model,
+        modelDigestSha256: writer.modelDigestSha256,
         systemPrompt: SYSTEM_PROMPT,
         temperature: 0,
         seed: 20261104,
@@ -632,7 +653,7 @@ export function registerAnswerRoutes(
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
       timings.writerCalls += 1;
-      const response = await dependencies.writer.generate(frozen.requestBytes);
+      const response = await writer.generate(frozen.requestBytes);
       return {
         citations,
         observation: observeAtomicNativeWriter(
@@ -737,9 +758,9 @@ export function registerAnswerRoutes(
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
       timings: finish(),
       writer: {
-        id: dependencies.writer.id,
-        model: dependencies.writer.model,
-        modelDigestSha256: dependencies.writer.modelDigestSha256,
+        id: writer.id,
+        model: writer.model,
+        modelDigestSha256: writer.modelDigestSha256,
       },
     };
   });

@@ -1,0 +1,159 @@
+/**
+ * Form parsing and wording for team settings: knowledge base retrieval
+ * defaults and the model each space uses per role. The API validates every
+ * value again; these helpers only shape what the forms send.
+ */
+
+export interface RetrievalSettings {
+  lexicalRanking?: "BM25" | "ALL_TERMS";
+  rerank?: { enabled: boolean; candidates: number };
+  answer?: {
+    contextPassages?: number;
+    minimumTrust?: string;
+    focusedRetry?: boolean;
+  };
+}
+
+export interface RetrievalCapabilities {
+  rerankAvailable: boolean;
+  maxRerankCandidates: number;
+  deploymentLexicalRanking: "BM25" | "ALL_TERMS";
+  deploymentRerankCandidates: number | null;
+}
+
+export type ModelRoleSetting =
+  | {
+      providerKind: "OLLAMA_LOCAL";
+      model: string;
+      modelDigest: string;
+      baseUrl?: string;
+      timeoutMs?: number;
+    }
+  | {
+      providerKind: "ANTHROPIC";
+      model: string;
+      credentialEnv?: string;
+      effort?: "low" | "medium" | "high";
+    };
+
+export interface ModelRoleView {
+  role: string;
+  setting: (ModelRoleSetting & { updatedAt?: string }) | null;
+  source: "SPACE" | "DEPLOYMENT";
+  credentialPresent: boolean | null;
+}
+
+const text = (form: FormData, name: string) =>
+  String(form.get(name) ?? "").trim();
+
+const integer = (form: FormData, name: string): number | undefined => {
+  const value = text(form, name);
+  if (!value) return undefined;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : undefined;
+};
+
+/** Builds the settings a knowledge base form describes; blank means default. */
+export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
+  const settings: RetrievalSettings = {};
+  const lexical = text(form, "lexicalRanking");
+  if (lexical === "BM25" || lexical === "ALL_TERMS")
+    settings.lexicalRanking = lexical;
+  const rerankMode = text(form, "rerank");
+  if (rerankMode === "off") settings.rerank = { enabled: false, candidates: 1 };
+  if (rerankMode === "on") {
+    const candidates = integer(form, "rerankCandidates");
+    if (candidates !== undefined)
+      settings.rerank = { enabled: true, candidates };
+  }
+  const answer: NonNullable<RetrievalSettings["answer"]> = {};
+  const passages = integer(form, "contextPassages");
+  if (passages !== undefined) answer.contextPassages = passages;
+  const trust = text(form, "minimumTrust");
+  if (trust) answer.minimumTrust = trust;
+  const retry = text(form, "focusedRetry");
+  if (retry === "on" || retry === "off") answer.focusedRetry = retry === "on";
+  if (Object.keys(answer).length) settings.answer = answer;
+  return settings;
+}
+
+/** Builds a model role choice from the provider-specific form. */
+export function modelRoleFromForm(form: FormData): ModelRoleSetting {
+  if (text(form, "providerKind") === "OLLAMA_LOCAL") {
+    const timeoutSeconds = integer(form, "timeoutSeconds");
+    return {
+      providerKind: "OLLAMA_LOCAL",
+      model: text(form, "model"),
+      modelDigest: text(form, "modelDigest").replace(/^sha256:/u, ""),
+      baseUrl: text(form, "baseUrl") || "http://127.0.0.1:11434",
+      ...(timeoutSeconds ? { timeoutMs: timeoutSeconds * 1000 } : {}),
+    };
+  }
+  const effort = text(form, "effort");
+  return {
+    providerKind: "ANTHROPIC",
+    model: text(form, "model"),
+    credentialEnv: text(form, "credentialEnv") || "ANTHROPIC_API_KEY",
+    ...(effort === "low" || effort === "medium" || effort === "high"
+      ? { effort }
+      : {}),
+  };
+}
+
+export const MODEL_ROLE_INFO: Record<
+  string,
+  { label: string; description: string }
+> = {
+  ANSWER_WRITER: {
+    label: "Redactor de respuestas",
+    description:
+      "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
+  },
+};
+
+export function providerLabel(setting: ModelRoleSetting): string {
+  return setting.providerKind === "OLLAMA_LOCAL"
+    ? "Modelo local (Ollama)"
+    : "Anthropic (alojado)";
+}
+
+const RESULT_MESSAGES: Record<string, string> = {
+  SAVED: "Cambios guardados.",
+  RESET: "El rol vuelve a usar el modelo del despliegue.",
+  CREDENTIAL_PRESENT: "La variable de credencial está definida en el servidor.",
+  CREDENTIAL_MISSING:
+    "La variable de credencial no está definida en el servidor. Las respuestas de este espacio fallarán hasta que el operador la configure.",
+  MODEL_DIGEST_MATCHES: "El modelo está instalado y su huella coincide.",
+  MODEL_DIGEST_MISMATCH:
+    "El modelo instalado tiene otra huella. Revise el digest o vuelva a descargar el modelo.",
+  MODEL_NOT_INSTALLED: "El modelo no está instalado en ese servidor local.",
+  PROVIDER_UNREACHABLE: "No se pudo contactar al servidor local del modelo.",
+  INVALID_MODEL_ROLE_SETTING:
+    "Valores no válidos. Revise el nombre del modelo, el digest de 64 caracteres y la variable de credencial.",
+  INVALID_RETRIEVAL_SETTINGS: "Valores fuera de los límites permitidos.",
+  SPACE_NOT_FOUND: "Solo un administrador de todo el espacio puede cambiarlo.",
+  VAULT_NOT_FOUND:
+    "Solo un administrador de toda la base puede cambiar su configuración.",
+  PERMISSION_DENIED: "Su cuenta no tiene permiso de administración.",
+};
+
+export function resultMessage(code: string | undefined): string | null {
+  if (!code) return null;
+  return RESULT_MESSAGES[code] ?? `No se pudo completar (${code}).`;
+}
+
+export function isSuccessCode(code: string | undefined): boolean {
+  return (
+    code === "SAVED" ||
+    code === "RESET" ||
+    code === "CREDENTIAL_PRESENT" ||
+    code === "MODEL_DIGEST_MATCHES"
+  );
+}
+
+/** Extracts the API error code from an `akp()` failure message. */
+export function errorCode(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  const match = /"code":"([A-Z_]+)"/u.exec(message);
+  return match?.[1] ?? "REQUEST_FAILED";
+}

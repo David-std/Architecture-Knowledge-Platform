@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import {
+  errorCode,
+  isSuccessCode,
+  modelRoleFromForm,
+  resultMessage,
+  retrievalSettingsFromForm,
+} from "./settings";
+
+const form = (values: Record<string, string>) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+};
+
+describe("retrievalSettingsFromForm", () => {
+  it("leaves every blank field to the deployment default", () => {
+    expect(
+      retrievalSettingsFromForm(
+        form({ lexicalRanking: "", rerank: "", minimumTrust: "" }),
+      ),
+    ).toEqual({});
+  });
+
+  it("keeps only the values the administrator chose", () => {
+    expect(
+      retrievalSettingsFromForm(
+        form({
+          lexicalRanking: "ALL_TERMS",
+          rerank: "on",
+          rerankCandidates: "16",
+          contextPassages: "6",
+          minimumTrust: "HUMAN_REVIEWED",
+          focusedRetry: "off",
+        }),
+      ),
+    ).toEqual({
+      lexicalRanking: "ALL_TERMS",
+      rerank: { enabled: true, candidates: 16 },
+      answer: {
+        contextPassages: 6,
+        minimumTrust: "HUMAN_REVIEWED",
+        focusedRetry: false,
+      },
+    });
+  });
+
+  it("turns the reranker off without needing a candidate count", () => {
+    expect(retrievalSettingsFromForm(form({ rerank: "off" }))).toEqual({
+      rerank: { enabled: false, candidates: 1 },
+    });
+  });
+});
+
+describe("modelRoleFromForm", () => {
+  it("builds a pinned local model and accepts an Ollama-style digest", () => {
+    expect(
+      modelRoleFromForm(
+        form({
+          providerKind: "OLLAMA_LOCAL",
+          model: "qwen2.5:7b",
+          modelDigest: `sha256:${"a".repeat(64)}`,
+          baseUrl: "http://127.0.0.1:11439",
+          timeoutSeconds: "120",
+        }),
+      ),
+    ).toEqual({
+      providerKind: "OLLAMA_LOCAL",
+      model: "qwen2.5:7b",
+      modelDigest: "a".repeat(64),
+      baseUrl: "http://127.0.0.1:11439",
+      timeoutMs: 120000,
+    });
+  });
+
+  it("names a credential variable for a hosted model, never a key", () => {
+    const setting = modelRoleFromForm(
+      form({ providerKind: "ANTHROPIC", model: "hosted-writer-1" }),
+    );
+    expect(setting).toEqual({
+      providerKind: "ANTHROPIC",
+      model: "hosted-writer-1",
+      credentialEnv: "ANTHROPIC_API_KEY",
+    });
+  });
+});
+
+describe("result wording", () => {
+  it("reads API codes out of failed requests", () => {
+    expect(
+      errorCode(new Error('AKP 400: {"code":"INVALID_MODEL_ROLE_SETTING"}')),
+    ).toBe("INVALID_MODEL_ROLE_SETTING");
+    expect(errorCode(new Error("network down"))).toBe("REQUEST_FAILED");
+  });
+
+  it("separates success from failure and explains unknown codes", () => {
+    expect(isSuccessCode("MODEL_DIGEST_MATCHES")).toBe(true);
+    expect(isSuccessCode("CREDENTIAL_MISSING")).toBe(false);
+    expect(resultMessage("SOMETHING_NEW")).toContain("SOMETHING_NEW");
+    expect(resultMessage(undefined)).toBeNull();
+  });
+});

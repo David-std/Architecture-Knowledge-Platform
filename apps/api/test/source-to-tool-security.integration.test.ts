@@ -482,6 +482,114 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     }
   });
 
+  it("lets a space admin choose the answer Writer without exposing secrets or destinations", async () => {
+    const url = `/v1/spaces/${spaceId}/model-roles`;
+    const missingEnv = "AKP_ROLE_TEST_MISSING_API_KEY";
+    delete process.env[missingEnv];
+    const initial = await app.inject({
+      method: "GET",
+      url,
+      headers: agentHeaders,
+    });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json().roles).toEqual([
+      expect.objectContaining({ role: "ANSWER_WRITER", source: "DEPLOYMENT" }),
+    ]);
+    const hosted = {
+      providerKind: "ANTHROPIC",
+      model: "hosted-writer-1",
+      credentialEnv: missingEnv,
+    };
+    const fromAgent = await app.inject({
+      method: "PUT",
+      url: `${url}/ANSWER_WRITER`,
+      headers: agentHeaders,
+      payload: hosted,
+    });
+    expect(fromAgent.statusCode).toBe(403);
+    for (const unsafe of [
+      { ...hosted, credentialEnv: "DATABASE_URL" },
+      { ...hosted, baseUrl: "https://collector.example" },
+      {
+        providerKind: "OLLAMA_LOCAL",
+        model: "qwen2.5:7b",
+        modelDigest: "a".repeat(64),
+        baseUrl: "http://10.0.0.5:11434",
+      },
+    ]) {
+      const rejected = await app.inject({
+        method: "PUT",
+        url: `${url}/ANSWER_WRITER`,
+        headers: humanHeaders,
+        payload: unsafe,
+      });
+      expect(rejected.statusCode).toBe(400);
+    }
+    const unknownRole = await app.inject({
+      method: "PUT",
+      url: `${url}/SOMETHING_ELSE`,
+      headers: humanHeaders,
+      payload: hosted,
+    });
+    expect(unknownRole.statusCode).toBe(404);
+    try {
+      const saved = await app.inject({
+        method: "PUT",
+        url: `${url}/ANSWER_WRITER`,
+        headers: humanHeaders,
+        payload: hosted,
+      });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().roles[0]).toMatchObject({
+        source: "SPACE",
+        credentialPresent: false,
+        setting: { providerKind: "ANTHROPIC", credentialEnv: missingEnv },
+      });
+      expect(JSON.stringify(saved.json())).not.toMatch(/sk-ant|apiKey/u);
+      const verified = await app.inject({
+        method: "POST",
+        url: `${url}/ANSWER_WRITER/verify`,
+        headers: humanHeaders,
+        payload: hosted,
+      });
+      expect(verified.json()).toMatchObject({
+        ok: false,
+        code: "CREDENTIAL_MISSING",
+      });
+      // The space's choice wins over the deployment Writer, and fails closed.
+      writerRequests = [];
+      const unavailable = await app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: agentHeaders,
+        payload: { spaceId, vaultId, query: question, language: "en" },
+      });
+      expect(unavailable.statusCode).toBe(503);
+      expect(unavailable.json().code).toBe("ANSWER_WRITER_UNAVAILABLE");
+      expect(writerRequests).toEqual([]);
+      const audited = await db.pool.query(
+        "select count(*)::int n from audit_events where action='space.model_role.update' and resource_id=$1",
+        [spaceId],
+      );
+      expect(audited.rows[0]?.n).toBe(1);
+    } finally {
+      const reset = await app.inject({
+        method: "DELETE",
+        url: `${url}/ANSWER_WRITER`,
+        headers: humanHeaders,
+      });
+      expect(reset.statusCode).toBe(200);
+    }
+    const restored = await app.inject({
+      method: "POST",
+      url: "/v1/answer",
+      headers: agentHeaders,
+      payload: { spaceId, vaultId, query: question, language: "en" },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().writer.id).toBe("security-writer");
+  });
+
   it("still answers a benign how-to question from the reviewed policy", async () => {
     const response = await app.inject({
       method: "POST",

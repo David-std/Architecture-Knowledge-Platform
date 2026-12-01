@@ -202,6 +202,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/model-roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/original-source-span.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -298,6 +303,11 @@
     },
     {
       "path": "apps/api/src/routes/knowledge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/routes/model-roles.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1297,6 +1307,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/models/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/models/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/profiles/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1448,6 +1468,11 @@
     },
     {
       "path": "apps/web/app/jobs/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/actions.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1613,6 +1638,16 @@
     },
     {
       "path": "apps/web/lib/review-manifest.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/settings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/settings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2443,6 +2478,11 @@
     },
     {
       "path": "db/migrations/096_knowledge_unit_bm25_vector.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/097_space_model_roles.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },

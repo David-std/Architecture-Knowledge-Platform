@@ -36,6 +36,7 @@ export const navigation = [
     links: [
       { href: "/admin/team", label: "Equipo" },
       { href: "/admin/spaces", label: "Espacios" },
+      { href: "/admin/models", label: "Modelos" },
       { href: "/admin/profiles", label: "Perfiles" },
       { href: "/admin/connectors", label: "Conectores" },
       { href: "/admin/assurance", label: "Assurance" },

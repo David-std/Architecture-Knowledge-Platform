@@ -1,4 +1,6 @@
 import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
+import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { createSpaceWriterResolver } from "./model-roles.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
@@ -591,7 +593,19 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
               ? { baseUrl: "http://127.0.0.1:11439" as const }
               : {}),
           }));
-  if (answerWriter) registerAnswerRoutes(app, db, { writer: answerWriter });
+  if (answerWriter)
+    registerAnswerRoutes(app, db, {
+      writer: answerWriter,
+      resolveWriter: createSpaceWriterResolver(
+        db,
+        process.env.AKP_BUILD_COMMIT_SHA ?? "",
+      ),
+    });
+  registerModelRoleRoutes(app, db, {
+    answerWriter: answerWriter
+      ? { id: answerWriter.id, model: answerWriter.model }
+      : null,
+  });
   registerIngestRoutes(app, db);
   registerKnowledgeRoutes(app, db);
   registerRetrievalSettingsRoutes(app, db, {
