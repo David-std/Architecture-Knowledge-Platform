@@ -40,6 +40,8 @@ import {
   type Tokenizer,
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "./routes/search.js";
+import { registerContextRoutes } from "./routes/context.js";
+import type { SearchRouteDependencies } from "./retrieval/answerability-assessment.js";
 import { warmUpRetrievalModels } from "./retrieval/index-readiness.js";
 import type { AdmissionObservation } from "./admission-observation.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
@@ -396,7 +398,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       );
     });
   }
-  registerSearchRoutes(app, db, {
+  const retrievalRouteDependencies: SearchRouteDependencies = {
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,
@@ -436,7 +438,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
             runtimeConfig.evidenceAdmissionAbstainOnConflict,
         }
       : {}),
-  });
+  };
+  registerSearchRoutes(app, db, retrievalRouteDependencies);
+  registerContextRoutes(app, db, retrievalRouteDependencies);
   // Source-cited answers are opt-in. The Writer is a local model pinned by
   // digest (default) or, when explicitly selected, a hosted Anthropic model.
   const answerWriterProvider =

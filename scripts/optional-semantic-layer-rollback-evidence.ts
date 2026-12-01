@@ -10,10 +10,8 @@ import {
   type QueryConditionedEvidenceVerifier,
   type SearchHitReranker,
 } from "../packages/retrieval/src/index.js";
-import {
-  EVIDENCE_VERIFIER_DEGRADED_WARNING,
-  evidenceVerifierDegradationWarnings,
-} from "../apps/api/src/routes/search.js";
+import { evidenceVerifierDegradationWarnings } from "apps/api/src/retrieval/answerability-assessment.js";
+import { EVIDENCE_VERIFIER_DEGRADED_WARNING } from "apps/api/src/retrieval/answerability-assessment.js";
 
 const manifestPath = path.resolve(
   "evals/generic/optional-semantic-layer-rollback/manifest.json",

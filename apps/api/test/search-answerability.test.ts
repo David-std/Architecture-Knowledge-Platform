@@ -4,10 +4,8 @@ import {
   assessRetrievalAnswerability,
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
-import {
-  partitionSearchHitsByAnswerability,
-  registerSearchRoutes,
-} from "../src/routes/search.js";
+import { registerSearchRoutes } from "../src/routes/search.js";
+import { partitionSearchHitsByAnswerability } from "../src/retrieval/answerability-assessment.js";
 import { internalAnswerabilityCandidateLimit } from "../src/retrieval/query-knowledge.js";
 
 function hit(id: string, unitId?: string): SearchHit {

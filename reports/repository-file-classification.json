@@ -232,7 +232,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/retrieval/answerability-assessment.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/retrieval/authorized-scope.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/retrieval/context-snapshot.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -298,6 +308,11 @@
     },
     {
       "path": "apps/api/src/routes/context-fabric.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/routes/context.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
