@@ -3,7 +3,7 @@
 the original private Z packet and X/Y custody. No source or reviewer text
 is written to the redacted receipt or to stdout.
 
-python scripts/s2-audit-technical-z-intake.py
+python scripts/evaluation/s2-audit-technical-z-intake.py
   --technical-z <PRIVATE-TECHNICAL-Z.zip>
   --original-z <PRIVATE-ORIGINAL-Z.zip>
   --xy-custody <PRIVATE-XY-CUSTODY.zip>

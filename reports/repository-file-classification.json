@@ -5242,6 +5242,321 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/evaluation/build-wp04-human-review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/README.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_bm25_original_window_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_bm25_vs_lexical_paired.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_combined_human_failure_comparison.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_cross_encoder_aggregate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_cross_encoder_rerank_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_external_rag_paired_retrieval.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_frozen_writer_replay_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_haystack_bm25_external_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_historical_failure_passage_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_multilingual_e5_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_paired_recall_report.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_passage_relevance_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_passage_relevance_paired.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_passage_relevance_prepare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_passage_relevance_review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_prepare_failure_passage_review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_prospective_no_reuse_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_qdrant_blind_passage_prepare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_qdrant_rrf_external_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_retrieval_writer_quality_scorecard.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_reviewed_writer_precision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_source_evidence_failure_audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_spanish_snowball_stage1.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2_writer_cohort_compare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-audit-automated-frozen-answer-proxies.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-audit-technical-z-intake.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-http-source-recall.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-original-source-recall-proxy.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-prepare-owner-editorial-revision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-reconcile-benchmark-metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-reconcile-owner-attested-z.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-score-automated-development-gate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/s2-source-private-review-audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_audit_automated_frozen_answer_proxies.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_bm25_original_window_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_combined_human_failure_comparison.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_cross_encoder_aggregate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_cross_encoder_rerank_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_frozen_writer_replay_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_haystack_bm25_external_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_historical_failure_passage_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_http_source_recall.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_multilingual_e5_offline.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_owner_editorial_revision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_passage_relevance_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_passage_relevance_paired.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_passage_relevance_review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_prepare_failure_passage_review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_prospective_no_reuse_preflight.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_qdrant_rrf_external_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_reconcile_benchmark_metrics.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_reconcile_owner_attested_z.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_retrieval_writer_quality_scorecard.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_reviewed_writer_precision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_score_automated_development_gate.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_source_evidence_failure_audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_source_private_review_audit.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_spanish_snowball_stage1.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_technical_z_intake.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/test_s2_writer_cohort_compare.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/validate-wp04-human-review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/event-concurrency-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5432,131 +5747,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2_bm25_original_window_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_bm25_vs_lexical_paired.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_combined_human_failure_comparison.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_cross_encoder_aggregate.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_cross_encoder_rerank_offline.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_external_rag_paired_retrieval.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_frozen_writer_replay_preflight.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_haystack_bm25_external_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_historical_failure_passage_metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_multilingual_e5_offline.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_paired_recall_report.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_passage_relevance_metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_passage_relevance_paired.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_passage_relevance_prepare.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_passage_relevance_review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_prepare_failure_passage_review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_prospective_no_reuse_preflight.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_qdrant_blind_passage_prepare.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_qdrant_rrf_external_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_retrieval_writer_quality_scorecard.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_reviewed_writer_precision.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_source_evidence_failure_audit.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_spanish_snowball_stage1.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2_writer_cohort_compare.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-audit-automated-frozen-answer-proxies.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5582,27 +5772,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2-audit-technical-z-intake.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/s2-audit-writer-semantic-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/s2-convert-prospective-source-review-csv.mjs",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/build-wp04-human-review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-esa/validate-wp04-human-review.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5632,16 +5807,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2-http-source-recall.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-original-source-recall-proxy.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/s2-paired-answer-generation.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5653,11 +5818,6 @@
     },
     {
       "path": "scripts/s2-prepare-external-review-kit.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-prepare-owner-editorial-revision.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5692,22 +5852,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2-reconcile-benchmark-metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-reconcile-owner-attested-z.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/s2-reconcile-writer-review-submissions.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/s2-score-automated-development-gate.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5747,11 +5892,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/s2-source-private-review-audit.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/s2-summarize-writer-reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5783,141 +5923,6 @@
     },
     {
       "path": "scripts/telemetry-command.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_audit_automated_frozen_answer_proxies.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_bm25_original_window_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_combined_human_failure_comparison.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_cross_encoder_aggregate.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_cross_encoder_rerank_offline.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_frozen_writer_replay_preflight.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_haystack_bm25_external_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_historical_failure_passage_metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_http_source_recall.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_multilingual_e5_offline.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_owner_editorial_revision.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_passage_relevance_metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_passage_relevance_paired.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_passage_relevance_review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_prepare_failure_passage_review.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_prospective_no_reuse_preflight.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_qdrant_rrf_external_benchmark.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_reconcile_benchmark_metrics.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_reconcile_owner_attested_z.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_retrieval_writer_quality_scorecard.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_reviewed_writer_precision.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_score_automated_development_gate.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_source_evidence_failure_audit.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_source_private_review_audit.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_spanish_snowball_stage1.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_technical_z_intake.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/test_s2_writer_cohort_compare.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

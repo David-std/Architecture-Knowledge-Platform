@@ -2,7 +2,7 @@
 """Prepare a VERSIONED PRIVATE owner-approved DEV candidate revision of §104.
 Not an external holdout freeze, and never a source of authenticated human gold.
 
-python scripts/s2-prepare-owner-editorial-revision.py --proposal C:/private/adj.csv
+python scripts/evaluation/s2-prepare-owner-editorial-revision.py --proposal C:/private/adj.csv
  --proposal-sha256 <existing SHA> --packet-x C:/private/X.json
  --packet-x-pin C:/private/X.sha256 --packet-y C:/private/Y.json
  --packet-y-pin C:/private/Y.sha256 --output-dir C:/private/NEW-UNIQUE

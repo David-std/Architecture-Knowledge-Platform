@@ -2,7 +2,7 @@
 """Reproducible RAW-original lexical recall diagnostic, NOT an AKP HTTP run.
 
 Usage:
-  python scripts/s2-original-source-recall-proxy.py --input-zip FILE --output FILE
+  python scripts/evaluation/s2-original-source-recall-proxy.py --input-zip FILE --output FILE
 
 The input owner-proposed quotes are locator labels, NOT independently approved
 semantic answer gold. Results MUST NOT be called production RAG Recall@k.

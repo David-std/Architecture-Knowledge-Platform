@@ -389,25 +389,25 @@
       "decision": "Private exact 240-row reviewer CSV conversion with original CSV SHA trace, packet identity, Unicode-safe SOURCE quotes and reviewer schema; no model, no source truth promotion, no production policy authority."
     },
     {
-      "path": "scripts/s2-audit-technical-z-intake.py",
+      "path": "scripts/evaluation/s2-audit-technical-z-intake.py",
       "sourceSection": 107,
       "disposition": "EVALUATION_ONLY",
       "decision": "Private original SOURCE+X/Y+unsigned technical Z ZIP validator, redacted nonrelease receipt only, no generative semantic judging or runtime authorization."
     },
     {
-      "path": "scripts/test_s2_technical_z_intake.py",
+      "path": "scripts/evaluation/test_s2_technical_z_intake.py",
       "sourceSection": 107,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic full-cohort and adversarial Unicode/source/citation/negative/reviewer identity regression tests for the maintained technical-Z intake adapter."
     },
     {
-      "path": "scripts/s2-prepare-owner-editorial-revision.py",
+      "path": "scripts/evaluation/s2-prepare-owner-editorial-revision.py",
       "sourceSection": 109,
       "disposition": "EVALUATION_ONLY",
       "decision": "Private SHA-pinned project-owner editorial patch: eight rewords, one scope-limited negative, complete 120 EN/120 ES DEV packets, no independent holdout or runtime admission authority."
     },
     {
-      "path": "scripts/test_s2_owner_editorial_revision.py",
+      "path": "scripts/evaluation/test_s2_owner_editorial_revision.py",
       "sourceSection": 109,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic fail-closed original SOURCE quotes/keys and owner's restricted editing authority regression checks for versioned 240 DEV corpus; no private data in CI."
@@ -782,8 +782,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 119,
       "files": [
-        "scripts/s2-reconcile-owner-attested-z.py",
-        "scripts/test_s2_reconcile_owner_attested_z.py"
+        "scripts/evaluation/s2-reconcile-owner-attested-z.py",
+        "scripts/evaluation/test_s2_reconcile_owner_attested_z.py"
       ],
       "decision": "Bind the 177 real owner-attested blind third-party Z decisions to 63 exact private X/Y consensus cases and original source hashes/UTF-16 spans in a private 240-case DEV-only reference. Distinguish owner testimony from externally authenticated independence, preserve seven exceptional labels, fail closed on tampering and never treat exposed DEV as independent acceptance gold."
     },
@@ -793,8 +793,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 107,
       "files": [
-        "scripts/s2-audit-technical-z-intake.py",
-        "scripts/test_s2_technical_z_intake.py"
+        "scripts/evaluation/s2-audit-technical-z-intake.py",
+        "scripts/evaluation/test_s2_technical_z_intake.py"
       ],
       "decision": "Fail-closed source-original and frozen case identity, exact UTF-16 quote, JSON/CSV/manifest checksum and source-license awareness for unsigned AI Z technical intake; diagnostic X/Y differences are non-gold, no reviewer identity or FAR approval."
     },
@@ -804,8 +804,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 109,
       "files": [
-        "scripts/s2-prepare-owner-editorial-revision.py",
-        "scripts/test_s2_owner_editorial_revision.py"
+        "scripts/evaluation/s2-prepare-owner-editorial-revision.py",
+        "scripts/evaluation/test_s2_owner_editorial_revision.py"
       ],
       "decision": "Record explicit project-owner editorial authorization to replace eight AI-authored DEV questions and retain one scoped negative. Validate unchanged source byte/UTF16/revision and paired X/Y cohort, generate versioned 240-case DEV-only nonholdout packets and immutable original proposal SHA. Owner approval is effective for internal editing but cannot authenticate independent holdout truth or source rights."
     },
