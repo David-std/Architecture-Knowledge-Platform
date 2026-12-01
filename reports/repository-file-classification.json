@@ -397,11 +397,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/s2-source-rebind.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/server.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -418,6 +413,11 @@
     },
     {
       "path": "apps/api/src/source-reader-observations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/source-rebind.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -458,6 +458,21 @@
     },
     {
       "path": "apps/api/test/auth-space.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/authorized-retrieval-scope.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/benchmark-authority.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/bm25-postgres-shadow.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -567,6 +582,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/owner-corpus-http-evaluation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/post-inference-authority-matrix.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/principal-auth.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -662,41 +687,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/s2-authorized-retrieval-scope.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-benchmark-authority.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-bm25-postgres-shadow.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-owner-v3-product.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-source-rebind.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-source-span.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/s2-wp01-post-inference-authority-matrix.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/schema-profile-governance.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -758,6 +748,16 @@
     },
     {
       "path": "apps/api/test/source-reader-observations.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/source-rebind.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/source-span.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3362,7 +3362,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/atomic-original-window-choice.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/authenticated-http-writer-bridge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/bm25-same-pool-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3372,7 +3387,27 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/claim-answer-anchor.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/claim-corroboration.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/claim-numeric-integrity.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/competitive-arena.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/complete-answer-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3387,7 +3422,57 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/dual-axis.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/evidence-window-selection.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/exact-quote-attribution.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/family-stratified-bootstrap.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/frozen-reader-source-bridge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/holdout-freeze.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/http-admitted-frozen-reader.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/http-evidence-replay.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/independent-intake.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/native-structured-writer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3397,197 +3482,112 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/owner-holdout.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/owner-review-audit.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/paired-semantic-probe.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/parity-exclusion.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-atomic-original-window-choice.ts",
+      "path": "packages/evaluation/src/preinference-blind-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-authenticated-http-writer-bridge.ts",
+      "path": "packages/evaluation/src/private-unseen-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-bm25-same-pool-shadow.ts",
+      "path": "packages/evaluation/src/prospective-paired-score.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-answer-anchor.ts",
+      "path": "packages/evaluation/src/prospective-source-review-audit.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-corroboration.ts",
+      "path": "packages/evaluation/src/question-answer-claim.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-numeric-integrity.ts",
+      "path": "packages/evaluation/src/quote-evidence-choice.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-complete-answer-evidence.ts",
+      "path": "packages/evaluation/src/reader-claim-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-dual-axis.ts",
+      "path": "packages/evaluation/src/retrieved-writer-bridge.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-evidence-window-selection.ts",
+      "path": "packages/evaluation/src/section-blind-review.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-exact-quote-attribution.ts",
+      "path": "packages/evaluation/src/section-paired.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-family-stratified-bootstrap.ts",
+      "path": "packages/evaluation/src/semantic-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-frozen-reader-source-bridge.ts",
+      "path": "packages/evaluation/src/semantic-probes.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-holdout-freeze.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-http-admitted-frozen-reader.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-http-evidence-replay.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-independent-intake.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-native-structured-writer.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-owner-holdout.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-owner-review-audit.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-paired-semantic-probe.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-preinference-blind-review.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-private-unseen-review.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-prospective-paired-score.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-prospective-source-review-audit.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-question-answer-claim.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-quote-evidence-choice.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-reader-claim-review.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-retrieved-writer-bridge.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-section-blind-review.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-section-paired.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-semantic-evidence.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-semantic-probes.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-source-span.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-writer-citation-reconciliation.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-writer-review-compat.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-writer-semantic-audit.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-writer-semantic-packets.ts",
+      "path": "packages/evaluation/src/source-span.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "packages/evaluation/src/tool-ergonomics.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/writer-citation-reconciliation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/writer-review-compat.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/writer-semantic-audit.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/writer-semantic-packets.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3617,7 +3617,22 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/evaluation/test/atomic-original-window-choice.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/authenticated-http-writer-bridge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/evaluation/test/benchmark.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/bm25-same-pool-shadow.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3627,7 +3642,27 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/evaluation/test/claim-answer-anchor.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/claim-corroboration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/claim-numeric-integrity.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/evaluation/test/competitive-arena.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/complete-answer-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3647,7 +3682,57 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/evaluation/test/dual-axis.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/evidence-window-selection.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/exact-quote-attribution.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/frozen-reader-source-bridge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/holdout-freeze.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/http-admitted-frozen-reader.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/http-evidence-replay.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/immutable-answer-slot.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/independent-intake.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/evaluation/test/metrics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/native-structured-writer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3657,217 +3742,132 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/evaluation/test/owner-holdout.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/owner-review-audit.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/paired-semantic-probe.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/evaluation/test/parity-exclusion.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-atomic-original-window-choice.test.ts",
+      "path": "packages/evaluation/test/private-unseen-review.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-authenticated-http-writer-bridge.test.ts",
+      "path": "packages/evaluation/test/projected-claim-role.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-bm25-same-pool-shadow.test.ts",
+      "path": "packages/evaluation/test/projected-role-token.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-claim-answer-anchor.test.ts",
+      "path": "packages/evaluation/test/prospective-paired-score.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-claim-corroboration.test.ts",
+      "path": "packages/evaluation/test/prospective-source-review-audit.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-claim-numeric-integrity.test.ts",
+      "path": "packages/evaluation/test/question-answer-claim.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-complete-answer-evidence.test.ts",
+      "path": "packages/evaluation/test/quote-evidence-choice.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-dual-axis.test.ts",
+      "path": "packages/evaluation/test/reader-claim-review.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-evidence-window-selection.test.ts",
+      "path": "packages/evaluation/test/retrieved-writer-bridge.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-exact-quote-attribution.test.ts",
+      "path": "packages/evaluation/test/review-csv-converter.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-frozen-reader-source-bridge.test.ts",
+      "path": "packages/evaluation/test/section-blind-review.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-holdout-freeze.test.ts",
+      "path": "packages/evaluation/test/section-paired.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-http-admitted-frozen-reader.test.ts",
+      "path": "packages/evaluation/test/semantic-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-http-evidence-replay.test.ts",
+      "path": "packages/evaluation/test/source-bound-relation-dev.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-immutable-answer-slot.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-independent-intake.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-native-structured-writer.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-owner-holdout.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-owner-review-audit.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-paired-semantic-probe.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-private-unseen-review.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-projected-claim-role.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-projected-role-token.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-prospective-paired-score.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-prospective-source-review-audit.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-question-answer-claim.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-quote-evidence-choice.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-reader-claim-review.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-retrieved-writer-bridge.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-review-csv-converter.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-section-blind-review.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-section-paired.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-semantic-evidence.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-source-bound-relation-dev.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-source-span.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-citation-reconciliation.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-corroboration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-review-compat.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-semantic-audit.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-semantic-packets.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-writer-source-injection-shadow-regression.test.ts",
+      "path": "packages/evaluation/test/source-span.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/evaluation/test/tool-ergonomics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-citation-reconciliation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-corroboration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-review-compat.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-semantic-audit.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-semantic-packets.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/writer-source-injection-shadow-regression.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4662,6 +4662,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/question-candidate-transform.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/reasoning-executor.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4693,11 +4698,6 @@
     },
     {
       "path": "packages/retrieval/src/rrf.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval/src/s2-question-candidate-transform.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4922,6 +4922,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/question-candidate-transform.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/reasoning-executor.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4958,11 +4963,6 @@
     },
     {
       "path": "packages/retrieval/test/rrf.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/s2-question-candidate-transform.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

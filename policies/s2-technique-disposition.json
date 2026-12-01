@@ -161,133 +161,133 @@
       "decision": "Operator-controlled evaluation, validation or capture; never grants runtime source support or independent acceptance."
     },
     {
-      "path": "packages/evaluation/src/s2-authenticated-http-writer-bridge.ts",
+      "path": "packages/evaluation/src/authenticated-http-writer-bridge.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-bm25-same-pool-shadow.ts",
+      "path": "packages/evaluation/src/bm25-same-pool-shadow.ts",
       "sourceSection": 78,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-answer-anchor.ts",
+      "path": "packages/evaluation/src/claim-answer-anchor.ts",
       "sourceSection": 24,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-corroboration.ts",
+      "path": "packages/evaluation/src/claim-corroboration.ts",
       "sourceSection": 31,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-numeric-integrity.ts",
+      "path": "packages/evaluation/src/claim-numeric-integrity.ts",
       "sourceSection": 50,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-dual-axis.ts",
+      "path": "packages/evaluation/src/dual-axis.ts",
       "sourceSection": 40,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-frozen-reader-source-bridge.ts",
+      "path": "packages/evaluation/src/frozen-reader-source-bridge.ts",
       "sourceSection": 44,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-holdout-freeze.ts",
+      "path": "packages/evaluation/src/holdout-freeze.ts",
       "sourceSection": 39,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-http-admitted-frozen-reader.ts",
+      "path": "packages/evaluation/src/http-admitted-frozen-reader.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-http-evidence-replay.ts",
+      "path": "packages/evaluation/src/http-evidence-replay.ts",
       "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-owner-holdout.ts",
+      "path": "packages/evaluation/src/owner-holdout.ts",
       "sourceSection": 37,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-owner-review-audit.ts",
+      "path": "packages/evaluation/src/owner-review-audit.ts",
       "sourceSection": 37,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-paired-semantic-probe.ts",
+      "path": "packages/evaluation/src/paired-semantic-probe.ts",
       "sourceSection": 27,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-question-answer-claim.ts",
+      "path": "packages/evaluation/src/question-answer-claim.ts",
       "sourceSection": 49,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-quote-evidence-choice.ts",
+      "path": "packages/evaluation/src/quote-evidence-choice.ts",
       "sourceSection": 47,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-reader-claim-review.ts",
+      "path": "packages/evaluation/src/reader-claim-review.ts",
       "sourceSection": 62,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-retrieved-writer-bridge.ts",
+      "path": "packages/evaluation/src/retrieved-writer-bridge.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-section-blind-review.ts",
+      "path": "packages/evaluation/src/section-blind-review.ts",
       "sourceSection": 32,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-section-paired.ts",
+      "path": "packages/evaluation/src/section-paired.ts",
       "sourceSection": 32,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-semantic-probes.ts",
+      "path": "packages/evaluation/src/semantic-probes.ts",
       "sourceSection": 27,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-source-span.ts",
+      "path": "packages/evaluation/src/source-span.ts",
       "sourceSection": 4,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-citation-reconciliation.ts",
+      "path": "packages/evaluation/src/writer-citation-reconciliation.ts",
       "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
@@ -299,13 +299,13 @@
       "decision": "On the opt-in POST /v1/answer path: atomic-native-writer freezes and validates the exact Writer request with it, and the answer route uses its frozen-original types."
     },
     {
-      "path": "packages/evaluation/src/s2-writer-review-compat.ts",
+      "path": "packages/evaluation/src/writer-review-compat.ts",
       "sourceSection": 64,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-semantic-packets.ts",
+      "path": "packages/evaluation/src/writer-semantic-packets.ts",
       "sourceSection": 67,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
@@ -317,13 +317,13 @@
       "decision": "Opt-in application shadow event sink, redacted diagnostics only"
     },
     {
-      "path": "apps/api/src/s2-source-rebind.ts",
+      "path": "apps/api/src/source-rebind.ts",
       "sourceSection": 39,
       "disposition": "EVALUATION_ONLY",
       "decision": "Source/original or bilingual diagnostic; cannot grant admission"
     },
     {
-      "path": "packages/evaluation/src/s2-private-unseen-review.ts",
+      "path": "packages/evaluation/src/private-unseen-review.ts",
       "sourceSection": 99,
       "disposition": "EVALUATION_ONLY",
       "decision": "Strictly validate captured SOURCE hashes, original UTF-16 spans and complete model claims; assemble blank X/Y source-only packets and private Writer custody, never gold."
@@ -335,7 +335,7 @@
       "decision": "Offline-only outside-repository pinned-sample export with exclusive private files and no public source/model text; operator ACL remains mandatory."
     },
     {
-      "path": "packages/evaluation/src/s2-independent-intake.ts",
+      "path": "packages/evaluation/src/independent-intake.ts",
       "sourceSection": 100,
       "disposition": "EVALUATION_ONLY",
       "decision": "Fail-closed prospective-source intake parsing and immutable original byte binding for externally supplied questions; no Writer, inferred gold or admission."
@@ -347,7 +347,7 @@
       "decision": "Private CLI validates frozen coordinator template and externally filled original source/answerability seats before provider inference and emits redacted non-gate receipt only."
     },
     {
-      "path": "packages/evaluation/src/s2-prospective-paired-score.ts",
+      "path": "packages/evaluation/src/prospective-paired-score.ts",
       "sourceSection": 100,
       "disposition": "EVALUATION_ONLY",
       "decision": "Consume independently supplied judgments for same-case deterministic/candidate comparison and emit non-gateable paired descriptive metrics; no semantic truth generated."
@@ -359,19 +359,19 @@
       "decision": "Private frozen-by-hash paired arms scorer, no models, no runtime admission/policy authority and no gold promotion."
     },
     {
-      "path": "packages/evaluation/src/s2-preinference-blind-review.ts",
+      "path": "packages/evaluation/src/preinference-blind-review.ts",
       "sourceSection": 102,
       "disposition": "EVALUATION_ONLY",
       "decision": "Export source-only X/Y pre-inference packets and coordinator private mapping after the existing governed external intake preflight."
     },
     {
-      "path": "packages/evaluation/src/s2-family-stratified-bootstrap.ts",
+      "path": "packages/evaluation/src/family-stratified-bootstrap.ts",
       "sourceSection": 102,
       "disposition": "EVALUATION_ONLY",
       "decision": "Deterministic descriptive, paired publisher-family clustered percentile bootstrap, with language balance, not release confidence certification."
     },
     {
-      "path": "packages/evaluation/src/s2-prospective-source-review-audit.ts",
+      "path": "packages/evaluation/src/prospective-source-review-audit.ts",
       "sourceSection": 103,
       "disposition": "EVALUATION_ONLY",
       "decision": "Fail closed on mismatched X/Y original-source reviews, fake citation, revised source scope and negative with unconfirmed whole-corpus declaration; output Z-only adjudication material and redacted non-release counts."
@@ -413,13 +413,13 @@
       "decision": "Synthetic fail-closed original SOURCE quotes/keys and owner's restricted editing authority regression checks for versioned 240 DEV corpus; no private data in CI."
     },
     {
-      "path": "apps/api/test/s2-benchmark-authority.test.ts",
+      "path": "apps/api/test/benchmark-authority.test.ts",
       "sourceSection": 115,
       "disposition": "EVALUATION_ONLY",
       "decision": "Strict synthetic regression checks for branded eval:run-only full-vault benchmark authority, exact scoped non-federated retrieval and fail-closed direct runner invocation. No independent semantic assessment."
     },
     {
-      "path": "apps/api/test/s2-authorized-retrieval-scope.test.ts",
+      "path": "apps/api/test/authorized-retrieval-scope.test.ts",
       "sourceSection": 112,
       "disposition": "EVALUATION_ONLY",
       "decision": "§116 adds bidirectional explicit vault-intent/scope containment, legitimate implicit/explicit opt-in federations and unauthorized narrowed-scope widening negatives to shared Search/Context pre-provider unit tests. Existing graph/HTTP integrations still needed; no release acceptance."
@@ -506,7 +506,7 @@
       "stage": "B",
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 19,
-      "files": ["packages/retrieval/src/s2-question-candidate-transform.ts"],
+      "files": ["packages/retrieval/src/question-candidate-transform.ts"],
       "decision": "Lexical translation/retention hypothesis tested; not a second hidden query planner."
     },
     {
@@ -527,7 +527,7 @@
       "sourceSection": 25,
       "files": [
         "packages/retrieval/src/local-multilingual-nli-evidence.ts",
-        "packages/evaluation/src/s2-semantic-evidence.ts"
+        "packages/evaluation/src/semantic-evidence.ts"
       ],
       "decision": "Cross-domain entailment/polarity unsafe as mandatory veto or guarantee until independent evidence."
     },
@@ -608,8 +608,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 47,
       "files": [
-        "packages/evaluation/src/s2-evidence-window-selection.ts",
-        "packages/evaluation/src/s2-atomic-original-window-choice.ts"
+        "packages/evaluation/src/evidence-window-selection.ts",
+        "packages/evaluation/src/atomic-original-window-choice.ts"
       ],
       "decision": "Original literal windows and positional provenance tested offline; context/passage fallback not accepted."
     },
@@ -618,7 +618,7 @@
       "stage": "F",
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 30,
-      "files": ["packages/evaluation/src/s2-exact-quote-attribution.ts"],
+      "files": ["packages/evaluation/src/exact-quote-attribution.ts"],
       "decision": "Unique literal original span can correct citation identity but cannot confer entailment."
     },
     {
@@ -627,8 +627,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 36,
       "files": [
-        "packages/evaluation/src/s2-complete-answer-evidence.ts",
-        "packages/evaluation/src/s2-writer-semantic-audit.ts"
+        "packages/evaluation/src/complete-answer-evidence.ts",
+        "packages/evaluation/src/writer-semantic-audit.ts"
       ],
       "decision": "Not cut over: POST /v1/answer already requires every statement to cite an exact UTF-16 span of a top-ranked approved passage. Per-atomic-claim and full question-slot coverage stay as offline Writer review tooling used by the writer semantic review scripts."
     },
@@ -639,7 +639,7 @@
       "sourceSection": 93,
       "files": [
         "scripts/s2-prospective-ollama-custody.ts",
-        "packages/evaluation/src/s2-native-structured-writer.ts"
+        "packages/evaluation/src/native-structured-writer.ts"
       ],
       "decision": "16-case author-controlled provider diagnostic across four models; not independently adjudicated nor authenticated Search/ContextPacket coupled."
     },
@@ -705,7 +705,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 99,
       "files": [
-        "packages/evaluation/src/s2-private-unseen-review.ts",
+        "packages/evaluation/src/private-unseen-review.ts",
         "scripts/s2-export-private-unseen-review.ts"
       ],
       "decision": "Offline export and review-kit tooling over already captured private packets. The in-process HTTP capture that fed it was retired with the reviewed-SOURCE stack; no runtime flag remains."
@@ -716,7 +716,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 100,
       "files": [
-        "packages/evaluation/src/s2-independent-intake.ts",
+        "packages/evaluation/src/independent-intake.ts",
         "scripts/s2-preflight-external-intake.ts"
       ],
       "decision": "Pre-inference 240-seat external custodian intake gate verifies pinned template/cases, source-family and stratum distribution, exact original SHA/UTF-16, private path containment and declared DEV family separation. Structural readiness only, not signature/independent gold or semantic release authorization."
@@ -727,7 +727,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 100,
       "files": [
-        "packages/evaluation/src/s2-prospective-paired-score.ts",
+        "packages/evaluation/src/prospective-paired-score.ts",
         "scripts/s2-score-private-paired-arms.ts"
       ],
       "decision": "Exact same-case deterministic-vs-candidate paired descriptive S2 metrics: independent-source-gold-supplied citation precision and false admission rate, justified abstentions, full HTTP p95, errors, tokens and source-family/language sensitivity; no model scores are used to authenticate truth; release gate always false."
@@ -738,7 +738,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 102,
       "files": [
-        "packages/evaluation/src/s2-preinference-blind-review.ts",
+        "packages/evaluation/src/preinference-blind-review.ts",
         "scripts/s2-preflight-external-intake.ts"
       ],
       "decision": "Reuses full pinned external original SOURCE preflight before model queries; creates private separately shuffled X/Y question-plus-source-only reviewer packets with blank answerability and source spans and an isolated custodian-only stratum map; no gold, release or SOURCE access authority."
@@ -749,8 +749,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 102,
       "files": [
-        "packages/evaluation/src/s2-family-stratified-bootstrap.ts",
-        "packages/evaluation/src/s2-prospective-paired-score.ts"
+        "packages/evaluation/src/family-stratified-bootstrap.ts",
+        "packages/evaluation/src/prospective-paired-score.ts"
       ],
       "decision": "Exploratory 2048-replicate whole-publisher-family paired resampling with equal EN/ES weights, 2.5-97.5 percentile precision/FAR/correct-answer intervals and no certified release or external-truth claims."
     },
@@ -760,7 +760,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 103,
       "files": [
-        "packages/evaluation/src/s2-prospective-source-review-audit.ts",
+        "packages/evaluation/src/prospective-source-review-audit.ts",
         "scripts/s2-audit-prospective-source-review.ts"
       ],
       "decision": "The already issued pre-inference X/Y tasks are matched to independently delivered, SHA-pinned reviewer submissions; verify complete cases, original SOURCE quote byte spans, vault path revision, full corpus-negative check declarations, and hold disagreements for blank independent Z adjudication. No human gold or policy promotion is authenticated by code."
@@ -772,7 +772,7 @@
       "sourceSection": 105,
       "files": [
         "scripts/s2-convert-prospective-source-review-csv.mjs",
-        "packages/evaluation/src/s2-prospective-source-review-audit.ts"
+        "packages/evaluation/src/prospective-source-review-audit.ts"
       ],
       "decision": "Explicitly map reviewer CSV whole-corpus-examined field to existing negative-only absence attestation; verify original SOURCE exact spans and immutable complete reviewer packet, classify verdict conflicts separately from answer/quote variance without auto-gold or inferred equivalence."
     },

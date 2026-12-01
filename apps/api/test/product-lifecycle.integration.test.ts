@@ -11,7 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { config } from "dotenv";
 import { Client } from "minio";
 import { Postgres, grantVaultMembership, registerVault } from "@akp/postgres";
-import { S2BoundedQuestionCandidateTransformer } from "@akp/retrieval";
+import { BoundedQuestionCandidateTransformer } from "@akp/retrieval";
 import { repositoryPublicationKey } from "../src/projections.js";
 
 config({
@@ -497,7 +497,7 @@ beforeAll(async () => {
   app = module.buildServer({
     // Test-scoped shadow experiment only; the server default stays unchanged.
     ...(process.env.AKP_S2_SHADOW_R2_R7_QUERY_PROBES === "1"
-      ? { queryTransformer: new S2BoundedQuestionCandidateTransformer() }
+      ? { queryTransformer: new BoundedQuestionCandidateTransformer() }
       : {}),
     contextTokenizer: {
       id: "e2e-char4",

@@ -5,7 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/s2-writer-semantic-audit.js";
+import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/writer-semantic-audit.js";
 const args = process.argv.slice(2);
 if (args.length !== 4 || args[0] !== "--private-dir" || args[2] !== "--output")
   throw Error("S2_WRITER_REVIEW_SUMMARY_ARGUMENTS");

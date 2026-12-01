@@ -6,7 +6,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { auditOwnerReviewPackets } from "../packages/evaluation/src/s2-owner-review-audit.js";
+import { auditOwnerReviewPackets } from "../packages/evaluation/src/owner-review-audit.js";
 const args = process.argv.slice(2);
 const flag = (name: string, optional = false) => {
   const i = args.indexOf(name);

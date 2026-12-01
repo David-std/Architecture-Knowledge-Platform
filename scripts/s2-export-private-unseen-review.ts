@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { buildS2PrivateUnseenReviewKit } from "../packages/evaluation/src/s2-private-unseen-review.js";
+import { buildPrivateUnseenReviewKit } from "../packages/evaluation/src/private-unseen-review.js";
 const argv = process.argv.slice(2);
 if (
   argv.length !== 6 ||
@@ -49,7 +49,7 @@ const input = JSON.parse(
 ) as unknown;
 if (!Array.isArray(input)) throw Error("S2_PRIVATE_UNSEEN_EXPORT_NOT_AN_ARRAY");
 const seed = randomBytes(32).toString("hex");
-const kit = buildS2PrivateUnseenReviewKit({
+const kit = buildPrivateUnseenReviewKit({
   samples: input,
   shuffleSalt: seed,
 });

@@ -1,5 +1,5 @@
 /**
- * Opt-in S2 observation of the admission decision made by the search routes.
+ * Opt-in observation of the admission decision made by the search routes.
  * No query, source bytes, answer labels or quote text leave this boundary.
  * Digests are pseudonymous (not anonymous): keep exported traces controlled.
  */

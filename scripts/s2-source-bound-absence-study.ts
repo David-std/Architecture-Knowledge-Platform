@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { attributeS2VerbatimQuote } from "../packages/evaluation/src/s2-exact-quote-attribution.js";
+import { attributeVerbatimQuote } from "../packages/evaluation/src/exact-quote-attribution.js";
 const root = path.resolve(import.meta.dirname, "..");
 const dir = path.join(root, "evals/fixtures/s2-source-bound-relation-dev");
 const dest = path.join(
@@ -346,7 +346,7 @@ async function score(verifyExisting = false) {
           output.evidenceToken === "Q1"));
     const attribution =
       consistent && abstained === false
-        ? attributeS2VerbatimQuote(
+        ? attributeVerbatimQuote(
             {
               abstained: false,
               answerText: answer!,

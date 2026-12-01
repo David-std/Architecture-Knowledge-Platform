@@ -12,11 +12,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { prepareS2PreInferenceBlindReview } from "../packages/evaluation/src/s2-preinference-blind-review.js";
+import { preparePreInferenceBlindReview } from "../packages/evaluation/src/preinference-blind-review.js";
 import {
-  parseS2ExternalIntakeCsv,
-  preflightS2IndependentIntake,
-} from "../packages/evaluation/src/s2-independent-intake.js";
+  parseExternalIntakeCsv,
+  preflightIndependentIntake,
+} from "../packages/evaluation/src/independent-intake.js";
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const flags = [
@@ -112,7 +112,7 @@ if (
   excluded.publisherFamilies.some((x: unknown) => typeof x !== "string")
 )
   throw Error("S2_EXTERNAL_PREFLIGHT_DENYLIST_INVALID");
-const rows = parseS2ExternalIntakeCsv(filled);
+const rows = parseExternalIntakeCsv(filled);
 if (
   rows.length !== 240 ||
   rows.some(
@@ -162,7 +162,7 @@ for (const k of keys) {
     rawBytes: await readFile(canonical),
   });
 }
-const report = preflightS2IndependentIntake({
+const report = preflightIndependentIntake({
   templateBytes: template,
   templateSha256: templatePin.trim(),
   filledBytes: filled,
@@ -171,7 +171,7 @@ const report = preflightS2IndependentIntake({
   excludedDevelopmentPublisherFamilies: excluded.publisherFamilies as string[],
 });
 if (reviewOutput) {
-  const kit = prepareS2PreInferenceBlindReview({
+  const kit = preparePreInferenceBlindReview({
     templateBytes: template,
     templateSha256: templatePin.trim(),
     filledBytes: filled,

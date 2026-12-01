@@ -675,7 +675,7 @@ function recordAnswerabilityDiagnostics(
 }
 
 export interface SearchRouteDependencies {
-  /** Opt-in, redacted S2 evaluator hook. Never an admission authority. */
+  /** Opt-in, redacted evaluation hook. Never an admission authority. */
   admissionObservationSink?: (record: AdmissionObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
   contextTokenizer?: Tokenizer;

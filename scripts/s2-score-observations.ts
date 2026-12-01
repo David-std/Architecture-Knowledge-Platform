@@ -10,10 +10,10 @@ import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  scoreS2SpanObservations,
-  type S2SpanFixture,
-  type S2SpanObservation,
-} from "../packages/evaluation/src/s2-source-span.js";
+  scoreSpanObservations,
+  type SpanFixture,
+  type SpanObservation,
+} from "../packages/evaluation/src/source-span.js";
 
 interface RecordedRun {
   schemaVersion: "akp.s2.recorded-source-span-run.v1";
@@ -22,7 +22,7 @@ interface RecordedRun {
   executedCommitSha: string;
   scopedRetrievalConfiguration: string;
   method: "AKP_CURRENT" | "PAIRED_MANUAL_SEARCH" | "FIXED_READER_COMPARATOR";
-  observations: S2SpanObservation[];
+  observations: SpanObservation[];
 }
 
 const frozenBlobSha1 = "a61a24df46c0351115cd09e079ae0d8383033082";
@@ -51,7 +51,7 @@ const gitBlob = createHash("sha1")
 if (gitBlob !== frozenBlobSha1) {
   throw new Error("S2_FROZEN_DATASET_CHANGED");
 }
-const fixture = JSON.parse(rawDataset.toString("utf8")) as S2SpanFixture;
+const fixture = JSON.parse(rawDataset.toString("utf8")) as SpanFixture;
 const recorded = JSON.parse(
   await readFile(path.resolve(source), "utf8"),
 ) as RecordedRun;
@@ -93,7 +93,7 @@ if (
 if (recorded.observations.length === 0) {
   throw new Error("S2_EMPTY_RUN_IS_NOT_A_MEASUREMENT");
 }
-const metrics = scoreS2SpanObservations(fixture, recorded.observations);
+const metrics = scoreSpanObservations(fixture, recorded.observations);
 if (
   metrics.status === "PARTIAL_NOT_GATEABLE" &&
   !process.argv.includes("--allow-partial")

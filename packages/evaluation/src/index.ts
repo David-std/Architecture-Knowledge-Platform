@@ -14,36 +14,36 @@ export * from "./capability-acceptance.js";
 export * from "./agent-arena.js";
 export * from "./competitive-arena.js";
 export * from "./parity-exclusion.js";
-export * from "./s2-source-span.js";
-export * from "./s2-section-paired.js";
-export * from "./s2-section-blind-review.js";
-export * from "./s2-dual-axis.js";
-export * from "./s2-writer-semantic-packets.js";
-export * from "./s2-writer-semantic-audit.js";
-export * from "./s2-writer-review-compat.js";
-export * from "./s2-holdout-freeze.js";
-export * from "./s2-owner-holdout.js";
-export * from "./s2-owner-review-audit.js";
-export * from "./s2-native-structured-writer.js";
-export * from "./s2-retrieved-writer-bridge.js";
-export * from "./s2-authenticated-http-writer-bridge.js";
-export * from "./s2-exact-quote-attribution.js";
-export * from "./s2-semantic-evidence.js";
-export * from "./s2-semantic-probes.js";
-export * from "./s2-complete-answer-evidence.js";
-export * from "./s2-writer-citation-reconciliation.js";
-export * from "./s2-question-answer-claim.js";
-export * from "./s2-quote-evidence-choice.js";
-export * from "./s2-frozen-reader-source-bridge.js";
-export * from "./s2-atomic-original-window-choice.js";
-export * from "./s2-http-admitted-frozen-reader.js";
-export * from "./s2-claim-corroboration.js";
-export * from "./s2-claim-answer-anchor.js";
-export * from "./s2-paired-semantic-probe.js";
-export * from "./s2-claim-numeric-integrity.js";
-export * from "./s2-evidence-window-selection.js";
-export * from "./s2-http-evidence-replay.js";
-export * from "./s2-bm25-same-pool-shadow.js";
+export * from "./source-span.js";
+export * from "./section-paired.js";
+export * from "./section-blind-review.js";
+export * from "./dual-axis.js";
+export * from "./writer-semantic-packets.js";
+export * from "./writer-semantic-audit.js";
+export * from "./writer-review-compat.js";
+export * from "./holdout-freeze.js";
+export * from "./owner-holdout.js";
+export * from "./owner-review-audit.js";
+export * from "./native-structured-writer.js";
+export * from "./retrieved-writer-bridge.js";
+export * from "./authenticated-http-writer-bridge.js";
+export * from "./exact-quote-attribution.js";
+export * from "./semantic-evidence.js";
+export * from "./semantic-probes.js";
+export * from "./complete-answer-evidence.js";
+export * from "./writer-citation-reconciliation.js";
+export * from "./question-answer-claim.js";
+export * from "./quote-evidence-choice.js";
+export * from "./frozen-reader-source-bridge.js";
+export * from "./atomic-original-window-choice.js";
+export * from "./http-admitted-frozen-reader.js";
+export * from "./claim-corroboration.js";
+export * from "./claim-answer-anchor.js";
+export * from "./paired-semantic-probe.js";
+export * from "./claim-numeric-integrity.js";
+export * from "./evidence-window-selection.js";
+export * from "./http-evidence-replay.js";
+export * from "./bm25-same-pool-shadow.js";
 
 export interface RetrievalMetrics {
   recallAtK: number;
@@ -54,19 +54,19 @@ export interface RetrievalMetrics {
 }
 
 export {
-  parseS2ExternalIntakeCsv,
-  preflightS2IndependentIntake,
-} from "./s2-independent-intake.js";
-export { scoreS2PairedSemanticArms } from "./s2-prospective-paired-score.js";
+  parseExternalIntakeCsv,
+  preflightIndependentIntake,
+} from "./independent-intake.js";
+export { scorePairedSemanticArms } from "./prospective-paired-score.js";
 export type {
-  S2PairedAdjudicatedCase,
-  S2EvaluatedArm,
-} from "./s2-prospective-paired-score.js";
-export { s2ClusterStratifiedPairedBootstrap } from "./s2-family-stratified-bootstrap.js";
-export { auditS2ProspectiveSourceReview } from "./s2-prospective-source-review-audit.js";
-export { prepareS2PreInferenceBlindReview } from "./s2-preinference-blind-review.js";
-export { buildS2PrivateUnseenReviewKit } from "./s2-private-unseen-review.js";
-export type { S2PrivateSourceReviewPacket } from "./s2-private-unseen-review.js";
+  PairedAdjudicatedCase,
+  EvaluatedArm,
+} from "./prospective-paired-score.js";
+export { s2ClusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
+export { auditProspectiveSourceReview } from "./prospective-source-review-audit.js";
+export { preparePreInferenceBlindReview } from "./preinference-blind-review.js";
+export { buildPrivateUnseenReviewKit } from "./private-unseen-review.js";
+export type { PrivateSourceReviewPacket } from "./private-unseen-review.js";
 
 export function scoreRetrieval(
   result: RetrievalCaseResult,

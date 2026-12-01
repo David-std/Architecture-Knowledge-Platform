@@ -10,7 +10,7 @@ import path from "node:path";
 import {
   freezeNativeStructuredWriter,
   observeNativeStructuredWriter,
-} from "../packages/evaluation/src/s2-native-structured-writer.js";
+} from "../packages/evaluation/src/native-structured-writer.js";
 import type {
   WriterProbeInput,
   FrozenOriginalReference,
