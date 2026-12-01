@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { planQuery } from "@akp/retrieval";
 import type { ContextRevisionSet } from "@akp/contracts";
-import {
-  plannerCapabilitiesForIndex,
-  sameReasoningRevisionSet,
-} from "../src/routes/search.js";
+import { plannerCapabilitiesForIndex } from "../src/retrieval/index-readiness.js";
+import { sameReasoningRevisionSet } from "../src/retrieval/index-readiness.js";
 
 const policy = {
   vectorProviderAvailable: true,

@@ -38,7 +38,7 @@ import {
   type EvidenceRetrievalStageSnapshot,
   type RetrievalCandidate,
 } from "../packages/retrieval/src/index.js";
-import { queryKnowledge } from "../apps/api/src/routes/search.js";
+import { queryKnowledge } from "apps/api/src/retrieval/query-knowledge.js";
 import {
   aggregateObservedBenchmarkRun,
   diagnoseSingleUnitCorpusCase,

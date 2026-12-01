@@ -39,10 +39,8 @@ import {
   type QueryTransformerPort,
   type Tokenizer,
 } from "@akp/retrieval";
-import {
-  registerSearchRoutes,
-  warmUpRetrievalModels,
-} from "./routes/search.js";
+import { registerSearchRoutes } from "./routes/search.js";
+import { warmUpRetrievalModels } from "./retrieval/index-readiness.js";
 import type { AdmissionObservation } from "./admission-observation.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";

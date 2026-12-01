@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  channelsConsistentWithIndex,
-  evidenceLocatorAllowed,
-  queryKnowledge,
-} from "../src/routes/search.js";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
+import { channelsConsistentWithIndex } from "../src/retrieval/index-readiness.js";
+import { evidenceLocatorAllowed } from "../src/retrieval/evidence-locator.js";
 
 describe("retrieval revision policy", () => {
   it("removes derived channels whose projection revision is stale", () => {

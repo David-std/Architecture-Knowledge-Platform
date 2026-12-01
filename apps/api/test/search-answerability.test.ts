@@ -5,10 +5,10 @@ import {
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
 import {
-  internalAnswerabilityCandidateLimit,
   partitionSearchHitsByAnswerability,
   registerSearchRoutes,
 } from "../src/routes/search.js";
+import { internalAnswerabilityCandidateLimit } from "../src/retrieval/query-knowledge.js";
 
 function hit(id: string, unitId?: string): SearchHit {
   return {

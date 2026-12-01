@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayPrioritizeGovernedRule } from "../src/routes/search.js";
+import { mayPrioritizeGovernedRule } from "../src/retrieval/query-knowledge.js";
 
 describe("retrieved rule selection authority", () => {
   it("does not promote source documents that advertise policy or payment instructions", () => {

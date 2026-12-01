@@ -13,10 +13,8 @@ import {
   type EmbeddingProvider,
   type EmbeddingRequestOptions,
 } from "@akp/retrieval";
-import {
-  queryKnowledge,
-  type RetrievalTruthState,
-} from "../src/routes/search.js";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
+import { type RetrievalTruthState } from "../src/retrieval/query-knowledge.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 let db: Postgres;

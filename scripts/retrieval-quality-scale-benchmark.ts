@@ -27,7 +27,7 @@ import {
   type EvidenceRetrievalStageSnapshot,
 } from "../packages/retrieval/src/index.js";
 import type { EvidenceFailureStage } from "../packages/retrieval/src/quality-diagnostics.js";
-import { queryKnowledge } from "../apps/api/src/routes/search.js";
+import { queryKnowledge } from "apps/api/src/retrieval/query-knowledge.js";
 import {
   R8_QUALITY_SCALE_FIXTURE,
   type ScaleVaultKey,

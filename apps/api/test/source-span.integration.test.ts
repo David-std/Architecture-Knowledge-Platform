@@ -18,7 +18,7 @@ import {
   type SpanFixture,
   type SpanObservation,
 } from "@akp/evaluation";
-import { queryKnowledge } from "../src/routes/search.js";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
 import type { AdmissionObservation } from "../src/admission-observation.js";
 import {
   rebindAdmissionToSource,

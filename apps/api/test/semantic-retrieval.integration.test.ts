@@ -15,7 +15,7 @@ import {
   type EmbeddingRequestOptions,
   type EvidenceRetrievalStageSnapshot,
 } from "@akp/retrieval";
-import { queryKnowledge } from "../src/routes/search.js";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 

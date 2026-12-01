@@ -237,6 +237,21 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/retrieval/evidence-locator.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/retrieval/index-readiness.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/retrieval/query-knowledge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/retrieval/scope-policy.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
