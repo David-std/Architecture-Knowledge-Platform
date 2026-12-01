@@ -387,6 +387,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/source-screening.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/temporal-truth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1822,6 +1827,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/source-screening.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/truth-maintenance.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1938,6 +1948,16 @@
     },
     {
       "path": "apps/worker/test/source-model-residency.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/source-screening.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/source-screening.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2483,6 +2503,11 @@
     },
     {
       "path": "db/migrations/097_space_model_roles.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/098_source_screenings.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4352,6 +4377,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/model-roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/operational-reconciliation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4368,6 +4398,11 @@
     },
     {
       "path": "packages/postgres/src/source-connectors.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/source-screening.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

@@ -609,7 +609,7 @@ export function createMcpServer(): McpServer {
     "akp_answer",
     {
       description:
-        "Answer a question with statements that each cite an exact span of an authorized document. Every citation reports the document's trust tier; the warning CITES_UNREVIEWED_SOURCES marks answers that rest on unreviewed documents. Defaults to reviewed knowledge only (minimumTrust HUMAN_REVIEWED) because agents act on answers; lower it only to explore.",
+        "Answer a question with statements that each cite an exact span of an authorized document. Every citation reports the document's trust tier and source screening; the warning CITES_UNREVIEWED_SOURCES marks answers that rest on unreviewed documents. Defaults to reviewed knowledge only (minimumTrust HUMAN_REVIEWED) and keeps out documents the source screening flagged as trying to control agents (flaggedSources EXCLUDE), because agents act on answers; relax them only to explore.",
       inputSchema: {
         spaceId: z.string().guid(),
         vaultId: z.string().guid().optional(),
@@ -618,6 +618,7 @@ export function createMcpServer(): McpServer {
         query: z.string().trim().min(1).max(2000),
         language: z.enum(["en", "es"]),
         minimumTrust: TrustTier.default("HUMAN_REVIEWED"),
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).default("EXCLUDE"),
         lexicalRanking: LexicalRanking.optional(),
       },
     },

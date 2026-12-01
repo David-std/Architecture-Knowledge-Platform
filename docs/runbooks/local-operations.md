@@ -172,6 +172,17 @@ without restarting the API:
   (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Values a request sets still
   win.
 
+**Source screening.** Assigning a model to **Revisor de fuentes** on the
+Modelos page turns on advisory screening for that space. The worker screens new
+or changed documents on idle ticks (`AKP_SOURCE_SCREENING_INTERVAL_MS`, default
+30000, at least 5000), five per space per pass. A changed document or screener
+is screened again, and failed attempts are retried after an hour. Results are
+listed per base under **Seguridad**, where a reviewer can record that a flagged
+document is not an attempt. Answers cite flagged documents with a warning, or
+leave them out when the base sets **Documentos marcados → Dejarlos fuera**. The
+measured local 7B screener misses more than half of the holdout attempts;
+prefer a hosted screener where the space's model residency allows it.
+
 Both changes need unrestricted admin on the space or base and are audited
 (`space.model_role.update`, `space.model_role.reset`,
 `vault.retrieval_settings.update`). Agent principals can read them, not change

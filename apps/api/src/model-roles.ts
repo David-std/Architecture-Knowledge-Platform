@@ -1,155 +1,58 @@
 /**
- * Per-space model roles: which provider and model a team space uses for each
- * model-backed job. Only roles that the product actually runs are accepted
- * (today the answer Writer). Credentials stay in the server environment: a
- * setting may only name a provider-key variable, hosted providers keep their
+ * Runtime side of per-space model roles: building the answer Writer a space
+ * chose and checking a choice can run here. Only roles the product runs are
+ * accepted (the answer Writer and source screening). Credentials stay in the
+ * server environment: a setting may only name a provider-key variable, hosted providers keep their
  * official endpoint, and local providers are limited to loopback ports, so an
  * administrator cannot point a secret at an arbitrary destination.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { z } from "zod";
-import type { Postgres } from "@akp/postgres";
+import {
+  ModelRole,
+  isModelResidencyCompatible,
+  modelRoleFromStored,
+  modelRoleResidency,
+  type ModelRoleSetting,
+} from "@akp/contracts";
+import {
+  loadModelRoleRows,
+  spaceModelResidency,
+  type Postgres,
+} from "@akp/postgres";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
 } from "./answer-writer-ollama.js";
 
-export const MODEL_ROLES = ["ANSWER_WRITER"] as const;
-export type ModelRole = (typeof MODEL_ROLES)[number];
+export const MODEL_ROLES = ModelRole.options;
 
-const LOCAL_BASE_URLS = [
-  "http://127.0.0.1:11434",
-  "http://127.0.0.1:11439",
-] as const;
-/** Environment variables that may hold a provider key. */
-const CREDENTIAL_ENV = /^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$/u;
-
-export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
-  z
-    .object({
-      providerKind: z.literal("OLLAMA_LOCAL"),
-      model: z.string().regex(/^[a-z0-9][a-z0-9._:-]{0,127}$/u),
-      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
-      baseUrl: z.enum(LOCAL_BASE_URLS).default("http://127.0.0.1:11434"),
-      timeoutMs: z.number().int().min(1000).max(600000).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      providerKind: z.literal("ANTHROPIC"),
-      model: z.string().regex(/^[a-z][a-z0-9.:-]{1,100}$/u),
-      credentialEnv: z
-        .string()
-        .regex(CREDENTIAL_ENV)
-        .default("ANTHROPIC_API_KEY"),
-      effort: z.enum(["low", "medium", "high"]).optional(),
-    })
-    .strict(),
-]);
-export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
-
-interface RoleRow {
-  role: ModelRole;
-  provider_kind: "OLLAMA_LOCAL" | "ANTHROPIC";
-  model: string;
-  model_digest: string | null;
-  base_url: string | null;
-  credential_env: string | null;
-  options: Record<string, unknown>;
-  updated_at: string;
-}
-
-function rowToSetting(row: RoleRow): ModelRoleSetting | null {
-  const parsed = ModelRoleSetting.safeParse(
-    row.provider_kind === "OLLAMA_LOCAL"
-      ? {
-          providerKind: row.provider_kind,
-          model: row.model,
-          modelDigest: row.model_digest,
-          baseUrl: row.base_url ?? undefined,
-          ...(typeof row.options.timeoutMs === "number"
-            ? { timeoutMs: row.options.timeoutMs }
-            : {}),
-        }
-      : {
-          providerKind: row.provider_kind,
-          model: row.model,
-          credentialEnv: row.credential_env ?? undefined,
-          ...(typeof row.options.effort === "string"
-            ? { effort: row.options.effort }
-            : {}),
-        },
-  );
-  return parsed.success ? parsed.data : null;
-}
-
+/** The space's valid stored choices, by role. */
 export async function loadModelRoles(
   db: Postgres,
   spaceId: string,
 ): Promise<
   Partial<Record<ModelRole, ModelRoleSetting & { updatedAt: string }>>
 > {
-  const result = await db.pool.query<RoleRow>(
-    `select role,provider_kind,model,model_digest,base_url,credential_env,
-            options,updated_at
-       from space_model_roles where space_id=$1`,
-    [spaceId],
-  );
   const roles: Partial<
     Record<ModelRole, ModelRoleSetting & { updatedAt: string }>
   > = {};
-  for (const row of result.rows) {
-    const setting = rowToSetting(row);
-    if (setting)
-      roles[row.role] = { ...setting, updatedAt: String(row.updated_at) };
+  for (const row of await loadModelRoleRows(db, spaceId)) {
+    const parsed = modelRoleFromStored(row);
+    if (parsed)
+      roles[parsed.role] = { ...parsed.setting, updatedAt: parsed.updatedAt };
   }
   return roles;
 }
 
-export async function saveModelRole(
-  db: Postgres,
-  spaceId: string,
-  role: ModelRole,
-  setting: ModelRoleSetting | null,
-  actorId: string,
-): Promise<void> {
-  if (!setting) {
-    await db.pool.query(
-      "delete from space_model_roles where space_id=$1 and role=$2",
-      [spaceId, role],
-    );
-    return;
-  }
-  const local = setting.providerKind === "OLLAMA_LOCAL";
-  await db.pool.query(
-    `insert into space_model_roles(space_id,role,provider_kind,model,model_digest,
-                                   base_url,credential_env,options,updated_at,updated_by)
-     values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,now(),$9)
-     on conflict (space_id,role) do update
-       set provider_kind=excluded.provider_kind, model=excluded.model,
-           model_digest=excluded.model_digest, base_url=excluded.base_url,
-           credential_env=excluded.credential_env, options=excluded.options,
-           updated_at=now(), updated_by=excluded.updated_by`,
-    [
-      spaceId,
-      role,
-      setting.providerKind,
-      setting.model,
-      local ? setting.modelDigest : null,
-      local ? setting.baseUrl : null,
-      local ? null : setting.credentialEnv,
-      JSON.stringify(
-        local
-          ? setting.timeoutMs
-            ? { timeoutMs: setting.timeoutMs }
-            : {}
-          : setting.effort
-            ? { effort: setting.effort }
-            : {},
-      ),
-      actorId,
-    ],
+/** Whether the space's model residency allows the provider to process text. */
+export function residencyAllows(
+  spaceResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null,
+  providerResidency: "LOCAL_ONLY" | "EXTERNAL_ALLOWED",
+): boolean {
+  return isModelResidencyCompatible(
+    spaceResidency ?? "LOCAL_ONLY",
+    providerResidency,
   );
 }
 
@@ -163,16 +66,29 @@ export function credentialPresent(setting: ModelRoleSetting): boolean {
 /**
  * Resolves a space's ANSWER_WRITER choice to a Writer. Instances are cached
  * per setting so a local model's single-flight guard and a hosted client are
- * reused across requests. Returns undefined when the space has no choice, and
- * throws ANSWER_WRITER_UNAVAILABLE when the chosen credential is absent.
+ * reused across requests. Returns undefined when the deployment Writer applies,
+ * and throws ANSWER_WRITER_UNAVAILABLE when the chosen credential is absent or
+ * the space's model residency does not allow the Writer that would run.
  */
-export function createSpaceWriterResolver(db: Postgres, codeCommitSha: string) {
+export function createSpaceWriterResolver(
+  db: Postgres,
+  codeCommitSha: string,
+  deploymentWriterResidency: "LOCAL_ONLY" | "EXTERNAL_ALLOWED",
+) {
   const cache = new Map<string, AnswerWriterProvider>();
   return async (spaceId: string): Promise<AnswerWriterProvider | undefined> => {
+    const residency = await spaceModelResidency(db, spaceId);
     const setting = (await loadModelRoles(db, spaceId)).ANSWER_WRITER;
-    if (!setting) return undefined;
+    if (!setting) {
+      if (!residencyAllows(residency, deploymentWriterResidency))
+        throw new Error("ANSWER_WRITER_UNAVAILABLE");
+      return undefined;
+    }
     const { updatedAt: _updatedAt, ...choice } = setting;
-    if (!credentialPresent(choice))
+    if (
+      !credentialPresent(choice) ||
+      !residencyAllows(residency, modelRoleResidency(choice))
+    )
       throw new Error("ANSWER_WRITER_UNAVAILABLE");
     const key = JSON.stringify(choice);
     const cached = cache.get(key);

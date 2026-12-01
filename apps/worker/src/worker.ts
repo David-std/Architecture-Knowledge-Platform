@@ -66,6 +66,7 @@ import { operationalErrorRecord } from "./operational-error.js";
 import { resolveSourceModelResidency } from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
 import { syncConfiguredProviderConnectors } from "./provider-source-sync.js";
+import { runSourceScreeningPass } from "./source-screening.js";
 import {
   assertClaimedIngestJob,
   transitionClaimedIngestJob,
@@ -135,6 +136,19 @@ const authorEmail = process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost";
 const lintIntervalMs = runtimeConfig.lintIntervalMs;
 let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
+let nextSourceScreeningAt = 0;
+
+async function runSourceScreeningIfDue(): Promise<void> {
+  if (Date.now() < nextSourceScreeningAt) return;
+  nextSourceScreeningAt = Date.now() + runtimeConfig.sourceScreeningIntervalMs;
+  const summary = await runSourceScreeningPass(db);
+  if (summary.failed || summary.unavailable)
+    process.stderr.write(
+      `${JSON.stringify({ level: "warn", code: "SOURCE_SCREENING_DEGRADED", ...summary })}\n`,
+    );
+  // A full batch suggests more pending documents: continue on the next idle tick.
+  if (summary.screened >= 5) nextSourceScreeningAt = 0;
+}
 
 async function runProviderSyncIfDue(force = false): Promise<void> {
   if (!force && Date.now() < nextProviderSyncAt) return;
@@ -1169,6 +1183,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     if (!job) {
       await runScheduledLintIfDue();
       await runProviderSyncIfDue();
+      await runSourceScreeningIfDue();
       if (eventHandled) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

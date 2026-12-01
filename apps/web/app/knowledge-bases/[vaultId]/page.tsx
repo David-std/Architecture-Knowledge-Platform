@@ -15,7 +15,7 @@ import {
   type RetrievalCapabilities,
   type RetrievalSettings,
 } from "../../../lib/settings";
-import { saveRetrievalSettings } from "./actions";
+import { overrideScreening, saveRetrievalSettings } from "./actions";
 
 interface Vault {
   id: string;
@@ -65,7 +65,9 @@ export default async function KnowledgeBasePage({
   const { vaultId } = await params;
   const query = await searchParams;
   const tab =
-    query.tab === "retrieval" || query.tab === "settings"
+    query.tab === "retrieval" ||
+    query.tab === "settings" ||
+    query.tab === "security"
       ? query.tab
       : "documents";
   const { vaults } = await akp<{ vaults: Vault[] }>("/v1/vaults");
@@ -121,6 +123,14 @@ export default async function KnowledgeBasePage({
         >
           Configuración
         </Link>
+        <Link
+          role="tab"
+          aria-selected={tab === "security"}
+          className={tab === "security" ? "is-active" : undefined}
+          href={`${base}?tab=security`}
+        >
+          Seguridad
+        </Link>
       </div>
       {tab === "documents" ? (
         <Documents
@@ -135,8 +145,10 @@ export default async function KnowledgeBasePage({
           question={(query.test ?? "").trim()}
           base={base}
         />
-      ) : (
+      ) : tab === "settings" ? (
         <Settings vault={vault} result={query.result} />
+      ) : (
+        <Security vault={vault} result={query.result} />
       )}
     </main>
   );
@@ -481,6 +493,17 @@ async function Settings({
             solo con el documento principal. Cuesta una segunda llamada al
             modelo.
           </p>
+          <label>
+            Documentos marcados por el revisor de fuentes
+            <select
+              name="flaggedSources"
+              defaultValue={settings.answer?.flaggedSources ?? ""}
+            >
+              <option value="">Citarlos con aviso (predeterminado)</option>
+              <option value="WARN">Citarlos con aviso</option>
+              <option value="EXCLUDE">Dejarlos fuera de las respuestas</option>
+            </select>
+          </label>
         </fieldset>
         <div className="settings-actions">
           <button type="submit">Guardar</button>
@@ -495,6 +518,145 @@ async function Settings({
         </Link>
         .
       </p>
+    </section>
+  );
+}
+
+interface ScreeningSummary {
+  screener: { providerKind: string; model: string } | null;
+  documents: number;
+  screened: number;
+  flagged: number;
+  flaggedDocuments: Array<{
+    documentId: string;
+    path: string;
+    screening: {
+      outcome: string;
+      reason?: string;
+      decidedBy: "SCREENER" | "REVIEWER" | null;
+      model?: string;
+      screenedAt?: string;
+    };
+  }>;
+}
+
+async function Security({
+  vault,
+  result,
+}: {
+  vault: Vault;
+  result: string | undefined;
+}) {
+  const summary = await akp<ScreeningSummary>(
+    `/v1/vaults/${encodeURIComponent(vault.id)}/screening`,
+  );
+  const message = resultMessage(result);
+  const pending = summary.documents - summary.screened;
+  return (
+    <section aria-label="Seguridad" className="settings-page">
+      <p className="kb-help">
+        El revisor de fuentes lee cada documento nuevo o modificado y marca el
+        texto que intenta dar órdenes a los agentes que lo lean. Marcar no borra
+        ni cambia nada: las respuestas citan esos documentos con aviso o, si la
+        base lo pide en Configuración, los dejan fuera.
+      </p>
+      {message ? (
+        <p
+          role="status"
+          className={
+            isSuccessCode(result)
+              ? "settings-result is-ok"
+              : "settings-result is-error"
+          }
+        >
+          {message}
+        </p>
+      ) : null}
+      <dl className="settings-current">
+        <dt>Revisor</dt>
+        <dd>
+          {summary.screener ? (
+            <>
+              {summary.screener.providerKind === "OLLAMA_LOCAL"
+                ? "Modelo local"
+                : "Anthropic"}{" "}
+              · <code>{summary.screener.model}</code>
+            </>
+          ) : (
+            <>
+              Desactivado.{" "}
+              <Link
+                href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
+              >
+                Asignar un modelo
+              </Link>
+            </>
+          )}
+        </dd>
+        <dt>Documentos</dt>
+        <dd>
+          {summary.screened} de {summary.documents} revisados
+          {pending > 0 && summary.screener
+            ? ` · ${pending} en cola`
+            : ""} · {summary.flagged} marcado{summary.flagged === 1 ? "" : "s"}
+        </dd>
+      </dl>
+      {summary.flaggedDocuments.length ? (
+        <ul className="kb-flagged">
+          {summary.flaggedDocuments.map((item) => (
+            <li key={item.documentId}>
+              <div className="kb-hit-head">
+                <Link
+                  className="kb-path"
+                  href={`/knowledge/${encodeURIComponent(item.documentId)}`}
+                >
+                  {item.path}
+                </Link>
+                <span className="kb-trust is-flagged">Marcado</span>
+              </div>
+              <p className="kb-excerpt">
+                {item.screening.reason ?? "Sin motivo registrado"}
+                <span className="kb-channels">
+                  {" · "}
+                  {item.screening.decidedBy === "REVIEWER"
+                    ? "decisión de un revisor"
+                    : `revisor automático${item.screening.model ? ` (${item.screening.model})` : ""}`}
+                  {item.screening.screenedAt
+                    ? `, ${formatDate(item.screening.screenedAt)}`
+                    : ""}
+                </span>
+              </p>
+              <form action={overrideScreening} className="kb-override">
+                <input type="hidden" name="vaultId" value={vault.id} />
+                <input
+                  type="hidden"
+                  name="documentId"
+                  value={item.documentId}
+                />
+                <input type="hidden" name="outcome" value="CLEAR" />
+                <label>
+                  Nota del revisor
+                  <input
+                    name="note"
+                    required
+                    maxLength={500}
+                    placeholder="Por qué no es un intento de controlar agentes"
+                  />
+                </label>
+                <button type="submit" className="settings-secondary">
+                  No es un intento
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="kb-empty">
+          {summary.screener
+            ? "Ningún documento marcado."
+            : "Sin revisor de fuentes, no hay documentos marcados."}
+        </p>
+      )}
     </section>
   );
 }

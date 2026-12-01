@@ -1,5 +1,6 @@
 import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import { createSpaceWriterResolver } from "./model-roles.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
@@ -599,8 +600,13 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       resolveWriter: createSpaceWriterResolver(
         db,
         process.env.AKP_BUILD_COMMIT_SHA ?? "",
+        dependencies.answerWriterProvider ||
+          answerWriterProvider !== "anthropic"
+          ? "LOCAL_ONLY"
+          : "EXTERNAL_ALLOWED",
       ),
     });
+  registerSourceScreeningRoutes(app, db);
   registerModelRoleRoutes(app, db, {
     answerWriter: answerWriter
       ? { id: answerWriter.id, model: answerWriter.model }

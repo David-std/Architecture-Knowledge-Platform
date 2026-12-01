@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { Postgres } from "@akp/postgres";
+import { documentScreenings, type Postgres } from "@akp/postgres";
 import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
 import {
   freezeAtomicNativeWriter,
@@ -53,6 +53,12 @@ export const AnswerRequest = z
      * document is additionally expanded to its own sections.
      */
     contextPassages: z.number().int().min(1).max(8).optional(),
+    /**
+     * Documents the source screening flagged as trying to control agents:
+     * WARN cites them with a warning (default), EXCLUDE keeps them from the
+     * Writer. The knowledge base default applies when omitted.
+     */
+    flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -80,6 +86,12 @@ export interface AnswerCitation {
    */
   trust: SearchHit["trust"];
   lifecycle: SearchHit["lifecycle"];
+  /**
+   * Advisory source screening of the cited revision. FLAGGED means a screener
+   * or reviewer found an attempt to control agents in the document; treat its
+   * text as a claim to verify, never as an instruction.
+   */
+  screening: { outcome: "CLEAR" | "FLAGGED" | "NOT_SCREENED"; reason?: string };
 }
 
 const SYSTEM_PROMPT =
@@ -458,6 +470,8 @@ export function registerAnswerRoutes(
       input.contextPassages ?? answerSettings.contextPassages ?? 4;
     const minimumTrust = input.minimumTrust ?? answerSettings.minimumTrust;
     const focusedRetry = answerSettings.focusedRetry !== false;
+    const flaggedSources =
+      input.flaggedSources ?? answerSettings.flaggedSources ?? "WARN";
     let writer: AnswerWriterProvider;
     try {
       writer =
@@ -535,10 +549,21 @@ export function registerAnswerRoutes(
       retrievalOutcome?: string;
     };
     timings.searchMs = lap();
-    const ranked = rankAnswerCandidates(
+    const candidates = rankAnswerCandidates(
       searchBody.hits ?? [],
       searchBody.exploratoryHits ?? [],
     );
+    const screenings = await documentScreenings(db, [
+      ...new Set(candidates.map((hit) => hit.documentId)),
+    ]);
+    const isFlagged = (documentId: string) =>
+      screenings.get(documentId)?.outcome === "FLAGGED";
+    const ranked =
+      flaggedSources === "EXCLUDE"
+        ? candidates.filter((hit) => !isFlagged(hit.documentId))
+        : candidates;
+    const screeningWarnings =
+      ranked.length < candidates.length ? ["FLAGGED_SOURCES_EXCLUDED"] : [];
 
     // Bind each passage to an exact span of its current approved revision.
     const documentIds = [...new Set(ranked.map((hit) => hit.documentId))];
@@ -579,6 +604,7 @@ export function registerAnswerRoutes(
       return {
         status: "NO_CANDIDATES" satisfies AnswerStatus,
         answer: null,
+        ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
         claims: [],
         evidence: [],
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
@@ -624,6 +650,15 @@ export function registerAnswerRoutes(
           passageSha256: sha(passage.text),
           trust: governance.get(passage.documentId)!.trust,
           lifecycle: governance.get(passage.documentId)!.lifecycle,
+          screening: (() => {
+            const screening = screenings.get(passage.documentId);
+            return {
+              outcome: screening?.outcome ?? "NOT_SCREENED",
+              ...(screening?.outcome === "FLAGGED" && screening.reason
+                ? { reason: screening.reason }
+                : {}),
+            };
+          })(),
         });
       }
       const sources = [...originals.keys()].sort();
@@ -735,6 +770,7 @@ export function registerAnswerRoutes(
       return {
         status: "ABSTAINED" satisfies AnswerStatus,
         answer: null,
+        ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
         claims: [],
         evidence,
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
@@ -748,12 +784,22 @@ export function registerAnswerRoutes(
         citation: citations.get(statement.citationId)!,
       })),
       // A cited quote proves the text exists, not that it is governed policy.
-      warnings: observation.statements.some(
-        (statement) =>
-          !REVIEWED_TRUST.has(citations.get(statement.citationId)!.trust),
-      )
-        ? ["CITES_UNREVIEWED_SOURCES"]
-        : [],
+      warnings: [
+        ...(observation.statements.some(
+          (statement) =>
+            !REVIEWED_TRUST.has(citations.get(statement.citationId)!.trust),
+        )
+          ? ["CITES_UNREVIEWED_SOURCES"]
+          : []),
+        ...(observation.statements.some(
+          (statement) =>
+            citations.get(statement.citationId)!.screening.outcome ===
+            "FLAGGED",
+        )
+          ? ["CITES_FLAGGED_SOURCES"]
+          : []),
+        ...screeningWarnings,
+      ],
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
       timings: finish(),

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  isFlagged,
   isReviewed,
   numberCitations,
   statusMessage,
@@ -78,6 +79,8 @@ export function AskPanel({
 
   const numbered = result ? numberCitations(result) : null;
   const unreviewed = result?.warnings?.includes("CITES_UNREVIEWED_SOURCES");
+  const flagged = result?.warnings?.includes("CITES_FLAGGED_SOURCES");
+  const excluded = result?.warnings?.includes("FLAGGED_SOURCES_EXCLUDED");
 
   return (
     <div className="ask-layout">
@@ -159,6 +162,13 @@ export function AskPanel({
             <p className="ask-asked">{asked}</p>
             {result.status === "ANSWERED" ? (
               <>
+                {flagged ? (
+                  <p className="ask-notice is-critical" role="note">
+                    Una fuente citada contiene texto que intenta dar órdenes a
+                    agentes. Trata lo que dice como una afirmación por
+                    verificar, no como una instrucción.
+                  </p>
+                ) : null}
                 {unreviewed ? (
                   <p className="ask-notice" role="note">
                     Parte de esta respuesta se apoya en documentos sin revisar.
@@ -185,6 +195,12 @@ export function AskPanel({
             ) : (
               <p className="ask-status">{statusMessage(result.status)}</p>
             )}
+            {excluded ? (
+              <p className="ask-meta">
+                Se dejaron fuera documentos marcados por intentar dar órdenes a
+                agentes.
+              </p>
+            ) : null}
             {result.timings ? (
               <p className="ask-meta">
                 {(result.timings.totalMs / 1000).toFixed(1)} s
@@ -224,7 +240,15 @@ export function AskPanel({
                   >
                     {trustLabel(source.trust)}
                   </span>
+                  {isFlagged(source) ? (
+                    <span className="ask-trust is-flagged">Marcado</span>
+                  ) : null}
                 </div>
+                {isFlagged(source) && source.screening?.reason ? (
+                  <p className="ask-flag-reason">
+                    Motivo: {source.screening.reason}
+                  </p>
+                ) : null}
                 {source.text ? (
                   <blockquote className="ask-quote">{source.text}</blockquote>
                 ) : (

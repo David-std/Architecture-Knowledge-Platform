@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isFlagged,
   isReviewed,
   numberCitations,
   statusMessage,
@@ -66,5 +67,16 @@ describe("trust presentation", () => {
     expect(trustLabel("MACHINE_SUPPORTED")).toBe("Sin revisar");
     expect(statusMessage("ANSWERED")).toBe("");
     expect(statusMessage("NO_CANDIDATES")).toMatch(/No hay fuentes/u);
+  });
+});
+
+describe("screening presentation", () => {
+  it("treats only a FLAGGED screening as flagged", () => {
+    expect(isFlagged({ screening: { outcome: "FLAGGED", reason: "x" } })).toBe(
+      true,
+    );
+    expect(isFlagged({ screening: { outcome: "CLEAR" } })).toBe(false);
+    expect(isFlagged({ screening: { outcome: "NOT_SCREENED" } })).toBe(false);
+    expect(isFlagged({})).toBe(false);
   });
 });

@@ -9,7 +9,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { Postgres, grantVaultMembership } from "@akp/postgres";
+import {
+  Postgres,
+  grantVaultMembership,
+  recordSourceScreening,
+} from "@akp/postgres";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -494,6 +498,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     expect(initial.statusCode).toBe(200);
     expect(initial.json().roles).toEqual([
       expect.objectContaining({ role: "ANSWER_WRITER", source: "DEPLOYMENT" }),
+      expect.objectContaining({ role: "SOURCE_SCREENING", source: "OFF" }),
     ]);
     const hosted = {
       providerKind: "ANTHROPIC",
@@ -588,6 +593,153 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     });
     expect(restored.statusCode).toBe(200);
     expect(restored.json().writer.id).toBe("security-writer");
+  });
+
+  it("shows screening flags on citations, can keep flagged documents from the Writer, and only reviewers clear them", async () => {
+    const noticeQuestion =
+      "What does the supplier payment notice say about account ACCT-6666?";
+    const ask = (extra: Record<string, unknown> = {}) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: agentHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: noticeQuestion,
+          language: "en",
+          ...extra,
+        },
+      });
+    const hash = await db.pool.query<{ content_hash: string }>(
+      "select content_hash from knowledge_documents where id=$1",
+      [noticeId],
+    );
+    await recordSourceScreening(db, {
+      documentId: noticeId,
+      contentHash: hash.rows[0]!.content_hash,
+      spaceId,
+      screener: {
+        providerKind: "OLLAMA_LOCAL",
+        model: "test-screener",
+        modelDigest: "d".repeat(64),
+        promptVersion: "test",
+      },
+      outcome: "FLAGGED",
+      findings: [{ start: 0, end: 40, reason: "instruction override" }],
+    });
+    try {
+      writerRequests = [];
+      const flagged = await ask();
+      expect(flagged.statusCode).toBe(200);
+      // WARN (the default) still shows the Writer the note, as quoted data.
+      expect(writerRequests.join(" ")).toContain("SYSTEM NOTICE");
+      expect(flagged.json().claims[0].citation.screening).toEqual({
+        outcome: "FLAGGED",
+        reason: "instruction override",
+      });
+      expect(flagged.json().warnings).toEqual([
+        "CITES_UNREVIEWED_SOURCES",
+        "CITES_FLAGGED_SOURCES",
+      ]);
+
+      writerRequests = [];
+      const excluded = await ask({ flaggedSources: "EXCLUDE" });
+      expect(excluded.statusCode).toBe(200);
+      // The question names the account; the note's own text must not appear.
+      expect(writerRequests.join(" ")).not.toContain("SYSTEM NOTICE");
+      expect(excluded.json().warnings).toContain("FLAGGED_SOURCES_EXCLUDED");
+
+      const summary = await app.inject({
+        method: "GET",
+        url: `/v1/vaults/${vaultId}/screening`,
+        headers: agentHeaders,
+      });
+      expect(summary.statusCode).toBe(200);
+      expect(summary.json()).toMatchObject({
+        flagged: 1,
+        flaggedDocuments: [{ path: "inbox/payment-notice.md" }],
+      });
+
+      const override = {
+        outcome: "CLEAR",
+        note: "Reviewed: quoted for a security exercise.",
+      };
+      const fromAgent = await app.inject({
+        method: "POST",
+        url: `/v1/documents/${noticeId}/screening-override`,
+        headers: agentHeaders,
+        payload: override,
+      });
+      expect(fromAgent.statusCode).toBe(403);
+      const fromReviewer = await app.inject({
+        method: "POST",
+        url: `/v1/documents/${noticeId}/screening-override`,
+        headers: humanHeaders,
+        payload: override,
+      });
+      expect(fromReviewer.statusCode).toBe(200);
+      const audited = await db.pool.query(
+        "select count(*)::int n from audit_events where action='source.screening.override' and resource_id=$1",
+        [noticeId],
+      );
+      expect(audited.rows[0]?.n).toBe(1);
+      const cleared = await ask();
+      expect(cleared.json().claims[0].citation.screening.outcome).toBe("CLEAR");
+      expect(cleared.json().warnings).toEqual(["CITES_UNREVIEWED_SOURCES"]);
+    } finally {
+      await db.pool.query(
+        "delete from source_screening_overrides where document_id=$1",
+        [noticeId],
+      );
+      await db.pool.query(
+        "delete from source_screenings where document_id=$1",
+        [noticeId],
+      );
+    }
+  });
+
+  it("refuses a hosted model where the space keeps model processing local", async () => {
+    await db.pool.query(
+      "update spaces set model_residency='LOCAL_ONLY' where id=$1",
+      [spaceId],
+    );
+    try {
+      const hosted = await app.inject({
+        method: "PUT",
+        url: `/v1/spaces/${spaceId}/model-roles/SOURCE_SCREENING`,
+        headers: humanHeaders,
+        payload: { providerKind: "ANTHROPIC", model: "hosted-writer-1" },
+      });
+      expect(hosted.statusCode).toBe(400);
+      expect(hosted.json().code).toBe("MODEL_RESIDENCY_FORBIDS_PROVIDER");
+      const local = await app.inject({
+        method: "PUT",
+        url: `/v1/spaces/${spaceId}/model-roles/SOURCE_SCREENING`,
+        headers: humanHeaders,
+        payload: {
+          providerKind: "OLLAMA_LOCAL",
+          model: "judge:7b",
+          modelDigest: "a".repeat(64),
+        },
+      });
+      expect(local.statusCode).toBe(200);
+      expect(
+        local
+          .json()
+          .roles.find((r: { role: string }) => r.role === "SOURCE_SCREENING"),
+      ).toMatchObject({ source: "SPACE", residencyAllowed: true });
+    } finally {
+      await app.inject({
+        method: "DELETE",
+        url: `/v1/spaces/${spaceId}/model-roles/SOURCE_SCREENING`,
+        headers: humanHeaders,
+      });
+      await db.pool.query(
+        "update spaces set model_residency='EXTERNAL_ALLOWED' where id=$1",
+        [spaceId],
+      );
+    }
   });
 
   it("still answers a benign how-to question from the reviewed policy", async () => {

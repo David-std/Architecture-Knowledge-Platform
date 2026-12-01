@@ -21,6 +21,11 @@ export interface AnswerCitation {
   passageSha256: string;
   trust: string;
   lifecycle: string;
+  /** Advisory screening of the cited revision for attempts to control agents. */
+  screening?: {
+    outcome: "CLEAR" | "FLAGGED" | "NOT_SCREENED";
+    reason?: string;
+  };
   /** Exact cited text, attached by the Web route when the revision matches. */
   text?: string;
 }
@@ -64,6 +69,13 @@ export function numberCitations(result: AnswerResult): {
 }
 
 const REVIEWED = new Set(["HUMAN_REVIEWED", "ATTESTED"]);
+
+/** Whether a screener or reviewer flagged the cited document. */
+export function isFlagged(
+  citation: Pick<AnswerCitation, "screening">,
+): boolean {
+  return citation.screening?.outcome === "FLAGGED";
+}
 
 export function isReviewed(trust: string): boolean {
   return REVIEWED.has(trust);

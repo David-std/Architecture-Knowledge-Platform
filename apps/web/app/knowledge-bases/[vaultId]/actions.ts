@@ -23,3 +23,29 @@ export async function saveRetrievalSettings(form: FormData): Promise<void> {
   revalidatePath(base);
   redirect(`${base}?tab=settings&result=${encodeURIComponent(code)}`);
 }
+
+/** A reviewer's screening decision for one document's current revision. */
+export async function overrideScreening(form: FormData): Promise<void> {
+  const vaultId = String(form.get("vaultId") ?? "");
+  const documentId = String(form.get("documentId") ?? "");
+  if (!UUID.test(vaultId) || !UUID.test(documentId))
+    throw new Error("SCREENING_TARGET_INVALID");
+  let code = "OVERRIDE_SAVED";
+  try {
+    await akp(
+      `/v1/documents/${encodeURIComponent(documentId)}/screening-override`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          outcome: String(form.get("outcome") ?? ""),
+          note: String(form.get("note") ?? "").trim(),
+        }),
+      },
+    );
+  } catch (error) {
+    code = errorCode(error);
+  }
+  const base = `/knowledge-bases/${encodeURIComponent(vaultId)}`;
+  revalidatePath(base);
+  redirect(`${base}?tab=security&result=${encodeURIComponent(code)}`);
+}

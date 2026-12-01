@@ -479,12 +479,119 @@ export const VaultRetrievalSettings = z
           ])
           .optional(),
         focusedRetry: z.boolean().optional(),
+        /**
+         * What answers do with documents the source screening flagged:
+         * WARN cites them with a warning, EXCLUDE keeps them from the Writer.
+         */
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
       })
       .strict()
       .optional(),
   })
   .strict();
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
+
+/**
+ * Model-backed jobs a team space can assign to a provider: writing cited
+ * answers, and screening ingested sources for attempts to control agents.
+ */
+export const ModelRole = z.enum(["ANSWER_WRITER", "SOURCE_SCREENING"]);
+export type ModelRole = z.infer<typeof ModelRole>;
+export const LOCAL_MODEL_BASE_URLS = [
+  "http://127.0.0.1:11434",
+  "http://127.0.0.1:11439",
+] as const;
+/**
+ * A space's provider choice for one role. Keys are never accepted: a hosted
+ * provider names the server variable that holds its key and keeps its
+ * official endpoint; a local provider is a loopback Ollama pinned by digest.
+ */
+export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
+  z
+    .object({
+      providerKind: z.literal("OLLAMA_LOCAL"),
+      model: z.string().regex(/^[a-z0-9][a-z0-9._:-]{0,127}$/u),
+      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+      baseUrl: z.enum(LOCAL_MODEL_BASE_URLS).default("http://127.0.0.1:11434"),
+      timeoutMs: z.number().int().min(1000).max(600000).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      providerKind: z.literal("ANTHROPIC"),
+      model: z.string().regex(/^[a-z][a-z0-9.:-]{1,100}$/u),
+      credentialEnv: z
+        .string()
+        .regex(/^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$/u)
+        .default("ANTHROPIC_API_KEY"),
+      effort: z.enum(["low", "medium", "high"]).optional(),
+    })
+    .strict(),
+]);
+export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
+
+/**
+ * Where a provider choice processes text: a loopback model stays local, a
+ * hosted provider is external. A space's model residency must allow it.
+ */
+export function modelRoleResidency(
+  setting: ModelRoleSetting,
+): "LOCAL_ONLY" | "EXTERNAL_ALLOWED" {
+  return setting.providerKind === "OLLAMA_LOCAL"
+    ? "LOCAL_ONLY"
+    : "EXTERNAL_ALLOWED";
+}
+
+/** A stored model-role row as persistence returns it. */
+export interface StoredModelRoleRow {
+  role: string;
+  providerKind: string;
+  model: string;
+  modelDigest: string | null;
+  baseUrl: string | null;
+  credentialEnv: string | null;
+  options: Record<string, unknown>;
+  updatedAt: string;
+}
+
+/** Validates a stored row; an invalid or unknown row reads as absent. */
+export function modelRoleFromStored(
+  row: StoredModelRoleRow,
+): { role: ModelRole; setting: ModelRoleSetting; updatedAt: string } | null {
+  const role = ModelRole.safeParse(row.role);
+  const options = row.options;
+  const setting = ModelRoleSetting.safeParse(
+    row.providerKind === "OLLAMA_LOCAL"
+      ? {
+          providerKind: row.providerKind,
+          model: row.model,
+          modelDigest: row.modelDigest,
+          baseUrl: row.baseUrl ?? undefined,
+          ...(typeof options.timeoutMs === "number"
+            ? { timeoutMs: options.timeoutMs }
+            : {}),
+        }
+      : {
+          providerKind: row.providerKind,
+          model: row.model,
+          credentialEnv: row.credentialEnv ?? undefined,
+          ...(typeof options.effort === "string"
+            ? { effort: options.effort }
+            : {}),
+        },
+  );
+  return role.success && setting.success
+    ? { role: role.data, setting: setting.data, updatedAt: row.updatedAt }
+    : null;
+}
+
+/** Outcome of screening one document revision for attempts to control agents. */
+export const SourceScreeningOutcome = z.enum([
+  "CLEAR",
+  "FLAGGED",
+  "NOT_SCREENED",
+]);
+export type SourceScreeningOutcome = z.infer<typeof SourceScreeningOutcome>;
 export const SearchRequest = z.object({
   query: z.string().min(1),
   intent: QueryIntent.optional(),

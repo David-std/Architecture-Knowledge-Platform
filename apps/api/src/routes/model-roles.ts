@@ -5,7 +5,13 @@
  * every change is audited.
  */
 import type { FastifyInstance } from "fastify";
-import type { Postgres } from "@akp/postgres";
+import { ModelRoleSetting, type ModelRole } from "@akp/contracts";
+import { modelRoleResidency } from "@akp/contracts";
+import {
+  saveModelRole,
+  spaceModelResidency,
+  type Postgres,
+} from "@akp/postgres";
 import {
   actorOf,
   audit,
@@ -15,12 +21,10 @@ import {
 } from "../auth.js";
 import {
   MODEL_ROLES,
-  ModelRoleSetting,
   credentialPresent,
   loadModelRoles,
-  saveModelRole,
+  residencyAllows,
   verifyModelRole,
-  type ModelRole,
 } from "../model-roles.js";
 
 export interface DeploymentModelRoles {
@@ -39,15 +43,26 @@ export function registerModelRoleRoutes(
 ): void {
   const describe = async (spaceId: string) => {
     const configured = await loadModelRoles(db, spaceId);
+    const modelResidency = await spaceModelResidency(db, spaceId);
     return {
       spaceId,
+      modelResidency,
       roles: MODEL_ROLES.map((role) => {
         const setting = configured[role] ?? null;
         return {
           role,
           setting,
-          source: setting ? "SPACE" : "DEPLOYMENT",
+          // Source screening has no deployment default: it runs only where a
+          // space assigns a model.
+          source: setting
+            ? "SPACE"
+            : role === "ANSWER_WRITER" && deployment.answerWriter
+              ? "DEPLOYMENT"
+              : "OFF",
           credentialPresent: setting ? credentialPresent(setting) : null,
+          residencyAllowed: setting
+            ? residencyAllows(modelResidency, modelRoleResidency(setting))
+            : null,
         };
       }),
       deployment,
@@ -86,6 +101,15 @@ export function registerModelRoleRoutes(
       const parsed = ModelRoleSetting.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
+      if (
+        !residencyAllows(
+          await spaceModelResidency(db, spaceId),
+          modelRoleResidency(parsed.data),
+        )
+      )
+        return reply
+          .code(400)
+          .send({ code: "MODEL_RESIDENCY_FORBIDS_PROVIDER" });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       await saveModelRole(db, spaceId, role, parsed.data, actorOf(request)!.id);
       await audit(

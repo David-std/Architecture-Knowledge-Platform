@@ -507,6 +507,12 @@
           "default": "HUMAN_REVIEWED",
           "description": "Agents act on answers, so only reviewed knowledge by default."
         },
+        "flaggedSources": {
+          "type": "string",
+          "enum": ["WARN", "EXCLUDE"],
+          "default": "EXCLUDE",
+          "description": "Agents act on answers, so documents the source screening flagged are kept out by default."
+        },
         "lexicalRanking": {
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"]

@@ -13,6 +13,7 @@
     "check": "pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@akp/compiler": "*",
     "@akp/contracts": "*",
     "@akp/domain": "*",

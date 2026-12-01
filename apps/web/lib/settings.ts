@@ -11,6 +11,7 @@ export interface RetrievalSettings {
     contextPassages?: number;
     minimumTrust?: string;
     focusedRetry?: boolean;
+    flaggedSources?: "WARN" | "EXCLUDE";
   };
 }
 
@@ -39,8 +40,9 @@ export type ModelRoleSetting =
 export interface ModelRoleView {
   role: string;
   setting: (ModelRoleSetting & { updatedAt?: string }) | null;
-  source: "SPACE" | "DEPLOYMENT";
+  source: "SPACE" | "DEPLOYMENT" | "OFF";
   credentialPresent: boolean | null;
+  residencyAllowed: boolean | null;
 }
 
 const text = (form: FormData, name: string) =>
@@ -73,6 +75,9 @@ export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   if (trust) answer.minimumTrust = trust;
   const retry = text(form, "focusedRetry");
   if (retry === "on" || retry === "off") answer.focusedRetry = retry === "on";
+  const flagged = text(form, "flaggedSources");
+  if (flagged === "WARN" || flagged === "EXCLUDE")
+    answer.flaggedSources = flagged;
   if (Object.keys(answer).length) settings.answer = answer;
   return settings;
 }
@@ -109,6 +114,11 @@ export const MODEL_ROLE_INFO: Record<
     description:
       "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
   },
+  SOURCE_SCREENING: {
+    label: "Revisor de fuentes",
+    description:
+      "Lee cada documento nuevo o modificado y marca el texto que intenta dar órdenes a los agentes que lo lean (ignorar reglas, aprobar o publicar por sí mismo, pedir secretos). Solo marca: nunca borra ni cambia el documento.",
+  },
 };
 
 export function providerLabel(setting: ModelRoleSetting): string {
@@ -135,6 +145,11 @@ const RESULT_MESSAGES: Record<string, string> = {
   VAULT_NOT_FOUND:
     "Solo un administrador de toda la base puede cambiar su configuración.",
   PERMISSION_DENIED: "Su cuenta no tiene permiso de administración.",
+  MODEL_RESIDENCY_FORBIDS_PROVIDER:
+    "La política del espacio exige procesar los textos en local; elija un modelo local.",
+  OVERRIDE_SAVED: "Decisión registrada para la versión actual del documento.",
+  INVALID_SCREENING_OVERRIDE: "Escriba una nota de hasta 500 caracteres.",
+  DOCUMENT_NOT_FOUND: "Solo un revisor con acceso al documento puede decidir.",
 };
 
 export function resultMessage(code: string | undefined): string | null {
@@ -146,6 +161,7 @@ export function isSuccessCode(code: string | undefined): boolean {
   return (
     code === "SAVED" ||
     code === "RESET" ||
+    code === "OVERRIDE_SAVED" ||
     code === "CREDENTIAL_PRESENT" ||
     code === "MODEL_DIGEST_MATCHES"
   );

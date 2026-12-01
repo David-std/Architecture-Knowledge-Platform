@@ -100,3 +100,12 @@ describe("result wording", () => {
     expect(resultMessage(undefined)).toBeNull();
   });
 });
+
+describe("flagged source policy", () => {
+  it("keeps the knowledge base choice and leaves blank to the default", () => {
+    expect(
+      retrievalSettingsFromForm(form({ flaggedSources: "EXCLUDE" })),
+    ).toEqual({ answer: { flaggedSources: "EXCLUDE" } });
+    expect(retrievalSettingsFromForm(form({ flaggedSources: "" }))).toEqual({});
+  });
+});

@@ -18,6 +18,7 @@ interface Vault {
 
 interface ModelRolesResponse {
   spaceId: string;
+  modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
   deployment: { answerWriter: { id: string; model: string } | null };
 }
@@ -98,6 +99,7 @@ export default async function ModelsPage({
             spaceId={view.spaceId}
             role={role}
             deployment={view.deployment}
+            hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
           />
         ))
       )}
@@ -119,10 +121,12 @@ function RoleSection({
   spaceId,
   role,
   deployment,
+  hostedAllowed,
 }: {
   spaceId: string;
   role: ModelRoleView;
   deployment: ModelRolesResponse["deployment"];
+  hostedAllowed: boolean;
 }) {
   const info = MODEL_ROLE_INFO[role.role] ?? {
     label: role.role,
@@ -153,27 +157,41 @@ function RoleSection({
                 </>
               ) : null}
             </>
-          ) : deployment.answerWriter ? (
+          ) : role.source === "DEPLOYMENT" && deployment.answerWriter ? (
             <>
               Modelo del despliegue ·{" "}
               <code>{deployment.answerWriter.model}</code>
             </>
-          ) : (
+          ) : role.role === "ANSWER_WRITER" ? (
             "Respuestas desactivadas en este despliegue"
+          ) : (
+            "Desactivado: elija un modelo para empezar"
           )}
         </dd>
         <dt>Origen</dt>
         <dd>
           {role.source === "SPACE"
             ? "Elegido por este espacio"
-            : "Predeterminado del despliegue"}
+            : role.source === "DEPLOYMENT"
+              ? "Predeterminado del despliegue"
+              : "Sin modelo asignado"}
         </dd>
       </dl>
+      {role.residencyAllowed === false ? (
+        <p className="settings-result is-error">
+          La política del espacio exige procesar los textos en local, así que
+          este modelo alojado no se usará. Elija un modelo local.
+        </p>
+      ) : null}
 
       <div className="settings-providers">
         <ProviderForm
           title="Modelo local (Ollama)"
-          note="El texto no sale de este servidor. El modelo queda fijado por su huella."
+          note={
+            role.role === "SOURCE_SCREENING"
+              ? "El texto no sale de este servidor. Medido en 60 documentos: un modelo local de 7B detectó 13 de 30 intentos; úselo solo si la política exige procesar en local."
+              : "El texto no sale de este servidor. El modelo queda fijado por su huella."
+          }
           spaceId={spaceId}
           role={role.role}
           providerKind="OLLAMA_LOCAL"
@@ -220,40 +238,54 @@ function RoleSection({
           </label>
         </ProviderForm>
 
-        <ProviderForm
-          title="Anthropic (alojado)"
-          note="Los pasajes citados se envían al proveedor. Requiere que el operador defina la variable en el servidor."
-          spaceId={spaceId}
-          role={role.role}
-          providerKind="ANTHROPIC"
-        >
-          <label>
-            Modelo
-            <input
-              name="model"
-              required
-              defaultValue={hosted?.model ?? ""}
-              placeholder="ID del modelo en Anthropic"
-            />
-          </label>
-          <label>
-            Variable de credencial
-            <input
-              name="credentialEnv"
-              pattern="ANTHROPIC_API_KEY|AKP_[A-Z0-9_]+_API_KEY"
-              defaultValue={hosted?.credentialEnv ?? "ANTHROPIC_API_KEY"}
-            />
-          </label>
-          <label>
-            Esfuerzo
-            <select name="effort" defaultValue={hosted?.effort ?? ""}>
-              <option value="">Medio (predeterminado)</option>
-              <option value="low">Bajo</option>
-              <option value="medium">Medio</option>
-              <option value="high">Alto</option>
-            </select>
-          </label>
-        </ProviderForm>
+        {hostedAllowed ? (
+          <ProviderForm
+            title="Anthropic (alojado)"
+            note={
+              role.role === "SOURCE_SCREENING"
+                ? "El texto completo de cada documento se envía al proveedor. Requiere que el operador defina la variable en el servidor."
+                : "Los pasajes citados se envían al proveedor. Requiere que el operador defina la variable en el servidor."
+            }
+            spaceId={spaceId}
+            role={role.role}
+            providerKind="ANTHROPIC"
+          >
+            <label>
+              Modelo
+              <input
+                name="model"
+                required
+                defaultValue={hosted?.model ?? ""}
+                placeholder="ID del modelo en Anthropic"
+              />
+            </label>
+            <label>
+              Variable de credencial
+              <input
+                name="credentialEnv"
+                pattern="ANTHROPIC_API_KEY|AKP_[A-Z0-9_]+_API_KEY"
+                defaultValue={hosted?.credentialEnv ?? "ANTHROPIC_API_KEY"}
+              />
+            </label>
+            <label>
+              Esfuerzo
+              <select name="effort" defaultValue={hosted?.effort ?? ""}>
+                <option value="">Medio (predeterminado)</option>
+                <option value="low">Bajo</option>
+                <option value="medium">Medio</option>
+                <option value="high">Alto</option>
+              </select>
+            </label>
+          </ProviderForm>
+        ) : (
+          <div className="settings-provider">
+            <h3>Anthropic (alojado)</h3>
+            <p className="settings-help">
+              No disponible: la política de este espacio exige que los textos se
+              procesen en local.
+            </p>
+          </div>
+        )}
       </div>
 
       {current ? (

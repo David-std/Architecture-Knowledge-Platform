@@ -685,6 +685,12 @@ function agentProcessRouteAction(
   ) {
     return "knowledge:read";
   }
+  if (
+    /^\/v1\/vaults\/[^/]+\/screening$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
