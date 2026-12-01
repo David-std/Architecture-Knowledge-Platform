@@ -55,6 +55,9 @@ export async function resolveS2WriterContext(input: {
     packet.packetHash !== row.packet_hash ||
     packet.scope.spaceId !== row.space_id ||
     packet.sections.length > 16 ||
+    // Noncanonical SOURCE discovery is not reviewed source custody.
+    (packet.sourceDiscovery?.references.length ?? 0) > 0 ||
+    (packet.sourceDiscovery?.readerObservations?.length ?? 0) > 0 ||
     packet.query.trim().length < 1 ||
     packet.query.length > 4096 ||
     packet.status !== "SUPPORTED" ||

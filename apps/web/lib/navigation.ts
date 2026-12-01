@@ -13,6 +13,8 @@ export const navigation = [
     id: "knowledge",
     label: "Conocimiento",
     links: [
+      { href: "/ask", label: "Preguntar" },
+      { href: "/knowledge-bases", label: "Bases de conocimiento" },
       { href: "/search", label: "Buscar" },
       { href: "/sources", label: "Fuentes" },
       { href: "/graph", label: "Grafo" },
@@ -24,7 +26,7 @@ export const navigation = [
     label: "Procesos",
     links: [
       { href: "/jobs", label: "Ingestas y trabajos" },
-      { href: "/ingest", label: "Nueva ingesta" },
+      { href: "/ingest", label: "Añadir fuentes" },
       { href: "/evals", label: "Evaluaciones" },
     ],
   },
@@ -34,6 +36,7 @@ export const navigation = [
     links: [
       { href: "/admin/team", label: "Equipo" },
       { href: "/admin/spaces", label: "Espacios" },
+      { href: "/admin/models", label: "Modelos" },
       { href: "/admin/profiles", label: "Perfiles" },
       { href: "/admin/connectors", label: "Conectores" },
       { href: "/admin/assurance", label: "Assurance" },
@@ -60,7 +63,9 @@ export function areaForPath(pathname: string): NavigationArea | null {
   )
     return "work";
   if (
-    /^\/(search|sources|graph|author|documents|knowledge)(\/|$)/.test(pathname)
+    /^\/(ask|knowledge-bases|search|sources|graph|author|documents|knowledge)(\/|$)/.test(
+      pathname,
+    )
   )
     return "knowledge";
   if (/^\/(jobs|ingest|evals)(\/|$)/.test(pathname)) return "processes";

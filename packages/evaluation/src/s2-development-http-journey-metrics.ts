@@ -162,6 +162,8 @@ export type S2ContextWriterSample = {
 };
 const aggregateContextWriter = (items: readonly S2ContextWriterSample[]) => ({
   count: items.length,
+  writerModelInvokedCount: items.filter((x) => x.writerModelInvoked).length,
+  writerNotInvokedCount: items.filter((x) => !x.writerModelInvoked).length,
   endToEndP50Ms: percentile(
     items.map((x) => x.endToEndMs),
     0.5,

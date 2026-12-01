@@ -15,8 +15,35 @@ const percentile = (xs: number[], p: number): number | null => {
   const sorted = [...xs].sort((a, b) => a - b);
   return Math.round(sorted[Math.ceil(p * sorted.length) - 1]! * 100) / 100;
 };
+// Only group known, non-sensitive code-like statuses. Do not persist a
+// provider's unexpected string under an arbitrary JSON key.
+const safeStatus = (status: string) => {
+  switch (status) {
+    case "SOURCE_BOUND_CLAIMS_CANDIDATE":
+    case "WRITER_ABSTAINED_NO_ANSWER":
+    case "WITHHELD_UNREVIEWED_QUESTION_OR_SOURCE":
+    case "WITHHELD_UNREVIEWED_SOURCE_ANCHOR":
+    case "WITHHELD_SOURCE_ANCHOR_CHANGED_AFTER_INFERENCE":
+    case "WITHHELD_PROVIDER_OUTPUT":
+    case "WITHHELD_WRITER_STATEMENT_REVIEW":
+    case "UNSEEN_QUESTION_SOURCE_ANCHORED_SHADOW":
+      return status;
+    default:
+      return "OTHER";
+  }
+};
 const aggregate = (xs: S2HttpWriterSample[]) => ({
   samples: xs.length,
+  modelInvokedCount: xs.filter((x) => x.modelInvoked).length,
+  modelNotInvokedCount: xs.filter((x) => !x.modelInvoked).length,
+  statuses: Object.fromEntries(
+    [...new Set(xs.map((x) => safeStatus(x.status)))]
+      .sort()
+      .map((name) => [
+        name,
+        xs.filter((x) => safeStatus(x.status) === name).length,
+      ]),
+  ),
   httpP50Ms: percentile(
     xs.map((x) => x.fullHttpMs),
     0.5,

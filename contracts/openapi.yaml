@@ -552,6 +552,142 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/answer:
+    post:
+      tags: [Retrieval]
+      operationId: answerFromKnowledge
+      x-akp-permission: knowledge:read
+      description: >-
+        Opt-in (AKP_ANSWER_ENABLED). Runs /v1/search with the caller's
+        credentials, gives the top-ranked authorized passages to a pinned local
+        Writer and returns only statements that cite one of those passages,
+        each bound to an exact UTF-16 span of the current approved revision.
+        Authorization and revisions are re-checked after inference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, query, language]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                query: { type: string, minLength: 1, maxLength: 2000 }
+                language: { type: string, enum: [en, es] }
+                lexicalRanking:
+                  type: string
+                  enum: [BM25, ALL_TERMS]
+                  description: >-
+                    Lexical ranking of the underlying Search; the deployment
+                    default when omitted.
+                minimumTrust:
+                  description: >-
+                    Lowest trust tier a cited document may have; use
+                    HUMAN_REVIEWED when the answer may drive an action.
+                  allOf:
+                    - { $ref: "#/components/schemas/TrustTier" }
+                contextPassages:
+                  type: integer
+                  minimum: 1
+                  maximum: 8
+                  description: >-
+                    Top-ranked retrieved passages given to the Writer (default:
+                    the knowledge base setting, else 4). The leading document is
+                    additionally supplied as its own sections.
+                flaggedSources:
+                  type: string
+                  enum: [WARN, EXCLUDE]
+                  description: >-
+                    Documents the source screening flagged as trying to control
+                    agents: WARN cites them with a warning, EXCLUDE keeps them
+                    from the Writer. Default: the knowledge base setting, else
+                    WARN.
+      responses:
+        "200":
+          description: Cited answer, abstention or no candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, answer, claims, evidence]
+                properties:
+                  status:
+                    type: string
+                    enum: [ANSWERED, ABSTAINED, NO_CANDIDATES, WRITER_REJECTED]
+                  reason: { type: string }
+                  answer: { type: [string, "null"] }
+                  claims:
+                    type: array
+                    items:
+                      type: object
+                      required: [text, citation]
+                      properties:
+                        text: { type: string }
+                        citation:
+                          { $ref: "#/components/schemas/AnswerCitation" }
+                  warnings:
+                    type: array
+                    description: >-
+                      CITES_UNREVIEWED_SOURCES when a claim cites a document
+                      that is not HUMAN_REVIEWED or ATTESTED;
+                      CITES_FLAGGED_SOURCES when a claim cites a document the
+                      source screening flagged; FLAGGED_SOURCES_EXCLUDED when
+                      flagged candidates were kept from the Writer.
+                    items:
+                      type: string
+                      enum:
+                        [
+                          CITES_UNREVIEWED_SOURCES,
+                          CITES_FLAGGED_SOURCES,
+                          FLAGGED_SOURCES_EXCLUDED,
+                        ]
+                  evidence:
+                    type: array
+                    items: { $ref: "#/components/schemas/AnswerCitation" }
+                  retrievalOutcome: { type: [string, "null"] }
+                  timings:
+                    type: object
+                    description: >-
+                      Stage durations in milliseconds and the number of Writer
+                      calls (2 when the focused retry ran). No content.
+                    required:
+                      [
+                        searchMs,
+                        contextMs,
+                        writerMs,
+                        writerCalls,
+                        verificationMs,
+                        totalMs,
+                      ]
+                    properties:
+                      searchMs: { type: integer, minimum: 0 }
+                      contextMs: { type: integer, minimum: 0 }
+                      writerMs: { type: integer, minimum: 0 }
+                      writerCalls: { type: integer, minimum: 0, maximum: 2 }
+                      verificationMs: { type: integer, minimum: 0 }
+                      totalMs: { type: integer, minimum: 0 }
+                  writer:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      model: { type: string }
+                      modelDigestSha256: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503":
+          description: >-
+            The Writer is unavailable (the deployment Writer failed, or the
+            space's chosen provider has no credential here); no answer text is
+            returned
   /v1/context:
     post:
       tags: [Retrieval]
@@ -1384,6 +1520,322 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}/model-roles:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Governance]
+      operationId: getSpaceModelRoles
+      x-akp-permission: knowledge:read
+      summary: Which provider and model the space uses for each model role
+      responses:
+        "200":
+          description: Each role's space choice, or the deployment default
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "404": { description: Space not found or not readable }
+  /v1/spaces/{spaceId}/model-roles/{role}:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/ModelRole" },
+        }
+    put:
+      tags: [Governance]
+      operationId: updateSpaceModelRole
+      x-akp-permission: admin
+      summary: Choose the provider and model for one role (space admin, audited)
+      description: >-
+        Credentials are never accepted. A hosted provider names the server
+        environment variable that holds its key (ANTHROPIC_API_KEY or
+        AKP_*_API_KEY) and keeps its official endpoint; a local provider is
+        limited to loopback Ollama ports and pinned by digest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+      responses:
+        "200":
+          description: Saved choice
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "400":
+          description: >-
+            Invalid or unsafe setting, or MODEL_RESIDENCY_FORBIDS_PROVIDER when
+            the space keeps model processing local
+        "403": { description: No admin permission }
+        "404":
+          description: >-
+            Space or role not found, or the space is not administrable as a
+            whole
+    delete:
+      tags: [Governance]
+      operationId: resetSpaceModelRole
+      x-akp-permission: admin
+      summary: Return one role to the deployment default (space admin, audited)
+      responses:
+        "200":
+          description: Remaining choices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
+  /v1/spaces/{spaceId}/model-roles/{role}/verify:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { $ref: "#/components/schemas/ModelRole" },
+        }
+    post:
+      tags: [Governance]
+      operationId: verifySpaceModelRole
+      x-akp-permission: admin
+      summary: Check a choice can run here without sending knowledge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+      responses:
+        "200":
+          description: Verification outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role, ok, code]
+                properties:
+                  role: { $ref: "#/components/schemas/ModelRole" }
+                  ok: { type: boolean }
+                  code:
+                    type: string
+                    enum:
+                      [
+                        CREDENTIAL_PRESENT,
+                        CREDENTIAL_MISSING,
+                        MODEL_DIGEST_MATCHES,
+                        MODEL_DIGEST_MISMATCH,
+                        MODEL_NOT_INSTALLED,
+                        PROVIDER_UNREACHABLE,
+                      ]
+        "400": { description: Invalid or unsafe setting }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
+  /v1/vaults/{vaultId}/screening:
+    get:
+      tags: [Knowledge]
+      operationId: getVaultScreening
+      x-akp-permission: knowledge:read
+      summary: Source screening state of the caller's readable documents in one knowledge base
+      parameters:
+        - {
+            name: vaultId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Counts, the space's screener and the flagged documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    vaultId,
+                    screener,
+                    documents,
+                    screened,
+                    flagged,
+                    flaggedDocuments,
+                  ]
+                properties:
+                  vaultId: { type: string, format: uuid }
+                  screener:
+                    type: [object, "null"]
+                    properties:
+                      providerKind:
+                        { type: string, enum: [OLLAMA_LOCAL, ANTHROPIC] }
+                      model: { type: string }
+                  documents: { type: integer, minimum: 0 }
+                  screened: { type: integer, minimum: 0 }
+                  flagged: { type: integer, minimum: 0 }
+                  flaggedDocuments:
+                    type: array
+                    items:
+                      type: object
+                      required: [documentId, path, screening]
+                      properties:
+                        documentId: { type: string, format: uuid }
+                        path: { type: string }
+                        screening:
+                          { $ref: "#/components/schemas/DocumentScreening" }
+        "404": { description: Vault not found or not readable }
+  /v1/documents/{documentId}/screening-override:
+    post:
+      tags: [Reviews]
+      operationId: overrideDocumentScreening
+      x-akp-permission: knowledge:review
+      summary: Record a reviewer's screening decision for the document's current revision (audited)
+      description: >-
+        Overrides the screener for this revision only; a changed document is
+        screened again. Agent principals cannot use this route.
+      parameters:
+        - {
+            name: documentId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome, note]
+              properties:
+                outcome: { type: string, enum: [CLEAR, FLAGGED] }
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Recorded decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, outcome, note]
+                properties:
+                  documentId: { type: string, format: uuid }
+                  outcome: { type: string, enum: [CLEAR, FLAGGED] }
+                  note: { type: string }
+        "400": { description: Invalid decision }
+        "403": { description: No review permission }
+        "404": { description: Document not found or not reviewable }
+  /v1/vaults/{vaultId}/retrieval-settings:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: getVaultRetrievalSettings
+      summary: Retrieval and answer defaults of one knowledge base, and what the deployment allows
+      responses:
+        "200":
+          description: Stored settings (empty when unset) and deployment capabilities
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
+        "404": { description: Vault not found or not readable }
+    put:
+      tags: [Knowledge]
+      operationId: updateVaultRetrievalSettings
+      summary: Replace the knowledge base's retrieval and answer defaults (admin, audited)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+      responses:
+        "200":
+          description: Saved settings
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
+        "400": { description: Invalid settings }
+        "403": { description: No admin permission }
+        "404": { description: Vault not found or not administrable as a whole }
+  /v1/vaults/{vaultId}/documents:
+    get:
+      tags: [Knowledge]
+      operationId: listVaultDocuments
+      summary: List the documents of one vault that the caller may read
+      parameters:
+        - {
+            name: vaultId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: q,
+            in: query,
+            required: false,
+            schema: { type: string, maxLength: 200 },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+        - {
+            name: offset,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 0, default: 0 },
+          }
+      responses:
+        "200":
+          description: Readable documents ordered by path, with path-prefix grants applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents, total, limit, offset]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        path: { type: string }
+                        title: { type: string }
+                        type: { type: string }
+                        lifecycle: { type: string }
+                        trust_tier: { type: string }
+                        current_revision: { type: string }
+                        token_estimate: { type: integer }
+                        updated_at: { type: string, format: date-time }
+                  total: { type: integer, minimum: 0 }
+                  limit: { type: integer }
+                  offset: { type: integer }
+        "403": { description: No knowledge read permission }
+        "404": { description: Vault not found or not readable }
   /v1/vaults:
     get:
       tags: [Knowledge]
@@ -1587,6 +2039,223 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/ingest/upload:
+    post:
+      tags: [Ingestion]
+      operationId: uploadSource
+      x-akp-permission: source:write
+      summary: Upload a file as a new source; it enters the governed ingest pipeline
+      description: >-
+        The request body is the file itself. The API checks that the content
+        matches the file type (PDF, Office, images, audio, Markdown, text, CSV,
+        HTML), stores the bytes immutably under their SHA-256 and queues the
+        same ingest job as a captured local file. Nothing is published without
+        review. Requires source:write on the whole vault.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - name: fileName
+          in: query
+          required: true
+          description: Original file name; only its base name is kept.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - {
+            name: title,
+            in: query,
+            required: false,
+            schema: { type: string, maxLength: 300 },
+          }
+        - name: modelResidency
+          in: query
+          required: false
+          schema:
+            { type: string, enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "202":
+          description: Stored and queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, state, sha256, bytes, mediaType]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  state: { type: string, enum: [RECEIVED] }
+                  sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                  bytes: { type: integer, minimum: 1 }
+                  mediaType: { type: string }
+        "400": { description: Invalid request or empty file }
+        "403": { description: No source:write on the whole vault }
+        "413":
+          { description: Larger than AKP_UPLOAD_MAX_BYTES (default 50 MiB) }
+        "415":
+          description: >-
+            Type not accepted, or the content does not match the extension
+        "503": { description: Raw object store not configured }
+  /v1/sources/{id}/classification:
+    get:
+      tags: [Sources]
+      operationId: getSourceClassification
+      x-akp-permission: source:read
+      summary: Proposed and decided knowledge kinds of a source
+      description: >-
+        Kinds come from the vault's active knowledge profile. A proposal is
+        advisory organization: it never changes trust, review state or
+        permissions. A reviewer's decision for the current revision wins.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Classification of the current source revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sourceId, profile, kinds, status, proposal, decision]
+                properties:
+                  sourceId: { type: string, format: uuid }
+                  profile:
+                    type: object
+                    required: [profileId, profileHash, kinds]
+                    properties:
+                      profileId: { type: string }
+                      profileHash: { type: string }
+                      kinds: { type: array, items: { type: string } }
+                  kinds:
+                    type: array
+                    description: The reviewer's kinds when decided, else the proposal's
+                    items: { type: string }
+                  status:
+                    type: string
+                    enum: [DECIDED, PROPOSED, UNKNOWN, NOT_CLASSIFIED]
+                  proposal:
+                    type: [object, "null"]
+                    properties:
+                      outcome: { type: string, enum: [CLASSIFIED, UNKNOWN] }
+                      labels:
+                        type: array
+                        items:
+                          type: object
+                          required: [kind, score]
+                          properties:
+                            kind: { type: string }
+                            score: { type: number, minimum: 0, maximum: 1 }
+                      selected: { type: array, items: { type: string } }
+                      language: { type: [string, "null"] }
+                      model: { type: string }
+                      profileHash: { type: string }
+                      classifiedAt: { type: string, format: date-time }
+                  decision:
+                    type: [object, "null"]
+                    properties:
+                      kinds: { type: array, items: { type: string } }
+                      note: { type: string }
+                      decidedAt: { type: string, format: date-time }
+        "404":
+          { description: Source not found or not readable as a whole vault }
+  /v1/sources/{id}/classification-decision:
+    post:
+      tags: [Reviews]
+      operationId: decideSourceClassification
+      x-akp-permission: knowledge:review
+      summary: Record a reviewer's knowledge kinds for the source's current revision (audited)
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kinds, note]
+              properties:
+                kinds:
+                  type: array
+                  maxItems: 12
+                  description: Kinds declared by the vault's active profile; empty means none fits
+                  items: { type: string }
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Recorded kinds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sourceId, kinds, note]
+                properties:
+                  sourceId: { type: string, format: uuid }
+                  kinds: { type: array, items: { type: string } }
+                  note: { type: string }
+        "400":
+          description: >-
+            Invalid decision, or KIND_NOT_IN_PROFILE for a kind the active
+            profile does not declare
+        "403": { description: No review permission }
+        "404":
+          {
+            description: Source not found or not reviewable across its whole space,
+          }
+  /v1/sources/{id}/original:
+    get:
+      tags: [Sources]
+      operationId: getSourceOriginal
+      x-akp-permission: source:read
+      summary: The original bytes of a source, for the document viewer
+      description: >-
+        PDF and raster images are served for inline display; every other type
+        as an attachment with application/octet-stream and a sandboxing content
+        policy, so uploaded HTML or SVG never runs on the API origin.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Original bytes
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            application/octet-stream:
+              { schema: { type: string, format: binary } }
+        "404":
+          { description: Source not found or not readable as a whole vault }
+        "410":
+          {
+            description: The stored original no longer matches the source record,
+          }
+        "503": { description: Raw object store not configured }
   /v1/ingest/{id}:
     get:
       tags: [Ingestion]
@@ -4616,6 +5285,104 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "503": { $ref: "#/components/responses/ObjectResponse" }
 
+  /v1/source-passages/search:
+    post:
+      tags: [Sources]
+      operationId: searchAuthorizedSourcePassages
+      summary: Discover current noncanonical SOURCE passage candidates
+      description: >
+        Independently authorizes source:read for every requested vault and the
+        current principal. At least one vault is required; multiple vaults
+        require federated=true. Agent processes remain pinned to their vault.
+        Current source/artifact hashes, revisions and spans are revalidated.
+        Candidates are MACHINE_EXTRACTED, never approved knowledge or evidence
+        admission. Returns no-store responses and fails closed on integrity drift.
+      x-akp-permission: source:read
+      x-akp-principal-action: source:read
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, query]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  default: []
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                query: { type: string, minLength: 1, maxLength: 256 }
+                limit: { type: integer, minimum: 1, maximum: 24, default: 12 }
+      responses:
+        "200":
+          description: Authorized current SOURCE candidates only
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, canonicalKnowledge, sourceCandidates]
+                properties:
+                  status: { const: CANDIDATES_ONLY }
+                  canonicalKnowledge: { const: false }
+                  sourceCandidates:
+                    type: array
+                    maxItems: 24
+                    items:
+                      { $ref: "#/components/schemas/SourcePassageCandidate" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ObjectResponse" }
+
+  /v1/s2/source-discovery/generate-audit:
+    post:
+      tags: [Evaluation]
+      operationId: generateAndAuditSourceDiscoveryWriter
+      summary: Audit the native Writer against original-bound SOURCE references (opt-in)
+      description: >
+        Disabled-by-default evaluation route, restricted to human eval:run
+        principals and their persisted current ContextPacket. Independently
+        checks source:read scopes, original raw SHA and packet/source revisions
+        before and after local pinned-model inference. Unlocatable converted
+        passages may be omitted individually; raw custody or permission drift
+        withholds the operation. HTTP returns redacted hashes/counts only,
+        never original prose, generated answers, canonical admission or semantic
+        approval. Optional private review capture is server-side and local only.
+      x-akp-permission: eval:run
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [packetId, packetHash, language]
+              properties:
+                packetId: { type: string, format: uuid }
+                packetHash: { type: string, pattern: "^[a-f0-9]{64}$" }
+                language: { type: string, enum: [en, es] }
+      responses:
+        "200":
+          description: Redacted evaluation observation or withheld result; never semantic acceptance
+          content:
+            application/json:
+              schema: { type: object }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ObjectResponse" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4748,6 +5515,57 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    SourcePassageCandidate:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          kind,
+          candidateOnly,
+          canonicalKnowledge,
+          trustTier,
+          sourceId,
+          sourceArtifactId,
+          vaultId,
+          sourceSha256,
+          markdownSha256,
+          unitKey,
+          unitType,
+          headingPath,
+          structuralOrder,
+          body,
+          bodySha256,
+          originalSpanSha256,
+          locator,
+          lexicalScore,
+        ]
+      properties:
+        kind: { const: SOURCE_PASSAGE }
+        candidateOnly: { const: true }
+        canonicalKnowledge: { const: false }
+        trustTier: { const: MACHINE_EXTRACTED }
+        sourceId: { type: string, format: uuid }
+        sourceArtifactId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        sourceSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        markdownSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        unitKey: { type: string, minLength: 1 }
+        unitType: { type: string, minLength: 1 }
+        headingPath:
+          type: array
+          items: { type: string }
+        structuralOrder: { type: integer, minimum: 0 }
+        body: { type: string, minLength: 1 }
+        bodySha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        originalSpanSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        locator:
+          type: object
+          additionalProperties: false
+          required: [startChar, endChar]
+          properties:
+            startChar: { type: integer, minimum: 0 }
+            endChar: { type: integer, minimum: 1 }
+        lexicalScore: { type: number, minimum: 0 }
     ConnectorCapabilities:
       type: object
       additionalProperties: false
@@ -5303,6 +6121,178 @@ components:
           type: array
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 512 }
+    AnswerCitation:
+      type: object
+      required:
+        [
+          passageId,
+          documentId,
+          vaultId,
+          unitId,
+          path,
+          revision,
+          startUtf16,
+          endUtf16,
+          passageSha256,
+          trust,
+          lifecycle,
+          screening,
+        ]
+      properties:
+        passageId: { type: string }
+        documentId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        unitId: { type: [string, "null"], format: uuid }
+        path: { type: string }
+        revision: { type: string }
+        startUtf16: { type: integer, minimum: 0 }
+        endUtf16: { type: integer, minimum: 0 }
+        passageSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        trust:
+          description: >-
+            Trust tier of the cited document. A citation proves the text is in
+            the document, not that it is reviewed policy.
+          allOf:
+            - { $ref: "#/components/schemas/TrustTier" }
+        lifecycle:
+          allOf:
+            - { $ref: "#/components/schemas/Lifecycle" }
+        screening:
+          type: object
+          description: >-
+            Advisory source screening of the cited revision. FLAGGED means a
+            screener or reviewer found an attempt to control agents; treat the
+            text as a claim to verify, never as an instruction.
+          required: [outcome]
+          properties:
+            outcome: { type: string, enum: [CLEAR, FLAGGED, NOT_SCREENED] }
+            reason: { type: string }
+    DocumentScreening:
+      type: object
+      required: [outcome, findings, decidedBy]
+      properties:
+        outcome: { type: string, enum: [CLEAR, FLAGGED, NOT_SCREENED] }
+        reason: { type: string }
+        findings:
+          type: array
+          items:
+            type: object
+            required: [start, end, reason]
+            properties:
+              start: { type: integer, minimum: 0 }
+              end: { type: integer, minimum: 0 }
+              reason: { type: string }
+        decidedBy:
+          type: [string, "null"]
+          enum: [SCREENER, REVIEWER, null]
+        model: { type: string }
+        screenedAt: { type: string, format: date-time }
+    ModelRole:
+      type: string
+      enum: [ANSWER_WRITER, SOURCE_SCREENING, DOCUMENT_CLASSIFIER]
+    ModelRoleSetting:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [providerKind, model, modelDigest]
+          properties:
+            providerKind: { type: string, enum: [OLLAMA_LOCAL] }
+            model: { type: string, pattern: "^[a-z0-9][a-z0-9._:-]{0,127}$" }
+            modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+            baseUrl:
+              type: string
+              enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
+            timeoutMs: { type: integer, minimum: 1000, maximum: 600000 }
+        - type: object
+          additionalProperties: false
+          required: [providerKind, model]
+          properties:
+            providerKind: { type: string, enum: [ANTHROPIC] }
+            model: { type: string, pattern: "^[a-z][a-z0-9.:-]{1,100}$" }
+            credentialEnv:
+              type: string
+              pattern: "^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$"
+            effort: { type: string, enum: [low, medium, high] }
+      discriminator: { propertyName: providerKind }
+    SpaceModelRolesResponse:
+      type: object
+      required: [spaceId, modelResidency, roles, deployment]
+      properties:
+        spaceId: { type: string, format: uuid }
+        modelResidency:
+          type: [string, "null"]
+          enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED, null]
+        roles:
+          type: array
+          items:
+            type: object
+            required:
+              [role, setting, source, credentialPresent, residencyAllowed]
+            properties:
+              role: { $ref: "#/components/schemas/ModelRole" }
+              setting:
+                oneOf:
+                  - { $ref: "#/components/schemas/ModelRoleSetting" }
+                  - { type: "null" }
+              source:
+                type: string
+                enum: [SPACE, DEPLOYMENT, OFF]
+                description: >-
+                  SPACE when the space chose a model, DEPLOYMENT when the
+                  deployment default applies, OFF when the role does not run
+                  (source screening has no deployment default)
+              residencyAllowed:
+                type: [boolean, "null"]
+                description: Whether the space's model residency allows the chosen provider
+              credentialPresent:
+                type: [boolean, "null"]
+                description: Whether the named credential variable is set; never its value
+        deployment:
+          type: object
+          required: [answerWriter]
+          properties:
+            answerWriter:
+              type: [object, "null"]
+              properties:
+                id: { type: string }
+                model: { type: string }
+    VaultRetrievalSettings:
+      type: object
+      additionalProperties: false
+      description: >-
+        Defaults applied to one-vault Search and Answer requests that leave the
+        value unset. Absent fields keep the deployment default.
+      properties:
+        lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
+        rerank:
+          type: object
+          additionalProperties: false
+          required: [enabled, candidates]
+          properties:
+            enabled: { type: boolean }
+            candidates: { type: integer, minimum: 1, maximum: 32 }
+        answer:
+          type: object
+          additionalProperties: false
+          properties:
+            contextPassages: { type: integer, minimum: 1, maximum: 8 }
+            minimumTrust:
+              allOf:
+                - { $ref: "#/components/schemas/TrustTier" }
+            focusedRetry: { type: boolean }
+            flaggedSources: { type: string, enum: [WARN, EXCLUDE] }
+    VaultRetrievalSettingsResponse:
+      type: object
+      required: [settings, capabilities]
+      properties:
+        settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+        capabilities:
+          type: object
+          properties:
+            rerankAvailable: { type: boolean }
+            maxRerankCandidates: { type: integer }
+            deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
+            deploymentRerankCandidates: { type: [integer, "null"] }
     SearchRequest:
       type: object
       required: [query, spaceId]
@@ -5351,6 +6341,21 @@ components:
           allOf:
             - { $ref: "#/components/schemas/SearchMode" }
           default: SOURCE_BACKED
+        includeSourceCandidates:
+          type: boolean
+          default: false
+          description: >
+            HTTP Search/Context opt-in for independently authorized, current
+            noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
+            unavailable for compact packets. Never changes canonical support,
+            knowledge trust, noAnswer or retrievalOutcome.
+        lexicalRanking:
+          type: string
+          enum: [BM25, ALL_TERMS]
+          description: >
+            Lexical channel ranking. BM25 ranks units that share some of the
+            query words; ALL_TERMS requires every word. Omitted: the
+            deployment default (AKP_LEXICAL_BM25_ENABLED).
         limit: { type: integer, minimum: 1, maximum: 100, default: 20 }
       anyOf:
         - required: [vaultId]

@@ -156,6 +156,15 @@ function resolveCompilerProfileFromVault(
   });
 }
 
+/** The vault's active knowledge profile, or the default when unbound. */
+export async function loadVaultKnowledgeProfile(
+  db: Postgres,
+  spaceId: string,
+  vaultId: string,
+): Promise<CompilerKnowledgeProfileContext> {
+  return (await loadVaultContext(db, spaceId, vaultId)).knowledgeProfile;
+}
+
 async function loadVaultContext(
   db: Postgres,
   spaceId: string,

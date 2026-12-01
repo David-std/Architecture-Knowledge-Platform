@@ -1,0 +1,95 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { akp, akpOptional } from "../../../lib/api";
+import type { AnswerCitation, AnswerResult } from "../../../lib/answer";
+import type { VaultOption } from "../../../lib/vault-scope";
+
+interface AskBody {
+  vaultId?: unknown;
+  query?: unknown;
+  language?: unknown;
+  reviewedOnly?: unknown;
+}
+
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * Same-origin proxy from the browser to POST /v1/answer with the person's own
+ * session. It attaches the exact cited text to each citation, but only when
+ * the document is still at the cited revision and the text hashes to the
+ * citation's passageSha256; otherwise the citation is shown without text.
+ */
+export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  try {
+    if (!host || new URL(origin ?? "").host !== host)
+      return new Response(null, { status: 403 });
+  } catch {
+    return new Response(null, { status: 403 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as AskBody;
+  const query = typeof body.query === "string" ? body.query.trim() : "";
+  const language = body.language === "en" ? "en" : "es";
+  if (!query || query.length > 2000 || typeof body.vaultId !== "string")
+    return NextResponse.json({ status: "FAILED" }, { status: 400 });
+
+  const { vaults } = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const vault = vaults.find((item) => item.id === body.vaultId);
+  if (!vault) return NextResponse.json({ status: "ACCESS_DENIED" });
+
+  let result: AnswerResult | null;
+  try {
+    result = await akpOptional<AnswerResult>("/v1/answer", {
+      method: "POST",
+      body: JSON.stringify({
+        spaceId: vault.space_id,
+        vaultId: vault.id,
+        query,
+        language,
+        minimumTrust:
+          body.reviewedOnly === false ? "MACHINE_SUPPORTED" : "HUMAN_REVIEWED",
+      }),
+    });
+  } catch (error) {
+    const unavailable =
+      error instanceof Error && /^AKP 503/u.test(error.message);
+    return NextResponse.json({
+      status: unavailable ? "WRITER_UNAVAILABLE" : "FAILED",
+    });
+  }
+  if (!result) return NextResponse.json({ status: "ACCESS_DENIED" });
+
+  const documents = new Map<
+    string,
+    { body: string; revision: string } | null
+  >();
+  for (const id of new Set(result.claims.map((c) => c.citation.documentId))) {
+    const document = await akpOptional<{
+      body: string;
+      current_revision: string;
+    }>(`/v1/documents/${encodeURIComponent(id)}`);
+    documents.set(
+      id,
+      document
+        ? { body: document.body, revision: document.current_revision }
+        : null,
+    );
+  }
+  const withText = (citation: AnswerCitation): AnswerCitation => {
+    const document = documents.get(citation.documentId);
+    if (!document || document.revision !== citation.revision) return citation;
+    const text = document.body.slice(citation.startUtf16, citation.endUtf16);
+    return sha(text) === citation.passageSha256
+      ? { ...citation, text }
+      : citation;
+  };
+  return NextResponse.json({
+    ...result,
+    claims: result.claims.map((claim) => ({
+      ...claim,
+      citation: withText(claim.citation),
+    })),
+  });
+}

@@ -23,3 +23,6 @@ apps/extractor/__pycache__/
 **/__pycache__/
 *.py[cod]
 *.egg-info/
+
+# Disposable authenticated benchmarks, original corpora and local credentials
+reports/local/

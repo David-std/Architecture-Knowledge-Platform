@@ -1302,3 +1302,4 @@ export async function reconcileIncrementalIndex(
       latestRunRevision !== indexRevision,
   };
 }
+export * from "./source-e5-index.js";

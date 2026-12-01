@@ -10,6 +10,7 @@ import type {
   GraphPathProvenance,
   SearchHit,
   SearchRequest,
+  SourceDiscovery,
 } from "@akp/contracts";
 
 export type PacketCandidateKind =
@@ -107,6 +108,8 @@ export interface BuildContextPacketInput {
   maxTokens: number;
   requestedContextLevel?: ContextDisclosureLevel;
   candidates: PacketCandidate[];
+  /** Discovery-only original SOURCE refs, not evidence-bearing sections. */
+  sourceDiscovery?: SourceDiscovery;
   gaps?: string[];
   conflicts?: string[];
   /** Material unresolved conflicts whose accessible sides should travel together. */
@@ -1075,6 +1078,9 @@ export function buildContextPacket(
         scope,
         generatedAt,
         sections: candidateSections.map(metadataForSection),
+        ...(input.sourceDiscovery
+          ? { sourceDiscovery: input.sourceDiscovery }
+          : {}),
         citations: candidateCitations,
         gaps: packetGaps,
         conflicts: packetConflicts,
@@ -1142,6 +1148,9 @@ export function buildContextPacket(
       requestedContextLevel,
       searchedChannels,
       sections: candidateSections,
+      ...(input.sourceDiscovery
+        ? { sourceDiscovery: input.sourceDiscovery }
+        : {}),
       citations: candidateCitations,
       gaps: packetGaps,
       conflicts: packetConflicts,
@@ -1160,6 +1169,9 @@ export function buildContextPacket(
           requestedContextLevel,
           searchedChannels,
           sections: candidateSections,
+          ...(input.sourceDiscovery
+            ? { sourceDiscovery: input.sourceDiscovery }
+            : {}),
           citations: candidateCitations,
           gaps: packetGaps,
           conflicts: packetConflicts,

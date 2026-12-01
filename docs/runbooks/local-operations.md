@@ -105,6 +105,126 @@ selection reasons, citations, conflicts and gaps. Follow continuation handles
 rather than loading an entire vault. A missing semantic/optional provider should
 degrade explicitly while permitted deterministic channels continue.
 
+The lexical channel ranks authorized units with BM25 (selection reason
+`lexical:bm25-unit-terms`), so a question only needs to share some words with a
+passage; matches of every query word and claim assertions keep their rank ahead
+of it. Set `AKP_LEXICAL_BM25_ENABLED=false` to fall back to whole-query lexical
+matching by default; a single request can choose either with `lexicalRanking`
+(`BM25` or `ALL_TERMS`) on `/v1/search`, `/v1/answer` and the `akp_search` MCP
+tool.
+
+Query embedding models are loaded once per process and reused across requests,
+and the API loads the active embedding model and the optional cross-encoder in
+the background when it starts (`AKP_MODEL_WARMUP=false` turns this off; tests
+skip it). Without it the first query pays the model load.
+
+### Source-cited answers (opt-in)
+
+`POST /v1/answer` returns statements that each cite one of the top-ranked
+authorized passages, bound to exact UTF-16 spans of the current approved
+revision, or an explicit abstention. The Writer receives the top-ranked
+passages plus the sections of the leading document (the whole document when it
+fits in about 16,000 characters, marked complete), each labelled with its source
+path; if it abstains on that mixed context it is asked once more with the
+leading document alone. It is off unless enabled, and its Writer is either a
+local Ollama model pinned by digest or a hosted Anthropic model:
+
+```powershell
+$env:AKP_ANSWER_ENABLED = 'true'
+$env:AKP_BUILD_COMMIT_SHA = (git rev-parse HEAD)
+# Local Writer (default provider):
+$env:AKP_ANSWER_WRITER_PROVIDER = 'ollama'
+$env:AKP_ANSWER_WRITER_MODEL = 'qwen2.5:7b-instruct'
+$env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
+$env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'  # optional private instance
+$env:AKP_ANSWER_WRITER_TIMEOUT_MS = '120000'  # optional; default 18000, cold models need more
+# Hosted Writer (sends the retrieved passage text to Anthropic):
+$env:AKP_ANSWER_WRITER_PROVIDER = 'anthropic'
+$env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
+# Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile.
+```
+
+Optional cross-encoder reranking of Search candidates, measured to raise the
+share of questions whose evidence reaches the Writer:
+
+```powershell
+$env:AKP_S2_BGE_RERANK_ENABLED = 'true'
+$env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '32'
+# With the reranker on, BM25 candidates displace vector candidates from the 32
+# reranked ones; measured evidence reaching the Writer drops slightly
+# (117 -> 115 of 120 and 40 -> 39 of 43), so turn BM25 off for this profile.
+$env:AKP_LEXICAL_BM25_ENABLED = 'false'
+```
+
+These variables set the deployment defaults. Teams adjust them in the console
+without restarting the API:
+
+- **Administración → Modelos** chooses, per space, which provider and model
+  writes answers (`PUT /v1/spaces/{spaceId}/model-roles/ANSWER_WRITER`). A
+  local model is limited to loopback Ollama on 11434 or 11439 and pinned by
+  digest; a hosted model names the server variable that holds its key
+  (`ANTHROPIC_API_KEY` or `AKP_*_API_KEY`), never the key itself. **Verificar**
+  checks the installed digest or that the variable is set, without sending
+  knowledge. If the variable is missing, answers in that space return 503
+  `ANSWER_WRITER_UNAVAILABLE` rather than falling back to another provider.
+- **Bases de conocimiento → Configuración** sets one base's lexical ranking,
+  reranking, passages per answer, minimum source trust and focused retry
+  (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Values a request sets still
+  win.
+
+**Source screening.** Assigning a model to **Revisor de fuentes** on the
+Modelos page turns on advisory screening for that space. The worker screens new
+or changed documents on idle ticks (`AKP_SOURCE_ANALYSIS_INTERVAL_MS`, default
+30000, at least 5000), five per space per pass. A changed document or screener
+is screened again, and failed attempts are retried after an hour. Results are
+listed per base under **Seguridad**, where a reviewer can record that a flagged
+document is not an attempt. Answers cite flagged documents with a warning, or
+leave them out when the base sets **Documentos marcados → Dejarlos fuera**. The
+measured local 7B screener misses more than half of the holdout attempts;
+prefer a hosted screener where the space's model residency allows it.
+
+Both changes need unrestricted admin on the space or base and are audited
+(`space.model_role.update`, `space.model_role.reset`,
+`vault.retrieval_settings.update`). Agent principals can read them, not change
+them. Embeddings, reranker and extractor stay deployment settings because
+changing them requires reindexing.
+
+The Search answerability gate is not an evidence veto for this route; citation
+binding and post-inference reauthorization are. The hosted Writer is validated
+by the same Writer contract as the local one; refusals and truncations return
+503 without answer text. Treat any status other than `ANSWERED` as no answer.
+
+## Add sources from the browser
+
+**Añadir fuentes** (`/ingest`, or the button on a knowledge base) uploads
+files straight from the browser. Accepted types: PDF, Word, PowerPoint,
+Excel, PNG, JPEG, WebP, TIFF, MP3, WAV, Markdown, plain text, CSV and HTML.
+The API refuses a file whose content does not match its extension.
+`POST /v1/ingest/upload` stores the bytes in the raw object store under their
+SHA-256 and queues the same ingest job as a captured local file, so
+extraction, OCR or transcription, compilation and human review are
+unchanged. Uploads need `source:write` on the whole vault, the full
+`AKP_RAW_*` configuration on the API, and stay below `AKP_UPLOAD_MAX_BYTES`
+(default 50 MiB, at most 512 MiB). Capture larger files below an
+`AKP_INGEST_ROOTS` directory and use the server-path form instead.
+
+Each source page shows the original next to the fragments extracted from it.
+Selecting a fragment moves a PDF to its page. `GET /v1/sources/{id}/original`
+serves only PDF and raster images inline; every other type is a download
+under a sandboxing content policy.
+
+## Document classification
+
+Assigning a model to **Clasificador de documentos** on the Modelos page makes
+the worker propose the knowledge kinds of every ingested source. The kinds
+come from the active profile of the source's vault: several kinds, or none.
+Proposals run in the same idle pass as source screening
+(`AKP_SOURCE_ANALYSIS_INTERVAL_MS`). Each source page shows the proposal with
+its confidences, and a reviewer confirms or corrects it; the decision is
+audited and never changes the document's trust. Profiles may describe each
+kind in one line (`knowledgeKinds.<kind>.description`), which the classifier
+sees.
+
 ## Rebuild derived projections
 
 ```powershell

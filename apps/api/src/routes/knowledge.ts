@@ -1,5 +1,19 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
+import { SourcePassageSearchRequest } from "@akp/contracts";
+import {
+  sourceStructuredIdentityValid,
+  sourceMarkdownIntegrityValid,
+  type SourceStructuredIntegrityRow,
+} from "../source-artifact-integrity.js";
+import {
+  runAuthorizedSourceDiscovery,
+  sourceReadVaultsForRetrieval,
+  sourcePassageQueryTerms,
+  sourceAnchorLexicalQuery,
+} from "../source-passage-candidates.js";
+import { hasSpaceAccess } from "../auth.js";
 import path from "node:path";
 import {
   DocumentArtifact,
@@ -22,57 +36,10 @@ import {
   pathPrefixesForPermission,
   hasUnrestrictedPathAccess,
   requirePermission,
+  requirePrincipalAction,
   spaceIdsForPermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
-
-interface SourceStructuredIntegrityRow {
-  source_id: string;
-  source_sha256: string;
-  source_media_type: string | null;
-  artifact_source_hash: string;
-  extractor: string;
-  extractor_version: string;
-  configuration_hash: string | null;
-  structured_content_hash: string | null;
-  document_artifact: unknown;
-}
-
-/** Deny source reads if the stored structured artifact has diverged. */
-function sourceStructuredIdentityValid(
-  row: SourceStructuredIntegrityRow,
-): boolean {
-  if (
-    row.artifact_source_hash !== row.source_sha256 ||
-    !row.configuration_hash ||
-    !row.structured_content_hash
-  ) {
-    return false;
-  }
-  const parsed = DocumentArtifact.safeParse(row.document_artifact);
-  if (!parsed.success) return false;
-  const artifact = parsed.data;
-  if (
-    artifact.source_id !== row.source_id ||
-    artifact.source_hash !== row.source_sha256 ||
-    artifact.extractor !== row.extractor ||
-    artifact.extractor_version !== row.extractor_version ||
-    (row.source_media_type !== null &&
-      artifact.media_type.toLowerCase() !== row.source_media_type.toLowerCase())
-  ) {
-    return false;
-  }
-  const structuredHash = createHash("sha256")
-    .update(canonicalSourceArtifactJson(artifact), "utf8")
-    .digest("hex");
-  const configurationHash = createHash("sha256")
-    .update(canonicalSourceArtifactJson(artifact.configuration), "utf8")
-    .digest("hex");
-  return (
-    structuredHash === row.structured_content_hash &&
-    configurationHash === row.configuration_hash
-  );
-}
 
 /** Keep raw source routing details out of ordinary source projections. */
 const RAW_SOURCE_KEY =
@@ -177,7 +144,7 @@ function readableDocument(
   );
 }
 
-async function authorizedVaultIds(
+export async function authorizedVaultIds(
   db: Postgres,
   actor: ReturnType<typeof actorOf>,
   permission: "knowledge:read" | "source:read",
@@ -747,6 +714,63 @@ export function registerKnowledgeRoutes(
     },
   );
 
+  /**
+   * Lists the documents of one vault that the caller may read, for knowledge
+   * base browsing. Path-prefix grants are applied per document, exactly as
+   * for a single document read; an unreadable vault is indistinguishable from
+   * a missing one.
+   */
+  app.get<{
+    Params: { vaultId: string };
+    Querystring: { q?: string; limit?: string; offset?: string };
+  }>(
+    "/v1/vaults/:vaultId/documents",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const scope = await authorizedVaultIds(
+        db,
+        actor,
+        "knowledge:read",
+        false,
+      );
+      const vaultId = request.params.vaultId;
+      if (!scope.vaultIds.includes(vaultId))
+        return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      const limit = Math.min(
+        Math.max(Number.parseInt(request.query.limit ?? "50", 10) || 50, 1),
+        200,
+      );
+      const offset = Math.max(
+        Number.parseInt(request.query.offset ?? "0", 10) || 0,
+        0,
+      );
+      const filter = (request.query.q ?? "").trim().slice(0, 200);
+      const result = await db.pool.query(
+        `
+        select id,space_id,vault_id,path,title,type,lifecycle,trust_tier,
+               current_revision,token_estimate,updated_at
+          from knowledge_documents
+         where space_id=any($1::uuid[]) and vault_id=$2
+           and ($3='' or position(lower($3) in lower(path))>0
+                or position(lower($3) in lower(title))>0)
+         order by path
+         limit 5000
+        `,
+        [scope.spaces, vaultId, filter],
+      );
+      const readable = result.rows.filter((row) =>
+        readableDocument(actor, row, "knowledge:read", scope.accessByVault),
+      );
+      return {
+        documents: readable.slice(offset, offset + limit),
+        total: readable.length,
+        limit,
+        offset,
+      };
+    },
+  );
+
   app.get(
     "/v1/graph/summary",
     { preHandler: requirePermission("knowledge:read") },
@@ -806,6 +830,100 @@ export function registerKnowledgeRoutes(
         byRelationType: result.rows,
         orphanDocuments: orphans.rows[0]?.count ?? 0,
       };
+    },
+  );
+
+  /**
+   * Global noncanonical SOURCE passage candidates. This route does not
+   * create SearchHit documents or grant evidence support.
+   */
+  app.post(
+    "/v1/source-passages/search",
+    {
+      preHandler: [
+        requirePermission("source:read"),
+        requirePrincipalAction("source:read"),
+      ],
+    },
+    async (request, reply) => {
+      const parsed = SourcePassageSearchRequest.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ code: "INVALID_SOURCE_PASSAGE_SEARCH" });
+      }
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      if (!hasSpaceAccess(actor, parsed.data.spaceId, "source:read")) {
+        return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
+      }
+      const requestedVaultIds = [
+        ...new Set([
+          ...(parsed.data.vaultId ? [parsed.data.vaultId] : []),
+          ...parsed.data.vaultIds,
+        ]),
+      ];
+      if (
+        actor.principalKind === "AGENT_PROCESS" &&
+        (!actor.principalVaultId ||
+          parsed.data.federated ||
+          requestedVaultIds.some(
+            (vaultId) => vaultId !== actor.principalVaultId,
+          ))
+      ) {
+        return reply.code(403).send({ code: "PRINCIPAL_VAULT_SCOPE_DENIED" });
+      }
+      if (
+        !requestedVaultIds.length ||
+        (requestedVaultIds.length > 1 && !parsed.data.federated) ||
+        (!sourcePassageQueryTerms(parsed.data.query) &&
+          !sourceAnchorLexicalQuery(parsed.data.query))
+      ) {
+        return reply
+          .code(400)
+          .send({ code: "SOURCE_PASSAGE_SCOPE_OR_QUERY_INVALID" });
+      }
+      const authorizedVaultIds = await sourceReadVaultsForRetrieval(
+        db,
+        actor,
+        parsed.data.spaceId,
+        requestedVaultIds,
+      );
+      if (authorizedVaultIds.length !== requestedVaultIds.length) {
+        return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
+      }
+      try {
+        // One shared SOURCE retrieval owner for standalone and integrated
+        // Search/Context calls. Independent preflight above still denies an
+        // explicit request containing even one unauthorized vault.
+        const discovery = await runAuthorizedSourceDiscovery(db, actor, {
+          spaceId: parsed.data.spaceId,
+          vaultIds: requestedVaultIds,
+          query: parsed.data.query,
+          limit: parsed.data.limit,
+        });
+        if (discovery.status === "NO_SOURCE_READ_SCOPE") {
+          return reply.code(403).send({ code: "SOURCE_VAULT_ACCESS_DENIED" });
+        }
+        if (discovery.status === "QUERY_UNSUPPORTED") {
+          return reply.code(400).send({ code: "SOURCE_UNIT_QUERY_INVALID" });
+        }
+        if (discovery.status === "UNAVAILABLE") {
+          return reply.code(503).send({ code: "SOURCE_DISCOVERY_UNAVAILABLE" });
+        }
+        reply.header("Cache-Control", "no-store");
+        return {
+          status: "CANDIDATES_ONLY" as const,
+          canonicalKnowledge: false,
+          sourceCandidates: discovery.candidates,
+        };
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "SOURCE_PASSAGE_INTEGRITY_FAILED"
+        ) {
+          return reply.code(409).send({ code: error.message });
+        }
+        throw error;
+      }
     },
   );
 
@@ -944,6 +1062,7 @@ export function registerKnowledgeRoutes(
     Querystring: {
       sourceSha256?: string;
       markdownSha256?: string;
+      query?: string;
       offset?: string;
       limit?: string;
     };
@@ -964,6 +1083,20 @@ export function registerKnowledgeRoutes(
         !SHA256.test(markdownSha256)
       ) {
         return reply.code(400).send({ code: "SOURCE_UNIT_REVISION_REQUIRED" });
+      }
+      // Candidate discovery is not evidence admission. Keep the user question
+      // unmodified for later Reader/Writer verification, but bound the
+      // lexical candidate query to the existing safe, 2-of-N source-unit
+      // matcher. The same explicit source/revision/ACL pins still apply.
+      const sourceQuery = request.query.query;
+      const sourceQueryTerms =
+        sourceQuery === undefined
+          ? null
+          : typeof sourceQuery === "string" && sourceQuery.length <= 256
+            ? boundedUnitLexicalRecallQuery(sourceQuery)
+            : null;
+      if (sourceQuery !== undefined && !sourceQueryTerms) {
+        return reply.code(400).send({ code: "SOURCE_UNIT_QUERY_INVALID" });
       }
       const offset = request.query.offset ?? "0";
       const limit = request.query.limit ?? "50";
@@ -1009,20 +1142,7 @@ export function registerKnowledgeRoutes(
       );
       const row = current.rows[0];
       if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      if (
-        !sourceStructuredIdentityValid(row) ||
-        row.source_markdown === null ||
-        row.source_markdown_hash === null ||
-        createHash("sha256")
-          .update(row.source_markdown, "utf8")
-          .digest("hex") !== row.source_markdown_hash ||
-        row.source_markdown_renderer_version !==
-          SOURCE_MARKDOWN_RENDERER_VERSION ||
-        row.source_markdown !==
-          renderSourceArtifactMarkdown(
-            DocumentArtifact.parse(row.document_artifact),
-          )
-      ) {
+      if (!sourceMarkdownIntegrityValid(row)) {
         return reply.code(409).send({ code: "SOURCE_UNIT_PROJECTION_INVALID" });
       }
       if (
@@ -1051,7 +1171,12 @@ export function registerKnowledgeRoutes(
           "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
           "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
           "and s.sha256=$3 and s.status='ACTIVE' " +
-          "order by u.structural_order,u.unit_key limit $5 offset $6",
+          "and ($7::text is null or " +
+          "to_tsvector('simple',u.body) @@ to_tsquery('simple',$7)) " +
+          "order by " +
+          "case when $7::text is null then 0 else " +
+          "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$7)) end desc," +
+          "u.structural_order,u.unit_key limit $5 offset $6",
         [
           artifactId,
           id,
@@ -1059,6 +1184,7 @@ export function registerKnowledgeRoutes(
           markdownSha256,
           Number(limit),
           Number(offset),
+          sourceQueryTerms,
         ],
       );
       for (const unit of result.rows) {
@@ -1095,6 +1221,30 @@ export function registerKnowledgeRoutes(
       if (!total) {
         return reply.code(409).send({ code: "SOURCE_UNITS_NOT_INDEXED" });
       }
+      const matchedTotal =
+        sourceQueryTerms === null
+          ? total
+          : Number(
+              (
+                await db.pool.query<{ total: number }>(
+                  "select count(*)::int total from source_projection_units u " +
+                    "join source_artifacts a on a.id=u.source_artifact_id " +
+                    "join sources s on s.id=a.source_id " +
+                    "where u.source_artifact_id=$1 and u.source_id=$2 " +
+                    "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
+                    "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
+                    "and s.sha256=$3 and s.status='ACTIVE' " +
+                    "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$5)",
+                  [
+                    artifactId,
+                    id,
+                    sourceSha256,
+                    markdownSha256,
+                    sourceQueryTerms,
+                  ],
+                )
+              ).rows[0]?.total ?? 0,
+            );
       reply.header("Cache-Control", "no-store");
       reply.header("X-Content-Type-Options", "nosniff");
       return {
@@ -1106,7 +1256,14 @@ export function registerKnowledgeRoutes(
         canonicalKnowledge: false,
         offset: Number(offset),
         limit: Number(limit),
-        total,
+        total: matchedTotal,
+        ...(sourceQueryTerms !== null
+          ? {
+              indexedUnitsTotal: total,
+              selectionMode: "SOURCE_UNIT_LEXICAL_CANDIDATES" as const,
+              candidateOnly: true,
+            }
+          : {}),
         units: result.rows.map((unit) => ({
           unitKey: unit.unit_key,
           parentUnitKey: unit.parent_unit_key,

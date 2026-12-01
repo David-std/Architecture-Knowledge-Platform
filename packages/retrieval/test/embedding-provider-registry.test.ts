@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EmbeddingProvider } from "../src/embeddings.js";
 import {
   EmbeddingProviderUnavailableError,
+  cachedEmbeddingProviderResolver,
   QueryEmbeddingService,
   withEmbeddingPassageContext,
   assertEmbeddingDescriptorCompatible,
@@ -181,5 +182,39 @@ describe("embedding provider registry", () => {
         generation,
       ),
     ).rejects.toThrow("EMBEDDING_QUERY_NORMALIZATION_MISMATCH");
+  });
+
+  it("loads one provider per embedding configuration, not per query or revision", async () => {
+    let created = 0;
+    let failNext = false;
+    const resolver = cachedEmbeddingProviderResolver(async (descriptor) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error("load failed");
+      }
+      created += 1;
+      return {
+        descriptor,
+        embed: async () => [[1, 0, 0]],
+      } satisfies EmbeddingProvider;
+    }, 2);
+    const service = new QueryEmbeddingService(resolver);
+    await service.embedQuery("uno", generation);
+    await service.embedQuery("dos", {
+      ...generation,
+      generationId: "another-generation",
+      corpusRevision: "another-revision",
+    });
+    expect(created).toBe(1);
+    const otherModel = { ...generation, modelRevision: "other-revision" };
+    failNext = true;
+    await expect(resolver(otherModel)).rejects.toThrow("load failed");
+    await resolver(otherModel);
+    expect(created).toBe(2);
+    await resolver({ ...generation, model: "third-model" });
+    expect(created).toBe(3);
+    // Least recently used configuration was dropped beyond two entries.
+    await resolver(generation);
+    expect(created).toBe(4);
   });
 });

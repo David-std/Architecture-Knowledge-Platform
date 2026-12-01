@@ -6,6 +6,15 @@ import type {
   QueryConditionedEvidenceVerifierInput,
 } from "./answerability.js";
 import { uniqueSourceAnswerValueSpan } from "./answer-value-evidence.js";
+import { boundedTemporalPreambleSourceSpan } from "./source-temporal-quote.js";
+import {
+  explicitFullCalendarDateBindingsMatch,
+  explicitFullCalendarDateKeys,
+} from "./explicit-calendar-date.js";
+import {
+  explicitYearBindingsMatch,
+  explicitYearValues,
+} from "./support-verifier.js";
 import { explicitlyRequestsNonBooleanAnswer } from "./question-answer-form.js";
 import {
   contextualEvidenceText,
@@ -647,12 +656,59 @@ export class ReaderEvidenceVerifier implements QueryConditionedEvidenceVerifier 
         reason: "READER_FOUND_NO_ANSWER",
       };
     }
-    const span = locateEvidenceQuote(contextual, judgment.quote);
-    if (!span) {
+    const locatedSpan = locateEvidenceQuote(contextual, judgment.quote);
+    if (!locatedSpan) {
       return {
         decision: "INSUFFICIENT",
         ...scored,
         reason: "READER_QUOTE_NOT_IN_PASSAGE",
+      };
+    }
+    // If the Reader quotes only a single, uniquely source-bound
+    // measurement and the original SOURCE has a directly adjacent,
+    // unambiguous full calendar-date preamble, include those original date
+    // bytes in the exact citation span. No inferred dates, second assets,
+    // value translation, or metadata are permitted; StructuralEvidenceGuard
+    // will still revalidate the complete returned SOURCE span.
+    const span = judgment.extractedAnswer?.trim()
+      ? (boundedTemporalPreambleSourceSpan({
+          passage: input.passage,
+          query: input.query,
+          span: locatedSpan,
+          extractedAnswer: judgment.extractedAnswer,
+        }) ?? locatedSpan)
+      : locatedSpan;
+    // A model assertion about a historical event is not supported merely
+    // because an undated SOURCE states a timeless-looking current fact.
+    // Respect the quoted assertion first, then original passage/table context,
+    // then explicit source-owned title/heading scope when the body is undated.
+    // Never borrow a period from the model's own requestedFact. This is a
+    // necessary provenance condition, not cross-language entailment.
+    const sourceBoundQuote = input.passage.slice(
+      span.startOffset,
+      span.endOffset,
+    );
+    // Honor the most specific temporal evidence first: model-selected
+    // source quotation > original passage/table headers > source-supplied
+    // heading metadata. A title cannot repair a conflicting date in a
+    // quoted row, while a valid table-year in a verified heading may scope
+    // an undated cell. None of these values come from a model-generated date.
+    const temporalScope =
+      explicitYearValues(sourceBoundQuote).length > 0 ||
+      explicitFullCalendarDateKeys(sourceBoundQuote).length > 0
+        ? sourceBoundQuote
+        : explicitYearValues(input.passage).length > 0 ||
+            explicitFullCalendarDateKeys(input.passage).length > 0
+          ? input.passage
+          : [input.title, ...(input.headingPath ?? [])].join(" ");
+    if (
+      !explicitYearBindingsMatch(temporalScope, input.query) ||
+      !explicitFullCalendarDateBindingsMatch(input.query, temporalScope)
+    ) {
+      return {
+        decision: "INSUFFICIENT",
+        ...scored,
+        reason: "READER_REQUESTED_TEMPORAL_SCOPE_NOT_IN_SOURCE",
       };
     }
     if (this.confirmQuoteSufficiency) {

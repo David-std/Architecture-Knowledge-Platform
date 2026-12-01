@@ -54,4 +54,26 @@ describe("S2 full application HTTP metrics must not silently omit degraded calls
       ]),
     ).toThrow(/INVALID/);
   });
+  it("does not equate HTTP 200 with a model call and redacts unknown statuses", () => {
+    const rows = specimen([100, 200, 300], [200, 200, 503]);
+    rows[0]!.modelInvoked = false;
+    rows[0]!.status = "WITHHELD_UNREVIEWED_QUESTION_OR_SOURCE";
+    rows[1]!.status = "SOURCE_BOUND_CLAIMS_CANDIDATE";
+    rows[2]!.status = "SENSITIVE_UNEXPECTED_STATUS_MUST_NOT_LEAK";
+    const result = summarizeS2DevelopmentFullHttp(rows);
+    expect(result.all).toMatchObject({
+      samples: 3,
+      http200: 2,
+      http503: 1,
+      modelInvokedCount: 2,
+      modelNotInvokedCount: 1,
+      statuses: {
+        WITHHELD_UNREVIEWED_QUESTION_OR_SOURCE: 1,
+        SOURCE_BOUND_CLAIMS_CANDIDATE: 1,
+        OTHER: 1,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("SENSITIVE_UNEXPECTED_STATUS");
+    expect(result.releaseGateAccepted).toBe(false);
+  });
 });

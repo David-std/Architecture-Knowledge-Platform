@@ -4,7 +4,7 @@
   "pr": 38,
   "sourceLedger": "docs/architecture/s2-semantic-experiments-and-integration-ledger.md",
   "gateStatus": "OPEN",
-  "lastReviewed": "2026-10-29",
+  "lastReviewed": "2026-12-01",
   "dispositionDefinitions": {
     "RUNTIME_DEFAULT": "On the maintained production path; security/sufficiency authority still bounded by code.",
     "RUNTIME_OPT_IN": "Connected to maintained path behind opt-in configuration or guarded injection; not promoted.",
@@ -12,9 +12,40 @@
     "EVALUATION_ONLY": "Implemented as offline/benchmark helper, not part of admitted production answer path.",
     "REJECTED": "Experimental hypothesis rejected in a documented DEV comparison; do not auto-combine.",
     "REQUIRES_CUTOVER": "Existing code/experiment is useful but lacks a proven safe single-owner production cutover.",
-    "UNIMPLEMENTED_GATE": "Missing verified end-to-end or external acceptance evidence."
+    "UNIMPLEMENTED_GATE": "Missing verified end-to-end or external acceptance evidence.",
+    "RETIRED": "Removed from the tree; no route, script, harness or production module consumed it. Recoverable at lastCommit; historical ledger citations stay valid by commit."
   },
   "supplementalModules": [
+    {
+      "path": "packages/evaluation/src/s2-esa-outcome.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Pure ESA WP-03 outcome and denominator accounting for a future explicitly opted-in evaluation. Never grants SOURCE authorization, validates semantic truth, publishes private denial reasons or changes the current HTTP route."
+    },
+    {
+      "path": "apps/api/src/s2-source-composite-coverage.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "DEV-only explicit two-question parsing and complete answer assembly, consumed only by the gated source-discovery Writer evaluation route; no admission authority."
+    },
+    {
+      "path": "scripts/s2-g248-build-200-dev-cohort.mjs",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Deterministic authored synthetic cohort generator; integration evidence only, not independent semantic gold."
+    },
+    {
+      "path": "scripts/s2-g251-build-codefree-extension.mjs",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Development-only authored-case extension and diagnostic; not evidence for acceptance or production source admission."
+    },
+    {
+      "path": "apps/api/src/s2-projected-question-source-shadow.ts",
+      "sourceSection": 139,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Unreviewed question-role projection is compared only with current approved SOURCE through the existing actor-scoped port and exact matcher; model proposals cannot grant truth, permissions, or runtime admission."
+    },
     {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
       "sourceSection": 37,
@@ -148,12 +179,6 @@
       "decision": "Operator-controlled evaluation, validation or capture; never grants runtime source support or independent acceptance."
     },
     {
-      "path": "packages/evaluation/src/s2-actor-binding.ts",
-      "sourceSection": 21,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
       "path": "packages/evaluation/src/s2-authenticated-http-writer-bridge.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
@@ -184,26 +209,8 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-discovery-review-plan.ts",
-      "sourceSection": 39,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
       "path": "packages/evaluation/src/s2-dual-axis.ts",
       "sourceSection": 40,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
-      "path": "packages/evaluation/src/s2-end-to-end-evidence-trace.ts",
-      "sourceSection": 28,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
-      "path": "packages/evaluation/src/s2-evidence-portfolio.ts",
-      "sourceSection": 30,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
@@ -256,12 +263,6 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",
-      "sourceSection": 29,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
       "path": "packages/evaluation/src/s2-question-answer-claim.ts",
       "sourceSection": 49,
       "disposition": "EVALUATION_ONLY",
@@ -298,12 +299,6 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-semantic-pipeline-trace.ts",
-      "sourceSection": 28,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
       "path": "packages/evaluation/src/s2-semantic-probes.ts",
       "sourceSection": 27,
       "disposition": "EVALUATION_ONLY",
@@ -316,22 +311,16 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-windowed-claim-diagnostics.ts",
-      "sourceSection": 22,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
       "path": "packages/evaluation/src/s2-writer-citation-reconciliation.ts",
       "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-passage-capture.ts",
+      "path": "packages/evaluation/src/writer-passage-capture.ts",
       "sourceSection": 45,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
+      "disposition": "RUNTIME_OPT_IN",
+      "decision": "On the opt-in POST /v1/answer path: atomic-native-writer freezes and validates the exact Writer request with it, and the answer route uses its frozen-original types."
     },
     {
       "path": "packages/evaluation/src/s2-writer-review-compat.ts",
@@ -344,12 +333,6 @@
       "sourceSection": 67,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
-      "path": "packages/retrieval/src/s2-bilingual-candidate-shadow.ts",
-      "sourceSection": 19,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Source/original or bilingual diagnostic; cannot grant admission"
     },
     {
       "path": "apps/api/src/s2-admission-shadow.ts",
@@ -488,6 +471,48 @@
       "sourceSection": 110,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic metric calculation, failure inclusion, malformed latency, stage-timing nonaddition tests."
+    },
+    {
+      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
+      "sourceSection": 128,
+      "disposition": "RUNTIME_OPT_IN",
+      "decision": "Explicitly gated G26-A adapter reuses the existing actor/vault/source-revision authorization and SHA-verified raw object re-reader; an opt-in evaluation-only hook, not new SOURCE permission or admission."
+    },
+    {
+      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Computes bounded original-byte lexical diagnostics only after authenticated SOURCE custody, with private aggregate observations and no Writer context or runtime admission changes."
+    },
+    {
+      "path": "packages/retrieval/src/s2-native-lexical-window.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Model-free source-native lexical candidate selector requiring separately authenticated original bytes and post-inference scope rechecks; scores confer no evidence truth."
+    },
+    {
+      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
+      "sourceSection": 128,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Only prepares a bounded PostgreSQL tsquery parameter value; no interpolated SQL, live ACL proof, or default lexical retrieval change has been accepted."
+    },
+    {
+      "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Rank-only fusion of source-window candidates using current original SHA bindings from the caller; not an authorization service or a production evidence verifier."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
+      "sourceSection": 128,
+      "disposition": "EVALUATION_ONLY",
+      "decision": "Original-quote and optional external-review candidate composition over frozen SOURCE bytes; no verified human identity, SQL permission attestation or released answer."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
+      "sourceSection": 128,
+      "disposition": "SHADOW_ONLY",
+      "decision": "Two pinned model-family semantic proposals with source checks and strict multistatement hold; model agreement cannot grant human gold or production admission."
     }
   ],
   "techniques": [
@@ -771,8 +796,8 @@
         "apps/api/src/routes/s2-native-writer.ts",
         "apps/api/src/s2-writer-context.ts",
         "apps/api/src/s2-writer-audit-core.ts",
-        "apps/api/src/s2-local-atomic-provider.ts",
-        "packages/evaluation/src/s2-atomic-native-writer.ts"
+        "apps/api/src/answer-writer-ollama.ts",
+        "packages/evaluation/src/atomic-native-writer.ts"
       ],
       "decision": "Native local Writer is provider-pin-gated and sends ONLY currently authorized two-review SOURCE; typed full claim coverage and UTF-16 citations are re-evaluated by existing R5 audit, never as independent acceptance or release permission."
     },
@@ -911,6 +936,135 @@
         "apps/api/test/s2-reviewed-source-live.integration.test.ts"
       ],
       "decision": "Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
+    },
+    {
+      "id": "bm25-unit-lexical",
+      "stage": "B",
+      "disposition": "RUNTIME_DEFAULT",
+      "sourceSection": 140,
+      "files": [
+        "apps/api/src/routes/search.ts",
+        "db/migrations/096_knowledge_unit_bm25_vector.sql"
+      ],
+      "decision": "Okapi BM25 over authorized units replaces the all-words-required channel for questions (1/200 G36 matches before); RRF with E5 raises unit recall@4 100->104; rank, not truth; AKP_LEXICAL_BM25_ENABLED=false disables."
+    },
+    {
+      "id": "answer-leading-document-context",
+      "stage": "H",
+      "disposition": "RUNTIME_OPT_IN",
+      "sourceSection": 140,
+      "files": [
+        "apps/api/src/routes/answer.ts",
+        "packages/evaluation/src/atomic-native-writer.ts"
+      ],
+      "decision": "Opt-in /v1/answer gives the Writer the leading document's labelled sections plus one focused retry; G36 hosted Writer 105->122/129 against a frozen key; every statement still cites an exact UTF-16 span."
+    }
+  ],
+  "retiredModules": [
+    {
+      "path": "packages/evaluation/src/s2-actor-binding.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 21,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/evaluation/src/s2-discovery-review-plan.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 39,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/evaluation/src/s2-end-to-end-evidence-trace.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 28,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/evaluation/src/s2-evidence-portfolio.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 30,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 29,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/evaluation/src/s2-semantic-pipeline-trace.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 28,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/evaluation/src/s2-temporal-source-scope-review.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 135,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/evaluation/src/s2-windowed-claim-diagnostics.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 22,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-adaptive-original-windows.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/retrieval/src/s2-bilingual-candidate-shadow.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 19,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-composed-source-context.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-clause-witness.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 54,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-overlap-coalescer.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 135,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-original-slot-clause.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 56,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-source-record-scoped-section.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 136,
+      "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
+      "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
     }
   ]
 }

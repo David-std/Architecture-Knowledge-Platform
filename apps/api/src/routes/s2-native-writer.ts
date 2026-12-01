@@ -9,8 +9,8 @@ import {
   type GovernedLayeredPropositionPort,
 } from "@akp/retrieval";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
 } from "@akp/evaluation";
@@ -20,7 +20,7 @@ import {
   auditReviewedS2Statements,
   hitFromReviewedS2Section,
 } from "../s2-writer-audit-core.js";
-import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import { findS2ReviewedSourceAnchor } from "../s2-reviewed-source-proposition-service.js";
 
 const sha = (x: string | Uint8Array) =>
@@ -84,7 +84,7 @@ export function registerS2NativeReviewedWriterRoutes(
   app: FastifyInstance,
   db: Postgres,
   trustedPort: GovernedLayeredPropositionPort,
-  provider: S2AtomicWriterProvider,
+  provider: AnswerWriterProvider,
   privateReviewSink?: S2PrivateShadowReviewSink,
 ): void {
   const privateReviewCaptureEnabled =
@@ -250,14 +250,20 @@ export function registerS2NativeReviewedWriterRoutes(
         maxTokens: 384,
         passages,
       };
-      let frozen: ReturnType<typeof freezeS2AtomicNativeWriter>;
+      let frozen: ReturnType<typeof freezeAtomicNativeWriter>;
       try {
-        frozen = freezeS2AtomicNativeWriter({
+        frozen = freezeAtomicNativeWriter({
           case: caseData,
           originals,
           contextTokens: 8192,
           maxOutputTokens: 384,
           disableThinking: true,
+          // DEV-only alternative already supported by the atomic evaluator.
+          // Never changes default Writer custody or bypasses the second ACL,
+          // SOURCE review or semantic admission. No production promotion.
+          ...(process.env.AKP_S2_CANONICAL_CLAIMS_EVAL_ENABLED === "true"
+            ? { answerContract: "CANONICAL_CLAIMS" as const }
+            : {}),
         });
       } catch {
         return {
@@ -347,9 +353,9 @@ export function registerS2NativeReviewedWriterRoutes(
             };
         }
       }
-      let observed: ReturnType<typeof observeS2AtomicNativeWriter>;
+      let observed: ReturnType<typeof observeAtomicNativeWriter>;
       try {
-        observed = observeS2AtomicNativeWriter(
+        observed = observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           bytes,

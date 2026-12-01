@@ -1,5 +1,31 @@
 # Especificación de experiencia Web: navegación y trabajo operativo
 
+## v2 (2026-12-01): de consola de operador a espacio de conocimiento del equipo
+
+Esta sección sustituye la arquitectura de información de abajo; las reglas de accesibilidad (§6), autoridad (§2.2) y permisos siguen vigentes.
+
+**Por qué.** La auditoría con datos reales mostró que la Web no deja preguntar ni ver bases de conocimiento como producto: la búsqueda advierte que "no genera respuesta" aunque `/v1/answer` ya existe; el inicio es una cuadrícula de contadores con jerga interna ("paridad de vaults", "circuitos abiertos"); la colaboración (personas, sus agentes, sesiones, traspasos, PR/issues) está repartida o ausente; varias vistas quedan en "Cargando vista". La referencia funcional es RAGFlow (datasets con vista de documento y fragmentos, chat con citas, fuentes de datos, modelos, equipo), con una diferencia de objetivo: AKP es un espacio colaborativo gobernado donde cada persona trabaja con sus agentes sobre un vault compartido, con revisión, traspasos y trabajo externo (PR, issues, tickets).
+
+**Navegación lateral (áreas de producto, en este orden):**
+
+| Área                  | Ruta               | Qué resuelve                                                                                                                                                                |
+| --------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preguntar             | `/ask`             | Pregunta → respuesta con cada afirmación citada a un tramo exacto; panel de fuentes con documento, confianza y vista del tramo; aviso si cita fuentes no revisadas          |
+| Bases de conocimiento | `/knowledge-bases` | Vaults como datasets: documentos, estado de indexación, vista del documento original (PDF/imagen/Markdown) con fragmentos, clasificación propuesta y prueba de recuperación |
+| Ingesta               | `/ingest`, `/jobs` | Subir o capturar fuentes multimodales, seguir el procesamiento, ver clasificación propuesta y riesgos detectados                                                            |
+| Equipo                | `/team`            | Personas y sus agentes, sesiones activas, claims, traspasos pendientes, PR/issues/tickets enlazados                                                                         |
+| Revisiones            | `/reviews`         | Cola de propuestas con diff, evidencia e impacto                                                                                                                            |
+| Integraciones         | `/integrations`    | Fuentes de datos (Git, webhook, Jira/Linear de solo lectura), modelos (Writer, embeddings, reranker), conexión MCP y credenciales de agente                                 |
+| Administración        | `/admin/*`         | Espacios, perfiles, salud, auditoría (destinos poco frecuentes)                                                                                                             |
+
+Decisiones, grafo, evaluaciones y fuentes en bruto siguen accesibles desde el área a la que sirven, no como entradas de primer nivel.
+
+**Sistema visual, sin decoración genérica.** Se conserva la identidad: papel cálido (`--bg`), tinta (`--text`) y un único acento óxido (`--accent`), logotipo isométrico. Se eliminan en las vistas nuevas: etiquetas en mayúsculas monoespaciadas, puntos de estado parpadeantes, sombras decorativas, tarjetas de números sin acción y textos de relleno. Reglas: listas y tablas densas antes que tarjetas; un título y una acción principal por vista; estados escritos en lenguaje llano ("Revisado", "Sin revisar", "Indexando"); monoespaciada solo para identificadores, rutas y código; bordes de 1 px, radios pequeños, ninguna animación necesaria para entender. Cada texto describe lo que pasa en el producto, sin jerga interna ni promesas.
+
+**Orden de entrega.** (1) shell lateral y `/ask`; (2) bases de conocimiento con vista de documento; (3) ingesta multimodal con clasificación; (4) equipo e integraciones; (5) retirar del inicio la cuadrícula de contadores. Cada paso se verifica en el navegador con datos reales, teclado y 320/1280 px.
+
+---
+
 Estado: guía de diseño activa. La arquitectura de información, el shell adaptable y el inicio orientado a atención ya forman parte del producto actual. La referencia histórica a `feat/web-information-architecture` se conserva solo como origen de esta especificación; los estados siguientes describen el árbol vigente.
 
 | Criterio de esta especificación                                            | Estado actual                                                                          |

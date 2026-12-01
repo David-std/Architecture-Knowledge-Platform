@@ -250,6 +250,67 @@ describe("evidence reader replies", () => {
 });
 
 describe("reader evidence verifier", () => {
+  it.each([
+    [
+      "wrong requested year",
+      "Which firmware did ZX-91 use during 2023?",
+      "ZX-91 firmware is 5.6.2.",
+      false,
+    ],
+    [
+      "matching year in actual source",
+      "Which firmware did ZX-91 use during 2023?",
+      "In 2023, ZX-91 firmware was 5.6.2.",
+      true,
+    ],
+    [
+      "Spanish wrong historical year",
+      "Which checksum was used for Collection A in 2021?",
+      "Collection A used SHA-256.",
+      false,
+    ],
+    [
+      "different full day",
+      "What was ZX-91 battery on September 30, 2026?",
+      "ZX-91 battery was 82% on September 29, 2026.",
+      false,
+    ],
+    [
+      "matching ISO day",
+      "What was ZX-91 battery on September 30, 2026?",
+      "ZX-91 battery was 82% on 2026-09-30.",
+      true,
+    ],
+    [
+      "question has no calendar scope",
+      "Which firmware does ZX-91 use?",
+      "ZX-91 firmware is 5.6.2.",
+      true,
+    ],
+  ])(
+    "G103 only quotes temporally bound original source: %s",
+    async (_label, query, passage, expected) => {
+      const reader = readerReturning(() => ({
+        answers: true,
+        quote: passage,
+        requestedFact: "firmware or reading",
+        extractedAnswer: passage.includes("82%")
+          ? "82%"
+          : passage.includes("SHA-256")
+            ? "SHA-256"
+            : "5.6.2",
+      }));
+      const result = await new ReaderEvidenceVerifier({ reader }).verify(
+        input(passage, query),
+      );
+      expect(result.decision === "SUPPORTS").toBe(expected);
+      if (!expected)
+        expect(result.reason).toBe(
+          "READER_REQUESTED_TEMPORAL_SCOPE_NOT_IN_SOURCE",
+        );
+    },
+  );
+
   it("supports only a verbatim quote and points at its cells", async () => {
     const reader = readerReturning(() => ({
       answers: true,

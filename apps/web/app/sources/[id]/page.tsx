@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { akp } from "../../../lib/api";
+import { akp, akpOptional } from "../../../lib/api";
+import {
+  ClassificationPanel,
+  type ClassificationView,
+} from "./classification-panel";
+import { artifactFragments, formatBytes } from "../../../lib/ingest";
+import { SourceViewer } from "./source-viewer";
 
 interface ArtifactItem {
   id?: string;
@@ -105,45 +111,50 @@ function scalarMetadata(
 
 export default async function SourcePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ result?: string }>;
 }) {
   const { id } = await params;
+  const { result: actionResult } = await searchParams;
   const result = await akp<SourceResponse>(`/v1/operator/sources/${id}`);
+  const classification = await akpOptional<ClassificationView>(
+    `/v1/sources/${encodeURIComponent(id)}/classification`,
+  );
   const { source } = result;
 
   return (
-    <main>
-      <p className="muted">
-        Fuente inmutable, extracción, evidencia y descendientes
-      </p>
-      <h1>{source.title || id}</h1>
-      <p>
-        <span className="badge">{source.media_type}</span>
-        <span className="badge">{source.status}</span>
-      </p>
-
-      <div className="grid">
-        <div className="card">
-          <span className="muted">SHA-256</span>
+    <main id="main-content" className="source-page">
+      <header className="kb-header">
+        <div>
+          <h1>{source.title || id}</h1>
           <p>
-            <code>{source.sha256}</code>
+            <span className="kb-state is-muted">{source.status}</span>{" "}
+            {source.media_type} · {formatBytes(source.byte_size)} ·{" "}
+            {result.evidence.length} evidencia
+            {result.evidence.length === 1 ? "" : "s"} · huella{" "}
+            <code title={source.sha256}>{source.sha256.slice(0, 12)}</code>
           </p>
         </div>
-        <div className="card">
-          <span className="muted">Tamaño inmutable</span>
-          <p className="metric">{source.byte_size.toLocaleString()}</p>
-          <small>bytes</small>
-        </div>
-        <div className="card">
-          <span className="muted">Artefactos</span>
-          <p className="metric">{result.artifacts.length}</p>
-        </div>
-        <div className="card">
-          <span className="muted">Evidencias</span>
-          <p className="metric">{result.evidence.length}</p>
-        </div>
-      </div>
+      </header>
+
+      <SourceViewer
+        sourceId={source.id}
+        mediaType={source.media_type}
+        title={source.title || id}
+        fragments={artifactFragments(
+          result.artifacts[0]?.document_artifact ?? {},
+        )}
+      />
+
+      {classification ? (
+        <ClassificationPanel
+          sourceId={source.id}
+          view={classification}
+          result={actionResult}
+        />
+      ) : null}
 
       <h2>Extracción estructurada</h2>
       {result.artifacts.length ? (

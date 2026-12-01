@@ -668,8 +668,32 @@ function agentProcessRouteAction(
     return "knowledge:propose";
   }
   if (
-    ["/v1/search", "/v1/context"].includes(requestPath) &&
+    ["/v1/search", "/v1/context", "/v1/answer"].includes(requestPath) &&
     method === "POST"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/vaults\/[^/]+\/retrieval-settings$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/spaces\/[^/]+\/model-roles$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/vaults\/[^/]+\/screening$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/sources\/[^/]+\/classification$/.test(requestPath) &&
+    method === "GET"
   ) {
     return "knowledge:read";
   }

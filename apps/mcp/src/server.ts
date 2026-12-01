@@ -2,7 +2,13 @@ import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ModelResidency, QueryIntent, SearchRequest } from "@akp/contracts";
+import {
+  LexicalRanking,
+  ModelResidency,
+  QueryIntent,
+  SearchRequest,
+  TrustTier,
+} from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
 import { AkpContextInput, dispatchAkpContext } from "./context-facade.js";
 import {
@@ -11,6 +17,11 @@ import {
   verifyAgentInstructionBundle,
   type AgentInstructionIntegrityMode,
 } from "./instruction-bundle.js";
+import {
+  GOVERNANCE_TOOLS,
+  assertGovernanceToolAllowed,
+  loadPersonTokenGovernance,
+} from "./principal-policy.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -26,6 +37,7 @@ config({
 const apiBase = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
 const token = process.env.AKP_API_TOKEN;
 if (!token) throw new Error("AKP_API_TOKEN is required for MCP.");
+const personTokenGovernance = loadPersonTokenGovernance();
 
 function instructionIntegrityMode(): AgentInstructionIntegrityMode {
   const value = (process.env.AKP_AGENT_INSTRUCTION_INTEGRITY_MODE ?? "STRICT")
@@ -142,11 +154,47 @@ const codeImpactOptionsInput = codePathOptionsInput.extend({
   includeRuntimeObservations: z.boolean().optional(),
 });
 
+/** Principal kind of this server's token, read once from the API. */
+let tokenPrincipalKind: Promise<string | null> | undefined;
+function resolveTokenPrincipalKind(): Promise<string | null> {
+  tokenPrincipalKind ??= (async () => {
+    const session = (await api("/v1/auth/session")) as {
+      actor?: { principalKind?: string } | null;
+    };
+    return session.actor?.principalKind ?? null;
+  })().catch((error: unknown) => {
+    tokenPrincipalKind = undefined;
+    throw error;
+  });
+  return tokenPrincipalKind;
+}
+
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
     version: "0.2.0",
   });
+  // Governance tools are checked against the token's principal on every call.
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((
+    name: string,
+    config: unknown,
+    handler: (...args: unknown[]) => unknown,
+  ) =>
+    register(
+      name,
+      config as never,
+      (GOVERNANCE_TOOLS.has(name)
+        ? async (...args: unknown[]) => {
+            assertGovernanceToolAllowed(
+              name,
+              await resolveTokenPrincipalKind(),
+              personTokenGovernance,
+            );
+            return handler(...args);
+          }
+        : handler) as never,
+    )) as typeof server.registerTool;
 
   server.registerResource(
     "akp-agent-instructions",
@@ -554,6 +602,32 @@ export function createMcpServer(): McpServer {
           idempotencyKey,
           body,
         ),
+      ),
+  );
+
+  server.registerTool(
+    "akp_answer",
+    {
+      description:
+        "Answer a question with statements that each cite an exact span of an authorized document. Every citation reports the document's trust tier and source screening; the warning CITES_UNREVIEWED_SOURCES marks answers that rest on unreviewed documents. Defaults to reviewed knowledge only (minimumTrust HUMAN_REVIEWED) and keeps out documents the source screening flagged as trying to control agents (flaggedSources EXCLUDE), because agents act on answers; relax them only to explore.",
+      inputSchema: {
+        spaceId: z.string().guid(),
+        vaultId: z.string().guid().optional(),
+        vaultIds: z.array(z.string().guid()).max(20).default([]),
+        federated: z.boolean().default(false),
+        query: z.string().trim().min(1).max(2000),
+        language: z.enum(["en", "es"]),
+        minimumTrust: TrustTier.default("HUMAN_REVIEWED"),
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).default("EXCLUDE"),
+        lexicalRanking: LexicalRanking.optional(),
+      },
+    },
+    async (input) =>
+      textResult(
+        await api("/v1/answer", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
       ),
   );
 

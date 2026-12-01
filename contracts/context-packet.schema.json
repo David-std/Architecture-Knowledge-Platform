@@ -459,6 +459,9 @@
         "packetHash": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
+        },
+        "sourceDiscovery": {
+          "$ref": "#/$defs/SourceDiscovery"
         }
       }
     },
@@ -723,6 +726,222 @@
     "ContextDisclosureLevel": {
       "type": "string",
       "enum": ["L0", "L1", "L2", "L3"]
+    },
+    "SourceDiscovery": {
+      "type": "object",
+      "properties": {
+        "candidateOnly": {
+          "type": "boolean",
+          "const": true
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SEARCHED",
+            "NO_SOURCE_READ_SCOPE",
+            "QUERY_UNSUPPORTED",
+            "UNAVAILABLE"
+          ]
+        },
+        "references": {
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "SOURCE_PASSAGE"
+              },
+              "candidateOnly": {
+                "type": "boolean",
+                "const": true
+              },
+              "canonicalKnowledge": {
+                "type": "boolean",
+                "const": false
+              },
+              "sourceId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "sourceArtifactId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "vaultId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "sourceSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "markdownSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "unitKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bodySha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "originalSpanSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "locator": {
+                "type": "object",
+                "properties": {
+                  "startChar": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "endChar": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["startChar", "endChar"],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "candidateOnly",
+              "canonicalKnowledge",
+              "sourceId",
+              "sourceArtifactId",
+              "vaultId",
+              "sourceSha256",
+              "markdownSha256",
+              "unitKey",
+              "bodySha256",
+              "originalSpanSha256",
+              "locator"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "readerObservations": {
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sourceArtifactId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "unitKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "NOT_CONFIGURED",
+                  "READER_PROPOSED_SUPPORT",
+                  "READER_PROPOSED_CONTRADICTION",
+                  "INSUFFICIENT",
+                  "STRUCTURALLY_REJECTED"
+                ]
+              },
+              "reasonCode": {
+                "type": "string",
+                "enum": [
+                  "READER_NOT_CONFIGURED",
+                  "SOURCE_ORIGINAL_WINDOW_INVALID",
+                  "READER_SOURCE_SPAN_VALID",
+                  "READER_CONTRADICTION_SOURCE_SPAN_VALID",
+                  "READER_INSUFFICIENT",
+                  "READER_MALFORMED_OR_TIMEOUT",
+                  "SOURCE_EXPLICIT_YEAR_MISSING",
+                  "SOURCE_QUANTITY_UNVERIFIED",
+                  "SOURCE_YEAR_VALUE_UNVERIFIED",
+                  "SOURCE_NON_ASSERTION",
+                  "SOURCE_REQUIRED_FACT_MISSING"
+                ]
+              },
+              "evidenceSpan": {
+                "type": "object",
+                "properties": {
+                  "startOffset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "endOffset": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["startOffset", "endOffset"],
+                "additionalProperties": false
+              },
+              "evidenceFrame": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "RAW_ORIGINAL"
+                  },
+                  "sourceSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "startUtf16": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "endUtf16": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "windowSha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "sourceSha256",
+                  "startUtf16",
+                  "endUtf16",
+                  "windowSha256"
+                ],
+                "additionalProperties": false
+              },
+              "admitted": {
+                "type": "boolean",
+                "const": false
+              }
+            },
+            "required": [
+              "sourceArtifactId",
+              "unitKey",
+              "status",
+              "reasonCode",
+              "admitted"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["candidateOnly", "status", "references"],
+      "additionalProperties": false
     }
   }
 }

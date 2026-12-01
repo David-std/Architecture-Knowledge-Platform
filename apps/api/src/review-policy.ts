@@ -124,25 +124,29 @@ export async function resolveProposalReviewPolicy(
   vaultId: string,
   kinds: readonly string[],
 ): Promise<{ policy: EffectiveReviewPolicyType; pinned: boolean }> {
-  const binding = await resolveKnowledgeProfileBinding(db, spaceId, vaultId);
-  if (binding.source === "LEGACY_UNBOUND") {
-    const context = defaultCompilerKnowledgeProfileContext();
-    return {
-      policy: effectiveReviewPolicyForKinds(context, kinds),
-      pinned: true,
-    };
-  }
-  const revision = binding.revision;
-  if (!revision) throw new Error("ACTIVE_KNOWLEDGE_PROFILE_BINDING_INVALID");
-  const context = durableCompilerKnowledgeProfileContext({
-    revisionId: revision.id,
-    profileHash: revision.profileHash,
-    profile: revision.profile,
-  });
+  const context = await vaultProfileContext(db, spaceId, vaultId);
   return {
     policy: effectiveReviewPolicyForKinds(context, kinds),
     pinned: true,
   };
+}
+
+/** The vault's active knowledge profile, or the default when unbound. */
+export async function vaultProfileContext(
+  db: Postgres,
+  spaceId: string,
+  vaultId: string,
+): Promise<CompilerKnowledgeProfileContext> {
+  const binding = await resolveKnowledgeProfileBinding(db, spaceId, vaultId);
+  if (binding.source === "LEGACY_UNBOUND")
+    return defaultCompilerKnowledgeProfileContext();
+  const revision = binding.revision;
+  if (!revision) throw new Error("ACTIVE_KNOWLEDGE_PROFILE_BINDING_INVALID");
+  return durableCompilerKnowledgeProfileContext({
+    revisionId: revision.id,
+    profileHash: revision.profileHash,
+    profile: revision.profile,
+  });
 }
 
 async function currentProfileContextForUpdate(

@@ -1,3 +1,7 @@
+import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
+import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
+import { createSpaceWriterResolver } from "./model-roles.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
@@ -11,7 +15,7 @@ import {
   claimContextFabricNode,
   resolveContextFabricIdentity,
 } from "@akp/postgres";
-import { MinioObjectStore } from "@akp/object-store";
+import { MinioObjectStore, type ObjectStore } from "@akp/object-store";
 import {
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
@@ -36,10 +40,16 @@ import {
   type QueryTransformerPort,
   type Tokenizer,
 } from "@akp/retrieval";
-import { registerSearchRoutes } from "./routes/search.js";
+import {
+  registerSearchRoutes,
+  warmUpRetrievalModels,
+  type S2ContextPhaseTiming,
+} from "./routes/search.js";
 import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
+import { registerSourceOriginalRoutes } from "./routes/source-original.js";
+import { registerSourceClassificationRoutes } from "./routes/source-classification.js";
 import { registerReviewRoutes } from "./routes/reviews.js";
 import { registerEvaluationRoutes } from "./routes/evaluation.js";
 import { registerProjectRoutes } from "./routes/projects.js";
@@ -72,10 +82,17 @@ import {
   registerS2NativeReviewedWriterRoutes,
   type S2PrivateShadowReviewSink,
 } from "./routes/s2-native-writer.js";
+import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
+import { registerAnswerRoutes } from "./routes/answer.js";
+import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
+import type {
+  S2G25DualSemanticResult,
+  S2G25SemanticModel,
+} from "@akp/evaluation";
 import {
-  S2PinnedLocalOllamaWriter,
-  type S2AtomicWriterProvider,
-} from "./s2-local-atomic-provider.js";
+  PinnedOllamaAnswerWriter,
+  type AnswerWriterProvider,
+} from "./answer-writer-ollama.js";
 
 config({
   path: path.resolve(
@@ -85,6 +102,8 @@ config({
 });
 
 export interface ApiServerDependencies {
+  /** DEV-only fixed-schema context stage telemetry; never part of public response. */
+  contextPhaseTimingSink?: (timing: S2ContextPhaseTiming) => void;
   /** Explicit evaluation-only sink; absent in normal deployment. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   contextTokenizer?: Tokenizer;
@@ -98,10 +117,19 @@ export interface ApiServerDependencies {
   /** Service-owned, permission-checked SOURCE projection port; never user JSON. */
   governedPropositionPort?: GovernedLayeredPropositionPort;
   /** Deliberate evaluation-only dependency; NEVER promotes evidence to production. */
-  s2AtomicWriterProvider?: S2AtomicWriterProvider;
+  s2AtomicWriterProvider?: AnswerWriterProvider;
   /** Trusted in-process review collector; only ever invoked under 3 opt-in flags
    * after the second SOURCE and ACL check, never exposed by HTTP. */
   s2PrivateShadowReviewSink?: S2PrivateShadowReviewSink;
+  /** Explicitly injected, pinned G25 evaluators. Never configured by a request. */
+  s2G25SemanticReviewers?: readonly S2G25SemanticModel[];
+  /** Aggregate-only private sink for opt-in, non-admitting G25 observations. */
+  s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
+  /** Pinned Writer for POST /v1/answer; when absent the route is not registered
+   * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
+  answerWriterProvider?: AnswerWriterProvider;
+  /** Immutable raw source store; defaults to the configured MinIO bucket. */
+  rawObjectStore?: ObjectStore;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
@@ -197,16 +225,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     process.env.AKP_RAW_SECRET_KEY,
     process.env.AKP_RAW_BUCKET,
   ];
-  const rawObjectStore = rawStoreConfig.every((value): value is string =>
-    Boolean(value?.trim()),
-  )
-    ? new MinioObjectStore({
-        endpoint: process.env.AKP_RAW_ENDPOINT as string,
-        accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
-        secretKey: process.env.AKP_RAW_SECRET_KEY as string,
-        bucket: process.env.AKP_RAW_BUCKET as string,
-      })
-    : undefined;
+  const rawObjectStore =
+    dependencies.rawObjectStore ??
+    (rawStoreConfig.every((value): value is string => Boolean(value?.trim()))
+      ? new MinioObjectStore({
+          endpoint: process.env.AKP_RAW_ENDPOINT as string,
+          accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
+          secretKey: process.env.AKP_RAW_SECRET_KEY as string,
+          bucket: process.env.AKP_RAW_BUCKET as string,
+        })
+      : undefined);
   const s2ReviewedSourceEnabled =
     process.env.AKP_S2_REVIEWED_SOURCE_ENABLED === "true";
   if (s2ReviewedSourceEnabled && !rawObjectStore) {
@@ -363,9 +391,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
+  const sourceDiscoveryShadowEnabled =
+    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
+  const nativeWriterEnabled =
+    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
+  // The reviewed Writer and the separately guarded SOURCE discovery shadow
+  // may each opt into the local Writer. Neither flag admits evidence.
   if (
-    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true" &&
-    !s2ReviewedSourceEnabled
+    nativeWriterEnabled &&
+    !s2ReviewedSourceEnabled &&
+    !sourceDiscoveryShadowEnabled
   )
     throw new Error("S2_ATOMIC_WRITER_REQUIRES_REVIEWED_SOURCE");
   // A diagnostic on an unreviewed question can never stand on its own:
@@ -389,22 +424,56 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       !dependencies.s2PrivateShadowReviewSink)
   )
     throw new Error("S2_PRIVATE_SHADOW_REVIEW_REQUIRES_TRUSTED_SINK");
-  if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
-    registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
-    registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
-    if (process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true") {
-      const provider =
-        dependencies.s2AtomicWriterProvider ??
-        new S2PinnedLocalOllamaWriter({
+
+  if (
+    sourceDiscoveryShadowEnabled &&
+    (!nativeWriterEnabled || !rawObjectStore)
+  ) {
+    throw new Error("S2_SOURCE_DISCOVERY_SHADOW_REQUIRES_RAW_STORE_AND_WRITER");
+  }
+  const s2WriterProvider =
+    nativeWriterEnabled &&
+    (s2ReviewedSourceEnabled || sourceDiscoveryShadowEnabled)
+      ? (dependencies.s2AtomicWriterProvider ??
+        new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_ATOMIC_WRITER_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_ATOMIC_WRITER_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-        });
+        }))
+      : undefined;
+  if (
+    process.env.AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED === "true" &&
+    (!sourceDiscoveryShadowEnabled ||
+      !nativeWriterEnabled ||
+      !rawObjectStore ||
+      !dependencies.s2G25SemanticReviewers ||
+      !dependencies.s2G25PrivateSink)
+  )
+    throw new Error(
+      "S2_G25_LIVE_SOURCE_SHADOW_REQUIRES_GOVERNED_SOURCE_WRITER",
+    );
+  if (sourceDiscoveryShadowEnabled && rawObjectStore && s2WriterProvider) {
+    registerS2SourceDiscoveryWriterRoutes(
+      app,
+      db,
+      rawObjectStore,
+      s2WriterProvider,
+      runtimeEvidenceVerifier,
+      dependencies.s2PrivateShadowReviewSink,
+      undefined,
+      dependencies.s2G25SemanticReviewers,
+      dependencies.s2G25PrivateSink,
+    );
+  }
+  if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
+    registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
+    registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
+    if (s2WriterProvider) {
       registerS2NativeReviewedWriterRoutes(
         app,
         db,
         governedPropositionPort,
-        provider,
+        s2WriterProvider,
         dependencies.s2PrivateShadowReviewSink,
       );
     }
@@ -440,7 +509,23 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       await crossEncoderReranker.dispose();
     });
   }
+  if (runtimeConfig.modelWarmUp) {
+    // Background load so the first request does not pay model start-up.
+    app.addHook("onReady", async () => {
+      void warmUpRetrievalModels(db, {
+        embeddings: process.env.AKP_VECTOR_ENABLED === "true",
+        ...(crossEncoderReranker instanceof LocalBgeCrossEncoderReranker
+          ? { crossEncoder: crossEncoderReranker }
+          : {}),
+      }).then((result) =>
+        app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
+      );
+    });
+  }
   registerSearchRoutes(app, db, {
+    ...(dependencies.contextPhaseTimingSink
+      ? { contextPhaseTimingSink: dependencies.contextPhaseTimingSink }
+      : {}),
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,
@@ -482,8 +567,68 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   });
-  registerIngestRoutes(app, db);
+  // Source-cited answers are opt-in. The Writer is a local model pinned by
+  // digest (default) or, when explicitly selected, a hosted Anthropic model.
+  const answerWriterProvider =
+    process.env.AKP_ANSWER_WRITER_PROVIDER ?? "ollama";
+  if (
+    process.env.AKP_ANSWER_ENABLED === "true" &&
+    answerWriterProvider !== "ollama" &&
+    answerWriterProvider !== "anthropic"
+  )
+    throw new Error("AKP_ANSWER_WRITER_PROVIDER must be ollama or anthropic");
+  const answerWriter =
+    dependencies.answerWriterProvider ??
+    (process.env.AKP_ANSWER_ENABLED !== "true"
+      ? undefined
+      : answerWriterProvider === "anthropic"
+        ? new AnthropicAnswerWriter({
+            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+          })
+        : new PinnedOllamaAnswerWriter({
+            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+            modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
+            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+            ...(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS
+              ? { timeoutMs: Number(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS) }
+              : {}),
+            ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
+            "http://127.0.0.1:11439"
+              ? { baseUrl: "http://127.0.0.1:11439" as const }
+              : {}),
+          }));
+  if (answerWriter)
+    registerAnswerRoutes(app, db, {
+      writer: answerWriter,
+      resolveWriter: createSpaceWriterResolver(
+        db,
+        process.env.AKP_BUILD_COMMIT_SHA ?? "",
+        dependencies.answerWriterProvider ||
+          answerWriterProvider !== "anthropic"
+          ? "LOCAL_ONLY"
+          : "EXTERNAL_ALLOWED",
+      ),
+    });
+  registerSourceScreeningRoutes(app, db);
+  registerModelRoleRoutes(app, db, {
+    answerWriter: answerWriter
+      ? { id: answerWriter.id, model: answerWriter.model }
+      : null,
+  });
+  registerIngestRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
+  registerSourceOriginalRoutes(app, db, rawObjectStore);
+  registerSourceClassificationRoutes(app, db);
+  registerRetrievalSettingsRoutes(app, db, {
+    rerankAvailable: !!crossEncoderReranker,
+    maxRerankCandidates: 32,
+    deploymentLexicalRanking:
+      process.env.AKP_LEXICAL_BM25_ENABLED === "false" ? "ALL_TERMS" : "BM25",
+    deploymentRerankCandidates: crossEncoderReranker
+      ? runtimeConfig.bgeRerankMaxCandidates
+      : null,
+  });
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
   registerProjectRoutes(app, db);

@@ -7,6 +7,7 @@ import {
 import {
   internalAnswerabilityCandidateLimit,
   partitionSearchHitsByAnswerability,
+  canDeferS2ContextSourceReader,
   registerSearchRoutes,
 } from "../src/routes/search.js";
 
@@ -32,6 +33,52 @@ function hit(id: string, unitId?: string): SearchHit {
     citations: [],
   };
 }
+
+describe("S2 Context Reader deferral guard", () => {
+  const authorized = {
+    requested: true,
+    evaluatorAuthorized: true,
+    shadow: true,
+    nativeWriter: true,
+    compact: true,
+  };
+  const source = { mode: "SOURCE_BACKED", includeSourceCandidates: true };
+  it("requires explicit SOURCE mode, candidate intent and all independent native Writer controls", () => {
+    expect(canDeferS2ContextSourceReader(source, authorized)).toBe(true);
+    expect(
+      canDeferS2ContextSourceReader(
+        { mode: "COMPILED_ONLY", includeSourceCandidates: true },
+        authorized,
+      ),
+    ).toBe(false);
+    expect(
+      canDeferS2ContextSourceReader(
+        { mode: "SOURCE_BACKED", includeSourceCandidates: false },
+        authorized,
+      ),
+    ).toBe(false);
+    expect(
+      canDeferS2ContextSourceReader(
+        { mode: "RAW_ONLY", includeSourceCandidates: true },
+        authorized,
+      ),
+    ).toBe(false);
+    for (const missing of [
+      "requested",
+      "evaluatorAuthorized",
+      "shadow",
+      "nativeWriter",
+      "compact",
+    ] as const) {
+      expect(
+        canDeferS2ContextSourceReader(source, {
+          ...authorized,
+          [missing]: false,
+        }),
+      ).toBe(false);
+    }
+  });
+});
 
 describe("search answerability presentation", () => {
   it("keeps an internal answerability pool wider than presentation limits", () => {

@@ -26,3 +26,23 @@ For `ANSWERS` or `CONTRADICTS`, cite an exact source substring containing enough
 ## Release conditions
 
 Preserve original reviewer submissions and their byte digests. Validate third submission structurally and publish a _separate_ provenance receipt for the three consensus controls; record adjudicator procedure and disagreements explicitly. Then measure actual API/reader admissions, evidence sufficiency, no-answer false admission, final grounded answers, paired manual baseline, tokenizer and p95 on fixed model/policy under source ACL. S2 remains open; E5 remains shadow; S3-S5 remain blocked. This document changes no runtime thresholds, corpus, gold, model, or retrieval default.
+
+## Private SOURCE Writer review exports
+
+The original-custody auditor supports two private review stages. First export
+`--source-review-csv` for the question and complete SHA-verified originals,
+without the Writer answer, abstention, claim, proposed answer or model verdict.
+The reviewer records answerability and literal evidence before opening the
+ordinary `--review-csv` claim/citation view. Both views retain all supplied
+evidence for abstentions; no statement or citation is invented.
+
+The scope is the presented originals, not an exhaustive corpus absence claim.
+CSV fields contain JSON and may exceed spreadsheet cell limits; use a UTF-8
+text/CSV reader that preserves complete fields (Python readers must explicitly
+raise their field-size limit). Never silently truncate the originals.
+All exports must stay beside the ignored private capture or in its descendants,
+with distinct paths that cannot overwrite the input. These files contain raw
+source material and must never be committed or sent to a remote reviewer
+without owner authorization. Empty reviewer fields and structural custody
+checks do not establish independent adjudication, answer correctness or S2
+acceptance.

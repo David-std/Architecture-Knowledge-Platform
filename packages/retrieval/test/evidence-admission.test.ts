@@ -71,11 +71,14 @@ describe("R5 layered evidence admission boundaries", () => {
       })),
     );
     expect(calls).toHaveLength(2);
-    expect(decisions[0]).toMatchObject({
-      layer: "STRUCTURAL_GUARD",
-      verdict: { kind: "INSUFFICIENT" },
-      reason: "STRUCTURAL_REQUIRED_FACT_MISSING",
-    });
+    // A SOURCE quote with an incompatible requested year is now withheld
+    // before the later structural span check. Both denials preserve the same
+    // adaptive behavior and cannot produce an admitted claim.
+    expect(decisions[0]?.verdict.kind).toBe("INSUFFICIENT");
+    expect([
+      "READER_REQUESTED_TEMPORAL_SCOPE_NOT_IN_SOURCE",
+      "STRUCTURAL_REQUIRED_FACT_MISSING",
+    ]).toContain(decisions[0]?.reason);
     expect(decisions[1]).toMatchObject({
       layer: "SEMANTIC_READER",
       verdict: { kind: "ANSWERS" },
@@ -1029,5 +1032,164 @@ describe("R5 layered evidence admission boundaries", () => {
         reason: "STRUCTURAL_LIFECYCLE_NOT_ACTIVE",
       },
     ]);
+  });
+});
+
+describe("G106 attribute–value–date–polarity SOURCE proposition boundary", () => {
+  const matcher = new ExactStructuredPropositionMatcher();
+  const quote = { startOffset: 0, endOffset: 25 };
+  const query = {
+    subject: "asset:ZX-91",
+    predicate: "battery_charge",
+    requestedAnswerRole: "OBJECT" as const,
+    temporalScope: "2026-09-30",
+    quantityUnit: "%",
+    polarity: "POSITIVE" as const,
+  };
+  const evidence = {
+    subject: "asset:ZX-91",
+    predicate: "battery_charge",
+    object: "82",
+    temporalScope: "2026-09-30",
+    quantityUnit: "%",
+    polarity: "POSITIVE" as const,
+    quote,
+  };
+  it("admits only the independently verified exact attribute tuple", () => {
+    expect(matcher.match({ query, candidate: evidence })).toEqual({
+      kind: "ANSWERS",
+      quote,
+    });
+  });
+  it.each([
+    [
+      "temperature number masquerading as battery",
+      { predicate: "temperature", quantityUnit: "degrees" },
+    ],
+    ["battery but incompatible unit", { quantityUnit: "degrees" }],
+    ["wrong asset's battery", { subject: "asset:ZX-92" }],
+    ["battery on wrong day", { temporalScope: "2026-09-29" }],
+    ["year missing from source", { temporalScope: undefined }],
+    ["negated battery assertion", { polarity: "NEGATIVE" as const }],
+    [
+      "source conditional not asserted in query",
+      { conditions: ["after calibration"] },
+    ],
+    ["source value unavailable", { object: "" }],
+  ])("rejects %s despite any token/number overlap", (_label, mutation) => {
+    const proposed = { ...evidence, ...mutation };
+    expect(matcher.match({ query, candidate: proposed }).kind).not.toBe(
+      "ANSWERS",
+    );
+  });
+  it("does not let a model-supplied positive answer override a SOURCE attribute mismatch", async () => {
+    const excerpt =
+      "On 2026-09-30, asset ZX-91 passed battery check but temperature rose to 82 degrees.";
+    const semanticReader = vi.fn(async () => ({
+      layer: "SEMANTIC_READER" as const,
+      verdict: {
+        kind: "ANSWERS" as const,
+        quote: { startOffset: 0, endOffset: excerpt.length },
+      },
+      reason: "UNVERIFIED_MODEL_ASSERTION",
+    }));
+    const decision = await new LayeredEvidenceAdmissionPipeline({
+      semanticReader: { id: "g106-unverified", read: semanticReader },
+      structuredMismatchPolicy: "ABSTAIN",
+    }).evaluate({
+      query: "What was asset ZX-91 battery charge on September 30, 2026?",
+      hit: hit({ excerpt }),
+      queryProposition: query,
+      candidateProposition: {
+        ...evidence,
+        predicate: "temperature",
+        quantityUnit: "degrees",
+        quote: { startOffset: 0, endOffset: excerpt.length },
+      },
+    });
+    expect(decision.verdict.kind).not.toBe("ANSWERS");
+    expect(semanticReader).not.toHaveBeenCalled();
+  });
+});
+
+describe("G124 original-source dated reader citation revalidation", () => {
+  const question = "What was H-8 battery level on June 14, 2025?";
+  const quote = "unit H-8 measured 82% battery";
+  const goodSource =
+    "On 2025-06-14, unit H-8 measured 82% battery; unit H-9 measured 63% battery.";
+  async function run(source: string, selected: string, answerText = "82%") {
+    const verifier = new ReaderEvidenceVerifier({
+      reader: {
+        id: "g124-fixed-source-reader",
+        async judge() {
+          return {
+            answers: true,
+            quote: selected,
+            requestedFact: "battery level of H-8",
+            extractedAnswer: answerText,
+          };
+        },
+      },
+    });
+    const pipeline = new LayeredEvidenceAdmissionPipeline({
+      semanticReader: new QueryConditionedSemanticEvidenceReader({
+        verifier,
+      }),
+    });
+    return pipeline.evaluate({
+      query: question,
+      hit: hit({
+        title: "Monitored asset registry",
+        excerpt: source,
+      }),
+    });
+  }
+  it("includes only the original date preamble and quoted measurement, without neighboring asset", async () => {
+    const decision = await run(goodSource, quote);
+    expect(decision.verdict.kind).toBe("ANSWERS");
+    if (decision.verdict.kind !== "ANSWERS") throw Error("NO_SPAN");
+    expect(decision.verdict.quote).toEqual({
+      startOffset: 0,
+      endOffset: goodSource.indexOf(quote) + quote.length,
+    });
+    expect(
+      goodSource.slice(
+        decision.verdict.quote.startOffset,
+        decision.verdict.quote.endOffset,
+      ),
+    ).toBe("On 2025-06-14, unit H-8 measured 82% battery");
+    expect(decision.verdict.answerEvidence).toMatchObject({
+      kind: "LITERAL",
+      answerText: "82%",
+    });
+  });
+  it.each([
+    [
+      "wrong day in original source",
+      "On 2025-06-13, unit H-8 measured 82% battery.",
+      quote,
+      "82%",
+    ],
+    [
+      "wrong metric with the only numeric value",
+      "On 2025-06-14, H-8 battery check passed and temperature rose to 82 degrees.",
+      "H-8 battery check passed and temperature rose to 82 degrees",
+      "82",
+    ],
+    [
+      "no adjacent source-owned date",
+      "On 2025-06-14, another asset H-9 passed checks; unit H-8 measured 82% battery.",
+      quote,
+      "82%",
+    ],
+    [
+      "selected quote belongs to other asset",
+      goodSource,
+      "unit H-9 measured 63% battery",
+      "63%",
+    ],
+  ])("continues to abstain on %s", async (_label, source, selected, answer) => {
+    const decision = await run(source, selected, answer);
+    expect(decision.verdict.kind).toBe("INSUFFICIENT");
   });
 });

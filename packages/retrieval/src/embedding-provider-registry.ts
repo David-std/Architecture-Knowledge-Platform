@@ -406,10 +406,58 @@ export function createEmbeddingProviderForGeneration(
   return provider;
 }
 
+/**
+ * Reuses one provider per embedding configuration, so a local model is loaded
+ * once per process instead of once per query. The key is the model and
+ * preprocessing configuration only: generations and corpus revisions that
+ * share it embed queries identically. Failed resolutions are not cached, and
+ * the least recently used configuration is dropped beyond `maxEntries`.
+ */
+export function cachedEmbeddingProviderResolver(
+  resolve: EmbeddingProviderResolver = createEmbeddingProviderForGeneration,
+  maxEntries = 4,
+): EmbeddingProviderResolver {
+  const cache = new Map<string, Promise<EmbeddingProvider>>();
+  return (generation) => {
+    const key = JSON.stringify(
+      canonicalize({
+        provider: generation.provider,
+        model: generation.model,
+        modelRevision: generation.modelRevision,
+        dimensions: generation.dimensions,
+        normalization: generation.normalization,
+        inputStrategy: generation.inputStrategy,
+        configurationVersion: generation.configurationVersion,
+        configurationHash: generation.configurationHash ?? null,
+      }),
+    );
+    const cached = cache.get(key);
+    if (cached) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached;
+    }
+    const pending = Promise.resolve().then(() => resolve(generation));
+    cache.set(key, pending);
+    pending.catch(() => {
+      if (cache.get(key) === pending) cache.delete(key);
+    });
+    while (cache.size > maxEntries) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+    return pending;
+  };
+}
+
+/** Process-wide resolver behind the default QueryEmbeddingService. */
+const sharedEmbeddingProviderResolver = cachedEmbeddingProviderResolver();
+
 /** Embeds queries with the exact provider and preprocessing of a generation. */
 export class QueryEmbeddingService {
   constructor(
-    private readonly resolveProvider: EmbeddingProviderResolver = createEmbeddingProviderForGeneration,
+    private readonly resolveProvider: EmbeddingProviderResolver = sharedEmbeddingProviderResolver,
   ) {}
 
   async embedQuery(

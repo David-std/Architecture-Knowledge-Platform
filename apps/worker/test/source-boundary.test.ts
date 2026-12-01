@@ -2,7 +2,10 @@ import { mkdtemp, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { resolveAuthorizedLocalSource } from "../src/source-boundary.js";
+import {
+  parseUploadedSource,
+  resolveAuthorizedLocalSource,
+} from "../src/source-boundary.js";
 
 describe("worker source boundary", () => {
   it("requires explicit roots and rejects empty components", async () => {
@@ -45,5 +48,28 @@ describe("worker source boundary", () => {
     await expect(
       resolveAuthorizedLocalSource("http://127.0.0.1:19000/health", "C:/"),
     ).rejects.toThrow("Remote URLs require");
+  });
+});
+
+describe("parseUploadedSource", () => {
+  const hash = "a".repeat(64);
+  it("accepts an upload whose job payload names the same stored hash", () => {
+    expect(
+      parseUploadedSource(`akp-upload:${hash}`, {
+        upload: { sha256: hash, originalName: "dir/Report.pdf" },
+      }),
+    ).toEqual({ sha256: hash, originalName: "Report.pdf" });
+  });
+
+  it("leaves local paths alone and refuses a forged or mismatched reference", () => {
+    expect(parseUploadedSource("/data/ingest/report.pdf", {})).toBeNull();
+    expect(() =>
+      parseUploadedSource(`akp-upload:${hash}`, {
+        upload: { sha256: "b".repeat(64) },
+      }),
+    ).toThrow("UPLOAD_REFERENCE_MISMATCH");
+    expect(() => parseUploadedSource(`akp-upload:${hash}`, {})).toThrow(
+      "UPLOAD_REFERENCE_MISMATCH",
+    );
   });
 });

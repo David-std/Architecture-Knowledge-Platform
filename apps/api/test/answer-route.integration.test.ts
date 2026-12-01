@@ -1,0 +1,372 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { Postgres, grantVaultMembership } from "@akp/postgres";
+import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const sha = (value: string) => createHash("sha256").update(value).digest("hex");
+
+const organizationId = randomUUID();
+const spaceId = randomUUID();
+const vaultId = randomUUID();
+const revision = `answer-integration-${randomUUID()}`;
+const leadId = randomUUID();
+const otherId = randomUUID();
+const readerId = randomUUID();
+const outsiderId = randomUUID();
+const readerToken = randomBytes(32).toString("hex");
+const outsiderToken = randomBytes(32).toString("hex");
+
+const leadBody = [
+  "# Rollback policy",
+  "",
+  "The platform team approves every production rollback once the incident review has ended.",
+  "",
+  "## Records",
+  "",
+  "Each approved rollback is recorded in the operations log with its incident identifier.",
+].join("\n");
+const otherBody =
+  "# Release calendar\n\nRelease calendars are published every quarter by the documentation group.";
+
+type WriterReply = { statements: { text: string; citationId: string }[] };
+let replies: WriterReply[] = [];
+let requests: string[] = [];
+let duringInference: (() => Promise<void>) | undefined;
+
+const writer: AnswerWriterProvider = {
+  id: "integration-writer",
+  model: "integration-model",
+  modelDigestSha256: sha("integration-model"),
+  codeCommitSha: "b".repeat(40),
+  generate: async (bytes: Uint8Array) => {
+    const request = JSON.parse(Buffer.from(bytes).toString("utf8")) as {
+      messages: { content: string }[];
+    };
+    requests.push(request.messages[1]!.content);
+    await duringInference?.();
+    const reply = replies.shift() ?? { statements: [] };
+    const content = JSON.stringify({
+      statements: reply.statements,
+      abstained: reply.statements.length === 0,
+    });
+    return new TextEncoder().encode(
+      JSON.stringify({
+        model: "integration-model",
+        message: { role: "assistant", content },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 100,
+        eval_count: 10,
+      }),
+    );
+  },
+};
+
+let db: Postgres;
+let app: FastifyInstance;
+
+async function seed(): Promise<void> {
+  await db.pool.query(
+    "insert into organizations(id,slug,name) values($1,$2,'Answer integration')",
+    [organizationId, `answer-${organizationId.slice(0, 8)}`],
+  );
+  await db.pool.query(
+    `insert into spaces(id,organization_id,slug,name,visibility,knowledge_repo_path)
+     values($1,$2,$3,'Answer space','PRIVATE',$4)`,
+    [
+      spaceId,
+      organizationId,
+      `answer-${spaceId.slice(0, 8)}`,
+      `C:/akp/answer/${spaceId}`,
+    ],
+  );
+  await db.pool.query(
+    `insert into vaults(id,space_id,canonical_path,name,read_only,current_revision,
+                        vault_key,local_path,visibility,enabled)
+     values($1,$2,$3,'Answer vault',true,$4,$5,$3,'PRIVATE',true)`,
+    [
+      vaultId,
+      spaceId,
+      `C:/akp/answer/${vaultId}`,
+      revision,
+      `answer-${vaultId.slice(0, 8)}`,
+    ],
+  );
+  for (const [id, path, title, body] of [
+    [leadId, "notes/rollback.md", "Rollback policy", leadBody],
+    [otherId, "notes/calendar.md", "Release calendar", otherBody],
+  ] as const) {
+    await db.pool.query(
+      `insert into knowledge_documents(
+         id,space_id,vault_id,path,external_id,aliases,title,type,lifecycle,
+         trust_tier,current_revision,body_cache,frontmatter,layer,
+         content_hash,token_estimate,raw_links
+       ) values($1,$2,$3,$4,$5,'{}',$6,'concept','ACTIVE','HUMAN_REVIEWED',
+                $7,$8,'{}'::jsonb,'concept',$9,40,'[]'::jsonb)`,
+      [id, spaceId, vaultId, path, null, title, revision, body, sha(body)],
+    );
+    const paragraphs = body
+      .split("\n\n")
+      .filter((part) => !part.startsWith("#"));
+    for (const [index, paragraph] of paragraphs.entries()) {
+      await db.pool.query(
+        `insert into knowledge_units(
+           id,document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
+           content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
+           token_estimate,parent_unit_id,document_revision,permissions,locator,
+           structural_order,container_only,embedding_eligible
+         ) values($1,$2,$3,$4,$5,'PARAGRAPH',$6,$7,$8,$9,'ACTIVE',
+                  'HUMAN_REVIEWED','{}',20,null,$9,'{}'::jsonb,'{}'::jsonb,
+                  $10,false,true)`,
+        [
+          randomUUID(),
+          id,
+          spaceId,
+          vaultId,
+          `${path}-${index}`,
+          [title],
+          paragraph,
+          sha(paragraph),
+          revision,
+          index + 1,
+        ],
+      );
+    }
+  }
+  await db.pool.query(
+    `insert into vault_index_revisions(
+       space_id,vault_id,corpus_revision,lexical_revision,vector_revision,
+       graph_revision,context_pack_revision,status,warnings
+     ) values($1,$2,$3,$3,$3,$3,$3,'CONSISTENT','[]'::jsonb)`,
+    [spaceId, vaultId, revision],
+  );
+  for (const [userId, token, member] of [
+    [readerId, readerToken, true],
+    [outsiderId, outsiderToken, false],
+  ] as const) {
+    await db.pool.query(
+      "insert into users(id,email,display_name) values($1,$2,'Answer reader')",
+      [userId, `${userId}@example.test`],
+    );
+    if (member) {
+      await db.pool.query(
+        "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'VIEWER',null)",
+        [userId, spaceId],
+      );
+      await grantVaultMembership(db, {
+        userId,
+        vaultId,
+        role: "VIEWER",
+        pathPrefix: null,
+        permissions: ["knowledge:read"],
+      });
+    }
+    await db.pool.query(
+      `insert into api_tokens(user_id,token_hash,label,scopes)
+       values($1,$2,'answer-integration',$3::jsonb)`,
+      [
+        userId,
+        sha(token),
+        JSON.stringify({
+          spaces: [
+            { spaceId, pathPrefix: null, permissions: ["knowledge:read"] },
+          ],
+        }),
+      ],
+    );
+  }
+}
+
+const ask = (token: string, query: string) =>
+  app.inject({
+    method: "POST",
+    url: "/v1/answer",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { spaceId, vaultId, query, language: "en" },
+  });
+
+describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
+  beforeAll(async () => {
+    process.env.NODE_ENV = "test";
+    db = new Postgres(databaseUrl!);
+    await seed();
+    const module = await import("../src/server.js");
+    app = module.buildServer({ answerWriterProvider: writer });
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await db.pool.query(
+      "delete from api_tokens where user_id=any($1::uuid[])",
+      [[readerId, outsiderId]],
+    );
+    await db.pool.query("delete from knowledge_units where vault_id=$1", [
+      vaultId,
+    ]);
+    await db.pool.query("delete from knowledge_documents where vault_id=$1", [
+      vaultId,
+    ]);
+    await db.pool.query("delete from vault_index_revisions where vault_id=$1", [
+      vaultId,
+    ]);
+    await db.close();
+  });
+
+  it("answers from the complete leading document with exact cited spans", async () => {
+    replies = [
+      {
+        statements: [
+          {
+            text: "The platform team approves every production rollback.",
+            citationId: "SECTION1",
+          },
+        ],
+      },
+    ];
+    requests = [];
+    const response = await ask(
+      readerToken,
+      "Which team approves a production rollback after the incident?",
+    );
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      status: string;
+      claims: {
+        citation: {
+          path: string;
+          revision: string;
+          startUtf16: number;
+          endUtf16: number;
+          passageSha256: string;
+        };
+      }[];
+    };
+    expect(body.status).toBe("ANSWERED");
+    expect(requests).toHaveLength(1);
+    const timings = (response.json() as { timings: Record<string, number> })
+      .timings;
+    expect(timings.writerCalls).toBe(1);
+    expect(timings.totalMs).toBeGreaterThanOrEqual(timings.searchMs);
+    expect(requests[0]).toContain(
+      '"source":"notes/rollback.md (complete document',
+    );
+    const citation = body.claims[0]!.citation;
+    expect(citation.path).toBe("notes/rollback.md");
+    expect(citation.revision).toBe(revision);
+    const cited = leadBody.slice(citation.startUtf16, citation.endUtf16);
+    expect(cited).toContain("The platform team approves");
+    expect(citation.passageSha256).toBe(sha(cited));
+  });
+
+  it("asks once more with the leading document alone when the Writer abstains", async () => {
+    replies = [
+      { statements: [] },
+      {
+        statements: [
+          {
+            text: "Approved rollbacks are recorded in the operations log.",
+            citationId: "SECTION1",
+          },
+        ],
+      },
+    ];
+    requests = [];
+    const response = await ask(
+      readerToken,
+      "Where are approved rollbacks recorded, and when are release calendars published?",
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.json().status).toBe("ANSWERED");
+    expect(requests).toHaveLength(2);
+    expect(response.json().timings.writerCalls).toBe(2);
+    const paths = ["notes/rollback.md", "notes/calendar.md"];
+    // First request mixes both documents; the retry holds only the leading one.
+    expect(paths.every((path) => requests[0]!.includes(path))).toBe(true);
+    expect(paths.filter((path) => requests[1]!.includes(path))).toHaveLength(1);
+    expect(requests[1]).toContain("(complete document");
+  });
+
+  it("lists a vault's readable documents for browsing, filtered and paged", async () => {
+    const list = (token: string, query = "") =>
+      app.inject({
+        method: "GET",
+        url: `/v1/vaults/${vaultId}/documents${query}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    const all = await list(readerToken);
+    expect(all.statusCode).toBe(200);
+    const body = all.json() as {
+      documents: { path: string; trust_tier: string }[];
+      total: number;
+    };
+    expect(body.total).toBe(2);
+    expect(body.documents.map((doc) => doc.path)).toEqual([
+      "notes/calendar.md",
+      "notes/rollback.md",
+    ]);
+    const filtered = await list(readerToken, "?q=ROLLBACK&limit=1");
+    expect(
+      (filtered.json() as { documents: { path: string }[] }).documents.map(
+        (doc) => doc.path,
+      ),
+    ).toEqual(["notes/rollback.md"]);
+    const outsider = await list(outsiderToken);
+    expect([403, 404]).toContain(outsider.statusCode);
+    expect(outsider.body).not.toContain("notes/");
+  });
+
+  it("gives a caller without vault access no evidence and no Writer call", async () => {
+    replies = [];
+    requests = [];
+    const response = await ask(
+      outsiderToken,
+      "Which team approves a production rollback after the incident?",
+    );
+    expect([200, 403]).toContain(response.statusCode);
+    if (response.statusCode === 200)
+      expect(response.json()).toMatchObject({
+        status: "NO_CANDIDATES",
+        evidence: [],
+      });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("returns 409 and no text when a cited revision changes during inference", async () => {
+    replies = [
+      {
+        statements: [
+          {
+            text: "The platform team approves every production rollback.",
+            citationId: "SECTION1",
+          },
+        ],
+      },
+    ];
+    requests = [];
+    duringInference = async () => {
+      await db.pool.query(
+        "update knowledge_documents set current_revision=$2 where id=$1",
+        [leadId, `${revision}-changed`],
+      );
+    };
+    try {
+      const response = await ask(
+        readerToken,
+        "Which team approves a production rollback after the incident?",
+      );
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({
+        code: "ANSWER_AUTHORIZATION_CHANGED_AFTER_INFERENCE",
+      });
+    } finally {
+      duringInference = undefined;
+      await db.pool.query(
+        "update knowledge_documents set current_revision=$2 where id=$1",
+        [leadId, revision],
+      );
+    }
+  });
+});

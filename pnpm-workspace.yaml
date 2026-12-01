@@ -6,13 +6,15 @@ verifyDepsBeforeRun: warn
 linkWorkspacePackages: true
 overrides:
   "@grpc/grpc-js": 1.14.5
-  # Security floors for direct/transitive advisories: adm-zip, fast-uri, js-yaml and sharp.
+  # Security floors for direct/transitive advisories: adm-zip, fast-uri, js-yaml, sharp and cross-spawn.
   adm-zip: 0.6.1
   postcss: 8.5.25
   sharp: 0.35.5
   fast-uri: 4.2.3
   js-yaml: 3.15.2
   nanoid: 3.3.18
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows), via @modelcontextprotocol/sdk.
+  cross-spawn: 7.1.2
   brace-expansion: 2.1.7
   # Security floor for the MCP SDK's transitive Hono dependency.
   hono: 4.13.13

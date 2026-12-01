@@ -17,7 +17,7 @@ import {
   freezeNativeStructuredWriter,
   observeNativeStructuredWriter,
 } from "../packages/evaluation/src/s2-native-structured-writer.js";
-import type { WriterProbeInput } from "../packages/evaluation/src/s2-writer-passage-capture.js";
+import type { WriterProbeInput } from "../packages/evaluation/src/writer-passage-capture.js";
 
 const sha = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");

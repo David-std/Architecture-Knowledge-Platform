@@ -1,6 +1,11 @@
 import type { SearchHit } from "@akp/contracts";
 import { markdownTableEvidence } from "./markdown-table-evidence.js";
-import { markdownVisibleSource } from "./markdown-visible-source.js";
+import {
+  explicitFullCalendarDateBindingsMatch,
+  exactSourceEntityPredicateClauseMatches,
+  explicitSourceEntityIdentifiersMatch,
+  markdownVisibleSource,
+} from "./markdown-visible-source.js";
 
 const ANSWERABILITY_STOPWORDS = new Set([
   "a",
@@ -94,6 +99,10 @@ export interface ClaimRelationDiagnostics {
   queryGlobalScope: boolean;
   excerptGlobalScope: boolean;
   objectOrScopeMatched: boolean;
+  /** A real inverse clause is present, without any direct clause. */
+  explicitlyInverseOnly: boolean;
+  /** The only apparent direct role match uses tokens from separate clauses. */
+  unassertedCrossClauseRelation: boolean;
   anchorCount: number;
   anchorOverlap: number;
   supported: boolean;
@@ -642,24 +651,42 @@ function relationRolesMatch(
   evidence: string,
   relation: QueryRelationRoles,
   scopeTitle?: string,
+  clauseBounded = false,
 ): boolean {
-  const tokens = orderedSemanticTokens(evidence);
   const titleTokens = new Set(scopeTitle ? semanticTokens(scopeTitle) : []);
-  for (let index = 0; index < tokens.length; index += 1) {
-    if (!relation.predicates.includes(tokens[index]!)) continue;
-    const before = new Set(tokens.slice(0, index));
-    const after = new Set(tokens.slice(index + 1));
-    const subjectMatched = relation.subjectAnchors.some(
-      (token) => before.has(token) || titleTokens.has(token),
-    );
-    const negationNearPredicate = tokens
-      .slice(Math.max(0, index - 6), index)
-      .some((token) => ["no", "not", "never", "nunca"].includes(token));
-    const objectMatched = relation.objectAnchors.some(
-      (token) =>
-        after.has(token) || (before.has(token) && negationNearPredicate),
-    );
-    if (subjectMatched && objectMatched) return true;
+  // A multi-clause explanation may clarify a previous subject by negation
+  // or anaphora, so the ordinary answerability signal retains that context.
+  // However, a *directional inverse veto* must be established inside one
+  // asserted clause, never by stitching names from unrelated sentences.
+  const clauses = clauseBounded
+    ? [
+        ...new Intl.Segmenter("en", { granularity: "sentence" }).segment(
+          evidence,
+        ),
+      ].flatMap(({ segment }) =>
+        segment
+          .split(/\n+/u)
+          .flatMap((line) => line.split(String.fromCharCode(59))),
+      )
+    : [evidence];
+  for (const clause of clauses) {
+    const tokens = orderedSemanticTokens(clause);
+    for (let index = 0; index < tokens.length; index += 1) {
+      if (!relation.predicates.includes(tokens[index]!)) continue;
+      const before = new Set(tokens.slice(0, index));
+      const after = new Set(tokens.slice(index + 1));
+      const subjectMatched = relation.subjectAnchors.some(
+        (token) => before.has(token) || titleTokens.has(token),
+      );
+      const negationNearPredicate = tokens
+        .slice(Math.max(0, index - 6), index)
+        .some((token) => ["no", "not", "never", "nunca"].includes(token));
+      const objectMatched = relation.objectAnchors.some(
+        (token) =>
+          after.has(token) || (before.has(token) && negationNearPredicate),
+      );
+      if (subjectMatched && objectMatched) return true;
+    }
   }
   return false;
 }
@@ -841,11 +868,63 @@ function atomicClaimRelationDiagnostics(
     relation !== null &&
     (objectOverlap > 0 || (queryGlobalScope && excerptGlobalScope));
   const evidenceIsQuestion = isInterrogativeEvidence(excerpt);
+  // Token overlap alone can falsely support a reversed relation:
+  // "B requires A" is not evidence that "A requires B". Reject the
+  // demonstrably inverted ordering without requiring every legitimate
+  // paraphrase to use the same English or Spanish clause structure.
+  const explicitlyInverseOnly =
+    relation !== null &&
+    relationRolesMatch(
+      excerpt,
+      {
+        predicates: relation.predicates,
+        subjectAnchors: relation.objectAnchors,
+        objectAnchors: relation.subjectAnchors,
+      },
+      undefined,
+      true,
+    ) &&
+    !relationRolesMatch(excerpt, relation, undefined, true);
+  // A claim may name the query subject in one catalog sentence and
+  // predicate + object in a different sentence about another subject.
+  // Such cross-clause token assembly must not become an asserted relation.
+  // Scope this veto to claim propositions: generic descriptive passages may
+  // legitimately answer via a linked, negated explanatory continuation.
+  // Elliptic negated continuations can legitimately inherit the subject
+  // of the preceding clause (e.g. "...; no son obligatorias"). Preserve only
+  // a clause-leading negation followed by an existing question-grammar word
+  // or the predicate itself. A new named actor before the predicate is NOT
+  // an elliptic continuation (e.g. "No reviewers require ORION").
+  const negatedEllipticContinuation =
+    relation !== null &&
+    [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(excerpt)]
+      .flatMap(({ segment }) =>
+        segment
+          .split(/\n+/u)
+          .flatMap((line) => line.split(String.fromCharCode(59))),
+      )
+      .some((clause) => {
+        const tokens = orderedSemanticTokens(clause);
+        return (
+          ["no", "not", "never", "nunca"].includes(tokens[0] ?? "") &&
+          (QUESTION_SHAPE_TOKENS.has(tokens[1] ?? "") ||
+            relation.predicates.includes(tokens[1] ?? "")) &&
+          tokens.some((token) => relation.predicates.includes(token))
+        );
+      });
+  const unassertedCrossClauseRelation =
+    eligibleClaim &&
+    relation !== null &&
+    relationRolesMatch(excerpt, relation) &&
+    !relationRolesMatch(excerpt, relation, undefined, true) &&
+    !negatedEllipticContinuation;
   const supported =
     eligibleClaim &&
     !evidenceIsQuestion &&
     Boolean(excerpt.trim()) &&
     relation !== null &&
+    !explicitlyInverseOnly &&
+    !unassertedCrossClauseRelation &&
     predicateMatched &&
     subjectMatched &&
     objectOrScopeMatched;
@@ -862,6 +941,8 @@ function atomicClaimRelationDiagnostics(
     queryGlobalScope,
     excerptGlobalScope,
     objectOrScopeMatched,
+    explicitlyInverseOnly,
+    unassertedCrossClauseRelation,
     anchorCount: queryAnchors.length,
     anchorOverlap,
     supported,
@@ -894,7 +975,7 @@ function queryExplicitlyRequestsRule(query: string): boolean {
   );
 }
 
-function queryAnswerCues(query: string): PassageAnswerCue[] {
+export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (identifierLikeQuery(query)) return [];
   const normalized = normalizedMatchText(query);
   const tokens = normalizedAnswerabilityTokens(query);
@@ -1684,6 +1765,12 @@ export function verifyDeterministicPassageSupport(
       ? 0
       : salientOverlapTokens.length / salientQueryTokens.length;
   const requiredAnswerCues = queryAnswerCues(query);
+  const exactEntityPredicateClauseMatched =
+    exactSourceEntityPredicateClauseMatches(
+      query,
+      passage,
+      queryPredicateAnchors(query, requiredAnswerCues),
+    );
   const structuredTableCondition =
     hit.unitType === "TABLE" && requiredAnswerCues.includes("CONDITION");
   const structuredTableQuantity =
@@ -1768,9 +1855,11 @@ export function verifyDeterministicPassageSupport(
     evidenceScopeTokens.has(token.toLocaleLowerCase("en-US")),
   );
   const yesNoRelationEligible =
-    !requiredAnswerCues.includes("YES_NO") ||
-    boundedSupport.relationRoleMatched ||
-    claimRelationSupport;
+    (!requiredAnswerCues.includes("YES_NO") ||
+      boundedSupport.relationRoleMatched ||
+      claimRelationSupport) &&
+    claimRelationDiagnostics?.explicitlyInverseOnly !== true &&
+    claimRelationDiagnostics?.unassertedCrossClauseRelation !== true;
   let reason: PassageSupportReason;
   // Reference markup may leave punctuation behind. Titles can scope real
   // assertions, but cannot turn a bare period or list marker into evidence.
@@ -1779,6 +1868,17 @@ export function verifyDeterministicPassageSupport(
   ) {
     reason = "NO_CONCRETE_PASSAGE";
   } else if (!explicitYearsMatched) {
+    reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
+  } else if (!explicitFullCalendarDateBindingsMatch(query, passage)) {
+    // A requested full day cannot inherit a different day in the same year.
+    // This necessary original-passage binding is not semantic attribution.
+    reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
+  } else if (!explicitSourceEntityIdentifiersMatch(query, passage)) {
+    // Never use a different numbered entity's value as the requested one.
+    reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
+  } else if (!exactEntityPredicateClauseMatched) {
+    // The target's unrelated mention in another clause cannot supply
+    // another numbered entity's predicate or measured value.
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
   } else if (!compactHeaderSelectorsMatched) {
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";

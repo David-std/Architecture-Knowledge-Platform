@@ -26,7 +26,11 @@ import {
   type RawObjectRef,
 } from "@akp/object-store";
 import { CompilationPlan } from "@akp/compiler";
-import { replaceSourceProjectionUnits } from "@akp/indexing";
+import {
+  replaceSourceProjectionUnits,
+  indexSourceProjectionE5,
+  createSourceProjectionE5Adapter,
+} from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { validateMarkdownDocument } from "@akp/validation";
@@ -57,11 +61,16 @@ import {
 import { buildCompilationStage } from "./compilation-stage.js";
 import { evaluateCompilationProbes } from "./compilation-probes.js";
 import { selectEvidenceFragment } from "./evidence-fragment.js";
-import { resolveAuthorizedLocalSource } from "./source-boundary.js";
+import {
+  parseUploadedSource,
+  resolveAuthorizedLocalSource,
+} from "./source-boundary.js";
 import { operationalErrorRecord } from "./operational-error.js";
 import { resolveSourceModelResidency } from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
 import { syncConfiguredProviderConnectors } from "./provider-source-sync.js";
+import { runSourceScreeningPass } from "./source-screening.js";
+import { runSourceClassificationPass } from "./source-classification.js";
 import {
   assertClaimedIngestJob,
   transitionClaimedIngestJob,
@@ -131,6 +140,29 @@ const authorEmail = process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost";
 const lintIntervalMs = runtimeConfig.lintIntervalMs;
 let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
+let nextSourceAnalysisAt = 0;
+
+/** Advisory source screening and kind proposals, on idle ticks. */
+async function runSourceAnalysisIfDue(): Promise<void> {
+  if (Date.now() < nextSourceAnalysisAt) return;
+  nextSourceAnalysisAt = Date.now() + runtimeConfig.sourceAnalysisIntervalMs;
+  const screening = await runSourceScreeningPass(db);
+  if (screening.failed || screening.unavailable)
+    process.stderr.write(
+      `${JSON.stringify({ level: "warn", code: "SOURCE_SCREENING_DEGRADED", ...screening })}\n`,
+    );
+  const classification = await runSourceClassificationPass(db);
+  if (classification.failed || classification.unavailable)
+    process.stderr.write(
+      `${JSON.stringify({ level: "warn", code: "SOURCE_CLASSIFICATION_DEGRADED", ...classification })}\n`,
+    );
+  // A full batch suggests more pending work: continue on the next idle tick.
+  if (
+    screening.screened >= 5 ||
+    classification.classified + classification.unknown >= 5
+  )
+    nextSourceAnalysisAt = 0;
+}
 
 async function runProviderSyncIfDue(force = false): Promise<void> {
   if (!force && Date.now() < nextProviderSyncAt) return;
@@ -334,26 +366,37 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       : null;
 
   if (state === "RECEIVED") {
-    const sourcePath = await resolveAuthorizedLocalSource(sourceUri);
+    // An upload is already in the immutable raw store under its hash; a local
+    // source is captured from an authorized ingest root.
+    const upload = parseUploadedSource(sourceUri, payload);
+    const sourcePath = upload
+      ? null
+      : await resolveAuthorizedLocalSource(sourceUri);
+    const originalName = upload
+      ? upload.originalName
+      : basename(sourcePath as string);
     const mediaType = String(
       payload.mediaType ||
-        mime.lookup(sourcePath) ||
+        mime.lookup(originalName) ||
         "application/octet-stream",
     );
     const modelResidency = resolveSourceModelResidency(payload);
-    const raw = await objects.putImmutable({
-      stream: createReadStream(sourcePath),
-      mediaType,
-      ...(typeof payload.expectedSha256 === "string"
-        ? { expectedSha256: payload.expectedSha256 }
-        : {}),
-    });
+    const raw = upload
+      ? await objects.exists(upload.sha256)
+      : await objects.putImmutable({
+          stream: createReadStream(sourcePath as string),
+          mediaType,
+          ...(typeof payload.expectedSha256 === "string"
+            ? { expectedSha256: payload.expectedSha256 }
+            : {}),
+        });
+    if (!raw) throw new Error("UPLOADED_OBJECT_MISSING");
     // Raw object storage is content-addressed and may precede the SQL fence.
     // Canonical source persistence must commit atomically with RECEIVED->HASHED.
     const sourceValues = [
       spaceId,
       vaultId,
-      String(payload.title ?? basename(sourcePath)),
+      String(payload.title ?? originalName),
       sourceUri,
       mediaType,
       raw.sha256,
@@ -366,7 +409,7 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
     const hashedStage: Record<string, unknown> = {
       raw,
       sourceId: "",
-      originalName: basename(sourcePath),
+      originalName,
       mediaType,
       modelResidency,
     };
@@ -811,6 +854,18 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       sha256: persisted.source_markdown_hash,
       rendererVersion: persisted.source_markdown_renderer_version,
     };
+    // Same SOURCE unit projection as lexical discovery; no parallel corpus.
+    // Explicit opt-in is distinct from reviewed knowledge vector indexing.
+    if (process.env.AKP_SOURCE_VECTOR_ENABLED === "true") {
+      sourceE5Adapter ??= createSourceProjectionE5Adapter(
+        process.env.AKP_LOCAL_FILES_ONLY === "1",
+      );
+      await indexSourceProjectionE5(
+        db,
+        extracted.source_artifact_id,
+        sourceE5Adapter,
+      );
+    }
 
     const title = String(
       payload.title ?? outputs.originalName ?? basename(sourceUri),
@@ -1095,6 +1150,9 @@ function startLeaseHeartbeat(
   return () => clearInterval(timer);
 }
 
+let sourceE5Adapter:
+  ReturnType<typeof createSourceProjectionE5Adapter> | undefined;
+
 async function runClaimedJob(job: Record<string, unknown>): Promise<void> {
   const stopHeartbeat = startLeaseHeartbeat(
     String(job.id),
@@ -1150,6 +1208,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     if (!job) {
       await runScheduledLintIfDue();
       await runProviderSyncIfDue();
+      await runSourceAnalysisIfDue();
       if (eventHandled) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

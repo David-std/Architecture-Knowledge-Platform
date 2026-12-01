@@ -1,10 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Postgres, AppendOutboxEventInput } from "@akp/postgres";
-import { IngestRequest, mostRestrictiveModelResidency } from "@akp/contracts";
+import {
+  IngestRequest,
+  ModelResidency,
+  mostRestrictiveModelResidency,
+} from "@akp/contracts";
+import type { ObjectStore } from "@akp/object-store";
+import { z } from "zod";
+import { detectUploadMedia, sanitizeUploadName } from "../upload-media.js";
 import {
   actorOf,
   audit,
@@ -150,7 +158,240 @@ async function authorizedOperationalVaults(
   return { spaces, vaultIds: [...vaultIds], accessByVault };
 }
 
-export function registerIngestRoutes(app: FastifyInstance, db: Postgres): void {
+/**
+ * Whether the caller may add sources to the whole vault. Returns the HTTP
+ * refusal, or null when the target is writable.
+ */
+async function refuseIngestTarget(
+  db: Postgres,
+  request: FastifyRequest,
+  target: { spaceId: string; vaultId: string },
+): Promise<{ status: number; body: Record<string, unknown> } | null> {
+  const reply = (status: number, body: Record<string, unknown>) => ({
+    status,
+    body,
+  });
+  if (!hasSpaceAccess(actorOf(request), target.spaceId, "source:write")) {
+    return reply(403, { code: "SPACE_ACCESS_DENIED" });
+  }
+  if (
+    !hasUnrestrictedPathAccess(actorOf(request), target.spaceId, "source:write")
+  ) {
+    return reply(403, { code: "PATH_SCOPE_DENIED" });
+  }
+  const actor = actorOf(request);
+  if (!actor) return reply(401, { code: "AUTH_REQUIRED" });
+  try {
+    const scope = await resolveVaultScope(db, {
+      userId: actor.id,
+      spaceId: target.spaceId,
+      permission: "source:write",
+      vaultId: target.vaultId,
+      vaultIds: [target.vaultId],
+      federated: false,
+    });
+    const access = scope.accessByVault[target.vaultId];
+    if (!access) throw new Error("VAULT_ACCESS_DENIED");
+    if (access.pathPrefix !== null) throw new Error("PATH_SCOPE_DENIED");
+  } catch (error) {
+    return reply(403, {
+      code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
+    });
+  }
+  return null;
+}
+
+/**
+ * Queues one ingest job with its outbox events and audit record. Local paths
+ * and uploaded objects share this single path into the pipeline.
+ */
+async function enqueueIngestJob(
+  db: Postgres,
+  request: FastifyRequest,
+  ingest: IngestRequest,
+  sourceUri: string,
+  extraPayload: Record<string, unknown> = {},
+): Promise<string> {
+  const effectiveModelResidency = mostRestrictiveModelResidency(
+    ingest.modelResidency ?? "EXTERNAL_ALLOWED",
+    ingest.documentIntelligence?.privacyPolicy === "LOCAL_ONLY"
+      ? "LOCAL_ONLY"
+      : "EXTERNAL_ALLOWED",
+  );
+  const id = randomUUID();
+  const payload = {
+    ...ingest,
+    modelResidency: effectiveModelResidency,
+    sourceUri,
+    ...extraPayload,
+  };
+  const actorId = actorOf(request)?.id;
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      `
+      insert into ingest_jobs(id, space_id, vault_id, source_uri, state, payload, created_by)
+      values ($1, $2, $3, $4, 'RECEIVED', $5::jsonb, $6)
+      `,
+      [
+        id,
+        ingest.spaceId,
+        ingest.vaultId,
+        sourceUri,
+        JSON.stringify(payload),
+        actorId ?? null,
+      ],
+    );
+    await client.query(
+      "insert into ingest_job_events(job_id,state,event_type,payload) values ($1,'RECEIVED','SUBMITTED',$2::jsonb)",
+      [
+        id,
+        JSON.stringify({
+          sourceUri: sourceUri,
+          documentIntelligence: ingest.documentIntelligence ?? null,
+          modelResidency: effectiveModelResidency,
+        }),
+      ],
+    );
+    const registered = await appendEvent(client, {
+      eventType: "SourceRegistered",
+      resourceId: id,
+      spaceId: ingest.spaceId,
+      vaultId: ingest.vaultId,
+      correlationId: id,
+      payload: {
+        jobId: id,
+        sourceUri: sourceUri,
+        title: ingest.title ?? null,
+        mediaType: ingest.mediaType ?? null,
+        modelResidency: effectiveModelResidency,
+      },
+    });
+    await appendEvent(client, {
+      eventType: "ExtractionRequested",
+      resourceId: id,
+      spaceId: ingest.spaceId,
+      vaultId: ingest.vaultId,
+      correlationId: id,
+      causationId: registered.eventId,
+      payload: {
+        jobId: id,
+        sourceUri: sourceUri,
+        expectedSha256: ingest.expectedSha256 ?? null,
+        documentIntelligence: ingest.documentIntelligence ?? null,
+        modelResidency: effectiveModelResidency,
+      },
+    });
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+  await audit(
+    db,
+    request,
+    "ingest.submit",
+    "ingest_job",
+    id,
+    {
+      vaultId: ingest.vaultId,
+      sourceUri: sourceUri,
+      documentIntelligence: ingest.documentIntelligence ?? null,
+      modelResidency: effectiveModelResidency,
+    },
+    ingest.spaceId,
+  );
+
+  return id;
+}
+
+const UploadQuery = z
+  .object({
+    spaceId: z.string().guid(),
+    vaultId: z.string().guid(),
+    fileName: z.string().min(1).max(255),
+    title: z.string().trim().min(1).max(300).optional(),
+    modelResidency: ModelResidency.optional(),
+  })
+  .strict();
+
+/** Upload size cap; files above it should be captured below an ingest root. */
+export function uploadMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const configured = Number(env.AKP_UPLOAD_MAX_BYTES ?? 50 * 1024 * 1024);
+  return Number.isSafeInteger(configured) && configured > 0
+    ? Math.min(configured, 512 * 1024 * 1024)
+    : 50 * 1024 * 1024;
+}
+
+export function registerIngestRoutes(
+  app: FastifyInstance,
+  db: Postgres,
+  rawStore?: ObjectStore,
+): void {
+  const maxBytes = uploadMaxBytes();
+  // Uploads arrive as the raw file body, so this route alone accepts
+  // application/octet-stream, up to the upload cap.
+  void app.register(async (uploads) => {
+    uploads.addContentTypeParser(
+      "application/octet-stream",
+      { parseAs: "buffer", bodyLimit: maxBytes },
+      (_request, body, done) => done(null, body),
+    );
+    uploads.post<{ Querystring: Record<string, string> }>(
+      "/v1/ingest/upload",
+      { preHandler: requirePermission("source:write"), bodyLimit: maxBytes },
+      async (request, reply) => {
+        const query = UploadQuery.safeParse(request.query);
+        if (!query.success)
+          return reply.code(400).send({ code: "INVALID_UPLOAD_REQUEST" });
+        const refused = await refuseIngestTarget(db, request, query.data);
+        if (refused) return reply.code(refused.status).send(refused.body);
+        if (!rawStore)
+          return reply.code(503).send({ code: "RAW_STORE_UNAVAILABLE" });
+        const body = request.body;
+        if (!Buffer.isBuffer(body) || body.length === 0)
+          return reply.code(400).send({ code: "UPLOAD_EMPTY" });
+        const fileName = sanitizeUploadName(query.data.fileName);
+        const media = detectUploadMedia(body, fileName);
+        if (!media)
+          return reply.code(415).send({ code: "UPLOAD_MEDIA_NOT_ACCEPTED" });
+        const raw = await rawStore.putImmutable({
+          stream: Readable.from(body),
+          mediaType: media.mediaType,
+        });
+        const sourceUri = `akp-upload:${raw.sha256}`;
+        const ingest = IngestRequest.parse({
+          spaceId: query.data.spaceId,
+          vaultId: query.data.vaultId,
+          sourceUri,
+          expectedSha256: raw.sha256,
+          title: query.data.title ?? fileName,
+          mediaType: media.mediaType,
+          ...(query.data.modelResidency
+            ? { modelResidency: query.data.modelResidency }
+            : {}),
+        });
+        const jobId = await enqueueIngestJob(db, request, ingest, sourceUri, {
+          upload: {
+            sha256: raw.sha256,
+            bytes: raw.bytes,
+            originalName: fileName,
+          },
+        });
+        return reply.code(202).send({
+          jobId,
+          state: "RECEIVED",
+          sha256: raw.sha256,
+          bytes: raw.bytes,
+          mediaType: media.mediaType,
+        });
+      },
+    );
+  });
+
   app.post(
     "/v1/ingest",
     { preHandler: requirePermission("source:write") },
@@ -162,39 +403,8 @@ export function registerIngestRoutes(app: FastifyInstance, db: Postgres): void {
           issues: parsed.error.issues,
         });
       }
-      if (
-        !hasSpaceAccess(actorOf(request), parsed.data.spaceId, "source:write")
-      ) {
-        return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
-      }
-      if (
-        !hasUnrestrictedPathAccess(
-          actorOf(request),
-          parsed.data.spaceId,
-          "source:write",
-        )
-      ) {
-        return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
-      }
-      const actor = actorOf(request);
-      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      try {
-        const scope = await resolveVaultScope(db, {
-          userId: actor.id,
-          spaceId: parsed.data.spaceId,
-          permission: "source:write",
-          vaultId: parsed.data.vaultId,
-          vaultIds: [parsed.data.vaultId],
-          federated: false,
-        });
-        const access = scope.accessByVault[parsed.data.vaultId];
-        if (!access) throw new Error("VAULT_ACCESS_DENIED");
-        if (access.pathPrefix !== null) throw new Error("PATH_SCOPE_DENIED");
-      } catch (error) {
-        return reply.code(403).send({
-          code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
-        });
-      }
+      const refused = await refuseIngestTarget(db, request, parsed.data);
+      if (refused) return reply.code(refused.status).send(refused.body);
       const canonicalSource = await allowedLocalSource(parsed.data.sourceUri);
       if (!canonicalSource) {
         return reply.code(403).send({
@@ -204,98 +414,12 @@ export function registerIngestRoutes(app: FastifyInstance, db: Postgres): void {
         });
       }
 
-      const effectiveModelResidency = mostRestrictiveModelResidency(
-        parsed.data.modelResidency ?? "EXTERNAL_ALLOWED",
-        parsed.data.documentIntelligence?.privacyPolicy === "LOCAL_ONLY"
-          ? "LOCAL_ONLY"
-          : "EXTERNAL_ALLOWED",
-      );
-      const id = randomUUID();
-      const payload = {
-        ...parsed.data,
-        modelResidency: effectiveModelResidency,
-        sourceUri: canonicalSource,
-      };
-      const actorId = actorOf(request)?.id;
-      const client = await db.pool.connect();
-      try {
-        await client.query("begin");
-        await client.query(
-          `
-        insert into ingest_jobs(id, space_id, vault_id, source_uri, state, payload, created_by)
-        values ($1, $2, $3, $4, 'RECEIVED', $5::jsonb, $6)
-        `,
-          [
-            id,
-            parsed.data.spaceId,
-            parsed.data.vaultId,
-            canonicalSource,
-            JSON.stringify(payload),
-            actorId ?? null,
-          ],
-        );
-        await client.query(
-          "insert into ingest_job_events(job_id,state,event_type,payload) values ($1,'RECEIVED','SUBMITTED',$2::jsonb)",
-          [
-            id,
-            JSON.stringify({
-              sourceUri: canonicalSource,
-              documentIntelligence: parsed.data.documentIntelligence ?? null,
-              modelResidency: effectiveModelResidency,
-            }),
-          ],
-        );
-        const registered = await appendEvent(client, {
-          eventType: "SourceRegistered",
-          resourceId: id,
-          spaceId: parsed.data.spaceId,
-          vaultId: parsed.data.vaultId,
-          correlationId: id,
-          payload: {
-            jobId: id,
-            sourceUri: canonicalSource,
-            title: parsed.data.title ?? null,
-            mediaType: parsed.data.mediaType ?? null,
-            modelResidency: effectiveModelResidency,
-          },
-        });
-        await appendEvent(client, {
-          eventType: "ExtractionRequested",
-          resourceId: id,
-          spaceId: parsed.data.spaceId,
-          vaultId: parsed.data.vaultId,
-          correlationId: id,
-          causationId: registered.eventId,
-          payload: {
-            jobId: id,
-            sourceUri: canonicalSource,
-            expectedSha256: parsed.data.expectedSha256 ?? null,
-            documentIntelligence: parsed.data.documentIntelligence ?? null,
-            modelResidency: effectiveModelResidency,
-          },
-        });
-        await client.query("commit");
-      } catch (error) {
-        await client.query("rollback");
-        throw error;
-      } finally {
-        client.release();
-      }
-      await audit(
+      const id = await enqueueIngestJob(
         db,
         request,
-        "ingest.submit",
-        "ingest_job",
-        id,
-        {
-          vaultId: parsed.data.vaultId,
-          sourceUri: canonicalSource,
-          documentIntelligence: parsed.data.documentIntelligence ?? null,
-          modelResidency: effectiveModelResidency,
-        },
-        parsed.data.spaceId,
+        parsed.data,
+        canonicalSource,
       );
-
       return reply.code(202).send({ jobId: id, state: "RECEIVED" });
     },
   );

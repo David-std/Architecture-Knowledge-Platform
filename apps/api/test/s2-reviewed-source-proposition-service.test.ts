@@ -10,6 +10,7 @@ import {
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
 import { createS2ReviewedSourcePropositionPort } from "../src/s2-reviewed-source-proposition-service.js";
+import { observeS2ProjectedQuestionAgainstReviewedSource } from "../src/s2-projected-question-source-shadow.js";
 
 const scope = vi.hoisted(() => ({ allowed: true, restricted: false }));
 vi.mock("@akp/postgres", async (importOriginal) => {
@@ -270,5 +271,82 @@ describe("opt-in reviewed SOURCE resolution over immutable bytes", () => {
     const f = fixture([record], double);
     // Metadata ref is still pinned to the prior source SHA: no fallback.
     expect(await f.port.resolve(input())).toBeNull();
+  });
+});
+
+describe("G40 unreviewed question projection through the existing authenticated SOURCE port", () => {
+  const unseenQuestion =
+    "Who calibrated that telescope during the morning shift?";
+  const projected = () => ({
+    questionSha256: sha(unseenQuestion),
+    reviewedAnchorQuestionSha256: sha(question),
+    proposedQueryProposition: {
+      subject: "",
+      predicate: "calibrated",
+      object: "the telescope",
+      requestedAnswerRole: "SUBJECT",
+      temporalScope: "after sunrise",
+    },
+  });
+  beforeEach(() => {
+    scope.allowed = true;
+    scope.restricted = false;
+  });
+
+  it("uses current approved original bytes, not the model's citation or client proof", async () => {
+    const f = fixture();
+    const observed = await observeS2ProjectedQuestionAgainstReviewedSource({
+      originalQuestion: unseenQuestion,
+      approvedAnchorQuestion: question,
+      projected: projected(),
+      hit: hit(),
+      port: f.port,
+      principalId: input().principalId,
+      spaceId: input().spaceId,
+    });
+    expect(observed).toMatchObject({
+      status: "QUESTION_PROJECTION_CANDIDATE",
+      relation: "ANSWERS",
+      originalSourceSha256: digest,
+      actualSourceVerifiedByPort: true,
+      newQuestionIndependentlyReviewed: false,
+      semanticTruthIndependentlyVerified: false,
+      productionAdmission: false,
+      releaseGateAccepted: false,
+    });
+    expect(f.query).toHaveBeenCalledTimes(1);
+    expect(f.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds on vault read revocation before any source object read", async () => {
+    scope.allowed = false;
+    const f = fixture();
+    const observed = await observeS2ProjectedQuestionAgainstReviewedSource({
+      originalQuestion: unseenQuestion,
+      approvedAnchorQuestion: question,
+      projected: projected(),
+      hit: hit(),
+      port: f.port,
+      principalId: input().principalId,
+      spaceId: input().spaceId,
+    });
+    expect(observed.status).toBe("WITHHELD_REVIEWED_SOURCE_UNAVAILABLE");
+    expect(f.query).not.toHaveBeenCalled();
+    expect(f.get).not.toHaveBeenCalled();
+  });
+
+  it("withholds when multiple reviewed anchor rows are ambiguous", async () => {
+    const f = fixture([row(), row()]);
+    const observed = await observeS2ProjectedQuestionAgainstReviewedSource({
+      originalQuestion: unseenQuestion,
+      approvedAnchorQuestion: question,
+      projected: projected(),
+      hit: hit(),
+      port: f.port,
+      principalId: input().principalId,
+      spaceId: input().spaceId,
+    });
+    expect(observed.status).toBe("WITHHELD_REVIEWED_SOURCE_UNAVAILABLE");
+    expect(f.get).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { createHash } from "node:crypto";
 import {
   resolveSectionCandidatesShadow,
@@ -25,6 +26,7 @@ import {
   ContextPacket as ContextPacketSchema,
   ContextRequest,
   SearchRequest,
+  SearchWithSourceCandidatesRequest,
   type ContextPacket,
   type ContextRevisionSet,
   type ContextSection,
@@ -85,6 +87,12 @@ import {
   type Tokenizer,
   type ContextContinuationPayload,
 } from "@akp/retrieval";
+import {
+  runAuthorizedSourceDiscovery,
+  sourceDiscoveryFromCandidates,
+  sourceDiscoveryStillReadable,
+} from "../source-passage-candidates.js";
+import { observeSourcePassageEvidence } from "../source-reader-observations.js";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
   actorOf,
@@ -532,6 +540,8 @@ export interface RetrievalExecutionOptions {
   /** Server-owned optional BGE relevance rank, after scope+truth filtering. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   crossEncoderRerankMaxCandidates?: number;
+  /** Reuse persisted query variants in scoped noncanonical SOURCE retrieval. */
+  assistedQuerySink?: (queries: readonly string[]) => void;
   /** Optional query assistance. It never receives authorization/truth controls. */
   queryTransformer?: QueryTransformerPort;
   queryTransformMaxVariants?: number;
@@ -575,6 +585,11 @@ export interface RetrievalExecutionOptions {
   experimentalStructuredRowLexicalContext?: boolean;
   /** Library/test-only source-unit lexical recall experiment; never exposed as an HTTP request switch. */
   experimentalBoundedUnitLexicalRecall?: boolean;
+  /**
+   * BM25 ranking of authorized units in the lexical channel. Defaults to on;
+   * `AKP_LEXICAL_BM25_ENABLED=false` turns it off.
+   */
+  lexicalBm25?: boolean;
   /** Diagnostic-only 1/2/4 sibling depth; not accepted without the opt-in. */
   experimentalBoundedUnitPerDocumentLimit?: 1 | 2 | 4;
   vaultIds?: string[];
@@ -671,7 +686,50 @@ function recordAnswerabilityDiagnostics(
   }
 }
 
+/** Fixed-schema local timings: stage and duration only, never query, actor or SOURCE. */
+export type S2ContextPhase =
+  | "AUTHORIZE_SCOPE"
+  | "PLAN_INDEX"
+  | "RETRIEVE"
+  | "ANSWERABILITY"
+  | "CONFLICT_CONTEXT"
+  | "SOURCE_DISCOVERY"
+  | "SOURCE_READER"
+  | "PACKET_BUILD"
+  | "REVALIDATE"
+  | "PERSIST";
+export interface S2ContextPhaseTiming {
+  readonly schema: "akp.s2.context-phase-timing.dev.v1";
+  readonly stage: S2ContextPhase;
+  readonly elapsedMs: number;
+}
+
+/** The DEV deferral is safe to request only for explicitly configured
+ * SOURCE-backed native Writer evaluations; it never grants SOURCE authority. */
+export function canDeferS2ContextSourceReader(
+  request: { includeSourceCandidates?: boolean; mode: string },
+  flags: {
+    requested: boolean;
+    evaluatorAuthorized: boolean;
+    shadow: boolean;
+    nativeWriter: boolean;
+    compact: boolean;
+  },
+): boolean {
+  return (
+    flags.requested &&
+    flags.evaluatorAuthorized &&
+    request.mode === "SOURCE_BACKED" &&
+    request.includeSourceCandidates === true &&
+    flags.shadow &&
+    flags.nativeWriter &&
+    flags.compact
+  );
+}
+
 export interface SearchRouteDependencies {
+  /** Private opt-in telemetry. No questions, identities, hashes, URLs or sources. */
+  contextPhaseTimingSink?: (record: S2ContextPhaseTiming) => void;
   /** Opt-in, redacted S2 evaluator hook. Never an admission authority. */
   s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
@@ -992,6 +1050,21 @@ async function readableContextSnapshot(
       return null;
     }
   }
+  if (packet.sourceDiscovery) {
+    const originalRequest = ContextRequest.safeParse(row.request);
+    if (
+      !originalRequest.success ||
+      !originalRequest.data.includeSourceCandidates ||
+      !(await sourceDiscoveryStillReadable(
+        db,
+        actor,
+        row.space_id,
+        packet.query,
+        packet.sourceDiscovery,
+      ))
+    )
+      return null;
+  }
   return { packet, request: contextRequest };
 }
 
@@ -1054,6 +1127,66 @@ function activeDescriptor(
     runtime: row.runtime,
     configurationHash: row.configuration_hash,
   };
+}
+
+/**
+ * Loads the query embedding model of every active vector generation, plus an
+ * optional cross-encoder, so the first request does not pay the model load.
+ * Uses the process-wide provider cache that Search itself uses. Errors are
+ * reported, never thrown: a missing model only means a cold first request.
+ */
+export async function warmUpRetrievalModels(
+  db: Postgres,
+  options: {
+    embeddings?: boolean;
+    crossEncoder?: { load?: () => Promise<void> };
+  } = {},
+): Promise<{
+  embeddingConfigurations: number;
+  crossEncoder: boolean;
+  errors: string[];
+}> {
+  const errors: string[] = [];
+  let embeddingConfigurations = 0;
+  if (options.embeddings !== false)
+    try {
+      const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
+        `select distinct on (provider,model,model_revision,dimensions,normalization,
+                           input_strategy,configuration_version,configuration_hash)
+              id,space_id,vault_id,corpus_revision,provider,model,model_revision,
+              dimensions,normalization,input_strategy,configuration_version,
+              runtime,configuration_hash
+         from embedding_generations
+        where status='ACTIVE'`,
+      );
+      const service = new QueryEmbeddingService();
+      for (const row of generations.rows) {
+        try {
+          await service.embedQuery("warm-up", activeDescriptor(row));
+          embeddingConfigurations += 1;
+        } catch (error) {
+          errors.push(
+            `embedding:${row.provider}:${error instanceof Error ? error.message : "unknown"}`,
+          );
+        }
+      }
+    } catch (error) {
+      errors.push(
+        `generations:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+  let crossEncoder = false;
+  if (options.crossEncoder?.load) {
+    try {
+      await options.crossEncoder.load();
+      crossEncoder = true;
+    } catch (error) {
+      errors.push(
+        `cross-encoder:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+  }
+  return { embeddingConfigurations, crossEncoder, errors };
 }
 
 type RetrievalChannel = NonNullable<
@@ -1243,6 +1376,30 @@ export function reconcilePlanWithSearchMode(
     ...plan,
     channels: [...plan.channels, "raw"],
   };
+}
+
+/**
+ * One side-effect-free query planner for authenticated Search and Context.
+ * Effective authorization and capabilities are resolved before this function.
+ */
+export function planAuthorizedKnowledgeQuery(
+  input: SearchInput,
+  capabilities: QueryPlannerCapabilities,
+  authorizedVaultCount: number,
+): QueryPlan {
+  return reconcilePlanWithSearchMode(
+    planQuery(input.query, {
+      ...(input.intent ? { requestedIntent: input.intent } : {}),
+      capabilities,
+      queryShape: {
+        permissionSensitiveFederated:
+          input.federated || authorizedVaultCount > 1,
+        ...(input.projectId ? { ticketWorkProcess: true } : {}),
+        ...(input.mode === "PROJECT_CODE" ? { codeSymbolOrPath: true } : {}),
+      },
+    }),
+    input.mode,
+  );
 }
 
 function channelAllowedByCapabilities(
@@ -2010,6 +2167,9 @@ export async function queryKnowledge(
     assistedChannels,
     options,
   });
+  options.assistedQuerySink?.(
+    [...new Set(assistedQueries.map((item) => item.query))].slice(0, 4),
+  );
 
   // A natural-language question may carry a precise document suffix (for
   // example "principio de responsabilidad única SRP" -> CON-SRP). Keep this
@@ -2112,6 +2272,97 @@ export async function queryKnowledge(
   if (channels.has("exact")) options.availableChannelSink?.add("exact");
 
   const lexicalRows: LexicalSearchRow[] = [];
+  const bm25Rows: LexicalSearchRow[] = [];
+  const lexicalBm25 =
+    options.lexicalBm25 ??
+    (input.lexicalRanking
+      ? input.lexicalRanking === "BM25"
+      : process.env.AKP_LEXICAL_BM25_ENABLED !== "false");
+  // Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units.
+  // Question words are OR-ed, so a unit needs only some of them. Alphabetic
+  // words longer than five characters match by their five-character prefix,
+  // a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
+  // deployment). Document frequency, unit count and average length come from
+  // the same authorized scope, so ranking never depends on unauthorized text.
+  const queryBm25Units = (query: string) =>
+    db.pool.query<LexicalSearchRow>(
+      `
+      with query_terms as (
+        select distinct
+               case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
+                    then left(lexeme,5) else lexeme end term,
+               length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
+          from unnest(to_tsvector(
+                 'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
+      ), query_tsquery as (
+        select to_tsquery('simple', string_agg(
+                 quote_literal(term) || case when prefix then ':*' else '' end,
+                 ' | ')) terms
+          from query_terms
+        having count(*) > 0
+      ), scoped_units as (
+        select u.id unit_id,u.unit_type,u.document_id,
+               d.current_revision document_revision,u.lexical_bm25_vector v
+          from knowledge_documents d
+          join vault_index_revisions i
+            on i.space_id=d.space_id and i.vault_id=d.vault_id
+           and i.lexical_revision=i.corpus_revision
+          join knowledge_units u
+            on u.document_id=d.id and u.space_id=d.space_id
+           and u.vault_id=d.vault_id and u.corpus_revision=i.lexical_revision
+         where d.space_id=$1
+           ${vaultFilter("d.")}
+           and d.lifecycle ${lifecycleClause}
+           and ${trustClause("d.")}
+           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           ${documentScopeClause("d.", 5)}
+           ${modeClause("d.")}
+           ${rawAuthorizationClause("d.", 4)}
+           and u.lifecycle ${lifecycleClause}
+           and ${trustClause("u.")}
+      ), corpus as (
+        select count(*)::float8 n,
+               greatest(avg(length(v)),1)::float8 average_length
+          from scoped_units
+      ), matching as (
+        select s.*,length(s.v)::float8 unit_length
+          from scoped_units s,query_tsquery q
+         where s.v @@ q.terms
+      ), term_frequency as (
+        select m.unit_id,t.term,
+               sum(coalesce(array_length(entry.positions,1),1))::float8 tf
+          from matching m
+          cross join lateral unnest(m.v) entry
+          join query_terms t
+            on case when t.prefix then starts_with(entry.lexeme,t.term)
+                    else entry.lexeme=t.term end
+         group by m.unit_id,t.term
+      ), document_frequency as (
+        select term,count(*)::float8 df from term_frequency group by term
+      ), scored as (
+        select f.unit_id,
+               sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
+                   (f.tf + 1.2*(0.25 + 0.75*m.unit_length/c.average_length))) score
+          from term_frequency f
+          join document_frequency df using (term)
+          join matching m using (unit_id)
+          cross join corpus c
+         group by f.unit_id
+      )
+      select m.document_id id,m.unit_id,m.unit_type,m.document_revision,
+             s.score,'lexical:bm25-unit-terms' match_reason
+        from scored s join matching m using (unit_id)
+       order by s.score desc,m.document_id,m.unit_id
+       limit $3
+      `,
+      [
+        spaceId,
+        query,
+        internalCandidateLimit,
+        rawAuthorizationJson,
+        documentScopeJson,
+      ],
+    );
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   const unitLexicalSearchVector = (alias: string) =>
@@ -2273,6 +2524,26 @@ export async function queryKnowledge(
           ),
         );
       const strict = await queryLexical(null);
+      if (lexicalBm25) {
+        const ranked = await observedRetrieval("lexical", () =>
+          queryBm25Units(assisted.query),
+        );
+        bm25Rows.push(
+          ...ranked.rows.map((row) =>
+            assisted.variant
+              ? {
+                  ...row,
+                  match_reason: `lexical:transformed:${assisted.variant.kind}:${row.match_reason}`,
+                  query_variant_kind: assisted.variant.kind,
+                  query_variant_ordinal: assisted.variant.ordinal,
+                  ...(assisted.trace
+                    ? { query_transform_trace: assisted.trace }
+                    : {}),
+                }
+              : row,
+          ),
+        );
+      }
       lexicalRows.push(
         ...strict.rows.map((row) =>
           assisted.variant
@@ -2351,8 +2622,21 @@ export async function queryKnowledge(
   const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
     .filter((row) => !strictLexicalKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
-  const precedingKeys = new Set(
+  // Every-term and assertion matches keep their place; BM25 then ranks the
+  // units that share only some of the question's terms, which is the usual
+  // case for natural-language questions.
+  const assertionKeys = new Set(
     [...strictLexicalRows, ...directAssertionRecallRows].map(lexicalRowKey),
+  );
+  const bm25LexicalRows = mergeLexicalRows(bm25Rows)
+    .filter((row) => !assertionKeys.has(lexicalRowKey(row)))
+    .slice(0, internalCandidateLimit);
+  const precedingKeys = new Set(
+    [
+      ...strictLexicalRows,
+      ...bm25LexicalRows,
+      ...directAssertionRecallRows,
+    ].map(lexicalRowKey),
   );
   const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows)
     .filter((row) => !precedingKeys.has(lexicalRowKey(row)))
@@ -2361,6 +2645,7 @@ export async function queryKnowledge(
     rows: [
       ...strictLexicalRows,
       ...directAssertionRecallRows,
+      ...bm25LexicalRows,
       ...additionalUnitRows,
     ],
   };
@@ -4140,6 +4425,95 @@ export function retrievalAuthorizationErrorStatus(code: string): number {
   }
 }
 
+/** Recheck exactly the same authority AFTER any long-running semantic Reader.
+ * A valid pre-inference snapshot cannot justify a later Search hit if current
+ * database membership or path restrictions changed during model execution.
+ * This does NOT establish SOURCE object-store SHA or semantic truth.
+ */
+export function searchPostInferenceAuthorityUnchanged(
+  before: Pick<
+    AuthorizedRetrievalScope,
+    | "spaceId"
+    | "vaultIds"
+    | "principalVaultId"
+    | "accessByVault"
+    | "graphScopes"
+    | "rawScopes"
+    | "pathAuthorizer"
+  >,
+  after: Pick<
+    AuthorizedRetrievalScope,
+    | "spaceId"
+    | "vaultIds"
+    | "principalVaultId"
+    | "accessByVault"
+    | "graphScopes"
+    | "rawScopes"
+    | "pathAuthorizer"
+  >,
+  returned: readonly Pick<SearchHit, "vaultId" | "document">[],
+): boolean {
+  if (
+    before.spaceId !== after.spaceId ||
+    before.principalVaultId !== after.principalVaultId ||
+    !before.vaultIds.length ||
+    !sameStringSet(before.vaultIds, after.vaultIds)
+  )
+    return false;
+
+  const authorityAccess = (scope: typeof before): string[] | null => {
+    const result: string[] = [];
+    const allowed = new Set(scope.vaultIds);
+    const ids = Object.keys(scope.accessByVault);
+    if (ids.length !== allowed.size || ids.some((id) => !allowed.has(id)))
+      return null;
+    for (const id of [...scope.vaultIds].sort()) {
+      const access = scope.accessByVault[id];
+      if (!access) return null;
+      result.push(id + ":" + (access.pathPrefix ?? ""));
+    }
+    return result;
+  };
+  const scopeGrants = (
+    grants: readonly { vaultId: string; pathPrefix: string | null }[],
+    valid: Set<string>,
+  ): string[] | null => {
+    if (grants.some((grant) => !valid.has(grant.vaultId))) return null;
+    return grants
+      .map((grant) => grant.vaultId + ":" + (grant.pathPrefix ?? ""))
+      .sort();
+  };
+  const sameArray = (
+    a: readonly string[] | null,
+    b: readonly string[] | null,
+  ) =>
+    a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every((item, index) => item === b[index]);
+  const ids = new Set(before.vaultIds);
+  if (
+    !sameArray(authorityAccess(before), authorityAccess(after)) ||
+    !sameArray(
+      scopeGrants(before.graphScopes, ids),
+      scopeGrants(after.graphScopes, ids),
+    ) ||
+    !sameArray(
+      scopeGrants(before.rawScopes, ids),
+      scopeGrants(after.rawScopes, ids),
+    )
+  )
+    return false;
+  return returned.every(
+    (hit) =>
+      ids.has(hit.vaultId) &&
+      typeof hit.document?.path === "string" &&
+      hit.document.path.length > 0 &&
+      before.pathAuthorizer(hit.document.path, hit.vaultId) &&
+      after.pathAuthorizer(hit.document.path, hit.vaultId),
+  );
+}
+
 /** No downstream operation may widen a resolved authority through its query. */
 export function assertAuthorizedRetrievalRequest(
   input: Pick<SearchInput, "spaceId" | "vaultId" | "vaultIds" | "federated">,
@@ -4206,16 +4580,39 @@ export function registerSearchRoutes(
       ],
     },
     async (request, reply) => {
-      const parsed = SearchRequest.safeParse(request.body);
+      const parsed = SearchWithSourceCandidatesRequest.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
           code: "INVALID_SEARCH_REQUEST",
           issues: parsed.error.issues,
         });
       }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.mode !== "SOURCE_BACKED" &&
+        parsed.data.mode !== "RAW_ONLY"
+      ) {
+        return reply.code(400).send({ code: "SOURCE_CANDIDATES_MODE_INVALID" });
+      }
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Knowledge base defaults for one-vault requests; the request still wins.
+      const singleVaultId =
+        parsed.data.vaultId && !parsed.data.federated
+          ? parsed.data.vaultId
+          : parsed.data.vaultIds.length === 1 && !parsed.data.federated
+            ? parsed.data.vaultIds[0]
+            : undefined;
+      const vaultSettings = singleVaultId
+        ? await loadVaultRetrievalSettings(db, singleVaultId)
+        : {};
+      const rerankEnabled =
+        !!dependencies.crossEncoderReranker &&
+        vaultSettings.rerank?.enabled !== false;
+      const rerankCandidates =
+        vaultSettings.rerank?.candidates ??
+        dependencies.crossEncoderRerankMaxCandidates;
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
@@ -4291,22 +4688,10 @@ export function registerSearchRoutes(
         // No project code adapter is registered in the current runtime.
         codeAdapterAvailable: projectCode?.available ?? false,
       });
-      const plan = reconcilePlanWithSearchMode(
-        planQuery(parsed.data.query, {
-          ...(parsed.data.intent
-            ? { requestedIntent: parsed.data.intent }
-            : {}),
-          capabilities,
-          queryShape: {
-            permissionSensitiveFederated:
-              parsed.data.federated || vaultIds.length > 1,
-            ...(parsed.data.projectId ? { ticketWorkProcess: true } : {}),
-            ...(parsed.data.mode === "PROJECT_CODE"
-              ? { codeSymbolOrPath: true }
-              : {}),
-          },
-        }),
-        parsed.data.mode,
+      const plan = planAuthorizedKnowledgeQuery(
+        parsed.data,
+        capabilities,
+        vaultIds.length,
       );
       const retrievalWarnings: string[] = [
         ...plan.omittedChannels.map(
@@ -4315,6 +4700,7 @@ export function registerSearchRoutes(
         ...(projectCode?.warnings ?? []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
+      const authorizedAssistedQueries: string[] = [];
       let truthState: RetrievalTruthState | undefined;
       let answerabilityCandidates: readonly SearchHit[] | undefined;
       let hits: SearchHit[];
@@ -4338,15 +4724,25 @@ export function registerSearchRoutes(
               : {}),
             warningSink: retrievalWarnings,
             availableChannelSink: availableChannels,
+            assistedQuerySink: (variants) => {
+              authorizedAssistedQueries.splice(
+                0,
+                authorizedAssistedQueries.length,
+                ...variants,
+              );
+            },
             answerabilityCandidateSink: (candidates) => {
               answerabilityCandidates = candidates;
             },
-            ...(dependencies.crossEncoderReranker
+            ...(rerankEnabled && dependencies.crossEncoderReranker
               ? {
                   crossEncoderReranker: dependencies.crossEncoderReranker,
-                  crossEncoderRerankMaxCandidates:
-                    dependencies.crossEncoderRerankMaxCandidates,
+                  crossEncoderRerankMaxCandidates: rerankCandidates,
                 }
+              : {}),
+            ...(parsed.data.lexicalRanking === undefined &&
+            vaultSettings.lexicalRanking
+              ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
               : {}),
             authorizationResolved: true,
             pathAuthorizer,
@@ -4416,6 +4812,47 @@ export function registerSearchRoutes(
       );
       const retrievalOutcome = partitioned.retrievalOutcome;
 
+      const sourceDiscoveryRun = parsed.data.includeSourceCandidates
+        ? await runAuthorizedSourceDiscovery(db, actor, {
+            spaceId: requestedSpace,
+            vaultIds,
+            query: parsed.data.query,
+            queryVariants: authorizedAssistedQueries,
+            limit: parsed.data.limit,
+          })
+        : null;
+      if (sourceDiscoveryRun?.status === "UNAVAILABLE") {
+        retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
+      }
+      if (sourceDiscoveryRun) reply.header("Cache-Control", "no-store");
+
+      // A semantic Reader may spend seconds on protected SOURCE.
+      // Re-resolve live DB authorization AFTER all inference and discovery,
+      // before returning any admitted or exploratory Search hit. Revocation
+      // must not inherit the pre-inference access snapshot.
+      // Writer requires its own independent original SOURCE revalidation.
+      if (s2AdmissionMode(dependencies) === "LAYERED") {
+        try {
+          const freshScope = await resolveAuthorizedKnowledgeRetrieval(
+            db,
+            actor,
+            parsed.data,
+          );
+          if (
+            !searchPostInferenceAuthorityUnchanged(actorScope, freshScope, [
+              ...hits,
+              ...exploratoryHits,
+            ])
+          ) {
+            throw new Error("SEARCH_POST_INFERENCE_AUTHORITY_CHANGED");
+          }
+        } catch {
+          return reply
+            .code(409)
+            .send({ code: "SEARCH_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
+        }
+      }
+
       const channelState = channelsConsistentWithIndex(
         plan.channels,
         index,
@@ -4451,6 +4888,15 @@ export function registerSearchRoutes(
         retrievalOutcome,
         hits,
         exploratoryHits,
+        // Noncanonical SOURCE passages are discovery results only, and are
+        // deliberately excluded from retrievalOutcome, ContextPacket and Writer.
+        ...(sourceDiscoveryRun
+          ? {
+              sourceCandidates: sourceDiscoveryRun.candidates,
+              sourceCandidateStatus: sourceDiscoveryRun.status,
+              sourceCandidateCount: sourceDiscoveryRun.candidates.length,
+            }
+          : {}),
         noAnswer:
           hits.length === 0
             ? {
@@ -4604,6 +5050,40 @@ export function registerSearchRoutes(
           issues: parsed.error.issues,
         });
       }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.mode !== "SOURCE_BACKED" &&
+        parsed.data.mode !== "RAW_ONLY"
+      ) {
+        return reply.code(400).send({ code: "SOURCE_CANDIDATES_MODE_INVALID" });
+      }
+      if (
+        parsed.data.includeSourceCandidates &&
+        parsed.data.packetMode === "COMPACT_AGENT_PACKET"
+      ) {
+        return reply.code(400).send({
+          code: "SOURCE_DISCOVERY_FULL_PACKET_REQUIRED",
+        });
+      }
+      const phaseTimingOn =
+        process.env.AKP_S2_CONTEXT_PHASE_TIMING_EVAL_ENABLED === "true" &&
+        typeof dependencies.contextPhaseTimingSink === "function";
+      let contextPhaseStarted = performance.now();
+      const markContextPhase = (stage: S2ContextPhase): void => {
+        if (!phaseTimingOn) return;
+        const now = performance.now();
+        const record: S2ContextPhaseTiming = Object.freeze({
+          schema: "akp.s2.context-phase-timing.dev.v1",
+          stage,
+          elapsedMs: Math.max(0, Math.round(now - contextPhaseStarted)),
+        });
+        contextPhaseStarted = now;
+        // The private experimental observer must never affect retrieval,
+        // custody, ACL revalidation or persistence even if it fails.
+        try {
+          dependencies.contextPhaseTimingSink?.(record);
+        } catch {}
+      };
       const packetMode = parsed.data.packetMode;
       const requestedSpace = parsed.data.spaceId;
       if (!hasSpaceAccess(actorOf(request), requestedSpace, "knowledge:read")) {
@@ -4611,6 +5091,40 @@ export function registerSearchRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Server feature flags alone must NEVER change Context semantics for
+      // other clients: explicit request header + scoped evaluation permission.
+      const readerModeHeader = request.headers["x-akp-s2-eval-reader-mode"];
+      const requestedDeferredReader = readerModeHeader !== undefined;
+      if (
+        requestedDeferredReader &&
+        readerModeHeader !== "defer-to-writer-v1"
+      ) {
+        return reply.code(400).send({ code: "INVALID_S2_EVAL_READER_MODE" });
+      }
+      if (
+        requestedDeferredReader &&
+        !hasSpaceAccess(actor, requestedSpace, "eval:run")
+      ) {
+        return reply.code(403).send({ code: "EVAL_PERMISSION_DENIED" });
+      }
+      const deferSourceReader =
+        requestedDeferredReader &&
+        process.env.AKP_S2_CONTEXT_DEFER_SOURCE_READER_EVAL_ENABLED ===
+          "true" &&
+        canDeferS2ContextSourceReader(parsed.data, {
+          requested: requestedDeferredReader,
+          evaluatorAuthorized: true,
+          shadow: process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true",
+          nativeWriter:
+            process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true",
+          compact:
+            process.env.AKP_S2_SOURCE_COMPACT_CONTEXT_EVAL_ENABLED === "true",
+        });
+      if (requestedDeferredReader && !deferSourceReader) {
+        return reply
+          .code(409)
+          .send({ code: "SOURCE_READER_DEFER_REQUIRES_SHADOW_WRITER" });
+      }
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -4703,6 +5217,7 @@ export function registerSearchRoutes(
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
+      markContextPhase("AUTHORIZE_SCOPE");
       let projectCode;
       try {
         projectCode = await resolveProjectCodeRetrieval(db, {
@@ -4758,22 +5273,10 @@ export function registerSearchRoutes(
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
         codeAdapterAvailable: projectCode?.available ?? false,
       });
-      const plan = reconcilePlanWithSearchMode(
-        planQuery(parsed.data.query, {
-          ...(parsed.data.intent
-            ? { requestedIntent: parsed.data.intent }
-            : {}),
-          capabilities,
-          queryShape: {
-            permissionSensitiveFederated:
-              parsed.data.federated || vaultIds.length > 1,
-            ...(parsed.data.projectId ? { ticketWorkProcess: true } : {}),
-            ...(parsed.data.mode === "PROJECT_CODE"
-              ? { codeSymbolOrPath: true }
-              : {}),
-          },
-        }),
-        parsed.data.mode,
+      const plan = planAuthorizedKnowledgeQuery(
+        parsed.data,
+        capabilities,
+        vaultIds.length,
       );
       const intent = plan.intent;
       const maxTokens = contextBudgetForIntent(intent, requestedMaxTokens);
@@ -4784,6 +5287,7 @@ export function registerSearchRoutes(
         ...(projectCode?.warnings ?? []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
+      const authorizedAssistedQueries: string[] = [];
       let truthState: RetrievalTruthState | undefined;
       let directAnswerabilityCandidates: readonly SearchHit[] | undefined;
       let reasoningTrace: unknown = null;
@@ -4806,6 +5310,13 @@ export function registerSearchRoutes(
             : {}),
           warningSink: retrievalWarnings,
           availableChannelSink: availableChannels,
+          assistedQuerySink: (variants) => {
+            authorizedAssistedQueries.splice(
+              0,
+              authorizedAssistedQueries.length,
+              ...variants,
+            );
+          },
           answerabilityCandidateSink: (candidates) => {
             directAnswerabilityCandidates = candidates;
           },
@@ -4974,6 +5485,7 @@ export function registerSearchRoutes(
         return result;
       };
 
+      markContextPhase("PLAN_INDEX");
       let hits: SearchHit[];
       try {
         if (requestedReasoningMode === "PLAN") {
@@ -5300,6 +5812,7 @@ export function registerSearchRoutes(
         }
         throw error;
       }
+      markContextPhase("RETRIEVE");
       const answerabilityPool =
         reasoningExecutionMode !== "PLAN" && directAnswerabilityCandidates
           ? directAnswerabilityCandidates
@@ -5363,6 +5876,7 @@ export function registerSearchRoutes(
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
 
+      markContextPhase("ANSWERABILITY");
       type MaterialConflictRow = {
         id: string;
         topic: string;
@@ -5589,6 +6103,48 @@ export function registerSearchRoutes(
         retrievalWarnings,
         availableChannels,
       );
+      // Only source identities enter the packet, never original SOURCE body.
+      // These references are discovery-only and cannot satisfy answerability.
+      markContextPhase("CONFLICT_CONTEXT");
+      const sourceDiscoveryRunForContext = parsed.data.includeSourceCandidates
+        ? await runAuthorizedSourceDiscovery(db, actor, {
+            spaceId: requestedSpace,
+            vaultIds,
+            query: parsed.data.query,
+            queryVariants: authorizedAssistedQueries,
+            limit: Math.min(6, scopedRequest.limit),
+          })
+        : null;
+      // Source Reader observations are diagnostic only: SOURCE candidates
+      // cannot satisfy answerability or be admitted as ContextSections.
+      // DEV experimental Context -> native Writer flow may defer this
+      // duplicate probe, provided the independent guarded Writer is enabled.
+      // The Writer still runs question + per-claim Readers, verifies original
+      // bytes and reauthorizes SOURCE after inference; Context never admits.
+      markContextPhase("SOURCE_DISCOVERY");
+      const sourceReaderObservations =
+        sourceDiscoveryRunForContext?.status === "SEARCHED" &&
+        !deferSourceReader
+          ? await observeSourcePassageEvidence(
+              parsed.data.query,
+              sourceDiscoveryRunForContext.candidates,
+              dependencies.evidenceVerifierMode === "ENFORCE" ||
+                dependencies.evidenceVerifierMode === "LAYERED"
+                ? dependencies.evidenceVerifier
+                : undefined,
+            )
+          : [];
+      markContextPhase("SOURCE_READER");
+      const sourceDiscovery = sourceDiscoveryRunForContext
+        ? sourceDiscoveryFromCandidates(
+            sourceDiscoveryRunForContext.status,
+            sourceDiscoveryRunForContext.candidates,
+            sourceReaderObservations,
+          )
+        : undefined;
+      if (sourceDiscoveryRunForContext?.status === "UNAVAILABLE") {
+        retrievalWarnings.push("SOURCE_CANDIDATE_DISCOVERY_UNAVAILABLE");
+      }
       let packet;
       let responsePacket;
       const continuationPayloads = new Map<
@@ -5638,7 +6194,13 @@ export function registerSearchRoutes(
                   sourceRevision: projectCode.sourceRevision,
                 }
               : null,
-            warnings: effectiveChannelState.warnings,
+            warnings: [
+              ...effectiveChannelState.warnings,
+              ...(deferSourceReader &&
+              sourceDiscoveryRunForContext?.status === "SEARCHED"
+                ? ["SOURCE_READER_DEFERRED_TO_WRITER_DEV"]
+                : []),
+            ],
             truth: truthState
               ? {
                   consistency: truthState.consistency,
@@ -5653,6 +6215,7 @@ export function registerSearchRoutes(
               trace: reasoningTrace,
             },
           },
+          ...(sourceDiscovery ? { sourceDiscovery } : {}),
           candidates: contextHits.map((hit) => {
             const detail = detailById.get(hit.documentId);
             const kind = kindOf(
@@ -5733,6 +6296,7 @@ export function registerSearchRoutes(
         }
         throw error;
       }
+      markContextPhase("PACKET_BUILD");
       const publicHandles = new Set(
         responsePacket.continuations.map((continuation) => continuation.handle),
       );
@@ -5743,6 +6307,50 @@ export function registerSearchRoutes(
         throw new Error("CONTEXT_CONTINUATION_PAYLOAD_MISSING");
       }
 
+      if (
+        sourceDiscovery &&
+        !(await sourceDiscoveryStillReadable(
+          db,
+          actor,
+          requestedSpace,
+          parsed.data.query,
+          sourceDiscovery,
+        ))
+      ) {
+        return reply
+          .code(409)
+          .send({ code: "SOURCE_DISCOVERY_REVISION_CHANGED" });
+      }
+      // Context may spend seconds inside a layered Reader before its
+      // packet is saved. Re-resolve the current database authority immediately
+      // before persistence, including every supported/conflicting source
+      // section. A revoked vault, narrowed path or changed SOURCE scope must
+      // never leave a persistently retrievable stale ContextPacket.
+      // Original object-store revision is separately checked by SOURCE Writer.
+      if (s2AdmissionMode(dependencies) === "LAYERED") {
+        try {
+          const freshScope = await resolveAuthorizedKnowledgeRetrieval(
+            db,
+            actor,
+            parsed.data,
+          );
+          if (
+            !searchPostInferenceAuthorityUnchanged(
+              actorScope,
+              freshScope,
+              contextHits,
+            )
+          ) {
+            throw new Error("CONTEXT_POST_INFERENCE_AUTHORITY_CHANGED");
+          }
+        } catch {
+          return reply
+            .code(409)
+            .send({ code: "CONTEXT_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
+        }
+      }
+
+      markContextPhase("REVALIDATE");
       const client = await db.pool.connect();
       try {
         await client.query("begin");
@@ -5810,6 +6418,7 @@ export function registerSearchRoutes(
       } finally {
         client.release();
       }
+      markContextPhase("PERSIST");
       return responsePacket;
     },
   );

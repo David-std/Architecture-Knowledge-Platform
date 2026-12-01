@@ -33,12 +33,24 @@ describe("API runtime configuration", () => {
       evidenceReader: null,
       queryTransformProvider: "disabled",
       bgeRerankEnabled: false,
+      modelWarmUp: true,
       bgeRerankMaxCandidates: 4,
       queryTranslation: null,
     });
     expect(
       loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: "240", PORT: "9090" }),
     ).toMatchObject({ rateLimitMax: 240, port: 9090 });
+  });
+
+  it("warms retrieval models up by default outside tests, unless disabled", () => {
+    expect(loadApiRuntimeConfig({}).modelWarmUp).toBe(true);
+    expect(loadApiRuntimeConfig({ NODE_ENV: "test" }).modelWarmUp).toBe(false);
+    expect(
+      loadApiRuntimeConfig({ AKP_MODEL_WARMUP: "false" }).modelWarmUp,
+    ).toBe(false);
+    expect(() => loadApiRuntimeConfig({ AKP_MODEL_WARMUP: "maybe" })).toThrow(
+      "AKP_MODEL_WARMUP",
+    );
   });
 
   it("keeps BGE relevance reranking disabled by default and bounded when explicitly enabled", () => {
@@ -49,15 +61,15 @@ describe("API runtime configuration", () => {
     expect(
       loadApiRuntimeConfig({
         AKP_S2_BGE_RERANK_ENABLED: "true",
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "8",
+        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "12",
       }),
     ).toMatchObject({
       bgeRerankEnabled: true,
-      bgeRerankMaxCandidates: 8,
+      bgeRerankMaxCandidates: 12,
     });
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "9",
+        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "33",
       }),
     ).toThrow("AKP_S2_BGE_RERANK_MAX_CANDIDATES");
     expect(() =>
