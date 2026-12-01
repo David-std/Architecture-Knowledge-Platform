@@ -9,7 +9,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { Postgres, grantVaultMembership } from "@akp/postgres";
+import {
+  Postgres,
+  grantVaultMembership,
+  recordSourceClassification,
+} from "@akp/postgres";
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -143,6 +147,7 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       "knowledge:read",
       "source:read",
       "source:write",
+      "knowledge:review",
     ]);
     await seedUser(readerId, readerToken, "VIEWER", [
       "knowledge:read",
@@ -178,6 +183,14 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       [vaultId],
     );
     await db.pool.query("delete from ingest_jobs where vault_id=$1", [vaultId]);
+    await db.pool.query(
+      "delete from source_classification_decisions where source_id in (select id from sources where vault_id=$1)",
+      [vaultId],
+    );
+    await db.pool.query(
+      "delete from source_classifications where source_id in (select id from sources where vault_id=$1)",
+      [vaultId],
+    );
     await db.pool.query("delete from sources where vault_id=$1", [vaultId]);
     await db.pool.query(
       "delete from api_tokens where user_id=any($1::uuid[])",
@@ -298,5 +311,86 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       headers: { authorization: `Bearer ${outsiderToken}` },
     });
     expect(outsider.statusCode).toBe(404);
+  });
+
+  it("shows proposed kinds to readers and lets only reviewers decide, within the profile", async () => {
+    const sourceId = randomUUID();
+    const body = Buffer.from("# Decision\n\nWe adopt queues.");
+    await db.pool.query(
+      `insert into sources(id,space_id,vault_id,title,source_uri,media_type,sha256,
+                           byte_size,object_key,metadata,model_residency,status)
+       values($1,$2,$3,'Queue decision','akp-upload:x','text/markdown',$4,$5,'k',
+              '{}'::jsonb,'EXTERNAL_ALLOWED','ACTIVE')`,
+      [sourceId, spaceId, vaultId, sha(body), body.length],
+    );
+    await recordSourceClassification(db, {
+      sourceId,
+      sourceHash: sha(body),
+      spaceId,
+      classifierKey: "a".repeat(64),
+      profileHash: "b".repeat(64),
+      profileRevisionId: null,
+      providerKind: "OLLAMA_LOCAL",
+      model: "test-classifier",
+      promptVersion: "test",
+      outcome: "CLASSIFIED",
+      labels: [
+        { kind: "decision", score: 0.9 },
+        { kind: "concept", score: 0.2 },
+      ],
+      selected: ["decision"],
+      language: "en",
+    });
+    const url = `/v1/sources/${sourceId}/classification`;
+    const read = await app.inject({
+      method: "GET",
+      url,
+      headers: { authorization: `Bearer ${readerToken}` },
+    });
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({
+      status: "PROPOSED",
+      kinds: ["decision"],
+      proposal: { model: "test-classifier", language: "en" },
+    });
+    expect(read.json().profile.kinds).toContain("decision");
+
+    const decide = (token: string, payload: unknown) =>
+      app.inject({
+        method: "POST",
+        url: `/v1/sources/${sourceId}/classification-decision`,
+        headers: { authorization: `Bearer ${token}` },
+        payload,
+      });
+    expect(
+      (await decide(readerToken, { kinds: ["rule"], note: "x" })).statusCode,
+    ).toBe(403);
+    const invented = await decide(writerToken, {
+      kinds: ["made-up-kind"],
+      note: "Trying a kind the profile does not declare",
+    });
+    expect(invented.statusCode).toBe(400);
+    expect(invented.json().code).toBe("KIND_NOT_IN_PROFILE");
+    const decided = await decide(writerToken, {
+      kinds: ["rule", "decision", "rule"],
+      note: "It records a decision and the rule that follows",
+    });
+    expect(decided.statusCode).toBe(200);
+    expect(decided.json().kinds).toEqual(["decision", "rule"]);
+    const audited = await db.pool.query(
+      "select count(*)::int n from audit_events where action='source.classification.decide' and resource_id=$1",
+      [sourceId],
+    );
+    expect(audited.rows[0]?.n).toBe(1);
+    const after = await app.inject({
+      method: "GET",
+      url,
+      headers: { authorization: `Bearer ${readerToken}` },
+    });
+    expect(after.json()).toMatchObject({
+      status: "DECIDED",
+      kinds: ["decision", "rule"],
+      proposal: { selected: ["decision"] },
+    });
   });
 });

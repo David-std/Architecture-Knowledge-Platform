@@ -691,6 +691,12 @@ function agentProcessRouteAction(
   ) {
     return "knowledge:read";
   }
+  if (
+    /^\/v1\/sources\/[^/]+\/classification$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }

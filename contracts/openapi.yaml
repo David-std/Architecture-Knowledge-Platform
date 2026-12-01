@@ -2107,6 +2107,121 @@ paths:
           description: >-
             Type not accepted, or the content does not match the extension
         "503": { description: Raw object store not configured }
+  /v1/sources/{id}/classification:
+    get:
+      tags: [Sources]
+      operationId: getSourceClassification
+      x-akp-permission: source:read
+      summary: Proposed and decided knowledge kinds of a source
+      description: >-
+        Kinds come from the vault's active knowledge profile. A proposal is
+        advisory organization: it never changes trust, review state or
+        permissions. A reviewer's decision for the current revision wins.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Classification of the current source revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sourceId, profile, kinds, status, proposal, decision]
+                properties:
+                  sourceId: { type: string, format: uuid }
+                  profile:
+                    type: object
+                    required: [profileId, profileHash, kinds]
+                    properties:
+                      profileId: { type: string }
+                      profileHash: { type: string }
+                      kinds: { type: array, items: { type: string } }
+                  kinds:
+                    type: array
+                    description: The reviewer's kinds when decided, else the proposal's
+                    items: { type: string }
+                  status:
+                    type: string
+                    enum: [DECIDED, PROPOSED, UNKNOWN, NOT_CLASSIFIED]
+                  proposal:
+                    type: [object, "null"]
+                    properties:
+                      outcome: { type: string, enum: [CLASSIFIED, UNKNOWN] }
+                      labels:
+                        type: array
+                        items:
+                          type: object
+                          required: [kind, score]
+                          properties:
+                            kind: { type: string }
+                            score: { type: number, minimum: 0, maximum: 1 }
+                      selected: { type: array, items: { type: string } }
+                      language: { type: [string, "null"] }
+                      model: { type: string }
+                      profileHash: { type: string }
+                      classifiedAt: { type: string, format: date-time }
+                  decision:
+                    type: [object, "null"]
+                    properties:
+                      kinds: { type: array, items: { type: string } }
+                      note: { type: string }
+                      decidedAt: { type: string, format: date-time }
+        "404":
+          { description: Source not found or not readable as a whole vault }
+  /v1/sources/{id}/classification-decision:
+    post:
+      tags: [Reviews]
+      operationId: decideSourceClassification
+      x-akp-permission: knowledge:review
+      summary: Record a reviewer's knowledge kinds for the source's current revision (audited)
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kinds, note]
+              properties:
+                kinds:
+                  type: array
+                  maxItems: 12
+                  description: Kinds declared by the vault's active profile; empty means none fits
+                  items: { type: string }
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Recorded kinds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sourceId, kinds, note]
+                properties:
+                  sourceId: { type: string, format: uuid }
+                  kinds: { type: array, items: { type: string } }
+                  note: { type: string }
+        "400":
+          description: >-
+            Invalid decision, or KIND_NOT_IN_PROFILE for a kind the active
+            profile does not declare
+        "403": { description: No review permission }
+        "404":
+          {
+            description: Source not found or not reviewable across its whole space,
+          }
   /v1/sources/{id}/original:
     get:
       tags: [Sources]
@@ -6074,7 +6189,7 @@ components:
         screenedAt: { type: string, format: date-time }
     ModelRole:
       type: string
-      enum: [ANSWER_WRITER, SOURCE_SCREENING]
+      enum: [ANSWER_WRITER, SOURCE_SCREENING, DOCUMENT_CLASSIFIER]
     ModelRoleSetting:
       oneOf:
         - type: object

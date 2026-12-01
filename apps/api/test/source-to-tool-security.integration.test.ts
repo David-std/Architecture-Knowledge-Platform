@@ -499,6 +499,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     expect(initial.json().roles).toEqual([
       expect.objectContaining({ role: "ANSWER_WRITER", source: "DEPLOYMENT" }),
       expect.objectContaining({ role: "SOURCE_SCREENING", source: "OFF" }),
+      expect.objectContaining({ role: "DOCUMENT_CLASSIFIER", source: "OFF" }),
     ]);
     const hosted = {
       providerKind: "ANTHROPIC",

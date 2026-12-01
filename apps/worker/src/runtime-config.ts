@@ -3,7 +3,7 @@ export interface WorkerRuntimeConfig {
   eventLeaseSeconds: number;
   lintIntervalMs: number;
   providerSyncIntervalMs: number;
-  sourceScreeningIntervalMs: number;
+  sourceAnalysisIntervalMs: number;
   drainDeadlineMs: number;
 }
 
@@ -42,9 +42,9 @@ export function loadWorkerRuntimeConfig(
       10_000,
       positiveIntegerSetting(env, "AKP_PROVIDER_SYNC_INTERVAL_MS", 60_000),
     ),
-    sourceScreeningIntervalMs: Math.max(
+    sourceAnalysisIntervalMs: Math.max(
       5_000,
-      positiveIntegerSetting(env, "AKP_SOURCE_SCREENING_INTERVAL_MS", 30_000),
+      positiveIntegerSetting(env, "AKP_SOURCE_ANALYSIS_INTERVAL_MS", 30_000),
     ),
     drainDeadlineMs: positiveIntegerSetting(
       env,

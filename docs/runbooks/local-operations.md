@@ -174,7 +174,7 @@ without restarting the API:
 
 **Source screening.** Assigning a model to **Revisor de fuentes** on the
 Modelos page turns on advisory screening for that space. The worker screens new
-or changed documents on idle ticks (`AKP_SOURCE_SCREENING_INTERVAL_MS`, default
+or changed documents on idle ticks (`AKP_SOURCE_ANALYSIS_INTERVAL_MS`, default
 30000, at least 5000), five per space per pass. A changed document or screener
 is screened again, and failed attempts are retried after an hour. Results are
 listed per base under **Seguridad**, where a reviewer can record that a flagged
@@ -212,6 +212,18 @@ Each source page shows the original next to the fragments extracted from it.
 Selecting a fragment moves a PDF to its page. `GET /v1/sources/{id}/original`
 serves only PDF and raster images inline; every other type is a download
 under a sandboxing content policy.
+
+## Document classification
+
+Assigning a model to **Clasificador de documentos** on the Modelos page makes
+the worker propose the knowledge kinds of every ingested source. The kinds
+come from the active profile of the source's vault: several kinds, or none.
+Proposals run in the same idle pass as source screening
+(`AKP_SOURCE_ANALYSIS_INTERVAL_MS`). Each source page shows the proposal with
+its confidences, and a reviewer confirms or corrects it; the decision is
+audited and never changes the document's trust. Profiles may describe each
+kind in one line (`knowledgeKinds.<kind>.description`), which the classifier
+sees.
 
 ## Rebuild derived projections
 

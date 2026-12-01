@@ -70,6 +70,7 @@ import { resolveSourceModelResidency } from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
 import { syncConfiguredProviderConnectors } from "./provider-source-sync.js";
 import { runSourceScreeningPass } from "./source-screening.js";
+import { runSourceClassificationPass } from "./source-classification.js";
 import {
   assertClaimedIngestJob,
   transitionClaimedIngestJob,
@@ -139,18 +140,28 @@ const authorEmail = process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost";
 const lintIntervalMs = runtimeConfig.lintIntervalMs;
 let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
-let nextSourceScreeningAt = 0;
+let nextSourceAnalysisAt = 0;
 
-async function runSourceScreeningIfDue(): Promise<void> {
-  if (Date.now() < nextSourceScreeningAt) return;
-  nextSourceScreeningAt = Date.now() + runtimeConfig.sourceScreeningIntervalMs;
-  const summary = await runSourceScreeningPass(db);
-  if (summary.failed || summary.unavailable)
+/** Advisory source screening and kind proposals, on idle ticks. */
+async function runSourceAnalysisIfDue(): Promise<void> {
+  if (Date.now() < nextSourceAnalysisAt) return;
+  nextSourceAnalysisAt = Date.now() + runtimeConfig.sourceAnalysisIntervalMs;
+  const screening = await runSourceScreeningPass(db);
+  if (screening.failed || screening.unavailable)
     process.stderr.write(
-      `${JSON.stringify({ level: "warn", code: "SOURCE_SCREENING_DEGRADED", ...summary })}\n`,
+      `${JSON.stringify({ level: "warn", code: "SOURCE_SCREENING_DEGRADED", ...screening })}\n`,
     );
-  // A full batch suggests more pending documents: continue on the next idle tick.
-  if (summary.screened >= 5) nextSourceScreeningAt = 0;
+  const classification = await runSourceClassificationPass(db);
+  if (classification.failed || classification.unavailable)
+    process.stderr.write(
+      `${JSON.stringify({ level: "warn", code: "SOURCE_CLASSIFICATION_DEGRADED", ...classification })}\n`,
+    );
+  // A full batch suggests more pending work: continue on the next idle tick.
+  if (
+    screening.screened >= 5 ||
+    classification.classified + classification.unknown >= 5
+  )
+    nextSourceAnalysisAt = 0;
 }
 
 async function runProviderSyncIfDue(force = false): Promise<void> {
@@ -1197,7 +1208,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     if (!job) {
       await runScheduledLintIfDue();
       await runProviderSyncIfDue();
-      await runSourceScreeningIfDue();
+      await runSourceAnalysisIfDue();
       if (eventHandled) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

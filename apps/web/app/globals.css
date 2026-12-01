@@ -3395,3 +3395,19 @@ table button {
   background: transparent;
   color: var(--text);
 }
+.classification-kinds {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+}
+.classification-kinds label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}

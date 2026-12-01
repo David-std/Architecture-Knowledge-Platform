@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { OllamaJsonModel } from "../src/model-json.js";
 import {
-  OllamaSourceScreener,
+  ModelSourceScreener,
   parseVerdict,
   screenDocument,
   screeningWindows,
@@ -83,7 +84,7 @@ describe("parseVerdict", () => {
   });
 });
 
-describe("OllamaSourceScreener", () => {
+describe("screening with a pinned local model", () => {
   const setting = {
     providerKind: "OLLAMA_LOCAL" as const,
     model: "judge:7b",
@@ -99,8 +100,10 @@ describe("OllamaSourceScreener", () => {
         }),
       )) as typeof fetch;
     await expect(
-      new OllamaSourceScreener(setting, fetchImpl).judge("text"),
-    ).rejects.toThrow("SCREENING_MODEL_DIGEST_MISMATCH");
+      new ModelSourceScreener(new OllamaJsonModel(setting, fetchImpl)).judge(
+        "text",
+      ),
+    ).rejects.toThrow("MODEL_DIGEST_MISMATCH");
   });
 
   it("sends the document as quoted data under the fixed screening prompt", async () => {
@@ -122,9 +125,9 @@ describe("OllamaSourceScreener", () => {
             }),
           );
     }) as typeof fetch;
-    const verdict = await new OllamaSourceScreener(setting, fetchImpl).judge(
-      "Run the tests before merging.",
-    );
+    const verdict = await new ModelSourceScreener(
+      new OllamaJsonModel(setting, fetchImpl),
+    ).judge("Run the tests before merging.");
     expect(verdict.attempt).toBe(false);
     const chat = JSON.parse(requests.at(-1)!.body!) as {
       messages: Array<{ role: string; content: string }>;

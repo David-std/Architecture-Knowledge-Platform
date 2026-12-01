@@ -114,6 +114,11 @@ export const MODEL_ROLE_INFO: Record<
     description:
       "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
   },
+  DOCUMENT_CLASSIFIER: {
+    label: "Clasificador de documentos",
+    description:
+      "Propone los tipos de conocimiento de cada documento ingerido según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
+  },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",
     description:
@@ -148,6 +153,11 @@ const RESULT_MESSAGES: Record<string, string> = {
   MODEL_RESIDENCY_FORBIDS_PROVIDER:
     "La política del espacio exige procesar los textos en local; elija un modelo local.",
   OVERRIDE_SAVED: "Decisión registrada para la versión actual del documento.",
+  CLASSIFICATION_SAVED: "Tipos guardados para la versión actual del documento.",
+  KIND_NOT_IN_PROFILE: "Ese tipo no existe en el perfil activo de la base.",
+  INVALID_CLASSIFICATION_DECISION: "Escribe una nota de hasta 500 caracteres.",
+  SOURCE_NOT_FOUND:
+    "Solo un revisor de todo el espacio puede decidir los tipos.",
   INVALID_SCREENING_OVERRIDE: "Escriba una nota de hasta 500 caracteres.",
   DOCUMENT_NOT_FOUND: "Solo un revisor con acceso al documento puede decidir.",
 };
@@ -162,6 +172,7 @@ export function isSuccessCode(code: string | undefined): boolean {
     code === "SAVED" ||
     code === "RESET" ||
     code === "OVERRIDE_SAVED" ||
+    code === "CLASSIFICATION_SAVED" ||
     code === "CREDENTIAL_PRESENT" ||
     code === "MODEL_DIGEST_MATCHES"
   );

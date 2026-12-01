@@ -49,6 +49,7 @@ import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerSourceOriginalRoutes } from "./routes/source-original.js";
+import { registerSourceClassificationRoutes } from "./routes/source-classification.js";
 import { registerReviewRoutes } from "./routes/reviews.js";
 import { registerEvaluationRoutes } from "./routes/evaluation.js";
 import { registerProjectRoutes } from "./routes/projects.js";
@@ -618,6 +619,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerIngestRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
   registerSourceOriginalRoutes(app, db, rawObjectStore);
+  registerSourceClassificationRoutes(app, db);
   registerRetrievalSettingsRoutes(app, db, {
     rerankAvailable: !!crossEncoderReranker,
     maxRerankCandidates: 32,

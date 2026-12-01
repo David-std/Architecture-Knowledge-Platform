@@ -25,6 +25,7 @@ export * from "./operational-reconciliation.js";
 export * from "./database-safety.js";
 export * from "./model-roles.js";
 export * from "./source-screening.js";
+export * from "./source-classification.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

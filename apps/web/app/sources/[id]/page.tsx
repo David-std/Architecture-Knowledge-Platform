@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { akp } from "../../../lib/api";
+import { akp, akpOptional } from "../../../lib/api";
+import {
+  ClassificationPanel,
+  type ClassificationView,
+} from "./classification-panel";
 import { artifactFragments, formatBytes } from "../../../lib/ingest";
 import { SourceViewer } from "./source-viewer";
 
@@ -107,11 +111,17 @@ function scalarMetadata(
 
 export default async function SourcePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ result?: string }>;
 }) {
   const { id } = await params;
+  const { result: actionResult } = await searchParams;
   const result = await akp<SourceResponse>(`/v1/operator/sources/${id}`);
+  const classification = await akpOptional<ClassificationView>(
+    `/v1/sources/${encodeURIComponent(id)}/classification`,
+  );
   const { source } = result;
 
   return (
@@ -137,6 +147,14 @@ export default async function SourcePage({
           result.artifacts[0]?.document_artifact ?? {},
         )}
       />
+
+      {classification ? (
+        <ClassificationPanel
+          sourceId={source.id}
+          view={classification}
+          result={actionResult}
+        />
+      ) : null}
 
       <h2>Extracción estructurada</h2>
       {result.artifacts.length ? (

@@ -242,7 +242,7 @@ function RoleSection({
           <ProviderForm
             title="Anthropic (alojado)"
             note={
-              role.role === "SOURCE_SCREENING"
+              role.role !== "ANSWER_WRITER"
                 ? "El texto completo de cada documento se envía al proveedor. Requiere que el operador defina la variable en el servidor."
                 : "Los pasajes citados se envían al proveedor. Requiere que el operador defina la variable en el servidor."
             }
