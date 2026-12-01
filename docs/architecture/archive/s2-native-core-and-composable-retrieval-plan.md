@@ -1,7 +1,7 @@
 # AKP S2: native retrieval core and composable, source-governed RAG
 
 Status: **engineering groundwork / shadow candidates only**. Updated 2026-11-03.
-The S2 release gate remains OPEN, E5 is SHADOW and S3–S5 are BLOCKED. This document is a companion to the [retrieval consolidation plan](./s2-retrieval-consolidation-plan.md), [experiment ledger](./s2-semantic-experiments-and-integration-ledger.md), [source-E5 integrated flow](./s2-source-e5-integrated-flow.md) and private G0–G13 benchmark handoffs. It does **not** replace their gates, original review procedures or PR #38's approval requirements.
+The S2 release gate remains OPEN, E5 is SHADOW and S3–S5 are BLOCKED. This document is a companion to the [retrieval consolidation plan](s2-retrieval-consolidation-plan.md), [experiment ledger](../s2-semantic-experiments-and-integration-ledger.md), [source-E5 integrated flow](s2-source-e5-integrated-flow.md) and private G0–G13 benchmark handoffs. It does **not** replace their gates, original review procedures or PR #38's approval requirements.
 
 ## 1. Composition, not a new competing engine
 

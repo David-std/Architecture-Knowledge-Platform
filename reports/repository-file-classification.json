@@ -2397,6 +2397,111 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/answer-pipeline.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/README.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-adjudication-continuity-checkpoint.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-authenticated-http-writer-development.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-authorized-source-rebinding.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-configurable-engine-consolidation-audit.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-esa-external-review-continuity.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-http-originals-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-independent-evaluation-readiness.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-native-core-and-composable-retrieval-plan.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-native-writer-diagnostics.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-owner-controlled-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-pipeline-diagnosis-and-candidate-lab.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-pipeline-stage-audit-G80-G87.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-prospective-provider-and-live-custody-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-question-role-claim-relation-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-retrieval-consolidation-plan.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-retrieved-writer-development.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-reviewed-original-source-service.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-section-parent-shadow.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/archive/s2-source-e5-integrated-flow.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/audit-export.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2467,42 +2572,7 @@
       "reason": "product documentation"
     },
     {
-      "path": "docs/architecture/s2-adjudication-continuity-checkpoint.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-authenticated-http-writer-development.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-authorized-source-rebinding.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-configurable-engine-consolidation-audit.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-esa-external-review-continuity.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
       "path": "docs/architecture/s2-evaluation-protocol.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-http-originals-evaluation.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-independent-evaluation-readiness.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -2512,32 +2582,7 @@
       "reason": "product documentation"
     },
     {
-      "path": "docs/architecture/s2-native-core-and-composable-retrieval-plan.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-native-writer-diagnostics.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-owner-controlled-evaluation.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
       "path": "docs/architecture/s2-owner-editorial-authority.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-pipeline-diagnosis-and-candidate-lab.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-pipeline-stage-audit-G80-G87.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -2547,47 +2592,12 @@
       "reason": "product documentation"
     },
     {
-      "path": "docs/architecture/s2-prospective-provider-and-live-custody-evaluation.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-question-role-claim-relation-evaluation.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-retrieval-consolidation-plan.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-retrieved-writer-development.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
       "path": "docs/architecture/s2-review-calibration-rubric.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
     {
-      "path": "docs/architecture/s2-reviewed-original-source-service.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-section-parent-shadow.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
       "path": "docs/architecture/s2-semantic-experiments-and-integration-ledger.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
-      "path": "docs/architecture/s2-source-e5-integrated-flow.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },

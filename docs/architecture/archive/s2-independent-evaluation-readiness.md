@@ -1,14 +1,14 @@
 # S2 independent evaluation readiness: exact writer passages and family-disjoint freeze
 
-**Stage-by-stage S2 pipeline diagnosis and self-run candidate comparisons:** see [S2 pipeline diagnosis and candidate lab](./s2-pipeline-diagnosis-and-candidate-lab.md). This documents two new synthetic corpora, multiple local pipeline options, false-abstention causes and a shadow-only exact-quote attribution candidate. Do not use these trials to accept a gate or send new reviewer packs.
+**Stage-by-stage S2 pipeline diagnosis and self-run candidate comparisons:** see [S2 pipeline diagnosis and candidate lab](s2-pipeline-diagnosis-and-candidate-lab.md). This documents two new synthetic corpora, multiple local pipeline options, false-abstention causes and a shadow-only exact-quote attribution candidate. Do not use these trials to accept a gate or send new reviewer packs.
 
-**Authenticated HTTP search-to-writer development evidence:** see [S2 authenticated HTTP writer bridge](./s2-authenticated-http-writer-development.md), with real bearer-authenticated local Fastify, no exploratory-hit promotion and explicit false-abstention reporting. These development observations are not an independent real-source release holdout.
+**Authenticated HTTP search-to-writer development evidence:** see [S2 authenticated HTTP writer bridge](s2-authenticated-http-writer-development.md), with real bearer-authenticated local Fastify, no exploratory-hit promotion and explicit false-abstention reporting. These development observations are not an independent real-source release holdout.
 
-**Actual authorized retrieval-to-writer development path:** see [S2 retrieved writer bridge](./s2-retrieved-writer-development.md), validated only on an isolated synthetic PostgreSQL fixture with pinned native Qwen raw requests/responses, not the production HTTP route.
+**Actual authorized retrieval-to-writer development path:** see [S2 retrieved writer bridge](s2-retrieved-writer-development.md), validated only on an isolated synthetic PostgreSQL fixture with pinned native Qwen raw requests/responses, not the production HTTP route.
 
-**Local writer output diagnostics:** see [S2 native structured-writer diagnostics](./s2-native-writer-diagnostics.md). This is synthetic/development-only and does not supersede the frozen eight-case owner pilot.
+**Local writer output diagnostics:** see [S2 native structured-writer diagnostics](s2-native-writer-diagnostics.md). This is synthetic/development-only and does not supersede the frozen eight-case owner pilot.
 
-**Personal project path:** see [S2 owner-controlled evaluation pilot](./s2-owner-controlled-evaluation.md) for owner-custodial precommits, blinded X/Y reviews, full original file provenance and exact quote auditing. It is an internal evidence tier and **does not claim external independence or supersede the formal gate**.
+**Personal project path:** see [S2 owner-controlled evaluation pilot](s2-owner-controlled-evaluation.md) for owner-custodial precommits, blinded X/Y reviews, full original file provenance and exact quote auditing. It is an internal evidence tier and **does not claim external independence or supersede the formal gate**.
 
 **Status: preparation-only; S2 OPEN, E5 SHADOW, S3–S5 BLOCKED.** Nothing here is a new production search path, source authorization bypass, admission rule, deployed writer, calibration target or release gold.
 

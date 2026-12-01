@@ -5,8 +5,8 @@
 ## 1. Leer en este orden antes de continuar
 
 1. Este índice y las restricciones de los planes vivos.
-2. [Plan operativo S2](./s2-retrieval-consolidation-plan.md): arquitectura, límites y decisiones históricas.
-3. [Ledger semántico e integración](./s2-semantic-experiments-and-integration-ledger.md): denominadores, pruebas rechazadas, implementado frente a medido.
+2. [Plan operativo S2](s2-retrieval-consolidation-plan.md): arquitectura, límites y decisiones históricas.
+3. [Ledger semántico e integración](../s2-semantic-experiments-and-integration-ledger.md): denominadores, pruebas rechazadas, implementado frente a medido.
 4. `reports/local/esa/external-review-20261110/AKP_S2_Revision_Independiente_Claude_Fable_G0-G271.md` — **diagnóstico**, no veredicto de seguridad. SHA-256 `22fa0cfa2e1b1f03b56f06386e6003b56396f72a182dd4408703a7ae6821ce27`.
 5. `reports/local/esa/external-review-20261110/AKP_S2_Plan_Maestro_ESA_para_Codex.md` — **propuesta de ejecución**, SHA-256 `26935645b91f791643cc49ec625d39cd742149ea32fda7a7c6e5dc8e849ad84a`.
 6. Handoff G252 (`reports/local/s2-g80-pipeline-20261108/G252-00-HANDOFF-MAESTRO-G0-G251-20261109.md`), G271 (`.../G271-HANDOFF-AKP-S2-G260-G270-20261110.md`) y recibo G271 (`.../G271-FINAL-VERIFICADO-20261110.json`). Reconstruir la cronología a partir de recibos, no de una sola sinopsis.

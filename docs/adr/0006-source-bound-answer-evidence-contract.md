@@ -4,7 +4,7 @@
 - **Date:** 2026-10-25.
 - **PR:** [#38](https://github.com/David-std/Architecture-Knowledge-Platform/pull/38), remains draft.
 - **Decisions superseded:** the old optional extracted-answer check inside `ReaderEvidenceVerifier`; not ADR 0004 or the source/knowledge trust boundary in ADR 0005.
-- **Evidence:** [S2 master ledger §§45–49](../architecture/s2-semantic-experiments-and-integration-ledger.md), [retrieval-flow audit](../architecture/retrieval-flow-audit.md), [admission research](../architecture/evidence-admission-research.md), [S2 detailed pipeline diagnosis](../architecture/s2-pipeline-diagnosis-and-candidate-lab.md).
+- **Evidence:** [S2 master ledger §§45–49](../architecture/s2-semantic-experiments-and-integration-ledger.md), [retrieval-flow audit](../architecture/retrieval-flow-audit.md), [admission research](../architecture/evidence-admission-research.md), [S2 detailed pipeline diagnosis](../architecture/archive/s2-pipeline-diagnosis-and-candidate-lab.md).
 
 ## Context
 
