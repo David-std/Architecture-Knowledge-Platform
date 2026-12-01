@@ -8,15 +8,15 @@ Esta sección sustituye la arquitectura de información de abajo; las reglas de 
 
 **Navegación lateral (áreas de producto, en este orden):**
 
-| Área                         | Ruta               | Qué resuelve                                                                                                                                       |
-| ---------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Preguntar                    | `/ask`             | Pregunta → respuesta con cada afirmación citada a un tramo exacto; panel de fuentes con documento, confianza y vista del tramo; aviso si cita fuentes no revisadas |
-| Bases de conocimiento        | `/knowledge-bases` | Vaults como datasets: documentos, estado de indexación, vista del documento original (PDF/imagen/Markdown) con fragmentos, clasificación propuesta y prueba de recuperación |
-| Ingesta                      | `/ingest`, `/jobs` | Subir o capturar fuentes multimodales, seguir el procesamiento, ver clasificación propuesta y riesgos detectados                                     |
-| Equipo                       | `/team`            | Personas y sus agentes, sesiones activas, claims, traspasos pendientes, PR/issues/tickets enlazados                                                 |
-| Revisiones                   | `/reviews`         | Cola de propuestas con diff, evidencia e impacto                                                                                                    |
-| Integraciones                | `/integrations`    | Fuentes de datos (Git, webhook, Jira/Linear de solo lectura), modelos (Writer, embeddings, reranker), conexión MCP y credenciales de agente        |
-| Administración               | `/admin/*`         | Espacios, perfiles, salud, auditoría (destinos poco frecuentes)                                                                                     |
+| Área                  | Ruta               | Qué resuelve                                                                                                                                                                |
+| --------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preguntar             | `/ask`             | Pregunta → respuesta con cada afirmación citada a un tramo exacto; panel de fuentes con documento, confianza y vista del tramo; aviso si cita fuentes no revisadas          |
+| Bases de conocimiento | `/knowledge-bases` | Vaults como datasets: documentos, estado de indexación, vista del documento original (PDF/imagen/Markdown) con fragmentos, clasificación propuesta y prueba de recuperación |
+| Ingesta               | `/ingest`, `/jobs` | Subir o capturar fuentes multimodales, seguir el procesamiento, ver clasificación propuesta y riesgos detectados                                                            |
+| Equipo                | `/team`            | Personas y sus agentes, sesiones activas, claims, traspasos pendientes, PR/issues/tickets enlazados                                                                         |
+| Revisiones            | `/reviews`         | Cola de propuestas con diff, evidencia e impacto                                                                                                                            |
+| Integraciones         | `/integrations`    | Fuentes de datos (Git, webhook, Jira/Linear de solo lectura), modelos (Writer, embeddings, reranker), conexión MCP y credenciales de agente                                 |
+| Administración        | `/admin/*`         | Espacios, perfiles, salud, auditoría (destinos poco frecuentes)                                                                                                             |
 
 Decisiones, grafo, evaluaciones y fuentes en bruto siguen accesibles desde el área a la que sirven, no como entradas de primer nivel.
 
