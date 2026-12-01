@@ -32,7 +32,7 @@ export interface FrozenOriginalReference {
   bodyStartUtf16: number;
   bodyEndUtf16: number;
 }
-export type S2Passage = {
+export type WriterPassage = {
   id: string;
   text: string;
   /**
@@ -62,7 +62,7 @@ export type WriterProbeInput = {
   temperature: 0;
   seed: number;
   maxTokens: number;
-  passages: S2Passage[];
+  passages: WriterPassage[];
 };
 export type FrozenRequest = {
   schemaVersion: "akp.s2.writer-exact-request.v1";
@@ -81,7 +81,7 @@ export type FrozenRequest = {
     textSha256: string;
     textUtf16Length: number;
     source: "ORIGINAL_LITERAL_MATCH" | "UNBOUND_PROJECTION";
-    original: S2Passage["original"];
+    original: WriterPassage["original"];
   }[];
   allPassagesLiteralOriginalBound: boolean;
   originalCustodianIndependentlyAttested: false;

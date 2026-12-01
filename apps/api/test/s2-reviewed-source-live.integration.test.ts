@@ -23,7 +23,7 @@ import {
 import type { SearchHit } from "@akp/contracts";
 import { createS2ReviewedSourcePropositionPort } from "../src/s2-reviewed-source-proposition-service.js";
 import { observeS2ProjectedQuestionAgainstReviewedSource } from "../src/s2-projected-question-source-shadow.js";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 import {
   summarizeS2DevelopmentFullHttp,
   summarizeS2DevelopmentHttpJourney,
@@ -1736,7 +1736,7 @@ run(
         }>("select packet from context_packets where id=$1", [packetId]);
         const frozen = packetRow.rows[0]?.packet;
         expect(frozen?.packetId).toBe(packetId);
-        const provider = new S2PinnedLocalOllamaWriter({
+        const provider = new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -1960,7 +1960,7 @@ run(
     itRealNative(
       "uses real pinned local Ollama through authenticated HTTP, retaining every release gate",
       async () => {
-        const realProvider = new S2PinnedLocalOllamaWriter({
+        const realProvider = new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -2085,7 +2085,7 @@ run(
     itRealHttpMetrics(
       "measures bounded repeated FULL HTTP Writer responses with real pinned Ollama and both guarded modes (DEV ONLY)",
       async () => {
-        const realProvider = new S2PinnedLocalOllamaWriter({
+        const realProvider = new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -2316,7 +2316,7 @@ run(
             approvedUnitGovernanceEnabled ? reviewedUnitId : undefined,
           );
         }
-        const native = new S2PinnedLocalOllamaWriter({
+        const native = new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
@@ -2995,7 +2995,7 @@ run(
         if (legacyThreeRequest && singleRetrieval) {
           throw new Error("S2_DEV_HTTP_JOURNEY_MODES_MUTUALLY_EXCLUSIVE");
         }
-        const nativeProvider = new S2PinnedLocalOllamaWriter({
+        const nativeProvider = new PinnedOllamaAnswerWriter({
           model: process.env.AKP_S2_REAL_NATIVE_MODEL ?? "",
           modelDigestSha256: process.env.AKP_S2_REAL_NATIVE_DIGEST ?? "",
           codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",

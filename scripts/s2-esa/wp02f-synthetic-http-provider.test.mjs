@@ -6,7 +6,7 @@ import {
   FAULT_KINDS,
 } from "./wp02f-synthetic-http-provider.mjs";
 import { freezeSyntheticCase } from "./wp02e-provider-fault-probe.mjs";
-import { observeS2AtomicNativeWriter } from "../../packages/evaluation/dist/index.js";
+import { observeAtomicNativeWriter } from "../../packages/evaluation/dist/index.js";
 import { diagnoseClaimBindingSurface } from "./claim-binding-diagnostics.mjs";
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -37,7 +37,7 @@ test("real compiled Writer parser handles each injected request without real mod
       sourceActorByDocument: f.sourceActorByDocument,
       callOrdinal: i,
     });
-    const observation = observeS2AtomicNativeWriter(
+    const observation = observeAtomicNativeWriter(
       f.built.freeze,
       f.built.requestBytes,
       injected.responseBytes,
@@ -129,7 +129,7 @@ test("the provider does not claim semantic validity even when actor is present",
     sourceActorByDocument: f.sourceActorByDocument,
     callOrdinal: 7,
   });
-  const observed = observeS2AtomicNativeWriter(
+  const observed = observeAtomicNativeWriter(
     f.built.freeze,
     f.built.requestBytes,
     r.responseBytes,

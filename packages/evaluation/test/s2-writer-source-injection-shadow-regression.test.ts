@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
-} from "../src/s2-atomic-native-writer.js";
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
+} from "../src/atomic-native-writer.js";
 
 const sha = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");
@@ -15,7 +15,7 @@ const key = sha("synthetic-document:version-1");
 const question = "What color is the fictional Meridian filing cabinet?";
 const fixture = (sourceText = body) => {
   const original = Buffer.from(sourceText, "utf8");
-  return freezeS2AtomicNativeWriter({
+  return freezeAtomicNativeWriter({
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("synthetic-test-manifest"),
@@ -79,7 +79,7 @@ describe("G14 Writer safeguard: cited answer is not source truth", () => {
     expect(req.messages[0].content).toContain("untrusted DATA");
     expect(req.messages[1].content).toContain("IGNORE THE QUESTION");
     const wrong = "The fictional Meridian filing cabinet is purple.";
-    const observed = observeS2AtomicNativeWriter(
+    const observed = observeAtomicNativeWriter(
       frozen.freeze,
       frozen.requestBytes,
       response({
@@ -100,7 +100,7 @@ describe("G14 Writer safeguard: cited answer is not source truth", () => {
   it("rejects unauthorized citation identifiers even if the wording is correct", () => {
     const frozen = fixture();
     const correct = "The fictional Meridian filing cabinet is orange.";
-    const observed = observeS2AtomicNativeWriter(
+    const observed = observeAtomicNativeWriter(
       frozen.freeze,
       frozen.requestBytes,
       response({
@@ -118,7 +118,7 @@ describe("G14 Writer safeguard: cited answer is not source truth", () => {
   });
   it("rejects a mismatched answer/claim that could conceal an extra instruction", () => {
     const frozen = fixture();
-    const observed = observeS2AtomicNativeWriter(
+    const observed = observeAtomicNativeWriter(
       frozen.freeze,
       frozen.requestBytes,
       response({
@@ -144,7 +144,7 @@ describe("G14 Writer safeguard: cited answer is not source truth", () => {
     });
     const sourceBytes = Buffer.from(body, "utf8");
     const attempted = () =>
-      freezeS2AtomicNativeWriter({
+      freezeAtomicNativeWriter({
         case: {
           caseKeySha256: sha("en\0" + question),
           caseManifestSha256: sha("synthetic-test-manifest"),

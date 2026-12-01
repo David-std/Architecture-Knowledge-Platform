@@ -6,7 +6,7 @@ import {
   validateExactWriterRequest,
   type WriterProbeInput,
   type FrozenOriginalReference,
-} from "../src/s2-writer-passage-capture.js";
+} from "../src/writer-passage-capture.js";
 const sha = (v: string | Uint8Array) =>
   createHash("sha256").update(v).digest("hex");
 const doc =

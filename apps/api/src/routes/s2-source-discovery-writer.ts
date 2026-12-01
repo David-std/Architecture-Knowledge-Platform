@@ -12,8 +12,8 @@ import type { ObjectStore } from "@akp/object-store";
 import type { Postgres } from "@akp/postgres";
 import type { QueryConditionedEvidenceVerifier } from "@akp/retrieval";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
   assessS2G25DualSemanticShadow,
   type S2G25DualSemanticResult,
   type S2G25SemanticModel,
@@ -21,7 +21,7 @@ import {
   type FrozenOriginalReference,
 } from "@akp/evaluation";
 import { actorOf, hasSpaceAccess, requirePermission } from "../auth.js";
-import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import { createS2G25LiveSourceRevalidator } from "../s2-g25-source-read-revalidation.js";
 import { readAndVerifyRawEvidence } from "./audit-export.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
@@ -218,7 +218,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
   app: FastifyInstance,
   db: Postgres,
   store: ObjectStore,
-  provider: S2AtomicWriterProvider,
+  provider: AnswerWriterProvider,
   verifier?: QueryConditionedEvidenceVerifier,
   privateReviewSink?: S2PrivateShadowReviewSink,
   nativeLexicalShadowSink?: S2PrivateNativeSourceShadowSink,
@@ -504,9 +504,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
           productionAdmission: false,
           releaseGateAccepted: false,
         };
-      let frozen: ReturnType<typeof freezeS2AtomicNativeWriter>;
+      let frozen: ReturnType<typeof freezeAtomicNativeWriter>;
       try {
-        frozen = freezeS2AtomicNativeWriter({
+        frozen = freezeAtomicNativeWriter({
           case: testCase,
           originals,
           contextTokens: writerContextTokens,
@@ -537,7 +537,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
             JSON.stringify(passages.map((p) => p.original)),
           );
           try {
-            frozen = freezeS2AtomicNativeWriter({
+            frozen = freezeAtomicNativeWriter({
               case: testCase,
               originals,
               contextTokens: writerContextTokens,
@@ -628,7 +628,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
       let responseBytes: Uint8Array;
       try {
         if (explicitClauses) {
-          const parts: ReturnType<typeof observeS2AtomicNativeWriter>[] = [];
+          const parts: ReturnType<typeof observeAtomicNativeWriter>[] = [];
           const clausePriorityEnabled =
             process.env.AKP_S2_SOURCE_CLAUSE_FIRST_EVAL_ENABLED === "true";
           for (const clause of explicitClauses) {
@@ -647,7 +647,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
               question: clause,
               passages: [...clausePassages],
             };
-            const next = freezeS2AtomicNativeWriter({
+            const next = freezeAtomicNativeWriter({
               case: clauseCase,
               originals,
               contextTokens: 4096,
@@ -672,7 +672,7 @@ export function registerS2SourceDiscoveryWriterRoutes(
             )
               throw new Error("COMPOSITE_SOURCE_FREEZE_MISMATCH");
             const bytes = await provider.generate(next.requestBytes);
-            const clauseObservation = observeS2AtomicNativeWriter(
+            const clauseObservation = observeAtomicNativeWriter(
               next.freeze,
               next.requestBytes,
               bytes,
@@ -784,9 +784,9 @@ export function registerS2SourceDiscoveryWriterRoutes(
       }
       if (!(await sourceStillCurrentAfterInference()))
         return reply.code(409).send({ code: "S2_SOURCE_CHANGED_AFTER_WRITER" });
-      let observed: ReturnType<typeof observeS2AtomicNativeWriter>;
+      let observed: ReturnType<typeof observeAtomicNativeWriter>;
       try {
-        observed = observeS2AtomicNativeWriter(
+        observed = observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           responseBytes,

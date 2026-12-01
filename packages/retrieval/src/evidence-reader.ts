@@ -664,7 +664,7 @@ export class ReaderEvidenceVerifier implements QueryConditionedEvidenceVerifier 
         reason: "READER_QUOTE_NOT_IN_PASSAGE",
       };
     }
-    // G122: if the Reader quotes only a single, uniquely source-bound
+    // If the Reader quotes only a single, uniquely source-bound
     // measurement and the original SOURCE has a directly adjacent,
     // unambiguous full calendar-date preamble, include those original date
     // bytes in the exact citation span. No inferred dates, second assets,

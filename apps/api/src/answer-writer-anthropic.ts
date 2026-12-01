@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
-import type { S2AtomicWriterProvider } from "./s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "./answer-writer-ollama.js";
 
 /**
  * Hosted Writer for POST /v1/answer through the Anthropic Messages API.
@@ -8,7 +8,7 @@ import type { S2AtomicWriterProvider } from "./s2-local-atomic-provider.js";
  * It receives the exact frozen Writer request (the same bytes the local
  * Writer would send), translates it to one Messages call with a JSON-schema
  * structured output, and returns a provider-neutral completion envelope that
- * observeS2AtomicNativeWriter validates exactly as it validates the local
+ * observeAtomicNativeWriter validates exactly as it validates the local
  * Writer: same schema, same citation rules, same custody. Nothing here can add
  * passages, change the schema or skip validation.
  *
@@ -60,7 +60,7 @@ function parseFrozenRequest(bytes: Uint8Array): FrozenChatRequest {
   return request as FrozenChatRequest;
 }
 
-export class AnthropicAnswerWriter implements S2AtomicWriterProvider {
+export class AnthropicAnswerWriter implements AnswerWriterProvider {
   readonly id = "anthropic-messages-answer-writer-v1";
   readonly model: string;
   /** No weights digest exists for a hosted model: pin the model identifier. */

@@ -3,8 +3,8 @@ import {
   freezeExactWriterRequest,
   type FrozenOriginalReference,
   type WriterProbeInput,
-  type S2Passage,
-} from "./s2-writer-passage-capture.js";
+  type WriterPassage,
+} from "./writer-passage-capture.js";
 
 const sha = (v: Uint8Array | string): string =>
   createHash("sha256").update(v).digest("hex");
@@ -52,7 +52,7 @@ export interface NativeWriterRequest {
   sourcePassages: {
     id: string;
     textSha256: string;
-    original: S2Passage["original"];
+    original: WriterPassage["original"];
     source: "ORIGINAL_LITERAL_MATCH" | "UNBOUND_PROJECTION";
   }[];
   passageBytesUtf8: number;

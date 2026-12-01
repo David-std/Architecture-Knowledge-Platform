@@ -3,10 +3,10 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { it, expect } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
 } from "@akp/evaluation";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 
 /**
  * Never part of the normal test suite. Local, synthetic, bounded pinned-Qwen
@@ -68,7 +68,7 @@ run(
       process.env.AKP_S2_SOURCE_STATEMENTS_FIRST_EVAL_ENABLED === "true"
     )
       throw Error("G203_REFUSE_UNPINNED_MODEL_OR_PRODUCTION_FLAGS");
-    const provider = new S2PinnedLocalOllamaWriter({
+    const provider = new PinnedOllamaAnswerWriter({
       model,
       modelDigestSha256: digest,
       codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA,
@@ -88,7 +88,7 @@ run(
       abstained: boolean | null;
     }> = [];
     for (const item of cases) {
-      const frozen = freezeS2AtomicNativeWriter({
+      const frozen = freezeAtomicNativeWriter({
         answerContract: item.contract,
         ...(item.contract === "CANONICAL_CLAIMS"
           ? { schemaFieldOrder: "STATEMENTS_FIRST" as const }
@@ -139,7 +139,7 @@ run(
       let abstained: boolean | null = null;
       try {
         const bytes = await provider.generate(frozen.requestBytes);
-        const observation = observeS2AtomicNativeWriter(
+        const observation = observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           bytes,

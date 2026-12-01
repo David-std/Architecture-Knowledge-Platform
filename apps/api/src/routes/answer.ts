@@ -4,8 +4,8 @@
  * Retrieval is delegated to POST /v1/search with the caller's own credentials,
  * so scope, truth filtering and ranking have a single implementation. The
  * answerability gate of Search is NOT used as an evidence veto here: measured
- * on the G36 200-question set it admitted 33/129 answerable questions while
- * the correct passage was the top vector candidate in 96/132 (SUFF01). Instead
+ * on a 200-question development set it admitted 33/129 answerable questions
+ * while the correct passage was the top vector candidate in 96/132. Instead
  * the Writer must cite one of the top-ranked passages for every statement, and
  * each citation is bound to an exact span of the approved document revision.
  * Authorization and revisions are re-checked after inference; any change
@@ -17,13 +17,13 @@ import { z } from "zod";
 import type { Postgres } from "@akp/postgres";
 import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
 } from "@akp/evaluation";
 import { actorOf } from "../auth.js";
-import type { S2AtomicWriterProvider } from "../s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import {
   resolveAuthorizedKnowledgeRetrieval,
   searchPostInferenceAuthorityUnchanged,
@@ -414,7 +414,7 @@ interface DocumentRow {
 }
 
 export interface AnswerRouteDependencies {
-  writer: S2AtomicWriterProvider;
+  writer: AnswerWriterProvider;
   /** Writer context window and output budget, fixed per deployment. */
   contextTokens?: 4096 | 8192 | 16384;
   maxOutputTokens?: number;
@@ -607,7 +607,7 @@ export function registerAnswerRoutes(
         maxTokens: maxOutputTokens,
         passages,
       };
-      const frozen = freezeS2AtomicNativeWriter({
+      const frozen = freezeAtomicNativeWriter({
         case: probe,
         originals: [...originals.values()],
         contextTokens,
@@ -620,7 +620,7 @@ export function registerAnswerRoutes(
       const response = await dependencies.writer.generate(frozen.requestBytes);
       return {
         citations,
-        observation: observeS2AtomicNativeWriter(
+        observation: observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           response,

@@ -3,10 +3,10 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
 } from "@akp/evaluation";
-import { S2PinnedLocalOllamaWriter } from "../src/s2-local-atomic-provider.js";
+import { PinnedOllamaAnswerWriter } from "../src/answer-writer-ollama.js";
 
 const sha = (s: Uint8Array | string) =>
   createHash("sha256").update(s).digest("hex");
@@ -53,7 +53,7 @@ describe("G240 DEV pinned Qwen SOURCE order sensitivity (no admission)", () => {
         process.env.AKP_S2_G240_PRIVATE_OLLAMA !== "http://127.0.0.1:11439"
       )
         throw Error("G240_PRIVATE_LOOPBACK_NOT_APPROVED");
-      const provider = new S2PinnedLocalOllamaWriter({
+      const provider = new PinnedOllamaAnswerWriter({
         model,
         modelDigestSha256: modelDigest,
         codeCommitSha: head,
@@ -90,7 +90,7 @@ describe("G240 DEV pinned Qwen SOURCE order sensitivity (no admission)", () => {
           text: o.text,
           original: o.passage,
         }));
-        const frozen = freezeS2AtomicNativeWriter({
+        const frozen = freezeAtomicNativeWriter({
           case: {
             caseKeySha256: sha((v.q === en ? "en" : "es") + "\0" + v.q),
             caseManifestSha256: sha("g240-methodology-no-source-change"),
@@ -119,7 +119,7 @@ describe("G240 DEV pinned Qwen SOURCE order sensitivity (no admission)", () => {
           schemaFieldOrder: "STATEMENTS_FIRST",
         });
         const response = await provider.generate(frozen.requestBytes);
-        const checked = observeS2AtomicNativeWriter(
+        const checked = observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           response,

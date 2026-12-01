@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
-import type { S2AtomicWriterProvider } from "../src/s2-local-atomic-provider.js";
+import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -35,7 +35,7 @@ let replies: WriterReply[] = [];
 let requests: string[] = [];
 let duringInference: (() => Promise<void>) | undefined;
 
-const writer: S2AtomicWriterProvider = {
+const writer: AnswerWriterProvider = {
   id: "integration-writer",
   model: "integration-model",
   modelDigestSha256: sha("integration-model"),

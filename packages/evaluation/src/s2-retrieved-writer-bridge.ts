@@ -17,9 +17,9 @@ import {
 } from "./s2-native-structured-writer.js";
 import type {
   FrozenOriginalReference,
-  S2Passage,
+  WriterPassage,
   WriterProbeInput,
-} from "./s2-writer-passage-capture.js";
+} from "./writer-passage-capture.js";
 
 const sha = (v: Uint8Array | string): string =>
   createHash("sha256").update(v).digest("hex");
@@ -223,7 +223,7 @@ export function freezeWriterFromRetrievedHits(input: {
     windowsBySource.set(key, list);
   }
   const selected = new Set<string>();
-  const passages: S2Passage[] = [];
+  const passages: WriterPassage[] = [];
   const boundOriginals: FrozenOriginalReference[] = [];
   const evidence: RetrievalWriterBridgeResult["selectedEvidence"] = [];
   let excludedHits = 0,

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
-} from "../src/s2-atomic-native-writer.js";
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
+} from "../src/atomic-native-writer.js";
 const sha = (s: string | Uint8Array) =>
   createHash("sha256").update(s).digest("hex");
 const source =
@@ -18,7 +18,7 @@ const fixture = (
   promptGuidance?: "SOURCE_ATOMIC_V2",
   schemaFieldOrder?: "STATEMENTS_FIRST",
 ) =>
-  freezeS2AtomicNativeWriter({
+  freezeAtomicNativeWriter({
     answerContract,
     promptGuidance,
     schemaFieldOrder,
@@ -86,7 +86,7 @@ const response = (
   );
 const run = (payload: unknown, opts: Parameters<typeof response>[1] = {}) => {
   const frozen = fixture();
-  return observeS2AtomicNativeWriter(
+  return observeAtomicNativeWriter(
     frozen.freeze,
     frozen.requestBytes,
     response(payload, opts),
@@ -142,7 +142,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       abstained: true,
     };
     expect(
-      observeS2AtomicNativeWriter(
+      observeAtomicNativeWriter(
         guided.freeze,
         guided.requestBytes,
         response(abstention),
@@ -189,7 +189,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
     );
     expect(ordered.freeze.releaseGateAccepted).toBe(false);
     expect(
-      observeS2AtomicNativeWriter(
+      observeAtomicNativeWriter(
         ordered.freeze,
         ordered.requestBytes,
         response({
@@ -214,7 +214,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
     expect(f.freeze.answerContract).toBe("CLAIMS_ONLY");
     expect(request.format.required).toEqual(["statements"]);
     expect(Object.keys(request.format.properties)).toEqual(["statements"]);
-    const positive = observeS2AtomicNativeWriter(
+    const positive = observeAtomicNativeWriter(
       f.freeze,
       f.requestBytes,
       response({ statements: [{ text: sample, citationId: "SECTION1" }] }),
@@ -234,7 +234,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       allClaimsSemanticallyVerified: false,
       releaseGateAccepted: false,
     });
-    const negative = observeS2AtomicNativeWriter(
+    const negative = observeAtomicNativeWriter(
       f.freeze,
       f.requestBytes,
       response({ statements: [] }),
@@ -255,7 +255,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       { statements: [{ text: sample, citationId: "SECTION2" }] },
       { statements: [{ text: "", citationId: "SECTION1" }] },
     ]) {
-      const observed = observeS2AtomicNativeWriter(
+      const observed = observeAtomicNativeWriter(
         f.freeze,
         f.requestBytes,
         response(payload),
@@ -514,7 +514,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
   it("rejects tampered exact provider request bytes", () => {
     const f = fixture();
     expect(() =>
-      observeS2AtomicNativeWriter(
+      observeAtomicNativeWriter(
         f.freeze,
         Buffer.from(f.requestBytes).subarray(1),
         response({ answerText: "", statements: [], abstained: true }),
@@ -523,7 +523,7 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
   });
   it("refuses unbound passage rather than papering over missing original bytes", () => {
     expect(() =>
-      freezeS2AtomicNativeWriter({
+      freezeAtomicNativeWriter({
         case: {
           caseKeySha256: sha("en\0" + question),
           caseManifestSha256: sha("manifest"),
@@ -654,7 +654,7 @@ describe("documented canonical claim-only contract (evaluation opt-in)", () => {
     const frozen = canonical();
     const a = "Elian Sora approved the order.";
     const b = "It was fixed on 2024-05-01.";
-    const result = observeS2AtomicNativeWriter(
+    const result = observeAtomicNativeWriter(
       frozen.freeze,
       frozen.requestBytes,
       response({
@@ -693,7 +693,7 @@ describe("documented canonical claim-only contract (evaluation opt-in)", () => {
       },
     ]) {
       expect(
-        observeS2AtomicNativeWriter(
+        observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           response(wrong),
@@ -727,7 +727,7 @@ describe("documented canonical claim-only contract (evaluation opt-in)", () => {
       [{ abstained: false, statements: [] }, "EMPTY_AFFIRMATIVE_ANSWER"],
     ] as const) {
       expect(
-        observeS2AtomicNativeWriter(
+        observeAtomicNativeWriter(
           frozen.freeze,
           frozen.requestBytes,
           response(payload),
@@ -743,7 +743,7 @@ describe("documented canonical claim-only contract (evaluation opt-in)", () => {
   it("permits exact empty abstentions but never admits them as source truth", () => {
     const frozen = canonical();
     expect(
-      observeS2AtomicNativeWriter(
+      observeAtomicNativeWriter(
         frozen.freeze,
         frozen.requestBytes,
         response({ abstained: true, statements: [] }),

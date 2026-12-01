@@ -438,7 +438,7 @@ export async function discoverSourcePassageCandidates(
         .slice(0, limit)
         .map(({ row }) => row)
     : rows.rows;
-  // G28 evaluation-only cost guard: the 200-row OR discovery query selected
+  // Evaluation-only cost guard: the 200-row OR discovery query selected
   // NULL for the two potentially huge artifact fields. Retrieve them only for
   // the final <=24 candidates. The second query must independently re-check
   // current source/vault/revision; a source changed between SQL stages must

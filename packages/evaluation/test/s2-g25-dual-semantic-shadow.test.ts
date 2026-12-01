@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  freezeS2AtomicNativeWriter,
-  observeS2AtomicNativeWriter,
-} from "../src/s2-atomic-native-writer.js";
+  freezeAtomicNativeWriter,
+  observeAtomicNativeWriter,
+} from "../src/atomic-native-writer.js";
 import type { S2G24WriterSnapshot } from "../src/s2-g24-reviewed-claim-composer.js";
 import {
   assessS2G25DualSemanticShadow,
@@ -18,7 +18,7 @@ const snapshot = (
   claim = fact,
   source = "Archive: Mira controls Orion.",
 ): S2G24WriterSnapshot => {
-  const f = freezeS2AtomicNativeWriter({
+  const f = freezeAtomicNativeWriter({
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("case"),
@@ -75,7 +75,7 @@ const snapshot = (
       },
     }),
   );
-  const obs = observeS2AtomicNativeWriter(f.freeze, f.requestBytes, response);
+  const obs = observeAtomicNativeWriter(f.freeze, f.requestBytes, response);
   expect(obs.status).toBe("STRUCTURALLY_VALID");
   return {
     freeze: f.freeze,
@@ -362,7 +362,7 @@ describe("G25 source-before/after dual semantic proposal only", () => {
         },
       }),
     );
-    const obs = observeS2AtomicNativeWriter(s.freeze, s.requestBytes, raw);
+    const obs = observeAtomicNativeWriter(s.freeze, s.requestBytes, raw);
     expect(obs.status).toBe("STRUCTURALLY_VALID");
     const out = await assessS2G25DualSemanticShadow({
       snapshot: { ...s, providerResponseBytes: raw, observation: obs },
