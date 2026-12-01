@@ -22,6 +22,7 @@ import {
   type FrozenOriginalReference,
   type WriterProbeInput,
 } from "@akp/evaluation";
+import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
 import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import {
@@ -51,7 +52,7 @@ export const AnswerRequest = z
      * Top-ranked retrieved passages given to the Writer; the leading
      * document is additionally expanded to its own sections.
      */
-    contextPassages: z.number().int().min(1).max(8).default(4),
+    contextPassages: z.number().int().min(1).max(8).optional(),
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -435,6 +436,20 @@ export function registerAnswerRoutes(
     if (!parsed.success)
       return reply.code(400).send({ code: "INVALID_ANSWER_REQUEST" });
     const input = parsed.data;
+    // Knowledge base defaults for one-vault requests; the request still wins.
+    const singleVaultId =
+      input.vaultId && !input.federated
+        ? input.vaultId
+        : input.vaultIds.length === 1 && !input.federated
+          ? input.vaultIds[0]
+          : undefined;
+    const answerSettings = singleVaultId
+      ? ((await loadVaultRetrievalSettings(db, singleVaultId)).answer ?? {})
+      : {};
+    const contextPassages =
+      input.contextPassages ?? answerSettings.contextPassages ?? 4;
+    const minimumTrust = input.minimumTrust ?? answerSettings.minimumTrust;
+    const focusedRetry = answerSettings.focusedRetry !== false;
     reply.header("Cache-Control", "no-store");
     // Stage timings only: no question, passage or answer text.
     const started = performance.now();
@@ -487,7 +502,7 @@ export function registerAnswerRoutes(
         ...(input.lexicalRanking
           ? { lexicalRanking: input.lexicalRanking }
           : {}),
-        ...(input.minimumTrust ? { minimumTrust: input.minimumTrust } : {}),
+        ...(minimumTrust ? { minimumTrust } : {}),
         limit: 20,
       },
     });
@@ -536,7 +551,7 @@ export function registerAnswerRoutes(
       ]),
     );
     const context = buildAnswerContext(ranked, contextDocuments, {
-      rankedPassages: input.contextPassages,
+      rankedPassages: contextPassages,
     });
     timings.contextMs = lap();
     if (!context.length)
@@ -639,6 +654,7 @@ export function registerAnswerRoutes(
         attempt.observation.status === "STRUCTURALLY_VALID" &&
         (attempt.observation.abstained ||
           attempt.observation.statements.length === 0) &&
+        focusedRetry &&
         lead.length < context.length
       ) {
         const focused = await runWriter(lead);

@@ -1,3 +1,4 @@
+import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
@@ -593,6 +594,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   if (answerWriter) registerAnswerRoutes(app, db, { writer: answerWriter });
   registerIngestRoutes(app, db);
   registerKnowledgeRoutes(app, db);
+  registerRetrievalSettingsRoutes(app, db, {
+    rerankAvailable: !!crossEncoderReranker,
+    maxRerankCandidates: 32,
+    deploymentLexicalRanking:
+      process.env.AKP_LEXICAL_BM25_ENABLED === "false" ? "ALL_TERMS" : "BM25",
+    deploymentRerankCandidates: crossEncoderReranker
+      ? runtimeConfig.bgeRerankMaxCandidates
+      : null,
+  });
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
   registerProjectRoutes(app, db);

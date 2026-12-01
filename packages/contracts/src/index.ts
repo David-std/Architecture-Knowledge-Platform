@@ -450,6 +450,41 @@ export type ReasoningPlan = z.infer<typeof ReasoningPlan>;
 
 export const LexicalRanking = z.enum(["BM25", "ALL_TERMS"]);
 export type LexicalRanking = z.infer<typeof LexicalRanking>;
+
+/**
+ * Retrieval and answer defaults of one knowledge base (vault), applied when a
+ * request does not set them. Every field is optional; an absent field keeps
+ * the deployment default. Rerank settings only take effect where the
+ * deployment has a cross-encoder loaded, and never exceed its bound.
+ */
+export const VaultRetrievalSettings = z
+  .object({
+    lexicalRanking: LexicalRanking.optional(),
+    rerank: z
+      .object({
+        enabled: z.boolean(),
+        candidates: z.number().int().min(1).max(32),
+      })
+      .strict()
+      .optional(),
+    answer: z
+      .object({
+        contextPassages: z.number().int().min(1).max(8).optional(),
+        minimumTrust: z
+          .enum([
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED",
+          ])
+          .optional(),
+        focusedRetry: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
 export const SearchRequest = z.object({
   query: z.string().min(1),
   intent: QueryIntent.optional(),

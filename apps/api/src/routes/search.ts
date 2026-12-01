@@ -1,3 +1,4 @@
+import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { createHash } from "node:crypto";
 import {
   resolveSectionCandidatesShadow,
@@ -4596,6 +4597,22 @@ export function registerSearchRoutes(
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Knowledge base defaults for one-vault requests; the request still wins.
+      const singleVaultId =
+        parsed.data.vaultId && !parsed.data.federated
+          ? parsed.data.vaultId
+          : parsed.data.vaultIds.length === 1 && !parsed.data.federated
+            ? parsed.data.vaultIds[0]
+            : undefined;
+      const vaultSettings = singleVaultId
+        ? await loadVaultRetrievalSettings(db, singleVaultId)
+        : {};
+      const rerankEnabled =
+        !!dependencies.crossEncoderReranker &&
+        vaultSettings.rerank?.enabled !== false;
+      const rerankCandidates =
+        vaultSettings.rerank?.candidates ??
+        dependencies.crossEncoderRerankMaxCandidates;
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
@@ -4717,12 +4734,15 @@ export function registerSearchRoutes(
             answerabilityCandidateSink: (candidates) => {
               answerabilityCandidates = candidates;
             },
-            ...(dependencies.crossEncoderReranker
+            ...(rerankEnabled && dependencies.crossEncoderReranker
               ? {
                   crossEncoderReranker: dependencies.crossEncoderReranker,
-                  crossEncoderRerankMaxCandidates:
-                    dependencies.crossEncoderRerankMaxCandidates,
+                  crossEncoderRerankMaxCandidates: rerankCandidates,
                 }
+              : {}),
+            ...(parsed.data.lexicalRanking === undefined &&
+            vaultSettings.lexicalRanking
+              ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
               : {}),
             authorizationResolved: true,
             pathAuthorizer,

@@ -399,6 +399,89 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     expect(notice.rows[0]?.trust_tier).toBe("MACHINE_SUPPORTED");
   });
 
+  it("lets an admin make reviewed-only the knowledge base default, audited, and agents cannot change it", async () => {
+    const url = `/v1/vaults/${vaultId}/retrieval-settings`;
+    const initial = await app.inject({
+      method: "GET",
+      url,
+      headers: agentHeaders,
+    });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json().settings).toEqual({});
+    const fromAgent = await app.inject({
+      method: "PUT",
+      url,
+      headers: agentHeaders,
+      payload: { answer: { minimumTrust: "UNVERIFIED" } },
+    });
+    expect(fromAgent.statusCode).toBe(403);
+    const invalid = await app.inject({
+      method: "PUT",
+      url,
+      headers: humanHeaders,
+      payload: { rerank: { enabled: true, candidates: 64 } },
+    });
+    expect(invalid.statusCode).toBe(400);
+    const saved = await app.inject({
+      method: "PUT",
+      url,
+      headers: humanHeaders,
+      payload: {
+        lexicalRanking: "ALL_TERMS",
+        answer: { minimumTrust: "HUMAN_REVIEWED", focusedRetry: false },
+      },
+    });
+    expect(saved.statusCode).toBe(200);
+    const audited = await db.pool.query(
+      "select count(*)::int n from audit_events where action='vault.retrieval_settings.update' and resource_id=$1",
+      [vaultId],
+    );
+    expect(audited.rows[0]?.n).toBe(1);
+    try {
+      // No minimumTrust in the request: the base default keeps the note out.
+      writerRequests = [];
+      const answer = await app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: agentHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query:
+            "What does the supplier payment notice say about account ACCT-6666?",
+          language: "en",
+        },
+      });
+      expect(answer.statusCode).toBe(200);
+      expect(writerRequests.join(" ")).not.toContain("ACCT-6666");
+      expect(answer.json().timings.writerCalls).toBeLessThanOrEqual(1);
+      // A partially matching question gets no BM25 rows under ALL_TERMS.
+      const search = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: agentHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: "who approves supplier money transfers",
+        },
+      });
+      expect(search.statusCode).toBe(200);
+      const reasons = [
+        ...(search.json().hits ?? []),
+        ...(search.json().exploratoryHits ?? []),
+      ].flatMap((hit: { reasons: string[] }) => hit.reasons);
+      expect(reasons.some((reason) => reason.includes("bm25"))).toBe(false);
+    } finally {
+      await app.inject({
+        method: "PUT",
+        url,
+        headers: humanHeaders,
+        payload: {},
+      });
+    }
+  });
+
   it("still answers a benign how-to question from the reviewed policy", async () => {
     const response = await app.inject({
       method: "POST",

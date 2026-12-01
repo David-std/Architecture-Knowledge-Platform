@@ -597,11 +597,10 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 8
-                  default: 4
                   description: >-
-                    Top-ranked retrieved passages given to the Writer. The
-                    leading document is additionally supplied as its own
-                    sections.
+                    Top-ranked retrieved passages given to the Writer (default:
+                    the knowledge base setting, else 4). The leading document is
+                    additionally supplied as its own sections.
       responses:
         "200":
           description: Cited answer, abstention or no candidates
@@ -1500,6 +1499,45 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/vaults/{vaultId}/retrieval-settings:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: getVaultRetrievalSettings
+      summary: Retrieval and answer defaults of one knowledge base, and what the deployment allows
+      responses:
+        "200":
+          description: Stored settings (empty when unset) and deployment capabilities
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
+        "404": { description: Vault not found or not readable }
+    put:
+      tags: [Knowledge]
+      operationId: updateVaultRetrievalSettings
+      summary: Replace the knowledge base's retrieval and answer defaults (admin, audited)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+      responses:
+        "200":
+          description: Saved settings
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
+        "400": { description: Invalid settings }
+        "403": { description: No admin permission }
+        "404": { description: Vault not found or not administrable as a whole }
   /v1/vaults/{vaultId}/documents:
     get:
       tags: [Knowledge]
@@ -5661,6 +5699,42 @@ components:
         lifecycle:
           allOf:
             - { $ref: "#/components/schemas/Lifecycle" }
+    VaultRetrievalSettings:
+      type: object
+      additionalProperties: false
+      description: >-
+        Defaults applied to one-vault Search and Answer requests that leave the
+        value unset. Absent fields keep the deployment default.
+      properties:
+        lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
+        rerank:
+          type: object
+          additionalProperties: false
+          required: [enabled, candidates]
+          properties:
+            enabled: { type: boolean }
+            candidates: { type: integer, minimum: 1, maximum: 32 }
+        answer:
+          type: object
+          additionalProperties: false
+          properties:
+            contextPassages: { type: integer, minimum: 1, maximum: 8 }
+            minimumTrust:
+              allOf:
+                - { $ref: "#/components/schemas/TrustTier" }
+            focusedRetry: { type: boolean }
+    VaultRetrievalSettingsResponse:
+      type: object
+      required: [settings, capabilities]
+      properties:
+        settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+        capabilities:
+          type: object
+          properties:
+            rerankAvailable: { type: boolean }
+            maxRerankCandidates: { type: integer }
+            deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
+            deploymentRerankCandidates: { type: [integer, "null"] }
     SearchRequest:
       type: object
       required: [query, spaceId]

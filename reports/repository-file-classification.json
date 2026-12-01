@@ -327,6 +327,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/retrieval-settings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/reviews.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
