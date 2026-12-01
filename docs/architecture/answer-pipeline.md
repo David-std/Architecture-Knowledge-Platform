@@ -14,15 +14,17 @@ This note describes how AKP retrieves approved knowledge and answers a question 
 
 ## Module owners
 
-| Concern                                                          | Owner                                                                                           |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Scope resolution, HTTP adapters, post-inference re-check         | `apps/api/src/routes/search.ts`, `apps/api/src/routes/answer.ts`                                |
-| Ranking, fusion, answerability, packet assembly, Writer contract | `@akp/retrieval` (`answer-writer.ts`, `answer-writer-request.ts`, `answerability.ts`, `rrf.ts`) |
-| Writer providers                                                 | `apps/api/src/answer-writer-ollama.ts`, `apps/api/src/answer-writer-anthropic.ts`               |
-| Lexical BM25 vectors                                             | migration `096_knowledge_unit_bm25_vector.sql`                                                  |
-| Offline scoring, review custody and replay                       | `@akp/evaluation` and `scripts/evaluation/`                                                     |
+| Concern                                                          | Owner                                                                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Scope resolution and post-inference re-check                     | `apps/api/src/retrieval/authorized-scope.ts`, `scope-policy.ts`                                  |
+| Retrieval engine and index readiness                             | `apps/api/src/retrieval/query-knowledge.ts`, `index-readiness.ts`, `answerability-assessment.ts` |
+| HTTP adapters                                                    | `apps/api/src/routes/search.ts`, `context.ts`, `answer.ts`                                       |
+| Ranking, fusion, answerability, packet assembly, Writer contract | `@akp/retrieval` (`answer-writer.ts`, `answer-writer-request.ts`, `answerability.ts`, `rrf.ts`)  |
+| Writer providers                                                 | `apps/api/src/answer-writer-ollama.ts`, `apps/api/src/answer-writer-anthropic.ts`                |
+| Lexical BM25 vectors                                             | migration `096_knowledge_unit_bm25_vector.sql`                                                   |
+| Offline scoring, review custody and replay                       | `@akp/evaluation` and `scripts/evaluation/`                                                      |
 
-`search.ts` still holds scope resolution, every retrieval channel and both HTTP routes in one large file. The decomposition plan is in the [runtime hygiene inventory](runtime-hygiene-inventory.md#4-decision-to-revisit-searchts-decomposition-s52).
+Each retrieval channel still builds its SQL inside `query-knowledge.ts`; moving it to `@akp/postgres` is the next decomposition slice, described in the [runtime hygiene inventory](runtime-hygiene-inventory.md).
 
 ## Measured quality
 

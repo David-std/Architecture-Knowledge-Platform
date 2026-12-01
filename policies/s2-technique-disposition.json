@@ -431,7 +431,10 @@
       "stage": "A",
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 6,
-      "files": ["apps/api/src/routes/search.ts", "apps/api/src/server.ts"],
+      "files": [
+        "apps/api/src/server.ts",
+        "apps/api/src/retrieval/authorized-scope.ts"
+      ],
       "decision": "Search and Context already call the one queryKnowledge engine; section 112 centralizes effective Postgres actor/vault/path/SOURCE scopes and a typed scope-enforcing invocation for both HTTP routes and Context reasoning operators (MCP delegates HTTP). §114 also converges governance identity/check on the same actor/vault/credential-path intersection and scoped invocation, closing its direct user-facing queryKnowledge bypass. §115 requires branded eval:run unrestricted-vault authority and separately SOURCE:read raw scopes; §116 additionally guards explicit vault intent against wider reused multi-vault authority at the last typed Search/Context invocation. No new engine. Pure ranking/admission extraction, complete S2.11 and independent holdout remain pending."
     },
     {
@@ -440,8 +443,8 @@
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 77,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "packages/retrieval/src/rrf.ts"
+        "packages/retrieval/src/rrf.ts",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Exact/lexical/vector channels available; vector E5 deployment remains separately configured; rank not truth."
     },
@@ -463,7 +466,7 @@
       "sourceSection": 80,
       "files": [
         "packages/retrieval/src/assertion-recall.ts",
-        "apps/api/src/routes/search.ts"
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Source-unit candidate recovery, not admission; source-family and distractor evidence outstanding."
     },
@@ -473,8 +476,8 @@
       "disposition": "RUNTIME_OPT_IN",
       "sourceSection": 87,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "packages/retrieval/src/candidate-policy.ts"
+        "packages/retrieval/src/candidate-policy.ts",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Bounded SQL branch 1/2/4 tested; >1 added distractors on controls; cap configurable but not proof of better default."
     },
@@ -823,8 +826,8 @@
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 140,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "db/migrations/096_knowledge_unit_bm25_vector.sql"
+        "db/migrations/096_knowledge_unit_bm25_vector.sql",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Okapi BM25 over authorized units replaces the all-words-required channel for questions (1/200 G36 matches before); RRF with E5 raises unit recall@4 100->104; rank, not truth; AKP_LEXICAL_BM25_ENABLED=false disables."
     },
