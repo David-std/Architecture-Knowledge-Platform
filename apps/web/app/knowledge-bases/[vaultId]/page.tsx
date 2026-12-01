@@ -91,12 +91,20 @@ export default async function KnowledgeBasePage({
             {state.detail}
           </p>
         </div>
-        <Link
-          className="kb-action"
-          href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
-        >
-          Preguntar a esta base
-        </Link>
+        <div className="kb-actions">
+          <Link
+            className="kb-action is-secondary"
+            href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+          >
+            Añadir fuentes
+          </Link>
+          <Link
+            className="kb-action"
+            href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
+          >
+            Preguntar a esta base
+          </Link>
+        </div>
       </header>
       <div className="kb-tabs" role="tablist" aria-label="Vistas de la base">
         <Link

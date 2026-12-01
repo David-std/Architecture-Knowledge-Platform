@@ -52,3 +52,25 @@ export async function resolveAuthorizedLocalSource(
   if (!inside) throw new Error("SOURCE_PATH_NOT_ALLOWED");
   return canonical;
 }
+
+/**
+ * An uploaded source is identified by the hash under which the API stored it
+ * in the immutable raw store. The job payload must name the same hash, so a
+ * forged URI cannot point a job at another object.
+ */
+export function parseUploadedSource(
+  sourceUri: string,
+  payload: Record<string, unknown>,
+): { sha256: string; originalName: string } | null {
+  const match = /^akp-upload:([a-f0-9]{64})$/u.exec(sourceUri);
+  if (!match) return null;
+  const upload = payload.upload as
+    { sha256?: unknown; originalName?: unknown } | undefined;
+  if (!upload || upload.sha256 !== match[1])
+    throw new Error("UPLOAD_REFERENCE_MISMATCH");
+  const name =
+    typeof upload.originalName === "string" && upload.originalName.trim()
+      ? upload.originalName.trim()
+      : "upload";
+  return { sha256: match[1]!, originalName: name.split(/[\\/]/u).pop()! };
+}

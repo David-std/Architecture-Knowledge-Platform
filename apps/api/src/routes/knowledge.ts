@@ -144,7 +144,7 @@ function readableDocument(
   );
 }
 
-async function authorizedVaultIds(
+export async function authorizedVaultIds(
   db: Postgres,
   actor: ReturnType<typeof actorOf>,
   permission: "knowledge:read" | "source:read",

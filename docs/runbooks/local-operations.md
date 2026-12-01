@@ -194,6 +194,25 @@ binding and post-inference reauthorization are. The hosted Writer is validated
 by the same Writer contract as the local one; refusals and truncations return
 503 without answer text. Treat any status other than `ANSWERED` as no answer.
 
+## Add sources from the browser
+
+**Añadir fuentes** (`/ingest`, or the button on a knowledge base) uploads
+files straight from the browser. Accepted types: PDF, Word, PowerPoint,
+Excel, PNG, JPEG, WebP, TIFF, MP3, WAV, Markdown, plain text, CSV and HTML.
+The API refuses a file whose content does not match its extension.
+`POST /v1/ingest/upload` stores the bytes in the raw object store under their
+SHA-256 and queues the same ingest job as a captured local file, so
+extraction, OCR or transcription, compilation and human review are
+unchanged. Uploads need `source:write` on the whole vault, the full
+`AKP_RAW_*` configuration on the API, and stay below `AKP_UPLOAD_MAX_BYTES`
+(default 50 MiB, at most 512 MiB). Capture larger files below an
+`AKP_INGEST_ROOTS` directory and use the server-path form instead.
+
+Each source page shows the original next to the fragments extracted from it.
+Selecting a fragment moves a PDF to its page. `GET /v1/sources/{id}/original`
+serves only PDF and raster images inline; every other type is a download
+under a sandboxing content policy.
+
 ## Rebuild derived projections
 
 ```powershell

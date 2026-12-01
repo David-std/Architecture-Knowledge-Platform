@@ -4,10 +4,15 @@ import { redirect } from "next/navigation";
 const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
 const token = process.env.AKP_API_TOKEN;
 
-async function requestAkp<T>(
+/**
+ * Calls the API as the signed-in person (session cookie plus CSRF token on
+ * writes) or, without a session, as the web service credential. Returns the
+ * raw response so binary bodies (uploads, originals) pass through untouched.
+ */
+export async function akpRaw(
   route: string,
   init?: RequestInit,
-): Promise<{ response: Response; body: T }> {
+): Promise<Response> {
   const cookieStore = await cookies();
   const session = cookieStore.get("akp_session")?.value;
   const csrf = cookieStore.get("akp_csrf")?.value;
@@ -33,8 +38,16 @@ async function requestAkp<T>(
       ...(init?.headers ?? {}),
     },
   });
-  const body = (await response.json()) as T;
   if (response.status === 401) redirect("/login");
+  return response;
+}
+
+async function requestAkp<T>(
+  route: string,
+  init?: RequestInit,
+): Promise<{ response: Response; body: T }> {
+  const response = await akpRaw(route, init);
+  const body = (await response.json()) as T;
   return { response, body };
 }
 

@@ -122,7 +122,7 @@ jobs:
           cleanup_structured_row_database
           docker compose exec -T postgres createdb -U akp akp_structured_row_test
           pnpm db:migrate
-          pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             test/answer-route.integration.test.ts             test/source-to-tool-security.integration.test.ts             --no-file-parallelism
+          pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             test/answer-route.integration.test.ts             test/source-to-tool-security.integration.test.ts             test/source-upload.integration.test.ts             --no-file-parallelism
           pnpm --filter @akp/worker exec vitest run test/source-screening.integration.test.ts
       - name: Verify governed proposition shadow admission on an isolated database
         if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'experiment/governed-proposition-shadow-admission'

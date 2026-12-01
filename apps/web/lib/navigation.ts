@@ -26,7 +26,7 @@ export const navigation = [
     label: "Procesos",
     links: [
       { href: "/jobs", label: "Ingestas y trabajos" },
-      { href: "/ingest", label: "Nueva ingesta" },
+      { href: "/ingest", label: "Añadir fuentes" },
       { href: "/evals", label: "Evaluaciones" },
     ],
   },

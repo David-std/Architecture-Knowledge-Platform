@@ -107,6 +107,28 @@ for (const required of requiredPaths) {
   if (!openapi?.paths?.[required])
     failures.push(`contracts/openapi.yaml: missing ${required}`);
 }
+// A comma inside a YAML flow mapping ({ description: a, b }) silently turns
+// the rest of the sentence into an extra key; only known keys are allowed.
+const RESPONSE_KEYS = new Set([
+  "description",
+  "content",
+  "headers",
+  "links",
+  "$ref",
+]);
+for (const [route, operations] of Object.entries(openapi?.paths ?? {}))
+  for (const [method, operation] of Object.entries(operations ?? {}))
+    for (const [status, response] of Object.entries(
+      operation?.responses ?? {},
+    )) {
+      const unknown = Object.keys(response ?? {}).filter(
+        (key) => !RESPONSE_KEYS.has(key),
+      );
+      if (unknown.length)
+        failures.push(
+          `contracts/openapi.yaml: ${method.toUpperCase()} ${route} ${status} has unexpected keys ${unknown.join(", ")} (a comma inside a flow-mapping description?)`,
+        );
+    }
 
 const workspaceCoordinationPaths = {
   "/v1/sessions": { get: "workspace:read", post: "workspace:create" },

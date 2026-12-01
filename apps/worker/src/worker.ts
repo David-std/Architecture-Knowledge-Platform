@@ -61,7 +61,10 @@ import {
 import { buildCompilationStage } from "./compilation-stage.js";
 import { evaluateCompilationProbes } from "./compilation-probes.js";
 import { selectEvidenceFragment } from "./evidence-fragment.js";
-import { resolveAuthorizedLocalSource } from "./source-boundary.js";
+import {
+  parseUploadedSource,
+  resolveAuthorizedLocalSource,
+} from "./source-boundary.js";
 import { operationalErrorRecord } from "./operational-error.js";
 import { resolveSourceModelResidency } from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
@@ -352,26 +355,37 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       : null;
 
   if (state === "RECEIVED") {
-    const sourcePath = await resolveAuthorizedLocalSource(sourceUri);
+    // An upload is already in the immutable raw store under its hash; a local
+    // source is captured from an authorized ingest root.
+    const upload = parseUploadedSource(sourceUri, payload);
+    const sourcePath = upload
+      ? null
+      : await resolveAuthorizedLocalSource(sourceUri);
+    const originalName = upload
+      ? upload.originalName
+      : basename(sourcePath as string);
     const mediaType = String(
       payload.mediaType ||
-        mime.lookup(sourcePath) ||
+        mime.lookup(originalName) ||
         "application/octet-stream",
     );
     const modelResidency = resolveSourceModelResidency(payload);
-    const raw = await objects.putImmutable({
-      stream: createReadStream(sourcePath),
-      mediaType,
-      ...(typeof payload.expectedSha256 === "string"
-        ? { expectedSha256: payload.expectedSha256 }
-        : {}),
-    });
+    const raw = upload
+      ? await objects.exists(upload.sha256)
+      : await objects.putImmutable({
+          stream: createReadStream(sourcePath as string),
+          mediaType,
+          ...(typeof payload.expectedSha256 === "string"
+            ? { expectedSha256: payload.expectedSha256 }
+            : {}),
+        });
+    if (!raw) throw new Error("UPLOADED_OBJECT_MISSING");
     // Raw object storage is content-addressed and may precede the SQL fence.
     // Canonical source persistence must commit atomically with RECEIVED->HASHED.
     const sourceValues = [
       spaceId,
       vaultId,
-      String(payload.title ?? basename(sourcePath)),
+      String(payload.title ?? originalName),
       sourceUri,
       mediaType,
       raw.sha256,
@@ -384,7 +398,7 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
     const hashedStage: Record<string, unknown> = {
       raw,
       sourceId: "",
-      originalName: basename(sourcePath),
+      originalName,
       mediaType,
       modelResidency,
     };

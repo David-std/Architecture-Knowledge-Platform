@@ -1,0 +1,104 @@
+/** Presentation rules for uploading sources from the Web. */
+
+export const ACCEPTED_UPLOADS =
+  ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.mp3,.wav,.md,.markdown,.txt,.csv,.html,.htm";
+
+export const ACCEPTED_UPLOADS_LABEL =
+  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML";
+
+export type UploadStatus = "pending" | "uploading" | "queued" | "error";
+
+/** What to tell the person when an upload is refused. */
+export function uploadErrorMessage(status: number, code?: string): string {
+  if (code === "UPLOAD_MEDIA_NOT_ACCEPTED" || status === 415)
+    return "Formato no admitido, o el contenido no coincide con la extensión.";
+  if (status === 413) return "Supera el tamaño máximo permitido.";
+  if (code === "UPLOAD_EMPTY") return "El archivo está vacío.";
+  if (code === "RAW_STORE_UNAVAILABLE")
+    return "El almacenamiento de originales no está disponible; avisa al operador.";
+  if (status === 403)
+    return "No tienes permiso para añadir fuentes a esta base.";
+  if (status === 401) return "La sesión caducó; vuelve a entrar.";
+  return "No se pudo subir el archivo.";
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Page number of an extraction locator, when it has one. */
+export function locatorPage(
+  locator: Record<string, unknown> | undefined,
+): number | null {
+  const page = locator?.page;
+  return typeof page === "number" && Number.isInteger(page) && page > 0
+    ? page
+    : null;
+}
+
+interface ArtifactItemLike {
+  id?: string;
+  text?: string;
+  locator?: Record<string, unknown>;
+  headers?: string[];
+  rows?: string[][];
+}
+
+export interface ExtractedFragment {
+  key: string;
+  kind: "heading" | "paragraph" | "table" | "figure";
+  text: string;
+  page: number | null;
+  label: string;
+}
+
+/**
+ * Fragments of an extraction in reading order: by page when known, then by
+ * the order the extractor emitted them. Tables read as their header row
+ * followed by their first rows; empty items are dropped.
+ */
+export function artifactFragments(document: {
+  headings?: ArtifactItemLike[];
+  paragraphs?: ArtifactItemLike[];
+  tables?: ArtifactItemLike[];
+  figures?: ArtifactItemLike[];
+}): ExtractedFragment[] {
+  const groups: Array<[ExtractedFragment["kind"], ArtifactItemLike[]]> = [
+    ["heading", document.headings ?? []],
+    ["paragraph", document.paragraphs ?? []],
+    ["table", document.tables ?? []],
+    ["figure", document.figures ?? []],
+  ];
+  const fragments: Array<ExtractedFragment & { order: number }> = [];
+  let order = 0;
+  for (const [kind, items] of groups)
+    for (const [index, item] of items.entries()) {
+      const text =
+        kind === "table"
+          ? [item.headers ?? [], ...(item.rows ?? []).slice(0, 5)]
+              .filter((row) => row.length)
+              .map((row) => row.join(" | "))
+              .join("\n") ||
+            (item.text ?? "")
+          : (item.text ?? "");
+      if (!text.trim()) continue;
+      const sheet = item.locator?.sheet;
+      fragments.push({
+        key: item.id ?? `${kind}-${index}`,
+        kind,
+        text: text.trim(),
+        page: locatorPage(item.locator),
+        label: typeof sheet === "string" ? sheet : "",
+        order: order++,
+      });
+    }
+  return fragments
+    .sort(
+      (a, b) =>
+        (a.page ?? Number.MAX_SAFE_INTEGER) -
+          (b.page ?? Number.MAX_SAFE_INTEGER) || a.order - b.order,
+    )
+    .map(({ order: _order, ...fragment }) => fragment);
+}

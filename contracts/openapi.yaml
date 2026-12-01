@@ -2039,6 +2039,108 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/ingest/upload:
+    post:
+      tags: [Ingestion]
+      operationId: uploadSource
+      x-akp-permission: source:write
+      summary: Upload a file as a new source; it enters the governed ingest pipeline
+      description: >-
+        The request body is the file itself. The API checks that the content
+        matches the file type (PDF, Office, images, audio, Markdown, text, CSV,
+        HTML), stores the bytes immutably under their SHA-256 and queues the
+        same ingest job as a captured local file. Nothing is published without
+        review. Requires source:write on the whole vault.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - name: fileName
+          in: query
+          required: true
+          description: Original file name; only its base name is kept.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - {
+            name: title,
+            in: query,
+            required: false,
+            schema: { type: string, maxLength: 300 },
+          }
+        - name: modelResidency
+          in: query
+          required: false
+          schema:
+            { type: string, enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "202":
+          description: Stored and queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, state, sha256, bytes, mediaType]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  state: { type: string, enum: [RECEIVED] }
+                  sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                  bytes: { type: integer, minimum: 1 }
+                  mediaType: { type: string }
+        "400": { description: Invalid request or empty file }
+        "403": { description: No source:write on the whole vault }
+        "413":
+          { description: Larger than AKP_UPLOAD_MAX_BYTES (default 50 MiB) }
+        "415":
+          description: >-
+            Type not accepted, or the content does not match the extension
+        "503": { description: Raw object store not configured }
+  /v1/sources/{id}/original:
+    get:
+      tags: [Sources]
+      operationId: getSourceOriginal
+      x-akp-permission: source:read
+      summary: The original bytes of a source, for the document viewer
+      description: >-
+        PDF and raster images are served for inline display; every other type
+        as an attachment with application/octet-stream and a sandboxing content
+        policy, so uploaded HTML or SVG never runs on the API origin.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Original bytes
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            application/octet-stream:
+              { schema: { type: string, format: binary } }
+        "404":
+          { description: Source not found or not readable as a whole vault }
+        "410":
+          {
+            description: The stored original no longer matches the source record,
+          }
+        "503": { description: Raw object store not configured }
   /v1/ingest/{id}:
     get:
       tags: [Ingestion]

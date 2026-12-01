@@ -15,7 +15,7 @@ import {
   claimContextFabricNode,
   resolveContextFabricIdentity,
 } from "@akp/postgres";
-import { MinioObjectStore } from "@akp/object-store";
+import { MinioObjectStore, type ObjectStore } from "@akp/object-store";
 import {
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
@@ -48,6 +48,7 @@ import {
 import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
+import { registerSourceOriginalRoutes } from "./routes/source-original.js";
 import { registerReviewRoutes } from "./routes/reviews.js";
 import { registerEvaluationRoutes } from "./routes/evaluation.js";
 import { registerProjectRoutes } from "./routes/projects.js";
@@ -126,6 +127,8 @@ export interface ApiServerDependencies {
   /** Pinned Writer for POST /v1/answer; when absent the route is not registered
    * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
   answerWriterProvider?: AnswerWriterProvider;
+  /** Immutable raw source store; defaults to the configured MinIO bucket. */
+  rawObjectStore?: ObjectStore;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
@@ -221,16 +224,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     process.env.AKP_RAW_SECRET_KEY,
     process.env.AKP_RAW_BUCKET,
   ];
-  const rawObjectStore = rawStoreConfig.every((value): value is string =>
-    Boolean(value?.trim()),
-  )
-    ? new MinioObjectStore({
-        endpoint: process.env.AKP_RAW_ENDPOINT as string,
-        accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
-        secretKey: process.env.AKP_RAW_SECRET_KEY as string,
-        bucket: process.env.AKP_RAW_BUCKET as string,
-      })
-    : undefined;
+  const rawObjectStore =
+    dependencies.rawObjectStore ??
+    (rawStoreConfig.every((value): value is string => Boolean(value?.trim()))
+      ? new MinioObjectStore({
+          endpoint: process.env.AKP_RAW_ENDPOINT as string,
+          accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
+          secretKey: process.env.AKP_RAW_SECRET_KEY as string,
+          bucket: process.env.AKP_RAW_BUCKET as string,
+        })
+      : undefined);
   const s2ReviewedSourceEnabled =
     process.env.AKP_S2_REVIEWED_SOURCE_ENABLED === "true";
   if (s2ReviewedSourceEnabled && !rawObjectStore) {
@@ -612,8 +615,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       ? { id: answerWriter.id, model: answerWriter.model }
       : null,
   });
-  registerIngestRoutes(app, db);
+  registerIngestRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
+  registerSourceOriginalRoutes(app, db, rawObjectStore);
   registerRetrievalSettingsRoutes(app, db, {
     rerankAvailable: !!crossEncoderReranker,
     maxRerankCandidates: 32,

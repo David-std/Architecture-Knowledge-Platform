@@ -387,6 +387,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/source-original.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/source-screening.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -488,6 +493,11 @@
     },
     {
       "path": "apps/api/src/source-reader-observations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/upload-media.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -932,6 +942,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/source-upload.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/symbol-lexical.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -948,6 +963,11 @@
     },
     {
       "path": "apps/api/test/temporal-truth-retrieval.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/upload-media.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1357,6 +1377,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/sources/[id]/original/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/upload/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/ask/ask-panel.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1463,6 +1493,11 @@
     },
     {
       "path": "apps/web/app/ingest/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/ingest/upload-panel.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1577,6 +1612,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/sources/[id]/source-viewer.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/sources/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1613,6 +1653,16 @@
     },
     {
       "path": "apps/web/lib/api.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/ingest.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/ingest.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

@@ -50,7 +50,11 @@ services:
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
       AKP_RAW_ENDPOINT: http://minio:9000
+      # The API needs the full raw-store configuration to accept uploads and
+      # serve originals; the worker shares it.
+      AKP_RAW_ACCESS_KEY: akp
       AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:-local-development-only-change-me}
+      AKP_RAW_BUCKET: ${AKP_RAW_BUCKET:-akp-raw}
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
@@ -92,7 +96,11 @@ services:
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
       AKP_RAW_ENDPOINT: http://minio:9000
+      # The API needs the full raw-store configuration to accept uploads and
+      # serve originals; the worker shares it.
+      AKP_RAW_ACCESS_KEY: akp
       AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:-local-development-only-change-me}
+      AKP_RAW_BUCKET: ${AKP_RAW_BUCKET:-akp-raw}
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
