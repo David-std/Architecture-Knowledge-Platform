@@ -43,22 +43,9 @@ export * from "./s2-claim-answer-anchor.js";
 export * from "./s2-paired-semantic-probe.js";
 export * from "./s2-claim-numeric-integrity.js";
 export * from "./s2-evidence-window-selection.js";
-export * from "./s2-pipeline-stage-ledger.js";
 export * from "./s2-http-evidence-replay.js";
 export * from "./atomic-native-writer.js";
 export * from "./s2-bm25-same-pool-shadow.js";
-export {
-  ESA_OUTCOMES,
-  classifyEsaOutcome,
-  summarizeEsaOutcomes,
-} from "./s2-esa-outcome.js";
-export type {
-  EsaOutcome,
-  EsaPrivateReason,
-  EsaOutcomeObservation,
-  EsaClassifiedOutcome,
-  EsaPrivateOutcomeSample,
-} from "./s2-esa-outcome.js";
 
 export interface RetrievalMetrics {
   recallAtK: number;

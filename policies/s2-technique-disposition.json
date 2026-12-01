@@ -17,12 +17,6 @@
   },
   "supplementalModules": [
     {
-      "path": "packages/evaluation/src/s2-esa-outcome.ts",
-      "sourceSection": 139,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Pure ESA WP-03 outcome and denominator accounting for a future explicitly opted-in evaluation. Never grants SOURCE authorization, validates semantic truth, publishes private denial reasons or changes the current HTTP route."
-    },
-    {
       "path": "scripts/s2-g248-build-200-dev-cohort.mjs",
       "sourceSection": 139,
       "disposition": "EVALUATION_ONLY",
@@ -241,12 +235,6 @@
     {
       "path": "packages/evaluation/src/s2-paired-semantic-probe.ts",
       "sourceSection": 27,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
-      "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
-      "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
@@ -963,6 +951,13 @@
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
     },
     {
+      "path": "packages/evaluation/src/s2-esa-outcome.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 139,
+      "lastCommit": "a054a747ee01b033ab386adcb96a9475ff307095",
+      "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
+    },
+    {
       "path": "packages/evaluation/src/s2-evidence-portfolio.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 30,
@@ -982,6 +977,13 @@
       "sourceSection": 128,
       "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
       "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 28,
+      "lastCommit": "a054a747ee01b033ab386adcb96a9475ff307095",
+      "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
     },
     {
       "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",

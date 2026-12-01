@@ -3572,11 +3572,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/evaluation/src/s2-esa-outcome.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/evaluation/src/s2-evidence-window-selection.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3633,11 +3628,6 @@
     },
     {
       "path": "packages/evaluation/src/s2-paired-semantic-probe.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3852,11 +3842,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/evaluation/test/s2-esa-outcome.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/evaluation/test/s2-evidence-window-selection.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3913,11 +3898,6 @@
     },
     {
       "path": "packages/evaluation/test/s2-paired-semantic-probe.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/evaluation/test/s2-pipeline-stage-ledger.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
