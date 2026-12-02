@@ -407,7 +407,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/source-classification.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/source-connectors.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/routes/source-original.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -458,6 +468,11 @@
     },
     {
       "path": "apps/api/src/source-rebind.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/upload-media.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -807,6 +822,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/source-upload.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/symbol-lexical.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -823,6 +843,11 @@
     },
     {
       "path": "apps/api/test/temporal-truth-retrieval.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/upload-media.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1232,6 +1257,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/sources/[id]/original/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/upload/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/ask/ask-panel.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1342,6 +1377,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/ingest/upload-panel.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/jobs/[id]/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1447,7 +1487,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/sources/[id]/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/sources/[id]/classification-panel.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/sources/[id]/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/sources/[id]/source-viewer.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1488,6 +1543,16 @@
     },
     {
       "path": "apps/web/lib/api.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/ingest.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/ingest.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1667,6 +1732,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/model-json.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/operational-error.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1683,6 +1753,11 @@
     },
     {
       "path": "apps/worker/src/source-boundary.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1813,6 +1888,16 @@
     },
     {
       "path": "apps/worker/test/source-boundary.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/source-classification.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/source-classification.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2383,6 +2468,11 @@
     },
     {
       "path": "db/migrations/098_source_screenings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/099_source_classifications.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4198,6 +4288,11 @@
     },
     {
       "path": "packages/postgres/src/principals.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
