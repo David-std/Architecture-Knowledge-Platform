@@ -116,6 +116,8 @@ AKP_QUERY_TRANSLATION_API_KEY=
 AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 ```
 
+`AKP_QUERY_TRANSFORM_MODE` decides when Search uses the configured transformer. `always` (the default) transforms every query. `on-weak-retrieval` is corrective: the original query runs alone first, and only when it admits no evidence does Search run a second pass with the transformed variants. The response then carries `correctiveRetrieval` with the trigger (`NO_ADMITTED_EVIDENCE` or `NO_CANDIDATES`) and whether the second pass admitted evidence, plus a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Supported queries pay no transformer latency. Answer inherits this behaviour through Search; Context still transforms every query when a transformer is configured.
+
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider still selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
 
 Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.

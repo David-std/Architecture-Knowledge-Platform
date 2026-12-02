@@ -95,6 +95,7 @@ export interface ApiServerDependencies {
   admissionObservationSink?: (record: AdmissionObservation) => void;
   contextTokenizer?: Tokenizer;
   queryTransformer?: QueryTransformerPort;
+  queryTransformMode?: "ALWAYS" | "ON_WEAK_RETRIEVAL";
   /** Optional injected relevance-only model for controlled experiments. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
@@ -414,7 +415,13 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     ...(dependencies.contextTokenizer
       ? { contextTokenizer: dependencies.contextTokenizer }
       : {}),
-    ...(queryTransformer ? { queryTransformer } : {}),
+    ...(queryTransformer
+      ? {
+          queryTransformer,
+          queryTransformMode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+        }
+      : {}),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),

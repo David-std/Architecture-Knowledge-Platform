@@ -500,6 +500,20 @@ paths:
                     type: array
                     items: { type: string }
                   fusion: { $ref: "#/components/schemas/HybridFusion" }
+                  correctiveRetrieval:
+                    type: object
+                    description: >-
+                      Present when AKP_QUERY_TRANSFORM_MODE=on-weak-retrieval
+                      and the original query admitted nothing, so Search ran
+                      a second pass with the configured query transformer.
+                      supported reports whether that pass admitted evidence.
+                    required: [trigger, supported]
+                    additionalProperties: false
+                    properties:
+                      trigger:
+                        type: string
+                        enum: [NO_ADMITTED_EVIDENCE, NO_CANDIDATES]
+                      supported: { type: boolean }
                   indexRevisions:
                     type: [object, "null"]
                     additionalProperties: true

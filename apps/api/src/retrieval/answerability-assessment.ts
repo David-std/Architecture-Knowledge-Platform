@@ -99,6 +99,8 @@ export function recordAnswerabilityDiagnostics(
     );
   }
 }
+export type QueryTransformMode = "ALWAYS" | "ON_WEAK_RETRIEVAL";
+
 export interface SearchRouteDependencies {
   /** Opt-in, redacted evaluation hook. Never an admission authority. */
   admissionObservationSink?: (record: AdmissionObservation) => void;
@@ -106,6 +108,12 @@ export interface SearchRouteDependencies {
   contextTokenizer?: Tokenizer;
   /** Optional experimental query transformer, normally controlled by feature flag. */
   queryTransformer?: QueryTransformerPort;
+  /**
+   * When Search applies the query transformer: on every query (ALWAYS), or
+   * only as a corrective pass after the original query admitted nothing
+   * (ON_WEAK_RETRIEVAL).
+   */
+  queryTransformMode?: QueryTransformMode;
   /** Optional local relevance reranker; only authorized passages are passed in. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   crossEncoderRerankMaxCandidates?: number;

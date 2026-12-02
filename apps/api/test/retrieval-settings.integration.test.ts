@@ -1,11 +1,12 @@
 /**
- * Knowledge base retrieval settings through the HTTP surface: who may change
- * them, what is rejected, and that Search and Context run with the same
- * hybrid fusion and report it.
+ * Retrieval configuration through the HTTP surface: who may change knowledge
+ * base settings, what is rejected, that Search and Context run with the same
+ * hybrid fusion and report it, and when Search applies a query transformer.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import type { QueryTransformerPort } from "@akp/retrieval";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -156,6 +157,10 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     await db.pool.query("delete from context_packets where vault_id=$1", [
       vaultId,
     ]);
+    await db.pool.query(
+      "delete from retrieval_query_traces where space_id=$1",
+      [spaceId],
+    );
     await db.pool.query("delete from vaults where id=$1", [vaultId]);
     await db.pool.query("delete from memberships where space_id=$1", [spaceId]);
     await db.pool.query("delete from users where id = any($1::uuid[])", [
@@ -265,5 +270,119 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     });
     expect(context.statusCode).toBe(200);
     expect(context.json().retrievalConfiguration.fusion).toEqual(expected);
+  });
+
+  describe("adaptive query transformation", () => {
+    // Rewrites any query into the corpus vocabulary, counting its calls.
+    const countingTransformer = () => {
+      const calls: string[] = [];
+      const transformer: QueryTransformerPort = {
+        id: "test-corpus-vocabulary-v1",
+        kind: "MULTI_QUERY",
+        async transform(input) {
+          calls.push(input.originalQuery);
+          return {
+            transformerId: "test-corpus-vocabulary-v1",
+            originalQuery: input.originalQuery,
+            variants: [
+              {
+                ordinal: 1,
+                kind: "MULTI_QUERY",
+                query: "business B2B orders returned calendar days",
+                reason: "corpus vocabulary",
+              },
+            ],
+          };
+        },
+      };
+      return { transformer, calls };
+    };
+    const withServer = async (
+      dependencies: Record<string, unknown>,
+      run: (server: FastifyInstance) => Promise<void>,
+    ) => {
+      const module = await import("../src/server.js");
+      const server = module.buildServer(dependencies);
+      await server.ready();
+      try {
+        await run(server);
+      } finally {
+        await server.close();
+      }
+    };
+    const search = (server: FastifyInstance, query: string) =>
+      server.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: reader,
+        payload: { spaceId, vaultId, query, limit: 5 },
+      });
+
+    it("skips the transformer when the original query is supported", async () => {
+      const { transformer, calls } = countingTransformer();
+      await withServer(
+        {
+          queryTransformer: transformer,
+          queryTransformMode: "ON_WEAK_RETRIEVAL",
+        },
+        async (server) => {
+          const response = await search(server, "B2B returns");
+          expect(response.statusCode).toBe(200);
+          expect(response.json().retrievalOutcome).toBe("SUPPORTED");
+          expect(response.json().correctiveRetrieval).toBeUndefined();
+          expect(calls).toEqual([]);
+        },
+      );
+    });
+
+    it("runs one corrective pass when the original query admits nothing", async () => {
+      const { transformer, calls } = countingTransformer();
+      const query = "Rücksendefrist für Geschäftskunden in Tagen";
+      await withServer(
+        {
+          queryTransformer: transformer,
+          queryTransformMode: "ON_WEAK_RETRIEVAL",
+        },
+        async (server) => {
+          const response = await search(server, query);
+          expect(response.statusCode).toBe(200);
+          const result = response.json();
+          expect(calls).toEqual([query]);
+          expect(result.correctiveRetrieval).toMatchObject({
+            trigger: expect.stringMatching(
+              /^NO_(ADMITTED_EVIDENCE|CANDIDATES)$/,
+            ),
+          });
+          expect(result.warnings).toEqual(
+            expect.arrayContaining([
+              expect.stringMatching(/^CORRECTIVE_RETRIEVAL_APPLIED:/),
+            ]),
+          );
+          // The rewritten query finds the document; admission still judges it
+          // against the original question, so it may stay exploratory.
+          expect(
+            [...result.hits, ...result.exploratoryHits].map(
+              (hit: { documentId: string }) => hit.documentId,
+            ),
+          ).toContain(documentId);
+          expect(result.correctiveRetrieval.supported).toBe(
+            result.retrievalOutcome === "SUPPORTED",
+          );
+        },
+      );
+    });
+
+    it("transforms every query in ALWAYS mode", async () => {
+      const { transformer, calls } = countingTransformer();
+      await withServer(
+        { queryTransformer: transformer, queryTransformMode: "ALWAYS" },
+        async (server) => {
+          const response = await search(server, "B2B returns");
+          expect(response.statusCode).toBe(200);
+          expect(response.json().correctiveRetrieval).toBeUndefined();
+          expect(calls).toEqual(["B2B returns"]);
+        },
+      );
+    });
   });
 });
