@@ -39,6 +39,7 @@ import {
   resolveProposalReviewPolicy,
   reviewApprovalStatus,
   reviewPolicyState,
+  vaultProfileContext,
 } from "../review-policy.js";
 import { createReviewDraft } from "../review-draft.js";
 
@@ -866,6 +867,8 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           return reply.code(422).send({
             code: "KNOWLEDGE_PROFILE_KIND_NOT_ALLOWED",
             kind: code.split(":")[1] ?? "",
+            // The proposer, often an agent, needs the kinds it can use.
+            allowedKinds: await allowedKnowledgeKinds(db, spaceId, vaultId),
           });
         }
         if (code === "COMPILER_REVIEW_POLICY_ROLE_CONFLICT") {
@@ -2339,4 +2342,18 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       return reply.code(201).send(result.rows[0]);
     },
   );
+}
+
+/** Knowledge kinds the vault's active profile accepts in a proposal. */
+async function allowedKnowledgeKinds(
+  db: Postgres,
+  spaceId: string,
+  vaultId: string,
+): Promise<string[]> {
+  try {
+    const context = await vaultProfileContext(db, spaceId, vaultId);
+    return Object.keys(context.profile.knowledgeKinds).sort();
+  } catch {
+    return [];
+  }
 }

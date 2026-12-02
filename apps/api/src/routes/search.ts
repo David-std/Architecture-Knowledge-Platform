@@ -1,4 +1,12 @@
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
+import { documentScreenings, type DocumentScreening } from "@akp/postgres";
+import {
+  AGENT_TRUST_FLOOR_APPLIED,
+  FLAGGED_SOURCES_EXCLUDED,
+  agentContentFloor,
+  raiseTrust,
+  stricterFlaggedSources,
+} from "../agent-content-policy.js";
 import { notifyAdmissionObservation } from "../admission-observation.js";
 import type { FastifyInstance } from "fastify";
 import { type Postgres } from "@akp/postgres";
@@ -84,6 +92,18 @@ export function registerSearchRoutes(
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Agents never receive less than their knowledge base's floor.
+      const agentFloor = await agentContentFloor(db, actor);
+      const trustFloor = raiseTrust(
+        parsed.data.minimumTrust,
+        agentFloor?.minimumTrust,
+      );
+      if (trustFloor.minimumTrust)
+        parsed.data.minimumTrust = trustFloor.minimumTrust;
+      const flaggedSources = stricterFlaggedSources(
+        parsed.data.flaggedSources,
+        agentFloor?.flaggedSources,
+      );
       // Knowledge base defaults for one-vault requests; the request still wins.
       const singleVaultId =
         parsed.data.vaultId && !parsed.data.federated
@@ -291,12 +311,41 @@ export function registerSearchRoutes(
           reason: answerability.reason,
         });
       }
-      hits = partitioned.hits.slice(0, parsed.data.limit);
-      const exploratoryHits = partitioned.exploratoryHits.slice(
-        0,
-        parsed.data.limit,
-      );
-      const retrievalOutcome = partitioned.retrievalOutcome;
+      // Every hit carries the advisory source screening of its document.
+      const screenings = await documentScreenings(db, [
+        ...new Set(
+          [...partitioned.hits, ...partitioned.exploratoryHits].map(
+            (hit) => hit.documentId,
+          ),
+        ),
+      ]);
+      const screened = (candidates: readonly SearchHit[]) =>
+        candidates
+          .filter(
+            (hit) =>
+              flaggedSources !== "EXCLUDE" ||
+              screenings.get(hit.documentId)?.outcome !== "FLAGGED",
+          )
+          .map((hit) => ({
+            ...hit,
+            screening: screeningSummary(screenings.get(hit.documentId)),
+          }));
+      const screenedHits = screened(partitioned.hits);
+      const screenedExploratory = screened(partitioned.exploratoryHits);
+      if (
+        screenedHits.length < partitioned.hits.length ||
+        screenedExploratory.length < partitioned.exploratoryHits.length
+      )
+        retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
+      if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
+      hits = screenedHits.slice(0, parsed.data.limit);
+      const exploratoryHits = screenedExploratory.slice(0, parsed.data.limit);
+      const retrievalOutcome =
+        hits.length > 0
+          ? partitioned.retrievalOutcome
+          : exploratoryHits.length > 0
+            ? "EXPLORATORY_ONLY"
+            : "NO_CANDIDATES";
 
       const sourceDiscoveryRun = parsed.data.includeSourceCandidates
         ? await runAuthorizedSourceDiscovery(db, actor, {
@@ -412,4 +461,18 @@ export function registerSearchRoutes(
       };
     },
   );
+}
+
+/** What a client sees of a document's screening; findings stay server-side. */
+export function screeningSummary(screening: DocumentScreening | undefined): {
+  outcome: "CLEAR" | "FLAGGED" | "NOT_SCREENED";
+  reason?: string;
+} {
+  if (!screening) return { outcome: "NOT_SCREENED" };
+  return {
+    outcome: screening.outcome,
+    ...(screening.outcome === "FLAGGED" && screening.reason
+      ? { reason: screening.reason }
+      : {}),
+  };
 }

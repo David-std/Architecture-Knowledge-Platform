@@ -167,6 +167,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/agent-content-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1147,6 +1152,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/recovery-hints.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/runtime-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1173,6 +1183,11 @@
     },
     {
       "path": "apps/mcp/test/principal-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/recovery-hints.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2677,6 +2692,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/rag-capability-review.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/repository-standards.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2858,6 +2878,11 @@
     },
     {
       "path": "docs/runbooks/local-operations.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/security/source-to-tool-evaluation.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3088,6 +3113,21 @@
     },
     {
       "path": "evals/generic/security/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/dev.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/holdout.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/shared-documents.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -6058,6 +6098,11 @@
     },
     {
       "path": "scripts/source-e5-backfill.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/source-to-tool-agent-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

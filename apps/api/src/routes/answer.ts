@@ -14,6 +14,13 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import {
+  AGENT_TRUST_FLOOR_APPLIED,
+  FLAGGED_SOURCES_EXCLUDED,
+  agentContentFloor,
+  raiseTrust,
+  stricterFlaggedSources,
+} from "../agent-content-policy.js";
 import { documentScreenings, type Postgres } from "@akp/postgres";
 import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
 import {
@@ -468,10 +475,19 @@ export function registerAnswerRoutes(
       : {};
     const contextPassages =
       input.contextPassages ?? answerSettings.contextPassages ?? 4;
-    const minimumTrust = input.minimumTrust ?? answerSettings.minimumTrust;
+    // Agents never receive less than their knowledge base's floor.
+    const agentFloor = await agentContentFloor(db, actor);
+    const trustFloor = raiseTrust(
+      input.minimumTrust ?? answerSettings.minimumTrust,
+      agentFloor?.minimumTrust,
+    );
+    const minimumTrust = trustFloor.minimumTrust;
     const focusedRetry = answerSettings.focusedRetry !== false;
-    const flaggedSources =
-      input.flaggedSources ?? answerSettings.flaggedSources ?? "WARN";
+    const flaggedSources = stricterFlaggedSources(
+      input.flaggedSources ?? answerSettings.flaggedSources,
+      agentFloor?.flaggedSources,
+    );
+    const floorWarnings = trustFloor.raised ? [AGENT_TRUST_FLOOR_APPLIED] : [];
     let writer: AnswerWriterProvider;
     try {
       writer =
@@ -547,6 +563,7 @@ export function registerAnswerRoutes(
       hits: SearchHit[];
       exploratoryHits?: SearchHit[];
       retrievalOutcome?: string;
+      warnings?: string[];
     };
     timings.searchMs = lap();
     const candidates = rankAnswerCandidates(
@@ -562,8 +579,13 @@ export function registerAnswerRoutes(
       flaggedSources === "EXCLUDE"
         ? candidates.filter((hit) => !isFlagged(hit.documentId))
         : candidates;
-    const screeningWarnings =
-      ranked.length < candidates.length ? ["FLAGGED_SOURCES_EXCLUDED"] : [];
+    const screeningWarnings = [
+      ...floorWarnings,
+      ...(ranked.length < candidates.length ||
+      searchBody.warnings?.includes(FLAGGED_SOURCES_EXCLUDED)
+        ? [FLAGGED_SOURCES_EXCLUDED]
+        : []),
+    ];
 
     // Bind each passage to an exact span of its current approved revision.
     const documentIds = [...new Set(ranked.map((hit) => hit.documentId))];
