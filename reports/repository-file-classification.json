@@ -5292,6 +5292,11 @@
       "reason": "configuration or policy contract"
     },
     {
+      "path": "policies/stage-coded-path-baseline.json",
+      "category": "PRODUCT_CONTRACT",
+      "reason": "configuration or policy contract"
+    },
+    {
       "path": "README.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"

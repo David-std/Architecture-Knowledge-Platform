@@ -153,6 +153,12 @@ const constructionDocumentName =
 const phasePathToken = /(?:^|[\/_.-])p\d+(?=$|[\/_.-])/i;
 const phaseLabel =
   /\bP(?:[0-9]|1[0-2])(?:\.\d+)?\b|(?:^|[^A-Za-z0-9])p(?:[0-9]|1[0-2])[-_:]/;
+// Delivery-stage codes (S2, G25, W3...) describe when work happened, not what
+// a module does. Existing ones are frozen in a baseline that may only shrink.
+const stageCodedPathToken = /(?:^|[\/_.-])(?:s\d|g\d{2,3}|w\d)(?=$|[\/_.-])/i;
+const stageCodedExport =
+  /\bexport\s+(?:async\s+)?(?:function|const|let|type|interface|class|enum)\s+[A-Za-z]*(?:S\d|G\d{2,3})(?=[A-Z_])/;
+const stageBaselinePath = "policies/stage-coded-path-baseline.json";
 const dateCodedPath = /(?:^|[\/_.-])20\d{2}(?:[-_.]?\d{2}){2}(?=$|[\/_.-])/;
 const smokeToken = /\bsmoke\b/i;
 const constructionMarker = /\b(?:TODO|FIXME|HACK)\b/;
@@ -216,6 +222,11 @@ const entries = files.map((file) => {
   return { path: file, category, reason };
 });
 const failures = [];
+const stageBaseline = new Set(
+  existsSync(path.join(root, stageBaselinePath))
+    ? JSON.parse(readFileSync(path.join(root, stageBaselinePath), "utf8")).paths
+    : [],
+);
 
 for (const entry of entries) {
   if (!categories.has(entry.category) || entry.category === "UNKNOWN")
@@ -244,6 +255,8 @@ for (const entry of entries) {
     failures.push(`ASSURANCE_LAYOUT_NOT_RELEASE_ORIENTED ${entry.path}`);
   if (phasePathToken.test(entry.path))
     failures.push(`PHASE_CODED_PATH ${entry.path}`);
+  if (stageCodedPathToken.test(entry.path) && !stageBaseline.has(entry.path))
+    failures.push(`STAGE_CODED_PATH ${entry.path}`);
   if (dateCodedPath.test(entry.path))
     failures.push(`DATE_CODED_PATH ${entry.path}`);
   if (smokeToken.test(entry.path))
@@ -272,6 +285,12 @@ for (const entry of entries) {
     /^evals\/fixtures\//.test(entry.path) ||
     /^test\/fixtures\//.test(entry.path);
 
+  if (
+    /^(?:apps|packages)\/[^/]+\/src\//.test(entry.path) &&
+    stageCodedExport.test(content)
+  )
+    failures.push(`STAGE_CODED_IDENTIFIER ${entry.path}`);
+
   if (!constructionScanExcluded) {
     const registeredWorkstreamIds =
       entry.path === "evals/registered/v0.4-deep-spec-traceability.json" ||
@@ -292,6 +311,12 @@ for (const entry of entries) {
       failures.push(`LEGACY_PROOF_COMMAND ${entry.path}`);
     if (labResidue.test(content)) failures.push(`LAB_RESIDUE ${entry.path}`);
   }
+}
+
+const trackedPaths = new Set(entries.map((entry) => entry.path));
+for (const baselinePath of stageBaseline) {
+  if (!trackedPaths.has(baselinePath))
+    failures.push(`STAGE_BASELINE_STALE ${baselinePath}`);
 }
 
 const fixedUuidPattern =
