@@ -223,6 +223,10 @@ jobs:
           node-version: 24.20.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - name: Build aggregation dependencies
+        # The shard aggregator imports @akp/evaluation, which imports the
+        # answer Writer contract from @akp/retrieval.
+        run: pnpm --filter "@akp/retrieval..." build
       - name: Download all shard evidence
         uses: actions/download-artifact@v7
         with:
