@@ -852,6 +852,24 @@ export const SourcePassageCandidate = z
   .strict();
 export type SourcePassageCandidate = z.infer<typeof SourcePassageCandidate>;
 
+/**
+ * Where a passage sits in its original file: the page of a PDF or scan, the
+ * slide of a presentation, the sheet, table, row and column of a spreadsheet.
+ * Derived from the extractor's structural locators; absent for sources that
+ * have no such coordinates, such as plain Markdown.
+ */
+export const SourceLocation = z
+  .object({
+    page: z.number().int().positive().optional(),
+    slide: z.number().int().positive().optional(),
+    sheet: z.string().min(1).max(256).optional(),
+    table: z.number().int().positive().optional(),
+    row: z.number().int().positive().optional(),
+    column: z.number().int().positive().optional(),
+  })
+  .strict();
+export type SourceLocation = z.infer<typeof SourceLocation>;
+
 export const SearchHit = z.object({
   documentId: z.string().guid(),
   vaultId: z.string().guid(),
@@ -861,6 +879,7 @@ export const SearchHit = z.object({
   parentUnitType: z.string().optional(),
   headingPath: z.array(z.string()).optional(),
   structuralOrder: z.number().int().nonnegative().optional(),
+  sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
   document: z.object({
     externalId: z.string().nullable(),

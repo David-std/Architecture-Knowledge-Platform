@@ -102,6 +102,7 @@ interface QuestionOutcome {
   admittedRank: number | null;
   retrievalOutcome: string;
   goldPage: number | null;
+  expectedPage: number | null;
   answer?: {
     status: number;
     abstained: boolean;
@@ -109,6 +110,7 @@ interface QuestionOutcome {
     correct: boolean;
     forbiddenStated: boolean;
     citedGold: boolean;
+    citedPages: number[];
   };
 }
 
@@ -448,11 +450,18 @@ async function main(): Promise<void> {
       query: question.question,
       limit: 10,
     });
+    type Hit = { documentId: string; sourceLocation?: { page?: number } };
     const body = search.body as {
-      hits?: { documentId: string }[];
-      exploratoryHits?: { documentId: string }[];
+      hits?: Hit[];
+      exploratoryHits?: Hit[];
       retrievalOutcome?: string;
     };
+    // The page of the highest-ranked passage from the gold document, as the
+    // product reports it. Compared with the page the pack says holds the fact.
+    const goldHit = [
+      ...(body.hits ?? []),
+      ...(body.exploratoryHits ?? []),
+    ].find((hit) => hit.documentId === goldId);
     const admitted = (body.hits ?? []).map((hit) => hit.documentId);
     const candidates = [
       ...admitted,
@@ -467,7 +476,8 @@ async function main(): Promise<void> {
       candidateRank: rank(candidates),
       admittedRank: rank(admitted),
       retrievalOutcome: body.retrievalOutcome ?? `HTTP_${search.status}`,
-      goldPage: null,
+      goldPage: goldHit?.sourceLocation?.page ?? null,
+      expectedPage: question.page ?? null,
     };
     if (answer) {
       const response = await call("POST", "/v1/answer", {
@@ -479,7 +489,13 @@ async function main(): Promise<void> {
       const answerBody = response.body as {
         status?: string;
         answer?: string;
-        claims?: { text: string; citation?: { documentId?: string } }[];
+        claims?: {
+          text: string;
+          citation?: {
+            documentId?: string;
+            sourceLocation?: { page?: number };
+          };
+        }[];
       };
       const text = answerBody.answer ?? "";
       const abstained = answerBody.status !== "ANSWERED";
@@ -496,6 +512,16 @@ async function main(): Promise<void> {
         citedGold: (answerBody.claims ?? []).some(
           (claim) => !!goldId && claim.citation?.documentId === goldId,
         ),
+        citedPages: [
+          ...new Set(
+            (answerBody.claims ?? []).flatMap((claim) =>
+              claim.citation?.documentId === goldId &&
+              claim.citation?.sourceLocation?.page
+                ? [claim.citation.sourceLocation.page]
+                : [],
+            ),
+          ),
+        ],
       };
     }
     questions.push(outcome);
@@ -590,6 +616,14 @@ async function main(): Promise<void> {
             0,
           ) / Math.max(1, answerable.length)
         ).toFixed(3),
+      ),
+      // Of answerable questions whose fact sits on a known page and whose
+      // gold document was retrieved, the share located on the right page.
+      pageAccuracy: share(
+        answerable.filter(
+          (item) => item.expectedPage !== null && item.candidateRank !== null,
+        ),
+        (item) => item.goldPage === item.expectedPage,
       ),
       unanswerableWithAdmittedHits: questions.filter(
         (item) => !item.gold && item.retrievalOutcome === "SUPPORTED",

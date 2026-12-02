@@ -5930,6 +5930,12 @@ components:
         startUtf16: { type: integer, minimum: 0 }
         endUtf16: { type: integer, minimum: 0 }
         passageSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        sourceLocation:
+          description: >-
+            Page, slide or sheet of the original file where the cited passage
+            starts. Absent for sources without such coordinates.
+          allOf:
+            - { $ref: "#/components/schemas/SourceLocation" }
         trust:
           description: >-
             Trust tier of the cited document. A citation proves the text is in
@@ -6315,6 +6321,19 @@ components:
           type: string
           minLength: 1
           maxLength: 8192
+    SourceLocation:
+      type: object
+      description: >-
+        Where a passage sits in its original file, from the extractor's
+        structural locators.
+      additionalProperties: false
+      properties:
+        page: { type: integer, minimum: 1 }
+        slide: { type: integer, minimum: 1 }
+        sheet: { type: string, minLength: 1, maxLength: 256 }
+        table: { type: integer, minimum: 1 }
+        row: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1 }
     SearchHit:
       type: object
       required:
@@ -6347,6 +6366,12 @@ components:
         vaultId: { type: string, format: uuid }
         unitId: { type: string, format: uuid }
         unitType: { type: string }
+        sourceLocation:
+          description: >-
+            Page, slide or sheet of the original file that holds the matched
+            unit. Absent for sources without such coordinates.
+          allOf:
+            - { $ref: "#/components/schemas/SourceLocation" }
         parentUnitId: { type: string, format: uuid }
         parentUnitType: { type: string }
         headingPath:

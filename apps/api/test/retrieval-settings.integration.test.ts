@@ -99,7 +99,8 @@ async function seed(): Promise<void> {
        token_estimate,parent_unit_id,document_revision,permissions,locator,
        structural_order,container_only,embedding_eligible
      ) values($1,$2,$3,$4,'returns-0','PARAGRAPH',$5,$6,$7,$8,'ACTIVE',
-              'HUMAN_REVIEWED','{}',20,null,$8,'{}'::jsonb,'{}'::jsonb,1,false,true)`,
+              'HUMAN_REVIEWED','{}',20,null,$8,'{}'::jsonb,
+              '{"kind":"markdown","startChar":0,"page":3}'::jsonb,1,false,true)`,
     [
       randomUUID(),
       documentId,
@@ -242,6 +243,14 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     expect(
       after.json().hits.map((hit: { documentId: string }) => hit.documentId),
     ).toContain(documentId);
+    // The page of the original file is exposed; internal offsets are not.
+    expect(
+      after
+        .json()
+        .hits.find(
+          (hit: { documentId: string }) => hit.documentId === documentId,
+        ).sourceLocation,
+    ).toEqual({ page: 3 });
 
     const context = await app.inject({
       method: "POST",
