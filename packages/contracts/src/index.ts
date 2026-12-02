@@ -457,6 +457,9 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
  * the deployment default. Rerank settings only take effect where the
  * deployment has a cross-encoder loaded, and never exceed its bound.
  */
+/** One channel's weight in weighted reciprocal-rank fusion. */
+export const HybridChannelWeight = z.number().gt(0).max(10);
+
 export const VaultRetrievalSettings = z
   .object({
     lexicalRanking: LexicalRanking.optional(),
@@ -504,6 +507,28 @@ export const VaultRetrievalSettings = z
           ])
           .optional(),
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Hybrid fusion of one-vault Search, Context and Answer. `WEIGHTED_RRF`
+     * (the default) multiplies each channel's reciprocal-rank contribution by
+     * its weight, so raising `lexical` against `vector` favours exact words
+     * over meaning, like the alpha of a vector database's hybrid search.
+     * `RRF` ignores weights. Unset weights keep the deployment defaults.
+     */
+    hybrid: z
+      .object({
+        fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
+        weights: z
+          .object({
+            exact: HybridChannelWeight.optional(),
+            lexical: HybridChannelWeight.optional(),
+            vector: HybridChannelWeight.optional(),
+            graph: HybridChannelWeight.optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),

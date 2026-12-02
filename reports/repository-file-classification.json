@@ -727,6 +727,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/retrieval-settings.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/retrieval-settings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/review-policy.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

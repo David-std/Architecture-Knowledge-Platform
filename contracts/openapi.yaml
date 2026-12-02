@@ -499,6 +499,7 @@ paths:
                   channels:
                     type: array
                     items: { type: string }
+                  fusion: { $ref: "#/components/schemas/HybridFusion" }
                   indexRevisions:
                     type: [object, "null"]
                     additionalProperties: true
@@ -6041,8 +6042,8 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Defaults applied to one-vault Search and Answer requests that leave the
-        value unset. Absent fields keep the deployment default.
+        Defaults applied to one-vault Search, Context and Answer requests that
+        leave the value unset. Absent fields keep the deployment default.
       properties:
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
@@ -6075,6 +6076,43 @@ components:
               allOf:
                 - { $ref: "#/components/schemas/TrustTier" }
             flaggedSources: { type: string, enum: [WARN, EXCLUDE] }
+        hybrid:
+          type: object
+          additionalProperties: false
+          description: >-
+            Hybrid fusion of one-vault Search, Context and Answer. WEIGHTED_RRF
+            (the default) multiplies each channel's reciprocal-rank
+            contribution by its weight, so raising lexical against vector
+            favours exact words over meaning. RRF ignores weights. Unset
+            weights keep the deployment defaults.
+          properties:
+            fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+            weights:
+              type: object
+              additionalProperties: false
+              properties:
+                exact: { $ref: "#/components/schemas/HybridChannelWeight" }
+                lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
+                vector: { $ref: "#/components/schemas/HybridChannelWeight" }
+                graph: { $ref: "#/components/schemas/HybridChannelWeight" }
+    HybridChannelWeight:
+      type: number
+      exclusiveMinimum: 0
+      maximum: 10
+    HybridFusion:
+      type: object
+      required: [fusion, weights]
+      description: The fusion and channel weights a retrieval ran with.
+      properties:
+        fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+        weights:
+          type: object
+          required: [exact, lexical, vector, graph]
+          properties:
+            exact: { type: number }
+            lexical: { type: number }
+            vector: { type: number }
+            graph: { type: number }
     VaultRetrievalSettingsResponse:
       type: object
       required: [settings, capabilities]
@@ -6087,6 +6125,7 @@ components:
             maxRerankCandidates: { type: integer }
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
+            deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
     SearchRequest:
       type: object
       required: [query, spaceId]

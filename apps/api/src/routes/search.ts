@@ -1,4 +1,8 @@
-import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
+import {
+  effectiveHybridFusion,
+  hybridRetrievalPolicy,
+  loadVaultRetrievalSettings,
+} from "./retrieval-settings.js";
 import { documentScreenings, type DocumentScreening } from "@akp/postgres";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -114,6 +118,7 @@ export function registerSearchRoutes(
       const vaultSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
+      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
       const rerankEnabled =
         !!dependencies.crossEncoderReranker &&
         vaultSettings.rerank?.enabled !== false;
@@ -247,6 +252,7 @@ export function registerSearchRoutes(
                   crossEncoderRerankMaxCandidates: rerankCandidates,
                 }
               : {}),
+            ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
             ...(parsed.data.lexicalRanking === undefined &&
             vaultSettings.lexicalRanking
               ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
@@ -417,6 +423,7 @@ export function registerSearchRoutes(
           String(index.status ?? "DEGRADED") !== "CONSISTENT" ||
           effectiveChannelState.warnings.length > 0,
         channels: effectiveChannelState.channels,
+        fusion: effectiveHybridFusion(hybridPolicy),
         warnings: effectiveChannelState.warnings,
         indexRevisions: index,
         truth: truthState ?? null,

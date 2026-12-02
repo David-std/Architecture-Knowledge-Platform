@@ -8,13 +8,83 @@
 import type { FastifyInstance } from "fastify";
 import { VaultRetrievalSettings } from "@akp/contracts";
 import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  resolveRetrievalPolicy,
+  type RetrievalCandidateChannel,
+  type RetrievalPolicyInput,
+} from "@akp/retrieval";
 import { actorOf, audit, requirePermission } from "../auth.js";
+
+const HYBRID_CHANNELS = {
+  exact: "EXACT",
+  lexical: "LEXICAL",
+  vector: "VECTOR",
+  graph: "GRAPH_TYPED",
+} as const satisfies Record<string, RetrievalCandidateChannel>;
+
+export interface EffectiveHybridFusion {
+  fusion: "RRF" | "WEIGHTED_RRF";
+  weights: Record<keyof typeof HYBRID_CHANNELS, number>;
+}
+
+/**
+ * The retrieval policy a knowledge base's hybrid settings ask for, or
+ * undefined when it sets none. Request- or step-specific policy is merged on
+ * top by `mergeRetrievalPolicy`.
+ */
+export function hybridRetrievalPolicy(
+  settings: VaultRetrievalSettings,
+): RetrievalPolicyInput | undefined {
+  const hybrid = settings.hybrid;
+  if (!hybrid) return undefined;
+  const channels: NonNullable<RetrievalPolicyInput["channels"]> = {};
+  for (const [name, channel] of Object.entries(HYBRID_CHANNELS)) {
+    const weight = hybrid.weights?.[name as keyof typeof HYBRID_CHANNELS];
+    if (weight !== undefined) channels[channel] = { weight };
+  }
+  return {
+    ...(hybrid.fusion ? { fusion: hybrid.fusion } : {}),
+    ...(Object.keys(channels).length > 0 ? { channels } : {}),
+  };
+}
+
+/** Overlays `override` on `base`, channel by channel. */
+export function mergeRetrievalPolicy(
+  base: RetrievalPolicyInput | undefined,
+  override: RetrievalPolicyInput,
+): RetrievalPolicyInput {
+  if (!base) return override;
+  const channels: NonNullable<RetrievalPolicyInput["channels"]> = {
+    ...base.channels,
+  };
+  for (const [channel, policy] of Object.entries(override.channels ?? {})) {
+    const key = channel as RetrievalCandidateChannel;
+    channels[key] = { ...channels[key], ...policy };
+  }
+  return { ...base, ...override, channels };
+}
+
+/** The fusion and weights a retrieval actually ran with, for the response. */
+export function effectiveHybridFusion(
+  policyInput: RetrievalPolicyInput | undefined,
+): EffectiveHybridFusion {
+  const policy = resolveRetrievalPolicy(policyInput ?? {});
+  const weights = Object.fromEntries(
+    Object.entries(HYBRID_CHANNELS).map(([name, channel]) => [
+      name,
+      policy.channels[channel].weight ?? 1,
+    ]),
+  ) as EffectiveHybridFusion["weights"];
+  return { fusion: policy.fusion, weights };
+}
 
 export interface RetrievalCapabilities {
   rerankAvailable: boolean;
   maxRerankCandidates: number;
   deploymentLexicalRanking: "BM25" | "ALL_TERMS";
   deploymentRerankCandidates: number | null;
+  /** Fusion and weights applied when a knowledge base sets none. */
+  deploymentHybrid: EffectiveHybridFusion;
 }
 
 /** Settings of one vault; invalid or absent stored values read as empty. */

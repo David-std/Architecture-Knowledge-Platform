@@ -1,4 +1,7 @@
-import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
+import {
+  effectiveHybridFusion,
+  registerRetrievalSettingsRoutes,
+} from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import { createSpaceWriterResolver } from "./model-roles.js";
@@ -502,6 +505,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     deploymentRerankCandidates: crossEncoderReranker
       ? runtimeConfig.bgeRerankMaxCandidates
       : null,
+    deploymentHybrid: effectiveHybridFusion(undefined),
   });
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);

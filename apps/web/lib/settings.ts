@@ -13,13 +13,35 @@ export interface RetrievalSettings {
     focusedRetry?: boolean;
     flaggedSources?: "WARN" | "EXCLUDE";
   };
+  agents?: {
+    minimumTrust?: string;
+    flaggedSources?: "WARN" | "EXCLUDE";
+  };
+  hybrid?: {
+    fusion?: "RRF" | "WEIGHTED_RRF";
+    weights?: Partial<Record<HybridChannel, number>>;
+  };
 }
+
+export const HYBRID_CHANNELS = ["exact", "lexical", "vector", "graph"] as const;
+export type HybridChannel = (typeof HYBRID_CHANNELS)[number];
+export const HYBRID_CHANNEL_LABELS: Record<HybridChannel, string> = {
+  exact: "identificadores exactos",
+  lexical: "léxico (palabras)",
+  vector: "semántico (significado)",
+  graph: "grafo (relaciones)",
+};
 
 export interface RetrievalCapabilities {
   rerankAvailable: boolean;
   maxRerankCandidates: number;
   deploymentLexicalRanking: "BM25" | "ALL_TERMS";
   deploymentRerankCandidates: number | null;
+  /** Fusion and weights the API applies when a base sets none. */
+  deploymentHybrid?: {
+    fusion: "RRF" | "WEIGHTED_RRF";
+    weights: Record<HybridChannel, number>;
+  };
 }
 
 export type ModelRoleSetting =
@@ -55,6 +77,13 @@ const integer = (form: FormData, name: string): number | undefined => {
   return Number.isInteger(parsed) ? parsed : undefined;
 };
 
+const decimal = (form: FormData, name: string): number | undefined => {
+  const value = text(form, name).replace(",", ".");
+  if (!value) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 /** Builds the settings a knowledge base form describes; blank means default. */
 export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   const settings: RetrievalSettings = {};
@@ -79,6 +108,23 @@ export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   if (flagged === "WARN" || flagged === "EXCLUDE")
     answer.flaggedSources = flagged;
   if (Object.keys(answer).length) settings.answer = answer;
+  const agents: NonNullable<RetrievalSettings["agents"]> = {};
+  const agentTrust = text(form, "agentMinimumTrust");
+  if (agentTrust) agents.minimumTrust = agentTrust;
+  const agentFlagged = text(form, "agentFlaggedSources");
+  if (agentFlagged === "WARN" || agentFlagged === "EXCLUDE")
+    agents.flaggedSources = agentFlagged;
+  if (Object.keys(agents).length) settings.agents = agents;
+  const hybrid: NonNullable<RetrievalSettings["hybrid"]> = {};
+  const fusion = text(form, "hybridFusion");
+  if (fusion === "RRF" || fusion === "WEIGHTED_RRF") hybrid.fusion = fusion;
+  const weights: Partial<Record<HybridChannel, number>> = {};
+  for (const channel of HYBRID_CHANNELS) {
+    const weight = decimal(form, `weight_${channel}`);
+    if (weight !== undefined) weights[channel] = weight;
+  }
+  if (Object.keys(weights).length) hybrid.weights = weights;
+  if (Object.keys(hybrid).length) settings.hybrid = hybrid;
   return settings;
 }
 
