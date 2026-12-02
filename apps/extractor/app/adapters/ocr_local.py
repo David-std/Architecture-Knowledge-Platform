@@ -300,7 +300,11 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 if describer is not None and len(figures) < describer.max_images:
                     try:
                         description = describer.describe(
-                            page_path, language=description_language
+                            page_path,
+                            language=description_language,
+                            recognised_text=" ".join(
+                                item.text or "" for item in items
+                            ),
                         )
                     except (httpx.HTTPError, OSError, ValueError):
                         # A description enriches OCR; its absence never

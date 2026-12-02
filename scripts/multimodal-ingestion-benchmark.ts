@@ -81,6 +81,8 @@ interface PackQuestion {
   slide?: number;
 }
 interface Pack {
+  /** ISO 639-1 language of the fixture documents. */
+  language: string;
   documents: PackDocument[];
   questions: PackQuestion[];
 }
@@ -108,6 +110,10 @@ interface QuestionOutcome {
   expectedPage: number | null;
   answer?: {
     status: number;
+    answerStatus: string | null;
+    reason?: string;
+    contextHasGold: boolean;
+    contextPages: number[];
     abstained: boolean;
     text: string;
     correct: boolean;
@@ -341,6 +347,9 @@ async function main(): Promise<void> {
       title: document.title,
       mediaType,
       policy: "REVIEW_REQUIRED",
+      // The uploader states the document language, as an operator would; it
+      // steers transcription and generated image descriptions.
+      documentIntelligence: { language: pack.language },
     });
     if (response.status !== 202)
       throw new Error(
@@ -504,7 +513,12 @@ async function main(): Promise<void> {
       });
       const answerBody = response.body as {
         status?: string;
+        reason?: string;
         answer?: string;
+        evidence?: {
+          documentId?: string;
+          sourceLocation?: { page?: number };
+        }[];
         claims?: {
           text: string;
           citation?: {
@@ -517,6 +531,21 @@ async function main(): Promise<void> {
       const abstained = answerBody.status !== "ANSWERED";
       outcome.answer = {
         status: response.status,
+        answerStatus: answerBody.status ?? null,
+        ...(answerBody.reason ? { reason: answerBody.reason } : {}),
+        // Whether the Writer saw the gold document, and from which pages.
+        contextHasGold: (answerBody.evidence ?? []).some(
+          (item) => !!goldId && item.documentId === goldId,
+        ),
+        contextPages: [
+          ...new Set(
+            (answerBody.evidence ?? []).flatMap((item) =>
+              item.documentId === goldId && item.sourceLocation?.page
+                ? [item.sourceLocation.page]
+                : [],
+            ),
+          ),
+        ],
         abstained,
         text: text.slice(0, 600),
         correct: question.gold
@@ -582,6 +611,15 @@ async function main(): Promise<void> {
       runAt: new Date().toISOString(),
       vector,
       rerank,
+      // Optional query transformation, configured through the environment.
+      queryTransform: process.env.AKP_QUERY_TRANSFORM_PROVIDER
+        ? {
+            provider: process.env.AKP_QUERY_TRANSFORM_PROVIDER,
+            mode: process.env.AKP_QUERY_TRANSFORM_MODE ?? "always",
+            model: process.env.AKP_QUERY_TRANSLATION_MODEL ?? null,
+            languages: process.env.AKP_QUERY_TRANSLATION_LANGUAGES ?? null,
+          }
+        : null,
       answer: answer ? { writerModel } : false,
     },
     index,
