@@ -1952,6 +1952,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/vector-freshness.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3053,6 +3058,11 @@
     },
     {
       "path": "evals/generic/multi-vault-isolation/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/multimodal-ingestion/pack.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -5447,6 +5457,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/evaluation/generate-multimodal-ingestion-fixtures.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/evaluation/README.md",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5820,6 +5835,11 @@
       "path": "scripts/minio-query-string-interop.test.mjs",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
+    },
+    {
+      "path": "scripts/multimodal-ingestion-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/optional-semantic-layer-rollback-evidence.ts",
