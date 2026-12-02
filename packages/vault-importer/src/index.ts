@@ -95,7 +95,24 @@ export interface VaultImportProfile {
   rootRouterDocuments?: string[];
   layerMap?: Record<string, string>;
   quarantineAcquisitionBacklogs?: boolean;
+  /**
+   * Highest trust tier a document's own frontmatter can claim
+   * (`trust_tier`, `verification_status`, `status`). Whoever can write a file
+   * in the vault controls its frontmatter, so by default a file cannot make
+   * itself HUMAN_REVIEWED. An operator raises the ceiling only for a vault
+   * whose changes are reviewed before they land, such as a protected branch.
+   */
+  frontmatterTrustCeiling?: ImportTrustTier;
 }
+
+export type ImportTrustTier =
+  "UNVERIFIED" | "MACHINE_SUPPORTED" | "HUMAN_REVIEWED" | "ATTESTED";
+const IMPORT_TRUST_ORDER: readonly ImportTrustTier[] = [
+  "UNVERIFIED",
+  "MACHINE_SUPPORTED",
+  "HUMAN_REVIEWED",
+  "ATTESTED",
+];
 
 const DEFAULT_IMPORT_PROFILE: Required<VaultImportProfile> = {
   rawPrefixes: [],
@@ -105,6 +122,7 @@ const DEFAULT_IMPORT_PROFILE: Required<VaultImportProfile> = {
   rootRouterDocuments: ["README.md", "AGENTS.md"],
   layerMap: {},
   quarantineAcquisitionBacklogs: false,
+  frontmatterTrustCeiling: "MACHINE_SUPPORTED",
 };
 
 function normalizeProfile(
@@ -131,6 +149,11 @@ function normalizeProfile(
     quarantineAcquisitionBacklogs:
       profile?.quarantineAcquisitionBacklogs ??
       DEFAULT_IMPORT_PROFILE.quarantineAcquisitionBacklogs,
+    frontmatterTrustCeiling: IMPORT_TRUST_ORDER.includes(
+      profile?.frontmatterTrustCeiling as ImportTrustTier,
+    )
+      ? (profile!.frontmatterTrustCeiling as ImportTrustTier)
+      : DEFAULT_IMPORT_PROFILE.frontmatterTrustCeiling,
   };
 }
 
@@ -474,7 +497,20 @@ function normalizeLifecycle(
 function normalizeTrust(
   frontmatter: Record<string, unknown>,
   operational: boolean,
-): string {
+  ceiling: ImportTrustTier,
+): ImportTrustTier {
+  const declared = declaredTrust(frontmatter, operational);
+  return IMPORT_TRUST_ORDER.indexOf(declared) >
+    IMPORT_TRUST_ORDER.indexOf(ceiling)
+    ? ceiling
+    : declared;
+}
+
+/** The tier a file claims for itself; capped by the vault's ceiling. */
+function declaredTrust(
+  frontmatter: Record<string, unknown>,
+  operational: boolean,
+): ImportTrustTier {
   if (!operational) return "UNVERIFIED";
   const value = String(
     frontmatter.trust_tier ??
@@ -721,7 +757,11 @@ export async function inspectVault(
       title,
       type,
       lifecycle: normalizeLifecycle(frontmatter, { archival }),
-      trustTier: normalizeTrust(frontmatter, operational),
+      trustTier: normalizeTrust(
+        frontmatter,
+        operational,
+        profile.frontmatterTrustCeiling,
+      ),
       layer: deriveLayer(relativePath, frontmatter, profile),
       aliases,
       body,
