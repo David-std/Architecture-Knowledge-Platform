@@ -6,11 +6,13 @@ import {
   buildFaithfulSourceMarkdown,
   canonicalJson,
   documentArtifactConfigurationHash,
+  documentArtifactInvalidCode,
   parseCanonicalExtractionResponse,
   renderDocumentArtifactDraft,
   renderDocumentArtifactPreview,
   renderDocumentArtifactMarkdown,
 } from "../src/document-artifact.js";
+import { operationalErrorRecord } from "../src/operational-error.js";
 
 const sourceId = "00000000-0000-0000-0000-000000000123";
 const sourceHash = "a".repeat(64);
@@ -586,5 +588,42 @@ describe("complete extraction material", () => {
         .filter((unit) => !unit.containerOnly)
         .some((unit) => unit.body.includes("akp-locator")),
     ).toBe(false);
+  });
+});
+
+describe("document artifact contract drift", () => {
+  it("persists the rejected fields as a safe code, never the message", () => {
+    const drifted = response();
+    const artifact = drifted.document_artifact as {
+      blocks: Record<string, unknown>[];
+    };
+    artifact.blocks = artifact.blocks.map((block) => ({
+      ...block,
+      kind: "slide",
+    }));
+    let caught: unknown;
+    try {
+      parseCanonicalExtractionResponse(drifted, { sourceId, sourceHash });
+    } catch (error) {
+      caught = error;
+    }
+    expect(operationalErrorRecord(caught)).toEqual({
+      code: "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:BLOCKS.KIND",
+      message: "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:BLOCKS.KIND",
+    });
+  });
+
+  it("collapses indexes, caps the field list and sanitizes segments", () => {
+    expect(
+      documentArtifactInvalidCode([
+        ["pages", 0, "kind"],
+        ["pages", 3, "kind"],
+        ["blocks", 1, "locator", "heading-path"],
+        ["tables", 0, "rows"],
+        ["figures", 0, "text"],
+      ]),
+    ).toBe(
+      "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:PAGES.KIND:BLOCKS.LOCATOR.HEADING_PATH:TABLES.ROWS",
+    );
   });
 });

@@ -64,7 +64,7 @@ def flatten_document_artifact(document: DocumentArtifact) -> list[Artifact]:
     )
     for item in semantic_items:
         content = item.text
-        legacy_kind = item.kind
+        legacy_kind: str = item.kind
         if document.media_type.endswith("wordprocessingml.document"):
             legacy_kind = {
                 "paragraph": "docx-paragraph-text",

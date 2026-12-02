@@ -54,7 +54,7 @@ def test_canonical_text_extractor_replaces_flattened_legacy_path(
     tmp_path: Path,
 ) -> None:
     source = tmp_path / "source.md"
-    source.write_text("# Evidence\nhello", encoding="utf-8")
+    source.write_bytes(b"# Evidence\nhello")
     artifact = DeterministicTextAdapter().extract(_request(source))
 
     assert artifact.pages[0].text == "# Evidence\nhello"
@@ -365,3 +365,37 @@ def test_optional_capabilities_are_explicit() -> None:
     for adapter in ("docling", "marker", "chunkr"):
         assert by_adapter[adapter]["status"] in {"CONFIGURED", "CAPABILITY_NOT_CONFIGURED"}
         assert by_adapter[adapter]["benchmark_required"] is True
+
+
+def test_artifact_item_kinds_match_the_shared_contract() -> None:
+    import re
+    from typing import get_args
+
+    from app.models import DocumentItemKind
+
+    contracts = (
+        Path(__file__).resolve().parents[3] / "packages" / "contracts" / "src" / "index.ts"
+    ).read_text(encoding="utf-8")
+    match = re.search(r"DocumentBlockType = z\.enum\(\[(.*?)\]\)", contracts, re.DOTALL)
+    assert match, "DocumentBlockType not found in the shared contract"
+    shared = set(re.findall(r'"([a-z-]+)"', match.group(1)))
+    assert set(get_args(DocumentItemKind)) == shared
+
+
+def test_pptx_slides_are_pages_located_by_slide(tmp_path: Path) -> None:
+    from pptx import Presentation
+
+    source = tmp_path / "deck.pptx"
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[1])
+    slide.shapes.title.text = "Agenda"
+    slide.placeholders[1].text_frame.text = "Kickoff on Monday"
+    deck.save(source)
+    artifact = DeterministicTextAdapter().extract(
+        _request(
+            source,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
+    )
+    assert [page.kind for page in artifact.pages] == ["page"]
+    assert artifact.pages[0].locator.slide == 1

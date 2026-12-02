@@ -13,6 +13,7 @@ from ..models import (
     ArtifactItem,
     BoundingBox,
     DocumentArtifact,
+    DocumentItemKind,
     PageArtifact,
     StructuralLocator,
     TableArtifact,
@@ -212,7 +213,7 @@ def _label(item: Any) -> str:
     return _enum_value(value).lower().replace("-", "_")
 
 
-def _kind(label: str) -> str:
+def _kind(label: str) -> DocumentItemKind:
     if label in {"title", "section_header", "field_heading"}:
         return "heading"
     if label in {"list_item"}:

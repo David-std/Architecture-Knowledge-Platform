@@ -18,6 +18,7 @@ from ..models import (
     ArtifactItem,
     BoundingBox,
     DocumentArtifact,
+    DocumentItemKind,
     PageArtifact,
     StructuralLocator,
     TableArtifact,
@@ -79,7 +80,7 @@ def _safe_text(segment: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _segment_kind(segment_type: str) -> str:
+def _segment_kind(segment_type: str) -> DocumentItemKind:
     value = segment_type.lower().replace("-", "_")
     if value in {"title", "sectionheader", "section_header", "pageheader", "page_header"}:
         return "heading"
