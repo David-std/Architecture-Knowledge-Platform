@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { auditS2ProspectiveSourceReview } from "../packages/evaluation/src/s2-prospective-source-review-audit.js";
+import { auditProspectiveSourceReview } from "../packages/evaluation/src/prospective-source-review-audit.js";
 const flags = [
   "--packet-x",
   "--packet-x-pin",
@@ -84,7 +84,7 @@ for (let i = 0; i < 4; i++) {
   if (hash(content[i]!) !== pins[i])
     throw Error("S2_PROSPECTIVE_SUBMISSIONS_PIN_MISMATCH");
 }
-const audit = auditS2ProspectiveSourceReview({
+const audit = auditProspectiveSourceReview({
   packetXBytes: content[0]!,
   packetXSha256: pins[0]!,
   packetYBytes: content[1]!,

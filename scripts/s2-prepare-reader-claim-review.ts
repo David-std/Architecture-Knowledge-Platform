@@ -11,10 +11,10 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { loadEvidenceAdmissionPack } from "./evidence-admission-pack.js";
 import {
-  prepareS2ReaderClaimReview,
-  inspectS2ReaderReviewPacketPair,
-  type S2ReaderAdmittedReviewInput,
-} from "../packages/evaluation/src/s2-reader-claim-review.js";
+  prepareReaderClaimReview,
+  inspectReaderReviewPacketPair,
+  type ReaderAdmittedReviewInput,
+} from "../packages/evaluation/src/reader-claim-review.js";
 
 const args = process.argv.slice(2);
 if (
@@ -46,7 +46,7 @@ if (raw.completed !== 261 || raw.total !== 261 || raw.rows.length !== 261)
 const pack = await loadEvidenceAdmissionPack(["development", "heldout"]);
 const byId = new Map(pack.cases.map((x) => [x.question.id, x]));
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-const items: S2ReaderAdmittedReviewInput[] = [];
+const items: ReaderAdmittedReviewInput[] = [];
 for (const r of raw.rows) {
   if (r.guardDecision !== "ANSWERS") continue;
   const c = byId.get(r.caseId);
@@ -88,8 +88,8 @@ for (const r of raw.rows) {
 }
 if (items.length !== 127)
   throw Error("S2_READER_REVIEW_EXPECTED_127_ADMISSIONS");
-const prepared = prepareS2ReaderClaimReview(items, randomBytes(32));
-const audited = inspectS2ReaderReviewPacketPair(
+const prepared = prepareReaderClaimReview(items, randomBytes(32));
+const audited = inspectReaderReviewPacketPair(
   prepared.packetXBytes,
   prepared.packetYBytes,
   prepared.receiptBytes,

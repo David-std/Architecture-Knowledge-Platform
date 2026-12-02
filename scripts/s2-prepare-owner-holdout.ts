@@ -12,7 +12,7 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { randomBytes, createHash } from "node:crypto";
 import path from "node:path";
-import { prepareOwnerHoldout } from "../packages/evaluation/src/s2-owner-holdout.js";
+import { prepareOwnerHoldout } from "../packages/evaluation/src/owner-holdout.js";
 const args = process.argv.slice(2);
 const arg = (name: string) => {
   const i = args.indexOf(name);

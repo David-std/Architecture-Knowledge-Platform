@@ -5,8 +5,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { adaptWriterReviewSubmission } from "../packages/evaluation/src/s2-writer-review-compat.js";
-import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/s2-writer-semantic-audit.js";
+import { adaptWriterReviewSubmission } from "../packages/evaluation/src/writer-review-compat.js";
+import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/writer-semantic-audit.js";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const args = process.argv.slice(2);
 const val = (key: string) => {

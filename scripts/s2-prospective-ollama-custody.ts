@@ -16,8 +16,8 @@ import { performance } from "node:perf_hooks";
 import {
   freezeNativeStructuredWriter,
   observeNativeStructuredWriter,
-} from "../packages/evaluation/src/s2-native-structured-writer.js";
-import type { WriterProbeInput } from "../packages/evaluation/src/writer-passage-capture.js";
+} from "../packages/evaluation/src/native-structured-writer.js";
+import type { WriterProbeInput } from "../packages/retrieval/src/answer-writer-request.js";
 
 const sha = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");

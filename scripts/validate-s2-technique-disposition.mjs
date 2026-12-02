@@ -12,6 +12,7 @@ const allowed = new Set([
   "REJECTED",
   "REQUIRES_CUTOVER",
   "UNIMPLEMENTED_GATE",
+  "RETIRED",
 ]);
 const read = (p) => readFileSync(resolve(root, p), "utf8");
 const lookup = (p) => {
@@ -79,12 +80,21 @@ const scan = (conf) => {
       !t.decision
     )
       fail("NONRELEASE_WITHOUT_REASON:" + t.id);
+    // A retired technique keeps its record but no live implementation.
+    if (t.disposition === "RETIRED" && t.files.length)
+      fail("RETIRED_TECHNIQUE_HAS_FILES:" + t.id);
     if (t.flag) {
       const config =
         read("apps/api/src/runtime-config.ts") + read("apps/api/src/server.ts");
       if (!config.includes(t.flag))
         fail("UNWIRED_RUNTIME_FLAG:" + t.id + ":" + t.flag);
     }
+  }
+  // A retired path must stay retired: reintroducing it needs a new record.
+  for (const t of conf.retiredModules ?? []) {
+    if (!t.lastCommit || !t.reason) fail("UNEXPLAINED_RETIREMENT:" + t.path);
+    if (existsSync(resolve(root, t.path)))
+      fail("RETIRED_MODULE_PRESENT:" + t.path);
   }
   for (const t of conf.supplementalModules) {
     if (!allowed.has(t.disposition))

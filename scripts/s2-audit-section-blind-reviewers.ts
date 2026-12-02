@@ -10,7 +10,7 @@
  */
 import path from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
-import { auditSectionBlindReviews } from "../packages/evaluation/src/s2-section-blind-review.js";
+import { auditSectionBlindReviews } from "../packages/evaluation/src/section-blind-review.js";
 function param(name: string, optional = false): string | undefined {
   const count = process.argv.filter((arg) => arg === name).length;
   if (count === 0 && optional) return undefined;

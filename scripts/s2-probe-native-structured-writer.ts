@@ -10,11 +10,11 @@ import path from "node:path";
 import {
   freezeNativeStructuredWriter,
   observeNativeStructuredWriter,
-} from "../packages/evaluation/src/s2-native-structured-writer.js";
+} from "../packages/evaluation/src/native-structured-writer.js";
 import type {
   WriterProbeInput,
   FrozenOriginalReference,
-} from "../packages/evaluation/src/writer-passage-capture.js";
+} from "../packages/retrieval/src/answer-writer-request.js";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const argv = process.argv.slice(2);
 const execute = argv.includes("--execute-local");

@@ -22,12 +22,12 @@ const HEX = /^[0-9a-f]{64}$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const MODEL = /^[a-zA-Z0-9_.:-]{1,100}$/u;
 const assert = (ok: boolean, code: string) => {
-  if (!ok) throw Error("S2_WRITER_PROVIDER_" + code);
+  if (!ok) throw Error("ANSWER_WRITER_PROVIDER_" + code);
 };
 async function capped(resp: Response, limit: number): Promise<Uint8Array> {
   assert(resp.ok, "HTTP_ERROR");
   if (Number(resp.headers.get("content-length") ?? 0) > limit)
-    throw Error("S2_WRITER_PROVIDER_RESPONSE_TOO_LARGE");
+    throw Error("ANSWER_WRITER_PROVIDER_RESPONSE_TOO_LARGE");
   const reader = resp.body?.getReader();
   assert(!!reader, "EMPTY_PROVIDER_BODY");
   const chunks: Uint8Array[] = [];
@@ -37,7 +37,8 @@ async function capped(resp: Response, limit: number): Promise<Uint8Array> {
       const next = await reader!.read();
       if (next.done) break;
       count += next.value.byteLength;
-      if (count > limit) throw Error("S2_WRITER_PROVIDER_RESPONSE_TOO_LARGE");
+      if (count > limit)
+        throw Error("ANSWER_WRITER_PROVIDER_RESPONSE_TOO_LARGE");
       chunks.push(next.value);
     }
   } finally {

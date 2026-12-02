@@ -60,8 +60,8 @@ describe("API runtime configuration", () => {
     });
     expect(
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_ENABLED: "true",
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "12",
+        AKP_BGE_RERANK_ENABLED: "true",
+        AKP_BGE_RERANK_MAX_CANDIDATES: "12",
       }),
     ).toMatchObject({
       bgeRerankEnabled: true,
@@ -69,14 +69,27 @@ describe("API runtime configuration", () => {
     });
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_MAX_CANDIDATES: "33",
+        AKP_BGE_RERANK_MAX_CANDIDATES: "33",
       }),
-    ).toThrow("AKP_S2_BGE_RERANK_MAX_CANDIDATES");
+    ).toThrow("AKP_BGE_RERANK_MAX_CANDIDATES");
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_S2_BGE_RERANK_ENABLED: "maybe",
+        AKP_BGE_RERANK_ENABLED: "maybe",
       }),
-    ).toThrow("AKP_S2_BGE_RERANK_ENABLED");
+    ).toThrow("AKP_BGE_RERANK_ENABLED");
+  });
+
+  it("rejects the pre-0.4 BGE setting names instead of silently ignoring them", () => {
+    expect(() =>
+      loadApiRuntimeConfig({ AKP_S2_BGE_RERANK_ENABLED: "true" }),
+    ).toThrow(
+      "AKP_S2_BGE_RERANK_ENABLED was renamed to AKP_BGE_RERANK_ENABLED",
+    );
+    expect(() =>
+      loadApiRuntimeConfig({ AKP_S2_BGE_RERANK_MAX_CANDIDATES: "8" }),
+    ).toThrow(
+      "AKP_S2_BGE_RERANK_MAX_CANDIDATES was renamed to AKP_BGE_RERANK_MAX_CANDIDATES",
+    );
   });
 
   it("keeps local evidence verification shadow-only and explicit", () => {

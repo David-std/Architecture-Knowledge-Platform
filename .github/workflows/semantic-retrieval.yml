@@ -221,7 +221,7 @@ jobs:
           mkdir -p reports/ci
           pnpm --filter @akp/api exec vitest run \
             --config vitest.integration.config.ts \
-            test/s2-source-span.integration.test.ts \
+            test/source-span.integration.test.ts \
             --no-file-parallelism \
             --reporter=default --reporter=junit \
             --outputFile.junit=../../reports/ci/s2-multilingual-shadow-junit.xml \

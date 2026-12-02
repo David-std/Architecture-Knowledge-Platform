@@ -8,7 +8,7 @@ import {
 import {
   EVIDENCE_VERIFIER_DEGRADED_WARNING,
   evidenceVerifierDegradationWarnings,
-} from "../src/routes/search.js";
+} from "../src/retrieval/answerability-assessment.js";
 
 function supportedNaturalLanguageHit(): SearchHit {
   return {

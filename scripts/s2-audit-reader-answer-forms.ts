@@ -10,9 +10,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import {
-  inspectS2ReaderReviewPacketPair,
-  type S2ReaderReviewPacket,
-} from "../packages/evaluation/src/s2-reader-claim-review.js";
+  inspectReaderReviewPacketPair,
+  type ReaderReviewPacket,
+} from "../packages/evaluation/src/reader-claim-review.js";
 import { explicitlyRequestsNonBooleanAnswer } from "../packages/retrieval/src/question-answer-form.js";
 const args = process.argv.slice(2);
 if (
@@ -30,8 +30,8 @@ const [x, y, receipt] = await Promise.all(
     "reader-review-receipt.json",
   ].map((f) => readFile(path.join(dir, f))),
 );
-const checked = inspectS2ReaderReviewPacketPair(x, y, receipt);
-const packet = JSON.parse(x.toString("utf8")) as S2ReaderReviewPacket;
+const checked = inspectReaderReviewPacketPair(x, y, receipt);
+const packet = JSON.parse(x.toString("utf8")) as ReaderReviewPacket;
 const yesNo = /^(?:yes|no|si|sí|true|false)$/iu;
 const wrong = packet.cases.filter(
   (c) =>

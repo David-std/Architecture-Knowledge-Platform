@@ -10,9 +10,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  inspectS2ReaderClaimReviewSubmissions,
-  inspectS2ReaderReviewPacketPair,
-} from "../packages/evaluation/src/s2-reader-claim-review.js";
+  inspectReaderClaimReviewSubmissions,
+  inspectReaderReviewPacketPair,
+} from "../packages/evaluation/src/reader-claim-review.js";
 const args = process.argv.slice(2);
 const opt = (s: string) => {
   const i = args.indexOf(s);
@@ -39,12 +39,12 @@ const [packetXBytes, packetYBytes, receiptBytes] = await Promise.all(
 );
 const result =
   x && y
-    ? inspectS2ReaderClaimReviewSubmissions({
+    ? inspectReaderClaimReviewSubmissions({
         packetXBytes,
         packetYBytes,
         receiptBytes,
         submissionXBytes: await readFile(x),
         submissionYBytes: await readFile(y),
       })
-    : inspectS2ReaderReviewPacketPair(packetXBytes, packetYBytes, receiptBytes);
+    : inspectReaderReviewPacketPair(packetXBytes, packetYBytes, receiptBytes);
 console.log(JSON.stringify(result, null, 2));

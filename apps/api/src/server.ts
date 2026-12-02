@@ -33,19 +33,17 @@ import {
   OpenAICompatibleQueryTranslator,
   QueryConditionedSemanticEvidenceReader,
   ReaderEvidenceVerifier,
-  type GovernedLayeredPropositionPort,
   type LayeredEvidenceAdmissionEvaluator,
   type QueryConditionedEvidenceVerifier,
   type QueryConditionedEvidenceVerifierMode,
   type QueryTransformerPort,
   type Tokenizer,
 } from "@akp/retrieval";
-import {
-  registerSearchRoutes,
-  warmUpRetrievalModels,
-  type S2ContextPhaseTiming,
-} from "./routes/search.js";
-import type { S2AdmissionShadowObservation } from "./s2-admission-shadow.js";
+import { registerSearchRoutes } from "./routes/search.js";
+import { registerContextRoutes } from "./routes/context.js";
+import type { SearchRouteDependencies } from "./retrieval/answerability-assessment.js";
+import { warmUpRetrievalModels } from "./retrieval/index-readiness.js";
+import type { AdmissionObservation } from "./admission-observation.js";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerSourceOriginalRoutes } from "./routes/source-original.js";
@@ -75,20 +73,8 @@ import { registerCodeKnowledgeLinkRoutes } from "./routes/code-knowledge-links.j
 import { registerTemporalTruthRoutes } from "./routes/temporal-truth.js";
 import { registerAssuranceRoutes } from "./routes/assurance.js";
 import { registerSourceConnectorRoutes } from "./routes/source-connectors.js";
-import { createS2ReviewedSourcePropositionPort } from "./s2-reviewed-source-proposition-service.js";
-import { registerS2ReviewedPropositionRoutes } from "./routes/s2-reviewed-propositions.js";
-import { registerS2ReviewedWriterAuditRoutes } from "./routes/s2-writer-claims.js";
-import {
-  registerS2NativeReviewedWriterRoutes,
-  type S2PrivateShadowReviewSink,
-} from "./routes/s2-native-writer.js";
-import { registerS2SourceDiscoveryWriterRoutes } from "./routes/s2-source-discovery-writer.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
-import type {
-  S2G25DualSemanticResult,
-  S2G25SemanticModel,
-} from "@akp/evaluation";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
@@ -102,10 +88,8 @@ config({
 });
 
 export interface ApiServerDependencies {
-  /** DEV-only fixed-schema context stage telemetry; never part of public response. */
-  contextPhaseTimingSink?: (timing: S2ContextPhaseTiming) => void;
   /** Explicit evaluation-only sink; absent in normal deployment. */
-  s2AdmissionShadowSink?: (record: S2AdmissionShadowObservation) => void;
+  admissionObservationSink?: (record: AdmissionObservation) => void;
   contextTokenizer?: Tokenizer;
   queryTransformer?: QueryTransformerPort;
   /** Optional injected relevance-only model for controlled experiments. */
@@ -114,17 +98,6 @@ export interface ApiServerDependencies {
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
   evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
-  /** Service-owned, permission-checked SOURCE projection port; never user JSON. */
-  governedPropositionPort?: GovernedLayeredPropositionPort;
-  /** Deliberate evaluation-only dependency; NEVER promotes evidence to production. */
-  s2AtomicWriterProvider?: AnswerWriterProvider;
-  /** Trusted in-process review collector; only ever invoked under 3 opt-in flags
-   * after the second SOURCE and ACL check, never exposed by HTTP. */
-  s2PrivateShadowReviewSink?: S2PrivateShadowReviewSink;
-  /** Explicitly injected, pinned G25 evaluators. Never configured by a request. */
-  s2G25SemanticReviewers?: readonly S2G25SemanticModel[];
-  /** Aggregate-only private sink for opt-in, non-admitting G25 observations. */
-  s2G25PrivateSink?: (result: S2G25DualSemanticResult) => Promise<void> | void;
   /** Pinned Writer for POST /v1/answer; when absent the route is not registered
    * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
   answerWriterProvider?: AnswerWriterProvider;
@@ -234,16 +207,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           secretKey: process.env.AKP_RAW_SECRET_KEY as string,
           bucket: process.env.AKP_RAW_BUCKET as string,
         })
-      : undefined);
-  const s2ReviewedSourceEnabled =
-    process.env.AKP_S2_REVIEWED_SOURCE_ENABLED === "true";
-  if (s2ReviewedSourceEnabled && !rawObjectStore) {
-    throw new Error("S2_REVIEWED_SOURCE_REQUIRES_RAW_STORE");
-  }
-  const governedPropositionPort =
-    dependencies.governedPropositionPort ??
-    (s2ReviewedSourceEnabled && rawObjectStore
-      ? createS2ReviewedSourcePropositionPort(db, rawObjectStore)
       : undefined);
   const telemetry = new OpenTelemetryBridge();
   const requestTraces = new Map<
@@ -391,93 +354,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
-  const sourceDiscoveryShadowEnabled =
-    process.env.AKP_S2_SOURCE_DISCOVERY_SHADOW_ENABLED === "true";
-  const nativeWriterEnabled =
-    process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED === "true";
-  // The reviewed Writer and the separately guarded SOURCE discovery shadow
-  // may each opt into the local Writer. Neither flag admits evidence.
-  if (
-    nativeWriterEnabled &&
-    !s2ReviewedSourceEnabled &&
-    !sourceDiscoveryShadowEnabled
-  )
-    throw new Error("S2_ATOMIC_WRITER_REQUIRES_REVIEWED_SOURCE");
-  // A diagnostic on an unreviewed question can never stand on its own:
-  // the authenticated native Writer and original SOURCE review must both be
-  // explicitly enabled, or construction fails before any route is installed.
-  if (
-    process.env.AKP_S2_SOURCE_ANCHORED_SHADOW_ENABLED === "true" &&
-    (process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED !== "true" ||
-      !s2ReviewedSourceEnabled ||
-      !rawObjectStore ||
-      !governedPropositionPort)
-  )
-    throw new Error("S2_SOURCE_ANCHORED_SHADOW_REQUIRES_GOVERNED_WRITER");
-  // Private full-text shadow capture requires a trusted in-process sink.
-  // Never silently treat a requested capture as enabled without the model,
-  // SOURCE scope and operator-owned receiving dependency.
-  if (
-    process.env.AKP_S2_PRIVATE_SHADOW_REVIEW_CAPTURE_ENABLED === "true" &&
-    (process.env.AKP_S2_SOURCE_ANCHORED_SHADOW_ENABLED !== "true" ||
-      process.env.AKP_S2_ATOMIC_WRITER_EVAL_ENABLED !== "true" ||
-      !dependencies.s2PrivateShadowReviewSink)
-  )
-    throw new Error("S2_PRIVATE_SHADOW_REVIEW_REQUIRES_TRUSTED_SINK");
-
-  if (
-    sourceDiscoveryShadowEnabled &&
-    (!nativeWriterEnabled || !rawObjectStore)
-  ) {
-    throw new Error("S2_SOURCE_DISCOVERY_SHADOW_REQUIRES_RAW_STORE_AND_WRITER");
-  }
-  const s2WriterProvider =
-    nativeWriterEnabled &&
-    (s2ReviewedSourceEnabled || sourceDiscoveryShadowEnabled)
-      ? (dependencies.s2AtomicWriterProvider ??
-        new PinnedOllamaAnswerWriter({
-          model: process.env.AKP_S2_ATOMIC_WRITER_MODEL ?? "",
-          modelDigestSha256: process.env.AKP_S2_ATOMIC_WRITER_DIGEST ?? "",
-          codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-        }))
-      : undefined;
-  if (
-    process.env.AKP_S2_G25_LIVE_SOURCE_SHADOW_ENABLED === "true" &&
-    (!sourceDiscoveryShadowEnabled ||
-      !nativeWriterEnabled ||
-      !rawObjectStore ||
-      !dependencies.s2G25SemanticReviewers ||
-      !dependencies.s2G25PrivateSink)
-  )
-    throw new Error(
-      "S2_G25_LIVE_SOURCE_SHADOW_REQUIRES_GOVERNED_SOURCE_WRITER",
-    );
-  if (sourceDiscoveryShadowEnabled && rawObjectStore && s2WriterProvider) {
-    registerS2SourceDiscoveryWriterRoutes(
-      app,
-      db,
-      rawObjectStore,
-      s2WriterProvider,
-      runtimeEvidenceVerifier,
-      dependencies.s2PrivateShadowReviewSink,
-      undefined,
-      dependencies.s2G25SemanticReviewers,
-      dependencies.s2G25PrivateSink,
-    );
-  }
-  if (s2ReviewedSourceEnabled && rawObjectStore && governedPropositionPort) {
-    registerS2ReviewedPropositionRoutes(app, db, rawObjectStore);
-    registerS2ReviewedWriterAuditRoutes(app, db, governedPropositionPort);
-    if (s2WriterProvider) {
-      registerS2NativeReviewedWriterRoutes(
-        app,
-        db,
-        governedPropositionPort,
-        s2WriterProvider,
-        dependencies.s2PrivateShadowReviewSink,
-      );
-    }
-  }
   registerProviderTaskRoutes(app, db);
   registerOperatorRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
@@ -522,18 +398,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       );
     });
   }
-  registerSearchRoutes(app, db, {
-    ...(dependencies.contextPhaseTimingSink
-      ? { contextPhaseTimingSink: dependencies.contextPhaseTimingSink }
-      : {}),
+  const retrievalRouteDependencies: SearchRouteDependencies = {
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,
           crossEncoderRerankMaxCandidates: runtimeConfig.bgeRerankMaxCandidates,
         }
       : {}),
-    ...(dependencies.s2AdmissionShadowSink
-      ? { s2AdmissionShadowSink: dependencies.s2AdmissionShadowSink }
+    ...(dependencies.admissionObservationSink
+      ? { admissionObservationSink: dependencies.admissionObservationSink }
       : {}),
     ...(dependencies.contextTokenizer
       ? { contextTokenizer: dependencies.contextTokenizer }
@@ -559,14 +432,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     ...(evidenceAdmissionPipeline
       ? {
           evidenceAdmissionPipeline,
-          ...(governedPropositionPort ? { governedPropositionPort } : {}),
           evidenceAdmissionMinDistinctDocuments:
             runtimeConfig.evidenceAdmissionMinDistinctDocuments,
           evidenceAdmissionAbstainOnConflict:
             runtimeConfig.evidenceAdmissionAbstainOnConflict,
         }
       : {}),
-  });
+  };
+  registerSearchRoutes(app, db, retrievalRouteDependencies);
+  registerContextRoutes(app, db, retrievalRouteDependencies);
   // Source-cited answers are opt-in. The Writer is a local model pinned by
   // digest (default) or, when explicitly selected, a hosted Anthropic model.
   const answerWriterProvider =

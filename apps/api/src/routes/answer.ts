@@ -17,18 +17,18 @@ import { z } from "zod";
 import { documentScreenings, type Postgres } from "@akp/postgres";
 import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
 import {
-  freezeAtomicNativeWriter,
-  observeAtomicNativeWriter,
+  freezeAnswerWriter,
+  observeAnswerWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
-} from "@akp/evaluation";
+} from "@akp/retrieval";
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
 import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import {
-  resolveAuthorizedKnowledgeRetrieval,
   searchPostInferenceAuthorityUnchanged,
-} from "./search.js";
+  resolveAuthorizedKnowledgeRetrieval,
+} from "../retrieval/authorized-scope.js";
 
 const sha = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
@@ -678,7 +678,7 @@ export function registerAnswerRoutes(
         maxTokens: maxOutputTokens,
         passages,
       };
-      const frozen = freezeAtomicNativeWriter({
+      const frozen = freezeAnswerWriter({
         case: probe,
         originals: [...originals.values()],
         contextTokens,
@@ -691,7 +691,7 @@ export function registerAnswerRoutes(
       const response = await writer.generate(frozen.requestBytes);
       return {
         citations,
-        observation: observeAtomicNativeWriter(
+        observation: observeAnswerWriter(
           frozen.freeze,
           frozen.requestBytes,
           response,

@@ -148,8 +148,8 @@ Optional cross-encoder reranking of Search candidates, measured to raise the
 share of questions whose evidence reaches the Writer:
 
 ```powershell
-$env:AKP_S2_BGE_RERANK_ENABLED = 'true'
-$env:AKP_S2_BGE_RERANK_MAX_CANDIDATES = '32'
+$env:AKP_BGE_RERANK_ENABLED = 'true'
+$env:AKP_BGE_RERANK_MAX_CANDIDATES = '32'
 # With the reranker on, BM25 candidates displace vector candidates from the 32
 # reranked ones; measured evidence reaching the Writer drops slightly
 # (117 -> 115 of 120 and 40 -> 39 of 43), so turn BM25 off for this profile.

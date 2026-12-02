@@ -6,11 +6,11 @@ import { Postgres } from "@akp/postgres";
 import {
   buildContextPacket,
   DeterministicQueryDecomposer,
-  S2BoundedQuestionCandidateTransformer,
+  BoundedQuestionCandidateTransformer,
   planQuery,
   type QueryTransformerPort,
 } from "@akp/retrieval";
-import { queryKnowledge } from "../src/routes/search.js";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -259,7 +259,7 @@ describe("query transformation retrieval", () => {
           channels: ["lexical"],
           plan,
           vaultIds: [value.authorizedVaultId],
-          queryTransformer: new S2BoundedQuestionCandidateTransformer(),
+          queryTransformer: new BoundedQuestionCandidateTransformer(),
         });
         expect(rescued.some((hit) => hit.documentId === authorizedId)).toBe(
           true,
@@ -291,7 +291,7 @@ describe("query transformation retrieval", () => {
           channels: ["lexical"],
           plan: negativePlan,
           vaultIds: [value.authorizedVaultId],
-          queryTransformer: new S2BoundedQuestionCandidateTransformer(),
+          queryTransformer: new BoundedQuestionCandidateTransformer(),
         });
         expect(withheld).toHaveLength(0);
       } finally {
@@ -327,7 +327,7 @@ describe("query transformation retrieval", () => {
             channels: ["lexical"],
             plan,
             vaultIds: [value.authorizedVaultId],
-            queryTransformer: new S2BoundedQuestionCandidateTransformer(),
+            queryTransformer: new BoundedQuestionCandidateTransformer(),
           },
         );
         expect(withQuestionProbe.map((hit) => hit.documentId)).toEqual([

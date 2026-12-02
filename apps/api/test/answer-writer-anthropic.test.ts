@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  freezeAtomicNativeWriter,
-  observeAtomicNativeWriter,
-} from "@akp/evaluation";
+import { freezeAnswerWriter, observeAnswerWriter } from "@akp/retrieval";
 import { AnthropicAnswerWriter } from "../src/answer-writer-anthropic.js";
 
 const sha = (v: string | Uint8Array) =>
@@ -20,7 +17,7 @@ function frozen(writer: AnthropicAnswerWriter) {
   const fileSha256 = sha(bytes);
   const start = doc.indexOf(passage);
   const question = "When does Clean apply?";
-  return freezeAtomicNativeWriter({
+  return freezeAnswerWriter({
     case: {
       caseKeySha256: sha("en\0" + question),
       caseManifestSha256: sha("test"),
@@ -98,7 +95,7 @@ describe("AnthropicAnswerWriter", () => {
     });
     const f = frozen(writer);
     const response = await writer.generate(f.requestBytes);
-    const obs = observeAtomicNativeWriter(f.freeze, f.requestBytes, response);
+    const obs = observeAnswerWriter(f.freeze, f.requestBytes, response);
     expect(obs.status).toBe("STRUCTURALLY_VALID");
     expect(obs.statements.map((s) => s.citationId)).toEqual(["SECTION1"]);
     const params = seen[0];
@@ -125,7 +122,7 @@ describe("AnthropicAnswerWriter", () => {
       ),
     });
     const f = frozen(writer);
-    const obs = observeAtomicNativeWriter(
+    const obs = observeAnswerWriter(
       f.freeze,
       f.requestBytes,
       await writer.generate(f.requestBytes),

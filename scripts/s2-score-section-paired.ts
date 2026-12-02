@@ -14,7 +14,7 @@ import path from "node:path";
 import {
   scoreSectionPairedShadow,
   type SectionPairRun,
-} from "../packages/evaluation/src/s2-section-paired.js";
+} from "../packages/evaluation/src/section-paired.js";
 
 function flag(name: string): string {
   const index = process.argv.indexOf(name);

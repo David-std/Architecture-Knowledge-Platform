@@ -7,14 +7,14 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { assessS2QuoteSemantics } from "../packages/evaluation/src/s2-semantic-evidence.js";
-import { createS2PairedSemanticPorts } from "../packages/evaluation/src/s2-paired-semantic-probe.js";
-import { attributeS2VerbatimQuote } from "../packages/evaluation/src/s2-exact-quote-attribution.js";
+import { assessQuoteSemantics } from "../packages/evaluation/src/semantic-evidence.js";
+import { createPairedSemanticPorts } from "../packages/evaluation/src/paired-semantic-probe.js";
+import { attributeVerbatimQuote } from "../packages/evaluation/src/exact-quote-attribution.js";
 import {
-  freezeS2QuoteEvidenceOptions,
-  buildS2PairedQuoteEvidenceTokenFormat,
-  resolveS2QuoteEvidenceToken,
-} from "../packages/evaluation/src/s2-quote-evidence-choice.js";
+  freezeQuoteEvidenceOptions,
+  buildPairedQuoteEvidenceTokenFormat,
+  resolveQuoteEvidenceToken,
+} from "../packages/evaluation/src/quote-evidence-choice.js";
 const sha = (x: Uint8Array | string) =>
   createHash("sha256").update(x).digest("hex");
 const repo = path.resolve(import.meta.dirname, "..");
@@ -80,8 +80,8 @@ const original = (c: Case) => {
   };
 };
 const quoteFormat = (c: Case) => {
-  const frozen = freezeS2QuoteEvidenceOptions(c.sourceText);
-  return buildS2PairedQuoteEvidenceTokenFormat(c.sourceText, frozen);
+  const frozen = freezeQuoteEvidenceOptions(c.sourceText);
+  return buildPairedQuoteEvidenceTokenFormat(c.sourceText, frozen);
 };
 const relationRequest = (c: Case, model: string) => {
   const quote = quoteFormat(c);
@@ -182,7 +182,7 @@ async function inputs() {
       throw Error("DEV_CASE_INVALID_OR_DUPLICATE");
     ids.add(c.id);
     families.add(c.family);
-    freezeS2QuoteEvidenceOptions(c.sourceText);
+    freezeQuoteEvidenceOptions(c.sourceText);
   }
   if (
     families.size !== 8 ||
@@ -518,7 +518,7 @@ async function score(verifyExisting = false) {
   }> = [];
   for (const c of cases) {
     const orig = original(c),
-      frozen = freezeS2QuoteEvidenceOptions(c.sourceText);
+      frozen = freezeQuoteEvidenceOptions(c.sourceText);
     for (const model of models) {
       const kind = model === models[0] ? "qwen" : "gemma";
       const id = c.id + "-" + kind + "-REL";
@@ -532,17 +532,17 @@ async function score(verifyExisting = false) {
         dimensions.every((d) =>
           ["ALIGNED", "CONFLICT", "UNKNOWN"].includes(String(response[d])),
         );
-      const question = resolveS2QuoteEvidenceToken(
+      const question = resolveQuoteEvidenceToken(
         c.sourceText,
         frozen,
         valid ? response.questionToken : null,
       );
-      const claim = resolveS2QuoteEvidenceToken(
+      const claim = resolveQuoteEvidenceToken(
         c.sourceText,
         frozen,
         valid ? response.claimToken : null,
       );
-      const ports = createS2PairedSemanticPorts({
+      const ports = createPairedSemanticPorts({
         id: "relation-dev@" + model + ":" + plan.modelDigests[model],
         verify: async (input) => {
           if (
@@ -556,7 +556,7 @@ async function score(verifyExisting = false) {
           return { questionRelevance: question, claimEntailment: claim };
         },
       });
-      const f3 = await assessS2QuoteSemantics(
+      const f3 = await assessQuoteSemantics(
         c.question,
         {
           answerText: c.claim,
@@ -628,7 +628,7 @@ async function score(verifyExisting = false) {
           response.evidenceToken === "Q1"));
     const attribution =
       consistent && abstained === false
-        ? attributeS2VerbatimQuote(
+        ? attributeVerbatimQuote(
             {
               abstained: false,
               answerText: answerText!,

@@ -49,7 +49,7 @@ describe("registered ANN decision", () => {
     const decision = JSON.parse(
       repositoryFile("evals/registered/ann-decision.json"),
     ) as AnnDecision;
-    const search = repositoryFile("apps/api/src/routes/search.ts");
+    const search = repositoryFile("apps/api/src/retrieval/query-knowledge.ts");
     const migration = repositoryFile(
       "db/migrations/019_semantic_embedding_generations.sql",
     );
@@ -75,7 +75,7 @@ describe("registered ANN decision", () => {
       new Set([
         "scripts/filtered-ann-baseline.ts",
         "db/migrations/019_semantic_embedding_generations.sql",
-        "apps/api/src/routes/search.ts",
+        "apps/api/src/retrieval/query-knowledge.ts",
         "reports/scale/load-scale-benchmark.json",
       ]),
     );

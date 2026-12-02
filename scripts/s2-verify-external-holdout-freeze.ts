@@ -7,7 +7,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { verifyPrecommittedHoldoutFreeze } from "../packages/evaluation/src/s2-holdout-freeze.js";
+import { verifyPrecommittedHoldoutFreeze } from "../packages/evaluation/src/holdout-freeze.js";
 const args = process.argv.slice(2);
 function value(name: string) {
   const i = args.indexOf(name);

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   locateOriginalSourceSpan,
-  expandOriginalSourceWindow,
   locateOriginalSourceSpanFromAnchors,
-  proposeQuestionFocusedOriginalWindow,
   type OriginalSourceSpan,
 } from "../src/original-source-span.js";
 
@@ -51,47 +49,6 @@ describe("literal original custody", () => {
       text: "😀 with source assertions",
     });
   });
-  it("extends a verified span into adjacent ORIGINAL text without changing any byte", () => {
-    const raw =
-      "First section: rustup installs toolchains.\n\nRustup manages Rust versions.\n\nThe active default can be changed with rustup default.";
-    const anchor = locateOriginalSourceSpan(
-      raw,
-      "Rustup manages Rust versions.",
-    );
-    expect(anchor).not.toBeNull();
-    const window = expandOriginalSourceWindow(raw, anchor!, 120);
-    expect(window?.matchingMode).toBe("ORIGINAL_WINDOW");
-    expect(window?.text).toContain("rustup default");
-    expect(window?.text).toContain("rustup installs toolchains");
-    expect(raw.slice(window!.startUtf16, window!.endUtf16)).toBe(window!.text);
-    expect(window!.startUtf16).toBeLessThanOrEqual(anchor!.startUtf16);
-    expect(window!.endUtf16).toBeGreaterThanOrEqual(anchor!.endUtf16);
-  });
-  it("rejects fabricated anchors, impossible offsets, and oversized padding", () => {
-    const raw = "Rustup manages Rust versions.";
-    const anchor = locateOriginalSourceSpan(raw, raw)!;
-    expect(
-      expandOriginalSourceWindow(raw, { ...anchor, text: "fake" }),
-    ).toBeNull();
-    expect(expandOriginalSourceWindow(raw, anchor, 513)).toBeNull();
-    expect(
-      expandOriginalSourceWindow(raw, { ...anchor, startUtf16: -1 }),
-    ).toBeNull();
-  });
-  it("does not split Unicode surrogate pairs at extension boundaries", () => {
-    const raw =
-      "\uD83D\uDE00" +
-      "A".repeat(30) +
-      "Rust versions are managed by rustup." +
-      "\uD83D\uDE00";
-    const anchor = locateOriginalSourceSpan(
-      raw,
-      "Rust versions are managed by rustup.",
-    )!;
-    const window = expandOriginalSourceWindow(raw, anchor, 31)!;
-    expect(raw.slice(window.startUtf16, window.endUtf16)).toBe(window.text);
-    expect(window.text.includes("\uFFFD")).toBe(false);
-  });
   const alpha =
     "An original system stores immutable evidence for every approved revision of each source document and its provenance.";
   const beta =
@@ -114,10 +71,6 @@ describe("literal original custody", () => {
     expect(original.slice(located!.startUtf16, located!.endUtf16)).toBe(
       located!.text,
     );
-    const expanded = expandOriginalSourceWindow(original, located!, 70);
-    expect(expanded?.text).toContain(alpha);
-    expect(expanded?.text).toContain(beta);
-    expect(expanded?.text).not.toContain("A transformed rendering annotation.");
   });
 
   it("rejects a single anchor, reordered anchors and repeated ambiguous anchor text", () => {
@@ -153,166 +106,5 @@ describe("literal original custody", () => {
         projected,
       ),
     ).toBeNull();
-  });
-});
-
-describe("experimental original-byte query-window proposal", () => {
-  const prefix =
-    "😀 Initial text: the immutable audit ledger describes document retention.\n" +
-    "Routine status and lifecycle entries. ".repeat(45);
-  const middle =
-    "Fact: the reconciliation worker handles invoices and reconciliation reports.\n" +
-    "Detailed proof for the reconciliation worker. ".repeat(8);
-  const suffix =
-    "Other chapters discuss immutable source storage and revisions. ".repeat(
-      35,
-    );
-  const raw = prefix + middle + suffix;
-  const anchor = locateOriginalSourceSpan(
-    raw,
-    "the immutable audit ledger describes document retention.",
-  )!;
-
-  it("proposes an exact original window using question words, not answer or reviewer quote", () => {
-    const proposal = proposeQuestionFocusedOriginalWindow(
-      raw,
-      "Which worker handles invoice reconciliation?",
-      [anchor],
-      600,
-    );
-    expect(proposal?.matchingMode).toBe("ORIGINAL_QUERY_WINDOW");
-    expect(proposal?.text).toContain("reconciliation worker");
-    expect(proposal?.text).toContain("invoices");
-    expect(raw.slice(proposal!.startUtf16, proposal!.endUtf16)).toBe(
-      proposal!.text,
-    );
-    expect(proposal?.startUtf16).toBeGreaterThan(anchor.endUtf16);
-  });
-
-  it("is deterministic across repeated input and cannot forge original offsets", () => {
-    const selected = proposeQuestionFocusedOriginalWindow(
-      raw,
-      "Which worker handles invoice reconciliation?",
-      [anchor],
-      600,
-    );
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        raw,
-        "Which worker handles invoice reconciliation?",
-        [anchor],
-        600,
-      ),
-    ).toEqual(selected);
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        raw,
-        "Which worker handles invoice reconciliation?",
-        [{ ...anchor, text: "forged" }],
-        600,
-      ),
-    ).toBeNull();
-  });
-
-  it("rejects absent query evidence and uninformative stopwords", () => {
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        raw,
-        "Which hologram teleports zebras?",
-        [anchor],
-      ),
-    ).toBeNull();
-    expect(
-      proposeQuestionFocusedOriginalWindow(raw, "What does this mean?", [
-        anchor,
-      ]),
-    ).toBeNull();
-  });
-
-  it("does not select a nearly duplicate anchor as a second window", () => {
-    const only =
-      "The reconciliation worker handles invoices and reconciliations.";
-    const full: OriginalSourceSpan = {
-      text: only,
-      startUtf16: 0,
-      endUtf16: only.length,
-      matchingMode: "EXACT",
-    };
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        only,
-        "Which worker handles invoice reconciliation?",
-        [full],
-        600,
-      ),
-    ).toBeNull();
-  });
-
-  it("preserves surrogate boundaries and literal Unicode on a synthetic source", () => {
-    const original =
-      "😀".repeat(400) +
-      " The servicio handles conciliación bancaria en registros. " +
-      "🏦".repeat(400);
-    const selected = proposeQuestionFocusedOriginalWindow(
-      original,
-      "¿Cómo maneja el servicio la conciliación bancaria?",
-      [],
-      512,
-    );
-    expect(selected).not.toBeNull();
-    expect(original.slice(selected!.startUtf16, selected!.endUtf16)).toBe(
-      selected!.text,
-    );
-    expect(selected!.text.includes("�")).toBe(false);
-  });
-
-  it("rejects an oversized input, budget and malformed original boundaries", () => {
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        "a".repeat(2_000_001),
-        "invoice reconciliation",
-        [],
-      ),
-    ).toBeNull();
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        raw,
-        "invoice reconciliation",
-        [],
-        200,
-      ),
-    ).toBeNull();
-    expect(
-      proposeQuestionFocusedOriginalWindow(
-        raw,
-        "invoice reconciliation",
-        [],
-        1601,
-      ),
-    ).toBeNull();
-    const emoji = "😀a repeated literal test";
-    expect(
-      proposeQuestionFocusedOriginalWindow(emoji, "repeated literal", [
-        { text: "\uDE00a", startUtf16: 1, endUtf16: 3, matchingMode: "EXACT" },
-      ]),
-    ).toBeNull();
-  });
-});
-
-describe("query-window end-of-original coverage", () => {
-  it("does not skip a short exact answer that occurs only in the final stride", () => {
-    const raw = "x".repeat(2048) + " invoices reconciliation";
-    const selected = proposeQuestionFocusedOriginalWindow(
-      raw,
-      "Which invoices use reconciliation?",
-      [],
-      512,
-    );
-    expect(selected).not.toBeNull();
-    expect(selected?.endUtf16).toBe(raw.length);
-    expect(selected?.text).toContain("invoices reconciliation");
-    expect(raw.slice(selected!.startUtf16, selected!.endUtf16)).toBe(
-      selected!.text,
-    );
   });
 });

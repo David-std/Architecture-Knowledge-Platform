@@ -8,8 +8,10 @@ import {
   runKnowledgeLint,
   type Postgres,
 } from "@akp/postgres";
-import { importVaultReadOnly } from "@akp/vault-importer";
-import type { VaultImportProfile } from "@akp/vault-importer";
+import {
+  importVaultReadOnly,
+  type VaultImportProfile,
+} from "@akp/vault-importer";
 import { GitKnowledgeStore } from "@akp/git-store";
 import {
   actorOf,
@@ -25,11 +27,11 @@ import {
   rebuildManagedRelations,
   rebuildSpaceProjections,
 } from "../projections.js";
+import { executeScopedKnowledgeRetrieval } from "../retrieval/query-knowledge.js";
 import {
-  executeScopedKnowledgeRetrieval,
-  resolveAuthorizedKnowledgeRetrieval,
   retrievalAuthorizationErrorStatus,
-} from "./search.js";
+  resolveAuthorizedKnowledgeRetrieval,
+} from "../retrieval/authorized-scope.js";
 
 function managedRepositoryPath(): string {
   return (

@@ -4,11 +4,11 @@ import {
   type ActiveEmbeddingGenerationDescriptor,
   type EmbeddingProvider,
 } from "@akp/retrieval";
+import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
 import {
-  channelsConsistentWithIndex,
   effectiveRetrievalChannels,
-  queryKnowledge,
-} from "../src/routes/search.js";
+  channelsConsistentWithIndex,
+} from "../src/retrieval/index-readiness.js";
 
 const spaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const vaultId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

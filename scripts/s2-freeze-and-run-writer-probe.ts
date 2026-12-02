@@ -18,7 +18,7 @@ import {
   sealExactWriterResponse,
   type WriterProbeInput,
   type FrozenOriginalReference,
-} from "../packages/evaluation/src/writer-passage-capture.js";
+} from "../packages/retrieval/src/answer-writer-request.js";
 const hash = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 const argv = process.argv.slice(2);

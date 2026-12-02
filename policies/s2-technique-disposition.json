@@ -17,18 +17,6 @@
   },
   "supplementalModules": [
     {
-      "path": "packages/evaluation/src/s2-esa-outcome.ts",
-      "sourceSection": 139,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Pure ESA WP-03 outcome and denominator accounting for a future explicitly opted-in evaluation. Never grants SOURCE authorization, validates semantic truth, publishes private denial reasons or changes the current HTTP route."
-    },
-    {
-      "path": "apps/api/src/s2-source-composite-coverage.ts",
-      "sourceSection": 139,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "DEV-only explicit two-question parsing and complete answer assembly, consumed only by the gated source-discovery Writer evaluation route; no admission authority."
-    },
-    {
       "path": "scripts/s2-g248-build-200-dev-cohort.mjs",
       "sourceSection": 139,
       "disposition": "EVALUATION_ONLY",
@@ -39,12 +27,6 @@
       "sourceSection": 139,
       "disposition": "EVALUATION_ONLY",
       "decision": "Development-only authored-case extension and diagnostic; not evidence for acceptance or production source admission."
-    },
-    {
-      "path": "apps/api/src/s2-projected-question-source-shadow.ts",
-      "sourceSection": 139,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Unreviewed question-role projection is compared only with current approved SOURCE through the existing actor-scoped port and exact matcher; model proposals cannot grant truth, permissions, or runtime admission."
     },
     {
       "path": "scripts/s2-audit-owner-holdout-reviews.ts",
@@ -179,175 +161,169 @@
       "decision": "Operator-controlled evaluation, validation or capture; never grants runtime source support or independent acceptance."
     },
     {
-      "path": "packages/evaluation/src/s2-authenticated-http-writer-bridge.ts",
+      "path": "packages/evaluation/src/authenticated-http-writer-bridge.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-bm25-same-pool-shadow.ts",
+      "path": "packages/evaluation/src/bm25-same-pool-shadow.ts",
       "sourceSection": 78,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-answer-anchor.ts",
+      "path": "packages/evaluation/src/claim-answer-anchor.ts",
       "sourceSection": 24,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-corroboration.ts",
+      "path": "packages/evaluation/src/claim-corroboration.ts",
       "sourceSection": 31,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-claim-numeric-integrity.ts",
+      "path": "packages/evaluation/src/claim-numeric-integrity.ts",
       "sourceSection": 50,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-dual-axis.ts",
+      "path": "packages/evaluation/src/dual-axis.ts",
       "sourceSection": 40,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-frozen-reader-source-bridge.ts",
+      "path": "packages/evaluation/src/frozen-reader-source-bridge.ts",
       "sourceSection": 44,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-holdout-freeze.ts",
+      "path": "packages/evaluation/src/holdout-freeze.ts",
       "sourceSection": 39,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-http-admitted-frozen-reader.ts",
+      "path": "packages/evaluation/src/http-admitted-frozen-reader.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-http-evidence-replay.ts",
+      "path": "packages/evaluation/src/http-evidence-replay.ts",
       "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-owner-holdout.ts",
+      "path": "packages/evaluation/src/owner-holdout.ts",
       "sourceSection": 37,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-owner-review-audit.ts",
+      "path": "packages/evaluation/src/owner-review-audit.ts",
       "sourceSection": 37,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-paired-semantic-probe.ts",
+      "path": "packages/evaluation/src/paired-semantic-probe.ts",
       "sourceSection": 27,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
-      "sourceSection": 28,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
-    },
-    {
-      "path": "packages/evaluation/src/s2-question-answer-claim.ts",
+      "path": "packages/evaluation/src/question-answer-claim.ts",
       "sourceSection": 49,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-quote-evidence-choice.ts",
+      "path": "packages/evaluation/src/quote-evidence-choice.ts",
       "sourceSection": 47,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-reader-claim-review.ts",
+      "path": "packages/evaluation/src/reader-claim-review.ts",
       "sourceSection": 62,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-retrieved-writer-bridge.ts",
+      "path": "packages/evaluation/src/retrieved-writer-bridge.ts",
       "sourceSection": 45,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-section-blind-review.ts",
+      "path": "packages/evaluation/src/section-blind-review.ts",
       "sourceSection": 32,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-section-paired.ts",
+      "path": "packages/evaluation/src/section-paired.ts",
       "sourceSection": 32,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-semantic-probes.ts",
+      "path": "packages/evaluation/src/semantic-probes.ts",
       "sourceSection": 27,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-source-span.ts",
+      "path": "packages/evaluation/src/source-span.ts",
       "sourceSection": 4,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-citation-reconciliation.ts",
+      "path": "packages/evaluation/src/writer-citation-reconciliation.ts",
       "sourceSection": 28,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/writer-passage-capture.ts",
+      "path": "packages/retrieval/src/answer-writer-request.ts",
       "sourceSection": 45,
       "disposition": "RUNTIME_OPT_IN",
       "decision": "On the opt-in POST /v1/answer path: atomic-native-writer freezes and validates the exact Writer request with it, and the answer route uses its frozen-original types."
     },
     {
-      "path": "packages/evaluation/src/s2-writer-review-compat.ts",
+      "path": "packages/evaluation/src/writer-review-compat.ts",
       "sourceSection": 64,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "packages/evaluation/src/s2-writer-semantic-packets.ts",
+      "path": "packages/evaluation/src/writer-semantic-packets.ts",
       "sourceSection": 67,
       "disposition": "EVALUATION_ONLY",
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "apps/api/src/s2-admission-shadow.ts",
+      "path": "apps/api/src/admission-observation.ts",
       "sourceSection": 39,
       "disposition": "RUNTIME_OPT_IN",
       "decision": "Opt-in application shadow event sink, redacted diagnostics only"
     },
     {
-      "path": "apps/api/src/s2-source-rebind.ts",
+      "path": "apps/api/src/source-rebind.ts",
       "sourceSection": 39,
       "disposition": "EVALUATION_ONLY",
       "decision": "Source/original or bilingual diagnostic; cannot grant admission"
     },
     {
-      "path": "packages/evaluation/src/s2-private-unseen-review.ts",
+      "path": "packages/evaluation/src/private-unseen-review.ts",
       "sourceSection": 99,
       "disposition": "EVALUATION_ONLY",
       "decision": "Strictly validate captured SOURCE hashes, original UTF-16 spans and complete model claims; assemble blank X/Y source-only packets and private Writer custody, never gold."
@@ -359,7 +335,7 @@
       "decision": "Offline-only outside-repository pinned-sample export with exclusive private files and no public source/model text; operator ACL remains mandatory."
     },
     {
-      "path": "packages/evaluation/src/s2-independent-intake.ts",
+      "path": "packages/evaluation/src/independent-intake.ts",
       "sourceSection": 100,
       "disposition": "EVALUATION_ONLY",
       "decision": "Fail-closed prospective-source intake parsing and immutable original byte binding for externally supplied questions; no Writer, inferred gold or admission."
@@ -371,7 +347,7 @@
       "decision": "Private CLI validates frozen coordinator template and externally filled original source/answerability seats before provider inference and emits redacted non-gate receipt only."
     },
     {
-      "path": "packages/evaluation/src/s2-prospective-paired-score.ts",
+      "path": "packages/evaluation/src/prospective-paired-score.ts",
       "sourceSection": 100,
       "disposition": "EVALUATION_ONLY",
       "decision": "Consume independently supplied judgments for same-case deterministic/candidate comparison and emit non-gateable paired descriptive metrics; no semantic truth generated."
@@ -383,19 +359,19 @@
       "decision": "Private frozen-by-hash paired arms scorer, no models, no runtime admission/policy authority and no gold promotion."
     },
     {
-      "path": "packages/evaluation/src/s2-preinference-blind-review.ts",
+      "path": "packages/evaluation/src/preinference-blind-review.ts",
       "sourceSection": 102,
       "disposition": "EVALUATION_ONLY",
       "decision": "Export source-only X/Y pre-inference packets and coordinator private mapping after the existing governed external intake preflight."
     },
     {
-      "path": "packages/evaluation/src/s2-family-stratified-bootstrap.ts",
+      "path": "packages/evaluation/src/family-stratified-bootstrap.ts",
       "sourceSection": 102,
       "disposition": "EVALUATION_ONLY",
       "decision": "Deterministic descriptive, paired publisher-family clustered percentile bootstrap, with language balance, not release confidence certification."
     },
     {
-      "path": "packages/evaluation/src/s2-prospective-source-review-audit.ts",
+      "path": "packages/evaluation/src/prospective-source-review-audit.ts",
       "sourceSection": 103,
       "disposition": "EVALUATION_ONLY",
       "decision": "Fail closed on mismatched X/Y original-source reviews, fake citation, revised source scope and negative with unconfirmed whole-corpus declaration; output Z-only adjudication material and redacted non-release counts."
@@ -413,106 +389,40 @@
       "decision": "Private exact 240-row reviewer CSV conversion with original CSV SHA trace, packet identity, Unicode-safe SOURCE quotes and reviewer schema; no model, no source truth promotion, no production policy authority."
     },
     {
-      "path": "scripts/s2-audit-technical-z-intake.py",
+      "path": "scripts/evaluation/s2-audit-technical-z-intake.py",
       "sourceSection": 107,
       "disposition": "EVALUATION_ONLY",
       "decision": "Private original SOURCE+X/Y+unsigned technical Z ZIP validator, redacted nonrelease receipt only, no generative semantic judging or runtime authorization."
     },
     {
-      "path": "scripts/test_s2_technical_z_intake.py",
+      "path": "scripts/evaluation/test_s2_technical_z_intake.py",
       "sourceSection": 107,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic full-cohort and adversarial Unicode/source/citation/negative/reviewer identity regression tests for the maintained technical-Z intake adapter."
     },
     {
-      "path": "scripts/s2-prepare-owner-editorial-revision.py",
+      "path": "scripts/evaluation/s2-prepare-owner-editorial-revision.py",
       "sourceSection": 109,
       "disposition": "EVALUATION_ONLY",
       "decision": "Private SHA-pinned project-owner editorial patch: eight rewords, one scope-limited negative, complete 120 EN/120 ES DEV packets, no independent holdout or runtime admission authority."
     },
     {
-      "path": "scripts/test_s2_owner_editorial_revision.py",
+      "path": "scripts/evaluation/test_s2_owner_editorial_revision.py",
       "sourceSection": 109,
       "disposition": "EVALUATION_ONLY",
       "decision": "Synthetic fail-closed original SOURCE quotes/keys and owner's restricted editing authority regression checks for versioned 240 DEV corpus; no private data in CI."
     },
     {
-      "path": "apps/api/test/s2-benchmark-authority.test.ts",
+      "path": "apps/api/test/benchmark-authority.test.ts",
       "sourceSection": 115,
       "disposition": "EVALUATION_ONLY",
       "decision": "Strict synthetic regression checks for branded eval:run-only full-vault benchmark authority, exact scoped non-federated retrieval and fail-closed direct runner invocation. No independent semantic assessment."
     },
     {
-      "path": "apps/api/test/s2-authorized-retrieval-scope.test.ts",
+      "path": "apps/api/test/authorized-retrieval-scope.test.ts",
       "sourceSection": 112,
       "disposition": "EVALUATION_ONLY",
       "decision": "§116 adds bidirectional explicit vault-intent/scope containment, legitimate implicit/explicit opt-in federations and unauthorized narrowed-scope widening negatives to shared Search/Context pre-provider unit tests. Existing graph/HTTP integrations still needed; no release acceptance."
-    },
-    {
-      "path": "packages/evaluation/src/s2-development-http-journey-metrics.ts",
-      "sourceSection": 111,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "DEV-only external clock metrics for both §111 three-request/two-retrieval Search+Context+Writer and §113 Context DIRECT+Writer (one retrieval/two HTTP requests), each with strict failed-attempt inclusion and redacted outcomes. Neither is semantic gold, paired candidate evidence, one-server-request latency or release acceptance."
-    },
-    {
-      "path": "packages/evaluation/test/s2-development-http-journey-metrics.test.ts",
-      "sourceSection": 111,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Pure timing and fail-closed stage transition regression tests for both mutually exclusive composed HTTP protocols, 6 tests, not independent SOURCE-quality or release acceptance."
-    },
-    {
-      "path": "packages/evaluation/src/s2-development-http-writer-metrics.ts",
-      "sourceSection": 110,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Pure bounded strict nearest-rank p50/p95 and degraded HTTP 503 summary for real Writer-audit HTTP timing, never release acceptance or Search-to-Writer journey claim."
-    },
-    {
-      "path": "packages/evaluation/test/s2-development-http-writer-metrics.test.ts",
-      "sourceSection": 110,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Synthetic metric calculation, failure inclusion, malformed latency, stage-timing nonaddition tests."
-    },
-    {
-      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
-      "sourceSection": 128,
-      "disposition": "RUNTIME_OPT_IN",
-      "decision": "Explicitly gated G26-A adapter reuses the existing actor/vault/source-revision authorization and SHA-verified raw object re-reader; an opt-in evaluation-only hook, not new SOURCE permission or admission."
-    },
-    {
-      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Computes bounded original-byte lexical diagnostics only after authenticated SOURCE custody, with private aggregate observations and no Writer context or runtime admission changes."
-    },
-    {
-      "path": "packages/retrieval/src/s2-native-lexical-window.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Model-free source-native lexical candidate selector requiring separately authenticated original bytes and post-inference scope rechecks; scores confer no evidence truth."
-    },
-    {
-      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
-      "sourceSection": 128,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Only prepares a bounded PostgreSQL tsquery parameter value; no interpolated SQL, live ACL proof, or default lexical retrieval change has been accepted."
-    },
-    {
-      "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Rank-only fusion of source-window candidates using current original SHA bindings from the caller; not an authorization service or a production evidence verifier."
-    },
-    {
-      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
-      "sourceSection": 128,
-      "disposition": "EVALUATION_ONLY",
-      "decision": "Original-quote and optional external-review candidate composition over frozen SOURCE bytes; no verified human identity, SQL permission attestation or released answer."
-    },
-    {
-      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
-      "sourceSection": 128,
-      "disposition": "SHADOW_ONLY",
-      "decision": "Two pinned model-family semantic proposals with source checks and strict multistatement hold; model agreement cannot grant human gold or production admission."
     }
   ],
   "techniques": [
@@ -521,7 +431,10 @@
       "stage": "A",
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 6,
-      "files": ["apps/api/src/routes/search.ts", "apps/api/src/server.ts"],
+      "files": [
+        "apps/api/src/server.ts",
+        "apps/api/src/retrieval/authorized-scope.ts"
+      ],
       "decision": "Search and Context already call the one queryKnowledge engine; section 112 centralizes effective Postgres actor/vault/path/SOURCE scopes and a typed scope-enforcing invocation for both HTTP routes and Context reasoning operators (MCP delegates HTTP). §114 also converges governance identity/check on the same actor/vault/credential-path intersection and scoped invocation, closing its direct user-facing queryKnowledge bypass. §115 requires branded eval:run unrestricted-vault authority and separately SOURCE:read raw scopes; §116 additionally guards explicit vault intent against wider reused multi-vault authority at the last typed Search/Context invocation. No new engine. Pure ranking/admission extraction, complete S2.11 and independent holdout remain pending."
     },
     {
@@ -530,8 +443,8 @@
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 77,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "packages/retrieval/src/rrf.ts"
+        "packages/retrieval/src/rrf.ts",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Exact/lexical/vector channels available; vector E5 deployment remains separately configured; rank not truth."
     },
@@ -553,7 +466,7 @@
       "sourceSection": 80,
       "files": [
         "packages/retrieval/src/assertion-recall.ts",
-        "apps/api/src/routes/search.ts"
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Source-unit candidate recovery, not admission; source-family and distractor evidence outstanding."
     },
@@ -563,8 +476,8 @@
       "disposition": "RUNTIME_OPT_IN",
       "sourceSection": 87,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "packages/retrieval/src/candidate-policy.ts"
+        "packages/retrieval/src/candidate-policy.ts",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Bounded SQL branch 1/2/4 tested; >1 added distractors on controls; cap configurable but not proof of better default."
     },
@@ -577,7 +490,7 @@
         "packages/retrieval/src/local-bge-reranker.ts",
         "apps/api/src/server.ts"
       ],
-      "flag": "AKP_S2_BGE_RERANK_ENABLED",
+      "flag": "AKP_BGE_RERANK_ENABLED",
       "decision": "Local BGE ordering connected after authorized fusion; cannot grant support; default OFF, p95 concern."
     },
     {
@@ -596,7 +509,7 @@
       "stage": "B",
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 19,
-      "files": ["packages/retrieval/src/s2-question-candidate-transform.ts"],
+      "files": ["packages/retrieval/src/question-candidate-transform.ts"],
       "decision": "Lexical translation/retention hypothesis tested; not a second hidden query planner."
     },
     {
@@ -617,7 +530,7 @@
       "sourceSection": 25,
       "files": [
         "packages/retrieval/src/local-multilingual-nli-evidence.ts",
-        "packages/evaluation/src/s2-semantic-evidence.ts"
+        "packages/evaluation/src/semantic-evidence.ts"
       ],
       "decision": "Cross-domain entailment/polarity unsafe as mandatory veto or guarantee until independent evidence."
     },
@@ -666,41 +579,31 @@
         "packages/retrieval/src/proposition-projection.ts",
         "packages/retrieval/src/evidence-admission.ts"
       ],
-      "decision": "Source SHA and exact typed slots; only trustworthy external projection may drive it."
+      "decision": "Exact typed-slot matcher fed only by the governed temporal proposition shadow. The reviewed-SOURCE provider and the layered Search proposition port were retired."
     },
     {
       "id": "reviewed-original-source-service",
       "stage": "D",
-      "disposition": "RUNTIME_OPT_IN",
+      "disposition": "RETIRED",
       "sourceSection": 92,
-      "files": [
-        "apps/api/src/s2-reviewed-source-proposition-service.ts",
-        "apps/api/src/server.ts"
-      ],
-      "flag": "AKP_S2_REVIEWED_SOURCE_ENABLED",
-      "decision": "Two distinct authenticated reviewer accounts + immutable SOURCE; human correctness not inferred from identities."
+      "files": [],
+      "decision": "Retired: no supported client used the reviewed-SOURCE proposition routes; POST /v1/answer replaced the journey. Rows in s2_reviewed_source_propositions are kept but no longer read or written."
     },
     {
       "id": "writer-claims-http-audit",
       "stage": "G",
-      "disposition": "RUNTIME_OPT_IN",
+      "disposition": "RETIRED",
       "sourceSection": 92,
-      "files": [
-        "apps/api/src/routes/s2-writer-claims.ts",
-        "packages/retrieval/src/governed-writer-claims.ts"
-      ],
-      "decision": "Authenticated audit of externally supplied Writer statements; no provider generation or independent full answer proof."
+      "files": [],
+      "decision": "Retired (a96ca68e): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition RUNTIME_OPT_IN. Authenticated audit of externally supplied Writer statements; no provider generation or independent full answer proof."
     },
     {
       "id": "source-section-independent-selection",
       "stage": "D",
-      "disposition": "REQUIRES_CUTOVER",
+      "disposition": "RETIRED",
       "sourceSection": 22,
-      "files": [
-        "apps/api/src/section-candidate-shadow.ts",
-        "packages/retrieval/src/contextual-evidence.ts"
-      ],
-      "decision": "Only original authorized standalone SECTION can be evidence; parentContext must never masquerade as an original quote."
+      "files": [],
+      "decision": "Retired instead of cut over: the SECTION candidate shadow and its manifest/original rebind helpers were reachable only through a test-injected sink and never fed /v1/search, /v1/context or /v1/answer. POST /v1/answer cites exact spans of approved revisions, so no SECTION promotion path is planned."
     },
     {
       "id": "source-original-window-choice",
@@ -708,8 +611,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 47,
       "files": [
-        "packages/evaluation/src/s2-evidence-window-selection.ts",
-        "packages/evaluation/src/s2-atomic-original-window-choice.ts"
+        "packages/evaluation/src/evidence-window-selection.ts",
+        "packages/evaluation/src/atomic-original-window-choice.ts"
       ],
       "decision": "Original literal windows and positional provenance tested offline; context/passage fallback not accepted."
     },
@@ -718,19 +621,19 @@
       "stage": "F",
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 30,
-      "files": ["packages/evaluation/src/s2-exact-quote-attribution.ts"],
+      "files": ["packages/evaluation/src/exact-quote-attribution.ts"],
       "decision": "Unique literal original span can correct citation identity but cannot confer entailment."
     },
     {
       "id": "complete-atomic-answer-coverage",
       "stage": "G",
-      "disposition": "REQUIRES_CUTOVER",
+      "disposition": "EVALUATION_ONLY",
       "sourceSection": 36,
       "files": [
-        "packages/evaluation/src/s2-complete-answer-evidence.ts",
-        "packages/evaluation/src/s2-writer-semantic-audit.ts"
+        "packages/evaluation/src/complete-answer-evidence.ts",
+        "packages/evaluation/src/writer-semantic-audit.ts"
       ],
-      "decision": "Per-atomic-claim + full question-slot coverage not connected to a production writer answer endpoint."
+      "decision": "Not cut over: POST /v1/answer already requires every statement to cite an exact UTF-16 span of a top-ranked approved passage. Per-atomic-claim and full question-slot coverage stay as offline Writer review tooling used by the writer semantic review scripts."
     },
     {
       "id": "native-writer-source-frozen-probe",
@@ -739,7 +642,7 @@
       "sourceSection": 93,
       "files": [
         "scripts/s2-prospective-ollama-custody.ts",
-        "packages/evaluation/src/s2-native-structured-writer.ts"
+        "packages/evaluation/src/native-structured-writer.ts"
       ],
       "decision": "16-case author-controlled provider diagnostic across four models; not independently adjudicated nor authenticated Search/ContextPacket coupled."
     },
@@ -772,10 +675,7 @@
       "stage": "H",
       "disposition": "UNIMPLEMENTED_GATE",
       "sourceSection": 93,
-      "files": [
-        "apps/api/test/s2-reviewed-source-live.integration.test.ts",
-        "scripts/s2-prospective-ollama-custody.ts"
-      ],
+      "files": ["scripts/s2-prospective-ollama-custody.ts"],
       "decision": "Two separate tested pieces but no single authentic provider-fed Reader-to-Writer-to-source audit on blind cohort."
     },
     {
@@ -789,43 +689,29 @@
     {
       "id": "native-atomic-writer-existing-reviewed-audit",
       "stage": "H",
-      "disposition": "RUNTIME_OPT_IN",
+      "disposition": "RETIRED",
       "sourceSection": 95,
-      "flag": "AKP_S2_ATOMIC_WRITER_EVAL_ENABLED",
-      "files": [
-        "apps/api/src/routes/s2-native-writer.ts",
-        "apps/api/src/s2-writer-context.ts",
-        "apps/api/src/s2-writer-audit-core.ts",
-        "apps/api/src/answer-writer-ollama.ts",
-        "packages/evaluation/src/atomic-native-writer.ts"
-      ],
-      "decision": "Native local Writer is provider-pin-gated and sends ONLY currently authorized two-review SOURCE; typed full claim coverage and UTF-16 citations are re-evaluated by existing R5 audit, never as independent acceptance or release permission."
+      "files": [],
+      "decision": "Retired with the reviewed-SOURCE stack. The local Writer modules it used live on in the POST /v1/answer path (answer-leading-document-context)."
     },
     {
       "id": "unseen-question-reviewed-source-anchor-shadow",
       "stage": "H",
-      "disposition": "SHADOW_ONLY",
+      "disposition": "RETIRED",
       "sourceSection": 97,
-      "flag": "AKP_S2_SOURCE_ANCHORED_SHADOW_ENABLED",
-      "files": [
-        "apps/api/src/routes/s2-native-writer.ts",
-        "apps/api/src/s2-reviewed-source-proposition-service.ts"
-      ],
-      "decision": "Separately opted-in observation of previously unreviewed questions on exact currently authorized original SOURCE with an approved different-question anchor. Original SHA, ACL, revision, post-inference anchor proof and frozen native citations are checked, but the anchor's relation and model statements are NEVER semantically admitted; only redacted diagnostics are returned."
+      "files": [],
+      "decision": "Retired (a96ca68e): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition SHADOW_ONLY. Separately opted-in observation of previously unreviewed questions on exact currently authorized original SOURCE with an approved different-question anchor. Original SHA, ACL, revision, post-inference anchor proof and frozen native citations are checked, but the anchor's relation and model statements are NEVER semantically admitted; only redacted diagnostics are returned."
     },
     {
       "id": "private-unseen-question-source-and-writer-review-custody",
       "stage": "H",
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 99,
-      "flag": "AKP_S2_PRIVATE_SHADOW_REVIEW_CAPTURE_ENABLED",
       "files": [
-        "apps/api/src/routes/s2-native-writer.ts",
-        "apps/api/src/server.ts",
-        "packages/evaluation/src/s2-private-unseen-review.ts",
+        "packages/evaluation/src/private-unseen-review.ts",
         "scripts/s2-export-private-unseen-review.ts"
       ],
-      "decision": "Opt-in in-process authorized private original-SOURCE and model-output capture, redacted public HTTP, and separate source-only blinded reviewer versus custodian Writer packets. Requires explicit receiving sink and remains developmental; human gold, reviewer identity, claim entailment and release permissions are NEVER manufactured."
+      "decision": "Offline export and review-kit tooling over already captured private packets. The in-process HTTP capture that fed it was retired with the reviewed-SOURCE stack; no runtime flag remains."
     },
     {
       "id": "prospective-240-seat-original-source-preflight",
@@ -833,7 +719,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 100,
       "files": [
-        "packages/evaluation/src/s2-independent-intake.ts",
+        "packages/evaluation/src/independent-intake.ts",
         "scripts/s2-preflight-external-intake.ts"
       ],
       "decision": "Pre-inference 240-seat external custodian intake gate verifies pinned template/cases, source-family and stratum distribution, exact original SHA/UTF-16, private path containment and declared DEV family separation. Structural readiness only, not signature/independent gold or semantic release authorization."
@@ -844,7 +730,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 100,
       "files": [
-        "packages/evaluation/src/s2-prospective-paired-score.ts",
+        "packages/evaluation/src/prospective-paired-score.ts",
         "scripts/s2-score-private-paired-arms.ts"
       ],
       "decision": "Exact same-case deterministic-vs-candidate paired descriptive S2 metrics: independent-source-gold-supplied citation precision and false admission rate, justified abstentions, full HTTP p95, errors, tokens and source-family/language sensitivity; no model scores are used to authenticate truth; release gate always false."
@@ -855,7 +741,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 102,
       "files": [
-        "packages/evaluation/src/s2-preinference-blind-review.ts",
+        "packages/evaluation/src/preinference-blind-review.ts",
         "scripts/s2-preflight-external-intake.ts"
       ],
       "decision": "Reuses full pinned external original SOURCE preflight before model queries; creates private separately shuffled X/Y question-plus-source-only reviewer packets with blank answerability and source spans and an isolated custodian-only stratum map; no gold, release or SOURCE access authority."
@@ -866,8 +752,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 102,
       "files": [
-        "packages/evaluation/src/s2-family-stratified-bootstrap.ts",
-        "packages/evaluation/src/s2-prospective-paired-score.ts"
+        "packages/evaluation/src/family-stratified-bootstrap.ts",
+        "packages/evaluation/src/prospective-paired-score.ts"
       ],
       "decision": "Exploratory 2048-replicate whole-publisher-family paired resampling with equal EN/ES weights, 2.5-97.5 percentile precision/FAR/correct-answer intervals and no certified release or external-truth claims."
     },
@@ -877,7 +763,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 103,
       "files": [
-        "packages/evaluation/src/s2-prospective-source-review-audit.ts",
+        "packages/evaluation/src/prospective-source-review-audit.ts",
         "scripts/s2-audit-prospective-source-review.ts"
       ],
       "decision": "The already issued pre-inference X/Y tasks are matched to independently delivered, SHA-pinned reviewer submissions; verify complete cases, original SOURCE quote byte spans, vault path revision, full corpus-negative check declarations, and hold disagreements for blank independent Z adjudication. No human gold or policy promotion is authenticated by code."
@@ -889,7 +775,7 @@
       "sourceSection": 105,
       "files": [
         "scripts/s2-convert-prospective-source-review-csv.mjs",
-        "packages/evaluation/src/s2-prospective-source-review-audit.ts"
+        "packages/evaluation/src/prospective-source-review-audit.ts"
       ],
       "decision": "Explicitly map reviewer CSV whole-corpus-examined field to existing negative-only absence attestation; verify original SOURCE exact spans and immutable complete reviewer packet, classify verdict conflicts separately from answer/quote variance without auto-gold or inferred equivalence."
     },
@@ -899,8 +785,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 119,
       "files": [
-        "scripts/s2-reconcile-owner-attested-z.py",
-        "scripts/test_s2_reconcile_owner_attested_z.py"
+        "scripts/evaluation/s2-reconcile-owner-attested-z.py",
+        "scripts/evaluation/test_s2_reconcile_owner_attested_z.py"
       ],
       "decision": "Bind the 177 real owner-attested blind third-party Z decisions to 63 exact private X/Y consensus cases and original source hashes/UTF-16 spans in a private 240-case DEV-only reference. Distinguish owner testimony from externally authenticated independence, preserve seven exceptional labels, fail closed on tampering and never treat exposed DEV as independent acceptance gold."
     },
@@ -910,8 +796,8 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 107,
       "files": [
-        "scripts/s2-audit-technical-z-intake.py",
-        "scripts/test_s2_technical_z_intake.py"
+        "scripts/evaluation/s2-audit-technical-z-intake.py",
+        "scripts/evaluation/test_s2_technical_z_intake.py"
       ],
       "decision": "Fail-closed source-original and frozen case identity, exact UTF-16 quote, JSON/CSV/manifest checksum and source-license awareness for unsigned AI Z technical intake; diagnostic X/Y differences are non-gold, no reviewer identity or FAR approval."
     },
@@ -921,21 +807,18 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 109,
       "files": [
-        "scripts/s2-prepare-owner-editorial-revision.py",
-        "scripts/test_s2_owner_editorial_revision.py"
+        "scripts/evaluation/s2-prepare-owner-editorial-revision.py",
+        "scripts/evaluation/test_s2_owner_editorial_revision.py"
       ],
       "decision": "Record explicit project-owner editorial authorization to replace eight AI-authored DEV questions and retain one scoped negative. Validate unchanged source byte/UTF16/revision and paired X/Y cohort, generate versioned 240-case DEV-only nonholdout packets and immutable original proposal SHA. Owner approval is effective for internal editing but cannot authenticate independent holdout truth or source rights."
     },
     {
       "id": "actual-guarded-writer-http-latency-dev-diagnostic",
       "stage": "H",
-      "disposition": "EVALUATION_ONLY",
+      "disposition": "RETIRED",
       "sourceSection": 110,
-      "files": [
-        "packages/evaluation/src/s2-development-http-writer-metrics.ts",
-        "apps/api/test/s2-reviewed-source-live.integration.test.ts"
-      ],
-      "decision": "Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
+      "files": [],
+      "decision": "Retired (a96ca68e): Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results. Former disposition EVALUATION_ONLY. Run optionally 12 sequential real authenticated local-HTTP Writer audit calls (reviewed EN/ES, unseen inverted actor EN) with pinned Ollama on PostgreSQL/MinIO; count every HTTP 503 in p95/degraded denominators; distinguish initial per-scenario repeats. Does not include preceding search or independent semantic gold."
     },
     {
       "id": "bm25-unit-lexical",
@@ -943,8 +826,8 @@
       "disposition": "RUNTIME_DEFAULT",
       "sourceSection": 140,
       "files": [
-        "apps/api/src/routes/search.ts",
-        "db/migrations/096_knowledge_unit_bm25_vector.sql"
+        "db/migrations/096_knowledge_unit_bm25_vector.sql",
+        "apps/api/src/retrieval/query-knowledge.ts"
       ],
       "decision": "Okapi BM25 over authorized units replaces the all-words-required channel for questions (1/200 G36 matches before); RRF with E5 raises unit recall@4 100->104; rank, not truth; AKP_LEXICAL_BM25_ENABLED=false disables."
     },
@@ -955,18 +838,124 @@
       "sourceSection": 140,
       "files": [
         "apps/api/src/routes/answer.ts",
-        "packages/evaluation/src/atomic-native-writer.ts"
+        "packages/retrieval/src/answer-writer.ts",
+        "apps/api/src/answer-writer-ollama.ts"
       ],
       "decision": "Opt-in /v1/answer gives the Writer the leading document's labelled sections plus one focused retry; G36 hosted Writer 105->122/129 against a frozen key; every statement still cites an exact UTF-16 span."
     }
   ],
   "retiredModules": [
     {
+      "path": "apps/api/src/routes/s2-native-writer.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 95,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/routes/s2-writer-claims.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 92,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-g25-source-read-revalidation.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-projected-question-source-shadow.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 139,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-reviewed-source-proposition-service.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 92,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-source-composite-coverage.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 139,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-source-native-lexical-shadow.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-writer-audit-core.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 95,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/s2-writer-context.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 95,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "apps/api/src/section-candidate-shadow.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "23efef5bbe646c66836f37281ae3f0075674c1fe",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
+    },
+    {
+      "path": "apps/api/src/section-manifest-rebind.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "23efef5bbe646c66836f37281ae3f0075674c1fe",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
+    },
+    {
+      "path": "apps/api/src/section-original-rebind.ts",
+      "formerDisposition": "REQUIRES_CUTOVER",
+      "sourceSection": 22,
+      "lastCommit": "23efef5bbe646c66836f37281ae3f0075674c1fe",
+      "reason": "SECTION candidate shadow reachable only through a test-injected sink; retired instead of cut over."
+    },
+    {
+      "path": "apps/api/test/s2-reviewed-source-live.integration.test.ts",
+      "formerDisposition": "UNIMPLEMENTED_GATE",
+      "sourceSection": 93,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
       "path": "packages/evaluation/src/s2-actor-binding.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 21,
       "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/evaluation/src/s2-development-http-journey-metrics.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 111,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/src/s2-development-http-writer-metrics.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 110,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/evaluation/src/s2-discovery-review-plan.ts",
@@ -983,11 +972,39 @@
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
     },
     {
+      "path": "packages/evaluation/src/s2-esa-outcome.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 139,
+      "lastCommit": "3742a02b332057d20eca5253b18bb466a334b8ea",
+      "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
+    },
+    {
       "path": "packages/evaluation/src/s2-evidence-portfolio.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 30,
       "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
       "reason": "Its only consumer was another module retired here; afterwards only its own unit test imported it."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g24-reviewed-claim-composer.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/src/s2-g25-dual-semantic-shadow.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/src/s2-pipeline-stage-ledger.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 28,
+      "lastCommit": "3742a02b332057d20eca5253b18bb466a334b8ea",
+      "reason": "Never consumed by a route, script or harness; the ESA track it was reserved for ended with the source-discovery lab."
     },
     {
       "path": "packages/evaluation/src/s2-pre-admission-source-discovery.ts",
@@ -1018,6 +1035,27 @@
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
     },
     {
+      "path": "packages/evaluation/test/s2-development-http-journey-metrics.test.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 111,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/evaluation/test/s2-development-http-writer-metrics.test.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 110,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/retrieval/src/governed-writer-claims.ts",
+      "formerDisposition": "RUNTIME_OPT_IN",
+      "sourceSection": 92,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
       "path": "packages/retrieval/src/s2-adaptive-original-windows.ts",
       "formerDisposition": "EVALUATION_ONLY",
       "sourceSection": 128,
@@ -1039,6 +1077,13 @@
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
     },
     {
+      "path": "packages/retrieval/src/s2-native-lexical-window.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
+    },
+    {
       "path": "packages/retrieval/src/s2-original-clause-witness.ts",
       "formerDisposition": "SHADOW_ONLY",
       "sourceSection": 54,
@@ -1058,6 +1103,20 @@
       "sourceSection": 56,
       "lastCommit": "af75280541f276a3f07887522aed0512e8051c1f",
       "reason": "Only its own unit test imported it: no API route, script, live harness or production module used it, so it measured nothing that the S2 evidence depends on."
+    },
+    {
+      "path": "packages/retrieval/src/s2-partial-lexical-candidate-query.ts",
+      "formerDisposition": "EVALUATION_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "e714aa8a7076e39de75dc0501f1c8fd56714ca23",
+      "reason": "Part of the source-discovery evaluation lab, retired once POST /v1/answer superseded it; frozen receipts and the ledger keep its results."
+    },
+    {
+      "path": "packages/retrieval/src/s2-source-bound-candidate-fusion.ts",
+      "formerDisposition": "SHADOW_ONLY",
+      "sourceSection": 128,
+      "lastCommit": "a96ca68e7f4beaf9a48aa11834b68455b2429e26",
+      "reason": "Part of the reviewed-SOURCE evaluation stack, retired because no supported journey used it; frozen receipts and the ledger keep its results."
     },
     {
       "path": "packages/retrieval/src/s2-source-record-scoped-section.ts",

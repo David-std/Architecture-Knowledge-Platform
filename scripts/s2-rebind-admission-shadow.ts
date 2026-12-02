@@ -11,16 +11,16 @@ import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
-  rebindS2AdmissionToSource,
-  type S2AuthorizedSourceSnapshot,
-} from "../apps/api/src/s2-source-rebind.js";
-import type { S2AdmissionShadowObservation } from "../apps/api/src/s2-admission-shadow.js";
+  rebindAdmissionToSource,
+  type AuthorizedSourceSnapshot,
+} from "../apps/api/src/source-rebind.js";
+import type { AdmissionObservation } from "../apps/api/src/admission-observation.js";
 
 interface AdmissionRun {
   schemaVersion: "akp.s2.observed-admission-run.v1";
   runId: string;
   executedCommitSha: string;
-  observations: S2AdmissionShadowObservation[];
+  observations: AdmissionObservation[];
 }
 
 interface AuthorizedSnapshotBatch {
@@ -28,7 +28,7 @@ interface AuthorizedSnapshotBatch {
   runId: string;
   /** Must be externally pinned and audited, NOT manufactured by this script. */
   frozenSourceManifestSha256: string;
-  snapshots: S2AuthorizedSourceSnapshot[];
+  snapshots: AuthorizedSourceSnapshot[];
 }
 
 function flag(name: string): string {
@@ -68,7 +68,7 @@ const snapshotIdentity = (querySha256: string, scopeSha256: string) =>
   `${querySha256}:${scopeSha256}`;
 const hashedQuery = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-const byIdentity = new Map<string, S2AuthorizedSourceSnapshot>();
+const byIdentity = new Map<string, AuthorizedSourceSnapshot>();
 for (const snapshot of sources.snapshots) {
   const key = snapshotIdentity(
     hashedQuery(snapshot.query),
@@ -86,7 +86,7 @@ const results = run.observations.map((observation) => {
   const snapshot = byIdentity.get(key);
   if (!snapshot) throw new Error("S2_REBIND_MISSING_AUTHORIZED_SNAPSHOT");
   used.add(key);
-  return rebindS2AdmissionToSource(observation, snapshot);
+  return rebindAdmissionToSource(observation, snapshot);
 });
 if (used.size !== byIdentity.size)
   throw new Error("S2_REBIND_UNUSED_AUTHORIZED_SNAPSHOT");

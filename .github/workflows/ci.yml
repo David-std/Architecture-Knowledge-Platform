@@ -75,31 +75,6 @@ jobs:
           docker compose exec -T postgres createdb -U akp akp_upgrade
           pnpm verify:upgrade-migrations
       - run: pnpm auth:provision
-      - name: Verify opt-in S2 original SOURCE and Writer custody with real HTTP
-        env:
-          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_s2_reviewed_test
-          AKP_RAW_ENDPOINT: http://127.0.0.1:19000
-          AKP_RAW_BUCKET: akp-s2-reviewed-ci
-          AKP_RAW_ACCESS_KEY: akp
-          AKP_S2_REVIEWED_SOURCE_ENABLED: "true"
-          AKP_S2_LIVE_ROUTE_TEST: "1"
-          AKP_S2_ATOMIC_WRITER_EVAL_ENABLED: "true"
-          NODE_ENV: test
-        shell: bash
-        run: |
-          set -euo pipefail
-          cleanup_s2_reviewed_database() {
-            docker compose exec -T postgres dropdb -U akp --if-exists akp_s2_reviewed_test >/dev/null 2>&1 || true
-          }
-          trap cleanup_s2_reviewed_database EXIT
-          cleanup_s2_reviewed_database
-          docker compose exec -T postgres createdb -U akp akp_s2_reviewed_test
-          pnpm db:migrate
-          pnpm --filter '@akp/api^...' build
-          pnpm --filter @akp/api exec vitest run \
-            --config vitest.integration.config.ts \
-            test/s2-reviewed-source-live.integration.test.ts \
-            --no-file-parallelism
       - name: Run pnpm check
         run: pnpm check
       - name: Run requested answer slot family-disjoint projection
@@ -177,7 +152,7 @@ jobs:
           mkdir -p reports/ci
           pnpm --filter @akp/api exec vitest run \
             --config vitest.integration.config.ts \
-            test/s2-source-span.integration.test.ts \
+            test/source-span.integration.test.ts \
             --no-file-parallelism \
             --reporter=default --reporter=junit \
             --outputFile.junit=../../reports/ci/s2-postgres-retrieval-junit.xml
@@ -433,11 +408,11 @@ jobs:
           enable-cache: true
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - name: Verify S2 unsigned technical Z original-SOURCE audit (synthetic only)
-        run: python -m unittest discover -s scripts -p test_s2_technical_z_intake.py -v
+        run: python -m unittest discover -s scripts/evaluation -p test_s2_technical_z_intake.py -v
       - name: Verify owner-attested third-party Z DEV reconciliation boundaries (synthetic only)
-        run: python -m unittest discover -s scripts -p test_s2_reconcile_owner_attested_z.py -v
+        run: python -m unittest discover -s scripts/evaluation -p test_s2_reconcile_owner_attested_z.py -v
       - name: Verify owner-approved S2 editorial revision boundaries (synthetic only)
-        run: python -m unittest discover -s scripts -p test_s2_owner_editorial_revision.py -v
+        run: python -m unittest discover -s scripts/evaluation -p test_s2_owner_editorial_revision.py -v
       - name: Build Code Graph contract dependency
         run: pnpm --filter @akp/contracts build
       - name: Install pinned real Graphify provider

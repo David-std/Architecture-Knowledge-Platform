@@ -9,7 +9,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/s2-writer-semantic-audit.js";
+import { auditWriterSemanticReviewPackets } from "../packages/evaluation/src/writer-semantic-audit.js";
 const args = process.argv.slice(2);
 function arg(name: string, optional = false): string | undefined {
   const i = args.indexOf(name);

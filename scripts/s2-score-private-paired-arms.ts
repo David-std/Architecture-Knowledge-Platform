@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { scoreS2PairedSemanticArms } from "../packages/evaluation/src/s2-prospective-paired-score.js";
+import { scorePairedSemanticArms } from "../packages/evaluation/src/prospective-paired-score.js";
 const args = process.argv.slice(2),
   flags = ["--cases", "--pin-file", "--output"];
 if (
@@ -51,7 +51,7 @@ const parsed = JSON.parse(
 ) as unknown;
 if (!Array.isArray(parsed))
   throw Error("S2_PAIRED_PRIVATE_SCORE_CASES_NOT_ARRAY");
-const results = scoreS2PairedSemanticArms(parsed);
+const results = scorePairedSemanticArms(parsed);
 const report = {
   ...results,
   caseManifestSha256: sha(bytes),

@@ -92,7 +92,7 @@ const computedBlob = createHash("sha1")
   .update(fixtureBytes)
   .digest("hex");
 if (computedBlob !== frozenBlob)
-  throw new Error("S2_TOKEN_SOURCE_FREEZE_MISMATCH");
+  throw new Error("TOKEN_SOURCE_FREEZE_MISMATCH");
 const fixture = JSON.parse(fixtureBytes.toString("utf8")) as Fixture;
 const recorded = JSON.parse(reportBytes.toString("utf8")) as Report;
 if (
@@ -101,25 +101,25 @@ if (
   recorded.gateAccepted !== false ||
   recorded.branchHeadSha !== process.env.AKP_S2_BRANCH_HEAD_SHA
 )
-  throw new Error("S2_TOKEN_RECORDING_NOT_CURRENT_SHADOW");
+  throw new Error("TOKEN_RECORDING_NOT_CURRENT_SHADOW");
 const sourceById = new Map(fixture.sourceDocuments.map((s) => [s.id, s]));
 const caseById = new Map(fixture.cases.map((c) => [c.id, c]));
 if (sourceById.size !== 4 || caseById.size !== 48) {
-  throw new Error("S2_TOKEN_FIXTURE_INVALID");
+  throw new Error("TOKEN_FIXTURE_INVALID");
 }
 for (const source of fixture.sourceDocuments) {
   const digest = sha256(
     source.units.map((u) => u.id + "\n" + u.text).join("\n\n"),
   );
   if (recorded.sourceSha256[source.id] !== digest) {
-    throw new Error("S2_TOKEN_SOURCE_HASH_MISMATCH");
+    throw new Error("TOKEN_SOURCE_HASH_MISMATCH");
   }
 }
 const hybrid = recorded.arms.find(
   (arm) => arm.configuration === "EXISTING_E5_MULTILINGUAL_HYBRID",
 );
 if (!hybrid || hybrid.diagnostics.length !== fixture.cases.length) {
-  throw new Error("S2_TOKEN_E5_DIAGNOSTICS_INCOMPLETE");
+  throw new Error("TOKEN_E5_DIAGNOSTICS_INCOMPLETE");
 }
 
 const tokenizer = await AutoTokenizer.from_pretrained(model, { revision });
@@ -138,9 +138,9 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     diagnostic.sourceId !== question.sourceId ||
     diagnostic.language !== question.language
   )
-    throw new Error("S2_TOKEN_CASE_IDENTITY_MISMATCH");
+    throw new Error("TOKEN_CASE_IDENTITY_MISMATCH");
   const source = sourceById.get(question.sourceId);
-  if (!source) throw new Error("S2_TOKEN_SOURCE_UNKNOWN");
+  if (!source) throw new Error("TOKEN_SOURCE_UNKNOWN");
   const byId = new Map(source.units.map((u) => [u.id, u]));
   if (
     byId.size !== 6 ||
@@ -149,7 +149,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     new Set(diagnostic.rankedUnitIds).size !== 6 ||
     diagnostic.rankedUnitIds.some((id) => !byId.has(id))
   )
-    throw new Error("S2_TOKEN_AUTHORIZED_RANKS_INVALID");
+    throw new Error("TOKEN_AUTHORIZED_RANKS_INVALID");
   // Gold is used exclusively after ranking for literal transport auditing.
   // It never changes the candidate order, projection budget or source content.
   if (
@@ -159,7 +159,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
       (gold) => !byId.get(gold.unitId)?.text.includes(gold.quote),
     )
   )
-    throw new Error("S2_TOKEN_ORACLE_NOT_SOURCE_BOUND");
+    throw new Error("TOKEN_ORACLE_NOT_SOURCE_BOUND");
   const units = diagnostic.rankedUnitIds.map((id) => byId.get(id)!);
   const fullSourceText = source.units.map((u) => u.text).join("\n\n");
   const rankedSourceText = units.map((u) => u.text).join("\n\n");
@@ -227,7 +227,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     fullPacketTokens > 32_000 ||
     compactPacketTokens > 2048
   )
-    throw new Error("S2_TOKEN_PACKET_NOT_EXACT_OR_OUT_OF_BUDGET");
+    throw new Error("TOKEN_PACKET_NOT_EXACT_OR_OUT_OF_BUDGET");
 
   const gold = question.gold[0];
   const goldIdentity = gold ? uuid("unit:" + gold.unitId) : null;
@@ -264,7 +264,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     new Set(linkedPayloads.map((payload) => payload.continuation.handle))
       .size !== publishedContinuationHandles.size
   ) {
-    throw new Error("S2_TOKEN_PUBLISHED_CONTINUATION_UNRESOLVED");
+    throw new Error("TOKEN_PUBLISHED_CONTINUATION_UNRESOLVED");
   }
   // Every full source section must survive either intact in compact content
   // or byte-exact in an addressable continuation. This tests all 288 units,
@@ -281,7 +281,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
       return !full || !full.content.includes(section.content);
     })
   )
-    throw new Error("S2_TOKEN_COMPACT_UNIT_ID_OR_CONTENT_UNBOUND");
+    throw new Error("TOKEN_COMPACT_UNIT_ID_OR_CONTENT_UNBOUND");
   let exactFullUnitsInCompact = 0;
   let exactFullUnitsOnContinuation = 0;
   for (const fullSection of packetPair.full.sections) {
@@ -304,7 +304,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     ) {
       exactFullUnitsOnContinuation += 1;
     } else {
-      throw new Error("S2_TOKEN_SOURCE_UNIT_LOST_WITHOUT_CONTINUATION");
+      throw new Error("TOKEN_SOURCE_UNIT_LOST_WITHOUT_CONTINUATION");
     }
   }
   const goldQuoteInContinuation = gold
@@ -317,7 +317,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
       )
     : null;
   if (gold && fullGoldQuotePresent !== true) {
-    throw new Error("S2_TOKEN_FULL_PACKET_GOLD_SOURCE_LOST");
+    throw new Error("TOKEN_FULL_PACKET_GOLD_SOURCE_LOST");
   }
   // Test the continuation ledger; a lost literal quote cannot be silently
   // counted as transport success simply because packet-level citations exist.
@@ -326,7 +326,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
     compactGoldQuotePresent !== true &&
     goldQuoteInContinuation !== true
   )
-    throw new Error("S2_TOKEN_GOLD_QUOTE_LOST_WITHOUT_CONTINUATION");
+    throw new Error("TOKEN_GOLD_QUOTE_LOST_WITHOUT_CONTINUATION");
   const visibleCompactCitations = new Set(
     packetPair.compact.content.flatMap((section) => section.citations),
   );
@@ -382,7 +382,7 @@ const rows = hybrid.diagnostics.map((diagnostic) => {
   };
 });
 if (new Set(rows.map((row) => row.caseId)).size !== 48) {
-  throw new Error("S2_TOKEN_DUPLICATE_OBSERVATIONS");
+  throw new Error("TOKEN_DUPLICATE_OBSERVATIONS");
 }
 if (
   rows.some(
@@ -392,7 +392,7 @@ if (
       row.compactPacketCitationCount > row.fullPacketCitationCount,
   )
 )
-  throw new Error("S2_PRE_ADMISSION_PACKET_MISREPRESENTS_EVIDENCE");
+  throw new Error("PRE_ADMISSION_PACKET_MISREPRESENTS_EVIDENCE");
 function distribution(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   return {
@@ -435,7 +435,7 @@ const sourceUnitTransport = {
 };
 const quoteTransportRows = rows.filter((row) => row.sourceAnswerable);
 if (quoteTransportRows.length !== 24)
-  throw new Error("S2_QUOTE_TRANSPORT_POSITIVE_COUNT_INVALID");
+  throw new Error("QUOTE_TRANSPORT_POSITIVE_COUNT_INVALID");
 const quoteTransport = {
   status: "AUTHOR_ORACLE_LITERAL_TRANSPORT_NOT_SEMANTIC_ADMISSION",
   positiveCases: quoteTransportRows.length,
