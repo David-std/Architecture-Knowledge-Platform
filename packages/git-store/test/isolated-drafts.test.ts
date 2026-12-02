@@ -218,6 +218,66 @@ describe("isolated draft worktrees", () => {
     await second.cleanupDraft("draft/rejected");
   });
 
+  it("publishes a second review after main moved when their paths are disjoint", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-disjoint-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    const first = await store.createDraftBranch("first", base);
+    await store.writeDraftFile("first.md", "# first");
+    await store.commitAll("first draft", ...author);
+    const second = await store.createDraftBranch("second", base);
+    await store.writeDraftFile("second.md", "# second");
+    const secondHead = await store.commitAll("second draft", ...author);
+
+    const afterFirst = await store.mergeDraft(first, base, ...author);
+    const afterSecond = await store.mergeDraft(
+      second,
+      base,
+      secondHead,
+      ...author,
+    );
+    expect(afterSecond).not.toBe(afterFirst);
+    await expect(readFile(path.join(root, "first.md"), "utf8")).resolves.toBe(
+      "# first",
+    );
+    await expect(readFile(path.join(root, "second.md"), "utf8")).resolves.toBe(
+      "# second",
+    );
+    await store.cleanupDraft(first);
+    await store.cleanupDraft(second);
+  });
+
+  it("still rejects a stale review that changes a path main changed meanwhile", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-overlap-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    const first = await store.createDraftBranch("edit-a", base);
+    await store.writeDraftFile("shared.md", "# version A");
+    await store.commitAll("version A", ...author);
+    const second = await store.createDraftBranch("edit-b", base);
+    await store.writeDraftFile("shared.md", "# version B");
+    await store.commitAll("version B", ...author);
+
+    const published = await store.mergeDraft(first, base, ...author);
+    await expect(store.mergeDraft(second, base, ...author)).rejects.toThrow(
+      "OPTIMISTIC_BASE_CONFLICT",
+    );
+    expect(await store.revision()).toBe(published);
+    await expect(readFile(path.join(root, "shared.md"), "utf8")).resolves.toBe(
+      "# version A",
+    );
+    await store.cleanupDraft(first);
+    await store.cleanupDraft(second);
+  });
+
   it("classifies file existence against an immutable revision", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-exists-"));
     const author = [

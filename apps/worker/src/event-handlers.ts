@@ -156,6 +156,48 @@ async function enqueueImpactedEvaluation(
   );
 }
 
+type CatchUpStore = Pick<
+  GitKnowledgeStore,
+  "changedPathsBetween" | "isAncestor"
+>;
+
+/**
+ * Adds to `changes` every managed path that differs between the last
+ * projected managed revision and `revision`. A vault never projected before
+ * catches up from the repository's initial commit. When the projected
+ * revision is not an ancestor (history was replaced), only the event's own
+ * changes are used, as before.
+ */
+export async function withPublishedCatchUp(
+  db: Postgres,
+  git: Partial<CatchUpStore>,
+  scope: { spaceId: string; vaultId: string; revision: string },
+  changes: ManagedChange[],
+): Promise<ManagedChange[]> {
+  if (
+    typeof git.changedPathsBetween !== "function" ||
+    typeof git.isAncestor !== "function"
+  )
+    return changes;
+  const marker = await db.pool.query<{ lexical_revision: string | null }>(
+    `select lexical_revision from vault_index_revisions
+      where space_id=$1 and vault_id=$2`,
+    [scope.spaceId, scope.vaultId],
+  );
+  const projected =
+    /(?:^|\+)managed:([0-9a-f]{40})\b/.exec(
+      marker.rows[0]?.lexical_revision ?? "",
+    )?.[1] ?? null;
+  if (projected === scope.revision) return changes;
+  if (projected && !(await git.isAncestor(projected, scope.revision)))
+    return changes;
+  const published = await git.changedPathsBetween(projected, scope.revision);
+  const merged = new Map(changes.map((change) => [change.path, change]));
+  for (const change of published)
+    if (!merged.has(change.path)) merged.set(change.path, change);
+  return [...merged.values()];
+}
+
 export function changesFromEvent(event: IndexEvent): ManagedChange[] {
   const changes: ManagedChange[] = [];
   const seen = new Map<string, number>();
@@ -256,6 +298,15 @@ export function createIndexEventHandlers(
         const currentRevision = await git.revision();
         if (currentRevision !== revision) return;
       }
+      // Several reviews can be published before the worker runs. Their
+      // events are then stale except the newest, so the newest projects every
+      // path published since the last projected revision, not only its own.
+      const changes = await withPublishedCatchUp(
+        db,
+        git,
+        { spaceId, vaultId, revision },
+        changesFromEvent(event),
+      );
       await withSpan(
         "index.incremental",
         { "akp.event.type": event.eventType },
@@ -264,7 +315,7 @@ export function createIndexEventHandlers(
             spaceId,
             vaultId,
             revision,
-            changes: changesFromEvent(event),
+            changes,
             eventId: event.eventId,
             ...(typeof event.payload.sourceId === "string"
               ? { sourceId: event.payload.sourceId }

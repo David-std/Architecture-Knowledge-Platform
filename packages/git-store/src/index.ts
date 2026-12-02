@@ -428,6 +428,60 @@ export class GitKnowledgeStore {
     return readFile(destination, "utf8");
   }
 
+  /**
+   * Files that differ between two commits, as create/update/delete. With a
+   * null base, everything published after the repository's initial commit.
+   */
+  async changedPathsBetween(
+    baseRevision: string | null,
+    headRevision: string,
+  ): Promise<
+    Array<{ path: string; operation: "CREATE" | "UPDATE" | "DELETE" }>
+  > {
+    const base =
+      baseRevision ??
+      (await this.git(["rev-list", "--max-parents=0", headRevision]))
+        .split(/\s+/)
+        .at(-1)!;
+    const output = await this.gitRaw([
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--name-status",
+      "--no-renames",
+      "-z",
+      `${base}..${headRevision}`,
+    ]);
+    const fields = output.split("\0").filter(Boolean);
+    const changes: Array<{
+      path: string;
+      operation: "CREATE" | "UPDATE" | "DELETE";
+    }> = [];
+    for (let index = 0; index + 1 < fields.length; index += 2) {
+      const status = fields[index]!;
+      const file = fields[index + 1]!;
+      changes.push({
+        path: file,
+        operation: status.startsWith("A")
+          ? "CREATE"
+          : status.startsWith("D")
+            ? "DELETE"
+            : "UPDATE",
+      });
+    }
+    return changes;
+  }
+
+  /** Whether `ancestor` is reachable from `descendant`. */
+  async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+    try {
+      await this.gitRaw(["merge-base", "--is-ancestor", ancestor, descendant]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   diff(baseRevision: string, headRevision = "HEAD"): Promise<string> {
     return this.git([
       "diff",
@@ -492,9 +546,21 @@ export class GitKnowledgeStore {
     await this.git(["checkout", "main"]);
     const current = await this.revision();
     if (current !== expectedBase) {
-      throw new Error(
-        `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+      // Main moved since the draft was cut, usually because another review
+      // was published. Publishing is still safe when neither side touched a
+      // path the other changed: the squash merge then applies exactly the
+      // reviewed files. Any shared path is a real conflict to resolve in review.
+      const reviewedHead = expectedHead ?? branchHead;
+      const overlap = await this.pathsChangedOnBothSides(
+        expectedBase,
+        current,
+        reviewedHead,
       );
+      if (overlap.length > 0) {
+        throw new Error(
+          `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+        );
+      }
     }
     await this.git([
       "-c",
@@ -515,6 +581,23 @@ export class GitKnowledgeStore {
       `review: publish ${branchName}`,
     ]);
     return this.revision();
+  }
+
+  /** Paths changed both on main and on the draft since their common base. */
+  private async pathsChangedOnBothSides(
+    base: string,
+    main: string,
+    draft: string,
+  ): Promise<string[]> {
+    const changed = async (to: string) =>
+      new Set(
+        (await this.git(["diff", "--name-only", "--no-renames", base, to]))
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
+      );
+    const onMain = await changed(main);
+    return [...(await changed(draft))].filter((file) => onMain.has(file));
   }
 
   /**

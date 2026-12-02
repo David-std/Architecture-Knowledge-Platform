@@ -3,6 +3,7 @@ import type { Postgres } from "@akp/postgres";
 import {
   changesFromEvent,
   createIndexEventHandlers,
+  withPublishedCatchUp,
 } from "../src/event-handlers.js";
 import type { EventHandlers } from "../src/event-worker.js";
 
@@ -210,5 +211,73 @@ describe("index event consumers", () => {
     }
     expect(calls.some((sql) => /set vector_revision/i.test(sql))).toBe(false);
     expect(calls.some((sql) => /select corpus_revision/i.test(sql))).toBe(true);
+  });
+});
+
+describe("published projection catch-up", () => {
+  const projected = "a".repeat(40);
+  const head = "b".repeat(40);
+  const scope = { spaceId: "s", vaultId: "v", revision: head };
+  function markerDb(lexical: string | null): Postgres {
+    return {
+      pool: {
+        query: vi.fn(async () => ({
+          rows: lexical === null ? [] : [{ lexical_revision: lexical }],
+          rowCount: 1,
+        })),
+      },
+    } as unknown as Postgres;
+  }
+
+  it("projects every path published since the last projected revision", async () => {
+    const changedPathsBetween = vi.fn(async () => [
+      { path: "a.md", operation: "CREATE" as const },
+      { path: "b.md", operation: "UPDATE" as const },
+    ]);
+    const merged = await withPublishedCatchUp(
+      markerDb(`composite+managed:${projected}`),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [{ path: "b.md", operation: "DELETE" }],
+    );
+    expect(changedPathsBetween).toHaveBeenCalledWith(projected, head);
+    // The event's own operation stays authoritative for a shared path.
+    expect(merged).toEqual([
+      { path: "b.md", operation: "DELETE" },
+      { path: "a.md", operation: "CREATE" },
+    ]);
+  });
+
+  it("catches up from the initial commit when the vault was never projected", async () => {
+    const changedPathsBetween = vi.fn(async () => [{ path: "a.md" }]);
+    await withPublishedCatchUp(
+      markerDb(null),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [],
+    );
+    expect(changedPathsBetween).toHaveBeenCalledWith(null, head);
+  });
+
+  it("keeps only the event changes when history was replaced or already projected", async () => {
+    const changedPathsBetween = vi.fn(async () => [{ path: "x.md" }]);
+    const own = [{ path: "own.md" }];
+    expect(
+      await withPublishedCatchUp(
+        markerDb(`managed:${projected}`),
+        { changedPathsBetween, isAncestor: async () => false },
+        scope,
+        own,
+      ),
+    ).toBe(own);
+    expect(
+      await withPublishedCatchUp(
+        markerDb(`managed:${head}`),
+        { changedPathsBetween, isAncestor: async () => true },
+        scope,
+        own,
+      ),
+    ).toBe(own);
+    expect(changedPathsBetween).not.toHaveBeenCalled();
   });
 });
