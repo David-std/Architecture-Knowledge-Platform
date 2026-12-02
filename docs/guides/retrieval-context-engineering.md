@@ -65,6 +65,20 @@ provenance and cannot authorize an answer from another row, cell or neighboring
 unit. Citation spans use exact UTF-16 offsets in the bound Markdown source
 frame. Fidelity to the original binary is measured separately.
 
+OCR recovers text printed in an image but not what the image shows: which side
+a connector is on, or the shape and colour of a symbol. When an administrator
+sets `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible chat
+completions endpoint that accepts images), each image and OCR-routed page also
+receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` per
+document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The
+description is a figure item with `derivation=generated-description`, rendered
+as `> Generated image description:` with the page locator, so a reviewer sees
+model output separately from source text and can remove it before approval.
+`AKP_VISION_MODE` defaults to `remote`, which requires HTTPS on a non-loopback
+host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
+A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
+the OCR result. The capability is off when the variables are unset.
+
 Fusion preserves each document/unit pair as a separate identity. Document-only
 signals attach to a leaf only when the observed leaf channels agree on exactly
 one unit; otherwise they remain document-scoped. Reranking uses that same atomic

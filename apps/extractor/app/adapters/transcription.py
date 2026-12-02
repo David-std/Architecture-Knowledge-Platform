@@ -16,7 +16,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
@@ -29,29 +28,14 @@ from ..ports import (
     DocumentIntelligenceError,
     DocumentIntelligencePort,
 )
-from .base import infer_media_type, sha256_path
+from .base import administrator_endpoint, infer_media_type, sha256_path
 
 _AUDIO_SUFFIXES = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 _VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 
 
 def _configured_endpoint() -> tuple[str, str] | None:
-    endpoint = os.getenv("AKP_TRANSCRIPTION_ENDPOINT", "").strip()
-    if not endpoint:
-        return None
-    mode = os.getenv("AKP_TRANSCRIPTION_MODE", "remote").strip().lower()
-    if mode not in {"local", "remote"}:
-        return None
-    parsed = urlparse(endpoint)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return None
-    if parsed.username or parsed.password:
-        return None
-    if mode == "remote" and parsed.scheme != "https":
-        return None
-    if mode == "remote" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
-        return None
-    return endpoint, mode
+    return administrator_endpoint("AKP_TRANSCRIPTION")
 
 
 def _ffmpeg_audio(source: Path, destination: Path) -> None:

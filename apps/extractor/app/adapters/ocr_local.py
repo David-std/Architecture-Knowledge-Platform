@@ -16,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+import httpx
 from PIL import Image
 
 from ..models import ArtifactItem, BoundingBox, DocumentArtifact, PageArtifact, StructuralLocator
@@ -23,11 +24,14 @@ from ..ports import (
     AdapterAvailability,
     CapabilityNotConfigured,
     CapabilityStatus,
+    CostPolicy,
     DocumentExtractionRequest,
     DocumentIntelligenceError,
     DocumentIntelligencePort,
+    PrivacyPolicy,
 )
 from .base import infer_media_type, sha256_path
+from .vision import configured_vision_describer
 
 
 class _OcrWord(dict[str, Any]):
@@ -212,6 +216,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
             provider="tesseract",
             benchmark_required=False,
             ocr=True,
+            visual_captioning=available and configured_vision_describer() is not None,
         )
 
     def extract(self, request: DocumentExtractionRequest) -> DocumentArtifact:
@@ -237,7 +242,19 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         if dpi < 72 or dpi > 600:
             raise DocumentIntelligenceError("ocr_pdf_dpi must be between 72 and 600")
 
+        describer = configured_vision_describer()
+        if describer is not None and describer.mode == "remote" and (
+            request.privacy_policy == PrivacyPolicy.LOCAL_ONLY
+            or request.cost_policy == CostPolicy.NO_PAID
+        ):
+            # A remote provider may not see this source, or may charge for it.
+            describer = None
+        language_code = request.configuration.get("language")
+        description_language = str(language_code).strip() if language_code else None
         paragraphs: list[ArtifactItem] = []
+        figures: list[ArtifactItem] = []
+        ordered: list[ArtifactItem] = []
+        vision_failures = 0
         pages: list[PageArtifact] = []
         boxes: list[BoundingBox] = []
         confidences: list[float] = []
@@ -277,12 +294,35 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                     page=page_number,
                 )
                 paragraphs.extend(items)
+                ordered.extend(items)
                 boxes.extend(page_boxes)
                 confidences.extend(page_confidences)
+                if describer is not None and len(figures) < describer.max_images:
+                    try:
+                        description = describer.describe(
+                            page_path, language=description_language
+                        )
+                    except (httpx.HTTPError, OSError, ValueError):
+                        # A description enriches OCR; its absence never
+                        # fails the extraction.
+                        vision_failures += 1
+                    else:
+                        figure = describer.item(
+                            description,
+                            source_hash=source_hash,
+                            source_ref=source_ref,
+                            page=page_number,
+                        )
+                        figures.append(figure)
+                        ordered.append(figure)
 
         warnings: list[str] = []
         if not paragraphs:
             warnings.append("OCR_NO_TEXT_DETECTED")
+        if vision_failures:
+            warnings.append("VISION_DESCRIPTION_FAILED")
+        if figures and describer is not None and describer.mode == "remote":
+            warnings.append("REMOTE_VISION_PROVIDER_USED")
         if confidences and min(confidences) < 40:
             warnings.append("OCR_LOW_CONFIDENCE_WORDS_PRESENT")
         average_confidence = (
@@ -291,7 +331,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         source_locator = StructuralLocator(
             kind="source", source_hash=source_hash, path=source_ref
         )
-        locators = [source_locator, *[page.locator for page in pages], *[item.locator for item in paragraphs]]
+        locators = [source_locator, *[page.locator for page in pages], *[item.locator for item in ordered]]
         return DocumentArtifact(
             source_id=request.source_id,
             source_hash=source_hash,
@@ -304,13 +344,16 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 "ocr_language": language,
                 "ocr_psm": psm,
                 "ocr_pdf_dpi": dpi,
+                "visual_captioning": bool(figures),
+                **({"vision_model": describer.model} if figures and describer else {}),
                 **request.configuration,
             },
             pages=pages,
-            blocks=list(paragraphs),
+            blocks=list(ordered),
             paragraphs=paragraphs,
+            figures=figures,
             bounding_boxes=boxes,
-            reading_order=[item.id for item in paragraphs if item.id],
+            reading_order=[item.id for item in ordered if item.id],
             locators=locators,
             warnings=warnings,
             quality="OCR_EXECUTED",
@@ -319,5 +362,6 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 "ocr_lines": len(paragraphs),
                 "ocr_words": len(confidences),
                 "average_confidence": average_confidence,
+                "generated_descriptions": len(figures),
             },
         )

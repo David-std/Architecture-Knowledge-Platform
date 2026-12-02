@@ -1022,6 +1022,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/vision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/document_intelligence.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1118,6 +1123,11 @@
     },
     {
       "path": "apps/extractor/tests/test_upload.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_vision.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

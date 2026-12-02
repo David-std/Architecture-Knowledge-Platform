@@ -12,10 +12,12 @@
  * Requires a migrated disposable database (DATABASE_URL whose name contains
  * test, e2e, ci or bench, used by nothing else), the extractor and the raw
  * object store (`docker compose up -d minio extractor`), Python with the
- * generator's libraries, and for --vector the E5 model in AKP_MODEL_CACHE_DIR.
+ * generator's libraries, and for --vector (E5) or --rerank (BGE) the model in the
+ * local model cache (AKP_MODEL_CACHE_DIR, else the platform default). Image
+ * descriptions run when the extractor has AKP_VISION_ENDPOINT configured.
  *
  *   tsx scripts/multimodal-ingestion-benchmark.ts --out reports/local/multimodal \
- *     [--vector] [--answer --writer-model qwen2.5:7b-instruct --ollama URL]
+ *     [--vector] [--rerank] [--answer --writer-model qwen2.5:7b-instruct --ollama URL]
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
@@ -91,6 +93,7 @@ interface DocumentOutcome {
   expectedFactsFound: number;
   expectedFactsTotal: number;
   documentId: string | null;
+  lifecycle: string | null;
   units: number;
   embeddedUnits: number;
 }
@@ -135,6 +138,8 @@ async function main(): Promise<void> {
   const outDir = path.resolve(option("out") ?? "reports/local/multimodal");
   const vector = option("vector") === "true";
   const answer = option("answer") === "true";
+  // Cross-encoder reranking of fused candidates (local BGE, off by default).
+  const rerank = option("rerank") === "true";
   const ollama = option("ollama") ?? "http://127.0.0.1:11439";
   const writerModel = option("writer-model") ?? "qwen2.5:7b-instruct";
   mkdirSync(outDir, { recursive: true });
@@ -170,6 +175,7 @@ async function main(): Promise<void> {
     AKP_INGEST_ROOTS: filesDir,
     AKP_EVENT_CONSUMER: eventConsumer,
     AKP_VECTOR_ENABLED: vector ? "true" : "false",
+    AKP_BGE_RERANK_ENABLED: rerank ? "true" : "false",
     ...(vector
       ? {
           AKP_EMBEDDING_PROVIDER: "local-multilingual-e5",
@@ -387,6 +393,7 @@ async function main(): Promise<void> {
         .length,
       expectedFactsTotal: facts.length,
       documentId: null,
+      lifecycle: null,
       units: 0,
       embeddedUnits: 0,
     });
@@ -409,10 +416,18 @@ async function main(): Promise<void> {
   for (const outcome of documents) {
     const sha = shaById.get(outcome.id);
     const row = (
-      await db.pool.query<{ id: string; units: number; embedded: number }>(
-        `select d.id,
+      await db.pool.query<{
+        id: string;
+        lifecycle: string;
+        units: number;
+        embedded: number;
+      }>(
+        // Coverage counts retrievable units: a superseded edition is not
+        // embedded until a publication makes it current again.
+        `select d.id,d.lifecycle,
                 (select count(*)::int from knowledge_units u
-                  where u.document_id=d.id and u.embedding_eligible) units,
+                  where u.document_id=d.id and u.embedding_eligible
+                    and u.lifecycle in ('ACTIVE','DISPUTED')) units,
                 (select count(distinct e.unit_id)::int
                    from unit_embeddings e
                    join embedding_generations g on g.id=e.generation_id and g.status='ACTIVE'
@@ -426,6 +441,7 @@ async function main(): Promise<void> {
     ).rows[0];
     if (row) {
       outcome.documentId = row.id;
+      outcome.lifecycle = row.lifecycle;
       outcome.units = row.units;
       outcome.embeddedUnits = row.embedded;
       documentIdByPackId.set(outcome.id, row.id);
@@ -565,6 +581,7 @@ async function main(): Promise<void> {
       commit: process.env.AKP_BUILD_COMMIT_SHA,
       runAt: new Date().toISOString(),
       vector,
+      rerank,
       answer: answer ? { writerModel } : false,
     },
     index,
@@ -657,7 +674,7 @@ async function main(): Promise<void> {
   };
   const file = path.join(
     outDir,
-    `multimodal-${vector ? "hybrid" : "lexical"}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
+    `multimodal-${vector ? "hybrid" : "lexical"}${rerank ? "-rerank" : ""}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
   writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
   console.log(

@@ -418,6 +418,30 @@ describe("complete extraction material", () => {
     expect(markdown).not.toContain("null");
   });
 
+  it("labels a generated image description as model output, not source text", () => {
+    const parsed = parseCanonicalExtractionResponse(response(), {
+      sourceId,
+      sourceHash,
+    });
+    const described = {
+      ...parsed.artifact.blocks[0]!,
+      id: "vision-p1",
+      kind: "figure" as const,
+      text: "The fibre port is on the left.",
+      metadata: { derivation: "generated-description", model: "local" },
+    };
+    const markdown = renderDocumentArtifactMarkdown({
+      ...parsed.artifact,
+      blocks: [described],
+      figures: [described],
+      reading_order: [described.id],
+    });
+    expect(markdown).toContain(
+      "> Generated image description: The fibre port is on the left.",
+    );
+    expect(markdown).not.toContain("> Figure:");
+  });
+
   it("keeps the exact no-grid text fallback while adding distinct or equal captions", () => {
     const parsed = parseCanonicalExtractionResponse(response(), {
       sourceId,
