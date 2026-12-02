@@ -86,6 +86,8 @@ async function markIndexRequestComplete(
   const scope = await currentVaultCorpusRevision(db, event);
   // Only advance a projection to the current corpus revision. This prevents a
   // delayed request from regressing a newer revision after a worker restart.
+  // The vector marker additionally requires an ACTIVE embedding generation for
+  // that exact revision: a failed build must never be advertised as fresh.
   await db.pool.query(
     `update vault_index_revisions
         set ${field} = corpus_revision,
@@ -94,7 +96,17 @@ async function markIndexRequestComplete(
                                 and context_pack_revision is not null
                            then status else 'DEGRADED' end,
             updated_at=now()
-      where space_id=$1 and vault_id=$2`,
+      where space_id=$1 and vault_id=$2${
+        field === "vector_revision"
+          ? `
+        and exists (
+          select 1 from embedding_generations g
+           where g.space_id=vault_index_revisions.space_id
+             and g.vault_id=vault_index_revisions.vault_id
+             and g.corpus_revision=vault_index_revisions.corpus_revision
+             and g.status='ACTIVE')`
+          : ""
+      }`,
     [scope.spaceId, scope.vaultId],
   );
   await scheduleIndexChangeAssuranceIfReady(
