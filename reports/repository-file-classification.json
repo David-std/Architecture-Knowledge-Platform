@@ -1812,6 +1812,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/version-supersession.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/worker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1953,6 +1958,11 @@
     },
     {
       "path": "apps/worker/test/vector-freshness.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/version-supersession.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3372,6 +3382,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/compiler/src/version-family.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/compiler/test/compiler-contract.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3403,6 +3418,11 @@
     },
     {
       "path": "packages/compiler/test/provider-registry.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/compiler/test/version-family.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4203,6 +4223,11 @@
     },
     {
       "path": "packages/indexing/test/source-span-provenance.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/supersession.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

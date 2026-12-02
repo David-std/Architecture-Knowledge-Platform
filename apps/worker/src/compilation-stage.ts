@@ -26,6 +26,7 @@ import {
   renderDocumentArtifactDraft,
   type FaithfulSourceMarkdown,
 } from "./document-artifact.js";
+import { proposeVersionSupersession } from "./version-supersession.js";
 import { assertEvidenceFragmentIntegrity } from "./evidence-fragment.js";
 import {
   executePreparedGroundedKnowledgeCompilation,
@@ -506,7 +507,10 @@ export async function buildCompilationStage(
           pathPrefix,
         );
         return {
-          plan: await validateCompilationPlan(plan, "SOURCE_SUMMARY_FALLBACK"),
+          plan: await validateCompilationPlan(
+            await proposeVersionSupersession(db, input, pathPrefix, plan),
+            "SOURCE_SUMMARY_FALLBACK",
+          ),
           metadata: {
             mode: "SOURCE_SUMMARY_FALLBACK",
             sourceMarkdownHash: input.sourceMarkdown.sha256,
@@ -634,7 +638,10 @@ export async function buildCompilationStage(
     currentVault.knowledgeProfile,
   );
   return {
-    plan: await validateCompilationPlan(compiled.plan, "GENERATIVE"),
+    plan: await validateCompilationPlan(
+      await proposeVersionSupersession(db, input, pathPrefix, compiled.plan),
+      "GENERATIVE",
+    ),
     metadata: {
       mode: "GENERATIVE",
       sourceMarkdownHash: input.sourceMarkdown.sha256,

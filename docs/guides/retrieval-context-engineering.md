@@ -71,6 +71,30 @@ one unit; otherwise they remain document-scoped. Reranking uses that same atomic
 identity. Retrieving the right document therefore does not substitute for
 retrieving the unit containing the answer.
 
+## Document editions and supersession
+
+Editions of one document, such as "Travel policy (version 1)" and
+`travel-policy-v2.docx`, are recognised during compilation from the source
+title: the family is the title with version, ISO date and year markers removed
+(case and accents folded, at least six characters), and editions are ordered by
+an explicit version number, else by date. A year and a full date of that same
+year are not ordered. Comparison is limited to approved managed documents and
+pending drafts in the same vault and path scope.
+
+Compilation only proposes the relation. The draft gains `supersedes` for older
+editions and `superseded_by` for newer ones, with a review reason and, for
+approved documents, an impact conflict. A relation the draft already declares
+is kept as written. The reviewer can remove the proposed relation before
+approval.
+
+Lifecycle is derived from canonical Markdown, not set by the compiler. When the
+relation index is rebuilt after publication, a managed document targeted by a
+live `supersedes` relation (or declaring `superseded_by`) becomes `SUPERSEDED`
+with its units, and retrieval excludes it. Removing the relation in a later
+publication returns the document and its units to `ACTIVE` without
+re-indexing them. A relation that names a draft is inert until that draft is
+published.
+
 ## When to use it
 
 Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.

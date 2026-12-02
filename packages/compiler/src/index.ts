@@ -43,3 +43,4 @@ export * from "./knowledge-profile.js";
 export * from "./openai-compatible.js";
 export * from "./provider-registry.js";
 export * from "./model-role-runtime.js";
+export * from "./version-family.js";
