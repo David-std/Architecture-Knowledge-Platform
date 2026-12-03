@@ -48,6 +48,14 @@ describe("source location", () => {
     expect(span("Products", "returned.")).toEqual({ page: 1 });
     // From the title to page 1 only: the title itself has no coordinates.
     expect(span("# Returns", "returned.")).toEqual({ page: 1 });
+    // A span opening with page 3's locator is on page 3 only.
+    expect(
+      sourceLocationOfSpan(
+        rendered,
+        rendered.indexOf("<!-- akp-locator: page=3"),
+        rendered.indexOf("days.") + 5,
+      ),
+    ).toEqual({ page: 3 });
     // Pages 1 and 3: no single page is claimed.
     expect(span("# Returns", "days.")).toBeUndefined();
     const sheet = [

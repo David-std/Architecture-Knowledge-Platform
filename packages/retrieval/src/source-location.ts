@@ -119,14 +119,20 @@ export function sourceLocationOfSpan(
   end: number,
 ): SourceCoordinates | undefined {
   const locations: SourceCoordinates[] = [];
-  const atStart = sourceLocationAt(body, start);
-  if (atStart) locations.push(atStart);
+  let firstInside = end;
   for (const match of body.matchAll(LOCATOR_COMMENT)) {
     const index = match.index ?? 0;
     if (index < start) continue;
     if (index >= end) break;
+    firstInside = Math.min(firstInside, index);
     const location = nonEmpty(locationFromFields(match[1] ?? ""));
     if (location) locations.push(location);
+  }
+  // Text before the span's first locator belongs to the location in effect
+  // at its start; a span that opens with a locator does not.
+  if (body.slice(start, firstInside).trim()) {
+    const atStart = sourceLocationAt(body, start);
+    if (atStart) locations.unshift(atStart);
   }
   const [first, ...rest] = locations;
   if (!first) return undefined;
