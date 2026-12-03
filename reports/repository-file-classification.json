@@ -1782,11 +1782,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/worker/src/relation-extraction.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/worker/src/runtime-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2528,11 +2523,6 @@
     },
     {
       "path": "db/migrations/099_source_classifications.sql",
-      "category": "MIGRATION",
-      "reason": "append-only database migration"
-    },
-    {
-      "path": "db/migrations/100_relation_extractor_role.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4177,11 +4167,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/indexing/src/entity-relations.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/indexing/src/index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4218,16 +4203,6 @@
     },
     {
       "path": "packages/indexing/test/embedding-stale-generation.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/indexing/test/entity-relations.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/indexing/test/entity-relations.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
