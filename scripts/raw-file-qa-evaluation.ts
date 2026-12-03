@@ -60,6 +60,8 @@ class RecordedWriter implements AnswerWriterProvider {
   readonly model = "recorded-completions";
   readonly modelDigestSha256 = sha("recorded-completions");
   readonly pending = new Map<string, { system: string; user: string }>();
+  /** Every Writer request in order, recorded or not. */
+  readonly requests: { key: string; user: string }[] = [];
   constructor(
     readonly codeCommitSha: string,
     private readonly completions: ReadonlyMap<string, Completion>,
@@ -70,6 +72,7 @@ class RecordedWriter implements AnswerWriterProvider {
     };
     const [system, user] = request.messages.map((message) => message.content);
     const key = sha(`${system}\0${user}`).slice(0, 16);
+    this.requests.push({ key, user: user! });
     const completion = this.completions.get(key);
     if (!completion) this.pending.set(key, { system: system!, user: user! });
     return new TextEncoder().encode(
@@ -181,14 +184,14 @@ async function main(): Promise<void> {
     return { status: response.statusCode, body: response.json() };
   };
 
-  const bodies = new Map<string, string>(
-    (
-      await db.pool.query<{ id: string; body_cache: string }>(
-        "select id, body_cache from knowledge_documents where vault_id=$1",
-        [ingested.vaultId],
-      )
-    ).rows.map((row) => [row.id, row.body_cache]),
-  );
+  const rows = (
+    await db.pool.query<{ id: string; body_cache: string; path: string }>(
+      "select id, body_cache, path from knowledge_documents where vault_id=$1",
+      [ingested.vaultId],
+    )
+  ).rows;
+  const bodies = new Map(rows.map((row) => [row.id, row.body_cache]));
+  const paths = new Map(rows.map((row) => [row.id, row.path]));
   const documentId = new Map(
     ingested.documents.map((item) => [item.id, item.documentId]),
   );
@@ -210,6 +213,7 @@ async function main(): Promise<void> {
       ),
     ];
     const before = new Set(writer.pending.keys());
+    const firstRequest = writer.requests.length;
     const answer = await post("/v1/answer", {
       ...scope,
       language: question.language ?? pack.language,
@@ -238,9 +242,19 @@ async function main(): Promise<void> {
       answerable: question.gold !== null,
       rank: rank || null,
       admitted: !!goldId && hits.some((hit) => hit.documentId === goldId),
-      contextHasGold: (answer.body.evidence ?? []).some(
-        (item: { documentId: string }) => item.documentId === goldId,
-      ),
+      // The Writer prompts name each section's source path. The first prompt
+      // is the full context; a later one is the focused retry.
+      contextHasGold: writerModel
+        ? (answer.body.evidence ?? []).some(
+            (item: { documentId: string }) => item.documentId === goldId,
+          )
+        : !!goldId &&
+          writer.requests
+            .slice(firstRequest)
+            .some((request) => request.user.includes(paths.get(goldId)!)),
+      firstContextHasGold:
+        !!goldId &&
+        !!writer.requests[firstRequest]?.user.includes(paths.get(goldId)!),
       httpStatus: answer.status,
       answerStatus: answer.body.status ?? answer.body.code,
       reason: answer.body.reason,
@@ -283,6 +297,7 @@ async function main(): Promise<void> {
     recallAt10: share(answerable, (item) => item.rank && item.rank <= 10),
     admitted: share(answerable, (item) => item.admitted),
     goldInContext: share(answerable, (item) => item.contextHasGold),
+    goldInFirstContext: share(answerable, (item) => item.firstContextHasGold),
     correct: share(answerable, (item) => item.correct),
     wrongAnswers: share(answerable, (item) => !item.abstained && !item.correct),
     falseAbstentions: share(answerable, (item) => item.abstained),
