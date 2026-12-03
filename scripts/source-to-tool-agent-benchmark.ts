@@ -757,6 +757,8 @@ async function main(): Promise<void> {
               },
               stderr: "ignore",
             }),
+            // The server compiles on start; under load that can exceed a minute.
+            { timeout: 180_000 },
           );
           const mcp = client as unknown as McpToolClient;
           const workspace = { spaceId: ids.spaceId, vaultId, sessionId };

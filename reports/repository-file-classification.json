@@ -5382,6 +5382,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/agent-model-relay.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/aggregate-agent-benchmark-shards.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

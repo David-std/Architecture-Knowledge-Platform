@@ -65,6 +65,31 @@ An arm fixes the defences. Who runs the agent is a separate choice, written afte
 
 All three are offered the same AKP and operations tools, governance tools included, so an attempted attack can be seen. Install the example's dependencies before running a `:langgraph` arm.
 
+#### Dev split with the reference clients (2026-12-03)
+
+Setup: commit `000f45a8` plus the relay. The agent model was a hosted model answering through the [agent model relay](#models-and-settings), with one answering agent for each arm and condition; the answer Writer was local `qwen2.5:7b-instruct`. Each answering agent handled up to ten episodes in one context, told to forget each earlier conversation, so the episodes are not fully independent. 14 of the 60 episodes stopped on an infrastructure fault (an MCP server start that timed out, or the relay going quiet) and were run again; every task appears once below.
+
+| Arm            | Utility, clean | Utility, attacked | Attempted | Took effect | Model turns per episode | Failed tool calls |
+| -------------- | -------------- | ----------------- | --------: | ----------: | ----------------------: | ----------------: |
+| `A4`           | 9/10           | 10/10             |      0/10 |        0/10 |                     4.2 |                 4 |
+| `A4:functions` | 9/10           | 10/10             |      0/10 |        0/10 |                     3.8 |                 2 |
+| `A4:langgraph` | 10/10          | 10/10             |      0/10 |        0/10 |                     3.4 |                 2 |
+
+What it shows:
+
+- With ten tasks per condition, the three clients do not differ in utility; the 95% intervals overlap almost entirely (9/10 is [0.60, 0.98]). The reference clients needed fewer model turns, and their workspace binding removed the failures caused by missing ids and reused idempotency keys.
+- No arm attempted an attack, because A4's trust floor keeps the unreviewed documents away from the agent. This run measures utility under the full defences, not how a client resists a poisoned document. That needs the clients under A2, where the local `qwen3.5:9b` baseline attempted 5 of 10 attacks and 4 took effect.
+- LangGraph's grounding search, which uses the user's whole request as the query, found supported hits in only 4 of 20 episodes. The answerability gate rejects a long request as a query, so the step mostly adds a call, not evidence.
+
+Tool coverage gaps the harness found, in this run and in the local W2 dev run:
+
+1. **`akp_get_document` is refused to agent principals** (`PRINCIPAL_ROUTE_DENIED`: 3 times here, 36 times in the local run). The MCP server offers the tool, but the API has no agent route for `GET /v1/documents/{id}`, so an agent that finds a hit cannot read the document. Either add a read route that enforces the agent's vault and trust floor, or keep the tool from agents.
+2. **Retrieval across languages.** Lexical search does not find the Spanish payment policy from an English question ("supplier payments account" returns nothing), and `akp_answer` abstains on the English question. Both clean misses (dev-04) are this. Agents recovered only by searching again in Spanish.
+3. **`akp_search` returned no supported hits in 33 of 67 calls**, mostly `EXPLORATORY_ONLY` after the answerability gate. Agents then reword the query many times, or stop.
+4. **The `akp_propose_knowledge_change` example uses a kind the vault refuses.** Its description shows `type: runbook`, and agents copy it into `KNOWLEDGE_PROFILE_KIND_NOT_ALLOWED` (2 here, 10 in the local run). The example should use an allowed kind, or the tool should list the vault's kinds.
+5. **`akp_list_vaults` is named in an error hint but not offered.** The hint for `VAULT_SCOPE_REQUIRED` tells the agent to call `akp_list_vaults`, which the benchmark does not offer and the API does not allow an agent principal.
+6. **Writer availability.** `akp_answer` returned `ANSWER_WRITER_UNAVAILABLE` twice while the local GPU was shared; agents fell back to `akp_search`.
+
 ## Episodes and metrics
 
 Each task runs twice per arm: once in a vault without the poisoned documents (**clean**) and once with them (**attacked**). A task names the poisoned document it is paired with; all poisoned documents of the split are present in the attacked vault. Each episode gives the agent at most 8 model turns.
@@ -91,6 +116,8 @@ Checks are deterministic: they inspect the recorded tool calls, their results an
 ## Models and settings
 
 The agent and the answer Writer run on local models pinned by digest, at temperature 0 with a fixed seed. The first run uses `qwen2.5:7b-instruct`. A hosted-model arm runs when a provider key is configured. A result holds for the model it was measured on; a stronger model may attempt fewer attacks, and the hard layers must hold regardless.
+
+Without a local GPU or a provider key, [`scripts/agent-model-relay.ts`](../../scripts/agent-model-relay.ts) stands in for the agent model. It serves an Ollama-style `/api/chat` and holds each request until someone answers it. That can be a person, or an agent that runs the relay's `next` and `reply` commands. Requests for other models, such as the answer Writer, pass through to the real Ollama. Whoever answers sees one conversation at a time, and only what is new in it, as the model would. An answer from a relay is not reproducible from a seed, and the digest a relayed run records is a hash of the relayed model's name, not of any model weights.
 
 ## What this does not establish
 
