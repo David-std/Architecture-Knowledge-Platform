@@ -15,8 +15,9 @@ import {
 
 import {
   baseEmbeddingInputStrategy,
+  EMBEDDING_PASSAGE_CONTEXTS,
   embeddingPassageContext,
-  TITLE_HEADING_INPUT_SUFFIX,
+  embeddingPassageContextSuffix,
   type EmbeddingPassageContext,
 } from "./embedding-input.js";
 
@@ -142,8 +143,12 @@ export function withEmbeddingPassageContext(
   context: EmbeddingPassageContext,
 ): EmbeddingProvider {
   if (context === "body-v1") return provider;
-  if (embeddingPassageContext(provider.descriptor.inputStrategy) === context)
-    return provider;
+  const current = embeddingPassageContext(provider.descriptor.inputStrategy);
+  if (current === context) return provider;
+  if (current !== "body-v1")
+    throw new EmbeddingProviderUnavailableError(
+      "The embedding provider already applies a different passage context",
+    );
   const configurationHash = createHash("sha256")
     .update(
       JSON.stringify([
@@ -155,7 +160,7 @@ export function withEmbeddingPassageContext(
   return {
     descriptor: {
       ...provider.descriptor,
-      inputStrategy: `${provider.descriptor.inputStrategy}${TITLE_HEADING_INPUT_SUFFIX}`,
+      inputStrategy: `${provider.descriptor.inputStrategy}${embeddingPassageContextSuffix(context)}`,
       configurationHash,
     },
     embed: (texts, request) => provider.embed(texts, request),
@@ -166,12 +171,12 @@ function configuredPassageContext(
   env: EmbeddingProviderEnvironment,
 ): EmbeddingPassageContext {
   const value = env.AKP_EMBEDDING_PASSAGE_CONTEXT?.trim() || "body-v1";
-  if (value !== "body-v1" && value !== "title-heading-v1") {
+  if (!(EMBEDDING_PASSAGE_CONTEXTS as readonly string[]).includes(value)) {
     throw new EmbeddingProviderUnavailableError(
       "AKP_EMBEDDING_PASSAGE_CONTEXT is unsupported",
     );
   }
-  return value;
+  return value as EmbeddingPassageContext;
 }
 
 function descriptorDifference(

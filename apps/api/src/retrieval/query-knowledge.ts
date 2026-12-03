@@ -1441,8 +1441,8 @@ export async function queryKnowledge(
                  and e.embedding_dimensions=${dimensions}
                  and e.content_hash=u.content_hash
                  and u.corpus_revision=g.corpus_revision
-                 and (right(g.input_strategy,length('+title-heading-v1'))<>'+title-heading-v1'
-                   or e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body))
+                 and (not akp_embedding_strategy_is_contextual(g.input_strategy)
+                   or e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator))
                  and u.embedding_eligible
                  and u.lifecycle ${lifecycleClause}
                  and ${trustClause("u.")}

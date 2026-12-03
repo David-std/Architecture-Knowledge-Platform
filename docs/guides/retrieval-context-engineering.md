@@ -151,6 +151,24 @@ body hash and a separate SHA-256 of the exact prepared input. Metadata changes
 invalidate contextual cache reuse and stale contextual vectors cannot appear in
 search. No source or approved Markdown is rewritten to add this context.
 
+The explicit experimental option `document-context-v1` is meant for documents
+extracted from raw files, whose passages often lack a heading that names the
+party, product or site they are about. Each passage is prefixed with up to four
+lines, each omitted when empty:
+
+```text
+Document: <title, first 160 code points>
+About: <first embeddable paragraph of the document, whitespace folded, first 200 code points>
+Location: <page N | slide N | sheet NAME, table N, row N, from the unit locator>
+Section: <heading path without a leading copy of the title, last 240 code points>
+```
+
+The unit that supplies the `About` line does not repeat it. The recipe is
+deterministic: no model writes it. `akp_embedding_unit_input_text` (migration 103) computes the same text in PostgreSQL, so vector rows, cache reuse and
+query-time filtering are bound to the exact title, lead paragraph, locator,
+heading path and body. Editing a document's first paragraph re-embeds every
+passage of that document. The lexical channel is unchanged.
+
 Run `pnpm benchmark:embedding-context` to compare both recipes with fresh E5
 inference on the synthetic domain-disjoint pack. The option remains off by default;
 use normal projection regeneration to build it and benchmark before activation.
