@@ -19,6 +19,7 @@ export interface RetrievalSettings {
   };
   hybrid?: {
     fusion?: "RRF" | "WEIGHTED_RRF";
+    adaptiveAlpha?: boolean;
     weights?: Partial<Record<HybridChannel, number>>;
   };
 }
@@ -118,6 +119,9 @@ export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   const hybrid: NonNullable<RetrievalSettings["hybrid"]> = {};
   const fusion = text(form, "hybridFusion");
   if (fusion === "RRF" || fusion === "WEIGHTED_RRF") hybrid.fusion = fusion;
+  const adaptiveAlpha = text(form, "adaptiveAlpha");
+  if (adaptiveAlpha === "on" || adaptiveAlpha === "off")
+    hybrid.adaptiveAlpha = adaptiveAlpha === "on";
   const weights: Partial<Record<HybridChannel, number>> = {};
   for (const channel of HYBRID_CHANNELS) {
     const weight = decimal(form, `weight_${channel}`);

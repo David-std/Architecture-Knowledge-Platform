@@ -11,6 +11,12 @@
  *   DATABASE_URL=... tsx scripts/raw-file-qa-evaluation.ts \
  *     --ingested DIR/ingested.json --out DIR/arm [--rerank] \
  *     [--writer-model qwen2.5:7b-instruct [--ollama URL] | --completions FILE.jsonl]
+ *     [--settings '{"hybrid":{"adaptiveAlpha":true}}'] [--intent CONCEPTUAL]
+ *
+ * `--settings` replaces the knowledge base's retrieval settings for the run
+ * and restores the previous ones afterwards. `--intent` sends an explicit
+ * intent to Search, bypassing the query router; Answer does not take an
+ * intent, so that run asks Search only and reports no Answer metrics.
  *
  * Retrieval settings come from the usual AKP_* environment variables.
  */
@@ -184,6 +190,24 @@ async function main(): Promise<void> {
     return { status: response.statusCode, body: response.json() };
   };
 
+  const previousSettings = (
+    await db.pool.query<{ settings: unknown }>(
+      "select retrieval_config->'settings' settings from vaults where id=$1",
+      [ingested.vaultId],
+    )
+  ).rows[0]?.settings;
+  const settingsOption = option("settings");
+  const writeSettings = (value: unknown) =>
+    db.pool.query(
+      `update vaults
+          set retrieval_config=jsonb_set(coalesce(retrieval_config,'{}'::jsonb),
+                                         '{settings}',$2::jsonb)
+        where id=$1`,
+      [ingested.vaultId, JSON.stringify(value ?? {})],
+    );
+  if (settingsOption) await writeSettings(JSON.parse(settingsOption));
+  const intent = option("intent");
+
   const rows = (
     await db.pool.query<{ id: string; body_cache: string; path: string }>(
       "select id, body_cache, path from knowledge_documents where vault_id=$1",
@@ -203,7 +227,11 @@ async function main(): Promise<void> {
       vaultId: ingested.vaultId,
       query: question.question,
     };
-    const search = await post("/v1/search", { ...scope, limit: 20 });
+    const search = await post("/v1/search", {
+      ...scope,
+      limit: 20,
+      ...(intent ? { intent } : {}),
+    });
     const hits = (search.body.hits ?? []) as { documentId: string }[];
     const ranked = [
       ...new Set(
@@ -214,10 +242,12 @@ async function main(): Promise<void> {
     ];
     const before = new Set(writer.pending.keys());
     const firstRequest = writer.requests.length;
-    const answer = await post("/v1/answer", {
-      ...scope,
-      language: question.language ?? pack.language,
-    });
+    const answer = intent
+      ? { status: 0, body: {} as Record<string, any> }
+      : await post("/v1/answer", {
+          ...scope,
+          language: question.language ?? pack.language,
+        });
     const pending = [...writer.pending.keys()].filter((k) => !before.has(k));
     if (process.env.AKP_EVAL_DEBUG)
       console.error(JSON.stringify(answer.body.claims));
@@ -241,6 +271,9 @@ async function main(): Promise<void> {
       class: question.class,
       question: question.question,
       reference: question.reference ?? null,
+      searchStatus: search.status,
+      intent: search.body.intent ?? null,
+      fusion: search.body.fusion ?? null,
       answerable: question.gold !== null,
       topHits: [...hits, ...(search.body.exploratoryHits ?? [])]
         .slice(0, 8)
@@ -325,7 +358,9 @@ async function main(): Promise<void> {
     citedPageCorrect: share(paged, (item) =>
       item.citedPages.includes(item.expectedPage),
     ),
-    httpErrors: results.filter((item) => item.httpStatus !== 200).length,
+    httpErrors: intent
+      ? 0
+      : results.filter((item) => item.httpStatus !== 200).length,
     pendingPrompts: writer.pending.size,
   };
   writeFileSync(
@@ -339,6 +374,7 @@ async function main(): Promise<void> {
       .join(""),
   );
   console.log(JSON.stringify(summary, null, 2));
+  if (settingsOption) await writeSettings(previousSettings);
   await app.close();
   await db.close();
 }

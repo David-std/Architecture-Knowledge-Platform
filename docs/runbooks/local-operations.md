@@ -170,9 +170,10 @@ without restarting the API:
   `ANSWER_WRITER_UNAVAILABLE` rather than falling back to another provider.
 - **Bases de conocimiento → Configuración** sets one base's lexical ranking,
   reranking, hybrid fusion and channel weights (exact, lexical, vector, graph),
-  passages per answer, minimum source trust, focused retry and the agent floor
+  per-question weights (`hybrid.adaptiveAlpha`, off by default), passages per answer, minimum source trust, focused retry and the agent floor
   (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Search, Context and Answer
-  apply them alike, and Search and Context report the fusion they ran with.
+  apply them alike, and Search and Context report the fusion they ran with
+  (with `alpha` when per-question weights applied).
   Values a request sets still win, except that an agent can never go below the
   agent floor.
 

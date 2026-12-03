@@ -1,5 +1,6 @@
 import {
   effectiveHybridFusion,
+  adaptiveHybridAlpha,
   hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
 } from "./retrieval-settings.js";
@@ -118,7 +119,11 @@ export function registerSearchRoutes(
       const vaultSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
-      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
+      const hybridPolicy = hybridRetrievalPolicy(
+        vaultSettings,
+        parsed.data.query,
+      );
+      const hybridAlpha = adaptiveHybridAlpha(vaultSettings, parsed.data.query);
       const rerankEnabled =
         !!dependencies.crossEncoderReranker &&
         vaultSettings.rerank?.enabled !== false;
@@ -472,7 +477,7 @@ export function registerSearchRoutes(
           String(index.status ?? "DEGRADED") !== "CONSISTENT" ||
           effectiveChannelState.warnings.length > 0,
         channels: effectiveChannelState.channels,
-        fusion: effectiveHybridFusion(hybridPolicy),
+        fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
         warnings: effectiveChannelState.warnings,
         indexRevisions: index,
         truth: truthState ?? null,

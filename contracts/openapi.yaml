@@ -6110,9 +6110,14 @@ components:
             (the default) multiplies each channel's reciprocal-rank
             contribution by its weight, so raising lexical against vector
             favours exact words over meaning. RRF ignores weights. Unset
-            weights keep the deployment defaults.
+            weights keep the deployment defaults. adaptiveAlpha (opt-in)
+            moves the exact and lexical weights against the vector weight
+            per question, from its form alone: identifier tokens, quoted
+            phrases and numbers favour exact words, a long question without
+            them favours meaning. It changes nothing under RRF.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+            adaptiveAlpha: { type: boolean }
             weights:
               type: object
               additionalProperties: false
@@ -6131,6 +6136,14 @@ components:
       description: The fusion and channel weights a retrieval ran with.
       properties:
         fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+        alpha:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: >-
+            Present when the knowledge base's adaptiveAlpha applied: the
+            share of this question's reweighting given to the vector channel
+            (0.5 is neutral, lower favours exact words).
         weights:
           type: object
           required: [exact, lexical, vector, graph]

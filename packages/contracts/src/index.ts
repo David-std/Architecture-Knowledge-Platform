@@ -516,10 +516,15 @@ export const VaultRetrievalSettings = z
      * its weight, so raising `lexical` against `vector` favours exact words
      * over meaning, like the alpha of a vector database's hybrid search.
      * `RRF` ignores weights. Unset weights keep the deployment defaults.
+     * `adaptiveAlpha` (opt-in) moves the exact and lexical weights against
+     * the vector weight per question, from its form alone: identifier
+     * tokens, quoted phrases and numbers favour exact words, a long question
+     * without them favours meaning. It changes nothing under `RRF`.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
+        adaptiveAlpha: z.boolean().optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),

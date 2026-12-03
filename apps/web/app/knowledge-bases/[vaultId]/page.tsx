@@ -467,6 +467,26 @@ async function Settings({
               <option value="RRF">Sin pesos: todos los canales iguales</option>
             </select>
           </label>
+          <label>
+            Pesos por pregunta (alfa adaptativo)
+            <select
+              name="adaptiveAlpha"
+              defaultValue={
+                settings.hybrid?.adaptiveAlpha === undefined
+                  ? ""
+                  : settings.hybrid.adaptiveAlpha
+                    ? "on"
+                    : "off"
+              }
+            >
+              <option value="">Desactivado (predeterminado)</option>
+              <option value="on">
+                Activado: códigos, citas y cifras pesan más en léxico; las
+                preguntas largas, en semántico
+              </option>
+              <option value="off">Desactivado</option>
+            </select>
+          </label>
           {HYBRID_CHANNELS.map((channel) => (
             <label key={channel}>
               Peso {HYBRID_CHANNEL_LABELS[channel]}

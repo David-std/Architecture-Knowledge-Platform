@@ -9,6 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { VaultRetrievalSettings } from "@akp/contracts";
 import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
 import {
+  queryHybridAlpha,
   resolveRetrievalPolicy,
   type RetrievalCandidateChannel,
   type RetrievalPolicyInput,
@@ -24,16 +25,40 @@ const HYBRID_CHANNELS = {
 
 export interface EffectiveHybridFusion {
   fusion: "RRF" | "WEIGHTED_RRF";
+  /** Vector share of this question's reweighting, when adaptive alpha applied. */
+  alpha?: number;
   weights: Record<keyof typeof HYBRID_CHANNELS, number>;
 }
 
 /**
+ * The per-question alpha a knowledge base's hybrid settings ask for, or
+ * undefined when adaptive alpha is off, there is no question, or fusion is
+ * plain RRF (which ignores weights).
+ */
+export function adaptiveHybridAlpha(
+  settings: VaultRetrievalSettings,
+  query: string | undefined,
+) {
+  const hybrid = settings.hybrid;
+  if (!hybrid?.adaptiveAlpha || query === undefined) return undefined;
+  if (
+    resolveRetrievalPolicy(hybrid.fusion ? { fusion: hybrid.fusion } : {})
+      .fusion === "RRF"
+  )
+    return undefined;
+  return queryHybridAlpha(query);
+}
+
+/**
  * The retrieval policy a knowledge base's hybrid settings ask for, or
- * undefined when it sets none. Request- or step-specific policy is merged on
- * top by `mergeRetrievalPolicy`.
+ * undefined when it sets none. With adaptive alpha the question scales the
+ * exact and lexical weights against the vector weight (the knowledge base's
+ * weights, else the deployment defaults). Request- or step-specific policy
+ * is merged on top by `mergeRetrievalPolicy`.
  */
 export function hybridRetrievalPolicy(
   settings: VaultRetrievalSettings,
+  query?: string,
 ): RetrievalPolicyInput | undefined {
   const hybrid = settings.hybrid;
   if (!hybrid) return undefined;
@@ -41,6 +66,17 @@ export function hybridRetrievalPolicy(
   for (const [name, channel] of Object.entries(HYBRID_CHANNELS)) {
     const weight = hybrid.weights?.[name as keyof typeof HYBRID_CHANNELS];
     if (weight !== undefined) channels[channel] = { weight };
+  }
+  const alpha = adaptiveHybridAlpha(settings, query);
+  if (alpha) {
+    const base = resolveRetrievalPolicy({ channels }).channels;
+    channels.EXACT = { weight: (base.EXACT.weight ?? 1) * alpha.lexicalFactor };
+    channels.LEXICAL = {
+      weight: (base.LEXICAL.weight ?? 1) * alpha.lexicalFactor,
+    };
+    channels.VECTOR = {
+      weight: (base.VECTOR.weight ?? 1) * alpha.vectorFactor,
+    };
   }
   return {
     ...(hybrid.fusion ? { fusion: hybrid.fusion } : {}),
@@ -67,6 +103,7 @@ export function mergeRetrievalPolicy(
 /** The fusion and weights a retrieval actually ran with, for the response. */
 export function effectiveHybridFusion(
   policyInput: RetrievalPolicyInput | undefined,
+  alpha?: number,
 ): EffectiveHybridFusion {
   const policy = resolveRetrievalPolicy(policyInput ?? {});
   const weights = Object.fromEntries(
@@ -75,7 +112,11 @@ export function effectiveHybridFusion(
       policy.channels[channel].weight ?? 1,
     ]),
   ) as EffectiveHybridFusion["weights"];
-  return { fusion: policy.fusion, weights };
+  return {
+    fusion: policy.fusion,
+    ...(alpha !== undefined ? { alpha } : {}),
+    weights,
+  };
 }
 
 export interface RetrievalCapabilities {

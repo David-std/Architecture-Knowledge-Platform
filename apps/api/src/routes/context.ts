@@ -8,6 +8,7 @@ import {
 import { documentScreenings } from "@akp/postgres";
 import {
   effectiveHybridFusion,
+  adaptiveHybridAlpha,
   hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
   mergeRetrievalPolicy,
@@ -443,7 +444,11 @@ export function registerContextRoutes(
         vaultIds.length === 1 && vaultIds[0]
           ? await loadVaultRetrievalSettings(db, vaultIds[0])
           : {};
-      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
+      const hybridPolicy = hybridRetrievalPolicy(
+        vaultSettings,
+        parsed.data.query,
+      );
+      const hybridAlpha = adaptiveHybridAlpha(vaultSettings, parsed.data.query);
       const rerankEnabled =
         !!dependencies.crossEncoderReranker &&
         vaultSettings.rerank?.enabled !== false;
@@ -1356,7 +1361,7 @@ export function registerContextRoutes(
             ),
             indexStatus: String(indexRow.status ?? "DEGRADED"),
             channels: effectiveChannelState.channels,
-            fusion: effectiveHybridFusion(hybridPolicy),
+            fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
             contextLevel: requestedContextLevel,
             vectorEnabled: capabilities.vectorAvailable,
             codeGraph: projectCode
