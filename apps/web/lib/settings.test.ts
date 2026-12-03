@@ -45,6 +45,28 @@ describe("retrievalSettingsFromForm", () => {
     });
   });
 
+  it("sets the agent floor and the hybrid balance, accepting a decimal comma", () => {
+    expect(
+      retrievalSettingsFromForm(
+        form({
+          agentMinimumTrust: "HUMAN_REVIEWED",
+          agentFlaggedSources: "EXCLUDE",
+          hybridFusion: "WEIGHTED_RRF",
+          weight_lexical: "2,5",
+          weight_vector: "0.5",
+          weight_exact: "",
+          weight_graph: "abc",
+        }),
+      ),
+    ).toEqual({
+      agents: { minimumTrust: "HUMAN_REVIEWED", flaggedSources: "EXCLUDE" },
+      hybrid: {
+        fusion: "WEIGHTED_RRF",
+        weights: { lexical: 2.5, vector: 0.5 },
+      },
+    });
+  });
+
   it("turns the reranker off without needing a candidate count", () => {
     expect(retrievalSettingsFromForm(form({ rerank: "off" }))).toEqual({
       rerank: { enabled: false, candidates: 1 },

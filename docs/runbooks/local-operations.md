@@ -168,9 +168,12 @@ without restarting the API:
   knowledge. If the variable is missing, answers in that space return 503
   `ANSWER_WRITER_UNAVAILABLE` rather than falling back to another provider.
 - **Bases de conocimiento → Configuración** sets one base's lexical ranking,
-  reranking, passages per answer, minimum source trust and focused retry
-  (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Values a request sets still
-  win.
+  reranking, hybrid fusion and channel weights (exact, lexical, vector, graph),
+  passages per answer, minimum source trust, focused retry and the agent floor
+  (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Search, Context and Answer
+  apply them alike, and Search and Context report the fusion they ran with.
+  Values a request sets still win, except that an agent can never go below the
+  agent floor.
 
 **Source screening.** Assigning a model to **Revisor de fuentes** on the
 Modelos page turns on advisory screening for that space. The worker screens new

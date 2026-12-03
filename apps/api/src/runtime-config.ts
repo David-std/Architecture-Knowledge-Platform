@@ -45,6 +45,7 @@ export interface ApiRuntimeConfig {
   modelWarmUp: boolean;
   bgeRerankMaxCandidates: number;
   queryTranslation: QueryTranslationRuntimeConfig | null;
+  queryTransformMode: "ALWAYS" | "ON_WEAK_RETRIEVAL";
 }
 
 export type QueryTransformProvider =
@@ -57,6 +58,17 @@ export interface QueryTranslationRuntimeConfig {
   corpusLanguages: string[];
   timeoutMs: number;
   jsonResponseFormat: boolean;
+}
+
+function queryTransformMode(
+  env: NodeJS.ProcessEnv,
+): "ALWAYS" | "ON_WEAK_RETRIEVAL" {
+  const raw = env.AKP_QUERY_TRANSFORM_MODE?.trim() || "always";
+  if (raw === "always") return "ALWAYS";
+  if (raw === "on-weak-retrieval") return "ON_WEAK_RETRIEVAL";
+  throw new Error(
+    `AKP_QUERY_TRANSFORM_MODE must be "always" or "on-weak-retrieval"; received ${JSON.stringify(raw)}.`,
+  );
 }
 
 function queryTransformProvider(
@@ -406,5 +418,6 @@ export function loadApiRuntimeConfig(
       transformProvider === "openai-compatible-translation"
         ? queryTranslationConfig(env)
         : null,
+    queryTransformMode: queryTransformMode(env),
   };
 }

@@ -10,6 +10,8 @@ import {
   type IndexRevision,
 } from "../../../lib/knowledge-base";
 import {
+  HYBRID_CHANNELS,
+  HYBRID_CHANNEL_LABELS,
   isSuccessCode,
   resultMessage,
   type RetrievalCapabilities,
@@ -452,6 +454,72 @@ async function Settings({
               Este despliegue no tiene reordenador configurado.
             </p>
           ) : null}
+          <label>
+            Fusión de canales
+            <select
+              name="hybridFusion"
+              defaultValue={settings.hybrid?.fusion ?? ""}
+            >
+              <option value="">Ponderada (predeterminado)</option>
+              <option value="WEIGHTED_RRF">
+                Ponderada: cada canal pesa lo que indique abajo
+              </option>
+              <option value="RRF">Sin pesos: todos los canales iguales</option>
+            </select>
+          </label>
+          {HYBRID_CHANNELS.map((channel) => (
+            <label key={channel}>
+              Peso {HYBRID_CHANNEL_LABELS[channel]}
+              <input
+                name={`weight_${channel}`}
+                type="number"
+                step="0.1"
+                min={0.1}
+                max={10}
+                defaultValue={settings.hybrid?.weights?.[channel] ?? ""}
+                placeholder={String(
+                  capabilities.deploymentHybrid?.weights[channel] ?? "",
+                )}
+              />
+            </label>
+          ))}
+          <p className="settings-help">
+            Subir el peso léxico frente al semántico favorece las palabras
+            exactas (códigos, siglas como B2B); subir el semántico favorece el
+            significado aunque cambien las palabras. Vacío usa el valor del
+            despliegue.
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Agentes</legend>
+          <label>
+            Confianza mínima para agentes
+            <select
+              name="agentMinimumTrust"
+              defaultValue={settings.agents?.minimumTrust ?? ""}
+            >
+              {TRUST_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Documentos marcados, para agentes
+            <select
+              name="agentFlaggedSources"
+              defaultValue={settings.agents?.flaggedSources ?? ""}
+            >
+              <option value="">Dejarlos fuera (predeterminado)</option>
+              <option value="EXCLUDE">Dejarlos fuera</option>
+            </select>
+          </label>
+          <p className="settings-help">
+            Lo aplica el servidor en búsqueda, contexto y respuestas a cada
+            agente con su propia identidad: un agente puede pedir contenido más
+            estricto, nunca más laxo. Las personas no se ven afectadas.
+          </p>
         </fieldset>
         <fieldset>
           <legend>Respuestas</legend>

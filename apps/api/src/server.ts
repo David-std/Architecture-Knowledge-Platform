@@ -1,4 +1,7 @@
-import { registerRetrievalSettingsRoutes } from "./routes/retrieval-settings.js";
+import {
+  effectiveHybridFusion,
+  registerRetrievalSettingsRoutes,
+} from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import { createSpaceWriterResolver } from "./model-roles.js";
@@ -92,6 +95,7 @@ export interface ApiServerDependencies {
   admissionObservationSink?: (record: AdmissionObservation) => void;
   contextTokenizer?: Tokenizer;
   queryTransformer?: QueryTransformerPort;
+  queryTransformMode?: "ALWAYS" | "ON_WEAK_RETRIEVAL";
   /** Optional injected relevance-only model for controlled experiments. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
@@ -411,7 +415,13 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     ...(dependencies.contextTokenizer
       ? { contextTokenizer: dependencies.contextTokenizer }
       : {}),
-    ...(queryTransformer ? { queryTransformer } : {}),
+    ...(queryTransformer
+      ? {
+          queryTransformer,
+          queryTransformMode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+        }
+      : {}),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),
@@ -502,6 +512,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     deploymentRerankCandidates: crossEncoderReranker
       ? runtimeConfig.bgeRerankMaxCandidates
       : null,
+    deploymentHybrid: effectiveHybridFusion(undefined),
   });
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);

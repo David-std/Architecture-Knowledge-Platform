@@ -1,4 +1,8 @@
-import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
+import {
+  effectiveHybridFusion,
+  hybridRetrievalPolicy,
+  loadVaultRetrievalSettings,
+} from "./retrieval-settings.js";
 import { documentScreenings, type DocumentScreening } from "@akp/postgres";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -114,6 +118,7 @@ export function registerSearchRoutes(
       const vaultSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
+      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
       const rerankEnabled =
         !!dependencies.crossEncoderReranker &&
         vaultSettings.rerank?.enabled !== false;
@@ -207,12 +212,14 @@ export function registerSearchRoutes(
         ...(projectCode?.warnings ?? []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
-      const authorizedAssistedQueries: string[] = [];
-      let truthState: RetrievalTruthState | undefined;
-      let answerabilityCandidates: readonly SearchHit[] | undefined;
-      let hits: SearchHit[];
-      try {
-        hits = await executeScopedKnowledgeRetrieval(
+      // One retrieval and admission pass. Sinks are pass-local so that the
+      // pass finally reported owns its warnings, query variants and truth.
+      const runRetrievalPass = async (useTransformer: boolean) => {
+        const passWarnings: string[] = [];
+        let assistedQueries: string[] = [];
+        let passTruth: RetrievalTruthState | undefined;
+        let candidates: readonly SearchHit[] | undefined;
+        const passHits = await executeScopedKnowledgeRetrieval(
           db,
           scopedRequest,
           actorScope,
@@ -222,24 +229,20 @@ export function registerSearchRoutes(
             graphScopes,
             rawScopes,
             ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-            ...(dependencies.queryTransformer
+            ...(useTransformer && dependencies.queryTransformer
               ? {
                   queryTransformer: dependencies.queryTransformer,
                   queryTransformActorId: actor.id,
                   queryTransformTraceId: request.id,
                 }
               : {}),
-            warningSink: retrievalWarnings,
+            warningSink: passWarnings,
             availableChannelSink: availableChannels,
             assistedQuerySink: (variants) => {
-              authorizedAssistedQueries.splice(
-                0,
-                authorizedAssistedQueries.length,
-                ...variants,
-              );
+              assistedQueries = [...variants];
             },
-            answerabilityCandidateSink: (candidates) => {
-              answerabilityCandidates = candidates;
+            answerabilityCandidateSink: (pool) => {
+              candidates = pool;
             },
             ...(rerankEnabled && dependencies.crossEncoderReranker
               ? {
@@ -247,6 +250,7 @@ export function registerSearchRoutes(
                   crossEncoderRerankMaxCandidates: rerankCandidates,
                 }
               : {}),
+            ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
             ...(parsed.data.lexicalRanking === undefined &&
             vaultSettings.lexicalRanking
               ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
@@ -255,10 +259,63 @@ export function registerSearchRoutes(
             pathAuthorizer,
             truthConsistency: parsed.data.truthConsistency ?? "STRICT",
             truthStateSink: (state) => {
-              truthState = state;
+              passTruth = state;
             },
           },
         );
+        const pool = candidates ?? passHits;
+        const admissionStart = performance.now();
+        const assessment = await assessCandidateAnswerability(
+          dependencies,
+          pool,
+          parsed.data.query,
+          {
+            allowGraphSupport: plan.intent === "IMPACT_ANALYSIS",
+            comparisonHits: pool,
+          },
+        );
+        return {
+          hits: passHits,
+          pool,
+          assessment,
+          warnings: passWarnings,
+          assistedQueries,
+          truth: passTruth,
+          admissionElapsedMs: performance.now() - admissionStart,
+        };
+      };
+      // Adaptive query transformation: with ON_WEAK_RETRIEVAL the original
+      // query runs alone first, and the transformer (translation or
+      // decomposition) runs only when nothing was admitted. The corrective
+      // pass still retrieves with the original query, and admission still
+      // judges every candidate against it.
+      const transformMode = dependencies.queryTransformMode ?? "ALWAYS";
+      let pass: Awaited<ReturnType<typeof runRetrievalPass>>;
+      let correctiveRetrieval:
+        | {
+            trigger: "NO_ADMITTED_EVIDENCE" | "NO_CANDIDATES";
+            supported: boolean;
+          }
+        | undefined;
+      try {
+        pass = await runRetrievalPass(transformMode === "ALWAYS");
+        if (
+          dependencies.queryTransformer &&
+          transformMode === "ON_WEAK_RETRIEVAL" &&
+          !pass.assessment.supported
+        ) {
+          const trigger =
+            pass.pool.length > 0 ? "NO_ADMITTED_EVIDENCE" : "NO_CANDIDATES";
+          pass = await runRetrievalPass(true);
+          correctiveRetrieval = {
+            trigger,
+            supported: pass.assessment.supported,
+          };
+          telemetry.counter("retrieval_corrective_pass", 1, {
+            trigger,
+            outcome: pass.assessment.supported ? "SUPPORTED" : "UNSUPPORTED",
+          });
+        }
       } catch (error) {
         if (
           error instanceof Error &&
@@ -268,18 +325,16 @@ export function registerSearchRoutes(
         }
         throw error;
       }
-      const answerabilityPool = answerabilityCandidates ?? hits;
-      const answerabilityContext = {
-        allowGraphSupport: plan.intent === "IMPACT_ANALYSIS",
-        comparisonHits: answerabilityPool,
-      };
-      const admissionStart = performance.now();
-      const answerability = await assessCandidateAnswerability(
-        dependencies,
-        answerabilityPool,
-        parsed.data.query,
-        answerabilityContext,
-      );
+      let hits: SearchHit[] = pass.hits;
+      const answerabilityPool = pass.pool;
+      const answerability = pass.assessment;
+      const authorizedAssistedQueries = pass.assistedQueries;
+      const truthState = pass.truth;
+      retrievalWarnings.push(...pass.warnings);
+      if (correctiveRetrieval)
+        retrievalWarnings.push(
+          `CORRECTIVE_RETRIEVAL_APPLIED:${correctiveRetrieval.trigger}`,
+        );
       notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "search",
         mode: admissionModeOf(dependencies),
@@ -287,7 +342,7 @@ export function registerSearchRoutes(
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
         assessment: answerability,
-        admissionElapsedMs: performance.now() - admissionStart,
+        admissionElapsedMs: pass.admissionElapsedMs,
       });
       const partitioned = partitionSearchHitsByAnswerability(
         answerabilityPool,
@@ -417,9 +472,11 @@ export function registerSearchRoutes(
           String(index.status ?? "DEGRADED") !== "CONSISTENT" ||
           effectiveChannelState.warnings.length > 0,
         channels: effectiveChannelState.channels,
+        fusion: effectiveHybridFusion(hybridPolicy),
         warnings: effectiveChannelState.warnings,
         indexRevisions: index,
         truth: truthState ?? null,
+        ...(correctiveRetrieval ? { correctiveRetrieval } : {}),
         retrievalOutcome,
         hits,
         exploratoryHits,

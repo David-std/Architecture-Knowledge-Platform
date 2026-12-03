@@ -9,7 +9,7 @@ Marker or Chunkr object models.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -101,13 +101,30 @@ class StructuralLocator(BaseModel):
         return self
 
 
+# Mirrors DocumentBlockType in packages/contracts. A kind outside this set
+# would be rejected by the worker after extraction, so it is rejected here.
+# Where a unit sits (slide, sheet, page) belongs in its locator, not its kind.
+DocumentItemKind = Literal[
+    "block",
+    "page",
+    "heading",
+    "paragraph",
+    "list",
+    "list-item",
+    "table",
+    "figure",
+    "equation",
+    "code",
+]
+
+
 class ArtifactItem(BaseModel):
     """A structural unit in a canonical document artifact."""
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     id: str | None = None
-    kind: str = "block"
+    kind: DocumentItemKind = "block"
     text: str | None = None
     locator: StructuralLocator
     parent_id: str | None = None
@@ -115,14 +132,14 @@ class ArtifactItem(BaseModel):
 
 
 class TableArtifact(ArtifactItem):
-    kind: str = "table"
+    kind: DocumentItemKind = "table"
     headers: list[str] = Field(default_factory=list)
     rows: list[list[str]] = Field(default_factory=list)
     caption: str | None = None
 
 
 class PageArtifact(ArtifactItem):
-    kind: str = "page"
+    kind: DocumentItemKind = "page"
     page: int | None = Field(default=None, gt=0)
 
 

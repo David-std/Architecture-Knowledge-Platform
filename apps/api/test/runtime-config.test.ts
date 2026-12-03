@@ -36,6 +36,7 @@ describe("API runtime configuration", () => {
       modelWarmUp: true,
       bgeRerankMaxCandidates: 4,
       queryTranslation: null,
+      queryTransformMode: "ALWAYS",
     });
     expect(
       loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: "240", PORT: "9090" }),
@@ -338,6 +339,17 @@ describe("API runtime configuration", () => {
     expect(() =>
       loadApiRuntimeConfig({ AKP_QUERY_TRANSFORM_PROVIDER: "llm" }),
     ).toThrow(/AKP_QUERY_TRANSFORM_PROVIDER/);
+  });
+
+  it("transforms every query by default and corrects weak retrieval on request", () => {
+    expect(loadApiRuntimeConfig({}).queryTransformMode).toBe("ALWAYS");
+    expect(
+      loadApiRuntimeConfig({ AKP_QUERY_TRANSFORM_MODE: "on-weak-retrieval" })
+        .queryTransformMode,
+    ).toBe("ON_WEAK_RETRIEVAL");
+    expect(() =>
+      loadApiRuntimeConfig({ AKP_QUERY_TRANSFORM_MODE: "sometimes" }),
+    ).toThrow(/AKP_QUERY_TRANSFORM_MODE/);
   });
 
   it.each(["", "9", "60001", "abc"])(

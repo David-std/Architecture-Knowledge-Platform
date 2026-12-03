@@ -4,6 +4,7 @@ export * from "./query-planner.js";
 export * from "./candidate-policy.js";
 export * from "./ppr.js";
 export * from "./chunking.js";
+export * from "./source-location.js";
 export * from "./embeddings.js";
 export * from "./local-semantic-embedding.js";
 export * from "./local-bge-reranker.js";

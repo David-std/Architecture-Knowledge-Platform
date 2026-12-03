@@ -9,6 +9,7 @@ from ..models import (
     ArtifactItem,
     BoundingBox,
     DocumentArtifact,
+    DocumentItemKind,
     PageArtifact,
     StructuralLocator,
     TableArtifact,
@@ -41,7 +42,7 @@ def _block_type(block: dict[str, Any]) -> str:
     return str(getattr(raw, "value", raw)).strip().lower().replace("-", "_")
 
 
-def _kind(block_type: str) -> str:
+def _kind(block_type: str) -> DocumentItemKind:
     if any(
         token in block_type
         for token in ("title", "sectionheader", "section_header", "heading")

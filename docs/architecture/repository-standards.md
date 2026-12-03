@@ -33,6 +33,7 @@ AKP is a **modular monolith** with API, worker, extractor, Web and operational M
 
 - File names: `kebab-case.ts` / `kebab-case.py`; types `PascalCase`; functions/variables `camelCase`; constants `UPPER_SNAKE_CASE`.
 - Prefer concrete domain verbs: `publishReviewedKnowledge`, `buildContextPacket`, `acquireWorkClaim`. Do not add `processV2`, `newFix`, `commonUtils`, `legacyHandler`.
+- Name by behavior, never by delivery stage, ticket or experiment: no `s2-*`/`g25-*` paths, no `assessS2…` or `…G87…` exports, no PR or issue numbers in module names or comments. `pnpm hygiene:validate` rejects new stage-coded paths (`STAGE_CODED_PATH`) and exported identifiers (`STAGE_CODED_IDENTIFIER`); existing paths are frozen in `policies/stage-coded-path-baseline.json`, which may only shrink (`STAGE_BASELINE_STALE` when a listed path is gone).
 - One cohesive owner per business behavior; avoid duplicated versions in API, MCP, worker and UI.
 - Introduce `*Port` for a necessary testable dependency inversion, not for every class. Name `*Adapter` only for a real external protocol or IO boundary.
 - Keep public exports small; avoid giant barrel re-exports and catch-all service files. Split by coherent behavior, not arbitrary line counts.

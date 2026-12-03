@@ -457,6 +457,9 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
  * the deployment default. Rerank settings only take effect where the
  * deployment has a cross-encoder loaded, and never exceed its bound.
  */
+/** One channel's weight in weighted reciprocal-rank fusion. */
+export const HybridChannelWeight = z.number().gt(0).max(10);
+
 export const VaultRetrievalSettings = z
   .object({
     lexicalRanking: LexicalRanking.optional(),
@@ -504,6 +507,28 @@ export const VaultRetrievalSettings = z
           ])
           .optional(),
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Hybrid fusion of one-vault Search, Context and Answer. `WEIGHTED_RRF`
+     * (the default) multiplies each channel's reciprocal-rank contribution by
+     * its weight, so raising `lexical` against `vector` favours exact words
+     * over meaning, like the alpha of a vector database's hybrid search.
+     * `RRF` ignores weights. Unset weights keep the deployment defaults.
+     */
+    hybrid: z
+      .object({
+        fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
+        weights: z
+          .object({
+            exact: HybridChannelWeight.optional(),
+            lexical: HybridChannelWeight.optional(),
+            vector: HybridChannelWeight.optional(),
+            graph: HybridChannelWeight.optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),
@@ -827,6 +852,24 @@ export const SourcePassageCandidate = z
   .strict();
 export type SourcePassageCandidate = z.infer<typeof SourcePassageCandidate>;
 
+/**
+ * Where a passage sits in its original file: the page of a PDF or scan, the
+ * slide of a presentation, the sheet, table, row and column of a spreadsheet.
+ * Derived from the extractor's structural locators; absent for sources that
+ * have no such coordinates, such as plain Markdown.
+ */
+export const SourceLocation = z
+  .object({
+    page: z.number().int().positive().optional(),
+    slide: z.number().int().positive().optional(),
+    sheet: z.string().min(1).max(256).optional(),
+    table: z.number().int().positive().optional(),
+    row: z.number().int().positive().optional(),
+    column: z.number().int().positive().optional(),
+  })
+  .strict();
+export type SourceLocation = z.infer<typeof SourceLocation>;
+
 export const SearchHit = z.object({
   documentId: z.string().guid(),
   vaultId: z.string().guid(),
@@ -836,6 +879,7 @@ export const SearchHit = z.object({
   parentUnitType: z.string().optional(),
   headingPath: z.array(z.string()).optional(),
   structuralOrder: z.number().int().nonnegative().optional(),
+  sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
   document: z.object({
     externalId: z.string().nullable(),
