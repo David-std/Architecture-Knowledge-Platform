@@ -183,6 +183,8 @@ describe("compilation stage", () => {
   it("keeps the provenance-preserving source-summary fallback explicit", async () => {
     const query = vi
       .fn()
+      // No relation extraction model is assigned.
+      .mockResolvedValue({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ schema_profile: {}, current_revision: "managed:7" }],
       })
@@ -229,6 +231,8 @@ describe("compilation stage", () => {
   it("never instantiates an external compiler for LOCAL_ONLY source data", async () => {
     const query = vi
       .fn()
+      // No relation extraction model is assigned.
+      .mockResolvedValue({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ schema_profile: {}, current_revision: "managed:8" }],
       })
@@ -292,6 +296,8 @@ describe("compilation stage", () => {
   it("applies organization LOCAL_ONLY before role and fallback preference", async () => {
     const query = vi
       .fn()
+      // No relation extraction model is assigned.
+      .mockResolvedValue({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ schema_profile: {}, current_revision: "managed:org-policy" }],
       })
@@ -373,6 +379,8 @@ describe("compilation stage", () => {
     };
     const query = vi
       .fn()
+      // No relation extraction model is assigned.
+      .mockResolvedValue({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ schema_profile: {}, current_revision: "managed:8" }],
       })
@@ -537,6 +545,8 @@ describe("compilation stage", () => {
     };
     const query = vi
       .fn()
+      // No relation extraction model is assigned.
+      .mockResolvedValue({ rows: [] })
       .mockResolvedValueOnce({
         rows: [{ schema_profile: {}, current_revision: "managed:8" }],
       })
