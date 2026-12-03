@@ -2132,6 +2132,11 @@ paths:
         Kinds come from the vault's active knowledge profile. A proposal is
         advisory organization: it never changes trust, review state or
         permissions. A reviewer's decision for the current revision wins.
+        Each proposed label carries a verbatim passage of the classified
+        text with UTF-16 offsets, or null when the classifier's passage is
+        not in the text. WITHHELD means the source's own data boundary
+        (LOCAL_ONLY, ORG_APPROVED, NO_PAID or the profile's residency for
+        the classifier role) forbade the space's classifier from reading it.
       parameters:
         - {
             name: id,
@@ -2146,7 +2151,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sourceId, profile, kinds, status, proposal, decision]
+                required:
+                  [
+                    sourceId,
+                    profile,
+                    kinds,
+                    status,
+                    proposal,
+                    decision,
+                    withheld,
+                  ]
                 properties:
                   sourceId: { type: string, format: uuid }
                   profile:
@@ -2162,7 +2176,7 @@ paths:
                     items: { type: string }
                   status:
                     type: string
-                    enum: [DECIDED, PROPOSED, UNKNOWN, NOT_CLASSIFIED]
+                    enum: [DECIDED, PROPOSED, UNKNOWN, WITHHELD, NOT_CLASSIFIED]
                   proposal:
                     type: [object, "null"]
                     properties:
@@ -2175,6 +2189,13 @@ paths:
                           properties:
                             kind: { type: string }
                             score: { type: number, minimum: 0, maximum: 1 }
+                            evidence:
+                              type: [object, "null"]
+                              required: [quote, start, end]
+                              properties:
+                                quote: { type: string }
+                                start: { type: integer, minimum: 0 }
+                                end: { type: integer, minimum: 0 }
                       selected: { type: array, items: { type: string } }
                       language: { type: [string, "null"] }
                       model: { type: string }
@@ -2186,6 +2207,20 @@ paths:
                       kinds: { type: array, items: { type: string } }
                       note: { type: string }
                       decidedAt: { type: string, format: date-time }
+                  withheld:
+                    type: [object, "null"]
+                    properties:
+                      reason:
+                        type: string
+                        enum:
+                          [
+                            SOURCE_LOCAL_ONLY,
+                            SOURCE_ORG_APPROVED,
+                            SOURCE_NO_PAID,
+                            PROFILE_RESIDENCY,
+                          ]
+                      model: { type: string }
+                      recordedAt: { type: string, format: date-time }
         "404":
           { description: Source not found or not readable as a whole vault }
   /v1/sources/{id}/classification-decision:

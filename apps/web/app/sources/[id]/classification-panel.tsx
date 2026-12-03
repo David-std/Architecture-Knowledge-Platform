@@ -5,20 +5,47 @@ import { decideClassification } from "./actions";
 export interface ClassificationView {
   profile: { profileId: string; kinds: string[] };
   kinds: string[];
-  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "NOT_CLASSIFIED";
+  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "WITHHELD" | "NOT_CLASSIFIED";
   proposal: {
-    labels: Array<{ kind: string; score: number }>;
+    labels: Array<{
+      kind: string;
+      score: number;
+      evidence?: { quote: string; start: number; end: number } | null;
+    }>;
     model: string;
     language: string | null;
   } | null;
   decision: { kinds: string[]; note: string; decidedAt: string } | null;
+  withheld?: {
+    reason:
+      | "SOURCE_LOCAL_ONLY"
+      | "SOURCE_ORG_APPROVED"
+      | "SOURCE_NO_PAID"
+      | "PROFILE_RESIDENCY";
+    model: string;
+  } | null;
 }
 
 const STATUS: Record<ClassificationView["status"], string> = {
   DECIDED: "Decidido por un revisor",
   PROPOSED: "Propuesto, pendiente de revisión",
   UNKNOWN: "Ningún tipo del perfil encaja con suficiente confianza",
+  WITHHELD: "No enviado al clasificador por la política de datos del documento",
   NOT_CLASSIFIED: "Sin clasificar",
+};
+
+const WITHHELD_REASON: Record<
+  NonNullable<ClassificationView["withheld"]>["reason"],
+  string
+> = {
+  SOURCE_LOCAL_ONLY:
+    "el documento solo puede procesarse con modelos locales y el clasificador es externo",
+  SOURCE_ORG_APPROVED:
+    "el documento solo admite modelos aprobados por la organización y el clasificador es externo",
+  SOURCE_NO_PAID:
+    "el documento no admite proveedores de pago y el clasificador lo es",
+  PROFILE_RESIDENCY:
+    "el perfil de conocimiento exige un clasificador local para esta bóveda",
 };
 
 /**
@@ -74,6 +101,41 @@ export function ClassificationPanel({
                     .join(" · ")
                 : "ninguna etiqueta"}{" "}
               <span className="kb-channels">({view.proposal.model})</span>
+            </dd>
+            {view.proposal.labels.some((label) => label.evidence) ? (
+              <>
+                <dt>Evidencia</dt>
+                <dd>
+                  <ul className="classification-evidence">
+                    {view.proposal.labels.map((label) =>
+                      label.evidence ? (
+                        <li key={label.kind}>
+                          <strong>{label.kind}</strong>:{" "}
+                          <q>{label.evidence.quote}</q>{" "}
+                          <span className="kb-channels">
+                            (caracteres {label.evidence.start}–
+                            {label.evidence.end})
+                          </span>
+                        </li>
+                      ) : (
+                        <li key={label.kind}>
+                          <strong>{label.kind}</strong>: sin pasaje verificado
+                          en el texto
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </dd>
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {view.withheld ? (
+          <>
+            <dt>Motivo</dt>
+            <dd>
+              {WITHHELD_REASON[view.withheld.reason]}{" "}
+              <span className="kb-channels">({view.withheld.model})</span>
             </dd>
           </>
         ) : null}

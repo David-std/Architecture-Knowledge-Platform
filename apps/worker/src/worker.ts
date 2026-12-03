@@ -66,7 +66,10 @@ import {
   resolveAuthorizedLocalSource,
 } from "./source-boundary.js";
 import { operationalErrorRecord } from "./operational-error.js";
-import { resolveSourceModelResidency } from "./source-model-residency.js";
+import {
+  resolveSourceModelCostPolicy,
+  resolveSourceModelResidency,
+} from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
 import { syncConfiguredProviderConnectors } from "./provider-source-sync.js";
 import { runSourceScreeningPass } from "./source-screening.js";
@@ -405,6 +408,7 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       job.created_by ?? null,
       JSON.stringify({ bucket: raw.bucket, immutable: true }),
       modelResidency,
+      resolveSourceModelCostPolicy(payload),
     ];
     const hashedStage: Record<string, unknown> = {
       raw,
@@ -426,9 +430,9 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
               `
               insert into sources(
                 space_id,vault_id,title,source_uri,media_type,sha256,byte_size,
-                object_key,created_by,metadata,model_residency,status
+                object_key,created_by,metadata,model_residency,model_cost_policy,status
               )
-              values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,'STAGED')
+              values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'STAGED')
               on conflict (vault_id,sha256) where vault_id is not null
                 do update set
                   source_uri=excluded.source_uri,
@@ -438,6 +442,11 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
                     when sources.model_residency='ORG_APPROVED'
                       or excluded.model_residency='ORG_APPROVED' then 'ORG_APPROVED'
                     else 'EXTERNAL_ALLOWED'
+                  end,
+                  model_cost_policy=case
+                    when sources.model_cost_policy='NO_PAID'
+                      or excluded.model_cost_policy='NO_PAID' then 'NO_PAID'
+                    else 'PAID_ALLOWED'
                   end
               returning id,model_residency
               `,
@@ -447,9 +456,9 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
               `
               insert into sources(
                 space_id,vault_id,title,source_uri,media_type,sha256,byte_size,
-                object_key,created_by,metadata,model_residency,status
+                object_key,created_by,metadata,model_residency,model_cost_policy,status
               )
-              values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,'STAGED')
+              values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,'STAGED')
               on conflict (space_id,sha256) where vault_id is null
                 do update set
                   source_uri=excluded.source_uri,
@@ -459,6 +468,11 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
                     when sources.model_residency='ORG_APPROVED'
                       or excluded.model_residency='ORG_APPROVED' then 'ORG_APPROVED'
                     else 'EXTERNAL_ALLOWED'
+                  end,
+                  model_cost_policy=case
+                    when sources.model_cost_policy='NO_PAID'
+                      or excluded.model_cost_policy='NO_PAID' then 'NO_PAID'
+                    else 'PAID_ALLOWED'
                   end
               returning id,model_residency
               `,

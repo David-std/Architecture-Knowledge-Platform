@@ -7,10 +7,31 @@
  */
 import type { Postgres } from "./index.js";
 
+/**
+ * A verbatim passage of the classified text that supports a label, located by
+ * UTF-16 offsets into that text. Absent when the classifier gave no passage or
+ * its passage is not in the text.
+ */
+export interface ClassificationEvidence {
+  quote: string;
+  start: number;
+  end: number;
+}
+
 export interface ClassificationLabel {
   kind: string;
   score: number;
+  evidence?: ClassificationEvidence | null;
 }
+
+export type ModelResidencyValue =
+  "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED";
+
+export type ClassificationWithheldReason =
+  | "SOURCE_LOCAL_ONLY"
+  | "SOURCE_ORG_APPROVED"
+  | "SOURCE_NO_PAID"
+  | "PROFILE_RESIDENCY";
 
 export interface PendingClassificationSource {
   sourceId: string;
@@ -19,6 +40,9 @@ export interface PendingClassificationSource {
   vaultId: string;
   title: string;
   markdown: string;
+  /** The source's own data boundary, which every model stage must honour. */
+  modelResidency: ModelResidencyValue;
+  modelCostPolicy: "NO_PAID" | "PAID_ALLOWED";
 }
 
 /**
@@ -43,8 +67,11 @@ export async function pendingClassificationSources(
     vault_id: string;
     title: string | null;
     source_markdown: string;
+    model_residency: ModelResidencyValue;
+    model_cost_policy: "NO_PAID" | "PAID_ALLOWED";
   }>(
-    `select s.id source_id,s.sha256,s.vault_id,s.title,a.source_markdown
+    `select s.id source_id,s.sha256,s.vault_id,s.title,a.source_markdown,
+            s.model_residency,s.model_cost_policy
        from sources s
        join lateral (
          select source_markdown from source_artifacts
@@ -75,6 +102,8 @@ export async function pendingClassificationSources(
     vaultId: row.vault_id,
     title: row.title ?? "",
     markdown: row.source_markdown,
+    modelResidency: row.model_residency,
+    modelCostPolicy: row.model_cost_policy,
   }));
 }
 
@@ -90,21 +119,23 @@ export async function recordSourceClassification(
     providerKind: "OLLAMA_LOCAL" | "ANTHROPIC";
     model: string;
     promptVersion: string;
-    outcome: "CLASSIFIED" | "UNKNOWN" | "FAILED";
+    outcome: "CLASSIFIED" | "UNKNOWN" | "FAILED" | "WITHHELD";
     labels: ClassificationLabel[];
     selected: string[];
     language: string | null;
+    withheldReason?: ClassificationWithheldReason | null;
   },
 ): Promise<void> {
   await db.pool.query(
     `insert into source_classifications(
        source_id,source_hash,classifier_key,profile_hash,profile_revision_id,space_id,
-       provider_kind,model,prompt_version,outcome,labels,selected,language)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13)
+       provider_kind,model,prompt_version,outcome,labels,selected,language,
+       withheld_reason)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13,$14)
      on conflict (source_id,source_hash,classifier_key,profile_hash) do update
        set outcome=excluded.outcome, labels=excluded.labels,
            selected=excluded.selected, language=excluded.language,
-           classified_at=now()`,
+           withheld_reason=excluded.withheld_reason, classified_at=now()`,
     [
       input.sourceId,
       input.sourceHash,
@@ -119,6 +150,7 @@ export async function recordSourceClassification(
       JSON.stringify(input.labels),
       input.selected,
       input.language,
+      input.outcome === "WITHHELD" ? (input.withheldReason ?? null) : null,
     ],
   );
 }
@@ -126,7 +158,7 @@ export async function recordSourceClassification(
 export interface SourceClassificationView {
   /** The reviewer's kinds when decided, else the latest proposal's. */
   kinds: string[];
-  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "NOT_CLASSIFIED";
+  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "WITHHELD" | "NOT_CLASSIFIED";
   proposal: {
     outcome: "CLASSIFIED" | "UNKNOWN";
     labels: ClassificationLabel[];
@@ -137,6 +169,15 @@ export interface SourceClassificationView {
     classifiedAt: string;
   } | null;
   decision: { kinds: string[]; note: string; decidedAt: string } | null;
+  /**
+   * Set when no proposal exists because the source's data boundary forbade
+   * the space's classifier from reading it.
+   */
+  withheld: {
+    reason: ClassificationWithheldReason;
+    model: string;
+    recordedAt: string;
+  } | null;
 }
 
 export async function sourceClassification(
@@ -155,7 +196,19 @@ export async function sourceClassification(
     `select c.outcome,c.labels,c.selected,c.language,c.model,c.profile_hash,
             c.classified_at
        from source_classifications c join sources s on s.id=c.source_id
-      where c.source_id=$1 and c.source_hash=s.sha256 and c.outcome<>'FAILED'
+      where c.source_id=$1 and c.source_hash=s.sha256
+        and c.outcome in ('CLASSIFIED','UNKNOWN')
+      order by c.classified_at desc limit 1`,
+    [sourceId],
+  );
+  const withheld = await db.pool.query<{
+    withheld_reason: ClassificationWithheldReason;
+    model: string;
+    classified_at: Date;
+  }>(
+    `select c.withheld_reason,c.model,c.classified_at
+       from source_classifications c join sources s on s.id=c.source_id
+      where c.source_id=$1 and c.source_hash=s.sha256 and c.outcome='WITHHELD'
       order by c.classified_at desc limit 1`,
     [sourceId],
   );
@@ -171,6 +224,7 @@ export async function sourceClassification(
   );
   const p = proposal.rows[0];
   const d = decision.rows[0];
+  const w = withheld.rows[0];
   return {
     kinds: d ? d.kinds : p ? p.selected : [],
     status: d
@@ -179,7 +233,9 @@ export async function sourceClassification(
         ? p.outcome === "CLASSIFIED"
           ? "PROPOSED"
           : "UNKNOWN"
-        : "NOT_CLASSIFIED",
+        : w
+          ? "WITHHELD"
+          : "NOT_CLASSIFIED",
     proposal: p
       ? {
           outcome: p.outcome,
@@ -198,6 +254,14 @@ export async function sourceClassification(
           decidedAt: new Date(d.decided_at).toISOString(),
         }
       : null,
+    withheld:
+      w && !p
+        ? {
+            reason: w.withheld_reason,
+            model: w.model,
+            recordedAt: new Date(w.classified_at).toISOString(),
+          }
+        : null,
   };
 }
 

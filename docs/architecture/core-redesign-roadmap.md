@@ -174,3 +174,20 @@ The PR #38 remains a draft and cannot merge automatically. The original F3/F4 ow
 | W7  | **Hygiene and architecture (S5, issue #127)** | Boundary gates, S0 inventory, technique disposition ledger                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Disposition of every S2-era module and flag; product code, functions and file names free of evaluation labels (S2, G36, run numbers); unused exports and legacy paths removed with consumers migrated; `search.ts` decomposition plan; README and diagrams showing supported vs optional vs unmeasured                                                                                   |
 
 **Order.** W2 first: it is the only CRITICAL item and it gates any autonomous agent use of the mutating tools. W7 runs in parallel as a separate branch. Then W5 together with W4, because the Web must show the collaborative journey it validates; W3 and W6 after that; W1's remaining measurements close S2. PR #38 merges only after each row has same-SHA CI and its own evidence, and with explicit owner approval (S5.10).
+
+### W3 checklist (2026-12-03)
+
+Evidence for the second slice: [document classification evidence](document-classification-evidence.md).
+
+- [x] Browser upload into the governed pipeline, original shown beside its extracted fragments (first slice).
+- [x] Kind proposals from the vault's active profile, reviewer decision, compared on a 56-document set (first slice, ADR 0005 D3).
+- [x] A source's own data policy binds the classifier: `LOCAL_ONLY`, `ORG_APPROVED` and `NO_PAID` sources, and profiles whose `DOCUMENT_CLASSIFIER` constraint requires local residency, are never sent to a hosted classifier; the pass records `WITHHELD` with the reason. `NO_PAID` is now a durable source field (migration 104).
+- [x] Span-level evidence: every proposed kind carries a passage that the worker found verbatim in the classified text, with UTF-16 offsets; a passage that is not in the text is dropped.
+- [x] Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
+- [ ] Apply the same source data-policy rule to source screening and relation extraction (screening checks only the space today; shared with W2).
+- [ ] Let the browser upload set `LOCAL_ONLY` and `NO_PAID` (the API accepts `modelResidency`; the form exposes neither).
+- [ ] Rerun the local 7B model on prompt `kind-proposal-v2` once the private GPU queue is free, and a run with a real hosted key; Llama 4 Scout only if license, hosting and residency fit.
+- [ ] Decided kinds feed the compiler's allowed kinds.
+- [ ] Decided kinds as search facets (coordinate with the retrieval owners).
+- [ ] Evaluation on a profile that a team actually wrote.
+- [ ] Map a label's passage to a region in the PDF viewer (offsets are on the extracted Markdown today).

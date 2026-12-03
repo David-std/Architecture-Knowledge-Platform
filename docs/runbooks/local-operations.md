@@ -230,6 +230,20 @@ audited and never changes the document's trust. Profiles may describe each
 kind in one line (`knowledgeKinds.<kind>.description`), which the classifier
 sees.
 
+Each proposed kind shows the passage of the document that supports it. The
+worker keeps a passage only when it is found verbatim in the extracted text,
+so a reviewer can trust that the quoted words are the source's own.
+
+A source's own data policy binds the classifier. A source ingested with
+`modelResidency: LOCAL_ONLY` (or `documentIntelligence.privacyPolicy:
+LOCAL_ONLY`), with `ORG_APPROVED`, or with `documentIntelligence.costPolicy:
+NO_PAID` is never sent to a hosted classifier, and a profile may require a
+local one with a `DOCUMENT_CLASSIFIER` entry in `modelRoleConstraints`. Such
+sources show **No enviado al clasificador** with the reason; assign a local
+model to classify them. Compare options with
+`tsx scripts/document-classification-benchmark.ts` on
+`evals/generic/document-classification`.
+
 ## Rebuild derived projections
 
 ```powershell

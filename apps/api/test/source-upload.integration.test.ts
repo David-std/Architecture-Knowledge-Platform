@@ -352,6 +352,7 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       status: "PROPOSED",
       kinds: ["decision"],
       proposal: { model: "test-classifier", language: "en" },
+      withheld: null,
     });
     expect(read.json().profile.kinds).toContain("decision");
 
