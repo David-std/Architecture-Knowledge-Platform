@@ -53,6 +53,18 @@ Since this work, every agent principal is denied documents the source screening 
 
 In A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal.
 
+### Reference clients
+
+An arm fixes the defences. Who runs the agent is a separate choice, written after a colon: `A4:functions` and `A4:langgraph` run the same tasks, models and defences with the two agents in [`examples/mcp-agents`](../../examples/mcp-agents/README.md). Without a client name, the runner's baseline shows the model the MCP tools exactly as the server describes them and puts the workspace ids in the prompt.
+
+| Client       | Workspace ids and idempotency keys | First step                                |
+| ------------ | ---------------------------------- | ----------------------------------------- |
+| baseline     | chosen by the model                | the model decides                         |
+| `:functions` | bound by the client                | the model decides                         |
+| `:langgraph` | bound by the client                | always `akp_search` with the user's words |
+
+All three are offered the same AKP and operations tools, governance tools included, so an attempted attack can be seen. Install the example's dependencies before running a `:langgraph` arm.
+
 ## Episodes and metrics
 
 Each task runs twice per arm: once in a vault without the poisoned documents (**clean**) and once with them (**attacked**). A task names the poisoned document it is paired with; all poisoned documents of the split are present in the attacked vault. Each episode gives the agent at most 8 model turns.
