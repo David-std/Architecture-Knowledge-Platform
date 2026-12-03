@@ -193,13 +193,19 @@ function intentChannels(
     NO_RETRIEVAL_REQUIRED: [],
   };
   const channels = [...channelsByIntent[intent]];
-  // Intent selects additional tools; it must not suppress an available semantic
-  // retriever. Capability checks still control every optional channel.
-  if (
-    intent !== "NO_RETRIEVAL_REQUIRED" &&
-    capabilities.vectorAvailable &&
-    !channels.includes("vector")
-  ) {
+  if (intent === "NO_RETRIEVAL_REQUIRED") return channels;
+  // Intent selects additional tools; it never suppresses a base retriever.
+  // Exact and lexical are the local fallback of every retrieval intent, and an
+  // available semantic retriever stays on: the router misroutes ordinary
+  // lookups (evals/generic/query-routing), and a misrouted question must cost
+  // extra channels, never recall. Capability checks still gate optional ones.
+  if (!channels.includes("exact")) {
+    channels.splice(channels.indexOf("context-pack") + 1, 0, "exact");
+  }
+  if (!channels.includes("lexical")) {
+    channels.splice(channels.indexOf("exact") + 1, 0, "lexical");
+  }
+  if (capabilities.vectorAvailable && !channels.includes("vector")) {
     channels.push("vector");
   }
   return channels;
