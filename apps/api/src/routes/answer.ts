@@ -28,7 +28,8 @@ import {
   observeAnswerWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
-  sourceLocationAt,
+  sourceLocationOfSpan,
+  sourcePlaceBoundaries,
   type SourceCoordinates,
 } from "@akp/retrieval";
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
@@ -154,6 +155,9 @@ const safeCut = (text: string, index: number) =>
  * headings (outside fenced code and a leading frontmatter block). Sections
  * shorter than `minChars` are merged with the next one; sections longer than
  * `maxChars` are split at blank lines, or hard-cut when a paragraph is longer.
+ * A rendered source document also starts a section wherever it moves to
+ * another page, slide or sheet, and such sections are never merged, so that a
+ * section and every claim citing it come from one place in the original file.
  * Offsets are UTF-16 indexes into `body`; the sections never overlap.
  */
 export function splitDocumentSections(
@@ -179,7 +183,9 @@ export function splitDocumentSections(
     first = false;
     offset += line.length;
   }
-  starts.push(body.length);
+  const places = new Set(sourcePlaceBoundaries(body));
+  starts.push(...places, body.length);
+  starts.sort((a, b) => a - b);
 
   const trimmed: { startUtf16: number; endUtf16: number }[] = [];
   for (let i = 0; i + 1 < starts.length; i += 1) {
@@ -195,6 +201,7 @@ export function splitDocumentSections(
     const last = merged.at(-1);
     if (
       last &&
+      !places.has(section.startUtf16) &&
       last.endUtf16 - last.startUtf16 < minChars &&
       section.endUtf16 - last.startUtf16 <= maxChars
     )
@@ -206,6 +213,7 @@ export function splitDocumentSections(
   if (
     tail &&
     beforeTail &&
+    !places.has(tail.startUtf16) &&
     tail.endUtf16 - tail.startUtf16 < minChars &&
     tail.endUtf16 - beforeTail.startUtf16 <= maxChars
   ) {
@@ -233,6 +241,28 @@ export function splitDocumentSections(
       sections.push({ startUtf16: start, endUtf16: section.endUtf16 });
   }
   return sections;
+}
+
+/** Joins the shortest adjacent pair until at most `count` sections remain. */
+function joinNeighbours(
+  sections: readonly { startUtf16: number; endUtf16: number }[],
+  count: number,
+): { startUtf16: number; endUtf16: number }[] {
+  const joined = sections.map((section) => ({ ...section }));
+  while (joined.length > Math.max(1, count)) {
+    let best = 0;
+    for (let i = 1; i + 1 < joined.length; i += 1)
+      if (
+        joined[i + 1]!.endUtf16 - joined[i]!.startUtf16 <
+        joined[best + 1]!.endUtf16 - joined[best]!.startUtf16
+      )
+        best = i;
+    joined.splice(best, 2, {
+      startUtf16: joined[best]!.startUtf16,
+      endUtf16: joined[best + 1]!.endUtf16,
+    });
+  }
+  return joined;
 }
 
 export interface AnswerContextDocument {
@@ -320,10 +350,14 @@ export function buildAnswerContext(
   const lead = documents.get(top[0]!.documentId)!;
   const others = top.filter((passage) => passage.documentId !== lead.id);
   const leadSlots = Math.max(1, maxPassages - others.length);
-  const sections = splitDocumentSections(lead.body);
+  let sections = splitDocumentSections(lead.body);
   const length = (s: { startUtf16: number; endUtf16: number }) =>
     s.endUtf16 - s.startUtf16;
   const total = sections.reduce((sum, s) => sum + length(s), 0);
+  // A short document split into more pages than there are slots is still
+  // supplied whole: the smallest neighbouring sections are joined.
+  if (total <= leadBudget && sections.length > leadSlots)
+    sections = joinNeighbours(sections, leadSlots);
   let chosen: number[];
   const complete = total <= leadBudget && sections.length <= leadSlots;
   if (complete) chosen = sections.map((_, index) => index);
@@ -453,6 +487,12 @@ export interface AnswerRouteDependencies {
   /** Writer context window and output budget, fixed per deployment. */
   contextTokens?: 4096 | 8192 | 16384;
   maxOutputTokens?: number;
+  /**
+   * Writer answerability guidance. SOURCE_ATOMIC_V2 lets a directly stated
+   * relationship answer a question worded differently or in another
+   * language; BASELINE is the default.
+   */
+  promptGuidance?: "BASELINE" | "SOURCE_ATOMIC_V2";
 }
 
 export function registerAnswerRoutes(
@@ -678,7 +718,11 @@ export function registerAnswerRoutes(
           endUtf16: passage.endUtf16,
           passageSha256: sha(passage.text),
           ...(() => {
-            const location = sourceLocationAt(body, passage.startUtf16);
+            const location = sourceLocationOfSpan(
+              body,
+              passage.startUtf16,
+              passage.endUtf16,
+            );
             return location ? { sourceLocation: location } : {};
           })(),
           trust: governance.get(passage.documentId)!.trust,
@@ -718,6 +762,7 @@ export function registerAnswerRoutes(
         maxOutputTokens,
         disableThinking: true,
         answerContract: "CANONICAL_CLAIMS",
+        promptGuidance: dependencies.promptGuidance ?? "BASELINE",
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
       timings.writerCalls += 1;

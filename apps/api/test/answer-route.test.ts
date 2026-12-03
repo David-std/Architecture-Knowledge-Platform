@@ -152,6 +152,24 @@ describe("splitDocumentSections", () => {
     );
   });
 
+  it("starts a section on each page of a rendered source and never merges pages", () => {
+    const body = [
+      "# Returns",
+      "## Machine extract",
+      "<!-- akp-locator: page=1; line=1 -->",
+      "Scope.",
+      "<!-- akp-locator: page=2; line=1 -->",
+      "Consumers: 30 days.",
+      "<!-- akp-locator: page=3; line=1 -->",
+      "B2B orders: 14 days.",
+    ].join("\n");
+    expect(slices(body, { minChars: 400 })).toEqual([
+      "# Returns\n## Machine extract\n<!-- akp-locator: page=1; line=1 -->\nScope.",
+      "<!-- akp-locator: page=2; line=1 -->\nConsumers: 30 days.",
+      "<!-- akp-locator: page=3; line=1 -->\nB2B orders: 14 days.",
+    ]);
+  });
+
   it("splits long sections at blank lines and never cuts a surrogate pair", () => {
     const paragraph = "word ".repeat(30).trim();
     const body = `# H\n${paragraph}\n\n${paragraph}\n\n${"\u{1F600}".repeat(80)}`;
@@ -230,6 +248,26 @@ describe("buildAnswerContext", () => {
       "notes/1.md (section 6 of 8)",
       "notes/1.md (section 7 of 8)",
     ]);
+  });
+
+  it("joins neighbouring pages of a short document to supply it whole", () => {
+    const pages = Array.from(
+      { length: 6 },
+      (_, i) => `<!-- akp-locator: slide=${i + 1} -->\nSlide ${i + 1} text.`,
+    );
+    const lead = doc("1", pages.join("\n"));
+    const context = buildAnswerContext(
+      [ranked("1", "Slide 4 text.", 1)],
+      new Map([[lead.id, lead]]),
+      { rankedPassages: 3, maxPassages: 3 },
+    );
+    expect(context.length).toBe(3);
+    expect(context.every((p) => p.label.includes("complete document"))).toBe(
+      true,
+    );
+    expect(
+      lead.body.slice(context[0]!.startUtf16, context.at(-1)!.endUtf16),
+    ).toBe(lead.body);
   });
 
   it("ignores hits whose revision no longer matches the document", () => {

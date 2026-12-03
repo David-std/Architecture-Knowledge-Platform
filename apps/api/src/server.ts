@@ -461,6 +461,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     answerWriterProvider !== "anthropic"
   )
     throw new Error("AKP_ANSWER_WRITER_PROVIDER must be ollama or anthropic");
+  const answerPromptGuidance =
+    process.env.AKP_ANSWER_PROMPT_GUIDANCE ?? "BASELINE";
+  if (
+    answerPromptGuidance !== "BASELINE" &&
+    answerPromptGuidance !== "SOURCE_ATOMIC_V2"
+  )
+    throw new Error(
+      "AKP_ANSWER_PROMPT_GUIDANCE must be BASELINE or SOURCE_ATOMIC_V2",
+    );
   const answerWriter =
     dependencies.answerWriterProvider ??
     (process.env.AKP_ANSWER_ENABLED !== "true"
@@ -485,6 +494,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   if (answerWriter)
     registerAnswerRoutes(app, db, {
       writer: answerWriter,
+      promptGuidance: answerPromptGuidance,
       resolveWriter: createSpaceWriterResolver(
         db,
         process.env.AKP_BUILD_COMMIT_SHA ?? "",

@@ -138,6 +138,7 @@ $env:AKP_ANSWER_WRITER_MODEL = 'qwen2.5:7b-instruct'
 $env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
 $env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'  # optional private instance
 $env:AKP_ANSWER_WRITER_TIMEOUT_MS = '120000'  # optional; default 18000, cold models need more
+$env:AKP_ANSWER_PROMPT_GUIDANCE = 'BASELINE'  # optional; SOURCE_ATOMIC_V2 answers reworded or cross-lingual questions
 # Hosted Writer (sends the retrieved passage text to Anthropic):
 $env:AKP_ANSWER_WRITER_PROVIDER = 'anthropic'
 $env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'

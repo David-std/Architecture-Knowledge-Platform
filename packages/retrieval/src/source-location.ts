@@ -84,6 +84,59 @@ export function sourceLocationFromUnitLocator(
   return nonEmpty(location);
 }
 
+const PLACE_KEYS = ["page", "slide", "sheet"] as const;
+const placeOf = (location: SourceCoordinates) =>
+  PLACE_KEYS.map((key) => location[key] ?? "").join("\u0000");
+
+/**
+ * Offsets of the locator comments where a rendered source document moves to
+ * another page, slide or sheet. A passage that does not cross one of them
+ * comes from a single place in the original file.
+ */
+export function sourcePlaceBoundaries(body: string): number[] {
+  const boundaries: number[] = [];
+  let previous: string | undefined;
+  for (const match of body.matchAll(LOCATOR_COMMENT)) {
+    const location = locationFromFields(match[1] ?? "");
+    if (!PLACE_KEYS.some((key) => location[key] !== undefined)) continue;
+    const place = placeOf(location);
+    if (previous !== undefined && place !== previous)
+      boundaries.push(match.index ?? 0);
+    previous = place;
+  }
+  return boundaries;
+}
+
+/**
+ * The coordinates shared by the whole span `[start, end)` of a rendered
+ * source document: the location in effect at `start` and every locator inside
+ * the span, reduced to the fields on which they all agree. A span that covers
+ * pages 2 and 3 therefore has no page, rather than the page it starts on.
+ */
+export function sourceLocationOfSpan(
+  body: string,
+  start: number,
+  end: number,
+): SourceCoordinates | undefined {
+  const locations: SourceCoordinates[] = [];
+  const atStart = sourceLocationAt(body, start);
+  if (atStart) locations.push(atStart);
+  for (const match of body.matchAll(LOCATOR_COMMENT)) {
+    const index = match.index ?? 0;
+    if (index < start) continue;
+    if (index >= end) break;
+    const location = nonEmpty(locationFromFields(match[1] ?? ""));
+    if (location) locations.push(location);
+  }
+  const [first, ...rest] = locations;
+  if (!first) return undefined;
+  const shared: SourceCoordinates = {};
+  for (const key of Object.keys(first) as (keyof SourceCoordinates)[])
+    if (rest.every((location) => location[key] === first[key]))
+      Object.assign(shared, { [key]: first[key] });
+  return nonEmpty(shared);
+}
+
 /**
  * The location in effect at `offset` of a rendered source document: the last
  * locator comment that ends at or before the offset. Each extracted block is

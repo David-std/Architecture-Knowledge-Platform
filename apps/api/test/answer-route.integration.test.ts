@@ -253,6 +253,7 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(requests[0]).toContain(
       '"source":"notes/rollback.md (complete document',
     );
+    expect(requests[0]).not.toContain("Source-faithful answerability check");
     const citation = body.claims[0]!.citation;
     expect(citation.path).toBe("notes/rollback.md");
     expect(citation.revision).toBe(revision);
@@ -287,6 +288,45 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(paths.every((path) => requests[0]!.includes(path))).toBe(true);
     expect(paths.filter((path) => requests[1]!.includes(path))).toHaveLength(1);
     expect(requests[1]).toContain("(complete document");
+  });
+
+  it("adds the configured answerability guidance to the Writer prompt", async () => {
+    process.env.AKP_ANSWER_PROMPT_GUIDANCE = "SOURCE_ATOMIC_V2";
+    const module = await import("../src/server.js");
+    const guided = module.buildServer({ answerWriterProvider: writer });
+    try {
+      await guided.ready();
+      replies = [{ statements: [] }, { statements: [] }];
+      requests = [];
+      const response = await guided.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: { authorization: `Bearer ${readerToken}` },
+        payload: {
+          spaceId,
+          vaultId,
+          query: "Which team approves a production rollback?",
+          language: "en",
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(requests[0]).toContain("Source-faithful answerability check");
+    } finally {
+      delete process.env.AKP_ANSWER_PROMPT_GUIDANCE;
+      await guided.close();
+    }
+  });
+
+  it("rejects an unknown answerability guidance", async () => {
+    process.env.AKP_ANSWER_PROMPT_GUIDANCE = "LENIENT";
+    try {
+      const module = await import("../src/server.js");
+      expect(() =>
+        module.buildServer({ answerWriterProvider: writer }),
+      ).toThrow("AKP_ANSWER_PROMPT_GUIDANCE");
+    } finally {
+      delete process.env.AKP_ANSWER_PROMPT_GUIDANCE;
+    }
   });
 
   it("lists a vault's readable documents for browsing, filtered and paged", async () => {
