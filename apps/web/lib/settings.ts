@@ -165,6 +165,11 @@ export const MODEL_ROLE_INFO: Record<
     description:
       "Propone los tipos de conocimiento de cada documento ingerido según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
   },
+  RELATION_EXTRACTOR: {
+    label: "Extractor de relaciones",
+    description:
+      "Propone en el borrador de cada documento ingerido las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
+  },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",
     description:

@@ -15,9 +15,11 @@ import {
 import { withSpan } from "@akp/observability";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import { sharedEntityEdges } from "./entity-relations.js";
 
 export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
+export * from "./entity-relations.js";
 export * from "./community-index.js";
 export * from "./source-projection-units.js";
 
@@ -1297,6 +1299,31 @@ export async function rebuildManagedRelations(
         );
         count += 1;
       }
+    }
+    const shared = sharedEntityEdges(
+      result.rows
+        .filter((row) => row.path.startsWith("managed/"))
+        .map((row) => ({
+          id: row.id,
+          relations: asStrings(row.frontmatter?.entity_relations),
+        })),
+    );
+    for (const edge of shared) {
+      const inserted = await client.query(
+        `
+        insert into knowledge_relations(
+          space_id,from_document_id,to_document_id,relation_type,provenance,metadata
+        ) values($1,$2,$3,'related_to','managed-markdown',$4::jsonb)
+        on conflict do nothing
+        `,
+        [
+          spaceId,
+          edge.fromId,
+          edge.toId,
+          JSON.stringify({ sharedEntities: edge.shared }),
+        ],
+      );
+      count += inserted.rowCount ?? 0;
     }
     await deriveSupersededLifecycle(client, spaceId, vaultId);
     await client.query("commit");

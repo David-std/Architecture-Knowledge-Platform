@@ -109,6 +109,26 @@ publication returns the document and its units to `ACTIVE` without
 re-indexing them. A relation that names a draft is inert until that draft is
 published.
 
+## Entity relations from ingested sources
+
+A space can assign a model to the `RELATION_EXTRACTOR` role (Settings → models).
+Without an assignment the stage is off. During compilation the model lists the
+relations each source states between the things it names, using a small
+domain-neutral set of relation types. A relation is kept only when both of its
+ends occur verbatim in the first 12,000 characters of the source text, and the
+model never names a document. Failures and a missing model leave the draft
+unchanged; the job records the outcome in `compilation.relationExtraction`. A
+hosted model is not used when the source, space or organization requires local
+processing.
+
+The relations are added to the source's review draft as `entity_relations`
+frontmatter (`"subject | relation | object"`), so the reviewer can remove wrong
+ones. After approval, the relation index links two managed documents with a
+`related_to` edge when they name the same entity (as a subject in at least one
+of them) or state the same relation to the same object. A shared bare value such
+as "20%" does not link them, and a name found in more than eight documents is
+ignored. Removing a relation in a later publication removes its edge.
+
 ## When to use it
 
 Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.

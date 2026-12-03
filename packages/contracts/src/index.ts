@@ -539,12 +539,14 @@ export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
 /**
  * Model-backed jobs a team space can assign to a provider: writing cited
  * answers, screening ingested sources for attempts to control agents, and
- * proposing the knowledge kinds of ingested documents.
+ * proposing the knowledge kinds of ingested documents and the relations
+ * between the entities they name.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [

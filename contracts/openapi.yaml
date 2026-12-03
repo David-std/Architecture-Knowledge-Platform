@@ -5991,7 +5991,7 @@ components:
         screenedAt: { type: string, format: date-time }
     ModelRole:
       type: string
-      enum: [ANSWER_WRITER, SOURCE_SCREENING, DOCUMENT_CLASSIFIER]
+      enum: [ANSWER_WRITER, SOURCE_SCREENING, DOCUMENT_CLASSIFIER, RELATION_EXTRACTOR]
     ModelRoleSetting:
       oneOf:
         - type: object
