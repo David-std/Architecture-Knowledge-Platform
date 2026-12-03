@@ -297,7 +297,7 @@ async function main(): Promise<void> {
   const drain = async (label: string) => {
     const started = performance.now();
     const tsx = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
-    await execFileAsync(
+    const run = await execFileAsync(
       process.execPath,
       [tsx, path.join(ROOT, "apps", "worker", "src", "worker.ts")],
       {
@@ -326,6 +326,11 @@ async function main(): Promise<void> {
           AKP_MODEL_ENDPOINTS_JSON: "",
         },
       },
+    );
+    writeFileSync(
+      path.join(outDir, `worker-${label}.log`),
+      `${run.stdout}
+${run.stderr}`,
     );
     console.log(
       `worker ${label}: ${((performance.now() - started) / 1000).toFixed(1)}s`,
