@@ -219,6 +219,8 @@ async function main(): Promise<void> {
       language: question.language ?? pack.language,
     });
     const pending = [...writer.pending.keys()].filter((k) => !before.has(k));
+    if (process.env.AKP_EVAL_DEBUG)
+      console.error(JSON.stringify(answer.body.claims));
     const text: string = answer.body.answer ?? "";
     const abstained = answer.body.status !== "ANSWERED";
     const claims = (answer.body.claims ?? []) as {
@@ -240,6 +242,21 @@ async function main(): Promise<void> {
       question: question.question,
       reference: question.reference ?? null,
       answerable: question.gold !== null,
+      topHits: [...hits, ...(search.body.exploratoryHits ?? [])]
+        .slice(0, 8)
+        .map(
+          (hit: {
+            documentId: string;
+            unitId?: string;
+            excerpt?: string;
+            score?: number;
+          }) => ({
+            gold: hit.documentId === goldId,
+            unitId: hit.unitId ?? null,
+            score: hit.score ?? null,
+            excerpt: (hit.excerpt ?? "").slice(0, 120),
+          }),
+        ),
       rank: rank || null,
       admitted: !!goldId && hits.some((hit) => hit.documentId === goldId),
       // The Writer prompts name each section's source path. The first prompt
