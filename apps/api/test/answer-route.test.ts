@@ -297,6 +297,26 @@ describe("buildAnswerContext", () => {
     expect(context.at(-1)!.text).toBe("the answer is here");
   });
 
+  it("labels a superseded edition so the Writer can tell it from the current one", () => {
+    const current = doc("1", "# Protocol 2025\nThe first dose is at 6 weeks.");
+    const earlier = {
+      ...doc("2", "# Protocol 2024\nThe first dose is at 8 weeks."),
+      superseded: true,
+    };
+    const context = buildAnswerContext(
+      [
+        ranked("1", "The first dose is at 6 weeks.", 1),
+        ranked("2", "The first dose is at 8 weeks.", 2),
+      ],
+      new Map([current, earlier].map((d) => [d.id, d])),
+      { rankedPassages: 4 },
+    );
+    expect(context.map((p) => p.label)).toEqual([
+      "notes/1.md (complete document, section 1 of 1)",
+      "notes/2.md (superseded edition, excerpt)",
+    ]);
+  });
+
   it("ignores hits whose revision no longer matches the document", () => {
     const lead = doc("1", "# One\nsome text here");
     const stale = { ...ranked("1", "some text here", 1), revision: "r0" };

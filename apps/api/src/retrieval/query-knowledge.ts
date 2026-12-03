@@ -836,14 +836,18 @@ export async function queryKnowledge(
         : input.mode === "SOURCE_BACKED"
           ? `and not (${alias}layer='resource' or ${alias}type='raw-resource')`
           : "";
+  // A superseded edition stays retrievable while it is published, so a
+  // question about that edition can be answered. Evidence admission accepts
+  // only ACTIVE units, so it is never admitted evidence: it is returned as an
+  // exploratory hit carrying its SUPERSEDED lifecycle.
   const lifecycleClause =
     input.mode === "DRAFT_INCLUDED"
-      ? "in ('ACTIVE','DISPUTED','DRAFT')"
-      : "in ('ACTIVE','DISPUTED')";
+      ? "in ('ACTIVE','DISPUTED','SUPERSEDED','DRAFT')"
+      : "in ('ACTIVE','DISPUTED','SUPERSEDED')";
   const allowedLifecycles = new Set(
     input.mode === "DRAFT_INCLUDED"
-      ? ["ACTIVE", "DISPUTED", "DRAFT"]
-      : ["ACTIVE", "DISPUTED"],
+      ? ["ACTIVE", "DISPUTED", "SUPERSEDED", "DRAFT"]
+      : ["ACTIVE", "DISPUTED", "SUPERSEDED"],
   );
   const minimumTrust = TRUST_RANK[input.minimumTrust] ?? 1;
   const trustClause = (alias = "") =>

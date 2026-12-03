@@ -117,6 +117,8 @@ const SYSTEM_PROMPT =
   "Each section names its source document. When the question refers to the document, note or text, answer from the sections of " +
   "the document it is about and do not add facts from other documents. When a document is marked complete, all of its text is " +
   "supplied: a statement that it does not mention or specify something is then source-backed, so say so and cite one of its sections. " +
+  "A section marked superseded edition comes from an earlier edition that a newer document replaced: answer from it only when the " +
+  "question asks about that edition, and say that it was superseded. " +
   "Respond in the question language.";
 
 /** Trust tiers that come from review; anything else is an unreviewed source. */
@@ -271,7 +273,12 @@ export interface AnswerContextDocument {
   revision: string;
   path: string;
   body: string;
+  /** An earlier edition that an approved newer document supersedes. */
+  superseded?: boolean;
 }
+
+const edition = (document: AnswerContextDocument) =>
+  document.superseded ? "superseded edition, " : "";
 
 export interface AnswerContextPassage {
   documentId: string;
@@ -352,7 +359,7 @@ export function buildAnswerContext(
       startUtf16: span.startUtf16,
       endUtf16: span.endUtf16,
       text: span.text,
-      label: `${document.path} (excerpt)`,
+      label: `${document.path} (${edition(document)}excerpt)`,
     });
   }
   if (!top.length) return [];
@@ -410,7 +417,7 @@ export function buildAnswerContext(
       startUtf16: section.startUtf16,
       endUtf16: section.endUtf16,
       text: lead.body.slice(section.startUtf16, section.endUtf16),
-      label: `${lead.path} (${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
+      label: `${lead.path} (${edition(lead)}${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
     };
   });
   return [...leadPassages, ...others].slice(0, maxPassages);
@@ -449,6 +456,8 @@ export function locatePassage(
  * ordered by the bounded cross-encoder come first in its post-rerank order
  * (the rerank keeps the fused score, so score alone would undo it); the rest
  * follow by fused retrieval score. Ties keep the Search response order.
+ * Superseded editions follow every current passage, so a current edition
+ * leads the context whenever one was retrieved.
  */
 export function rankAnswerCandidates(
   hits: readonly SearchHit[],
@@ -469,6 +478,11 @@ export function rankAnswerCandidates(
       return b.hit.score - a.hit.score || a.order - b.order;
     })
     .map(({ hit }) => hit)
+    .sort(
+      (a, b) =>
+        Number(a.lifecycle === "SUPERSEDED") -
+        Number(b.lifecycle === "SUPERSEDED"),
+    )
     .filter((hit) => {
       const key = `${hit.documentId}:${hit.unitId ?? ""}:${hit.revision}`;
       if (seen.has(key)) return false;
@@ -672,6 +686,7 @@ export function registerAnswerRoutes(
           revision: row.current_revision,
           path: paths.get(row.id) ?? row.id,
           body: row.body_cache,
+          superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
         },
       ]),
     );
