@@ -344,6 +344,11 @@ export class GitKnowledgeStore {
     await mkdir(draftsRoot, { recursive: true });
     await this.removeExistingWorktreePath(worktree);
     await this.git(["worktree", "prune"]);
+    // The branch name belongs to this review alone. A branch left by an
+    // earlier attempt that failed before its draft was recorded is discarded,
+    // so a retry does not fail forever on "branch already exists".
+    if ((await this.git(["branch", "--list", branch])).trim())
+      await this.git(["branch", "-D", branch]);
     await this.git(["worktree", "add", "-b", branch, worktree, baseRevision]);
     this.activeWorktree = worktree;
     return branch;
