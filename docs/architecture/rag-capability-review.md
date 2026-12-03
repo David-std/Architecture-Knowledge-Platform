@@ -118,13 +118,13 @@ Raw-file pack (12 files, 16 questions, 2 unanswerable), dense E5 + lexical hybri
 | + corrective query translation              |         1.0 |            1.0 |         0.714 |           0.5 | 0.875           |            0.143 |                     0 |
 | + BGE cross-encoder rerank                  |         1.0 |            1.0 |         0.714 |          0.75 | 0.813 (one 503) |            0.214 |                     0 |
 
-Every unanswerable question was abstained in every arm. A 503 is the Writer timing out on a local model server shared with another benchmark, not a retrieval result.
+Both unanswerable questions were abstained in every answer arm. A 503 is the Writer timing out on a local model server shared with another benchmark, and it counts as a wrong answer above. **Excluding 503s, the last three arms answer the same questions correctly**: their differences in correct answers are timeouts, not effects of translation or rerank. The vision prompt was revised after reading this pack's misses, so its gain is tuned on this pack, which has no held-out split yet.
 
 What the per-stage report shows:
 
 1. **Remaining misses are Writer abstentions, not retrieval.** With rerank, the gold document reaches the Writer for every answerable question that got a Writer response. `qwen2.5:7b-instruct` still abstains when the source says "B2B" and the question says "business customers", and when the question says "horseshoe-shaped light" and the description says "tyre symbol". Both follow the instruction not to borrow an adjacent fact; a stronger Writer is the next arm, not a looser prompt.
-2. **Rerank fixes passage precision.** For the B2B questions, the top passage moved from the consumer page to the B2B page (page accuracy 0.5 → 0.75).
-3. **Translation fixes language, not vocabulary.** The English question's Spanish variant ("clientes de negocios") still does not match "Pedidos B2B".
+2. **Rerank corrected one page of four.** For the English B2B question the top gold passage is now the B2B page; for the Spanish one it is still the consumer page. Page accuracy has only four scored questions.
+3. **Corrective translation changed no answer.** The English question's Spanish variant ("clientes de negocios") still does not match "Pedidos B2B".
 4. **Description language matters.** Without a language, the 4B vision model wrote some descriptions in English for Spanish images; the ingest `language` option and OCR anchoring fixed it.
 5. **Admitted R@10 stays at 0.714.** Retrieval-only admission does not admit figure descriptions or the cross-lingual match; Answer still reads them as ranked context. Admission is deliberately conservative and is not changed for this pack.
 
