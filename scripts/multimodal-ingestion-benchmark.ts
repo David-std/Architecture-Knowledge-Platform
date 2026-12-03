@@ -34,12 +34,9 @@ import {
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, "..");
-const PACK_PATH = path.join(
-  ROOT,
-  "evals",
-  "generic",
-  "multimodal-ingestion",
-  "pack.json",
+const PACK_PATH = path.resolve(
+  option("pack") ??
+    path.join(ROOT, "evals", "generic", "multimodal-ingestion", "pack.json"),
 );
 const DEFAULT_SPACE = "00000000-0000-0000-0000-000000000003";
 const DEFAULT_ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -69,6 +66,8 @@ interface PackDocument {
   file: string;
   format: string;
   title: string;
+  /** Document language when it differs from the pack's. */
+  language?: string;
 }
 interface PackQuestion {
   id: string;
@@ -163,6 +162,8 @@ async function main(): Promise<void> {
         "evaluation",
         "generate-multimodal-ingestion-fixtures.py",
       ),
+      "--pack",
+      PACK_PATH,
       "--out",
       filesDir,
     ],
@@ -349,7 +350,7 @@ async function main(): Promise<void> {
       policy: "REVIEW_REQUIRED",
       // The uploader states the document language, as an operator would; it
       // steers transcription and generated image descriptions.
-      documentIntelligence: { language: pack.language },
+      documentIntelligence: { language: document.language ?? pack.language },
     });
     if (response.status !== 202)
       throw new Error(
@@ -462,6 +463,33 @@ async function main(): Promise<void> {
       [vaultId],
     )
   ).rows[0];
+
+  // An ingested index is reusable: raw-file-qa-evaluation.ts asks questions
+  // against it without extracting the files again.
+  writeFileSync(
+    path.join(outDir, "ingested.json"),
+    `${JSON.stringify(
+      {
+        pack: path.relative(ROOT, PACK_PATH).replaceAll("\\", "/"),
+        packSha256: fileManifest.packSha256,
+        commit: process.env.AKP_BUILD_COMMIT_SHA,
+        vaultId,
+        index,
+        documents,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  if (option("ingest-only") === "true") {
+    for (const document of documents)
+      console.log(
+        `${document.id.padEnd(28)} ${document.jobState} ${document.lifecycle} facts=${document.expectedFactsFound}/${document.expectedFactsTotal} embedded=${document.embeddedUnits}/${document.units}`,
+      );
+    await app.close();
+    await db.close();
+    return;
+  }
 
   // 4. Questions.
   const questions: QuestionOutcome[] = [];
@@ -604,7 +632,7 @@ async function main(): Promise<void> {
   );
   const report = {
     meta: {
-      pack: "evals/generic/multimodal-ingestion/pack.json",
+      pack: path.relative(ROOT, PACK_PATH).replaceAll("\\", "/"),
       packSha256: fileManifest.packSha256,
       files: fileManifest.files,
       commit: process.env.AKP_BUILD_COMMIT_SHA,
