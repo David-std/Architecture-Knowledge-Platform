@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
 
 from ..models import ArtifactItem, BoundingBox, DocumentArtifact, PageArtifact, StructuralLocator
 from ..ports import (
@@ -67,6 +67,57 @@ def _render_pdf(path: Path, directory: Path, dpi: int) -> list[Path]:
     if not pages:
         raise DocumentIntelligenceError("PDF rasterization produced no pages")
     return pages
+
+
+# ISO 639-1 document language -> Tesseract model, with English kept for the
+# identifiers, codes and loanwords that technical documents mix in.
+_TESSERACT_LANGUAGES = {"es": "spa+eng", "en": "eng"}
+_CONFIDENT_WORD = 60.0
+
+
+def _installed_tesseract_languages() -> set[str]:
+    executable = _tool("tesseract")
+    if executable is None:
+        return set()
+    process = subprocess.run(
+        [executable, "--list-langs"], capture_output=True, text=True, check=False, timeout=30
+    )
+    lines = (process.stdout or "").splitlines()
+    return {line.strip() for line in lines[1:] if line.strip()}
+
+
+def _ocr_language(configured: str | None, document_language: str | None) -> str | None:
+    """The explicit OCR language, else the model for the document language when
+    every model it needs is installed."""
+
+    if configured:
+        return configured
+    wanted = _TESSERACT_LANGUAGES.get((document_language or "").lower())
+    if not wanted:
+        return None
+    installed = _installed_tesseract_languages()
+    return wanted if all(part in installed for part in wanted.split("+")) else None
+
+
+def _layout_image(path: Path, directory: Path) -> Path:
+    """A copy of the page for layout OCR: grey, full contrast, and without the
+    thin dark rules (box borders, table lines, arrows) that make Tesseract
+    discard the labels they enclose. Word boxes keep the page's coordinates."""
+
+    target = directory / f"layout-{path.stem}.png"
+    with Image.open(path) as image:
+        grey = ImageOps.autocontrast(image.convert("L"))
+        grey.filter(ImageFilter.MaxFilter(3)).save(target, format="PNG")
+    return target
+
+
+def _confident_words(words: list[_OcrWord]) -> int:
+    return sum(
+        1
+        for word in words
+        if float(word["confidence"]) >= _CONFIDENT_WORD
+        and sum(character.isalnum() for character in str(word["text"])) >= 2
+    )
 
 
 def _tesseract_tsv(path: Path, *, language: str | None, psm: int) -> list[_OcrWord]:
@@ -226,7 +277,12 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         source_ref = request.source_uri or request.source_id
         media_type = infer_media_type(request.source_path, request.media_type)
         language_raw = request.configuration.get("ocr_language")
-        language = str(language_raw).strip() if language_raw else None
+        language_code = request.configuration.get("language")
+        description_language = str(language_code).strip() if language_code else None
+        language = _ocr_language(
+            str(language_raw).strip() if language_raw else None, description_language
+        )
+        layout_pass = request.configuration.get("ocr_layout_pass", True) is not False
         psm_raw = request.configuration.get("ocr_psm", 6)
         try:
             psm = int(psm_raw)
@@ -249,8 +305,6 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         ):
             # A remote provider may not see this source, or may charge for it.
             describer = None
-        language_code = request.configuration.get("language")
-        description_language = str(language_code).strip() if language_code else None
         paragraphs: list[ArtifactItem] = []
         figures: list[ArtifactItem] = []
         ordered: list[ArtifactItem] = []
@@ -287,6 +341,17 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                     )
                 )
                 page_words = _tesseract_tsv(page_path, language=language, psm=psm)
+                ocr_pass = "configured"
+                if layout_pass:
+                    # Figures, forms and diagrams place labels in boxes and
+                    # columns that a uniform-block pass misses. The layout
+                    # pass wins only when it reads more confident words.
+                    layout_words = _tesseract_tsv(
+                        _layout_image(page_path, temporary), language=language, psm=3
+                    )
+                    if _confident_words(layout_words) > _confident_words(page_words):
+                        page_words, ocr_pass = layout_words, "layout"
+                pages[-1].metadata["ocr_pass"] = ocr_pass
                 items, page_boxes, page_confidences = _page_items(
                     page_words,
                     source_hash=source_hash,
@@ -347,6 +412,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 "ocr_executed": True,
                 "ocr_language": language,
                 "ocr_psm": psm,
+                "ocr_layout_pass": layout_pass,
                 "ocr_pdf_dpi": dpi,
                 "visual_captioning": bool(figures),
                 **({"vision_model": describer.model} if figures and describer else {}),
