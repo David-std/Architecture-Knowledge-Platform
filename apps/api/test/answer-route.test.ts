@@ -270,6 +270,33 @@ describe("buildAnswerContext", () => {
     ).toBe(lead.body);
   });
 
+  it("keeps places for other documents when the leading one has many hits", () => {
+    const lead = doc(
+      "1",
+      [
+        "# A",
+        "alpha first passage",
+        "# B",
+        "alpha second passage",
+        "# C",
+        "alpha third passage",
+      ].join("\n\n"),
+    );
+    const other = doc("2", "# Other\nthe answer is here");
+    const context = buildAnswerContext(
+      [
+        ranked("1", "alpha first passage", 1),
+        ranked("1", "alpha second passage", 2),
+        ranked("1", "alpha third passage", 3),
+        ranked("2", "the answer is here", 4),
+      ],
+      new Map([lead, other].map((d) => [d.id, d])),
+      { rankedPassages: 2 },
+    );
+    expect(context.at(-1)!.label).toBe("notes/2.md (excerpt)");
+    expect(context.at(-1)!.text).toBe("the answer is here");
+  });
+
   it("ignores hits whose revision no longer matches the document", () => {
     const lead = doc("1", "# One\nsome text here");
     const stale = { ...ranked("1", "some text here", 1), revision: "r0" };

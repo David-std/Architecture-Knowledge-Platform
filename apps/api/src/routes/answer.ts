@@ -301,7 +301,9 @@ export function leadDocumentContext(
  * and marked complete, so questions about "the document" are answered from
  * one source and absence can be stated; a long one is supplied from the
  * sections around its retrieved passages outwards, within a character budget.
- * Passages from other documents follow in rank order.
+ * Passages from other documents follow in rank order. Further hits in the
+ * leading document only choose which of its sections are supplied: they do
+ * not take the places of other documents' passages.
  */
 export function buildAnswerContext(
   ranked: readonly SearchHit[],
@@ -319,8 +321,15 @@ export function buildAnswerContext(
   const leadBudget = options.leadDocumentChars ?? LEAD_DOCUMENT_CHARS;
   const top: AnswerContextPassage[] = [];
   const spanKeys = new Set<string>();
+  const otherSlots = Math.min(options.rankedPassages, maxPassages) - 1;
+  let otherCount = 0;
   for (const hit of ranked) {
-    if (top.length >= Math.min(options.rankedPassages, maxPassages)) break;
+    const leadId = top[0]?.documentId;
+    if (
+      otherCount >= otherSlots &&
+      (leadId === undefined || hit.documentId !== leadId)
+    )
+      continue;
     const document = documents.get(hit.documentId);
     if (
       !document ||
@@ -333,6 +342,7 @@ export function buildAnswerContext(
     const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
     if (spanKeys.has(spanKey)) continue;
     spanKeys.add(spanKey);
+    if (top.length > 0 && document.id !== top[0]!.documentId) otherCount += 1;
     top.push({
       documentId: document.id,
       vaultId: document.vaultId,
