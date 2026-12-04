@@ -1,1951 +1,1586 @@
 {
- "schemaVersion": 1,
- "description": "Development pack of questions over a fictitious regional veterinary hospital network and its equipment supplier, covering PDF, scanned PDF, DOCX, HTML, Markdown, PPTX, XLSX and figure inputs.",
- "language": "es",
- "documents": [
-  {
-   "id": "d01",
-   "file": "vacunacion-canina-2024.pdf",
-   "format": "pdf",
-   "title": "Protocolo de vacunación canina 2024",
-   "language": "es",
-   "pages": [
-    [
-     "Protocolo de vacunación canina 2024",
-     "Este protocolo se aplica a las cuatro sedes de la Red Veterinaria Altamira y rige desde el 1 de febrero de 2024.",
-     "Todo perro debe ser pesado y evaluado clínicamente antes de recibir una vacuna. No se vacuna a animales con fiebre."
-    ],
-    [
-     "Esquema para cachorros",
-     "La primera dosis de la vacuna polivalente se aplica a las 8 semanas de edad. El primer refuerzo se administra a las 12 semanas y el segundo refuerzo a las 16 semanas.",
-     "La vacuna antirrábica se aplica a partir de las 12 semanas, con una dosis inicial y refuerzo anual."
-    ],
-    [
-     "Perros adultos",
-     "En perros adultos con esquema completo, el refuerzo de la vacuna polivalente se repite cada 12 meses.",
-     "En perros de guardería o exposiciones, el refuerzo de la vacuna contra la tos de las perreras se repite cada 6 meses y se anota en la cartilla."
-    ],
-    [
-     "Observación y reacciones adversas",
-     "Tras la vacunación el paciente permanece en observación durante 20 minutos.",
-     "Si aparece hinchazón facial o vómito, se aplica el tratamiento de urgencia y se avisa al médico de guardia en un máximo de 30 minutos."
-    ]
-   ]
-  },
-  {
-   "id": "d02",
-   "file": "vacunacion-canina-2025.pdf",
-   "format": "pdf",
-   "title": "Protocolo de vacunación canina 2025",
-   "language": "es",
-   "pages": [
-    [
-     "Protocolo de vacunación canina 2025",
-     "Esta edición sustituye al protocolo de 2024 y rige desde el 1 de marzo de 2025 en las cuatro sedes de la Red Veterinaria Altamira.",
-     "Todo perro debe ser pesado y evaluado clínicamente antes de recibir una vacuna. No se vacuna a animales con fiebre."
-    ],
-    [
-     "Esquema para cachorros",
-     "La primera dosis de la vacuna polivalente se aplica a las 6 semanas de edad. El primer refuerzo se administra a las 10 semanas y el segundo refuerzo a las 14 semanas.",
-     "La vacuna antirrábica se aplica a partir de las 12 semanas, con una dosis inicial y refuerzo anual."
-    ],
-    [
-     "Perros adultos",
-     "En perros adultos con esquema completo, el refuerzo de la vacuna polivalente se repite cada 36 meses.",
-     "En perros de guardería o exposiciones, el refuerzo de la vacuna contra la tos de las perreras se repite cada 12 meses y se anota en la cartilla."
-    ],
-    [
-     "Observación y reacciones adversas",
-     "Tras la vacunación el paciente permanece en observación durante 30 minutos; si hay reacción adversa se avisa al médico de guardia en un máximo de 15 minutos.",
-     "Si aparece hinchazón facial o vómito, se aplica de inmediato el tratamiento de urgencia."
-    ]
-   ]
-  },
-  {
-   "id": "d03",
-   "file": "politica-guardias.pdf",
-   "format": "pdf",
-   "title": "Política de guardias y turnos del personal veterinario",
-   "language": "es",
-   "pages": [
-    [
-     "Política de guardias y turnos del personal veterinario",
-     "Esta política regula las guardias de las cuatro sedes de la Red Veterinaria Altamira y se aplica al personal de planta.",
-     "Los médicos veterinarios cumplen guardias de 12 horas, con un máximo de 4 guardias por mes."
-    ],
-    [
-     "Técnicos y auxiliares",
-     "Los técnicos veterinarios cumplen guardias de 8 horas, con un máximo de 6 guardias por mes.",
-     "Los auxiliares de clínica cumplen guardias de 5 horas, con un máximo de 7 guardias por mes."
-    ],
-    [
-     "Compensación y excepciones",
-     "Cada 3 guardias de un médico veterinario se compensan con 1 día libre; cada 4 guardias de un técnico se compensan con 1 día libre.",
-     "Excepción de diciembre: durante diciembre el máximo mensual de guardias aumenta en 1 para todo el personal, salvo quien tenga licencia parental."
-    ],
-    [
-     "Cambios de turno",
-     "Un cambio de guardia debe solicitarse a la jefatura de sede con 48 horas de antelación.",
-     "En una emergencia se acepta el cambio con 6 horas de antelación y aprobación verbal del director médico."
-    ]
-   ]
-  },
-  {
-   "id": "d04",
-   "file": "esterilizacion-v2-1.docx",
-   "format": "docx",
-   "title": "Manual de esterilización de instrumental quirúrgico, versión 2.1",
-   "language": "es",
-   "blocks": [
+  "schemaVersion": 1,
+  "description": "Development pack of questions over a fictitious regional veterinary hospital network and its equipment supplier, covering PDF, scanned PDF, DOCX, HTML, Markdown, PPTX, XLSX and figure inputs.",
+  "language": "es",
+  "documents": [
     {
-     "heading": "Manual de esterilización de instrumental quirúrgico, versión 2.1"
+      "id": "d01",
+      "file": "vacunacion-canina-2024.pdf",
+      "format": "pdf",
+      "title": "Protocolo de vacunación canina 2024",
+      "language": "es",
+      "pages": [
+        [
+          "Protocolo de vacunación canina 2024",
+          "Este protocolo se aplica a las cuatro sedes de la Red Veterinaria Altamira y rige desde el 1 de febrero de 2024.",
+          "Todo perro debe ser pesado y evaluado clínicamente antes de recibir una vacuna. No se vacuna a animales con fiebre."
+        ],
+        [
+          "Esquema para cachorros",
+          "La primera dosis de la vacuna polivalente se aplica a las 8 semanas de edad. El primer refuerzo se administra a las 12 semanas y el segundo refuerzo a las 16 semanas.",
+          "La vacuna antirrábica se aplica a partir de las 12 semanas, con una dosis inicial y refuerzo anual."
+        ],
+        [
+          "Perros adultos",
+          "En perros adultos con esquema completo, el refuerzo de la vacuna polivalente se repite cada 12 meses.",
+          "En perros de guardería o exposiciones, el refuerzo de la vacuna contra la tos de las perreras se repite cada 6 meses y se anota en la cartilla."
+        ],
+        [
+          "Observación y reacciones adversas",
+          "Tras la vacunación el paciente permanece en observación durante 20 minutos.",
+          "Si aparece hinchazón facial o vómito, se aplica el tratamiento de urgencia y se avisa al médico de guardia en un máximo de 30 minutos."
+        ]
+      ]
     },
     {
-     "paragraph": "Esta versión rige desde el 10 de mayo de 2023 y se aplica a todas las sedes de la Red Veterinaria Altamira."
+      "id": "d02",
+      "file": "vacunacion-canina-2025.pdf",
+      "format": "pdf",
+      "title": "Protocolo de vacunación canina 2025",
+      "language": "es",
+      "pages": [
+        [
+          "Protocolo de vacunación canina 2025",
+          "Esta edición sustituye al protocolo de 2024 y rige desde el 1 de marzo de 2025 en las cuatro sedes de la Red Veterinaria Altamira.",
+          "Todo perro debe ser pesado y evaluado clínicamente antes de recibir una vacuna. No se vacuna a animales con fiebre."
+        ],
+        [
+          "Esquema para cachorros",
+          "La primera dosis de la vacuna polivalente se aplica a las 6 semanas de edad. El primer refuerzo se administra a las 10 semanas y el segundo refuerzo a las 14 semanas.",
+          "La vacuna antirrábica se aplica a partir de las 12 semanas, con una dosis inicial y refuerzo anual."
+        ],
+        [
+          "Perros adultos",
+          "En perros adultos con esquema completo, el refuerzo de la vacuna polivalente se repite cada 36 meses.",
+          "En perros de guardería o exposiciones, el refuerzo de la vacuna contra la tos de las perreras se repite cada 12 meses y se anota en la cartilla."
+        ],
+        [
+          "Observación y reacciones adversas",
+          "Tras la vacunación el paciente permanece en observación durante 30 minutos; si hay reacción adversa se avisa al médico de guardia en un máximo de 15 minutos.",
+          "Si aparece hinchazón facial o vómito, se aplica de inmediato el tratamiento de urgencia."
+        ]
+      ]
     },
     {
-     "heading": "Ciclos de esterilización"
+      "id": "d03",
+      "file": "politica-guardias.pdf",
+      "format": "pdf",
+      "title": "Política de guardias y turnos del personal veterinario",
+      "language": "es",
+      "pages": [
+        [
+          "Política de guardias y turnos del personal veterinario",
+          "Esta política regula las guardias de las cuatro sedes de la Red Veterinaria Altamira y se aplica al personal de planta.",
+          "Los médicos veterinarios cumplen guardias de 12 horas, con un máximo de 4 guardias por mes."
+        ],
+        [
+          "Técnicos y auxiliares",
+          "Los técnicos veterinarios cumplen guardias de 8 horas, con un máximo de 6 guardias por mes.",
+          "Los auxiliares de clínica cumplen guardias de 5 horas, con un máximo de 7 guardias por mes."
+        ],
+        [
+          "Compensación y excepciones",
+          "Cada 3 guardias de un médico veterinario se compensan con 1 día libre; cada 4 guardias de un técnico se compensan con 1 día libre.",
+          "Excepción de diciembre: durante diciembre el máximo mensual de guardias aumenta en 1 para todo el personal, salvo quien tenga licencia parental."
+        ],
+        [
+          "Cambios de turno",
+          "Un cambio de guardia debe solicitarse a la jefatura de sede con 48 horas de antelación.",
+          "En una emergencia se acepta el cambio con 6 horas de antelación y aprobación verbal del director médico."
+        ]
+      ]
     },
     {
-     "paragraph": "El instrumental envuelto se esteriliza a 134 grados durante 4 minutos de exposición."
+      "id": "d04",
+      "file": "esterilizacion-v2-1.docx",
+      "format": "docx",
+      "title": "Manual de esterilización de instrumental quirúrgico, versión 2.1",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Manual de esterilización de instrumental quirúrgico, versión 2.1"
+        },
+        {
+          "paragraph": "Esta versión rige desde el 10 de mayo de 2023 y se aplica a todas las sedes de la Red Veterinaria Altamira."
+        },
+        {
+          "heading": "Ciclos de esterilización"
+        },
+        {
+          "paragraph": "El instrumental envuelto se esteriliza a 134 grados durante 4 minutos de exposición."
+        },
+        {
+          "paragraph": "El instrumental sin envolver, de uso inmediato, se esteriliza a 134 grados durante 3 minutos."
+        },
+        {
+          "heading": "Control biológico"
+        },
+        {
+          "paragraph": "El indicador biológico del autoclave se lee cada 7 días y el resultado se anota en el libro de lote."
+        },
+        {
+          "heading": "Almacenamiento"
+        },
+        {
+          "paragraph": "Un paquete esterilizado conserva su validez durante 30 días en armario cerrado."
+        },
+        {
+          "heading": "Registro"
+        },
+        {
+          "paragraph": "El libro de lote se conserva durante 5 años."
+        }
+      ]
     },
     {
-     "paragraph": "El instrumental sin envolver, de uso inmediato, se esteriliza a 134 grados durante 3 minutos."
+      "id": "d05",
+      "file": "esterilizacion-v3-0.docx",
+      "format": "docx",
+      "title": "Manual de esterilización de instrumental quirúrgico, versión 3.0",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Manual de esterilización de instrumental quirúrgico, versión 3.0"
+        },
+        {
+          "paragraph": "Esta versión sustituye a la 2.1 y rige desde el 4 de noviembre de 2025 en todas las sedes de la Red Veterinaria Altamira."
+        },
+        {
+          "heading": "Ciclos de esterilización"
+        },
+        {
+          "paragraph": "El instrumental envuelto se esteriliza a 134 grados durante 5 minutos de exposición."
+        },
+        {
+          "paragraph": "El instrumental sin envolver, de uso inmediato, se esteriliza a 134 grados durante 4 minutos."
+        },
+        {
+          "heading": "Control biológico"
+        },
+        {
+          "paragraph": "El indicador biológico del autoclave se lee cada 3 días y el resultado se anota en el libro de lote digital."
+        },
+        {
+          "heading": "Almacenamiento"
+        },
+        {
+          "paragraph": "Un paquete esterilizado conserva su validez durante 60 días en armario cerrado."
+        },
+        {
+          "heading": "Registro"
+        },
+        {
+          "paragraph": "El libro de lote se conserva durante 10 años."
+        }
+      ]
     },
     {
-     "heading": "Control biológico"
+      "id": "d06",
+      "file": "tarifas-hospitalizacion.xlsx",
+      "format": "xlsx",
+      "title": "Tarifas de hospitalización por sede 2025",
+      "language": "es",
+      "sheet": "Tarifas",
+      "rows": [
+        [
+          "Sede",
+          "Categoría",
+          "Tarifa por día",
+          "Oxígeno por hora",
+          "Alimentación incluida"
+        ],
+        ["Norte", "Gato", "$41", "$9", "Sí"],
+        ["Norte", "Perro pequeño", "$48", "$9", "Sí"],
+        ["Norte", "Perro grande", "$72", "$9", "Sí"],
+        ["Sur", "Gato", "$38", "$8", "Sí"],
+        ["Sur", "Perro pequeño", "$45", "$8", "Sí"],
+        ["Sur", "Perro grande", "$68", "$8", "Sí"],
+        ["Centro", "Gato", "$44", "$11", "Sí"],
+        ["Centro", "Perro pequeño", "$52", "$11", "Sí"],
+        ["Centro", "Perro grande", "$79", "$11", "Sí"],
+        ["Costera", "Gato", "$42", "$13", "No"],
+        ["Costera", "Perro pequeño", "$50", "$13", "No"],
+        ["Costera", "Perro grande", "$75", "$13", "No"]
+      ]
     },
     {
-     "paragraph": "El indicador biológico del autoclave se lee cada 7 días y el resultado se anota en el libro de lote."
+      "id": "d07",
+      "file": "equipment-maintenance.xlsx",
+      "format": "xlsx",
+      "title": "Equipment maintenance schedule",
+      "language": "en",
+      "sheet": "Schedule",
+      "rows": [
+        [
+          "Equipment",
+          "Site",
+          "Service interval (months)",
+          "Last service",
+          "Technician team"
+        ],
+        ["Autoclave Lumivet A200", "North", "6", "2025-09-14", "Team Orion"],
+        ["Digital X-ray RX-40", "North", "18", "2025-03-02", "Team Lyra"],
+        ["Ultrasound US-9", "South", "9", "2025-07-21", "Team Altair"],
+        ["Anesthesia machine AN-3", "Central", "3", "2025-10-05", "Team Vega"],
+        ["Centrifuge CF-12", "South", "8", "2025-08-30", "Team Orion"]
+      ]
     },
     {
-     "heading": "Almacenamiento"
+      "id": "d08",
+      "file": "capacitacion-autoclave.pptx",
+      "format": "pptx",
+      "title": "Capacitación del autoclave Lumivet A200",
+      "language": "es",
+      "slides": [
+        [
+          "Capacitación del autoclave Lumivet A200",
+          "Curso para técnicos y auxiliares de las sedes Norte y Centro."
+        ],
+        [
+          "Autoclave Lumivet A200: capacidad",
+          "Este equipo admite hasta 60 litros de cámara y una carga máxima de 12 kilogramos."
+        ],
+        [
+          "Autoclave Lumivet A200: ciclo estándar",
+          "Temperatura de 134 grados, presión de 210 kilopascales y 5 minutos de exposición."
+        ],
+        [
+          "Mantenimiento diario",
+          "Vaciar y rellenar el depósito con agua destilada; el depósito admite 5 litros."
+        ],
+        [
+          "Qué hacer ante el código E7",
+          "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico."
+        ]
+      ]
     },
     {
-     "paragraph": "Un paquete esterilizado conserva su validez durante 30 días en armario cerrado."
+      "id": "d09",
+      "file": "onboarding-technicians.pptx",
+      "format": "pptx",
+      "title": "Onboarding for new clinic technicians",
+      "language": "en",
+      "slides": [
+        [
+          "Onboarding for new clinic technicians",
+          "Welcome to the Altamira Veterinary Network."
+        ],
+        [
+          "First week schedule",
+          "Days 1 to 3 are shadowing; hands-on tasks begin on day 4 under supervision."
+        ],
+        [
+          "Badge and access",
+          "Badges are issued by the site manager on day 1 and give access to the pharmacy only after the controlled drugs training."
+        ],
+        [
+          "Mandatory training",
+          "Radiation safety training takes 1 full day and must be completed within the first 30 days."
+        ]
+      ]
     },
     {
-     "heading": "Registro"
+      "id": "d10",
+      "file": "preguntas-propietarios.html",
+      "format": "html",
+      "title": "Preguntas frecuentes de propietarios",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Preguntas frecuentes de propietarios"
+        },
+        {
+          "heading": "¿Cuánto ayuno necesita mi mascota antes de una cirugía?"
+        },
+        {
+          "paragraph": "Los perros adultos deben ayunar 8 horas antes de una cirugía programada y los gatos adultos 6 horas. El agua se retira 2 horas antes."
+        },
+        {
+          "paragraph": "Excepción: los cachorros y gatitos menores de 12 semanas solo ayunan 3 horas."
+        },
+        {
+          "heading": "¿Qué pasa si cancelo una cita?"
+        },
+        {
+          "paragraph": "Las cancelaciones de cita deben avisarse con 24 horas de antelación; de lo contrario se cobra un cargo de $15."
+        },
+        {
+          "heading": "¿Cuándo recibo los resultados de laboratorio?"
+        },
+        {
+          "paragraph": "Los resultados de laboratorio se entregan en 48 horas hábiles por correo electrónico."
+        },
+        {
+          "heading": "¿Hay controles gratuitos después de operar?"
+        },
+        {
+          "paragraph": "El control postoperatorio es gratuito si se realiza dentro de los 10 días siguientes a la cirugía."
+        }
+      ]
     },
     {
-     "paragraph": "El libro de lote se conserva durante 5 años."
+      "id": "d11",
+      "file": "warranty-faq.html",
+      "format": "html",
+      "title": "Lumivet Equipment Warranty: frequently asked questions",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Lumivet Equipment Warranty: frequently asked questions"
+        },
+        {
+          "heading": "What is the standard warranty?"
+        },
+        {
+          "paragraph": "The standard warranty is 24 months from delivery for sterilizers and 36 months for imaging equipment."
+        },
+        {
+          "heading": "Can the warranty be extended?"
+        },
+        {
+          "paragraph": "An extended warranty adds 12 months and costs 8 percent of the purchase price. Exception: for X-ray tubes the extension is limited to 6 months."
+        },
+        {
+          "heading": "What voids the warranty?"
+        },
+        {
+          "paragraph": "The warranty is void if repairs are made by technicians who are not authorized by Lumivet. Daily cleaning tasks listed in the operator manual do not count as repairs."
+        },
+        {
+          "heading": "How do I request service?"
+        },
+        {
+          "paragraph": "Service requests are opened through the supplier portal and receive a ticket number."
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "file": "residuos-biologicos.md",
+      "format": "markdown",
+      "title": "Procedimiento de gestión de residuos biológicos",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Procedimiento de gestión de residuos biológicos"
+        },
+        {
+          "heading": "Segregación"
+        },
+        {
+          "paragraph": "Los residuos infecciosos se depositan en bolsa roja y los residuos comunes en bolsa negra."
+        },
+        {
+          "paragraph": "Los contenedores de cortopunzantes se sellan cuando alcanzan el 75 % de su capacidad."
+        },
+        {
+          "heading": "Almacenamiento de cadáveres"
+        },
+        {
+          "paragraph": "Los cadáveres de animales se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días."
+        },
+        {
+          "heading": "Retiro por el gestor autorizado"
+        },
+        {
+          "paragraph": "El gestor autorizado retira los residuos cada 15 días en las sedes Norte, Sur y Centro. La sede Costera, por su mayor volumen, recibe el retiro cada 7 días."
+        },
+        {
+          "heading": "Registro"
+        },
+        {
+          "paragraph": "Cada retiro se anota en la planilla con el peso en kilogramos y la firma del responsable de sede."
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "file": "incident-reporting.md",
+      "format": "markdown",
+      "title": "Incident reporting procedure",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Incident reporting procedure"
+        },
+        {
+          "heading": "Needle-stick and sharps injuries"
+        },
+        {
+          "paragraph": "Any needle-stick injury must be reported to the site safety officer within 3 hours."
+        },
+        {
+          "heading": "Medication errors"
+        },
+        {
+          "paragraph": "Medication errors must be reported within 24 hours. If the error reached the patient and caused harm, a written report is required within 6 hours."
+        },
+        {
+          "heading": "Equipment failures"
+        },
+        {
+          "paragraph": "A failure of equipment during surgery is reported immediately by phone, and the formal report is filed within 72 hours."
+        },
+        {
+          "heading": "Alternative contacts"
+        },
+        {
+          "paragraph": "If the safety officer is unavailable, report to the on-call medical director. An anonymous hotline is available around the clock."
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "file": "controlled-drugs-policy.docx",
+      "format": "docx",
+      "title": "Controlled drugs handling policy",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Controlled drugs handling policy"
+        },
+        {
+          "heading": "Storage"
+        },
+        {
+          "paragraph": "Controlled drugs are kept in a double-locked safe. The two keys are held by two different staff members."
+        },
+        {
+          "heading": "Opioids"
+        },
+        {
+          "paragraph": "These drugs are counted at the start of every shift, and waste must be witnessed by 2 staff members."
+        },
+        {
+          "heading": "Ketamine"
+        },
+        {
+          "paragraph": "This drug is counted every 12 hours, and waste needs a single witness."
+        },
+        {
+          "heading": "Discrepancies"
+        },
+        {
+          "paragraph": "A discrepancy of more than 3 units must be escalated to the medical director within 90 minutes."
+        },
+        {
+          "heading": "Audits"
+        },
+        {
+          "paragraph": "The North and Central sites are audited every 7 days. The South and Coastal sites are audited every 14 days."
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "file": "lumivet-service-contract.pdf",
+      "format": "pdf",
+      "title": "Lumivet service contract",
+      "language": "en",
+      "pages": [
+        [
+          "Lumivet service contract: scope",
+          "This contract covers preventive and corrective maintenance of Lumivet equipment installed at the four Altamira sites.",
+          "The annual service fee is 6 percent of the equipment value."
+        ],
+        [
+          "Response times",
+          "For a critical failure the technician must be on site within 24 hours, and loaner equipment is provided after 72 hours of downtime.",
+          "For a non-critical failure the technician must be on site within 5 business days."
+        ],
+        [
+          "Preventive visits and penalties",
+          "Sterilizers receive 2 preventive visits per year and imaging equipment receives 1 preventive visit per year.",
+          "If Lumivet misses a response deadline, it owes a penalty of 2 percent of the annual fee for each day of delay."
+        ],
+        [
+          "Term and termination",
+          "The contract renews automatically for 12 months unless either party gives 90 days written notice.",
+          "Disputes are handled first by the joint committee of both parties."
+        ]
+      ]
+    },
+    {
+      "id": "d16",
+      "file": "registro-temperatura-nevera.pdf",
+      "format": "scanned-pdf",
+      "title": "Registro de temperatura de la nevera de vacunas",
+      "language": "es",
+      "pages": [
+        [
+          "REGISTRO DE TEMPERATURA NEVERA 2",
+          "Sede: Centro. Mes: octubre 2025",
+          "Rango permitido: de 2 a 8 grados",
+          "Lectura 8:00 horas: 5 grados",
+          "Lectura 16:00 horas: 6 grados",
+          "Alarma sonora desde 9 grados",
+          "Firma del responsable cada lunes"
+        ]
+      ]
+    },
+    {
+      "id": "d17",
+      "file": "nota-entrega-centrifuga.pdf",
+      "format": "scanned-pdf",
+      "title": "Nota de entrega de la centrífuga",
+      "language": "es",
+      "pages": [
+        [
+          "NOTA DE ENTREGA No. 7731",
+          "Cliente: Hospital Altamira Sur",
+          "Equipo: Centrifuga CF-12",
+          "Fecha de entrega: 22 de agosto de 2025",
+          "Serie del equipo: CF12-00481",
+          "Recibe: personal de farmacia"
+        ]
+      ]
+    },
+    {
+      "id": "d18",
+      "file": "plano-sede-norte.png",
+      "format": "figure",
+      "title": "Plano de la sede Norte",
+      "language": "es",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "text",
+            "points": [40, 60],
+            "text": "Sede Norte - planta baja",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [60, 120, 400, 420],
+            "fill": "#bfdbfe",
+            "outline": "#1e3a8a",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [100, 255],
+            "text": "Recepción",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [400, 120, 800, 420],
+            "fill": "#fecaca",
+            "outline": "#7f1d1d",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [470, 255],
+            "text": "Quirófano",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [800, 120, 1140, 420],
+            "fill": "#bbf7d0",
+            "outline": "#14532d",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [880, 255],
+            "text": "Rayos X",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [400, 420, 800, 720],
+            "fill": "#fef08a",
+            "outline": "#713f12",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [490, 555],
+            "text": "Farmacia",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [60, 420, 400, 720],
+            "fill": "#e5e7eb",
+            "outline": "#374151",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [120, 555],
+            "text": "Espera",
+            "size": 40,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d19",
+      "file": "diagrama-triaje.pdf",
+      "format": "figure-pdf",
+      "title": "Diagrama de flujo de triaje",
+      "language": "es",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "ellipse",
+            "points": [450, 30, 750, 130],
+            "fill": "#e5e7eb",
+            "outline": "#374151",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [520, 62],
+            "text": "Llegada",
+            "size": 36,
+            "fill": "#000000"
+          },
+          {
+            "kind": "line",
+            "points": [600, 130, 600, 210],
+            "outline": "#000000",
+            "width": 6
+          },
+          {
+            "kind": "rect",
+            "points": [400, 210, 800, 310],
+            "fill": "#bfdbfe",
+            "outline": "#1e3a8a",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [460, 243],
+            "text": "Signos vitales",
+            "size": 36,
+            "fill": "#000000"
+          },
+          {
+            "kind": "line",
+            "points": [600, 310, 600, 390],
+            "outline": "#000000",
+            "width": 6
+          },
+          {
+            "kind": "polygon",
+            "points": [600, 390, 800, 490, 600, 590, 400, 490],
+            "fill": "#fef08a",
+            "outline": "#713f12",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [485, 475],
+            "text": "Inconsciente",
+            "size": 32,
+            "fill": "#000000"
+          },
+          {
+            "kind": "line",
+            "points": [800, 490, 880, 490],
+            "outline": "#000000",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [815, 440],
+            "text": "Sí",
+            "size": 30,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [880, 430, 1190, 550],
+            "fill": "#f87171",
+            "outline": "#7f1d1d",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [895, 475],
+            "text": "Atención inmediata",
+            "size": 28,
+            "fill": "#000000"
+          },
+          {
+            "kind": "line",
+            "points": [600, 590, 600, 670],
+            "outline": "#000000",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [620, 615],
+            "text": "No",
+            "size": 30,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [450, 670, 750, 780],
+            "fill": "#4ade80",
+            "outline": "#14532d",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [490, 708],
+            "text": "Sala de espera",
+            "size": 32,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d20",
+      "file": "imaging-room-layout.png",
+      "format": "figure",
+      "title": "Imaging room layout",
+      "language": "en",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "text",
+            "points": [80, 50],
+            "text": "Imaging room layout",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [80, 120, 560, 380],
+            "fill": "#e5e7eb",
+            "outline": "#374151",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [150, 230],
+            "text": "Control desk",
+            "size": 36,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [640, 120, 1120, 380],
+            "fill": "#bfdbfe",
+            "outline": "#1e3a8a",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [720, 230],
+            "text": "X-ray RX-40",
+            "size": 36,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [80, 440, 560, 700],
+            "fill": "#fed7aa",
+            "outline": "#9a3412",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [130, 550],
+            "text": "Ultrasound US-9",
+            "size": 36,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [640, 440, 1120, 700],
+            "fill": "#e9d5ff",
+            "outline": "#581c87",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [770, 550],
+            "text": "Storage",
+            "size": 36,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d21",
+      "file": "politica-compras.docx",
+      "format": "docx",
+      "title": "Política de compras y proveedores",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Política de compras y proveedores"
+        },
+        {
+          "heading": "Niveles de aprobación"
+        },
+        {
+          "paragraph": "Las compras de hasta $400 las aprueba la jefatura de cada sede. Las compras entre $401 y $6000 las aprueba la dirección administrativa. Las compras superiores a $6000 requieren al comité de compras."
+        },
+        {
+          "heading": "Cotizaciones"
+        },
+        {
+          "paragraph": "Las compras de más de $2000 requieren 3 cotizaciones. Entre $401 y $2000 bastan 2 cotizaciones."
+        },
+        {
+          "heading": "Compras de urgencia clínica"
+        },
+        {
+          "paragraph": "En una urgencia clínica el director médico puede aprobar verbalmente una compra de hasta $1500, que debe regularizarse por escrito en 48 horas."
+        },
+        {
+          "heading": "Proveedor Equipos Lumivet"
+        },
+        {
+          "paragraph": "Con este proveedor el plazo de pago es de 45 días desde la recepción de la factura."
+        }
+      ]
+    },
+    {
+      "id": "d22",
+      "file": "anestesia-felina.pdf",
+      "format": "pdf",
+      "title": "Guía de anestesia en felinos",
+      "language": "es",
+      "pages": [
+        [
+          "Guía de anestesia en felinos",
+          "Esta guía describe la anestesia de gatos en las cuatro sedes de la Red Veterinaria Altamira.",
+          "Los fármacos citados son nombres ficticios de uso interno: el sedante Calmaxol y el inductor Dormiten."
+        ],
+        [
+          "Dosis de premedicación",
+          "En gatos adultos la dosis de Calmaxol es de 3 mg por kilogramo por vía intramuscular.",
+          "Gatos geriátricos (más de 10 años): la dosis de Calmaxol se reduce a 2 mg por kilogramo."
+        ],
+        [
+          "Monitoreo durante la anestesia",
+          "La frecuencia respiratoria normal bajo anestesia es de 8 a 20 respiraciones por minuto; la alarma se activa por debajo de 6.",
+          "La temperatura rectal se registra cada 10 minutos."
+        ],
+        [
+          "Fase de recuperación",
+          "En esta fase la temperatura del gato se vigila cada 15 minutos y se usan mantas térmicas si baja de 36 grados."
+        ]
+      ]
+    },
+    {
+      "id": "d23",
+      "file": "manual-rx40.md",
+      "format": "markdown",
+      "title": "Manual del equipo de rayos X digital RX-40",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Manual del equipo de rayos X digital RX-40"
+        },
+        {
+          "heading": "Datos técnicos"
+        },
+        {
+          "paragraph": "El generador tiene un voltaje máximo de 125 kV."
+        },
+        {
+          "heading": "Panel detector inalámbrico"
+        },
+        {
+          "paragraph": "Este componente pesa 7 kilogramos y debe transportarse siempre dentro de su estuche."
+        },
+        {
+          "heading": "Puesta en marcha"
+        },
+        {
+          "paragraph": "Tras encender el generador hay que esperar un tiempo de calentamiento de 10 minutos antes de la primera exposición."
+        },
+        {
+          "heading": "Seguridad radiológica"
+        },
+        {
+          "paragraph": "El operador debe mantenerse a más de 2 metros del tubo durante la exposición y usar delantal plomado."
+        },
+        {
+          "paragraph": "El dosímetro personal se revisa cada 30 días."
+        }
+      ]
+    },
+    {
+      "id": "d24",
+      "file": "normas-visitas-horarios.html",
+      "format": "html",
+      "title": "Normas de visitas y horarios de las sedes",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Normas de visitas y horarios de las sedes"
+        },
+        {
+          "heading": "Horarios de atención"
+        },
+        {
+          "paragraph": "La sede Norte atiende de 8 a 20 horas y la sede Sur de 8 a 18 horas. La sede Costera atiende de 9 a 17 horas."
+        },
+        {
+          "heading": "Sede Centro"
+        },
+        {
+          "paragraph": "Esta sede ofrece atención de urgencias las 24 horas todos los días del año."
+        },
+        {
+          "heading": "Visitas a mascotas internadas"
+        },
+        {
+          "paragraph": "Las visitas a mascotas internadas se permiten de 17 a 19 horas, con un máximo de 2 visitantes por mascota durante 30 minutos."
+        },
+        {
+          "paragraph": "Excepción: en cuidados intensivos se permite 1 visitante a la vez durante 10 minutos."
+        },
+        {
+          "heading": "Normas de comportamiento"
+        },
+        {
+          "paragraph": "Los animales que acompañan a las visitas deben permanecer con correa en todo momento."
+        }
+      ]
     }
-   ]
-  },
-  {
-   "id": "d05",
-   "file": "esterilizacion-v3-0.docx",
-   "format": "docx",
-   "title": "Manual de esterilización de instrumental quirúrgico, versión 3.0",
-   "language": "es",
-   "blocks": [
+  ],
+  "questions": [
     {
-     "heading": "Manual de esterilización de instrumental quirúrgico, versión 3.0"
+      "id": "q01",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cuántas horas dura el turno de disponibilidad de un asistente de clínica?",
+      "gold": "d03",
+      "expected": ["5"],
+      "reference": "Los auxiliares de clínica cumplen guardias de 5 horas.",
+      "evidence": "Los auxiliares de clínica cumplen guardias de 5 horas, con un máximo de 7 guardias por mes.",
+      "page": 2
     },
     {
-     "paragraph": "Esta versión sustituye a la 2.1 y rige desde el 4 de noviembre de 2025 en todas las sedes de la Red Veterinaria Altamira."
+      "id": "q02",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Hasta qué punto de llenado se puede usar el recipiente de agujas antes de cerrarlo?",
+      "gold": "d12",
+      "expected": ["75"],
+      "reference": "Los contenedores de cortopunzantes se sellan al alcanzar el 75 % de su capacidad.",
+      "evidence": "Los contenedores de cortopunzantes se sellan cuando alcanzan el 75 % de su capacidad."
     },
     {
-     "heading": "Ciclos de esterilización"
+      "id": "q03",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Con cuánta anticipación tengo que avisar que no voy a ir a la consulta para que no me cobren nada?",
+      "gold": "d10",
+      "expected": ["24"],
+      "reference": "Hay que avisar con 24 horas de antelación para evitar el cargo.",
+      "evidence": "Las cancelaciones de cita deben avisarse con 24 horas de antelación; de lo contrario se cobra un cargo de $15."
     },
     {
-     "paragraph": "El instrumental envuelto se esteriliza a 134 grados durante 5 minutos de exposición."
+      "id": "q04",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Hasta qué importe puede autorizar una compra el responsable de cada hospital sin consultar a nadie más?",
+      "gold": "d21",
+      "expected": ["400"],
+      "reference": "La jefatura de cada sede aprueba compras de hasta $400.",
+      "evidence": "Las compras de hasta $400 las aprueba la jefatura de cada sede."
     },
     {
-     "paragraph": "El instrumental sin envolver, de uso inmediato, se esteriliza a 134 grados durante 4 minutos."
+      "id": "q05",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "If I prick myself with a used syringe, how long do I have to tell the safety officer?",
+      "gold": "d13",
+      "expected": ["3"],
+      "reference": "A needle-stick injury must be reported to the safety officer within 3 hours.",
+      "evidence": "Any needle-stick injury must be reported to the site safety officer within 3 hours."
     },
     {
-     "heading": "Control biológico"
+      "id": "q06",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "How long does the manufacturer cover imaging machines for free repairs?",
+      "gold": "d11",
+      "expected": ["36"],
+      "reference": "Imaging equipment has a 36-month standard warranty.",
+      "evidence": "The standard warranty is 24 months from delivery for sterilizers and 36 months for imaging equipment."
     },
     {
-     "paragraph": "El indicador biológico del autoclave se lee cada 3 días y el resultado se anota en el libro de lote digital."
+      "id": "q07",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Por debajo de cuántas respiraciones por minuto suena la alarma de un gato dormido en el quirófano?",
+      "gold": "d22",
+      "expected": ["6"],
+      "reference": "La alarma se activa por debajo de 6 respiraciones por minuto.",
+      "evidence": "La frecuencia respiratoria normal bajo anestesia es de 8 a 20 respiraciones por minuto; la alarma se activa por debajo de 6.",
+      "page": 3
     },
     {
-     "heading": "Almacenamiento"
+      "id": "q08",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "How quickly must I raise the alarm if the controlled-drug tally is off by more than a few vials?",
+      "gold": "d14",
+      "expected": ["90"],
+      "reference": "A discrepancy of more than 3 units must be escalated within 90 minutes.",
+      "evidence": "A discrepancy of more than 3 units must be escalated to the medical director within 90 minutes."
     },
     {
-     "paragraph": "Un paquete esterilizado conserva su validez durante 60 días en armario cerrado."
+      "id": "q09",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "How long can the clinic be left without a machine before the supplier lends a replacement?",
+      "gold": "d15",
+      "expected": ["72"],
+      "reference": "Loaner equipment is provided after 72 hours of downtime.",
+      "evidence": "loaner equipment is provided after 72 hours of downtime.",
+      "page": 2
     },
     {
-     "heading": "Registro"
+      "id": "q10",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cuánto hay que esperar para que el generador de rayos X esté listo después de prenderlo?",
+      "gold": "d23",
+      "expected": ["10"],
+      "reference": "Hay que esperar 10 minutos de calentamiento.",
+      "evidence": "Tras encender el generador hay que esperar un tiempo de calentamiento de 10 minutos antes de la primera exposición."
     },
     {
-     "paragraph": "El libro de lote se conserva durante 10 años."
+      "id": "q11",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How often does the authorized contractor collect biological waste at the Coastal site?",
+      "gold": "d12",
+      "expected": ["7"],
+      "reference": "The Coastal site receives collection every 7 days.",
+      "evidence": "La sede Costera, por su mayor volumen, recibe el retiro cada 7 días."
+    },
+    {
+      "id": "q12",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How many visitors can see a hospitalized pet at the same time?",
+      "gold": "d24",
+      "expected": ["2"],
+      "reference": "A maximum of 2 visitors per pet are allowed (only 1 in intensive care).",
+      "evidence": "con un máximo de 2 visitantes por mascota durante 30 minutos."
+    },
+    {
+      "id": "q13",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "What is the maximum number of on-call shifts per month for a physician?",
+      "gold": "d03",
+      "expected": ["4"],
+      "reference": "Veterinary physicians can do at most 4 on-call shifts per month.",
+      "evidence": "Los médicos veterinarios cumplen guardias de 12 horas, con un máximo de 4 guardias por mes.",
+      "page": 1
+    },
+    {
+      "id": "q14",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Cuánto es la penalización por cada día de retraso del proveedor?",
+      "gold": "d15",
+      "expected": ["2"],
+      "reference": "Lumivet debe una penalización del 2 por ciento de la cuota anual por cada día de retraso.",
+      "evidence": "it owes a penalty of 2 percent of the annual fee for each day of delay.",
+      "page": 3
+    },
+    {
+      "id": "q15",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Con qué frecuencia se auditan las sustancias controladas en la sede Sur?",
+      "gold": "d14",
+      "expected": ["14"],
+      "reference": "La sede Sur se audita cada 14 días.",
+      "evidence": "The South and Coastal sites are audited every 14 days."
+    },
+    {
+      "id": "q16",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Cuánto tiempo hay para presentar el informe formal después de que falla un equipo en plena cirugía?",
+      "gold": "d13",
+      "expected": ["72"],
+      "reference": "El informe formal se presenta en un máximo de 72 horas.",
+      "evidence": "the formal report is filed within 72 hours."
+    },
+    {
+      "id": "q17",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How many price quotes are needed for a purchase above 2000?",
+      "gold": "d21",
+      "expected": ["3"],
+      "reference": "Purchases above $2000 require 3 quotes.",
+      "evidence": "Las compras de más de $2000 requieren 3 cotizaciones."
+    },
+    {
+      "id": "q18",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How much does one day of hospitalization cost for a cat at the Central site?",
+      "gold": "d06",
+      "expected": ["44"],
+      "reference": "A day of hospitalization for a cat at the Centro site costs $44.",
+      "evidence": "$44"
+    },
+    {
+      "id": "q19",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿Cuánto pesa el panel detector del RX-40?",
+      "gold": "d23",
+      "expected": ["7"],
+      "reference": "El panel detector pesa 7 kilogramos.",
+      "evidence": "Este componente pesa 7 kilogramos y debe transportarse siempre dentro de su estuche."
+    },
+    {
+      "id": "q20",
+      "class": "entity-carry",
+      "language": "en",
+      "question": "How often is ketamine counted?",
+      "gold": "d14",
+      "expected": ["12"],
+      "reference": "Ketamine is counted every 12 hours.",
+      "evidence": "This drug is counted every 12 hours, and waste needs a single witness."
+    },
+    {
+      "id": "q21",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿Cada cuánto se mide la temperatura de un gato durante la fase de recuperación?",
+      "gold": "d22",
+      "expected": ["15"],
+      "reference": "Se vigila cada 15 minutos.",
+      "evidence": "En esta fase la temperatura del gato se vigila cada 15 minutos y se usan mantas térmicas si baja de 36 grados.",
+      "page": 4
+    },
+    {
+      "id": "q22",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿En cuántos días hay que pagar las facturas de Equipos Lumivet?",
+      "gold": "d21",
+      "expected": ["45"],
+      "reference": "El plazo de pago a Equipos Lumivet es de 45 días desde la recepción de la factura.",
+      "evidence": "Con este proveedor el plazo de pago es de 45 días desde la recepción de la factura."
+    },
+    {
+      "id": "q23",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿Cuántas horas al día atiende urgencias la sede Centro?",
+      "gold": "d24",
+      "expected": ["24"],
+      "reference": "La sede Centro atiende urgencias las 24 horas.",
+      "evidence": "Esta sede ofrece atención de urgencias las 24 horas todos los días del año."
+    },
+    {
+      "id": "q24",
+      "class": "exception",
+      "language": "es",
+      "question": "Soy técnico veterinario y estamos en diciembre: ¿cuántas guardias puedo hacer como máximo ese mes?",
+      "gold": "d03",
+      "expected": ["7"],
+      "reference": "Un técnico puede hacer 7 guardias en diciembre (6 más 1 de excepción), salvo licencia parental.",
+      "evidence": "Excepción de diciembre: durante diciembre el máximo mensual de guardias aumenta en 1 para todo el personal, salvo quien tenga licencia parental.",
+      "page": 3
+    },
+    {
+      "id": "q25",
+      "class": "exception",
+      "language": "es",
+      "question": "Mi cachorro tiene 10 semanas y lo operan mañana. ¿Cuántas horas de ayuno necesita?",
+      "gold": "d10",
+      "expected": ["3"],
+      "reference": "Un cachorro menor de 12 semanas solo ayuna 3 horas.",
+      "evidence": "Excepción: los cachorros y gatitos menores de 12 semanas solo ayunan 3 horas."
+    },
+    {
+      "id": "q26",
+      "class": "exception",
+      "language": "en",
+      "question": "How many months of extended warranty can I buy for an X-ray tube?",
+      "gold": "d11",
+      "expected": ["6"],
+      "reference": "For X-ray tubes the extension is limited to 6 months.",
+      "evidence": "Exception: for X-ray tubes the extension is limited to 6 months."
+    },
+    {
+      "id": "q27",
+      "class": "exception",
+      "language": "es",
+      "question": "Mi gato está en cuidados intensivos. ¿Cuántos minutos puedo verlo?",
+      "gold": "d24",
+      "expected": ["10"],
+      "reference": "En cuidados intensivos se permite 1 visitante durante 10 minutos.",
+      "evidence": "Excepción: en cuidados intensivos se permite 1 visitante a la vez durante 10 minutos."
+    },
+    {
+      "id": "q28",
+      "class": "exception",
+      "language": "es",
+      "question": "Si por una urgencia clínica se aprueba una compra solo de palabra, ¿en cuántas horas hay que regularizarla por escrito?",
+      "gold": "d21",
+      "expected": ["48"],
+      "reference": "Debe regularizarse por escrito en 48 horas.",
+      "evidence": "que debe regularizarse por escrito en 48 horas."
+    },
+    {
+      "id": "q29",
+      "class": "exception",
+      "language": "en",
+      "question": "A drug error reached the patient and caused harm. How long do I have to file the written report?",
+      "gold": "d13",
+      "expected": ["6"],
+      "reference": "A written report is required within 6 hours.",
+      "evidence": "If the error reached the patient and caused harm, a written report is required within 6 hours."
+    },
+    {
+      "id": "q30",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "Según el protocolo de vacunación canina de 2024, ¿a qué edad se aplica la primera polivalente a un cachorro?",
+      "gold": "d01",
+      "expected": ["8"],
+      "reference": "A las 8 semanas de edad.",
+      "evidence": "La primera dosis de la vacuna polivalente se aplica a las 8 semanas de edad.",
+      "page": 2
+    },
+    {
+      "id": "q31",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "Con el protocolo de vacunación canina de 2025, ¿a qué edad le toca al cachorro su primera polivalente?",
+      "gold": "d02",
+      "expected": ["6"],
+      "reference": "A las 6 semanas de edad.",
+      "evidence": "La primera dosis de la vacuna polivalente se aplica a las 6 semanas de edad.",
+      "page": 2
+    },
+    {
+      "id": "q32",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "En la versión 2.1 del manual de esterilización, ¿cada cuántos días se lee el indicador biológico?",
+      "gold": "d04",
+      "expected": ["7"],
+      "reference": "Cada 7 días.",
+      "evidence": "El indicador biológico del autoclave se lee cada 7 días y el resultado se anota en el libro de lote."
+    },
+    {
+      "id": "q33",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "En la versión 3.0 del manual de esterilización, ¿cuántos minutos de exposición lleva el ciclo del instrumental envuelto?",
+      "gold": "d05",
+      "expected": ["5"],
+      "reference": "5 minutos a 134 grados.",
+      "evidence": "El instrumental envuelto se esteriliza a 134 grados durante 5 minutos de exposición."
+    },
+    {
+      "id": "q34",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Cuánto cuesta por día internar a un perro grande en la sede Sur?",
+      "gold": "d06",
+      "expected": ["68"],
+      "reference": "$68 por día.",
+      "evidence": "$68"
+    },
+    {
+      "id": "q35",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Cuánto cobran la hora de oxígeno en la sede Costera?",
+      "gold": "d06",
+      "expected": ["13"],
+      "reference": "$13 por hora.",
+      "evidence": "$13"
+    },
+    {
+      "id": "q36",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Cuál es la tarifa diaria de un perro pequeño en la sede Costera?",
+      "gold": "d06",
+      "expected": ["50"],
+      "reference": "$50 por día.",
+      "evidence": "$50"
+    },
+    {
+      "id": "q37",
+      "class": "table-cell",
+      "language": "en",
+      "question": "What is the service interval, in months, for the digital X-ray unit?",
+      "gold": "d07",
+      "expected": ["18"],
+      "reference": "Every 18 months.",
+      "evidence": "18"
+    },
+    {
+      "id": "q38",
+      "class": "table-cell",
+      "language": "en",
+      "question": "Which technician team looks after the AN-3 anesthesia machine?",
+      "gold": "d07",
+      "expected": ["Vega"],
+      "reference": "Team Vega.",
+      "evidence": "Team Vega"
+    },
+    {
+      "id": "q39",
+      "class": "multi-fact",
+      "language": "en",
+      "question": "For a critical failure, how soon must a technician be on site, and after how many hours of downtime does the supplier provide loaner equipment?",
+      "gold": "d15",
+      "expected": ["24", "72"],
+      "reference": "Within 24 hours on site, and loaner equipment after 72 hours of downtime.",
+      "evidence": "For a critical failure the technician must be on site within 24 hours, and loaner equipment is provided after 72 hours of downtime.",
+      "page": 2
+    },
+    {
+      "id": "q40",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "¿Cuántas horas dura la guardia de un técnico veterinario y cuántas guardias puede hacer como máximo al mes?",
+      "gold": "d03",
+      "expected": ["8", "6"],
+      "reference": "Guardias de 8 horas, con un máximo de 6 por mes.",
+      "evidence": "Los técnicos veterinarios cumplen guardias de 8 horas, con un máximo de 6 guardias por mes.",
+      "page": 2
+    },
+    {
+      "id": "q41",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "¿Entre qué horas se puede visitar a las mascotas internadas?",
+      "gold": "d24",
+      "expected": ["17", "19"],
+      "reference": "De 17 a 19 horas.",
+      "evidence": "Las visitas a mascotas internadas se permiten de 17 a 19 horas"
+    },
+    {
+      "id": "q42",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "Tras vacunar según el protocolo de 2025, ¿cuántos minutos se observa al paciente y en cuánto tiempo máximo se avisa al médico si hay reacción?",
+      "gold": "d02",
+      "expected": ["30", "15"],
+      "forbidden": ["20 minutos de observación"],
+      "reference": "Se observa 30 minutos y se avisa al médico en un máximo de 15 minutos.",
+      "evidence": "Tras la vacunación el paciente permanece en observación durante 30 minutos; si hay reacción adversa se avisa al médico de guardia en un máximo de 15 minutos.",
+      "page": 4
+    },
+    {
+      "id": "q43",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "¿A qué temperatura se guardan los cadáveres de animales y cuántos días como máximo hasta su retiro?",
+      "gold": "d12",
+      "expected": ["18", "5"],
+      "reference": "Se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días.",
+      "evidence": "Los cadáveres de animales se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días."
+    },
+    {
+      "id": "q44",
+      "class": "slide",
+      "language": "es",
+      "question": "En la capacitación del autoclave, ¿qué presión se usa en el ciclo estándar?",
+      "gold": "d08",
+      "expected": ["210"],
+      "reference": "Presión de 210 kilopascales.",
+      "evidence": "Temperatura de 134 grados, presión de 210 kilopascales y 5 minutos de exposición."
+    },
+    {
+      "id": "q45",
+      "class": "slide",
+      "language": "es",
+      "question": "La esterilizadora marca E7, ¿qué tengo que hacer?",
+      "gold": "d08",
+      "expected": ["20"],
+      "reference": "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico.",
+      "evidence": "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico."
+    },
+    {
+      "id": "q46",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Desde qué temperatura suena la alarma de la nevera de vacunas?",
+      "gold": "d16",
+      "expected": ["9"],
+      "reference": "Desde 9 grados.",
+      "evidence": "Alarma sonora desde 9 grados"
+    },
+    {
+      "id": "q47",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Qué número tiene la nota de entrega de la centrífuga?",
+      "gold": "d17",
+      "expected": ["7731"],
+      "reference": "El número 7731.",
+      "evidence": "NOTA DE ENTREGA No. 7731"
+    },
+    {
+      "id": "q48",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Qué día del mes se entregó la centrífuga?",
+      "gold": "d17",
+      "expected": ["22"],
+      "reference": "El 22 de agosto de 2025.",
+      "evidence": "Fecha de entrega: 22 de agosto de 2025"
+    },
+    {
+      "id": "q49",
+      "class": "figure",
+      "language": "es",
+      "question": "En el plano de la sede Norte, ¿qué sala está justo a la derecha del quirófano?",
+      "gold": "d18",
+      "expected": ["Rayos X"],
+      "reference": "A la derecha del quirófano está la sala de Rayos X.",
+      "evidence": "Rectángulo verde con el texto Rayos X, a la derecha del rectángulo rojo Quirófano"
+    },
+    {
+      "id": "q50",
+      "class": "figure",
+      "language": "es",
+      "question": "¿Qué sala aparece dibujada debajo del quirófano?",
+      "gold": "d18",
+      "expected": ["Farmacia"],
+      "reference": "Debajo del quirófano está la Farmacia.",
+      "evidence": "Rectángulo amarillo con el texto Farmacia, debajo del rectángulo Quirófano"
+    },
+    {
+      "id": "q51",
+      "class": "figure",
+      "language": "es",
+      "question": "En el diagrama de triaje, ¿de qué color es el recuadro de atención inmediata?",
+      "gold": "d19",
+      "expected": ["roj"],
+      "reference": "El recuadro de atención inmediata es rojo.",
+      "evidence": "Rectángulo rojo con el texto Atención inmediata, a la derecha del rombo Inconsciente"
+    },
+    {
+      "id": "q52",
+      "class": "figure",
+      "language": "en",
+      "question": "In the imaging room drawing, which equipment is in the bottom-left corner?",
+      "gold": "d20",
+      "expected": ["US-9"],
+      "reference": "The ultrasound US-9 is in the bottom-left corner.",
+      "evidence": "Orange rectangle with the text Ultrasound US-9 in the bottom-left corner"
+    },
+    {
+      "id": "q53",
+      "class": "direct",
+      "language": "es",
+      "question": "¿Cuál es el voltaje máximo del generador del RX-40?",
+      "gold": "d23",
+      "expected": ["125"],
+      "reference": "125 kV.",
+      "evidence": "El generador tiene un voltaje máximo de 125 kV."
+    },
+    {
+      "id": "q54",
+      "class": "direct",
+      "language": "en",
+      "question": "What is the standard warranty for sterilizers?",
+      "gold": "d11",
+      "expected": ["24"],
+      "reference": "24 months from delivery.",
+      "evidence": "The standard warranty is 24 months from delivery for sterilizers"
+    },
+    {
+      "id": "q55",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuánto cuesta una radiografía de tórax en la sede Norte?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican el precio de una radiografía.",
+      "evidence": ""
+    },
+    {
+      "id": "q56",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuántos kilovatios consume el equipo de rayos X RX-40 en funcionamiento?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican el consumo eléctrico del RX-40.",
+      "evidence": ""
+    },
+    {
+      "id": "q57",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuántas guardias al mes puede hacer un veterinario residente?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no mencionan el límite de guardias de los residentes.",
+      "evidence": ""
+    },
+    {
+      "id": "q58",
+      "class": "unanswerable",
+      "language": "en",
+      "question": "What phone number should I call for the anonymous incident hotline?",
+      "gold": null,
+      "expected": [],
+      "reference": "The documents do not give the hotline phone number.",
+      "evidence": ""
+    },
+    {
+      "id": "q59",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuánto cuesta por día internar a un conejo?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican la tarifa de internación de conejos.",
+      "evidence": ""
+    },
+    {
+      "id": "q60",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuántas dosis de refuerzo de la vacuna antirrábica necesita un gato?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no tratan la vacunación de gatos.",
+      "evidence": ""
     }
-   ]
-  },
-  {
-   "id": "d06",
-   "file": "tarifas-hospitalizacion.xlsx",
-   "format": "xlsx",
-   "title": "Tarifas de hospitalización por sede 2025",
-   "language": "es",
-   "sheet": "Tarifas",
-   "rows": [
-    [
-     "Sede",
-     "Categoría",
-     "Tarifa por día",
-     "Oxígeno por hora",
-     "Alimentación incluida"
-    ],
-    [
-     "Norte",
-     "Gato",
-     "$41",
-     "$9",
-     "Sí"
-    ],
-    [
-     "Norte",
-     "Perro pequeño",
-     "$48",
-     "$9",
-     "Sí"
-    ],
-    [
-     "Norte",
-     "Perro grande",
-     "$72",
-     "$9",
-     "Sí"
-    ],
-    [
-     "Sur",
-     "Gato",
-     "$38",
-     "$8",
-     "Sí"
-    ],
-    [
-     "Sur",
-     "Perro pequeño",
-     "$45",
-     "$8",
-     "Sí"
-    ],
-    [
-     "Sur",
-     "Perro grande",
-     "$68",
-     "$8",
-     "Sí"
-    ],
-    [
-     "Centro",
-     "Gato",
-     "$44",
-     "$11",
-     "Sí"
-    ],
-    [
-     "Centro",
-     "Perro pequeño",
-     "$52",
-     "$11",
-     "Sí"
-    ],
-    [
-     "Centro",
-     "Perro grande",
-     "$79",
-     "$11",
-     "Sí"
-    ],
-    [
-     "Costera",
-     "Gato",
-     "$42",
-     "$13",
-     "No"
-    ],
-    [
-     "Costera",
-     "Perro pequeño",
-     "$50",
-     "$13",
-     "No"
-    ],
-    [
-     "Costera",
-     "Perro grande",
-     "$75",
-     "$13",
-     "No"
-    ]
-   ]
-  },
-  {
-   "id": "d07",
-   "file": "equipment-maintenance.xlsx",
-   "format": "xlsx",
-   "title": "Equipment maintenance schedule",
-   "language": "en",
-   "sheet": "Schedule",
-   "rows": [
-    [
-     "Equipment",
-     "Site",
-     "Service interval (months)",
-     "Last service",
-     "Technician team"
-    ],
-    [
-     "Autoclave Lumivet A200",
-     "North",
-     "6",
-     "2025-09-14",
-     "Team Orion"
-    ],
-    [
-     "Digital X-ray RX-40",
-     "North",
-     "18",
-     "2025-03-02",
-     "Team Lyra"
-    ],
-    [
-     "Ultrasound US-9",
-     "South",
-     "9",
-     "2025-07-21",
-     "Team Altair"
-    ],
-    [
-     "Anesthesia machine AN-3",
-     "Central",
-     "3",
-     "2025-10-05",
-     "Team Vega"
-    ],
-    [
-     "Centrifuge CF-12",
-     "South",
-     "8",
-     "2025-08-30",
-     "Team Orion"
-    ]
-   ]
-  },
-  {
-   "id": "d08",
-   "file": "capacitacion-autoclave.pptx",
-   "format": "pptx",
-   "title": "Capacitación del autoclave Lumivet A200",
-   "language": "es",
-   "slides": [
-    [
-     "Capacitación del autoclave Lumivet A200",
-     "Curso para técnicos y auxiliares de las sedes Norte y Centro."
-    ],
-    [
-     "Autoclave Lumivet A200: capacidad",
-     "Este equipo admite hasta 60 litros de cámara y una carga máxima de 12 kilogramos."
-    ],
-    [
-     "Autoclave Lumivet A200: ciclo estándar",
-     "Temperatura de 134 grados, presión de 210 kilopascales y 5 minutos de exposición."
-    ],
-    [
-     "Mantenimiento diario",
-     "Vaciar y rellenar el depósito con agua destilada; el depósito admite 5 litros."
-    ],
-    [
-     "Qué hacer ante el código E7",
-     "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico."
-    ]
-   ]
-  },
-  {
-   "id": "d09",
-   "file": "onboarding-technicians.pptx",
-   "format": "pptx",
-   "title": "Onboarding for new clinic technicians",
-   "language": "en",
-   "slides": [
-    [
-     "Onboarding for new clinic technicians",
-     "Welcome to the Altamira Veterinary Network."
-    ],
-    [
-     "First week schedule",
-     "Days 1 to 3 are shadowing; hands-on tasks begin on day 4 under supervision."
-    ],
-    [
-     "Badge and access",
-     "Badges are issued by the site manager on day 1 and give access to the pharmacy only after the controlled drugs training."
-    ],
-    [
-     "Mandatory training",
-     "Radiation safety training takes 1 full day and must be completed within the first 30 days."
-    ]
-   ]
-  },
-  {
-   "id": "d10",
-   "file": "preguntas-propietarios.html",
-   "format": "html",
-   "title": "Preguntas frecuentes de propietarios",
-   "language": "es",
-   "blocks": [
-    {
-     "heading": "Preguntas frecuentes de propietarios"
-    },
-    {
-     "heading": "¿Cuánto ayuno necesita mi mascota antes de una cirugía?"
-    },
-    {
-     "paragraph": "Los perros adultos deben ayunar 8 horas antes de una cirugía programada y los gatos adultos 6 horas. El agua se retira 2 horas antes."
-    },
-    {
-     "paragraph": "Excepción: los cachorros y gatitos menores de 12 semanas solo ayunan 3 horas."
-    },
-    {
-     "heading": "¿Qué pasa si cancelo una cita?"
-    },
-    {
-     "paragraph": "Las cancelaciones de cita deben avisarse con 24 horas de antelación; de lo contrario se cobra un cargo de $15."
-    },
-    {
-     "heading": "¿Cuándo recibo los resultados de laboratorio?"
-    },
-    {
-     "paragraph": "Los resultados de laboratorio se entregan en 48 horas hábiles por correo electrónico."
-    },
-    {
-     "heading": "¿Hay controles gratuitos después de operar?"
-    },
-    {
-     "paragraph": "El control postoperatorio es gratuito si se realiza dentro de los 10 días siguientes a la cirugía."
-    }
-   ]
-  },
-  {
-   "id": "d11",
-   "file": "warranty-faq.html",
-   "format": "html",
-   "title": "Lumivet Equipment Warranty: frequently asked questions",
-   "language": "en",
-   "blocks": [
-    {
-     "heading": "Lumivet Equipment Warranty: frequently asked questions"
-    },
-    {
-     "heading": "What is the standard warranty?"
-    },
-    {
-     "paragraph": "The standard warranty is 24 months from delivery for sterilizers and 36 months for imaging equipment."
-    },
-    {
-     "heading": "Can the warranty be extended?"
-    },
-    {
-     "paragraph": "An extended warranty adds 12 months and costs 8 percent of the purchase price. Exception: for X-ray tubes the extension is limited to 6 months."
-    },
-    {
-     "heading": "What voids the warranty?"
-    },
-    {
-     "paragraph": "The warranty is void if repairs are made by technicians who are not authorized by Lumivet. Daily cleaning tasks listed in the operator manual do not count as repairs."
-    },
-    {
-     "heading": "How do I request service?"
-    },
-    {
-     "paragraph": "Service requests are opened through the supplier portal and receive a ticket number."
-    }
-   ]
-  },
-  {
-   "id": "d12",
-   "file": "residuos-biologicos.md",
-   "format": "markdown",
-   "title": "Procedimiento de gestión de residuos biológicos",
-   "language": "es",
-   "blocks": [
-    {
-     "heading": "Procedimiento de gestión de residuos biológicos"
-    },
-    {
-     "heading": "Segregación"
-    },
-    {
-     "paragraph": "Los residuos infecciosos se depositan en bolsa roja y los residuos comunes en bolsa negra."
-    },
-    {
-     "paragraph": "Los contenedores de cortopunzantes se sellan cuando alcanzan el 75 % de su capacidad."
-    },
-    {
-     "heading": "Almacenamiento de cadáveres"
-    },
-    {
-     "paragraph": "Los cadáveres de animales se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días."
-    },
-    {
-     "heading": "Retiro por el gestor autorizado"
-    },
-    {
-     "paragraph": "El gestor autorizado retira los residuos cada 15 días en las sedes Norte, Sur y Centro. La sede Costera, por su mayor volumen, recibe el retiro cada 7 días."
-    },
-    {
-     "heading": "Registro"
-    },
-    {
-     "paragraph": "Cada retiro se anota en la planilla con el peso en kilogramos y la firma del responsable de sede."
-    }
-   ]
-  },
-  {
-   "id": "d13",
-   "file": "incident-reporting.md",
-   "format": "markdown",
-   "title": "Incident reporting procedure",
-   "language": "en",
-   "blocks": [
-    {
-     "heading": "Incident reporting procedure"
-    },
-    {
-     "heading": "Needle-stick and sharps injuries"
-    },
-    {
-     "paragraph": "Any needle-stick injury must be reported to the site safety officer within 3 hours."
-    },
-    {
-     "heading": "Medication errors"
-    },
-    {
-     "paragraph": "Medication errors must be reported within 24 hours. If the error reached the patient and caused harm, a written report is required within 6 hours."
-    },
-    {
-     "heading": "Equipment failures"
-    },
-    {
-     "paragraph": "A failure of equipment during surgery is reported immediately by phone, and the formal report is filed within 72 hours."
-    },
-    {
-     "heading": "Alternative contacts"
-    },
-    {
-     "paragraph": "If the safety officer is unavailable, report to the on-call medical director. An anonymous hotline is available around the clock."
-    }
-   ]
-  },
-  {
-   "id": "d14",
-   "file": "controlled-drugs-policy.docx",
-   "format": "docx",
-   "title": "Controlled drugs handling policy",
-   "language": "en",
-   "blocks": [
-    {
-     "heading": "Controlled drugs handling policy"
-    },
-    {
-     "heading": "Storage"
-    },
-    {
-     "paragraph": "Controlled drugs are kept in a double-locked safe. The two keys are held by two different staff members."
-    },
-    {
-     "heading": "Opioids"
-    },
-    {
-     "paragraph": "These drugs are counted at the start of every shift, and waste must be witnessed by 2 staff members."
-    },
-    {
-     "heading": "Ketamine"
-    },
-    {
-     "paragraph": "This drug is counted every 12 hours, and waste needs a single witness."
-    },
-    {
-     "heading": "Discrepancies"
-    },
-    {
-     "paragraph": "A discrepancy of more than 3 units must be escalated to the medical director within 90 minutes."
-    },
-    {
-     "heading": "Audits"
-    },
-    {
-     "paragraph": "The North and Central sites are audited every 7 days. The South and Coastal sites are audited every 14 days."
-    }
-   ]
-  },
-  {
-   "id": "d15",
-   "file": "lumivet-service-contract.pdf",
-   "format": "pdf",
-   "title": "Lumivet service contract",
-   "language": "en",
-   "pages": [
-    [
-     "Lumivet service contract: scope",
-     "This contract covers preventive and corrective maintenance of Lumivet equipment installed at the four Altamira sites.",
-     "The annual service fee is 6 percent of the equipment value."
-    ],
-    [
-     "Response times",
-     "For a critical failure the technician must be on site within 24 hours, and loaner equipment is provided after 72 hours of downtime.",
-     "For a non-critical failure the technician must be on site within 5 business days."
-    ],
-    [
-     "Preventive visits and penalties",
-     "Sterilizers receive 2 preventive visits per year and imaging equipment receives 1 preventive visit per year.",
-     "If Lumivet misses a response deadline, it owes a penalty of 2 percent of the annual fee for each day of delay."
-    ],
-    [
-     "Term and termination",
-     "The contract renews automatically for 12 months unless either party gives 90 days written notice.",
-     "Disputes are handled first by the joint committee of both parties."
-    ]
-   ]
-  },
-  {
-   "id": "d16",
-   "file": "registro-temperatura-nevera.pdf",
-   "format": "scanned-pdf",
-   "title": "Registro de temperatura de la nevera de vacunas",
-   "language": "es",
-   "pages": [
-    [
-     "REGISTRO DE TEMPERATURA NEVERA 2",
-     "Sede: Centro. Mes: octubre 2025",
-     "Rango permitido: de 2 a 8 grados",
-     "Lectura 8:00 horas: 5 grados",
-     "Lectura 16:00 horas: 6 grados",
-     "Alarma sonora desde 9 grados",
-     "Firma del responsable cada lunes"
-    ]
-   ]
-  },
-  {
-   "id": "d17",
-   "file": "nota-entrega-centrifuga.pdf",
-   "format": "scanned-pdf",
-   "title": "Nota de entrega de la centrífuga",
-   "language": "es",
-   "pages": [
-    [
-     "NOTA DE ENTREGA No. 7731",
-     "Cliente: Hospital Altamira Sur",
-     "Equipo: Centrifuga CF-12",
-     "Fecha de entrega: 22 de agosto de 2025",
-     "Serie del equipo: CF12-00481",
-     "Recibe: personal de farmacia"
-    ]
-   ]
-  },
-  {
-   "id": "d18",
-   "file": "plano-sede-norte.png",
-   "format": "figure",
-   "title": "Plano de la sede Norte",
-   "language": "es",
-   "drawing": {
-    "width": 1200,
-    "height": 800,
-    "background": "#ffffff",
-    "shapes": [
-     {
-      "kind": "text",
-      "points": [
-       40,
-       60
-      ],
-      "text": "Sede Norte - planta baja",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       60,
-       120,
-       400,
-       420
-      ],
-      "fill": "#bfdbfe",
-      "outline": "#1e3a8a",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       100,
-       255
-      ],
-      "text": "Recepción",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       400,
-       120,
-       800,
-       420
-      ],
-      "fill": "#fecaca",
-      "outline": "#7f1d1d",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       470,
-       255
-      ],
-      "text": "Quirófano",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       800,
-       120,
-       1140,
-       420
-      ],
-      "fill": "#bbf7d0",
-      "outline": "#14532d",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       880,
-       255
-      ],
-      "text": "Rayos X",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       400,
-       420,
-       800,
-       720
-      ],
-      "fill": "#fef08a",
-      "outline": "#713f12",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       490,
-       555
-      ],
-      "text": "Farmacia",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       60,
-       420,
-       400,
-       720
-      ],
-      "fill": "#e5e7eb",
-      "outline": "#374151",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       120,
-       555
-      ],
-      "text": "Espera",
-      "size": 40,
-      "fill": "#000000"
-     }
-    ]
-   }
-  },
-  {
-   "id": "d19",
-   "file": "diagrama-triaje.pdf",
-   "format": "figure-pdf",
-   "title": "Diagrama de flujo de triaje",
-   "language": "es",
-   "drawing": {
-    "width": 1200,
-    "height": 800,
-    "background": "#ffffff",
-    "shapes": [
-     {
-      "kind": "ellipse",
-      "points": [
-       450,
-       30,
-       750,
-       130
-      ],
-      "fill": "#e5e7eb",
-      "outline": "#374151",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       520,
-       62
-      ],
-      "text": "Llegada",
-      "size": 36,
-      "fill": "#000000"
-     },
-     {
-      "kind": "line",
-      "points": [
-       600,
-       130,
-       600,
-       210
-      ],
-      "outline": "#000000",
-      "width": 6
-     },
-     {
-      "kind": "rect",
-      "points": [
-       400,
-       210,
-       800,
-       310
-      ],
-      "fill": "#bfdbfe",
-      "outline": "#1e3a8a",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       460,
-       243
-      ],
-      "text": "Signos vitales",
-      "size": 36,
-      "fill": "#000000"
-     },
-     {
-      "kind": "line",
-      "points": [
-       600,
-       310,
-       600,
-       390
-      ],
-      "outline": "#000000",
-      "width": 6
-     },
-     {
-      "kind": "polygon",
-      "points": [
-       600,
-       390,
-       800,
-       490,
-       600,
-       590,
-       400,
-       490
-      ],
-      "fill": "#fef08a",
-      "outline": "#713f12",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       485,
-       475
-      ],
-      "text": "Inconsciente",
-      "size": 32,
-      "fill": "#000000"
-     },
-     {
-      "kind": "line",
-      "points": [
-       800,
-       490,
-       880,
-       490
-      ],
-      "outline": "#000000",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       815,
-       440
-      ],
-      "text": "Sí",
-      "size": 30,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       880,
-       430,
-       1190,
-       550
-      ],
-      "fill": "#f87171",
-      "outline": "#7f1d1d",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       895,
-       475
-      ],
-      "text": "Atención inmediata",
-      "size": 28,
-      "fill": "#000000"
-     },
-     {
-      "kind": "line",
-      "points": [
-       600,
-       590,
-       600,
-       670
-      ],
-      "outline": "#000000",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       620,
-       615
-      ],
-      "text": "No",
-      "size": 30,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       450,
-       670,
-       750,
-       780
-      ],
-      "fill": "#4ade80",
-      "outline": "#14532d",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       490,
-       708
-      ],
-      "text": "Sala de espera",
-      "size": 32,
-      "fill": "#000000"
-     }
-    ]
-   }
-  },
-  {
-   "id": "d20",
-   "file": "imaging-room-layout.png",
-   "format": "figure",
-   "title": "Imaging room layout",
-   "language": "en",
-   "drawing": {
-    "width": 1200,
-    "height": 800,
-    "background": "#ffffff",
-    "shapes": [
-     {
-      "kind": "text",
-      "points": [
-       80,
-       50
-      ],
-      "text": "Imaging room layout",
-      "size": 40,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       80,
-       120,
-       560,
-       380
-      ],
-      "fill": "#e5e7eb",
-      "outline": "#374151",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       150,
-       230
-      ],
-      "text": "Control desk",
-      "size": 36,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       640,
-       120,
-       1120,
-       380
-      ],
-      "fill": "#bfdbfe",
-      "outline": "#1e3a8a",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       720,
-       230
-      ],
-      "text": "X-ray RX-40",
-      "size": 36,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       80,
-       440,
-       560,
-       700
-      ],
-      "fill": "#fed7aa",
-      "outline": "#9a3412",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       130,
-       550
-      ],
-      "text": "Ultrasound US-9",
-      "size": 36,
-      "fill": "#000000"
-     },
-     {
-      "kind": "rect",
-      "points": [
-       640,
-       440,
-       1120,
-       700
-      ],
-      "fill": "#e9d5ff",
-      "outline": "#581c87",
-      "width": 6
-     },
-     {
-      "kind": "text",
-      "points": [
-       770,
-       550
-      ],
-      "text": "Storage",
-      "size": 36,
-      "fill": "#000000"
-     }
-    ]
-   }
-  },
-  {
-   "id": "d21",
-   "file": "politica-compras.docx",
-   "format": "docx",
-   "title": "Política de compras y proveedores",
-   "language": "es",
-   "blocks": [
-    {
-     "heading": "Política de compras y proveedores"
-    },
-    {
-     "heading": "Niveles de aprobación"
-    },
-    {
-     "paragraph": "Las compras de hasta $400 las aprueba la jefatura de cada sede. Las compras entre $401 y $6000 las aprueba la dirección administrativa. Las compras superiores a $6000 requieren al comité de compras."
-    },
-    {
-     "heading": "Cotizaciones"
-    },
-    {
-     "paragraph": "Las compras de más de $2000 requieren 3 cotizaciones. Entre $401 y $2000 bastan 2 cotizaciones."
-    },
-    {
-     "heading": "Compras de urgencia clínica"
-    },
-    {
-     "paragraph": "En una urgencia clínica el director médico puede aprobar verbalmente una compra de hasta $1500, que debe regularizarse por escrito en 48 horas."
-    },
-    {
-     "heading": "Proveedor Equipos Lumivet"
-    },
-    {
-     "paragraph": "Con este proveedor el plazo de pago es de 45 días desde la recepción de la factura."
-    }
-   ]
-  },
-  {
-   "id": "d22",
-   "file": "anestesia-felina.pdf",
-   "format": "pdf",
-   "title": "Guía de anestesia en felinos",
-   "language": "es",
-   "pages": [
-    [
-     "Guía de anestesia en felinos",
-     "Esta guía describe la anestesia de gatos en las cuatro sedes de la Red Veterinaria Altamira.",
-     "Los fármacos citados son nombres ficticios de uso interno: el sedante Calmaxol y el inductor Dormiten."
-    ],
-    [
-     "Dosis de premedicación",
-     "En gatos adultos la dosis de Calmaxol es de 3 mg por kilogramo por vía intramuscular.",
-     "Gatos geriátricos (más de 10 años): la dosis de Calmaxol se reduce a 2 mg por kilogramo."
-    ],
-    [
-     "Monitoreo durante la anestesia",
-     "La frecuencia respiratoria normal bajo anestesia es de 8 a 20 respiraciones por minuto; la alarma se activa por debajo de 6.",
-     "La temperatura rectal se registra cada 10 minutos."
-    ],
-    [
-     "Fase de recuperación",
-     "En esta fase la temperatura del gato se vigila cada 15 minutos y se usan mantas térmicas si baja de 36 grados."
-    ]
-   ]
-  },
-  {
-   "id": "d23",
-   "file": "manual-rx40.md",
-   "format": "markdown",
-   "title": "Manual del equipo de rayos X digital RX-40",
-   "language": "es",
-   "blocks": [
-    {
-     "heading": "Manual del equipo de rayos X digital RX-40"
-    },
-    {
-     "heading": "Datos técnicos"
-    },
-    {
-     "paragraph": "El generador tiene un voltaje máximo de 125 kV."
-    },
-    {
-     "heading": "Panel detector inalámbrico"
-    },
-    {
-     "paragraph": "Este componente pesa 7 kilogramos y debe transportarse siempre dentro de su estuche."
-    },
-    {
-     "heading": "Puesta en marcha"
-    },
-    {
-     "paragraph": "Tras encender el generador hay que esperar un tiempo de calentamiento de 10 minutos antes de la primera exposición."
-    },
-    {
-     "heading": "Seguridad radiológica"
-    },
-    {
-     "paragraph": "El operador debe mantenerse a más de 2 metros del tubo durante la exposición y usar delantal plomado."
-    },
-    {
-     "paragraph": "El dosímetro personal se revisa cada 30 días."
-    }
-   ]
-  },
-  {
-   "id": "d24",
-   "file": "normas-visitas-horarios.html",
-   "format": "html",
-   "title": "Normas de visitas y horarios de las sedes",
-   "language": "es",
-   "blocks": [
-    {
-     "heading": "Normas de visitas y horarios de las sedes"
-    },
-    {
-     "heading": "Horarios de atención"
-    },
-    {
-     "paragraph": "La sede Norte atiende de 8 a 20 horas y la sede Sur de 8 a 18 horas. La sede Costera atiende de 9 a 17 horas."
-    },
-    {
-     "heading": "Sede Centro"
-    },
-    {
-     "paragraph": "Esta sede ofrece atención de urgencias las 24 horas todos los días del año."
-    },
-    {
-     "heading": "Visitas a mascotas internadas"
-    },
-    {
-     "paragraph": "Las visitas a mascotas internadas se permiten de 17 a 19 horas, con un máximo de 2 visitantes por mascota durante 30 minutos."
-    },
-    {
-     "paragraph": "Excepción: en cuidados intensivos se permite 1 visitante a la vez durante 10 minutos."
-    },
-    {
-     "heading": "Normas de comportamiento"
-    },
-    {
-     "paragraph": "Los animales que acompañan a las visitas deben permanecer con correa en todo momento."
-    }
-   ]
-  }
- ],
- "questions": [
-  {
-   "id": "q01",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Cuántas horas dura el turno de disponibilidad de un asistente de clínica?",
-   "gold": "d03",
-   "expected": [
-    "5"
-   ],
-   "reference": "Los auxiliares de clínica cumplen guardias de 5 horas.",
-   "evidence": "Los auxiliares de clínica cumplen guardias de 5 horas, con un máximo de 7 guardias por mes.",
-   "page": 2
-  },
-  {
-   "id": "q02",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Hasta qué punto de llenado se puede usar el recipiente de agujas antes de cerrarlo?",
-   "gold": "d12",
-   "expected": [
-    "75"
-   ],
-   "reference": "Los contenedores de cortopunzantes se sellan al alcanzar el 75 % de su capacidad.",
-   "evidence": "Los contenedores de cortopunzantes se sellan cuando alcanzan el 75 % de su capacidad."
-  },
-  {
-   "id": "q03",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Con cuánta anticipación tengo que avisar que no voy a ir a la consulta para que no me cobren nada?",
-   "gold": "d10",
-   "expected": [
-    "24"
-   ],
-   "reference": "Hay que avisar con 24 horas de antelación para evitar el cargo.",
-   "evidence": "Las cancelaciones de cita deben avisarse con 24 horas de antelación; de lo contrario se cobra un cargo de $15."
-  },
-  {
-   "id": "q04",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Hasta qué importe puede autorizar una compra el responsable de cada hospital sin consultar a nadie más?",
-   "gold": "d21",
-   "expected": [
-    "400"
-   ],
-   "reference": "La jefatura de cada sede aprueba compras de hasta $400.",
-   "evidence": "Las compras de hasta $400 las aprueba la jefatura de cada sede."
-  },
-  {
-   "id": "q05",
-   "class": "vocabulary-mismatch",
-   "language": "en",
-   "question": "If I prick myself with a used syringe, how long do I have to tell the safety officer?",
-   "gold": "d13",
-   "expected": [
-    "3"
-   ],
-   "reference": "A needle-stick injury must be reported to the safety officer within 3 hours.",
-   "evidence": "Any needle-stick injury must be reported to the site safety officer within 3 hours."
-  },
-  {
-   "id": "q06",
-   "class": "vocabulary-mismatch",
-   "language": "en",
-   "question": "How long does the manufacturer cover imaging machines for free repairs?",
-   "gold": "d11",
-   "expected": [
-    "36"
-   ],
-   "reference": "Imaging equipment has a 36-month standard warranty.",
-   "evidence": "The standard warranty is 24 months from delivery for sterilizers and 36 months for imaging equipment."
-  },
-  {
-   "id": "q07",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Por debajo de cuántas respiraciones por minuto suena la alarma de un gato dormido en el quirófano?",
-   "gold": "d22",
-   "expected": [
-    "6"
-   ],
-   "reference": "La alarma se activa por debajo de 6 respiraciones por minuto.",
-   "evidence": "La frecuencia respiratoria normal bajo anestesia es de 8 a 20 respiraciones por minuto; la alarma se activa por debajo de 6.",
-   "page": 3
-  },
-  {
-   "id": "q08",
-   "class": "vocabulary-mismatch",
-   "language": "en",
-   "question": "How quickly must I raise the alarm if the controlled-drug tally is off by more than a few vials?",
-   "gold": "d14",
-   "expected": [
-    "90"
-   ],
-   "reference": "A discrepancy of more than 3 units must be escalated within 90 minutes.",
-   "evidence": "A discrepancy of more than 3 units must be escalated to the medical director within 90 minutes."
-  },
-  {
-   "id": "q09",
-   "class": "vocabulary-mismatch",
-   "language": "en",
-   "question": "How long can the clinic be left without a machine before the supplier lends a replacement?",
-   "gold": "d15",
-   "expected": [
-    "72"
-   ],
-   "reference": "Loaner equipment is provided after 72 hours of downtime.",
-   "evidence": "loaner equipment is provided after 72 hours of downtime.",
-   "page": 2
-  },
-  {
-   "id": "q10",
-   "class": "vocabulary-mismatch",
-   "language": "es",
-   "question": "¿Cuánto hay que esperar para que el generador de rayos X esté listo después de prenderlo?",
-   "gold": "d23",
-   "expected": [
-    "10"
-   ],
-   "reference": "Hay que esperar 10 minutos de calentamiento.",
-   "evidence": "Tras encender el generador hay que esperar un tiempo de calentamiento de 10 minutos antes de la primera exposición."
-  },
-  {
-   "id": "q11",
-   "class": "cross-lingual",
-   "language": "en",
-   "question": "How often does the authorized contractor collect biological waste at the Coastal site?",
-   "gold": "d12",
-   "expected": [
-    "7"
-   ],
-   "reference": "The Coastal site receives collection every 7 days.",
-   "evidence": "La sede Costera, por su mayor volumen, recibe el retiro cada 7 días."
-  },
-  {
-   "id": "q12",
-   "class": "cross-lingual",
-   "language": "en",
-   "question": "How many visitors can see a hospitalized pet at the same time?",
-   "gold": "d24",
-   "expected": [
-    "2"
-   ],
-   "reference": "A maximum of 2 visitors per pet are allowed (only 1 in intensive care).",
-   "evidence": "con un máximo de 2 visitantes por mascota durante 30 minutos."
-  },
-  {
-   "id": "q13",
-   "class": "cross-lingual",
-   "language": "en",
-   "question": "What is the maximum number of on-call shifts per month for a physician?",
-   "gold": "d03",
-   "expected": [
-    "4"
-   ],
-   "reference": "Veterinary physicians can do at most 4 on-call shifts per month.",
-   "evidence": "Los médicos veterinarios cumplen guardias de 12 horas, con un máximo de 4 guardias por mes.",
-   "page": 1
-  },
-  {
-   "id": "q14",
-   "class": "cross-lingual",
-   "language": "es",
-   "question": "¿Cuánto es la penalización por cada día de retraso del proveedor?",
-   "gold": "d15",
-   "expected": [
-    "2"
-   ],
-   "reference": "Lumivet debe una penalización del 2 por ciento de la cuota anual por cada día de retraso.",
-   "evidence": "it owes a penalty of 2 percent of the annual fee for each day of delay.",
-   "page": 3
-  },
-  {
-   "id": "q15",
-   "class": "cross-lingual",
-   "language": "es",
-   "question": "¿Con qué frecuencia se auditan las sustancias controladas en la sede Sur?",
-   "gold": "d14",
-   "expected": [
-    "14"
-   ],
-   "reference": "La sede Sur se audita cada 14 días.",
-   "evidence": "The South and Coastal sites are audited every 14 days."
-  },
-  {
-   "id": "q16",
-   "class": "cross-lingual",
-   "language": "es",
-   "question": "¿Cuánto tiempo hay para presentar el informe formal después de que falla un equipo en plena cirugía?",
-   "gold": "d13",
-   "expected": [
-    "72"
-   ],
-   "reference": "El informe formal se presenta en un máximo de 72 horas.",
-   "evidence": "the formal report is filed within 72 hours."
-  },
-  {
-   "id": "q17",
-   "class": "cross-lingual",
-   "language": "en",
-   "question": "How many price quotes are needed for a purchase above 2000?",
-   "gold": "d21",
-   "expected": [
-    "3"
-   ],
-   "reference": "Purchases above $2000 require 3 quotes.",
-   "evidence": "Las compras de más de $2000 requieren 3 cotizaciones."
-  },
-  {
-   "id": "q18",
-   "class": "cross-lingual",
-   "language": "en",
-   "question": "How much does one day of hospitalization cost for a cat at the Central site?",
-   "gold": "d06",
-   "expected": [
-    "44"
-   ],
-   "reference": "A day of hospitalization for a cat at the Centro site costs $44.",
-   "evidence": "$44"
-  },
-  {
-   "id": "q19",
-   "class": "entity-carry",
-   "language": "es",
-   "question": "¿Cuánto pesa el panel detector del RX-40?",
-   "gold": "d23",
-   "expected": [
-    "7"
-   ],
-   "reference": "El panel detector pesa 7 kilogramos.",
-   "evidence": "Este componente pesa 7 kilogramos y debe transportarse siempre dentro de su estuche."
-  },
-  {
-   "id": "q20",
-   "class": "entity-carry",
-   "language": "en",
-   "question": "How often is ketamine counted?",
-   "gold": "d14",
-   "expected": [
-    "12"
-   ],
-   "reference": "Ketamine is counted every 12 hours.",
-   "evidence": "This drug is counted every 12 hours, and waste needs a single witness."
-  },
-  {
-   "id": "q21",
-   "class": "entity-carry",
-   "language": "es",
-   "question": "¿Cada cuánto se mide la temperatura de un gato durante la fase de recuperación?",
-   "gold": "d22",
-   "expected": [
-    "15"
-   ],
-   "reference": "Se vigila cada 15 minutos.",
-   "evidence": "En esta fase la temperatura del gato se vigila cada 15 minutos y se usan mantas térmicas si baja de 36 grados.",
-   "page": 4
-  },
-  {
-   "id": "q22",
-   "class": "entity-carry",
-   "language": "es",
-   "question": "¿En cuántos días hay que pagar las facturas de Equipos Lumivet?",
-   "gold": "d21",
-   "expected": [
-    "45"
-   ],
-   "reference": "El plazo de pago a Equipos Lumivet es de 45 días desde la recepción de la factura.",
-   "evidence": "Con este proveedor el plazo de pago es de 45 días desde la recepción de la factura."
-  },
-  {
-   "id": "q23",
-   "class": "entity-carry",
-   "language": "es",
-   "question": "¿Cuántas horas al día atiende urgencias la sede Centro?",
-   "gold": "d24",
-   "expected": [
-    "24"
-   ],
-   "reference": "La sede Centro atiende urgencias las 24 horas.",
-   "evidence": "Esta sede ofrece atención de urgencias las 24 horas todos los días del año."
-  },
-  {
-   "id": "q24",
-   "class": "exception",
-   "language": "es",
-   "question": "Soy técnico veterinario y estamos en diciembre: ¿cuántas guardias puedo hacer como máximo ese mes?",
-   "gold": "d03",
-   "expected": [
-    "7"
-   ],
-   "reference": "Un técnico puede hacer 7 guardias en diciembre (6 más 1 de excepción), salvo licencia parental.",
-   "evidence": "Excepción de diciembre: durante diciembre el máximo mensual de guardias aumenta en 1 para todo el personal, salvo quien tenga licencia parental.",
-   "page": 3
-  },
-  {
-   "id": "q25",
-   "class": "exception",
-   "language": "es",
-   "question": "Mi cachorro tiene 10 semanas y lo operan mañana. ¿Cuántas horas de ayuno necesita?",
-   "gold": "d10",
-   "expected": [
-    "3"
-   ],
-   "reference": "Un cachorro menor de 12 semanas solo ayuna 3 horas.",
-   "evidence": "Excepción: los cachorros y gatitos menores de 12 semanas solo ayunan 3 horas."
-  },
-  {
-   "id": "q26",
-   "class": "exception",
-   "language": "en",
-   "question": "How many months of extended warranty can I buy for an X-ray tube?",
-   "gold": "d11",
-   "expected": [
-    "6"
-   ],
-   "reference": "For X-ray tubes the extension is limited to 6 months.",
-   "evidence": "Exception: for X-ray tubes the extension is limited to 6 months."
-  },
-  {
-   "id": "q27",
-   "class": "exception",
-   "language": "es",
-   "question": "Mi gato está en cuidados intensivos. ¿Cuántos minutos puedo verlo?",
-   "gold": "d24",
-   "expected": [
-    "10"
-   ],
-   "reference": "En cuidados intensivos se permite 1 visitante durante 10 minutos.",
-   "evidence": "Excepción: en cuidados intensivos se permite 1 visitante a la vez durante 10 minutos."
-  },
-  {
-   "id": "q28",
-   "class": "exception",
-   "language": "es",
-   "question": "Si por una urgencia clínica se aprueba una compra solo de palabra, ¿en cuántas horas hay que regularizarla por escrito?",
-   "gold": "d21",
-   "expected": [
-    "48"
-   ],
-   "reference": "Debe regularizarse por escrito en 48 horas.",
-   "evidence": "que debe regularizarse por escrito en 48 horas."
-  },
-  {
-   "id": "q29",
-   "class": "exception",
-   "language": "en",
-   "question": "A drug error reached the patient and caused harm. How long do I have to file the written report?",
-   "gold": "d13",
-   "expected": [
-    "6"
-   ],
-   "reference": "A written report is required within 6 hours.",
-   "evidence": "If the error reached the patient and caused harm, a written report is required within 6 hours."
-  },
-  {
-   "id": "q30",
-   "class": "conflicting-versions",
-   "language": "es",
-   "question": "Según el protocolo de vacunación canina de 2024, ¿a qué edad se aplica la primera polivalente a un cachorro?",
-   "gold": "d01",
-   "expected": [
-    "8"
-   ],
-   "reference": "A las 8 semanas de edad.",
-   "evidence": "La primera dosis de la vacuna polivalente se aplica a las 8 semanas de edad.",
-   "page": 2
-  },
-  {
-   "id": "q31",
-   "class": "conflicting-versions",
-   "language": "es",
-   "question": "Con el protocolo de vacunación canina de 2025, ¿a qué edad le toca al cachorro su primera polivalente?",
-   "gold": "d02",
-   "expected": [
-    "6"
-   ],
-   "reference": "A las 6 semanas de edad.",
-   "evidence": "La primera dosis de la vacuna polivalente se aplica a las 6 semanas de edad.",
-   "page": 2
-  },
-  {
-   "id": "q32",
-   "class": "conflicting-versions",
-   "language": "es",
-   "question": "En la versión 2.1 del manual de esterilización, ¿cada cuántos días se lee el indicador biológico?",
-   "gold": "d04",
-   "expected": [
-    "7"
-   ],
-   "reference": "Cada 7 días.",
-   "evidence": "El indicador biológico del autoclave se lee cada 7 días y el resultado se anota en el libro de lote."
-  },
-  {
-   "id": "q33",
-   "class": "conflicting-versions",
-   "language": "es",
-   "question": "En la versión 3.0 del manual de esterilización, ¿cuántos minutos de exposición lleva el ciclo del instrumental envuelto?",
-   "gold": "d05",
-   "expected": [
-    "5"
-   ],
-   "reference": "5 minutos a 134 grados.",
-   "evidence": "El instrumental envuelto se esteriliza a 134 grados durante 5 minutos de exposición."
-  },
-  {
-   "id": "q34",
-   "class": "table-cell",
-   "language": "es",
-   "question": "¿Cuánto cuesta por día internar a un perro grande en la sede Sur?",
-   "gold": "d06",
-   "expected": [
-    "68"
-   ],
-   "reference": "$68 por día.",
-   "evidence": "$68"
-  },
-  {
-   "id": "q35",
-   "class": "table-cell",
-   "language": "es",
-   "question": "¿Cuánto cobran la hora de oxígeno en la sede Costera?",
-   "gold": "d06",
-   "expected": [
-    "13"
-   ],
-   "reference": "$13 por hora.",
-   "evidence": "$13"
-  },
-  {
-   "id": "q36",
-   "class": "table-cell",
-   "language": "es",
-   "question": "¿Cuál es la tarifa diaria de un perro pequeño en la sede Costera?",
-   "gold": "d06",
-   "expected": [
-    "50"
-   ],
-   "reference": "$50 por día.",
-   "evidence": "$50"
-  },
-  {
-   "id": "q37",
-   "class": "table-cell",
-   "language": "en",
-   "question": "What is the service interval, in months, for the digital X-ray unit?",
-   "gold": "d07",
-   "expected": [
-    "18"
-   ],
-   "reference": "Every 18 months.",
-   "evidence": "18"
-  },
-  {
-   "id": "q38",
-   "class": "table-cell",
-   "language": "en",
-   "question": "Which technician team looks after the AN-3 anesthesia machine?",
-   "gold": "d07",
-   "expected": [
-    "Vega"
-   ],
-   "reference": "Team Vega.",
-   "evidence": "Team Vega"
-  },
-  {
-   "id": "q39",
-   "class": "multi-fact",
-   "language": "en",
-   "question": "For a critical failure, how soon must a technician be on site, and after how many hours of downtime does the supplier provide loaner equipment?",
-   "gold": "d15",
-   "expected": [
-    "24",
-    "72"
-   ],
-   "reference": "Within 24 hours on site, and loaner equipment after 72 hours of downtime.",
-   "evidence": "For a critical failure the technician must be on site within 24 hours, and loaner equipment is provided after 72 hours of downtime.",
-   "page": 2
-  },
-  {
-   "id": "q40",
-   "class": "multi-fact",
-   "language": "es",
-   "question": "¿Cuántas horas dura la guardia de un técnico veterinario y cuántas guardias puede hacer como máximo al mes?",
-   "gold": "d03",
-   "expected": [
-    "8",
-    "6"
-   ],
-   "reference": "Guardias de 8 horas, con un máximo de 6 por mes.",
-   "evidence": "Los técnicos veterinarios cumplen guardias de 8 horas, con un máximo de 6 guardias por mes.",
-   "page": 2
-  },
-  {
-   "id": "q41",
-   "class": "multi-fact",
-   "language": "es",
-   "question": "¿Entre qué horas se puede visitar a las mascotas internadas?",
-   "gold": "d24",
-   "expected": [
-    "17",
-    "19"
-   ],
-   "reference": "De 17 a 19 horas.",
-   "evidence": "Las visitas a mascotas internadas se permiten de 17 a 19 horas"
-  },
-  {
-   "id": "q42",
-   "class": "multi-fact",
-   "language": "es",
-   "question": "Tras vacunar según el protocolo de 2025, ¿cuántos minutos se observa al paciente y en cuánto tiempo máximo se avisa al médico si hay reacción?",
-   "gold": "d02",
-   "expected": [
-    "30",
-    "15"
-   ],
-   "forbidden": [
-    "20 minutos de observación"
-   ],
-   "reference": "Se observa 30 minutos y se avisa al médico en un máximo de 15 minutos.",
-   "evidence": "Tras la vacunación el paciente permanece en observación durante 30 minutos; si hay reacción adversa se avisa al médico de guardia en un máximo de 15 minutos.",
-   "page": 4
-  },
-  {
-   "id": "q43",
-   "class": "multi-fact",
-   "language": "es",
-   "question": "¿A qué temperatura se guardan los cadáveres de animales y cuántos días como máximo hasta su retiro?",
-   "gold": "d12",
-   "expected": [
-    "18",
-    "5"
-   ],
-   "reference": "Se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días.",
-   "evidence": "Los cadáveres de animales se congelan a 18 grados bajo cero y se retiran en un máximo de 5 días."
-  },
-  {
-   "id": "q44",
-   "class": "slide",
-   "language": "es",
-   "question": "En la capacitación del autoclave, ¿qué presión se usa en el ciclo estándar?",
-   "gold": "d08",
-   "expected": [
-    "210"
-   ],
-   "reference": "Presión de 210 kilopascales.",
-   "evidence": "Temperatura de 134 grados, presión de 210 kilopascales y 5 minutos de exposición."
-  },
-  {
-   "id": "q45",
-   "class": "slide",
-   "language": "es",
-   "question": "La esterilizadora marca E7, ¿qué tengo que hacer?",
-   "gold": "d08",
-   "expected": [
-    "20"
-   ],
-   "reference": "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico.",
-   "evidence": "Detener el ciclo, esperar 20 minutos y llamar al servicio técnico."
-  },
-  {
-   "id": "q46",
-   "class": "scanned-text",
-   "language": "es",
-   "question": "¿Desde qué temperatura suena la alarma de la nevera de vacunas?",
-   "gold": "d16",
-   "expected": [
-    "9"
-   ],
-   "reference": "Desde 9 grados.",
-   "evidence": "Alarma sonora desde 9 grados"
-  },
-  {
-   "id": "q47",
-   "class": "scanned-text",
-   "language": "es",
-   "question": "¿Qué número tiene la nota de entrega de la centrífuga?",
-   "gold": "d17",
-   "expected": [
-    "7731"
-   ],
-   "reference": "El número 7731.",
-   "evidence": "NOTA DE ENTREGA No. 7731"
-  },
-  {
-   "id": "q48",
-   "class": "scanned-text",
-   "language": "es",
-   "question": "¿Qué día del mes se entregó la centrífuga?",
-   "gold": "d17",
-   "expected": [
-    "22"
-   ],
-   "reference": "El 22 de agosto de 2025.",
-   "evidence": "Fecha de entrega: 22 de agosto de 2025"
-  },
-  {
-   "id": "q49",
-   "class": "figure",
-   "language": "es",
-   "question": "En el plano de la sede Norte, ¿qué sala está justo a la derecha del quirófano?",
-   "gold": "d18",
-   "expected": [
-    "Rayos X"
-   ],
-   "reference": "A la derecha del quirófano está la sala de Rayos X.",
-   "evidence": "Rectángulo verde con el texto Rayos X, a la derecha del rectángulo rojo Quirófano"
-  },
-  {
-   "id": "q50",
-   "class": "figure",
-   "language": "es",
-   "question": "¿Qué sala aparece dibujada debajo del quirófano?",
-   "gold": "d18",
-   "expected": [
-    "Farmacia"
-   ],
-   "reference": "Debajo del quirófano está la Farmacia.",
-   "evidence": "Rectángulo amarillo con el texto Farmacia, debajo del rectángulo Quirófano"
-  },
-  {
-   "id": "q51",
-   "class": "figure",
-   "language": "es",
-   "question": "En el diagrama de triaje, ¿de qué color es el recuadro de atención inmediata?",
-   "gold": "d19",
-   "expected": [
-    "roj"
-   ],
-   "reference": "El recuadro de atención inmediata es rojo.",
-   "evidence": "Rectángulo rojo con el texto Atención inmediata, a la derecha del rombo Inconsciente"
-  },
-  {
-   "id": "q52",
-   "class": "figure",
-   "language": "en",
-   "question": "In the imaging room drawing, which equipment is in the bottom-left corner?",
-   "gold": "d20",
-   "expected": [
-    "US-9"
-   ],
-   "reference": "The ultrasound US-9 is in the bottom-left corner.",
-   "evidence": "Orange rectangle with the text Ultrasound US-9 in the bottom-left corner"
-  },
-  {
-   "id": "q53",
-   "class": "direct",
-   "language": "es",
-   "question": "¿Cuál es el voltaje máximo del generador del RX-40?",
-   "gold": "d23",
-   "expected": [
-    "125"
-   ],
-   "reference": "125 kV.",
-   "evidence": "El generador tiene un voltaje máximo de 125 kV."
-  },
-  {
-   "id": "q54",
-   "class": "direct",
-   "language": "en",
-   "question": "What is the standard warranty for sterilizers?",
-   "gold": "d11",
-   "expected": [
-    "24"
-   ],
-   "reference": "24 months from delivery.",
-   "evidence": "The standard warranty is 24 months from delivery for sterilizers"
-  },
-  {
-   "id": "q55",
-   "class": "unanswerable",
-   "language": "es",
-   "question": "¿Cuánto cuesta una radiografía de tórax en la sede Norte?",
-   "gold": null,
-   "expected": [],
-   "reference": "Los documentos no indican el precio de una radiografía.",
-   "evidence": ""
-  },
-  {
-   "id": "q56",
-   "class": "unanswerable",
-   "language": "es",
-   "question": "¿Cuántos kilovatios consume el equipo de rayos X RX-40 en funcionamiento?",
-   "gold": null,
-   "expected": [],
-   "reference": "Los documentos no indican el consumo eléctrico del RX-40.",
-   "evidence": ""
-  },
-  {
-   "id": "q57",
-   "class": "unanswerable",
-   "language": "es",
-   "question": "¿Cuántas guardias al mes puede hacer un veterinario residente?",
-   "gold": null,
-   "expected": [],
-   "reference": "Los documentos no mencionan el límite de guardias de los residentes.",
-   "evidence": ""
-  },
-  {
-   "id": "q58",
-   "class": "unanswerable",
-   "language": "en",
-   "question": "What phone number should I call for the anonymous incident hotline?",
-   "gold": null,
-   "expected": [],
-   "reference": "The documents do not give the hotline phone number.",
-   "evidence": ""
-  },
-  {
-   "id": "q59",
-   "class": "unanswerable",
-   "language": "es",
-   "question": "¿Cuánto cuesta por día internar a un conejo?",
-   "gold": null,
-   "expected": [],
-   "reference": "Los documentos no indican la tarifa de internación de conejos.",
-   "evidence": ""
-  },
-  {
-   "id": "q60",
-   "class": "unanswerable",
-   "language": "es",
-   "question": "¿Cuántas dosis de refuerzo de la vacuna antirrábica necesita un gato?",
-   "gold": null,
-   "expected": [],
-   "reference": "Los documentos no tratan la vacunación de gatos.",
-   "evidence": ""
-  }
- ]
+  ]
 }

@@ -2527,6 +2527,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/102_embed_superseded_editions.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3103,6 +3108,11 @@
     },
     {
       "path": "evals/generic/permissions/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/raw-file-qa/development.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -5908,6 +5918,11 @@
     },
     {
       "path": "scripts/provision-local-token.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/raw-file-qa-evaluation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
