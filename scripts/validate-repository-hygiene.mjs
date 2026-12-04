@@ -48,6 +48,7 @@ const allowedRootDirectories = new Set([
   "db",
   "docs",
   "evals",
+  "examples",
   "ops",
   "packages",
   "patches",
@@ -102,6 +103,9 @@ function classify(file) {
   }
   if (/^contracts\//.test(file) || file === "pnpm-lock.yaml") {
     return ["PRODUCT_CONTRACT", "versioned interface or dependency contract"];
+  }
+  if (/^examples\//.test(file)) {
+    return ["PRODUCT_DOCUMENTATION", "reference client example"];
   }
   if (/^reports\//.test(file)) {
     return ["GENERATED_CANONICAL", "reproducible product report"];
