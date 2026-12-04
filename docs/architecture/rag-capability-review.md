@@ -129,3 +129,20 @@ What the per-stage report shows:
 5. **Admitted R@10 stays at 0.714.** Retrieval-only admission does not admit figure descriptions or the cross-lingual match; Answer still reads them as ranked context. Admission is deliberately conservative and is not changed for this pack.
 
 Next measurements: Writer comparison (`qwen3.5:9b`, a hosted model) on the same arms; three repeats per arm for variance; the frozen held-out split once the arms are fixed.
+
+### Development pack v2 (2026-12-04)
+
+`evals/generic/raw-file-qa/development.json`: 24 raw files (PDF, scanned PDF, DOCX, XLSX, PPTX, images, drawings; Spanish and English), 60 questions in 12 classes, 6 unanswerable. A sealed held-out pack with different documents exists and has not been read or run. `scripts/raw-file-qa-evaluation.ts` reports retrieval and answer separately, and records every Writer prompt so the same contexts can be answered once by a hosted Writer and replayed. Two independent model judges then grade each answer against the reference and each claim against only the passage it cites. One run per arm; development numbers.
+
+| Arm (each adds to the one above)                                | R@1   | R@10  | Gold in Writer context | Correct (judged) | False abstention | Wrong | Unanswerable answered | Claims supported |
+| --------------------------------------------------------------- | ----- | ----- | ---------------------- | ---------------- | ---------------- | ----- | --------------------- | ---------------- |
+| Hybrid + OCR layout pass + page-safe citations                  | 38/54 | 49/54 | 44/54                  | 39 + 2 partial   | 13               | 0     | 0/6                   | 47/47            |
+| + query translation (`always`, es↔en)                           | 43/54 | 54/54 | 49/54                  | —                | 9                | —     | 0/6                   | —                |
+| + superseded editions embedded and kept at their retrieval rank | 45/54 | 53/54 | 51/54                  | 45 + 1 partial   | 7                | 0     | 0/6                   | 50/55, 5 partial |
+
+What changed and why:
+
+1. **Translation fixes the cross-lingual class** (2/8 → 7/8 correct) and costs one English question: its Spanish variant pulls Spanish passages above the English answer, which drops from rank 1 to rank 12 (max-score merge of variant rows). Weighting variant rows below the original query is the next candidate, measured on held-out data before any change.
+2. **Superseded editions had no vectors.** The embedding index and the generation completeness check counted only `ACTIVE`/`DISPUTED` units, so an earlier edition matched only lexically. Migration 102 embeds them; the conflicting-versions class goes from 2/4 to 4/4, and each answer about the earlier edition says it was replaced.
+3. **No answer states a false fact.** The five partial claims add the edition name or year from the context label, or a paraphrase, not a fact absent from the source.
+4. **Remaining losses**: seven false abstentions — two table cells whose rows have no header, two vocabulary mismatches (one is the translation side effect above), one cross-lingual question, one entity carried from an earlier sentence, one figure — and one partial multi-fact answer that never states the total. Rerank (BGE v2-m3) moved R@1 by two and changed no context, so it stays off.
