@@ -464,6 +464,40 @@ describe("buildEmbeddingIndex PostgreSQL integration", () => {
   );
 
   it.skipIf(!databaseUrl)(
+    "embeds a superseded edition so it stays reachable by meaning",
+    async () => {
+      if (!databaseUrl) return;
+      const fixture = await createFixture(databaseUrl);
+      const provider = stubProvider({ descriptor: descriptor() });
+      const revision = "embedding-index-revision-1";
+      try {
+        await prepareRevision(fixture, revision);
+        await fixture.db.pool.query(
+          `update knowledge_documents set lifecycle='SUPERSEDED' where id=$1`,
+          [fixture.documentId],
+        );
+        await fixture.db.pool.query(
+          `update knowledge_units set lifecycle='SUPERSEDED' where document_id=$1`,
+          [fixture.documentId],
+        );
+        const built = await buildEmbeddingIndex(fixture.db, {
+          spaceId: fixture.spaceId,
+          vaultId: fixture.vaultId,
+          corpusRevision: revision,
+          provider,
+          activate: false,
+        });
+        expect(built.generation.status).toBe("READY");
+        expect(built.unitCount).toBe(2);
+        expect(built.embeddingsCreated).toBe(2);
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(!databaseUrl)(
     "builds a complete READY generation, keeps READY unactivated, and reuses content hashes",
     async () => {
       if (!databaseUrl) return;

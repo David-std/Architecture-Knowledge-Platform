@@ -62,6 +62,17 @@ describe("rankAnswerCandidates", () => {
     );
     expect(ranked.map((h) => h.title)).toEqual(["b", "a", "c"]);
   });
+
+  it("keeps a superseded edition at its retrieval rank", () => {
+    // Demoting every superseded passage below all current ones kept the
+    // earlier edition out of the context even for questions about it; its
+    // context label tells the Writer which edition it is.
+    const ranked = rankAnswerCandidates(
+      [hit("current", 0.4)],
+      [{ ...hit("earlier", 0.6), lifecycle: "SUPERSEDED" }, hit("other", 0.5)],
+    );
+    expect(ranked.map((h) => h.title)).toEqual(["earlier", "other", "current"]);
+  });
 });
 
 describe("locatePassage", () => {

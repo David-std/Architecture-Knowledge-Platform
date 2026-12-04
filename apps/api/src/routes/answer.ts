@@ -456,8 +456,8 @@ export function locatePassage(
  * ordered by the bounded cross-encoder come first in its post-rerank order
  * (the rerank keeps the fused score, so score alone would undo it); the rest
  * follow by fused retrieval score. Ties keep the Search response order.
- * Superseded editions follow every current passage, so a current edition
- * leads the context whenever one was retrieved.
+ * A superseded edition keeps its retrieval rank: its context label marks
+ * it, so a question about that edition can still be answered from it.
  */
 export function rankAnswerCandidates(
   hits: readonly SearchHit[],
@@ -478,11 +478,6 @@ export function rankAnswerCandidates(
       return b.hit.score - a.hit.score || a.order - b.order;
     })
     .map(({ hit }) => hit)
-    .sort(
-      (a, b) =>
-        Number(a.lifecycle === "SUPERSEDED") -
-        Number(b.lifecycle === "SUPERSEDED"),
-    )
     .filter((hit) => {
       const key = `${hit.documentId}:${hit.unitId ?? ""}:${hit.revision}`;
       if (seen.has(key)) return false;

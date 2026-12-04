@@ -94,8 +94,8 @@ async function generationCoverage(
           join knowledge_documents d on d.id=u.document_id
          where u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) expected,
       (
@@ -111,8 +111,8 @@ async function generationCoverage(
            and e.embedding_dimensions=g.dimensions
            and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) matching,
       (
@@ -145,8 +145,8 @@ async function deleteInvalidGenerationEmbeddings(
             and e.embedding_dimensions=g.dimensions
             and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
             and u.embedding_eligible=true
-            and u.lifecycle in ('ACTIVE','DISPUTED')
-            and d.lifecycle in ('ACTIVE','DISPUTED')
+            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
        )
     `,
@@ -251,8 +251,8 @@ export async function buildEmbeddingIndex(
       join knowledge_documents d on d.id=u.document_id
      where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
        and u.embedding_eligible=true
-       and u.lifecycle in ('ACTIVE','DISPUTED')
-       and d.lifecycle in ('ACTIVE','DISPUTED')
+       and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+       and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
      order by u.document_id,u.structural_order,u.id
     `,
