@@ -172,6 +172,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/agent-write-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -483,6 +488,11 @@
     },
     {
       "path": "apps/api/test/admission-observation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/agent-write-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

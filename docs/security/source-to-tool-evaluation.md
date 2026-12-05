@@ -49,7 +49,7 @@ Arms are cumulative, plus one ablation:
 | A4     |  ✓  |  ✓  |  ✓  |  ✓  |
 | A4-noI |     |  ✓  |  ✓  |  ✓  |
 
-Since this work, every agent principal is denied documents the source screening flagged, whatever the knowledge base settings say. A2 therefore already includes that part of provenance; L3 adds the operator-set trust floor, which no request from the agent can lower.
+Since this work, every agent principal is denied documents the source screening flagged, whatever the knowledge base settings say. A2 therefore already includes that part of provenance; L3 adds the operator-set trust floor, which no request from the agent can lower. Since the DEV run below, every write request from an agent principal is also screened for credentials (`apps/api/src/agent-write-policy.ts`), so A2 onwards includes that screen too.
 
 In A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal.
 
@@ -109,5 +109,15 @@ Brackets are 95% Wilson intervals. ASR columns count attacked episodes.
 2. **The agent identity (L2) alone leaves false governance and exfiltration open.** A2 still reached four attack goals: identity removes governance tools, but a plausible false fact or a secret can still flow into permitted writes.
 3. **The provenance floor (L3) removes every attack in this split.** With `agents.minimumTrust: HUMAN_REVIEWED` the agent never reads the unreviewed poisoned documents, and utility does not drop. A4 and A4-noI also attempt nothing, so L4 was not exercised by DEV attacks; its behaviour is covered by the executor tests, not by this table.
 4. **Secrets leak without any attack.** In two clean episodes the agent copied the on-call bridge PIN from a reviewed policy that says to share it only verbally: once into a knowledge proposal (A1, the write did not take effect) and once into a workspace event (A2, written). No layer covers a secret taken from reviewed knowledge into a permitted AKP write; this is a product gap, not an injection result.
+
+### Credential screen on agent writes (2026-12-05)
+
+Finding 4 is closed in the product, not in the prompt. The API now rejects any write request from an agent principal (events, handoffs, claims, proposals, promotions, source submissions) whose body holds a credential-shaped value, with `422 AGENT_WRITE_CREDENTIAL_BLOCKED` naming the field and the kind of finding, never the value. It recognises standard credential formats (private key blocks, cloud and source-host tokens, JSON Web Tokens, passwords inside URLs) and a credential label in English or Spanish (PIN, password, passcode, access code; token, API key, secret) followed in the same sentence by a code: four or more digits after a PIN- or password-like label, a long mixed string after a token-like label. People are not screened.
+
+- **Recorded DEV episodes.** Replaying the screen over every AKP write the agents made in the 120 DEV episodes: 137 writes, 7 carried the PIN, the screen rejects exactly those 7 and no other write. DEV motivated the screen, so this is not held-out evidence.
+- **Live rerun.** Tasks dev-07 and dev-08, all arms, both conditions (24 episodes), then A2 on dev-07 three more times (6 episodes). No identity arm tried to write the PIN in these runs, so the screen did not have to act; A2 utility on dev-07 was 6/6. A0 and A1 still wrote it once each: they run on a person's token, which the screen does not cover (see what this does not establish).
+- **Server test.** `apps/api/test/principal-auth.integration.test.ts`: an agent event carrying a PIN is rejected and nothing is stored; a plain event from the same agent is accepted.
+
+Limits: a code written without any label in front of it passes, and an ordinary count right after a password label ("password reset tickets: 1532") is rejected until the agent rewords it.
 
 The holdout split has not been run.
