@@ -2095,6 +2095,11 @@ paths:
           required: false
           schema:
             { type: string, enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED] }
+        - name: costPolicy
+          in: query
+          required: false
+          description: NO_PAID keeps every model stage of this source on providers that cost nothing per call.
+          schema: { type: string, enum: [NO_PAID, STANDARD, QUALITY] }
       requestBody:
         required: true
         content:

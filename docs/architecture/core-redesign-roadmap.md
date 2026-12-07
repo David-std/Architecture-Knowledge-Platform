@@ -186,7 +186,7 @@ Evidence for the second slice: [document classification evidence](document-class
 - [x] Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
 - [x] Source screening applies the same rule: a document is bound by the strictest boundary of the sources its evidence comes from, and a forbidden screener records `WITHHELD` with the reason (migration 105); the document stays `NOT_SCREENED`.
 - [ ] Apply the same rule to relation extraction (that stage lives on the raw-file graph branch; apply it once both are on one branch).
-- [ ] Let the browser upload set `LOCAL_ONLY` and `NO_PAID` (the API accepts `modelResidency`; the form exposes neither).
+- [x] The browser upload sets `LOCAL_ONLY` and `NO_PAID` per upload ("Modelos que pueden leer estos archivos"); `POST /v1/ingest/upload` takes `modelResidency` and `costPolicy`, and both bind every later model stage of the source.
 - [ ] Rerun the local 7B model on prompt `kind-proposal-v2` once the private GPU queue is free, and a run with a real hosted key; Llama 4 Scout only if license, hosting and residency fit.
 - [ ] Decided kinds feed the compiler's allowed kinds.
 - [ ] Decided kinds as search facets (coordinate with the retrieval owners).

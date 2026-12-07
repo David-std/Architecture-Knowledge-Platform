@@ -224,6 +224,34 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
     expect(job.rows[0]!.payload.title).toBe("Design review.pdf");
   });
 
+  it("carries a local-only, no-paid boundary from the upload into the job", async () => {
+    const bounded = Buffer.concat([pdf, Buffer.from("% bounded\n")]);
+    const response = await upload(
+      writerToken,
+      bounded,
+      "Payroll.pdf",
+      "&modelResidency=LOCAL_ONLY&costPolicy=NO_PAID",
+    );
+    expect(response.statusCode).toBe(202);
+    const job = await db.pool.query<{
+      payload: {
+        modelResidency: string;
+        documentIntelligence: { costPolicy: string } | null;
+      };
+    }>("select payload from ingest_jobs where id=$1", [response.json().jobId]);
+    expect(job.rows[0]!.payload.modelResidency).toBe("LOCAL_ONLY");
+    expect(job.rows[0]!.payload.documentIntelligence?.costPolicy).toBe(
+      "NO_PAID",
+    );
+    const invalid = await upload(
+      writerToken,
+      bounded,
+      "Payroll.pdf",
+      "&costPolicy=FREE",
+    );
+    expect(invalid.statusCode).toBe(400);
+  });
+
   it("refuses content that does not match its type, oversized files and callers without write access", async () => {
     const html = Buffer.from("<html><script>alert(1)</script></html>");
     const disguised = await upload(writerToken, html, "invoice.pdf");
