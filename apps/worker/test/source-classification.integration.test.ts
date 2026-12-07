@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Postgres, sourceClassification } from "@akp/postgres";
+import {
+  Postgres,
+  decidedSourceKinds,
+  sourceClassification,
+} from "@akp/postgres";
 import type { JsonModel } from "../src/model-json.js";
 import { runSourceClassificationPass } from "../src/source-classification.js";
 
@@ -203,6 +207,20 @@ describe.skipIf(!databaseUrl)("source classification pass", () => {
   });
 
   it("lets a reviewer decision win over the proposal", async () => {
+    const runbookHash = (
+      await db.pool.query<{ sha256: string }>(
+        "select sha256 from sources where id=$1",
+        [runbookId],
+      )
+    ).rows[0]!.sha256;
+    // A machine proposal alone never yields compiler-binding kinds.
+    expect(
+      await decidedSourceKinds(db, {
+        spaceId,
+        sourceId: runbookId,
+        sourceHash: runbookHash,
+      }),
+    ).toBeNull();
     await db.pool.query(
       `insert into source_classification_decisions(source_id,source_hash,kinds,note)
        select id,sha256,'{rule}','Reviewed: it is a team rule' from sources where id=$1`,
@@ -213,6 +231,28 @@ describe.skipIf(!databaseUrl)("source classification pass", () => {
       kinds: ["rule"],
       proposal: { selected: ["workflow"] },
     });
+    expect(
+      await decidedSourceKinds(db, {
+        spaceId,
+        sourceId: runbookId,
+        sourceHash: runbookHash,
+      }),
+    ).toEqual(["rule"]);
+    // The decision binds only the decided revision, inside its own space.
+    expect(
+      await decidedSourceKinds(db, {
+        spaceId,
+        sourceId: runbookId,
+        sourceHash: "f".repeat(64),
+      }),
+    ).toBeNull();
+    expect(
+      await decidedSourceKinds(db, {
+        spaceId: randomUUID(),
+        sourceId: runbookId,
+        sourceHash: runbookHash,
+      }),
+    ).toBeNull();
   });
 
   it("withholds LOCAL_ONLY, ORG_APPROVED and NO_PAID sources from a hosted classifier and records why", async () => {

@@ -265,6 +265,25 @@ export async function sourceClassification(
   };
 }
 
+/**
+ * The kinds a reviewer decided for one revision of a source, or null when no
+ * reviewer has decided that revision. A machine proposal is never returned:
+ * only a decision may narrow what the compiler proposes for the source.
+ */
+export async function decidedSourceKinds(
+  db: Postgres,
+  input: { spaceId: string; sourceId: string; sourceHash: string },
+): Promise<string[] | null> {
+  const result = await db.pool.query<{ kinds: string[] }>(
+    `select d.kinds
+       from source_classification_decisions d join sources s on s.id=d.source_id
+      where d.source_id=$1 and d.source_hash=$2 and s.space_id=$3`,
+    [input.sourceId, input.sourceHash, input.spaceId],
+  );
+  const row = result.rows[0];
+  return row ? [...row.kinds] : null;
+}
+
 /** Records a reviewer's kinds for the source's current revision. */
 export async function setClassificationDecision(
   db: Postgres,
@@ -279,4 +298,41 @@ export async function setClassificationDecision(
     [input.sourceId, input.kinds, input.note, input.actorId],
   );
   return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * Of the given documents, those with evidence from a source whose reviewer
+ * decision for its current revision includes one of `kinds`. Only decisions
+ * count: a machine proposal is advisory and never makes a document match.
+ * Evidence and source must share the document's space and vault, so the
+ * facet can only narrow a caller's already authorized candidates.
+ */
+export async function documentsWithDecidedSourceKinds(
+  db: Postgres,
+  input: {
+    spaceId: string;
+    documentIds: readonly string[];
+    kinds: readonly string[];
+  },
+): Promise<Set<string>> {
+  if (input.documentIds.length === 0 || input.kinds.length === 0)
+    return new Set();
+  const result = await db.pool.query<{ document_id: string }>(
+    `select distinct de.document_id
+       from document_evidence de
+       join knowledge_documents d on d.id=de.document_id
+       join evidence e on e.id=de.evidence_id
+        and e.space_id=d.space_id
+        and e.vault_id is not distinct from d.vault_id
+       join sources s on s.id=e.source_id
+        and s.space_id=d.space_id
+        and s.vault_id is not distinct from d.vault_id
+       join source_classification_decisions c
+         on c.source_id=s.id and c.source_hash=s.sha256
+      where de.document_id=any($1::uuid[])
+        and d.space_id=$2
+        and c.kinds && $3::text[]`,
+    [[...new Set(input.documentIds)], input.spaceId, [...new Set(input.kinds)]],
+  );
+  return new Set(result.rows.map((row) => String(row.document_id)));
 }

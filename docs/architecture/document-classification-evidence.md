@@ -61,4 +61,4 @@ tsx scripts/document-classification-benchmark.ts score <outDir> <arm> <answers.j
 - Source screening (W2) and relation extraction still check only the space's residency. The same rule should apply to them.
 - The browser upload cannot set `LOCAL_ONLY` or `NO_PAID` yet.
 - Passages are offsets into the extracted Markdown, not regions of the PDF.
-- Decided kinds do not feed the compiler or search facets yet.
+- Decided kinds do not feed search facets yet. They do bind the compiler: when a reviewer has decided the kinds of the revision being compiled, the compiler may propose only those kinds that the active profile still declares, and a decision that leaves none produces the provenance draft instead of a model call. A machine proposal never narrows or widens the compiler's kinds.

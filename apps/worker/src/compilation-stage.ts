@@ -20,7 +20,11 @@ import {
   type TrustTier,
 } from "@akp/contracts";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  decidedSourceKinds,
+  resolveAuthorizedVaultScope,
+  type Postgres,
+} from "@akp/postgres";
 import {
   assertFaithfulSourceMarkdown,
   renderDocumentArtifactDraft,
@@ -35,6 +39,7 @@ import { assertEvidenceFragmentIntegrity } from "./evidence-fragment.js";
 import {
   executePreparedGroundedKnowledgeCompilation,
   prepareGroundedKnowledgeCompilation,
+  sourceCompilerKnowledgeKinds,
 } from "./knowledge-compilation.js";
 
 const modelRouteTelemetry = new OpenTelemetryBridge();
@@ -118,6 +123,14 @@ export interface CompilationStageMetadata {
       errorCode?: string;
     }>;
     degraded: boolean;
+  };
+  /**
+   * Present when a reviewer decided this source revision's kinds: the decided
+   * kinds and the profile kinds the compiler was allowed to propose.
+   */
+  classification?: {
+    decidedKinds: string[];
+    allowedKnowledgeKinds: string[];
   };
   retrievalChannels?: string[];
   retrievalWarnings?: string[];
@@ -509,8 +522,11 @@ export async function buildCompilationStage(
       boundary.sourceResidency,
     ),
   };
-  if (!decision.selected) {
-    return withSpan(
+  const fallback = (
+    reason: string,
+    classification?: CompilationStageMetadata["classification"],
+  ): Promise<CompilationStageOutput> =>
+    withSpan(
       "compile.plan",
       {
         "akp.compiler.mode": "SOURCE_SUMMARY_FALLBACK",
@@ -541,18 +557,45 @@ export async function buildCompilationStage(
             sourceMarkdownHash: input.sourceMarkdown.sha256,
             sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
             modelRoute: routeMetadata,
-            reason:
-              routeCandidates.length === 0
-                ? "GENERIC_COMPILER_DISABLED_OR_UNCONFIGURED"
-                : "MODEL_ROUTE_NO_COMPATIBLE_CANDIDATE",
+            ...(classification ? { classification } : {}),
+            reason,
           },
         };
       },
+    );
+  if (!decision.selected) {
+    return fallback(
+      routeCandidates.length === 0
+        ? "GENERIC_COMPILER_DISABLED_OR_UNCONFIGURED"
+        : "MODEL_ROUTE_NO_COMPATIBLE_CANDIDATE",
     );
   }
   const vaultId = input.vaultId;
   if (!vaultId) throw new Error("KNOWLEDGE_COMPILER_VAULT_REQUIRED");
 
+  // Only a reviewer's decision for this revision narrows the kinds the
+  // compiler may propose; a machine proposal never does (ADR 0005 D3).
+  const decidedKinds = await decidedSourceKinds(db, {
+    spaceId: input.spaceId,
+    sourceId: input.sourceId,
+    sourceHash: input.sha256,
+  });
+  const classification: CompilationStageMetadata["classification"] =
+    decidedKinds === null
+      ? undefined
+      : {
+          decidedKinds,
+          allowedKnowledgeKinds: sourceCompilerKnowledgeKinds(
+            vault.knowledgeProfile.profile,
+            decidedKinds,
+          ),
+        };
+  if (classification && !classification.allowedKnowledgeKinds.length) {
+    return fallback(
+      "CLASSIFICATION_DECISION_ALLOWS_NO_PROFILE_KIND",
+      classification,
+    );
+  }
   const evidence = await loadEvidence(db, {
     ...input,
     vaultId,
@@ -574,6 +617,7 @@ export async function buildCompilationStage(
     vaultId,
     pathPrefix,
     vectorEnabled: input.vectorEnabled,
+    decidedKinds,
   });
 
   let compiled:
@@ -676,6 +720,7 @@ export async function buildCompilationStage(
       sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
       provider: compiled.provider,
       modelRoute: routeMetadata,
+      ...(classification ? { classification } : {}),
       retrievalChannels: compiled.retrievalChannels,
       retrievalWarnings: compiled.retrievalWarnings,
       identity: compiled.result.identity,

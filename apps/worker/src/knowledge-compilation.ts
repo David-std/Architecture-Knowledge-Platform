@@ -386,6 +386,25 @@ export async function retrieveExistingKnowledgeCandidates(
   };
 }
 
+/**
+ * The knowledge kinds the compiler may propose for one source: the active
+ * profile's kinds, narrowed to a reviewer's decided kinds when the source's
+ * revision has a decision (ADR 0005 D3). A decision can only narrow, never
+ * widen, so a decided kind the profile no longer declares is dropped; the
+ * result is empty when no decided kind remains. Without a decision (null or
+ * undefined) the profile's kinds apply unchanged. Machine proposals are not an
+ * input: classification is advisory, never authority.
+ */
+export function sourceCompilerKnowledgeKinds(
+  profile: CompilerKnowledgeProfileContext["profile"],
+  decidedKinds?: readonly string[] | null,
+): string[] {
+  const profileKinds = allowedCompilerKnowledgeKinds(profile);
+  if (decidedKinds === null || decidedKinds === undefined) return profileKinds;
+  const decided = new Set(decidedKinds);
+  return profileKinds.filter((kind) => decided.has(kind));
+}
+
 export interface GroundedCompilationRequest {
   source: {
     sourceId: string;
@@ -404,6 +423,8 @@ export interface GroundedCompilationRequest {
   vectorEnabled?: boolean;
   candidateLimit?: number;
   pathPrefix?: string | null;
+  /** A reviewer's decided kinds for this source revision, when decided. */
+  decidedKinds?: readonly string[] | null;
 }
 
 export interface PreparedGroundedCompilation {
@@ -424,6 +445,13 @@ export async function prepareGroundedKnowledgeCompilation(
 ): Promise<PreparedGroundedCompilation> {
   const primaryEvidence = request.evidence[0];
   if (!primaryEvidence) throw new Error("COMPILER_EVIDENCE_REQUIRED");
+  const allowedKnowledgeKinds = sourceCompilerKnowledgeKinds(
+    request.knowledgeProfile.profile,
+    request.decidedKinds,
+  );
+  if (!allowedKnowledgeKinds.length) {
+    throw new Error("COMPILER_DECIDED_KINDS_NOT_IN_PROFILE");
+  }
   const retrieval = await withSpan(
     "compile.retrieve_existing",
     { "akp.vector.enabled": request.vectorEnabled ?? false },
@@ -454,9 +482,7 @@ export async function prepareGroundedKnowledgeCompilation(
     policy: {
       reviewRequired: true,
       allowDirectPublication: false,
-      allowedKnowledgeKinds: allowedCompilerKnowledgeKinds(
-        request.knowledgeProfile.profile,
-      ),
+      allowedKnowledgeKinds,
     },
     budget: {
       maxInputCharacters: 80_000,

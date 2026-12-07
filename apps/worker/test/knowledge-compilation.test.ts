@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Postgres } from "@akp/postgres";
-import { retrieveExistingKnowledgeCandidates } from "../src/knowledge-compilation.js";
+import { defaultCompilerKnowledgeProfileContext } from "@akp/compiler";
+import {
+  retrieveExistingKnowledgeCandidates,
+  sourceCompilerKnowledgeKinds,
+} from "../src/knowledge-compilation.js";
 
 const SPACE_ID = "11111111-1111-4111-8111-111111111111";
 const VAULT_ID = "22222222-2222-4222-8222-222222222222";
@@ -116,5 +120,37 @@ describe("compiler existing-knowledge retrieval", () => {
     expect(result.channels).toEqual(["exact", "lexical"]);
     expect(result.warnings).toEqual(["COMPILER_SEMANTIC_RETRIEVAL_DISABLED"]);
     expect(query).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("source compiler knowledge kinds", () => {
+  const profile = defaultCompilerKnowledgeProfileContext().profile;
+  const profileKinds = [
+    "claim",
+    "concept",
+    "counterexample",
+    "decision",
+    "example",
+    "rule",
+    "workflow",
+  ];
+
+  it("keeps the profile's kinds when the source has no decision", () => {
+    expect(sourceCompilerKnowledgeKinds(profile)).toEqual(profileKinds);
+    expect(sourceCompilerKnowledgeKinds(profile, null)).toEqual(profileKinds);
+  });
+
+  it("narrows to the decided kinds the profile declares, in profile order", () => {
+    expect(
+      sourceCompilerKnowledgeKinds(profile, ["workflow", "rule", "workflow"]),
+    ).toEqual(["rule", "workflow"]);
+  });
+
+  it("never widens the profile with an undeclared decided kind", () => {
+    expect(
+      sourceCompilerKnowledgeKinds(profile, ["rule", "runbook", "__proto__"]),
+    ).toEqual(["rule"]);
+    expect(sourceCompilerKnowledgeKinds(profile, ["runbook"])).toEqual([]);
+    expect(sourceCompilerKnowledgeKinds(profile, [])).toEqual([]);
   });
 });

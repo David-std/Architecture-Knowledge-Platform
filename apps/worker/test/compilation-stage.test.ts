@@ -393,6 +393,7 @@ describe("compilation stage", () => {
           },
         ],
       })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [
           {
@@ -559,6 +560,7 @@ describe("compilation stage", () => {
           },
         ],
       })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [
           {
@@ -696,6 +698,11 @@ describe("compilation stage", () => {
       ],
     });
     expect(query.mock.calls[2]?.[1]).toEqual([
+      SOURCE_ID,
+      SOURCE_HASH,
+      SPACE_ID,
+    ]);
+    expect(query.mock.calls[3]?.[1]).toEqual([
       EVIDENCE_ID,
       SPACE_ID,
       VAULT_ID,
