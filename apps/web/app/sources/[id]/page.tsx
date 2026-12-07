@@ -151,6 +151,7 @@ export default async function SourcePage({
       {classification ? (
         <ClassificationPanel
           sourceId={source.id}
+          mediaType={source.media_type}
           view={classification}
           result={actionResult}
         />

@@ -10,7 +10,13 @@ export interface ClassificationView {
     labels: Array<{
       kind: string;
       score: number;
-      evidence?: { quote: string; start: number; end: number } | null;
+      evidence?: {
+        quote: string;
+        start: number;
+        end: number;
+        /** Page of the original, resolved by the API from page markers. */
+        page?: number;
+      } | null;
     }>;
     model: string;
     language: string | null;
@@ -55,14 +61,20 @@ const WITHHELD_REASON: Record<
  */
 export function ClassificationPanel({
   sourceId,
+  mediaType,
   view,
   result,
 }: {
   sourceId: string;
+  mediaType: string;
   view: ClassificationView;
   result: string | undefined;
 }) {
   const message = resultMessage(result);
+  const original =
+    mediaType === "application/pdf"
+      ? `/api/sources/${encodeURIComponent(sourceId)}/original`
+      : null;
   const current = new Set(view.kinds);
   return (
     <section
@@ -116,6 +128,18 @@ export function ClassificationPanel({
                             (caracteres {label.evidence.start}–
                             {label.evidence.end})
                           </span>
+                          {original && label.evidence.page ? (
+                            <>
+                              {" "}
+                              <a
+                                href={`${original}#page=${label.evidence.page}`}
+                                target="_blank"
+                                rel="noopener"
+                              >
+                                Ver en el original, p. {label.evidence.page}
+                              </a>
+                            </>
+                          ) : null}
                         </li>
                       ) : (
                         <li key={label.kind}>

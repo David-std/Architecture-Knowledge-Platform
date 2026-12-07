@@ -2155,7 +2155,8 @@ paths:
         advisory organization: it never changes trust, review state or
         permissions. A reviewer's decision for the current revision wins.
         Each proposed label carries a verbatim passage of the classified
-        text with UTF-16 offsets, or null when the classifier's passage is
+        text with UTF-16 offsets and, when the text records it, the page of
+        the original it falls on, or null when the classifier's passage is
         not in the text. WITHHELD means the source's own data boundary
         (LOCAL_ONLY, ORG_APPROVED, NO_PAID or the profile's residency for
         the classifier role) forbade the space's classifier from reading it.
@@ -2218,6 +2219,15 @@ paths:
                                 quote: { type: string }
                                 start: { type: integer, minimum: 0 }
                                 end: { type: integer, minimum: 0 }
+                                page:
+                                  type: integer
+                                  minimum: 1
+                                  description: >-
+                                    Page of the original the passage falls on,
+                                    from the nearest page marker of the
+                                    extracted text at or before start. Absent
+                                    when the text has no page marker there or
+                                    the offsets no longer select the quote.
                       selected: { type: array, items: { type: string } }
                       language: { type: [string, "null"] }
                       model: { type: string }

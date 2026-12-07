@@ -16,6 +16,11 @@ export interface ClassificationEvidence {
   quote: string;
   start: number;
   end: number;
+  /**
+   * The page of the original the passage falls on. Never stored: the API
+   * resolves it from the text's page markers when it serves the label.
+   */
+  page?: number;
 }
 
 export interface ClassificationLabel {
@@ -335,4 +340,23 @@ export async function documentsWithDecidedSourceKinds(
     [[...new Set(input.documentIds)], input.spaceId, [...new Set(input.kinds)]],
   );
   return new Set(result.rows.map((row) => String(row.document_id)));
+}
+
+/**
+ * The extracted Markdown a classifier reads for a source: its latest
+ * non-empty rendered artifact, the same text `pendingClassificationSources`
+ * hands the classifier. Evidence offsets point into this text.
+ */
+export async function latestSourceMarkdown(
+  db: Postgres,
+  sourceId: string,
+): Promise<string | null> {
+  const result = await db.pool.query<{ source_markdown: string }>(
+    `select source_markdown from source_artifacts
+      where source_id=$1 and source_markdown is not null
+        and length(source_markdown)>0
+      order by created_at desc limit 1`,
+    [sourceId],
+  );
+  return result.rows[0]?.source_markdown ?? null;
 }
