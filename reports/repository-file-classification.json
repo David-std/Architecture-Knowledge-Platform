@@ -1782,6 +1782,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/relation-extraction.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/runtime-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1918,6 +1923,11 @@
     },
     {
       "path": "apps/worker/test/provider-source-sync.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/relation-extraction.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2527,7 +2537,17 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/100_relation_extractor_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "db/migrations/102_embed_superseded_editions.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/103_document_context_embedding_input.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -3108,6 +3128,11 @@
     },
     {
       "path": "evals/generic/permissions/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/query-routing/development.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -4177,6 +4202,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/entity-relations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4213,6 +4243,16 @@
     },
     {
       "path": "packages/indexing/test/embedding-stale-generation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/entity-relations.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/entity-relations.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4892,6 +4932,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/query-alpha.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/query-planner.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5153,6 +5198,11 @@
     },
     {
       "path": "packages/retrieval/test/quality-diagnostics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/query-alpha.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5918,6 +5968,11 @@
     },
     {
       "path": "scripts/provision-local-token.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/query-routing-evaluation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

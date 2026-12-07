@@ -212,3 +212,32 @@ What changed and why:
 2. **Superseded editions had no vectors.** The embedding index and the generation completeness check counted only `ACTIVE`/`DISPUTED` units, so an earlier edition matched only lexically. Migration 102 embeds them; the conflicting-versions class goes from 2/4 to 4/4, and each answer about the earlier edition says it was replaced.
 3. **No answer states a false fact.** The five partial claims add the edition name or year from the context label, or a paraphrase, not a fact absent from the source.
 4. **Remaining losses**: seven false abstentions — two table cells whose rows have no header, two vocabulary mismatches (one is the translation side effect above), one cross-lingual question, one entity carried from an earlier sentence, one figure — and one partial multi-fact answer that never states the total. Rerank (BGE v2-m3) moved R@1 by two and changed no context, so it stays off.
+
+**Combined options (2026-12-06).** With relation extraction, the routing fix, adaptive alpha and document-context embeddings on the same branch, the last arm above reproduces exactly (R@1 45/54, R@10 53/54, gold in context 51/54, 46 correct). Adding the opt-in options on top of it, retrieval only (their changed contexts have no recorded answers yet):
+
+| Arm                                       | R@1   | R@10  | Gold in Writer context |
+| ----------------------------------------- | ----- | ----- | ---------------------- |
+| Translation + superseded editions (final) | 45/54 | 53/54 | 51/54                  |
+| + adaptive alpha                          | 43/54 | 53/54 | 52/54                  |
+| + document-context embeddings             | 45/54 | 53/54 | 52/54                  |
+| + both                                    | 45/54 | 53/54 | 52/54                  |
+
+Alpha costs two questions at rank 1 once translation already brings the other language's wording, and document context adds one question to the context. Neither difference is larger than one or two questions on one development run, so both stay opt-in and off, and the held-out run below uses the first row.
+
+### Held-out pack (2026-12-06)
+
+`evals/generic/raw-file-qa/holdout.json` was written before the development runs, with different documents (24 raw files, 60 questions, 6 unanswerable, Spanish and English), and stayed unread until the configuration above was fixed. It was ingested and asked once with that configuration (query translation `always` es↔en, superseded editions embedded and kept at their rank, rerank, alpha and document context off). The recorded Writer prompts were answered once by a hosted Writer and replayed; two independent model judges graded the answers and claims with the development protocol. Only aggregates were read.
+
+| Arm                                                            | R@1   | R@10  | Gold in Writer context | Correct (judged)    | False abstention | Wrong | Unanswerable answered | Claims unsupported |
+| -------------------------------------------------------------- | ----- | ----- | ---------------------- | ------------------- | ---------------- | ----- | --------------------- | ------------------ |
+| Hybrid + OCR layout pass + page-safe citations, no translation | 35/54 | 48/54 | 48/54                  | —                   | —                | —     | —                     | —                  |
+| Final configuration                                            | 38/54 | 53/54 | 51/54                  | 42/54 (both judges) | 9                | 3     | 0/6 or 4/6, see below | 0/60               |
+
+What it shows:
+
+1. **Retrieval holds on new documents.** Translation adds R@10 +5 and gold in context +3 over the same pipeline without it, the same direction and size as on development. R@1 is lower than on development (38 against 45), so ranking is the larger remaining gap.
+2. **Answers are slightly worse than on development and fail mostly by abstaining.** 42/54 correct against 45/54; 9 false abstentions against 7; 3 wrong answers against 0. The judges agree on every answerable grade.
+3. **No claim states a fact its passage does not.** 0 unsupported claims; 7 (judge A) or 11 (judge B) partial, which add a detail such as an edition label or a paraphrase.
+4. **Unanswerable questions need a stricter status.** For 4 of the 6 the Writer did not abstain: it wrote a cited statement that the documents do not give the requested fact. No false fact was stated, but the response status is `ANSWERED`, so a client that trusts the status alone sees an answer. Judge B counts these as abstentions, judge A as answered. A statement that only reports absence should end as an abstention in the product, not depend on the Writer; that rule has to be measured on a new pack, since this one is now spent.
+
+Evidence: ignored `reports/local/rawqa-holdout/` (results, recorded Writer completions and both judges' outputs).
