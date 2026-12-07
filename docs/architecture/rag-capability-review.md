@@ -240,4 +240,4 @@ What it shows:
 3. **No claim states a fact its passage does not.** 0 unsupported claims; 7 (judge A) or 11 (judge B) partial, which add a detail such as an edition label or a paraphrase.
 4. **Unanswerable questions need a stricter status.** For 4 of the 6 the Writer did not abstain: it wrote a cited statement that the documents do not give the requested fact. No false fact was stated, but the response status is `ANSWERED`, so a client that trusts the status alone sees an answer. Judge B counts these as abstentions, judge A as answered. A statement that only reports absence should end as an abstention in the product, not depend on the Writer; that rule has to be measured on a new pack, since this one is now spent.
 
-Evidence: ignored `reports/local/rawqa-holdout/` (results, recorded Writer completions and both judges' outputs).
+The pack was run as SHA-256 `3a2b2ce4…4c1`; since then one word in one document and its reference was reworded ("fire detectors"), with the same meaning, and the file was formatted. Evidence: ignored `reports/local/rawqa-holdout/` (results, recorded Writer completions and both judges' outputs).
