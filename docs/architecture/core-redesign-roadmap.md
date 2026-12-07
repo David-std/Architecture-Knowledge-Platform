@@ -188,7 +188,7 @@ Evidence for the second slice: [document classification evidence](document-class
 - [ ] Apply the same rule to relation extraction (that stage lives on the raw-file graph branch; apply it once both are on one branch).
 - [x] The browser upload sets `LOCAL_ONLY` and `NO_PAID` per upload ("Modelos que pueden leer estos archivos"); `POST /v1/ingest/upload` takes `modelResidency` and `costPolicy`, and both bind every later model stage of the source.
 - [ ] Rerun the local 7B model on prompt `kind-proposal-v2` once the private GPU queue is free, and a run with a real hosted key; Llama 4 Scout only if license, hosting and residency fit.
-- [ ] Decided kinds feed the compiler's allowed kinds.
-- [ ] Decided kinds as search facets (coordinate with the retrieval owners).
+- [x] Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
+- [x] Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
 - [ ] Evaluation on a profile that a team actually wrote.
 - [ ] Map a label's passage to a region in the PDF viewer (offsets are on the extracted Markdown today).

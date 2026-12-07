@@ -572,6 +572,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/decided-kinds-facet.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/decided-kinds-facet.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/document-intelligence.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
