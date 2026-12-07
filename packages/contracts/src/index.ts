@@ -700,8 +700,22 @@ export type SourcePassageSearchRequest = z.infer<
 >;
 
 /** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
+/**
+ * Search facet over reviewer-decided source kinds (ADR 0005 D3). A hit must
+ * come from a document whose evidence comes from a source whose kinds, as a
+ * reviewer decided them for its current revision, include one of these.
+ * Machine proposals never count, and the facet only narrows the authorized
+ * vault, space and path scope.
+ */
+export const DecidedKindsFilter = z
+  .array(z.string().trim().min(1).max(120))
+  .min(1)
+  .max(12);
+export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
+
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
+  decidedKinds: DecidedKindsFilter.optional(),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest

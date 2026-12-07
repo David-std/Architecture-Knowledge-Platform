@@ -471,7 +471,12 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SearchRequest"
+              allOf:
+                - { $ref: "#/components/schemas/SearchRequest" }
+                - type: object
+                  properties:
+                    decidedKinds:
+                      { $ref: "#/components/schemas/DecidedKindsFilter" }
       responses:
         "200":
           description: Retrieval plan, active channels, index revisions and ranked hits
@@ -493,6 +498,18 @@ paths:
                   ]
                 properties:
                   mode: { $ref: "#/components/schemas/SearchMode" }
+                  scope:
+                    type: object
+                    properties:
+                      spaceId: { type: string, format: uuid }
+                      vaultIds:
+                        type: array
+                        items: { type: string, format: uuid }
+                      federated: { type: boolean }
+                      decidedKinds:
+                        type: array
+                        description: The decided-kinds facet, when requested.
+                        items: { type: string }
                   intent: { type: string }
                   plan: { type: object, additionalProperties: true }
                   degraded: { type: boolean }
@@ -6205,6 +6222,18 @@ components:
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
             deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
+    DecidedKindsFilter:
+      type: array
+      minItems: 1
+      maxItems: 12
+      items: { type: string, minLength: 1, maxLength: 120 }
+      description: >
+        Search facet over reviewer-decided source kinds. Hits are limited to
+        documents with evidence from a source whose kinds, as a reviewer
+        decided them for the source's current revision, include at least one
+        of these. Machine classification proposals never count. The facet
+        only narrows the authorized vault, space and path scope, and cannot
+        be combined with includeSourceCandidates.
     SearchRequest:
       type: object
       required: [query, spaceId]

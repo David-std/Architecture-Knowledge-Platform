@@ -8,6 +8,7 @@ import {
   ModelResidency,
   QueryIntent,
   SearchRequest,
+  DecidedKindsFilter,
   TrustTier,
 } from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
@@ -676,8 +677,11 @@ export function createMcpServer(): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical and graph channels. Each hit states its document's trust tier, lifecycle and source screening.",
-      inputSchema: SearchRequest.shape,
+        "Search approved knowledge using exact, lexical and graph channels. Each hit states its document's trust tier, lifecycle and source screening. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
+      inputSchema: {
+        ...SearchRequest.shape,
+        decidedKinds: DecidedKindsFilter.optional(),
+      },
     },
     async (input) =>
       compactTextResult(

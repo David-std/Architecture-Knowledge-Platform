@@ -94,6 +94,14 @@ export function registerSearchRoutes(
       ) {
         return reply.code(400).send({ code: "SOURCE_CANDIDATES_MODE_INVALID" });
       }
+      // The decided-kinds facet narrows canonical hits; noncanonical SOURCE
+      // discovery does not apply it, so the two are not combined.
+      if (parsed.data.includeSourceCandidates && parsed.data.decidedKinds) {
+        return reply
+          .code(400)
+          .send({ code: "DECIDED_KINDS_WITH_SOURCE_CANDIDATES_UNSUPPORTED" });
+      }
+      const { decidedKinds, ...searchRequest } = parsed.data;
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
@@ -156,7 +164,7 @@ export function registerSearchRoutes(
         pathAuthorizer,
       } = actorScope;
       const scopedRequest: SearchInput = {
-        ...parsed.data,
+        ...searchRequest,
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
@@ -242,6 +250,7 @@ export function registerSearchRoutes(
                 }
               : {}),
             warningSink: passWarnings,
+            ...(decidedKinds ? { decidedSourceKinds: decidedKinds } : {}),
             availableChannelSink: availableChannels,
             assistedQuerySink: (variants) => {
               assistedQueries = [...variants];
@@ -470,6 +479,7 @@ export function registerSearchRoutes(
           spaceId: requestedSpace,
           vaultIds,
           federated: parsed.data.federated,
+          ...(decidedKinds ? { decidedKinds } : {}),
         },
         intent: plan.intent,
         plan,

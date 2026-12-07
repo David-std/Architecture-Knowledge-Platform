@@ -74,6 +74,17 @@
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"],
           "description": "Lexical ranking: BM25 for partial word overlap, ALL_TERMS for whole-query matches. Omitted: deployment default."
+        },
+        "decidedKinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "Only hits from documents whose evidence comes from a source a reviewer classified, for its current revision, as one of these kinds. Machine proposals never count; the filter only narrows the authorized scope."
         }
       }
     },
