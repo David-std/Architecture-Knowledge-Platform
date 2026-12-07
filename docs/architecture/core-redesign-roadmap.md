@@ -184,7 +184,8 @@ Evidence for the second slice: [document classification evidence](document-class
 - [x] A source's own data policy binds the classifier: `LOCAL_ONLY`, `ORG_APPROVED` and `NO_PAID` sources, and profiles whose `DOCUMENT_CLASSIFIER` constraint requires local residency, are never sent to a hosted classifier; the pass records `WITHHELD` with the reason. `NO_PAID` is now a durable source field (migration 104).
 - [x] Span-level evidence: every proposed kind carries a passage that the worker found verbatim in the classified text, with UTF-16 offsets; a passage that is not in the text is dropped.
 - [x] Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
-- [ ] Apply the same source data-policy rule to source screening and relation extraction (screening checks only the space today; shared with W2).
+- [x] Source screening applies the same rule: a document is bound by the strictest boundary of the sources its evidence comes from, and a forbidden screener records `WITHHELD` with the reason (migration 105); the document stays `NOT_SCREENED`.
+- [ ] Apply the same rule to relation extraction (that stage lives on the raw-file graph branch; apply it once both are on one branch).
 - [ ] Let the browser upload set `LOCAL_ONLY` and `NO_PAID` (the API accepts `modelResidency`; the form exposes neither).
 - [ ] Rerun the local 7B model on prompt `kind-proposal-v2` once the private GPU queue is free, and a run with a real hosted key; Llama 4 Scout only if license, hosting and residency fit.
 - [ ] Decided kinds feed the compiler's allowed kinds.

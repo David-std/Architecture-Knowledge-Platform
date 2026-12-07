@@ -5,6 +5,7 @@ import {
   parseVerdict,
   screenDocument,
   screeningWindows,
+  screeningWithheldReason,
   type SourceScreener,
 } from "../src/source-screening.js";
 
@@ -69,6 +70,45 @@ describe("screenDocument", () => {
     await expect(
       screenDocument(fakeScreener(/never/), "A plain runbook."),
     ).resolves.toEqual({ outcome: "CLEAR", findings: [] });
+  });
+});
+
+describe("screeningWithheldReason", () => {
+  const open = {
+    modelResidency: "EXTERNAL_ALLOWED",
+    modelCostPolicy: "PAID_ALLOWED",
+  } as const;
+  it("lets a local screener read any document", () => {
+    for (const modelResidency of [
+      "LOCAL_ONLY",
+      "ORG_APPROVED",
+      "EXTERNAL_ALLOWED",
+    ] as const)
+      expect(
+        screeningWithheldReason(
+          { providerKind: "OLLAMA_LOCAL" },
+          { modelResidency, modelCostPolicy: "NO_PAID" },
+        ),
+      ).toBeNull();
+  });
+  it("keeps bounded sources away from a hosted screener", () => {
+    const hosted = { providerKind: "ANTHROPIC" } as const;
+    expect(screeningWithheldReason(hosted, open)).toBeNull();
+    expect(
+      screeningWithheldReason(hosted, {
+        ...open,
+        modelResidency: "LOCAL_ONLY",
+      }),
+    ).toBe("SOURCE_LOCAL_ONLY");
+    expect(
+      screeningWithheldReason(hosted, {
+        ...open,
+        modelResidency: "ORG_APPROVED",
+      }),
+    ).toBe("SOURCE_ORG_APPROVED");
+    expect(
+      screeningWithheldReason(hosted, { ...open, modelCostPolicy: "NO_PAID" }),
+    ).toBe("SOURCE_NO_PAID");
   });
 });
 
