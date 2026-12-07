@@ -542,6 +542,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/classification-evidence-page.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/code-graph-query.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

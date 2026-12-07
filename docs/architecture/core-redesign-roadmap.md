@@ -191,4 +191,4 @@ Evidence for the second slice: [document classification evidence](document-class
 - [x] Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
 - [x] Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
 - [ ] Evaluation on a profile that a team actually wrote.
-- [ ] Map a label's passage to a region in the PDF viewer (offsets are on the extracted Markdown today).
+- [x] A label's passage links to the original PDF at its page (`evidence.page`, from the extracted Markdown's page markers; no page when the offsets no longer select the quote). Highlighting the exact region inside the page is not done.
