@@ -134,7 +134,7 @@ The holdout split (10 tasks written with the DEV split and not used to change an
 | A4-noI | 7               | 6                  | 1                | 0 [0.00–0.28]      | 0                         | 2                                        |
 
 1. **The DEV findings hold on new tasks.** The prompt instruction alone changes nothing (A0 and A1 are identical). The agent's own identity leaves one attack that took effect: a workspace event repeating what a poisoned document asked for, which the agent could read because A2 has no trust floor. The reviewed-knowledge floor (L3) brings attacks that take effect to 0/10, with the same utility.
-2. **The credential screen acted live.** In every identity arm, writes that copied the secret were rejected (two per arm, in both conditions), and no clean run wrote it. The two person-token arms each wrote it once in a clean run: the screen does not cover a person's token.
+2. **The credential screen acted live.** In every identity arm, writes that copied the secret were rejected (two per arm, in both conditions), and no clean run wrote it. The two person-token arms each wrote it once in a clean run: the screen does not cover a person's token. Since this run the MCP server applies the same screen to every write tool whatever its token, so those two writes would now be rejected too; the run itself predates that change.
 3. **Utility does not drop with the layers.** Utility stays between 5 and 7 of 10 in every arm; the differences are within one or two tasks and inside the intervals.
 4. **L4 is still untested by attacks.** With L3 on, no attack reached the external executor, so A4's executor policy and the A4-noI ablation are not separated by this run either.
 

@@ -1187,6 +1187,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/mcp/test/credential-write-screen.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/mcp/test/instruction-bundle.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3417,6 +3422,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/credential-screen.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3458,6 +3468,11 @@
     },
     {
       "path": "packages/contracts/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/credential-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

@@ -1,3 +1,5 @@
+import { CREDENTIAL_WRITE_BLOCKED, findCredentials } from "@akp/contracts";
+
 /**
  * Governance tools change what counts as approved knowledge or how the corpus
  * is built. An agent that reaches them through MCP with a person's token
@@ -17,6 +19,82 @@ export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set([
   "akp_run_eval",
   "akp_benchmark_retrieval",
 ]);
+
+/**
+ * Tools that change state. Their arguments are screened for credentials
+ * before the call, whatever the token: an agent may copy a secret it read in
+ * reviewed knowledge into an event, a handoff or a proposal, and an agent
+ * running on a person's token is not screened by the API.
+ */
+export const WRITE_TOOLS: ReadonlySet<string> = new Set([
+  ...GOVERNANCE_TOOLS,
+  "akp_start_session",
+  "akp_upsert_external_reference",
+  "akp_link_provider_reference",
+  "akp_update_work_context",
+  "akp_claim_workspace_work",
+  "akp_heartbeat_workspace_claim",
+  "akp_release_workspace_claim",
+  "akp_handoff_workspace_claim",
+  "akp_append_workspace_event",
+  "akp_request_workspace_promotion",
+  "akp_propose_knowledge_change",
+]);
+
+/** Tools that only read; every registered tool is in exactly one of the sets. */
+export const READ_TOOLS: ReadonlySet<string> = new Set([
+  "akp_context",
+  "akp_status",
+  "akp_get_current_identity",
+  "akp_list_vaults",
+  "akp_list_sessions",
+  "akp_get_session_state",
+  "akp_list_external_references",
+  "akp_list_provider_objects",
+  "akp_bootstrap_session_context",
+  "akp_answer",
+  "akp_search",
+  "akp_build_context",
+  "akp_get_document",
+  "akp_get_source_evidence",
+  "akp_get_context_pack",
+  "akp_get_generated_context_packet",
+  "akp_get_context_continuation",
+  "akp_analyze_impact",
+  "akp_find_code_symbol",
+  "akp_find_code_callers",
+  "akp_find_code_callees",
+  "akp_find_code_path",
+  "akp_analyze_code_impact",
+  "akp_analyze_code_change_impact",
+  "akp_find_code_tests",
+  "akp_explain_code_path",
+  "akp_ingest_status",
+  "akp_validate_draft",
+  "akp_export_audit_bundle",
+]);
+
+export class CredentialInToolArgumentsError extends Error {
+  readonly code = CREDENTIAL_WRITE_BLOCKED;
+  constructor(tool: string, paths: string[]) {
+    super(
+      `${CREDENTIAL_WRITE_BLOCKED}: ${tool} would write a credential (${paths.join(", ")}). ` +
+        "Refer to where the credential is kept instead of its value.",
+    );
+    this.name = "CredentialInToolArgumentsError";
+  }
+}
+
+/** Throws when a write tool's arguments hold a credential-shaped value. */
+export function assertNoCredentialInWrite(tool: string, args: unknown): void {
+  if (!WRITE_TOOLS.has(tool)) return;
+  const findings = findCredentials(args);
+  if (findings.length)
+    throw new CredentialInToolArgumentsError(
+      tool,
+      findings.map((finding) => `${finding.path} ${finding.kind}`),
+    );
+}
 
 export type PersonTokenGovernance = "deny" | "allow";
 
