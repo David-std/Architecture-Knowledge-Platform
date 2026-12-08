@@ -999,22 +999,25 @@ export async function queryKnowledge(
   // a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
   // deployment). Document frequency, unit count and average length come from
   // the same authorized scope, so ranking never depends on unauthorized text.
+  // A term found in more than half of the scoped units still scores, but
+  // does not select candidates: its weight is at most ln 2, while unpacking
+  // every unit it matches makes the query grow with the corpus. With no
+  // selective term, every term selects, as before.
   const queryBm25Units = (query: string) =>
     db.pool.query<LexicalSearchRow>(
       `
-      with query_terms as (
+      with query_lexemes as (
         select distinct
                case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
                     then left(lexeme,5) else lexeme end term,
                length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
           from unnest(to_tsvector(
                  'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
-      ), query_tsquery as (
-        select to_tsquery('simple', string_agg(
-                 quote_literal(term) || case when prefix then ':*' else '' end,
-                 ' | ')) terms
-          from query_terms
-        having count(*) > 0
+      ), query_terms as (
+        select term,prefix,
+               to_tsquery('simple', quote_literal(term) ||
+                          case when prefix then ':*' else '' end) tsq
+          from query_lexemes
       ), scoped_units as (
         select u.id unit_id,u.unit_type,u.document_id,
                d.current_revision document_revision,u.lexical_bm25_vector v
@@ -1039,6 +1042,23 @@ export async function queryKnowledge(
         select count(*)::float8 n,
                greatest(avg(length(v)),1)::float8 average_length
           from scoped_units
+      ), document_frequency as (
+        select t.term,count(s.unit_id)::float8 df
+          from query_terms t
+          left join scoped_units s on s.v @@ t.tsq
+         group by t.term
+      ), selective_terms as (
+        select f.term
+          from document_frequency f cross join corpus c
+         where f.df > 0 and f.df <= c.n * 0.5
+      ), query_tsquery as (
+        select to_tsquery('simple', string_agg(
+                 quote_literal(t.term) || case when t.prefix then ':*' else '' end,
+                 ' | ')) terms
+          from query_terms t
+         where not exists (select 1 from selective_terms)
+            or t.term in (select term from selective_terms)
+        having count(*) > 0
       ), matching as (
         select s.*,length(s.v)::float8 unit_length
           from scoped_units s,query_tsquery q
@@ -1052,8 +1072,6 @@ export async function queryKnowledge(
             on case when t.prefix then starts_with(entry.lexeme,t.term)
                     else entry.lexeme=t.term end
          group by m.unit_id,t.term
-      ), document_frequency as (
-        select term,count(*)::float8 df from term_frequency group by term
       ), scored as (
         select f.unit_id,
                sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
