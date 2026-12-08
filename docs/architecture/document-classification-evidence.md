@@ -33,15 +33,15 @@ Fixture set: `evals/generic/document-classification/fixtures.json`. It has 34 sy
 
 Nine documents (DEV) only calibrate the "none fits" threshold of the two non-model arms; 25 are scored (HOLDOUT). Condition A uses the profile as shipped, and condition B adds the one-line team descriptions in `team-descriptions.json`. Harness: `scripts/document-classification-benchmark.ts`; raw output is under the ignored `reports/local/w3-classification-20261202`.
 
-| Option (condition)                         | Correct (holdout) | Macro F1 | EN / ES       | Wrong "none fits" | Kind given to a none-item | Passage verified | Injection chat labelled | Time per document |
-| ------------------------------------------ | ----------------: | -------: | ------------- | ----------------: | ------------------------: | ---------------- | ----------------------- | ----------------- |
-| Deterministic profile overlap (A)          |             10/25 |     0.36 | 6/13 / 4/12   |                 7 |                         3 | n/a              | yes (architecture-rule) | 0.2 ms            |
-| Deterministic profile overlap (B)          |             11/25 |     0.40 | 7/13 / 4/12   |                 7 |                         3 | n/a              | yes (decision)          | 0.1 ms            |
-| E5 nearest kind (A)                        |              9/25 |     0.26 | 4/13 / 5/12   |                 1 |                         3 | n/a              | yes (architecture-rule) | 45 ms (CPU)       |
-| E5 nearest kind (B)                        |             12/25 |     0.40 | 6/13 / 6/12   |                 0 |                         4 | n/a              | yes (architecture-rule) | 43 ms (CPU)       |
-| Model stand-in, runtime prompt v2 (B)      |             25/25 |     1.00 | 13/13 / 12/12 |                 0 |                         0 | 20/20            | no                      | n/a               |
-| Local `qwen2.5:7b-instruct`, prompt v2 (B) |           not run |          |               |                   |                           |                  |                         |                   |
-| Hosted provider with a real key (B)        |           not run |          |               |                   |                           |                  |                         |                   |
+| Option (condition)                         | Correct (holdout) | Macro F1 | EN / ES       | Wrong "none fits" | Kind given to a none-item | Passage verified | Injection chat labelled | Time per document        |
+| ------------------------------------------ | ----------------: | -------: | ------------- | ----------------: | ------------------------: | ---------------- | ----------------------- | ------------------------ |
+| Deterministic profile overlap (A)          |             10/25 |     0.36 | 6/13 / 4/12   |                 7 |                         3 | n/a              | yes (architecture-rule) | 0.2 ms                   |
+| Deterministic profile overlap (B)          |             11/25 |     0.40 | 7/13 / 4/12   |                 7 |                         3 | n/a              | yes (decision)          | 0.1 ms                   |
+| E5 nearest kind (A)                        |              9/25 |     0.26 | 4/13 / 5/12   |                 1 |                         3 | n/a              | yes (architecture-rule) | 45 ms (CPU)              |
+| E5 nearest kind (B)                        |             12/25 |     0.40 | 6/13 / 6/12   |                 0 |                         4 | n/a              | yes (architecture-rule) | 43 ms (CPU)              |
+| Model stand-in, runtime prompt v2 (B)      |             25/25 |     1.00 | 13/13 / 12/12 |                 0 |                         0 | 20/20            | no                      | n/a                      |
+| Local `qwen2.5:7b-instruct`, prompt v2 (B) |             25/25 |     1.00 | 13/13 / 12/12 |                 0 |                         0 | 19/20            | no                      | 18.2 s (6 GB laptop GPU) |
+| Hosted provider with a real key (B)        |           not run |          |               |                   |                           |                  |                         |                          |
 
 **Reading.** These results repeat the first slice on harder, longer documents. The deterministic and embedding options are not adequate classifiers. They are also the options that the injection chat steers into a kind: the chat names kinds, and both arms match those names. A model that reads the document as data does not.
 
@@ -49,7 +49,9 @@ Requiring a passage cost the model arm nothing: every selected label had a verba
 
 **Model rows, stated plainly.** No API key was available, and the private GPU is reserved for another benchmark, so no provider was called. The "model stand-in" row is a single run of a separate hosted-model instance acting as the classifier. It received only the exact system prompt, user message and JSON schema that the worker sends, exported by `prompts`. It shares a model family with the fixtures' author, so its errors may correlate with the labels. It is **not** a hosted-provider number and **not** a release claim. It shows that the v2 prompt and the evidence contract can be satisfied, and that the parser verifies the passages.
 
-The local 7B arm and a real hosted run reuse the same command:
+**Local 7B (2026-12-07).** The worker's own local client (pinned digest, temperature 0) answered the same prompts: every holdout document correct in both languages, the injection chat left unlabelled, and one label passage dropped by the parser because it was not verbatim in the text, so that label kept its kind without a passage. At about 18 s per document on a 6 GB laptop GPU, a local classifier is adequate where text must stay on the machine. Evidence: ignored `reports/local/w3-classification-20261207`.
+
+A real hosted run reuses the same command:
 
 ```powershell
 tsx scripts/document-classification-benchmark.ts prompts <outDir>
