@@ -596,6 +596,14 @@ function agentProcessRouteAction(
   ) {
     return "workspace:read";
   }
+  // An agent reads the ticket and work references linked to its own session;
+  // recording them stays with people.
+  if (
+    /^\/v1\/sessions\/[^/]+\/external-refs$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "workspace:read";
+  }
   if (
     /^\/v1\/sessions\/[^/]+\/promotions$/.test(requestPath) &&
     method === "POST"
