@@ -3782,6 +3782,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/evaluation/src/local-multilingual-nli-evidence.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/src/native-structured-writer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4033,6 +4038,11 @@
     },
     {
       "path": "packages/evaluation/test/independent-intake.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/evaluation/test/local-multilingual-nli-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4882,11 +4892,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/local-multilingual-nli-evidence.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/local-multilingual-qa-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5153,11 +5158,6 @@
     },
     {
       "path": "packages/retrieval/test/local-bge-reranker.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/retrieval/test/local-multilingual-nli-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

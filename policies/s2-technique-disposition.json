@@ -529,7 +529,7 @@
       "disposition": "EVALUATION_ONLY",
       "sourceSection": 25,
       "files": [
-        "packages/retrieval/src/local-multilingual-nli-evidence.ts",
+        "packages/evaluation/src/local-multilingual-nli-evidence.ts",
         "packages/evaluation/src/semantic-evidence.ts"
       ],
       "decision": "Cross-domain entailment/polarity unsafe as mandatory veto or guarantee until independent evidence."

@@ -44,6 +44,7 @@ export * from "./claim-numeric-integrity.js";
 export * from "./evidence-window-selection.js";
 export * from "./http-evidence-replay.js";
 export * from "./bm25-same-pool-shadow.js";
+export * from "./local-multilingual-nli-evidence.js";
 
 export interface RetrievalMetrics {
   recallAtK: number;
