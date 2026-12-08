@@ -777,7 +777,7 @@ export default async function ReviewPage({
         </section>
 
         <section className="card">
-          <h3>Assurance findings relacionados</h3>
+          <h3>Hallazgos relacionados de los controles de calidad</h3>
           {assuranceFindings.length ? (
             <ul>
               {assuranceFindings.map((finding, index) => (

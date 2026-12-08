@@ -7,12 +7,12 @@ export default async function JobsPage() {
   );
   return (
     <main>
-      <p className="muted">Cola durable con lease, reintentos y eventos</p>
+      <p className="muted">Trabajos de ingesta, su estado y sus reintentos</p>
       <h1>Ingesta</h1>
       <table>
         <thead>
           <tr>
-            <th>Job</th>
+            <th>Trabajo</th>
             <th>Fuente</th>
             <th>Estado</th>
             <th>Intentos</th>

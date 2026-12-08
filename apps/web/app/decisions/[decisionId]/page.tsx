@@ -185,11 +185,12 @@ export default async function DecisionPage({
   if (!query.sessionId) {
     return (
       <main>
-        <p className="muted">Architecture Decision Workspace</p>
-        <h1>Session required</h1>
+        <p className="muted">Decisión de arquitectura</p>
+        <h1>Abre la decisión desde su sesión</h1>
         <div className="card">
-          Open this decision from the workspace so its authorized session scope
-          is explicit.
+          Cada decisión pertenece a una sesión de trabajo. Ábrela desde{" "}
+          <Link href="/decisions">Decisiones</Link> para ver solo lo que esa
+          sesión te permite.
         </div>
       </main>
     );
@@ -241,87 +242,89 @@ export default async function DecisionPage({
 
   return (
     <main>
-      <p className="muted">Architecture Decision Workspace</p>
+      <p className="muted">Decisión de arquitectura</p>
       <h1>{candidate.title}</h1>
       <p>
         <Link href={`/decisions?sessionId=${sessionId}`}>
-          ← All decisions in {state.session.purpose}
+          ← Todas las decisiones de {state.session.purpose}
         </Link>
       </p>
 
       {query.notice ? <p className="card">{query.notice}</p> : null}
       {query.error ? (
         <p className="card">
-          <strong>Action failed:</strong> {query.error}
+          <strong>No se pudo completar la acción:</strong> {query.error}
         </p>
       ) : null}
 
       <div className="grid">
         <section className="card">
-          <p className="muted">Lifecycle</p>
+          <p className="muted">Estado de la decisión</p>
           <p className="metric">{candidate.status}</p>
-          <p>version {candidate.version}</p>
+          <p>versión {candidate.version}</p>
           <p>
-            authority{" "}
-            <code>{short(candidate.decisionAuthorityPrincipalId)}</code>
-            {isAuthority ? " · you are the decision authority" : ""}
+            decide <code>{short(candidate.decisionAuthorityPrincipalId)}</code>
+            {isAuthority ? " · decides tú" : ""}
           </p>
           <p>
-            context <code>{short(state.session.contextRevisionSetHash)}</code> ·{" "}
+            versión del conocimiento{" "}
+            <code>{short(state.session.contextRevisionSetHash)}</code> ·{" "}
             {state.contextRevision.status}
           </p>
           {candidate.reviewId ? (
             <p>
               <Link href={`/reviews/${candidate.reviewId}`}>
-                Review {short(candidate.reviewId)} ·{" "}
-                {candidate.reviewStatus ?? "linked"}
+                Revisión {short(candidate.reviewId)} ·{" "}
+                {candidate.reviewStatus ?? "vinculada"}
               </Link>
             </p>
           ) : null}
           {candidate.publishedRevision ? (
             <p>
-              published <code>{short(candidate.publishedRevision)}</code>
+              publicada <code>{short(candidate.publishedRevision)}</code>
             </p>
           ) : null}
         </section>
 
         <section className="card">
-          <p className="muted">Selection gates</p>
+          <p className="muted">¿Se puede elegir ya?</p>
           <p className="metric">
-            {readiness.selectionReady ? "READY" : "BLOCKED"}
+            {readiness.selectionReady ? "Lista para elegir" : "Aún no"}
           </p>
-          <p>considered alternatives: {readiness.consideredAlternatives} / 2</p>
-          <p>responded consultations: {readiness.respondedConsultations} / 1</p>
-          <p>open objections: {readiness.openObjections}</p>
+          <p>
+            alternativas consideradas: {readiness.consideredAlternatives} / 2
+          </p>
+          <p>consultas respondidas: {readiness.respondedConsultations} / 1</p>
+          <p>objeciones abiertas: {readiness.openObjections}</p>
           <p className="muted">
-            Agent suggestions count only after the human decision authority
-            marks them CONSIDERED.
+            Las sugerencias de los agentes solo cuentan cuando la persona que
+            decide las marca como consideradas.
           </p>
         </section>
       </div>
 
-      <h2>Decision frame</h2>
+      <h2>Planteamiento</h2>
       <div className="grid">
         <section className="card">
-          <h3>Problem</h3>
+          <h3>Problema</h3>
           <p>{candidate.problem}</p>
-          <h3>Context</h3>
+          <h3>Contexto</h3>
           <p>{candidate.context}</p>
         </section>
         <section className="card">
-          <h3>Drivers</h3>
+          <h3>Motivos que la impulsan</h3>
           <p>{list(candidate.drivers)}</p>
-          <h3>Quality attributes</h3>
+          <h3>Atributos de calidad</h3>
           <p>{list(candidate.qualityAttributes)}</p>
-          <h3>Affected refs</h3>
+          <h3>Referencias afectadas</h3>
           <p>{list(candidate.affectedRefs)}</p>
-          <h3>Affected work objects</h3>
+          <h3>Elementos de trabajo afectados</h3>
           {snapshot.affectedObjectRefIds.length ? (
             <ul>
               {snapshot.affectedObjectRefIds.map((objectRefId) => (
                 <li key={objectRefId}>
                   <Link href={`/work/${objectRefId}?sessionId=${sessionId}`}>
-                    work object {short(objectRefId)}
+                    elemento de trabajo {short(objectRefId)}
                   </Link>
                 </li>
               ))}
@@ -329,31 +332,31 @@ export default async function DecisionPage({
           ) : (
             <p>—</p>
           )}
-          <h3>Evidence refs</h3>
+          <h3>Evidencia</h3>
           <p>{list(candidate.evidenceRefs)}</p>
         </section>
         <section className="card">
-          <h3>Verification</h3>
+          <h3>Cómo se comprobará</h3>
           <p>{candidate.verificationPlan}</p>
           <p>
-            due {candidate.verificationDueAt ?? "not set"} · decision deadline{" "}
-            {candidate.decisionDeadline ?? "not set"}
+            comprobar antes de {candidate.verificationDueAt ?? "sin fecha"} ·
+            decidir antes de {candidate.decisionDeadline ?? "sin fecha"}
           </p>
           {candidate.supersedesCandidateId ? (
             <p>
-              supersedes <code>{short(candidate.supersedesCandidateId)}</code>
+              sustituye a <code>{short(candidate.supersedesCandidateId)}</code>
             </p>
           ) : null}
           {candidate.supersededByCandidateId ? (
             <p>
-              superseded by{" "}
+              sustituida por{" "}
               <code>{short(candidate.supersededByCandidateId)}</code>
             </p>
           ) : null}
         </section>
       </div>
 
-      <h2>Alternatives</h2>
+      <h2>Alternativas</h2>
       <div className="grid">
         {alternatives.map((alternative) => (
           <section className="card" key={alternative.id}>
@@ -364,12 +367,13 @@ export default async function DecisionPage({
             <h3>{alternative.title}</h3>
             <p>{alternative.description}</p>
             <p>
-              <strong>Trade-offs:</strong> {alternative.tradeoffs}
+              <strong>Ventajas e inconvenientes:</strong>{" "}
+              {alternative.tradeoffs}
             </p>
-            <p className="muted">evidence {list(alternative.evidenceRefs)}</p>
+            <p className="muted">evidencia {list(alternative.evidenceRefs)}</p>
             {alternative.decidedByPrincipalId ? (
               <p className="muted">
-                decided by {short(alternative.decidedByPrincipalId)}
+                valorada por {short(alternative.decidedByPrincipalId)}
               </p>
             ) : null}
             {isAuthority &&
@@ -384,10 +388,10 @@ export default async function DecisionPage({
                   value={alternative.id}
                 />
                 <button type="submit" name="decision" value="CONSIDER">
-                  Consider
+                  Considerar
                 </button>
                 <button type="submit" name="decision" value="REJECT">
-                  Reject
+                  Descartar
                 </button>
               </form>
             ) : null}
@@ -397,35 +401,35 @@ export default async function DecisionPage({
 
       {readiness.editable ? (
         <section className="card" style={{ marginTop: 18 }}>
-          <h3>Add alternative</h3>
+          <h3>Añadir alternativa</h3>
           <form action={addAlternative} className="stack">
             <input type="hidden" name="sessionId" value={sessionId} />
             <input type="hidden" name="decisionId" value={candidate.id} />
             <label>
-              Title
+              Título
               <input name="title" required />
             </label>
             <label>
-              Description
+              Descripción
               <textarea name="description" required />
             </label>
             <label>
-              Trade-offs
+              Ventajas e inconvenientes
               <textarea name="tradeoffs" required />
             </label>
             <label>
               Evidence refs · one per line
               <textarea name="evidenceRefs" />
             </label>
-            <button type="submit">Add alternative</button>
+            <button type="submit">Añadir alternativa</button>
           </form>
         </section>
       ) : null}
 
-      <h2>Consultation and objections</h2>
+      <h2>Consultas y objeciones</h2>
       <div className="grid">
         <section className="card">
-          <h3>Consultations</h3>
+          <h3>Consultas</h3>
           {consultations.length ? (
             consultations.map((consultation) => (
               <article key={consultation.id} style={{ marginBottom: 18 }}>
@@ -437,7 +441,7 @@ export default async function DecisionPage({
                 </p>
                 <p>{consultation.question}</p>
                 <p className="muted">
-                  reviewer {short(consultation.reviewerPrincipalId)}
+                  consultada a {short(consultation.reviewerPrincipalId)}
                 </p>
                 {consultation.response ? <p>{consultation.response}</p> : null}
                 {consultation.status === "REQUESTED" &&
@@ -455,24 +459,24 @@ export default async function DecisionPage({
                       value={consultation.id}
                     />
                     <label>
-                      Position
+                      Postura
                       <select name="position" required>
-                        <option value="SUPPORT">Support</option>
-                        <option value="OPPOSE">Oppose</option>
+                        <option value="SUPPORT">A favor</option>
+                        <option value="OPPOSE">En contra</option>
                         <option value="NEUTRAL">Neutral</option>
                       </select>
                     </label>
                     <label>
-                      Response
+                      Respuesta
                       <textarea name="response" required />
                     </label>
-                    <button type="submit">Respond</button>
+                    <button type="submit">Responder</button>
                   </form>
                 ) : null}
               </article>
             ))
           ) : (
-            <p className="muted">No consultations requested.</p>
+            <p className="muted">No se ha pedido ninguna consulta.</p>
           )}
 
           {readiness.editable && consultantOptions.length ? (
@@ -480,40 +484,42 @@ export default async function DecisionPage({
               <input type="hidden" name="sessionId" value={sessionId} />
               <input type="hidden" name="decisionId" value={candidate.id} />
               <label>
-                Independent human reviewer
+                Persona a consultar (independiente)
                 <select name="reviewerPrincipalId" required>
                   {consultantOptions.map((principal) => (
                     <option key={principal.id} value={principal.id}>
-                      {short(principal.id)} · user {short(principal.user_id)}
+                      {short(principal.id)} · usuario {short(principal.user_id)}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                Question
+                Pregunta
                 <textarea name="question" required />
               </label>
-              <button type="submit">Request consultation</button>
+              <button type="submit">Pedir consulta</button>
             </form>
           ) : null}
         </section>
 
         <section className="card">
-          <h3>Objections</h3>
+          <h3>Objeciones</h3>
           {objections.length ? (
             objections.map((objection) => (
               <article key={objection.id} style={{ marginBottom: 18 }}>
                 <p>
                   <span className="badge">{objection.status}</span>
                   {objection.alternativeId
-                    ? ` alternative ${short(objection.alternativeId)}`
-                    : " decision-level"}
+                    ? ` sobre la alternativa ${short(objection.alternativeId)}`
+                    : " sobre la decisión completa"}
                 </p>
                 <p>{objection.statement}</p>
-                <p className="muted">evidence {list(objection.evidenceRefs)}</p>
+                <p className="muted">
+                  evidencia {list(objection.evidenceRefs)}
+                </p>
                 {objection.resolution ? (
                   <p>
-                    <strong>Resolution:</strong> {objection.resolution}
+                    <strong>Resolución:</strong> {objection.resolution}
                   </p>
                 ) : null}
                 {isAuthority &&
@@ -532,16 +538,16 @@ export default async function DecisionPage({
                       value={objection.id}
                     />
                     <label>
-                      Resolution
+                      Resolución
                       <textarea name="resolution" required />
                     </label>
-                    <button type="submit">Resolve objection</button>
+                    <button type="submit">Resolver objeción</button>
                   </form>
                 ) : null}
               </article>
             ))
           ) : (
-            <p className="muted">No objections recorded.</p>
+            <p className="muted">No hay objeciones.</p>
           )}
 
           {readiness.editable ? (
@@ -549,9 +555,9 @@ export default async function DecisionPage({
               <input type="hidden" name="sessionId" value={sessionId} />
               <input type="hidden" name="decisionId" value={candidate.id} />
               <label>
-                Scope · optional alternative
+                Sobre qué · alternativa opcional
                 <select name="alternativeId" defaultValue="">
-                  <option value="">Decision-level objection</option>
+                  <option value="">La decisión completa</option>
                   {alternatives.map((alternative) => (
                     <option key={alternative.id} value={alternative.id}>
                       {alternative.title}
@@ -560,29 +566,29 @@ export default async function DecisionPage({
                 </select>
               </label>
               <label>
-                Statement
+                Objeción
                 <textarea name="statement" required />
               </label>
               <label>
                 Evidence refs · one per line
                 <textarea name="evidenceRefs" />
               </label>
-              <button type="submit">Add objection</button>
+              <button type="submit">Añadir objeción</button>
             </form>
           ) : null}
         </section>
       </div>
 
-      <h2>Selection, capture and governance</h2>
+      <h2>Elegir, guardar y enviar a revisión</h2>
       <div className="grid">
         <section className="card">
-          <h3>Human selection</h3>
+          <h3>Elegir alternativa</h3>
           {isAuthority && readiness.selectionReady ? (
             <form action={selectAlternative} className="stack">
               <input type="hidden" name="sessionId" value={sessionId} />
               <input type="hidden" name="decisionId" value={candidate.id} />
               <label>
-                Selected alternative
+                Alternativa elegida
                 <select name="alternativeId" required>
                   {alternatives
                     .filter(
@@ -596,79 +602,79 @@ export default async function DecisionPage({
                 </select>
               </label>
               <label>
-                Consequences
+                Consecuencias
                 <textarea name="consequences" required />
               </label>
               <label>
-                Follow-up actions · one per line
+                Acciones de seguimiento · una por línea
                 <textarea name="followUpActions" />
               </label>
               <label>
-                Effective from · ISO 8601, optional
+                Vigente desde · ISO 8601, opcional
                 <input
                   name="effectiveFrom"
                   placeholder="2026-10-01T00:00:00Z"
                 />
               </label>
               <label>
-                Effective until · ISO 8601, optional
+                Vigente hasta · ISO 8601, opcional
                 <input
                   name="effectiveUntil"
                   placeholder="2027-10-01T00:00:00Z"
                 />
               </label>
-              <button type="submit">Select for governed review</button>
+              <button type="submit">Elegir y preparar revisión</button>
             </form>
           ) : (
             <p className="muted">
-              Selection requires the human authority, at least two considered
-              alternatives, one responded independent consultation, and zero
-              open objections.
+              Para elegir hace falta que decida la persona responsable, con al
+              menos dos alternativas consideradas, una consulta independiente
+              respondida y ninguna objeción abierta.
             </p>
           )}
 
           {candidate.selectedAlternativeId ? (
             <>
               <p>
-                selected{" "}
+                elegida{" "}
                 <strong>
                   {selected?.title ?? short(candidate.selectedAlternativeId)}
                 </strong>
               </p>
               <p>{candidate.consequences}</p>
               <p className="muted">
-                effective {candidate.effectiveFrom ?? "not bounded"} a{" "}
-                {candidate.effectiveUntil ?? "open"}
+                vigente desde {candidate.effectiveFrom ?? "sin límite"} hasta{" "}
+                {candidate.effectiveUntil ?? "sin límite"}
               </p>
-              <p>follow-up {list(candidate.followUpActions)}</p>
+              <p>seguimiento {list(candidate.followUpActions)}</p>
             </>
           ) : null}
         </section>
 
         <section className="card">
-          <h3>Capture</h3>
+          <h3>Guardar como evidencia</h3>
           <p className="muted">
-            Capture freezes the structured candidate into durable workspace
-            evidence. It does not publish canonical knowledge.
+            Guarda la decisión tal como está como evidencia de la sesión. No la
+            publica como conocimiento aprobado.
           </p>
           {readiness.captureReady && !candidate.capturedEventId ? (
             <form action={captureDecision}>
               <input type="hidden" name="sessionId" value={sessionId} />
               <input type="hidden" name="decisionId" value={candidate.id} />
-              <button type="submit">Capture decision evidence</button>
+              <button type="submit">Guardar como evidencia</button>
             </form>
           ) : null}
           {candidate.capturedEventId ? (
             <p>
-              event <code>{candidate.capturedEventId}</code>
+              evento <code>{candidate.capturedEventId}</code>
             </p>
           ) : (
-            <p className="muted">No captured decision event yet.</p>
+            <p className="muted">Todavía no se ha guardado como evidencia.</p>
           )}
         </section>
 
         <section className="card">
-          <h3>Promote to Review Workspace</h3>
+          <h3>Enviar a revisión</h3>
           {readiness.promotionReady && canPropose ? (
             <form action={promoteDecision} className="stack">
               <input type="hidden" name="sessionId" value={sessionId} />
@@ -679,7 +685,7 @@ export default async function DecisionPage({
                 value={candidate.capturedEventId ?? ""}
               />
               <label>
-                Summary
+                Resumen
                 <input
                   name="summary"
                   required
@@ -687,11 +693,11 @@ export default async function DecisionPage({
                 />
               </label>
               <label>
-                Canonical path
+                Ruta del documento en la base de conocimiento
                 <input name="path" required defaultValue={defaultPath} />
               </label>
               <label>
-                Proposed canonical content
+                Contenido propuesto
                 <textarea
                   name="content"
                   required
@@ -700,7 +706,7 @@ export default async function DecisionPage({
                 />
               </label>
               <label>
-                Reason
+                Motivo
                 <textarea
                   name="reason"
                   required
@@ -708,23 +714,23 @@ export default async function DecisionPage({
                 />
               </label>
               <p className="muted">
-                The content still must satisfy the active KnowledgeProfile.
-                Promotion creates a review; it does not approve publication.
+                El contenido debe cumplir el perfil de conocimiento activo.
+                Enviar crea una revisión; no aprueba la publicación.
               </p>
-              <button type="submit">Create governed review</button>
+              <button type="submit">Crear revisión</button>
             </form>
           ) : candidate.reviewId ? (
             <p>
-              Already linked to{" "}
+              Ya está en{" "}
               <Link href={`/reviews/${candidate.reviewId}`}>
-                review {short(candidate.reviewId)}
+                la revisión {short(candidate.reviewId)}
               </Link>
               .
             </p>
           ) : (
             <p className="muted">
-              Promotion requires captured evidence plus full-vault
-              knowledge:propose permission.
+              Para enviarla hay que guardarla antes como evidencia y tener
+              permiso para proponer conocimiento en todo el vault.
             </p>
           )}
         </section>

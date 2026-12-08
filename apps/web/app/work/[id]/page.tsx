@@ -4,8 +4,10 @@ import { akp } from "../../../lib/api";
 import {
   compareDependencyPerspectives,
   externalRefVerification,
+  perspectiveStatusLabel,
   relatedObjectId,
   relationDirection,
+  relationDirectionLabel,
   type WorkActivity,
 } from "./work-object";
 
@@ -212,66 +214,69 @@ export default async function WorkObjectPage({
   return (
     <main>
       <p className="muted">
-        Object-centric workspace · {isService ? "Service" : "Work object"}
+        {isService ? "Servicio" : "Elemento de trabajo"} · sesión de trabajo
       </p>
       <h1>{title(object, object.id)}</h1>
       <p>
         <Link href={`/sessions/${sessionId}`}>
-          ← Session {state.session.purpose}
+          ← Sesión: {state.session.purpose}
         </Link>
       </p>
 
       <div className="grid">
         <section className="card">
-          <p className="muted">Identity</p>
+          <p className="muted">Qué es</p>
           <p className="metric">{object.workObjectClass ?? "REFERENCE"}</p>
           <p>
             {object.provider} · {object.objectType} ·{" "}
             <code>{object.externalId}</code>
           </p>
           <p>
-            object <code>{short(object.id)}</code>
+            identificador <code>{short(object.id)}</code>
           </p>
           {object.canonicalUrl ? (
             <p>
               <a href={object.canonicalUrl} target="_blank" rel="noreferrer">
-                Open external reference
+                Abrir en la herramienta de origen
               </a>
             </p>
           ) : null}
         </section>
 
         <section className="card">
-          <p className="muted">Authority / revision</p>
+          <p className="muted">Autoridad y versión</p>
           <p className="metric">{object.authority}</p>
           <p>
-            source revision <code>{short(object.sourceRevision)}</code>
+            versión en el origen <code>{short(object.sourceRevision)}</code>
           </p>
-          <p>observed {object.observedAt}</p>
-          <p>updated {object.updatedAt}</p>
+          <p>visto el {object.observedAt}</p>
+          <p>actualizado el {object.updatedAt}</p>
         </section>
 
         <section className="card">
-          <p className="muted">Source verification</p>
+          <p className="muted">Verificación del origen</p>
           <p className="metric">{verification.status}</p>
           <p>{verification.label}</p>
           {verification.providerHealth ? (
             <p>
-              provider health <strong>{verification.providerHealth}</strong>
+              estado de la integración{" "}
+              <strong>{verification.providerHealth}</strong>
             </p>
           ) : null}
           {verification.lifecycle ? (
             <p>
-              provider lifecycle <strong>{verification.lifecycle}</strong>
+              ciclo de vida en el origen{" "}
+              <strong>{verification.lifecycle}</strong>
             </p>
           ) : null}
         </section>
 
         <section className="card">
-          <p className="muted">Workspace context</p>
+          <p className="muted">Estado de la sesión</p>
           <p className="metric">{state.session.workStatus}</p>
           <p>
-            context <code>{short(state.session.contextRevisionSetHash)}</code>
+            versión del conocimiento{" "}
+            <code>{short(state.session.contextRevisionSetHash)}</code>
           </p>
           <p>{state.contextRevision.status}</p>
         </section>
@@ -279,10 +284,10 @@ export default async function WorkObjectPage({
 
       {isService ? (
         <>
-          <h2>Service overview</h2>
+          <h2>Resumen del servicio</h2>
           <div className="grid">
             <section className="card">
-              <h3>Owners</h3>
+              <h3>Responsables</h3>
               {object.owners.length ? (
                 <ul>
                   {object.owners.map((owner) => (
@@ -290,43 +295,45 @@ export default async function WorkObjectPage({
                   ))}
                 </ul>
               ) : (
-                <p className="muted">No source-provided owners.</p>
+                <p className="muted">El origen no indica responsables.</p>
               )}
             </section>
 
             <section className="card">
-              <h3>Freshness</h3>
+              <h3>Actualidad</h3>
               <p>
-                observed {object.observedAt}
+                visto el {object.observedAt}
                 <br />
-                updated {object.updatedAt}
+                actualizado el {object.updatedAt}
                 <br />
-                source revision <code>{short(object.sourceRevision)}</code>
+                versión en el origen <code>{short(object.sourceRevision)}</code>
                 <br />
-                context {state.contextRevision.status}
+                conocimiento {state.contextRevision.status}
               </p>
             </section>
 
             <section className="card">
-              <h3>Open work</h3>
+              <h3>Trabajo en curso</h3>
               {activeClaims.length ? (
                 <ul>
                   {activeClaims.map((claim) => (
                     <li key={claim.id}>
-                      <code>{claim.workKey}</code> · principal{" "}
+                      <code>{claim.workKey}</code> · reservado por{" "}
                       <code>{short(claim.ownerPrincipalId)}</code>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="muted">No active claims on this service.</p>
+                <p className="muted">
+                  Nadie tiene trabajo reservado sobre este servicio.
+                </p>
               )}
             </section>
           </div>
 
           <div className="grid">
             <section className="card">
-              <h3>Dependencies</h3>
+              <h3>Dependencias</h3>
               {serviceDependencies.length ? (
                 <ul>
                   {serviceDependencies.map(({ event, related }) => (
@@ -340,10 +347,10 @@ export default async function WorkObjectPage({
                 </ul>
               ) : (
                 <p className="muted">
-                  No explicit DEPENDS_ON relations recorded.
+                  No hay dependencias registradas de forma explícita.
                 </p>
               )}
-              <h4>Declared / static / observed comparison</h4>
+              <h4>Declarada, en el código y observada</h4>
               {dependencyComparison.length ? (
                 <ul>
                   {dependencyComparison.map((row) => {
@@ -352,33 +359,36 @@ export default async function WorkObjectPage({
                       <li key={row.relatedId}>
                         {title(related, row.relatedId)} ·{" "}
                         <span className="badge">
-                          declared {row.declared ? "yes" : "no"}
+                          declarada {row.declared ? "sí" : "no"}
                         </span>{" "}
                         <span className="badge">
-                          static {row.static ? "yes" : "no"}
+                          en el código {row.static ? "sí" : "no"}
                         </span>{" "}
                         <span className="badge">
-                          observed {row.observed ? "yes" : "no"}
+                          observada {row.observed ? "sí" : "no"}
                         </span>{" "}
-                        <span className="badge">{row.status}</span>
+                        <span className="badge">
+                          {perspectiveStatusLabel(row.status)}
+                        </span>
                       </li>
                     );
                   })}
                 </ul>
               ) : (
                 <p className="muted">
-                  No classified dependency perspectives are available.
+                  No hay vistas de dependencias clasificadas.
                 </p>
               )}
               <small className="muted">
-                PERSPECTIVE_GAP means the declared, static and runtime views do
-                not all report the same dependency. It can represent a real
-                disagreement or a perspective that has not observed it yet.
+                «Las vistas no coinciden» significa que lo declarado, el
+                análisis del código y lo observado en ejecución no muestran la
+                misma dependencia. Puede ser un desacuerdo real o una vista que
+                todavía no la ha observado.
               </small>
             </section>
 
             <section className="card">
-              <h3>Code repositories</h3>
+              <h3>Repositorios de código</h3>
               {serviceRepositories.length ? (
                 <ul>
                   {serviceRepositories.map(({ event, related }) => (
@@ -392,13 +402,13 @@ export default async function WorkObjectPage({
                 </ul>
               ) : (
                 <p className="muted">
-                  No explicit CODE_REPOSITORY relations recorded.
+                  No hay repositorios vinculados de forma explícita.
                 </p>
               )}
             </section>
 
             <section className="card">
-              <h3>Incidents</h3>
+              <h3>Incidentes</h3>
               {serviceIncidents.length ? (
                 <ul>
                   {serviceIncidents.map(({ event, related }) => (
@@ -412,7 +422,7 @@ export default async function WorkObjectPage({
                 </ul>
               ) : (
                 <p className="muted">
-                  No explicit INCIDENT relations recorded.
+                  No hay incidentes vinculados de forma explícita.
                 </p>
               )}
             </section>
@@ -420,7 +430,7 @@ export default async function WorkObjectPage({
 
           <div className="grid">
             <section className="card">
-              <h3>Runtime observations</h3>
+              <h3>Observado en ejecución</h3>
               {runtimeObservations.length ? (
                 <ul>
                   {runtimeObservations.map((event) => (
@@ -433,13 +443,14 @@ export default async function WorkObjectPage({
                 </ul>
               ) : (
                 <p className="muted">
-                  No deployment, rollback, update or escalation observations.
+                  No hay despliegues, reversiones, actualizaciones ni escalados
+                  observados.
                 </p>
               )}
             </section>
 
             <section className="card">
-              <h3>Decisions / rules</h3>
+              <h3>Decisiones y reglas</h3>
               {decisionsResponse.decisions.length || serviceRules.length ? (
                 <ul>
                   {decisionsResponse.decisions.map((decision) => (
@@ -464,7 +475,8 @@ export default async function WorkObjectPage({
                 </ul>
               ) : (
                 <p className="muted">
-                  No governed decisions or explicit RULE relations recorded.
+                  No hay decisiones revisadas ni reglas vinculadas de forma
+                  explícita.
                 </p>
               )}
             </section>
@@ -472,14 +484,14 @@ export default async function WorkObjectPage({
         </>
       ) : null}
 
-      <h2>Source metadata</h2>
+      <h2>Datos del origen</h2>
       <section className="card">
         {Object.keys(object.metadata).length ? (
           <table>
             <thead>
               <tr>
-                <th>Field</th>
-                <th>Value</th>
+                <th>Campo</th>
+                <th>Valor</th>
               </tr>
             </thead>
             <tbody>
@@ -496,27 +508,27 @@ export default async function WorkObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No source metadata projected.</p>
+          <p className="muted">El origen no aporta datos adicionales.</p>
         )}
       </section>
 
-      <h2>Explicit relations</h2>
+      <h2>Relaciones registradas</h2>
       <section className="card">
         <p className="muted">
-          Sólo aparecen relaciones registradas en Work/Activity. Una correlación
-          observada o inferencia de modelo conserva su derivation y no se
-          presenta como causalidad probada.
+          Sólo aparecen relaciones registradas explícitamente. Una correlación
+          observada o deducida por un modelo conserva su procedencia y no se
+          presenta como causa probada.
         </p>
         {relational.length ? (
           <table>
             <thead>
               <tr>
-                <th>Direction</th>
-                <th>Action</th>
-                <th>Kind</th>
-                <th>Related object</th>
-                <th>Derivation</th>
-                <th>When</th>
+                <th>Sentido</th>
+                <th>Acción</th>
+                <th>Tipo</th>
+                <th>Elemento relacionado</th>
+                <th>Procedencia</th>
+                <th>Cuándo</th>
               </tr>
             </thead>
             <tbody>
@@ -525,7 +537,11 @@ export default async function WorkObjectPage({
                 const related = relatedId ? byId.get(relatedId) : undefined;
                 return (
                   <tr key={event.id}>
-                    <td>{relationDirection(event, object.id)}</td>
+                    <td>
+                      {relationDirectionLabel(
+                        relationDirection(event, object.id),
+                      )}
+                    </td>
                     <td>{event.action}</td>
                     <td>{event.relationKind ?? "—"}</td>
                     <td>
@@ -549,20 +565,20 @@ export default async function WorkObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No explicit object relations recorded.</p>
+          <p className="muted">No hay relaciones registradas.</p>
         )}
       </section>
 
-      <h2>Linked code / PR</h2>
+      <h2>Código y PR vinculados</h2>
       <section className="card">
         {linkedCode.length ? (
           <table>
             <thead>
               <tr>
-                <th>Object</th>
-                <th>Class</th>
-                <th>Relation</th>
-                <th>Derivation</th>
+                <th>Elemento</th>
+                <th>Tipo</th>
+                <th>Relación</th>
+                <th>Procedencia</th>
               </tr>
             </thead>
             <tbody>
@@ -584,21 +600,21 @@ export default async function WorkObjectPage({
           </table>
         ) : (
           <p className="muted">
-            No code, PR, review, build or deployment relation is explicitly
-            recorded for this object.
+            No hay código, PR, revisión de código, build ni despliegue vinculado
+            de forma explícita.
           </p>
         )}
       </section>
 
-      <h2>Decisions</h2>
+      <h2>Decisiones</h2>
       <section className="card">
         {decisionsResponse.decisions.length ? (
           <table>
             <thead>
               <tr>
-                <th>Decision</th>
-                <th>Status</th>
-                <th>Review / publication</th>
+                <th>Decisión</th>
+                <th>Estado</th>
+                <th>Revisión o publicación</th>
               </tr>
             </thead>
             <tbody>
@@ -615,7 +631,7 @@ export default async function WorkObjectPage({
                   <td>
                     {decision.reviewId ? (
                       <Link href={`/reviews/${decision.reviewId}`}>
-                        {decision.reviewStatus ?? "review"}
+                        {decision.reviewStatus ?? "revisión"}
                       </Link>
                     ) : decision.publishedRevision ? (
                       <code>{short(decision.publishedRevision)}</code>
@@ -628,13 +644,11 @@ export default async function WorkObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">
-            No governed decisions are explicitly linked to this work object.
-          </p>
+          <p className="muted">No hay decisiones vinculadas a este elemento.</p>
         )}
       </section>
 
-      <h2>Findings</h2>
+      <h2>Hallazgos</h2>
       <section className="card">
         {findings.length ? (
           <ul>
@@ -647,7 +661,7 @@ export default async function WorkObjectPage({
                 </strong>
                 <br />
                 <small className="muted">
-                  event {finding.id} · actor {short(finding.actor_principal_id)}{" "}
+                  evento {finding.id} · por {short(finding.actor_principal_id)}{" "}
                   · {finding.created_at}
                 </small>
               </li>
@@ -655,12 +669,12 @@ export default async function WorkObjectPage({
           </ul>
         ) : (
           <p className="muted">
-            No findings are linked through a fenced claim for this object.
+            Nadie ha registrado hallazgos mientras trabajaba en este elemento.
           </p>
         )}
       </section>
 
-      <h2>Outcome</h2>
+      <h2>Resultado</h2>
       <section className="card">
         {terminalActivity.length ? (
           <ul>
@@ -676,23 +690,21 @@ export default async function WorkObjectPage({
             ))}
           </ul>
         ) : (
-          <p className="muted">
-            No explicit RESOLVED or CLOSED activity has been recorded.
-          </p>
+          <p className="muted">Todavía no consta como resuelto ni cerrado.</p>
         )}
       </section>
 
-      <h2>Agents / claims</h2>
+      <h2>Trabajo reclamado</h2>
       <section className="card">
         {objectClaims.length ? (
           <table>
             <thead>
               <tr>
-                <th>Principal</th>
-                <th>Status</th>
-                <th>Work key</th>
-                <th>Fence</th>
-                <th>Lease</th>
+                <th>Reservado por</th>
+                <th>Estado</th>
+                <th>Trabajo</th>
+                <th>Turno</th>
+                <th>Reservado hasta</th>
               </tr>
             </thead>
             <tbody>
@@ -713,59 +725,71 @@ export default async function WorkObjectPage({
           </table>
         ) : (
           <p className="muted">
-            No claims are explicitly linked to this work object.
+            Ningún agente ni persona ha reclamado trabajo sobre este elemento.
           </p>
         )}
       </section>
 
-      <h2>Context packets</h2>
+      <h2>Contexto usado por el agente</h2>
       <section className="card">
         {contextPackets.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Packet</th>
-                <th>Hash</th>
-                <th>Corpus revision</th>
-                <th>Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contextPackets.map((packet) => (
-                <tr key={packet.id}>
-                  <td>
-                    <code>{short(packet.id)}</code>
-                  </td>
-                  <td>
-                    <code>{short(packet.packetHash)}</code>
-                  </td>
-                  <td>
-                    <code>{short(packet.corpusRevision)}</code>
-                  </td>
-                  <td>{packet.createdAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <p>
+              El agente consultó {contextPackets.length}{" "}
+              {contextPackets.length === 1
+                ? "paquete de contexto"
+                : "paquetes de contexto"}{" "}
+              sobre este elemento.
+            </p>
+            <details>
+              <summary>Ver identificadores técnicos del contexto</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Paquete</th>
+                    <th>Huella</th>
+                    <th>Versión del corpus</th>
+                    <th>Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contextPackets.map((packet) => (
+                    <tr key={packet.id}>
+                      <td>
+                        <code>{short(packet.id)}</code>
+                      </td>
+                      <td>
+                        <code>{short(packet.packetHash)}</code>
+                      </td>
+                      <td>
+                        <code>{short(packet.corpusRevision)}</code>
+                      </td>
+                      <td>{packet.createdAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          </>
         ) : (
           <p className="muted">
-            No context packets are explicitly linked to this work object.
+            Ningún agente ha consultado contexto sobre este elemento.
           </p>
         )}
       </section>
 
-      <h2>Activity timeline</h2>
+      <h2>Historial de actividad</h2>
       <section className="card">
         {activityResponse.events.length ? (
           <table>
             <thead>
               <tr>
-                <th>Occurred</th>
-                <th>Action</th>
-                <th>Actor</th>
-                <th>Source</th>
-                <th>Derivation</th>
-                <th>Evidence</th>
+                <th>Cuándo</th>
+                <th>Acción</th>
+                <th>Quién</th>
+                <th>Origen</th>
+                <th>Procedencia</th>
+                <th>Evidencia</th>
               </tr>
             </thead>
             <tbody>
@@ -792,11 +816,11 @@ export default async function WorkObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No activity recorded for this object.</p>
+          <p className="muted">No hay actividad registrada.</p>
         )}
       </section>
 
-      <h2>Activity payloads</h2>
+      <h2>Detalle de cada actividad</h2>
       <div className="grid">
         {activityResponse.events
           .filter((event) => Object.keys(event.payload).length > 0)
