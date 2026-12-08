@@ -3137,6 +3137,11 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/source-to-tool-security/executor.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/source-to-tool-security/holdout.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
