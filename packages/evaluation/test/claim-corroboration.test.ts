@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   reviewClaimCorroboration,
-  s2CorroborationInputSha256,
+  corroborationInputSha256,
 } from "../src/claim-corroboration.js";
 import { assessQuoteSemantics } from "../src/semantic-evidence.js";
 import type { ExactQuoteOriginal } from "../src/exact-quote-attribution.js";
@@ -22,7 +22,7 @@ const original: ExactQuoteOriginal = {
   bodyEndUtf16: text.length,
 };
 const request = { question, claim, quote, original };
-const inputSha = s2CorroborationInputSha256(request);
+const inputSha = corroborationInputSha256(request);
 async function reviewer(
   family: string,
   claimDecision: "SUPPORTS" | "CONTRADICTS" | "INSUFFICIENT" = "SUPPORTS",

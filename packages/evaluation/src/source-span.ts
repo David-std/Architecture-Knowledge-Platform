@@ -103,10 +103,7 @@ function p95(values: readonly number[]): number | null {
 }
 
 /** Simple binomial diagnostic; this is NOT a stratified confidence interval. */
-export function s2WilsonLower(
-  successes: number,
-  trials: number,
-): number | null {
+export function wilsonLower(successes: number, trials: number): number | null {
   if (trials === 0) return null;
   const z = 1.96;
   const p = successes / trials;
@@ -310,7 +307,7 @@ export function scoreSpanObservations(
       negativeAdmissionObserved === negativeObserved
         ? ratio(negativesWithAdmission, negativeObserved)
         : null,
-    simpleWilsonLowerForExactGoldCoverage: s2WilsonLower(
+    simpleWilsonLowerForExactGoldCoverage: wilsonLower(
       exactGoldQuoteCount,
       admittedQuoteCount,
     ),

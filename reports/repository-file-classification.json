@@ -4207,26 +4207,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/graph/package.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/graph/src/index.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/graph/test/decay.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/graph/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/indexing/package.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4378,26 +4358,6 @@
     },
     {
       "path": "packages/observability/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/package.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/src/index.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/test/approval.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/policy/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
