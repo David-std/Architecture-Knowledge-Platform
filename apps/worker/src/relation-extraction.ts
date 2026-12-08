@@ -125,7 +125,8 @@ export function groundedRelations(
 }
 
 export interface RelationExtractionMetadata {
-  status: "PROPOSED" | "NONE" | "FAILED" | "UNAVAILABLE";
+  /** WITHHELD: the source's NO_PAID policy forbids the space's model. */
+  status: "PROPOSED" | "NONE" | "FAILED" | "UNAVAILABLE" | "WITHHELD";
   promptVersion: string;
   model?: string;
   relationCount: number;
@@ -138,6 +139,8 @@ export interface RelationExtractionInput {
   sourceText: string;
   /** Most restrictive residency of the source, space and organization. */
   residency: ModelResidency;
+  /** The source's own cost policy; NO_PAID admits only a local model. */
+  costPolicy?: "NO_PAID" | "PAID_ALLOWED";
 }
 
 /**
@@ -172,6 +175,9 @@ export async function proposeEntityRelations(
     model: setting.model,
     relationCount,
   });
+  // A loopback model costs nothing per call; any other provider may be paid.
+  if (input.costPolicy === "NO_PAID" && setting.providerKind !== "OLLAMA_LOCAL")
+    return { plan, metadata: metadata("WITHHELD") };
   const allowed = isModelResidencyCompatible(
     input.residency,
     modelRoleResidency(setting),

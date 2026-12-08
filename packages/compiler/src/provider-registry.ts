@@ -49,7 +49,9 @@ export interface KnowledgeCompilerRouteCandidate {
 }
 
 export type KnowledgeCompilerRouteRejectionReason =
-  "RESIDENCY_INCOMPATIBLE" | "STRUCTURED_OUTPUT_UNAVAILABLE";
+  | "RESIDENCY_INCOMPATIBLE"
+  | "STRUCTURED_OUTPUT_UNAVAILABLE"
+  | "COST_POLICY_NO_PAID";
 
 export interface KnowledgeCompilerRouteDecision {
   selected: KnowledgeCompilerRouteCandidate | null;
@@ -539,6 +541,11 @@ export function routeKnowledgeCompilerCandidates(
   requirements: {
     dataResidency: ModelResidencyValue;
     structuredOutputRequired?: boolean;
+    /**
+     * NO_PAID admits only endpoints on this machine (LOCAL_ONLY residency),
+     * which cost nothing per call; any other endpoint may be paid.
+     */
+    costPolicy?: "NO_PAID" | "PAID_ALLOWED";
   },
 ): KnowledgeCompilerRouteDecision {
   const rejected: KnowledgeCompilerRouteDecision["rejected"] = [];
@@ -553,6 +560,16 @@ export function routeKnowledgeCompilerCandidates(
       rejected.push({
         candidate: candidate.descriptor,
         reason: "RESIDENCY_INCOMPATIBLE",
+      });
+      continue;
+    }
+    if (
+      requirements.costPolicy === "NO_PAID" &&
+      candidate.descriptor.dataResidency !== "LOCAL_ONLY"
+    ) {
+      rejected.push({
+        candidate: candidate.descriptor,
+        reason: "COST_POLICY_NO_PAID",
       });
       continue;
     }

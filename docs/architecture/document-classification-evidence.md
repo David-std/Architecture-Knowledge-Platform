@@ -60,7 +60,7 @@ tsx scripts/document-classification-benchmark.ts score <outDir> <arm> <answers.j
 
 ## Not covered
 
-- Source screening (W2) and relation extraction still check only the space's residency. The same rule should apply to them.
+- Every model stage now applies the source's own boundary: classification and screening record `WITHHELD`, relation extraction records `WITHHELD` for a `NO_PAID` source and a hosted model, and the knowledge compiler admits only local endpoints for a `NO_PAID` source (`COST_POLICY_NO_PAID` in its route rejections). Residency was already checked per source by the compiler and relation extraction.
 - The browser upload cannot set `LOCAL_ONLY` or `NO_PAID` yet.
 - Passages are offsets into the extracted Markdown. The source page links each one to the original PDF at its page, but does not highlight the region inside the page.
 - Search also takes `decidedKinds`: a hit is kept only when its document's evidence comes from a source whose decided kinds for the current revision include one of them; machine proposals never count, and the filter only narrows the authorized scope. It is applied to each channel's candidates after that channel's own limit, so a filtered search can return fewer hits than the matching documents would allow.

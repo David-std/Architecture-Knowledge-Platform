@@ -72,6 +72,7 @@ interface ModelResidencyRow {
   organization_model_residency: string;
   space_model_residency: string;
   source_model_residency: string;
+  source_model_cost_policy?: string | null;
 }
 
 interface CompilerRoutingBoundary {
@@ -80,6 +81,8 @@ interface CompilerRoutingBoundary {
   spaceResidency: ModelResidencyValue;
   sourceResidency: ModelResidencyValue;
   profileResidency: ModelResidencyValue;
+  /** The source's own cost policy; NO_PAID binds every model stage. */
+  sourceCostPolicy: "NO_PAID" | "PAID_ALLOWED";
   structuredOutputRequired: boolean;
 }
 
@@ -115,6 +118,7 @@ export interface CompilationStageMetadata {
       profile: ModelResidencyValue;
     };
     structuredOutputRequired: boolean;
+    costPolicy?: "NO_PAID" | "PAID_ALLOWED";
     selected?: ConfiguredKnowledgeCompiler["descriptor"];
     rejected: KnowledgeCompilerRouteDecision["rejected"];
     attempts: Array<{
@@ -233,7 +237,8 @@ async function loadCompilerRoutingBoundary(
     `
     select o.model_residency organization_model_residency,
            s.model_residency space_model_residency,
-           src.model_residency source_model_residency
+           src.model_residency source_model_residency,
+           src.model_cost_policy source_model_cost_policy
       from spaces s
       join organizations o on o.id=s.organization_id
       join sources src on src.space_id=s.id
@@ -261,6 +266,8 @@ async function loadCompilerRoutingBoundary(
     spaceResidency,
     sourceResidency,
     profileResidency,
+    sourceCostPolicy:
+      row.source_model_cost_policy === "NO_PAID" ? "NO_PAID" : "PAID_ALLOWED",
     effectiveResidency: mostRestrictiveModelResidency(
       sourceResidency,
       organizationResidency,
@@ -286,6 +293,7 @@ function modelRouteMetadata(
       profile: boundary.profileResidency,
     },
     structuredOutputRequired: boundary.structuredOutputRequired,
+    costPolicy: boundary.sourceCostPolicy,
     ...(decision.selected ? { selected: decision.selected.descriptor } : {}),
     rejected: decision.rejected,
     attempts: [],
@@ -497,6 +505,7 @@ export async function buildCompilationStage(
   const decision = routeKnowledgeCompilerCandidates(routeCandidates, {
     dataResidency: boundary.effectiveResidency,
     structuredOutputRequired: boundary.structuredOutputRequired,
+    costPolicy: boundary.sourceCostPolicy,
   });
   const routeMetadata = modelRouteMetadata(boundary, decision);
   modelRouteTelemetry.counter("model_route_decisions_total", 1, {
@@ -521,6 +530,7 @@ export async function buildCompilationStage(
       boundary.spaceResidency,
       boundary.sourceResidency,
     ),
+    costPolicy: boundary.sourceCostPolicy,
   };
   const fallback = (
     reason: string,

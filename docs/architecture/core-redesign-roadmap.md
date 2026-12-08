@@ -185,11 +185,11 @@ Evidence for the second slice: [document classification evidence](document-class
 - [x] Span-level evidence: every proposed kind carries a passage that the worker found verbatim in the classified text, with UTF-16 offsets; a passage that is not in the text is dropped.
 - [x] Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
 - [x] Source screening applies the same rule: a document is bound by the strictest boundary of the sources its evidence comes from, and a forbidden screener records `WITHHELD` with the reason (migration 105); the document stays `NOT_SCREENED`.
-- [ ] Apply the same rule to relation extraction (that stage lives on the raw-file graph branch; apply it once both are on one branch).
+- [x] Relation extraction and the knowledge compiler apply the source's `NO_PAID` policy too (residency was already per source): a `NO_PAID` source reaches only local models in every stage.
 - [x] The browser upload sets `LOCAL_ONLY` and `NO_PAID` per upload ("Modelos que pueden leer estos archivos"); `POST /v1/ingest/upload` takes `modelResidency` and `costPolicy`, and both bind every later model stage of the source.
 - [x] Local 7B on prompt `kind-proposal-v2`: 25/25 holdout, injection chat unlabelled, 19/20 passages verified, about 18 s per document.
-- [ ] A run with a real hosted key; Llama 4 Scout only if license, hosting and residency fit.
+- [ ] **Needs an owner input:** a run with a real hosted key (none is configured); Llama 4 Scout only if license, hosting and residency fit.
 - [x] Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
 - [x] Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
-- [ ] Evaluation on a profile that a team actually wrote.
+- [ ] **Needs an owner input:** evaluation on a profile that a team actually wrote (the generic fixture set is the only one available).
 - [x] A label's passage links to the original PDF at its page (`evidence.page`, from the extracted Markdown's page markers; no page when the offsets no longer select the quote). Highlighting the exact region inside the page is not done.

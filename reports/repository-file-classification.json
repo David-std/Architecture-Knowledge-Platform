@@ -2567,6 +2567,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/104_source_cost_policy_and_classification_boundary.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "db/migrations/105_source_screening_withheld.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
@@ -2748,6 +2753,11 @@
     },
     {
       "path": "docs/architecture/database-erd.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/document-classification-evidence.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3048,6 +3058,16 @@
     },
     {
       "path": "evals/generic/contradictions/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/fixtures.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/team-descriptions.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -5568,6 +5588,11 @@
     },
     {
       "path": "scripts/document_intelligence_binary_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document-classification-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

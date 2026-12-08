@@ -179,4 +179,24 @@ describe("relation proposals in the review draft", () => {
     );
     expect(result.metadata?.status).toBe("UNAVAILABLE");
   });
+
+  it("withholds a no-paid source from a hosted model even where residency allows it", async () => {
+    const result = await proposeEntityRelations(
+      db([
+        role({
+          provider_kind: "ANTHROPIC",
+          model: "hosted-1",
+          model_digest: null,
+          base_url: null,
+          credential_env: "ANTHROPIC_API_KEY",
+        }),
+      ]),
+      { ...input, residency: "EXTERNAL_ALLOWED", costPolicy: "NO_PAID" },
+      plan(),
+      () => {
+        throw new Error("must not be called");
+      },
+    );
+    expect(result.metadata?.status).toBe("WITHHELD");
+  });
 });

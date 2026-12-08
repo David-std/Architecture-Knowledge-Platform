@@ -378,6 +378,8 @@ describe("reviewer-decided kinds narrow the compiler's allowed kinds", () => {
     async (_label, decidedKinds) => {
       const query = vi
         .fn()
+        // No relation extraction model is assigned.
+        .mockResolvedValue({ rows: [] })
         .mockResolvedValueOnce({ rows: [neutralProfileRow()] })
         .mockResolvedValueOnce(residencyRow())
         .mockResolvedValueOnce(decisionRows(decidedKinds))
