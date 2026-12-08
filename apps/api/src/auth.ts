@@ -604,6 +604,11 @@ function agentProcessRouteAction(
   ) {
     return "workspace:read";
   }
+  // Reading one document by id; the route applies the agent's vault and its
+  // trust and screening floor, as retrieval does.
+  if (/^\/v1\/documents\/[^/]+$/.test(requestPath) && method === "GET") {
+    return "knowledge:read";
+  }
   if (
     /^\/v1\/sessions\/[^/]+\/promotions$/.test(requestPath) &&
     method === "POST"

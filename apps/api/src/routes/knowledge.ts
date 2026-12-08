@@ -25,10 +25,12 @@ import {
 import {
   intersectVaultPathPrefixes,
   pathMatchesVaultPrefix,
+  documentScreenings,
   registerVault,
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
+import { agentContentFloor, meetsTrustFloor } from "../agent-content-policy.js";
 import {
   actorOf,
   audit,
@@ -181,6 +183,13 @@ export async function authorizedVaultIds(
         // expose a prefix-scoped vault. Callers that carry a document path
         // use unrestricted=false and retain those entries.
         if (unrestricted && access.pathPrefix !== null) return;
+        // An agent principal is bound to one vault, whatever its person can
+        // read elsewhere.
+        if (
+          actor.principalKind === "AGENT_PROCESS" &&
+          vaultId !== actor.principalVaultId
+        )
+          return;
         vaultIds.push(vaultId);
         accessByVault[vaultId] = access;
       });
@@ -371,11 +380,27 @@ export function registerKnowledgeRoutes(
         });
       }
       const document = accessible[0];
+      // The agent floor that bounds Search, Context and Answer bounds a read
+      // by id too, so an agent cannot fetch a document it would never be
+      // given by retrieval.
+      const floor = await agentContentFloor(db, actor!);
+      if (floor) {
+        if (!meetsTrustFloor(String(document.trust_tier), floor.minimumTrust))
+          return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
+        if (
+          floor.flaggedSources === "EXCLUDE" &&
+          (await documentScreenings(db, [String(document.id)])).get(
+            String(document.id),
+          )?.outcome === "FLAGGED"
+        )
+          return reply.code(403).send({ code: "FLAGGED_SOURCE_EXCLUDED" });
+      }
       const relations = await db.pool.query(
         `
         select r.relation_type, r.provenance,
                case when r.from_document_id = $1 then 'outgoing' else 'incoming' end direction,
-               other.id, other.external_id, other.path, other.title, other.type
+               other.id, other.external_id, other.path, other.title, other.type,
+               other.trust_tier
          from knowledge_relations r
           join knowledge_documents other
             on other.id = case when r.from_document_id = $1 then r.to_document_id else r.from_document_id end
@@ -390,6 +415,7 @@ export function registerKnowledgeRoutes(
         ...document,
         relations: relations.rows.filter(
           (row) =>
+            meetsTrustFloor(String(row.trust_tier), floor?.minimumTrust) &&
             hasPathAccess(
               actor,
               String(document.space_id),
