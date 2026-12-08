@@ -800,14 +800,14 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         .waitFor();
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /Browser E2E workspace bootstrap/);
-      assert.match(body, /Retrieved context IDs/);
-      assert.match(body, /packet/i);
-      assert.match(body, /CURRENT/);
-      assert.match(body, /Offline snapshot readiness/);
-      assert.match(body, /Snapshot age/);
+      assert.match(body, /Contexto usado por el agente/);
+      assert.match(body, /paquetes? de contexto/);
+      assert.match(body, /Al día/);
+      assert.match(body, /Copia para trabajar sin conexión/);
+      assert.match(body, /Antigüedad/);
       assert.match(body, /FEDERATION_REMOTE_QUERY/);
       assert.match(body, /CONNECTOR_LIVE_READ/);
-      assert.match(body, /queued drafts 0/);
+      assert.match(body, /borradores en cola 0/);
     });
 
     await browserStep(t, "1b federation partial state", pages, async () => {
@@ -828,7 +828,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser\/task-1/);
       assert.match(body, /Browser handoff verified/);
-      assert.match(body, /Handoffs/);
+      assert.match(body, /Traspasos/);
     });
 
     await browserStep(
@@ -1285,8 +1285,8 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser-e2e-connector/);
       assert.match(body, /PROVIDER_TIMEOUT/);
-      assert.match(body, /pending 1/);
-      assert.match(body, /retry 1/);
+      assert.match(body, /pendientes 1/);
+      assert.match(body, /reintentos 1/);
     });
 
     await browserStep(t, "9 assurance finding triage", pages, async () => {
@@ -1310,7 +1310,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       await updatedRow
         .locator("td")
         .nth(2)
-        .getByText("ACKNOWLEDGED", { exact: true })
+        .getByText("Visto", { exact: true })
         .waitFor();
       assert.equal(
         await updatedRow.locator('select[name="status"]').inputValue(),
