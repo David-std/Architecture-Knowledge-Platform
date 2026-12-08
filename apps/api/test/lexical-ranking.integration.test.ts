@@ -1821,6 +1821,74 @@ describe("BM25 unit ranking", () => {
   );
 
   it.skipIf(!databaseUrl)(
+    "lets a word found in most units score but not select candidates",
+    async () => {
+      if (!databaseUrl) return;
+      const fixture = lexicalFixture();
+      const db = new Postgres(databaseUrl);
+      try {
+        await seedLexical(db, fixture);
+        // Every unit shares "the" and "notes"; only one mentions retention.
+        for (const key of Object.keys(fixture.units) as Array<
+          keyof typeof fixture.units
+        >)
+          await rewrite(
+            db,
+            fixture.documents[key],
+            fixture.units[key],
+            key === "bodyTerms"
+              ? "The retention period for audit notes is ninety days."
+              : `The ${key} notes cover a different topic.`,
+          );
+        const selective = await queryKnowledge(
+          db,
+          {
+            ...searchRequest(fixture),
+            query: "What is the retention of the notes?",
+          },
+          {
+            channels: ["lexical"],
+            vaultIds: [fixture.vaultId],
+            lexicalBm25: true,
+          },
+        );
+        const bm25 = selective.filter((hit) =>
+          hit.reasons.some((reason) =>
+            reason.includes("lexical:bm25-unit-terms"),
+          ),
+        );
+        expect(bm25.map((hit) => hit.documentId)).toEqual([
+          fixture.documents.bodyTerms,
+        ]);
+        // With no selective word, every word selects, as before: "cover"
+        // and "notes" are in most units, and the retention unit, which lacks
+        // "cover", still arrives through BM25 on "notes".
+        const common = await queryKnowledge(
+          db,
+          { ...searchRequest(fixture), query: "notes cover" },
+          {
+            channels: ["lexical"],
+            vaultIds: [fixture.vaultId],
+            lexicalBm25: true,
+          },
+        );
+        expect(
+          common.some(
+            (hit) =>
+              hit.documentId === fixture.documents.bodyTerms &&
+              hit.reasons.some((reason) =>
+                reason.includes("lexical:bm25-unit-terms"),
+              ),
+          ),
+        ).toBe(true);
+      } finally {
+        await cleanupLexical(db, fixture);
+        await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
     "never ranks or counts units from another space",
     async () => {
       if (!databaseUrl) return;
