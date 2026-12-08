@@ -121,7 +121,10 @@ jobs:
 
   retrieval-quality-scale:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # BM25 reads every authorized unit once per search for its corpus
+    # statistics, so five corpus sizes up to 100,000 distractors with three
+    # iterations need more than the 40 minutes the job had before BM25.
+    timeout-minutes: 75
     env:
       DATABASE_URL: postgres://akp:akp@localhost:55432/akp
     steps:
