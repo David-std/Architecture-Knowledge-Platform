@@ -84,6 +84,7 @@ import {
 import {
   activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
   combineVaultIndexRows,
   effectiveRetrievalChannels,
@@ -475,6 +476,13 @@ export function registerContextRoutes(
       const intent = plan.intent;
       const maxTokens = contextBudgetForIntent(intent, requestedMaxTokens);
       const retrievalWarnings: string[] = [
+        ...((await vectorChannelDisabledByConfiguration(
+          db,
+          requestedSpace,
+          vaultIds,
+        ))
+          ? ["VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION"]
+          : []),
         ...plan.omittedChannels.map(
           (channel) => `PLAN_CHANNEL_OMITTED:${channel}`,
         ),
