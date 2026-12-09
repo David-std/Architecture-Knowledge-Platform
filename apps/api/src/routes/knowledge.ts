@@ -14,6 +14,15 @@ import {
   sourceAnchorLexicalQuery,
 } from "../source-passage-candidates.js";
 import { hasSpaceAccess } from "../auth.js";
+import {
+  DOCUMENT_WINDOW_DEFAULT,
+  DOCUMENT_WINDOW_MAX,
+  DOCUMENT_WINDOW_MIN,
+  documentUnitWindow,
+  lineAt,
+  lineSpan,
+  withoutLocatorComments,
+} from "../document-window.js";
 import path from "node:path";
 import {
   DocumentArtifact,
@@ -401,6 +410,87 @@ export function registerKnowledgeRoutes(
               scope.accessByVault[String(document.vault_id)]?.pathPrefix,
             ),
         ),
+      };
+    },
+  );
+
+  app.get<{
+    Params: { id: string; unitId: string };
+    Querystring: { chars?: string };
+  }>(
+    "/v1/documents/:id/units/:unitId/window",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const chars =
+        request.query.chars === undefined
+          ? DOCUMENT_WINDOW_DEFAULT
+          : Number(request.query.chars);
+      if (
+        !Number.isInteger(chars) ||
+        chars < DOCUMENT_WINDOW_MIN ||
+        chars > DOCUMENT_WINDOW_MAX
+      )
+        return reply.code(400).send({ code: "WINDOW_CHARS_INVALID" });
+      const scope = await authorizedVaultIds(
+        db,
+        actor,
+        "knowledge:read",
+        false,
+      );
+      const result = await db.pool.query(
+        `
+        select d.id, d.space_id, d.vault_id, d.path, d.title, d.lifecycle,
+               d.trust_tier, d.body_cache body, u.id unit_id, u.heading_path,
+               u.locator
+          from knowledge_documents d
+          join knowledge_units u on u.document_id=d.id and u.id::text=$2
+         where d.id::text=$1
+           and d.space_id=any($3::uuid[]) and d.vault_id=any($4::uuid[])
+        `,
+        [
+          request.params.id,
+          request.params.unitId,
+          scope.spaces,
+          scope.vaultIds,
+        ],
+      );
+      const row = result.rows.find((candidate) =>
+        readableDocument(
+          actor,
+          candidate,
+          "knowledge:read",
+          scope.accessByVault,
+        ),
+      );
+      if (!row)
+        return reply.code(404).send({ code: "DOCUMENT_UNIT_NOT_FOUND" });
+      const body = String(row.body ?? "");
+      const locator = (row.locator ?? {}) as Record<string, unknown>;
+      const span = lineSpan(
+        body,
+        Number(locator.sourceStartLine),
+        Number(locator.sourceEndLine),
+      );
+      if (!span)
+        return reply.code(409).send({ code: "DOCUMENT_UNIT_NOT_LOCATED" });
+      const window = documentUnitWindow(body, span.start, span.end, chars);
+      return {
+        documentId: String(row.id),
+        unitId: String(row.unit_id),
+        title: String(row.title),
+        path: String(row.path),
+        trust: row.trust_tier,
+        lifecycle: row.lifecycle,
+        headingPath: Array.isArray(row.heading_path)
+          ? row.heading_path.map(String)
+          : [],
+        startLine: lineAt(body, window.startUtf16),
+        endLine: lineAt(body, Math.max(window.startUtf16, window.endUtf16 - 1)),
+        documentLength: window.documentLength,
+        truncatedBefore: window.truncatedBefore,
+        truncatedAfter: window.truncatedAfter,
+        text: withoutLocatorComments(window.text),
       };
     },
   );

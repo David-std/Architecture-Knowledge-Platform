@@ -56,6 +56,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_search",
   "akp_build_context",
   "akp_get_document",
+  "akp_read_passage",
   "akp_get_source_evidence",
   "akp_get_context_pack",
   "akp_get_generated_context_packet",

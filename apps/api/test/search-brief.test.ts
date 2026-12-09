@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { briefSearchResponse } from "../src/search-brief.js";
+
+const hit = (overrides: Record<string, unknown> = {}) => ({
+  documentId: "d1",
+  unitId: "u1",
+  headingPath: ["Guide", "", "Limits"],
+  document: { path: "guides/limits.md", title: "Limits guide" },
+  trust: "HUMAN_REVIEWED",
+  lifecycle: "ACTIVE",
+  excerpt: "At most 8 peers.",
+  screening: { outcome: "CLEAR" },
+  fusionContributions: [{ channel: "vector", rank: 1 }],
+  retrievalTrace: { stages: ["a", "b"] },
+  ...overrides,
+});
+
+describe("BRIEF search view", () => {
+  it("keeps identity, section, trust, screening and excerpt only", () => {
+    const brief = briefSearchResponse({
+      retrievalOutcome: "SUPPORTED",
+      degraded: false,
+      warnings: ["W"],
+      hits: [hit()],
+      exploratoryHits: [],
+    });
+    expect(brief).toEqual({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      degraded: false,
+      warnings: ["W"],
+      hits: [
+        {
+          documentId: "d1",
+          unitId: "u1",
+          title: "Limits guide",
+          path: "guides/limits.md",
+          section: "Guide > Limits",
+          trust: "HUMAN_REVIEWED",
+          lifecycle: "ACTIVE",
+          screening: "CLEAR",
+          excerpt: "At most 8 peers.",
+        },
+      ],
+      exploratoryHits: [],
+    });
+  });
+
+  it("keeps a flagged screening reason, hit warnings and the no-answer report", () => {
+    const brief = briefSearchResponse({
+      retrievalOutcome: "EXPLORATORY_ONLY",
+      degraded: true,
+      warnings: [],
+      hits: [],
+      exploratoryHits: [
+        hit({
+          screening: { outcome: "FLAGGED", reason: "INSTRUCTION_OVERRIDE" },
+          warnings: ["STALE"],
+        }),
+      ],
+      noAnswer: { status: "INSUFFICIENT_KNOWLEDGE" },
+    });
+    expect(brief.exploratoryHits[0]).toMatchObject({
+      screening: "FLAGGED",
+      screeningReason: "INSTRUCTION_OVERRIDE",
+      warnings: ["STALE"],
+    });
+    expect(brief.noAnswer).toEqual({ status: "INSUFFICIENT_KNOWLEDGE" });
+  });
+});

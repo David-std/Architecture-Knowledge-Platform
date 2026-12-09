@@ -1510,6 +1510,16 @@
       }
     },
     {
+      "name": "akp_read_passage",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/documents/{id}/units/{unitId}/window"
+      }
+    },
+    {
       "name": "akp_get_source_evidence",
       "version": "1.0.0",
       "permission": "source:read",
