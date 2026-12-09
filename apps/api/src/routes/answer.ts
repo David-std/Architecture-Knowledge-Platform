@@ -377,7 +377,8 @@ export function buildAnswerContext(
   let otherCount = 0;
   for (const hit of ranked) {
     const candidate = candidates.includes(hit.documentId);
-    if (otherCount >= otherSlots && !candidate) continue;
+    // The first located passage always enters; the slot limit counts the rest.
+    if (top.length > 0 && otherCount >= otherSlots && !candidate) continue;
     const document = documents.get(hit.documentId);
     if (
       !document ||

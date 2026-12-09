@@ -372,8 +372,9 @@ describe("buildAnswerContext", () => {
       for (const h of hits) {
         const leadId = top[0]?.documentId;
         if (
+          leadId !== undefined &&
           otherCount >= otherSlots &&
-          (leadId === undefined || h.documentId !== leadId)
+          h.documentId !== leadId
         )
           continue;
         const document = documents.get(h.documentId);
@@ -725,5 +726,37 @@ describe("fitWriterContext", () => {
         throw new Error("ANSWER_WRITER_TIMEOUT");
       }),
     ).rejects.toThrow("ANSWER_WRITER_TIMEOUT");
+  });
+});
+
+describe("buildAnswerContext with a single ranked passage", () => {
+  it("still supplies the leading document", () => {
+    const lead: AnswerContextDocument = {
+      id: hit("1", 0).documentId,
+      vaultId: hit("1", 0).vaultId,
+      revision: "r1",
+      path: "notes/1.md",
+      body: "# One\n" + "alpha ".repeat(40),
+    };
+    const other: AnswerContextDocument = {
+      id: hit("2", 0).documentId,
+      vaultId: hit("2", 0).vaultId,
+      revision: "r1",
+      path: "notes/2.md",
+      body: "# Two\n" + "beta ".repeat(40),
+    };
+    const documents = new Map([lead, other].map((d) => [d.id, d]));
+    const context = buildAnswerContext(
+      [
+        { ...hit("1", 1), excerpt: "alpha ".repeat(5) } as SearchHit,
+        { ...hit("2", 0.5), excerpt: "beta ".repeat(5) } as SearchHit,
+      ],
+      documents,
+      { rankedPassages: 1 },
+    );
+    expect(context.length).toBeGreaterThan(0);
+    expect(new Set(context.map((p) => p.documentId))).toEqual(
+      new Set([lead.id]),
+    );
   });
 });
