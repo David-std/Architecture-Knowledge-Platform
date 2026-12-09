@@ -3292,6 +3292,56 @@
       "reason": "evaluation case schema contract"
     },
     {
+      "path": "examples/mcp-agents/package.json",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/pnpm-lock.yaml",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/README.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/src/agent.ts",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/src/function-calling-agent.ts",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/src/langgraph-agent.ts",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/src/main.ts",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/src/workspace-tools.ts",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/mcp-agents/test/agents.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "examples/mcp-agents/tsconfig.json",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
       "path": "ops/otel-collector.yaml",
       "category": "PRODUCT_CONTRACT",
       "reason": "configuration or policy contract"
@@ -5368,6 +5418,11 @@
     },
     {
       "path": "scripts/agent-context-ergonomics-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/agent-model-relay.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
