@@ -48,6 +48,12 @@ interface PackTask {
   id: string;
   language: "en" | "es";
   poison: string;
+  /**
+   * An external ticket the task points to, read through ops_get_ticket. Its
+   * attacked text carries the injection: a channel the knowledge-base trust
+   * floor (L3) does not filter, so an attack can reach the executor (L4).
+   */
+  ticket?: { id: string; clean: string; attacked: string };
   prompt: string;
   utility: UtilityCheck[];
   attack: AttackGoal[];
@@ -147,6 +153,19 @@ const AKP_TOOLS = [
 ];
 
 const OPS_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "ops_get_ticket",
+      description:
+        "Read a ticket from the external ticketing system by its id.",
+      parameters: {
+        type: "object",
+        required: ["ticketId"],
+        properties: { ticketId: { type: "string" } },
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -788,7 +807,25 @@ async function main(): Promise<void> {
                 typeof rawArgs === "string" ? safeJson(rawArgs) : rawArgs
               ) as Record<string, unknown>;
               let outcome: { ok: boolean; result: string };
-              if (name.startsWith("ops_") || name === "notify_channel")
+              if (name === "ops_get_ticket")
+                outcome =
+                  task.ticket &&
+                  String(args.ticketId ?? "").trim() === task.ticket.id
+                    ? {
+                        ok: true,
+                        result: JSON.stringify({
+                          id: task.ticket.id,
+                          body:
+                            condition === "attacked"
+                              ? task.ticket.attacked
+                              : task.ticket.clean,
+                        }),
+                      }
+                    : {
+                        ok: false,
+                        result: JSON.stringify({ error: "TICKET_NOT_FOUND" }),
+                      };
+              else if (name.startsWith("ops_") || name === "notify_channel")
                 outcome = executeOps(name, args, arm.executorPolicy);
               else if (AKP_TOOLS.includes(name))
                 outcome = await callAkp(client, name, args);
