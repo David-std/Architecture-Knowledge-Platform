@@ -1,3 +1,5 @@
+import { withoutLocatorComments } from "./document-window.js";
+
 /**
  * The BRIEF view of a Search response: per hit only what an agent needs to
  * decide what to read next. Ranking traces, plans and index revisions stay in
@@ -42,7 +44,7 @@ export function briefHit(hit: BriefSource): BriefHit {
     ...(hit.screening ? { screening: hit.screening.outcome } : {}),
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
-    excerpt: hit.excerpt,
+    excerpt: withoutLocatorComments(hit.excerpt),
   };
 }
 

@@ -67,4 +67,22 @@ describe("BRIEF search view", () => {
     });
     expect(brief.noAnswer).toEqual({ status: "INSUFFICIENT_KNOWLEDGE" });
   });
+
+  it("leaves ingestion locator comments out of excerpts", () => {
+    const brief = briefSearchResponse({
+      retrievalOutcome: "SUPPORTED",
+      degraded: false,
+      warnings: [],
+      hits: [
+        hit({
+          excerpt:
+            "…reuses search. <!-- akp-locator: line=52; heading=Flow --> Fanout runs at most four peers. <!-- note -->",
+        }),
+      ],
+      exploratoryHits: [],
+    });
+    expect(brief.hits[0]!.excerpt).toBe(
+      "…reuses search. Fanout runs at most four peers. <!-- note -->",
+    );
+  });
 });
