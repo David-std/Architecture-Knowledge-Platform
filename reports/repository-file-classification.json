@@ -2947,6 +2947,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/two-agent-handoff-evaluation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/assurance/README.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"

@@ -260,7 +260,7 @@ export function registerSessionRoutes(
   );
 
   app.get<{
-    Querystring: { spaceId?: string; vaultId?: string };
+    Querystring: { spaceId?: string; vaultId?: string; view?: string };
   }>(
     "/v1/workspace/handoffs/inbox",
     {
@@ -276,6 +276,10 @@ export function registerSessionRoutes(
       const vaultId = request.query.vaultId?.trim();
       if (!spaceId || !vaultId) {
         return reply.code(400).send({ code: "VAULT_SCOPE_REQUIRED" });
+      }
+      const view = request.query.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_HANDOFF_VIEW" });
       }
       if (
         !unrestrictedSpaceIdsForPermission(actor, "knowledge:read").includes(
@@ -309,12 +313,20 @@ export function registerSessionRoutes(
           .code(code === "VAULT_SCOPE_NOT_FOUND" ? 404 : 403)
           .send({ code });
       }
+      const handoffs = await listWorkspaceHandoffsForRecipient(db, {
+        actorId: actor.id,
+        spaceId,
+        vaultId,
+      });
+      // BRIEF leaves out the full revision set each handoff was written
+      // against; its hash stays, and importing a handoff reads the stored set.
       return {
-        handoffs: await listWorkspaceHandoffsForRecipient(db, {
-          actorId: actor.id,
-          spaceId,
-          vaultId,
-        }),
+        handoffs:
+          view === "BRIEF"
+            ? handoffs.map(
+                ({ contextRevision: _revision, ...handoff }) => handoff,
+              )
+            : handoffs,
       };
     },
   );
