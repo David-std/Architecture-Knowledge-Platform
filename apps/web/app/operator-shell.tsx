@@ -91,7 +91,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
       {/* Top Navigation Bar */}
       <header className="app-header">
         <div className="brand-group">
-          <Link className="brand" href="/" aria-label="AKP, ir al inicio">
+          <Link className="brand" href="/" aria-label="AKP CORE, ir al inicio">
             <div className="brand-mark-cube" aria-hidden="true">
               <svg
                 width="24"

@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import "./globals.css";
 import { OperatorShell } from "./operator-shell";
 
 export const dynamic = "force-dynamic";
+
+// Every page gets a document title; pages may set their own with metadata.
+export const metadata: Metadata = {
+  title: { default: "AKP", template: "%s · AKP" },
+};
 
 export default function RootLayout({
   children,
