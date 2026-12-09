@@ -79,13 +79,46 @@ export function briefSearchResponse(
           0,
           Math.max(0, limit - response.hits.length),
         );
+  const shown: BriefHit[] = [];
+  const distinct = (hits: readonly BriefSource[]) =>
+    hits
+      .map((hit) => briefHit(hit, queries))
+      .filter((hit) => {
+        if (shown.some((earlier) => repeats(earlier, hit))) return false;
+        shown.push(hit);
+        return true;
+      });
+  const hits = distinct(response.hits);
   return {
     view: "BRIEF" as const,
     retrievalOutcome: response.retrievalOutcome,
     degraded: response.degraded,
     warnings: response.warnings,
-    hits: response.hits.map((hit) => briefHit(hit, queries)),
-    exploratoryHits: exploratory.map((hit) => briefHit(hit, queries)),
+    hits,
+    exploratoryHits: distinct(exploratory),
     ...(response.noAnswer ? { noAnswer: response.noAnswer } : {}),
   };
+}
+
+/** Excerpt text without Markdown heading markers, ellipses or spacing. */
+function comparableText(excerpt: string): string {
+  return excerpt
+    .replace(/^#{1,6}\s+/gmu, "")
+    .replace(/…/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * A later hit repeats an earlier one when both come from the same document
+ * and one excerpt contains the other: a document, its section and its
+ * paragraph often match the same sentences, and BRIEF shows them once.
+ */
+function repeats(earlier: BriefHit, later: BriefHit): boolean {
+  if (earlier.documentId !== later.documentId) return false;
+  const a = comparableText(earlier.excerpt);
+  const b = comparableText(later.excerpt);
+  if (!a || !b) return false;
+  return a.includes(b) || b.includes(a);
 }

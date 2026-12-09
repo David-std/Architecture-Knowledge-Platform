@@ -93,8 +93,12 @@ describe("BRIEF search view", () => {
           retrievalOutcome: "SUPPORTED",
           degraded: false,
           warnings: [],
-          hits: Array.from({ length: hits }, () => hit()),
-          exploratoryHits: Array.from({ length: 3 }, () => hit()),
+          hits: Array.from({ length: hits }, (_, i) =>
+            hit({ excerpt: `Supported fact ${i}.` }),
+          ),
+          exploratoryHits: Array.from({ length: 3 }, (_, i) =>
+            hit({ excerpt: `Exploratory fact ${i}.` }),
+          ),
         },
         [],
         limit,
@@ -102,5 +106,31 @@ describe("BRIEF search view", () => {
     expect(run(3, 3).exploratoryHits).toHaveLength(0);
     expect(run(1, 3).exploratoryHits).toHaveLength(2);
     expect(run(0, 5).exploratoryHits).toHaveLength(3);
+  });
+
+  it("shows a passage once when a document, section and paragraph repeat it", () => {
+    const text = "Deliveries are retried at most five times.";
+    const result = briefSearchResponse(
+      {
+        retrievalOutcome: "SUPPORTED",
+        degraded: false,
+        warnings: [],
+        hits: [
+          hit({ unitId: "section", excerpt: text }),
+          hit({
+            unitId: "document",
+            excerpt: `# Retry budget\n\n${text} Parked after.`,
+          }),
+          hit({ unitId: "other-doc", documentId: "d2", excerpt: text }),
+        ],
+        exploratoryHits: [hit({ unitId: "paragraph", excerpt: text })],
+      },
+      [],
+    );
+    expect(result.hits.map((entry) => entry.unitId)).toEqual([
+      "section",
+      "other-doc",
+    ]);
+    expect(result.exploratoryHits).toHaveLength(0);
   });
 });
