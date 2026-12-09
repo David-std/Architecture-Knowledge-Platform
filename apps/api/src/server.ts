@@ -495,6 +495,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     registerAnswerRoutes(app, db, {
       writer: answerWriter,
       promptGuidance: answerPromptGuidance,
+      expandedDocuments: runtimeConfig.answerExpandedDocuments,
+      contextChars: runtimeConfig.answerContextChars,
       resolveWriter: createSpaceWriterResolver(
         db,
         process.env.AKP_BUILD_COMMIT_SHA ?? "",

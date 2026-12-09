@@ -8,10 +8,9 @@ import {
 import { documentScreenings } from "@akp/postgres";
 import {
   effectiveHybridFusion,
-  adaptiveHybridAlpha,
-  hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
   mergeRetrievalPolicy,
+  vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
 import type { FastifyInstance } from "fastify";
 import {
@@ -50,6 +49,7 @@ import {
 } from "../auth.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
+  assertReasoningRetrievalSupported,
   executeApplicationReasoning,
   type ReasoningRetrievalInvocation,
 } from "../reasoning-runtime.js";
@@ -444,23 +444,23 @@ export function registerContextRoutes(
         vaultIds.length === 1 && vaultIds[0]
           ? await loadVaultRetrievalSettings(db, vaultIds[0])
           : {};
-      const hybridPolicy = hybridRetrievalPolicy(
+      const {
+        hybridPolicy,
+        hybridAlpha,
+        ranking: vaultRanking,
+        reranker: vaultReranker,
+      } = vaultRetrievalDefaults(
         vaultSettings,
-        parsed.data.query,
+        {
+          query: parsed.data.query,
+          lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
+        },
+        dependencies,
       );
-      const hybridAlpha = adaptiveHybridAlpha(vaultSettings, parsed.data.query);
-      const rerankEnabled =
-        !!dependencies.crossEncoderReranker &&
-        vaultSettings.rerank?.enabled !== false;
-      const vaultLexicalRanking =
-        parsed.data.lexicalRanking === undefined && vaultSettings.lexicalRanking
-          ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
-          : {};
 
       const directRetrieval = () =>
         executeScopedKnowledgeRetrieval(db, scopedRequest, actorScope, {
-          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-          ...vaultLexicalRanking,
+          ...vaultRanking,
           plan,
           vaultIds,
           graphScopes,
@@ -485,14 +485,7 @@ export function registerContextRoutes(
           answerabilityCandidateSink: (candidates) => {
             directAnswerabilityCandidates = candidates;
           },
-          ...(rerankEnabled && dependencies.crossEncoderReranker
-            ? {
-                crossEncoderReranker: dependencies.crossEncoderReranker,
-                crossEncoderRerankMaxCandidates:
-                  vaultSettings.rerank?.candidates ??
-                  dependencies.crossEncoderRerankMaxCandidates,
-              }
-            : {}),
+          ...vaultReranker,
           authorizationResolved: true,
           pathAuthorizer,
           truthConsistency: parsed.data.truthConsistency ?? "STRICT",
@@ -506,17 +499,7 @@ export function registerContextRoutes(
         signal: AbortSignal,
       ): Promise<SearchHit[]> => {
         if (signal.aborted) throw new Error("REASONING_EXECUTION_ABORTED");
-        if (
-          invocation.kind === "TEMPORAL_AT" ||
-          (invocation.kind === "LOAD_RAW" &&
-            (invocation.sourceIds?.length ?? 0) > 0)
-        ) {
-          throw new Error(
-            invocation.kind === "TEMPORAL_AT"
-              ? "REASONING_TEMPORAL_AT_REQUIRES_AS_OF_SEARCH_CONTRACT"
-              : "REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED",
-          );
-        }
+        assertReasoningRetrievalSupported(invocation);
 
         const operatorIntent =
           invocation.kind === "RESOLVE_ENTITY" ||
@@ -568,8 +551,7 @@ export function registerContextRoutes(
         );
 
         const executionOptions: RetrievalExecutionOptions = {
-          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-          ...vaultLexicalRanking,
+          ...vaultRanking,
           plan: operatorPlan,
           vaultIds,
           graphScopes,

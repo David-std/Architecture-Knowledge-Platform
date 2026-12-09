@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "profileId": "akp-repository-docs",
+  "version": "0.1.0-draft",
+  "displayName": "AKP repository documentation (draft for owner review)",
+  "knowledgeKinds": {
+    "architecture-decision": {
+      "description": "A numbered decision record with a status and date: the context that forced a choice, the decision taken and its consequences.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    },
+    "operational-runbook": {
+      "description": "Operating procedures for running the platform: the commands and settings to start, configure, back up, restore and recover its services, and the failures to expect.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    },
+    "user-guide": {
+      "description": "A guide to one product feature for the people who use it: what the feature is, when to use it, how it works and how to configure or call it.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    },
+    "security-analysis": {
+      "description": "An analysis of threats and defences: what an attacker or untrusted content could do, the controls that stop it, the residual risk, or how those defences are tested.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    },
+    "architecture-design": {
+      "description": "A description of how the system is built or will be built: its components, data flows, interfaces, standards and planned changes, kept as the reference for working on it.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    },
+    "evaluation-record": {
+      "description": "A dated record of an experiment, evaluation or release: what was run, the measured results and evidence, and what was concluded at the time.",
+      "fields": {
+        "statement": { "type": "markdown", "required": true }
+      },
+      "lifecycle": "repository-doc",
+      "evidencePolicy": "grounded",
+      "reviewPolicy": "owner-review",
+      "artifactContract": "markdown"
+    }
+  },
+  "relationTypes": {},
+  "lifecycles": {
+    "repository-doc": {
+      "states": ["DRAFT", "ACTIVE", "SUPERSEDED", "ARCHIVED"],
+      "initial": "DRAFT",
+      "terminal": ["ARCHIVED"],
+      "transitions": [
+        {
+          "from": "DRAFT",
+          "to": "ACTIVE",
+          "allowedActors": ["REVIEWER", "ARCHITECT", "ADMIN"],
+          "requiredEvidence": false,
+          "requiredReview": true
+        },
+        {
+          "from": "ACTIVE",
+          "to": "SUPERSEDED",
+          "allowedActors": ["REVIEWER", "ARCHITECT", "ADMIN"],
+          "requiredEvidence": false,
+          "requiredReview": true
+        },
+        {
+          "from": "SUPERSEDED",
+          "to": "ARCHIVED",
+          "allowedActors": ["REVIEWER", "ARCHITECT", "ADMIN"],
+          "requiredEvidence": false,
+          "requiredReview": false
+        }
+      ]
+    }
+  },
+  "evidencePolicies": {
+    "grounded": {
+      "minimumEvidence": 1,
+      "requireSourceLocator": true,
+      "minimumTrust": "MACHINE_SUPPORTED"
+    }
+  },
+  "reviewPolicies": {
+    "owner-review": {
+      "required": true,
+      "minimumApprovals": 1,
+      "allowedRoles": ["REVIEWER", "ARCHITECT", "ADMIN"]
+    }
+  },
+  "artifactContracts": {
+    "markdown": {
+      "root": "20-knowledge/generated",
+      "pathTemplate": "{kind}/{slug}.md",
+      "extension": ".md"
+    }
+  },
+  "retrievalPolicy": {
+    "allowedKinds": [
+      "architecture-decision",
+      "operational-runbook",
+      "user-guide",
+      "security-analysis",
+      "architecture-design",
+      "evaluation-record"
+    ],
+    "relationAllowlist": [],
+    "mandatoryKindsByIntent": {},
+    "progressiveDisclosure": ["L0", "L1", "L2", "L3"]
+  },
+  "promotionPolicy": {
+    "allowedTargetScopes": ["PROJECT", "TEAM", "ORGANIZATION"],
+    "reviewRequired": true
+  },
+  "freshnessPolicy": {
+    "sourceChangeAction": "REVIEW_REQUIRED",
+    "staleAfterDays": 365
+  },
+  "modelRoleConstraints": []
+}

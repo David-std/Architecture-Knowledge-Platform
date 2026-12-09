@@ -2,6 +2,7 @@ export * from "./temporal-truth.js";
 export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
+export * from "./credential-screen.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
 
