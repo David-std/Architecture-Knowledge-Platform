@@ -2692,6 +2692,16 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/adr/0007-as-of-retrieval-from-canonical-git.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0008-visual-page-retrieval-channel.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/answer-pipeline.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
