@@ -5,6 +5,8 @@
  * revision-set plumbing, the raw event log or the ranking traces. The FULL
  * response stays the default; BRIEF only leaves fields out.
  */
+import { REQUIRED_FRONTMATTER_FIELDS } from "@akp/validation";
+
 type Row = Record<string, unknown>;
 
 const asRows = (value: unknown): Row[] =>
@@ -79,6 +81,7 @@ export function briefBootstrap(response: Row): Row {
   const authorization = asRow(response.authorization);
   const context = asRow(response.context);
   const identity = asRow(context.identity);
+  const profile = asRow(response.knowledgeProfile);
   return {
     view: "BRIEF",
     revisionSetHash: response.revisionSetHash,
@@ -88,6 +91,15 @@ export function briefBootstrap(response: Row): Row {
       allowedActions: authorization.allowedActions,
     },
     suggestedActions: response.suggestedActions,
+    // What a promotion must satisfy, so an agent can write it right the
+    // first time: the document kinds this vault's profile allows (the
+    // frontmatter `type`), the frontmatter every document needs, and whether
+    // a person must approve it.
+    promotion: {
+      allowedKinds: profile.allowedKnowledgeKinds,
+      requiredFrontmatter: REQUIRED_FRONTMATTER_FIELDS,
+      reviewRequired: asRow(profile.promotion).reviewRequired,
+    },
     openWork: asRows(response.openWork).map(briefClaim),
     ...nonEmpty("handoffs", asRows(response.handoffs).map(briefHandoff)),
     ...nonEmpty("findings", asRows(response.findings).map(briefEvent)),

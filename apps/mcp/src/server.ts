@@ -431,7 +431,7 @@ export function createMcpServer(): McpServer {
           .enum(["FULL", "BRIEF"])
           .default("BRIEF")
           .describe(
-            "BRIEF (default): open claims with fences, handoffs, findings, decisions, blockers and cited context items. FULL adds revision sets, the knowledge profile, the raw event log and ranking traces.",
+            "BRIEF (default): open claims with fences, handoffs, findings, decisions, blockers, what a promotion must satisfy (allowed kinds, required frontmatter, review) and cited context items. FULL adds revision sets, the knowledge profile, the raw event log and ranking traces.",
           ),
       },
     },

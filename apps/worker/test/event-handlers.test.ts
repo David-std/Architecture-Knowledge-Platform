@@ -248,6 +248,23 @@ describe("published projection catch-up", () => {
     ]);
   });
 
+  it("passes a file published under the managed directory to the indexer once", async () => {
+    const changedPathsBetween = vi.fn(async () => [
+      { path: "managed/notes/new.md", operation: "CREATE" as const },
+      { path: "notes/old.md", operation: "UPDATE" as const },
+    ]);
+    const merged = await withPublishedCatchUp(
+      markerDb(`composite+managed:${projected}`),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [{ path: "notes/new.md", operation: "CREATE" }],
+    );
+    expect(merged).toEqual([
+      { path: "notes/new.md", operation: "CREATE" },
+      { path: "notes/old.md", operation: "UPDATE" },
+    ]);
+  });
+
   it("catches up from the initial commit when the vault was never projected", async () => {
     const changedPathsBetween = vi.fn(async () => [{ path: "a.md" }]);
     await withPublishedCatchUp(

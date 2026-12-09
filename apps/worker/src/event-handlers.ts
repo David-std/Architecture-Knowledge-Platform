@@ -204,10 +204,28 @@ export async function withPublishedCatchUp(
   if (projected && !(await git.isAncestor(projected, scope.revision)))
     return changes;
   const published = await git.changedPathsBetween(projected, scope.revision);
-  const merged = new Map(changes.map((change) => [change.path, change]));
-  for (const change of published)
-    if (!merged.has(change.path)) merged.set(change.path, change);
+  // Event changes name paths relative to the managed directory, Git names
+  // them relative to the repository, and a repository may hold files in
+  // either layout. Compare and return both in the event's form: one file must
+  // reach the indexer once, or its two spellings derive two identities.
+  const merged = new Map(
+    changes.map((change) => [relativeManagedChangePath(change.path), change]),
+  );
+  for (const change of published) {
+    const relative = relativeManagedChangePath(change.path);
+    if (!merged.has(relative))
+      merged.set(relative, { ...change, path: relative });
+  }
   return [...merged.values()];
+}
+
+/** A path relative to the managed directory; other paths stay as given. */
+function relativeManagedChangePath(value: string): string {
+  try {
+    return normalizeManagedPath(value).slice("managed/".length);
+  } catch {
+    return value;
+  }
 }
 
 export function changesFromEvent(event: IndexEvent): ManagedChange[] {
