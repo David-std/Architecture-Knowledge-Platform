@@ -101,7 +101,6 @@ export function registerSearchRoutes(
           .code(400)
           .send({ code: "DECIDED_KINDS_WITH_SOURCE_CANDIDATES_UNSUPPORTED" });
       }
-      const { decidedKinds, ...searchRequest } = parsed.data;
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
@@ -163,6 +162,9 @@ export function registerSearchRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
+      // Separate the facet only now: the agent trust floor above raises
+      // parsed.data.minimumTrust, and the request must carry the raised value.
+      const { decidedKinds, ...searchRequest } = parsed.data;
       const scopedRequest: SearchInput = {
         ...searchRequest,
         vaultIds,
