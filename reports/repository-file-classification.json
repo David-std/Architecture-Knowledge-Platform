@@ -3577,6 +3577,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/document-artifact-sections.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5228,6 +5233,11 @@
     },
     {
       "path": "packages/retrieval/test/explicit-calendar-date.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/generated-sections.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
