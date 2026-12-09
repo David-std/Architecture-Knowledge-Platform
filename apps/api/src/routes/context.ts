@@ -1233,7 +1233,28 @@ export function registerContextRoutes(
             ],
           } satisfies SearchHit;
         });
-      const contextHits = [...hits, ...conflictCounterparts];
+      // Counterparts join after the hits were screened above, so the agent
+      // floor's flagged-source exclusion applies to them here as well.
+      const counterpartScreenings =
+        agentFloor?.flaggedSources === "EXCLUDE" &&
+        conflictCounterparts.length > 0
+          ? await documentScreenings(db, [
+              ...new Set(conflictCounterparts.map((hit) => hit.documentId)),
+            ])
+          : null;
+      const admittedCounterparts = counterpartScreenings
+        ? conflictCounterparts.filter(
+            (hit) =>
+              counterpartScreenings.get(hit.documentId)?.outcome !== "FLAGGED",
+          )
+        : conflictCounterparts;
+      if (
+        admittedCounterparts.length < conflictCounterparts.length &&
+        !retrievalWarnings.includes(FLAGGED_SOURCES_EXCLUDED)
+      ) {
+        retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
+      }
+      const contextHits = [...hits, ...admittedCounterparts];
       const querySupportedRank = new Map(
         answerability.candidateSignals
           .filter((signal) => signal.passageSupport.supported)

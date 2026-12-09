@@ -172,6 +172,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/agent-write-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -487,6 +492,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/agent-write-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/answer-route.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -573,6 +583,11 @@
     },
     {
       "path": "apps/api/test/document-intelligence.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1193,6 +1208,11 @@
     },
     {
       "path": "apps/mcp/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/credential-write-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2527,6 +2547,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/106_knowledge_unit_bm25_length.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3162,6 +3187,11 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/source-to-tool-security/executor.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/source-to-tool-security/holdout.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
@@ -3457,6 +3487,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/credential-screen.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3498,6 +3533,11 @@
     },
     {
       "path": "packages/contracts/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/credential-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
