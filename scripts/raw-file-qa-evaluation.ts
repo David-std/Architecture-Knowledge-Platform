@@ -67,7 +67,7 @@ class RecordedWriter implements AnswerWriterProvider {
   readonly modelDigestSha256 = sha("recorded-completions");
   readonly pending = new Map<string, { system: string; user: string }>();
   /** Every Writer request in order, recorded or not. */
-  readonly requests: { key: string; user: string }[] = [];
+  readonly requests: { key: string; system: string; user: string }[] = [];
   constructor(
     readonly codeCommitSha: string,
     private readonly completions: ReadonlyMap<string, Completion>,
@@ -78,7 +78,7 @@ class RecordedWriter implements AnswerWriterProvider {
     };
     const [system, user] = request.messages.map((message) => message.content);
     const key = sha(`${system}\0${user}`).slice(0, 16);
-    this.requests.push({ key, user: user! });
+    this.requests.push({ key, system: system!, user: user! });
     const completion = this.completions.get(key);
     if (!completion) this.pending.set(key, { system: system!, user: user! });
     return new TextEncoder().encode(
@@ -220,6 +220,15 @@ async function main(): Promise<void> {
     ingested.documents.map((item) => [item.id, item.documentId]),
   );
   const results = [];
+  // Every Writer prompt with its question, so context sizes can be measured
+  // with a real tokenizer afterwards.
+  const writerPrompts: {
+    questionId: string;
+    attempt: number;
+    key: string;
+    system: string;
+    user: string;
+  }[] = [];
   for (const question of pack.questions) {
     const goldId = question.gold ? documentId.get(question.gold) : null;
     const scope = {
@@ -266,6 +275,11 @@ async function main(): Promise<void> {
     console.error(
       `${question.id.padEnd(12)} ${question.class.padEnd(20)} rank=${rank || "-"} ${answer.status} ${answer.body.status ?? answer.body.code}`,
     );
+    writer.requests
+      .slice(firstRequest)
+      .forEach((request, attempt) =>
+        writerPrompts.push({ questionId: question.id, attempt, ...request }),
+      );
     results.push({
       id: question.id,
       class: question.class,
@@ -363,6 +377,10 @@ async function main(): Promise<void> {
       : results.filter((item) => item.httpStatus !== 200).length,
     pendingPrompts: writer.pending.size,
   };
+  writeFileSync(
+    path.join(outDir, "writer-prompts.jsonl"),
+    writerPrompts.map((prompt) => `${JSON.stringify(prompt)}\n`).join(""),
+  );
   writeFileSync(
     path.join(outDir, "results.json"),
     `${JSON.stringify({ pack: ingested.pack, summary, results }, null, 2)}\n`,
