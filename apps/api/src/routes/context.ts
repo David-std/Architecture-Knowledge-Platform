@@ -1,3 +1,4 @@
+import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { notifyAdmissionObservation } from "../admission-observation.js";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -458,41 +459,51 @@ export function registerContextRoutes(
         dependencies,
       );
 
+      const sharedRetrieval = {
+        vaultIds,
+        graphScopes,
+        rawScopes,
+        codeCandidates: projectCode?.candidates,
+        transformer: dependencies.queryTransformer
+          ? {
+              port: dependencies.queryTransformer,
+              actorId: actor.id,
+              traceId: request.id,
+            }
+          : undefined,
+        pathAuthorizer,
+        truthConsistency: parsed.data.truthConsistency ?? "STRICT",
+        onTruthState: (state: RetrievalTruthState) => {
+          truthState = state;
+        },
+        warningSink: retrievalWarnings,
+        availableChannelSink: availableChannels,
+      } as const;
       const directRetrieval = () =>
-        executeScopedKnowledgeRetrieval(db, scopedRequest, actorScope, {
-          ...vaultRanking,
-          plan,
-          vaultIds,
-          graphScopes,
-          rawScopes,
-          ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-          ...(dependencies.queryTransformer
-            ? {
-                queryTransformer: dependencies.queryTransformer,
-                queryTransformActorId: actor.id,
-                queryTransformTraceId: request.id,
-              }
-            : {}),
-          warningSink: retrievalWarnings,
-          availableChannelSink: availableChannels,
-          assistedQuerySink: (variants) => {
-            authorizedAssistedQueries.splice(
-              0,
-              authorizedAssistedQueries.length,
-              ...variants,
-            );
-          },
-          answerabilityCandidateSink: (candidates) => {
-            directAnswerabilityCandidates = candidates;
-          },
-          ...vaultReranker,
-          authorizationResolved: true,
-          pathAuthorizer,
-          truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-          truthStateSink: (state) => {
-            truthState = state;
-          },
-        });
+        executeScopedKnowledgeRetrieval(
+          db,
+          scopedRequest,
+          actorScope,
+          scopedRetrievalOptions(
+            {
+              ...sharedRetrieval,
+              plan,
+              vaultOptions: { ...vaultRanking, ...vaultReranker },
+            },
+            {
+              assistedQuerySink: (variants) => {
+                authorizedAssistedQueries.splice(
+                  0,
+                  authorizedAssistedQueries.length,
+                  ...variants,
+                );
+              },
+              answerabilityCandidateSink: (candidates) => {
+                directAnswerabilityCandidates = candidates;
+              },
+            },
+          ),
+        );
 
       const reasoningRetrieval = async (
         invocation: ReasoningRetrievalInvocation,
@@ -550,29 +561,14 @@ export function registerContextRoutes(
           ),
         );
 
-        const executionOptions: RetrievalExecutionOptions = {
-          ...vaultRanking,
-          plan: operatorPlan,
-          vaultIds,
-          graphScopes,
-          rawScopes,
-          ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-          ...(dependencies.queryTransformer
-            ? {
-                queryTransformer: dependencies.queryTransformer,
-                queryTransformActorId: actor.id,
-                queryTransformTraceId: request.id,
-              }
-            : {}),
-          warningSink: retrievalWarnings,
-          availableChannelSink: availableChannels,
-          authorizationResolved: true,
-          pathAuthorizer,
-          truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-          truthStateSink: (state) => {
-            truthState = state;
-          },
-        };
+        // Reasoning steps rank with the knowledge base's settings but do not
+        // apply its reranker, as before.
+        const executionOptions: RetrievalExecutionOptions =
+          scopedRetrievalOptions({
+            ...sharedRetrieval,
+            plan: operatorPlan,
+            vaultOptions: vaultRanking,
+          });
 
         switch (invocation.kind) {
           case "RESOLVE_ENTITY":
