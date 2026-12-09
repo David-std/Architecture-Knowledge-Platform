@@ -6,11 +6,14 @@ import { performance } from "node:perf_hooks";
 import type { SearchHit } from "@akp/contracts";
 import { shadowEvidenceMetrics as metrics } from "./shadow-evidence-metrics.js";
 import {
-  buildEvidenceRelationHypotheses,
-  evidenceSentenceWindows,
   resolveLocalSemanticCacheDir,
   verifyDeterministicPassageSupport,
 } from "../src/index.js";
+// The NLI hypotheses are evaluation-only and live in the evaluation package.
+import {
+  buildEvidenceRelationHypotheses,
+  evidenceSentenceWindows,
+} from "../../evaluation/src/index.js";
 
 type Split = "CALIBRATION" | "HOLDOUT";
 type Strategy =
