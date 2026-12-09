@@ -241,3 +241,17 @@ What it shows:
 4. **Unanswerable questions need a stricter status.** For 4 of the 6 the Writer did not abstain: it wrote a cited statement that the documents do not give the requested fact. No false fact was stated, but the response status is `ANSWERED`, so a client that trusts the status alone sees an answer. Judge B counts these as abstentions, judge A as answered. A statement that only reports absence should end as an abstention in the product, not depend on the Writer; that rule has to be measured on a new pack, since this one is now spent.
 
 The pack was run as SHA-256 `3a2b2ce4…4c1`; since then one word in one document and its reference was reworded ("fire detectors"), with the same meaning, and the file was formatted. Evidence: ignored `reports/local/rawqa-holdout/` (results, recorded Writer completions and both judges' outputs).
+
+### Context size with a real tokenizer (S2.8, 2026-12-09)
+
+On the raw-file development pack (24 documents, 60 questions) with the final configuration, every Writer prompt was recorded with its question (`writer-prompts.jsonl`) and counted with the Qwen2.5 tokenizer, the family of the local Writer. The full-vault arm gives the same Writer instructions all 24 documents as sections; a separate model instance answered it once, and two independent judges graded it with the development protocol.
+
+| Context per question                       | Tokens, mean (p95) | Correct (both judges) | Unanswerable abstained | Claims unsupported |
+| ------------------------------------------ | ------------------ | --------------------- | ---------------------- | ------------------ |
+| Compact (retrieved sections, first prompt) | 1,481 (1,695)      | 46/54                 | 6/6                    | 0                  |
+| Compact including retries                  | 1,753 (2,701)      |                       |                        |                    |
+| Full vault                                 | 13,651             | 53/54                 | 6/6                    | 0                  |
+
+The `char/4` estimate is about 8% below the real count (ratio 0.917), so it stays labelled approximate.
+
+What it shows: on a vault this small, compact context uses about nine times fewer tokens but answers seven fewer questions correctly; the losses are the retrieval and table misses listed above, which the full vault does not have. Compact context is needed when a vault exceeds the Writer's context; when the whole authorized vault fits, sending it is more accurate. Choosing between them by the authorized vault's real token size is the next candidate, to be measured on a new held-out pack and a larger vault before it changes any default. Evidence: ignored `reports/local/rawqa-dev3/s2-8-tokens.json` and the judge outputs kept with it.
