@@ -3077,6 +3077,16 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/document-classification/repository-fixtures.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/repository-profile.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/document-classification/team-descriptions.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
@@ -5550,6 +5560,11 @@
       "path": "scripts/browser-e2e.test.mjs",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
+    },
+    {
+      "path": "scripts/build-repository-classification-fixtures.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/capability-acceptance-matrix.ts",

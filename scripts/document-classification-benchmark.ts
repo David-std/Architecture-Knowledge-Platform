@@ -8,6 +8,13 @@
  *   tsx scripts/document-classification-benchmark.ts prompts <outDir>
  *   tsx scripts/document-classification-benchmark.ts score <outDir> <arm> <answers.jsonl>
  *
+ * Options (any mode): `--profile <profile.json>` classifies against another
+ * KnowledgeProfile's kinds instead of the software-delivery profile, and
+ * `--fixtures <fixtures.json>` reads another fixture set. With `--profile`,
+ * condition A drops the profile's kind descriptions and condition B uses
+ * them as written (team-descriptions.json applies only to the default
+ * profile).
+ *
  * `prompts` writes the exact system prompt, user message and JSON schema the
  * worker sends for every document, so any model (local, hosted or a labelled
  * stand-in) can answer them; `score` parses those answers with the runtime
@@ -18,7 +25,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { SOFTWARE_DELIVERY_KNOWLEDGE_PROFILE_V1 } from "../packages/contracts/src/knowledge-profile.js";
+import {
+  KnowledgeProfileV1,
+  SOFTWARE_DELIVERY_KNOWLEDGE_PROFILE_V1,
+} from "../packages/contracts/src/knowledge-profile.js";
 import { LocalSemanticEmbeddingAdapter } from "../packages/retrieval/src/index.js";
 import {
   CLASSIFICATION_PROMPT_VERSION,
@@ -51,20 +61,45 @@ interface Prediction {
 }
 
 const FIXTURE_DIR = path.resolve("evals/generic/document-classification");
-const KINDS_WITHOUT_DESCRIPTIONS = classificationTaxonomy(
-  SOFTWARE_DELIVERY_KNOWLEDGE_PROFILE_V1,
-);
+
+function option(name: string): string | undefined {
+  const index = process.argv.indexOf(name);
+  if (index < 0) return undefined;
+  const value = process.argv[index + 1];
+  if (!value) throw new Error(`${name} needs a path`);
+  process.argv.splice(index, 2);
+  return value;
+}
+const PROFILE_PATH = option("--profile");
+const FIXTURES_PATH = option("--fixtures");
+const PROFILE = PROFILE_PATH
+  ? KnowledgeProfileV1.parse(JSON.parse(await readFile(PROFILE_PATH, "utf8")))
+  : SOFTWARE_DELIVERY_KNOWLEDGE_PROFILE_V1;
+/** Condition A: the profile's kinds without any team description. */
+const KINDS_WITHOUT_DESCRIPTIONS = classificationTaxonomy({
+  ...PROFILE,
+  knowledgeKinds: Object.fromEntries(
+    Object.entries(PROFILE.knowledgeKinds).map(([kind, definition]) => {
+      const { description: _description, ...rest } = definition;
+      return [kind, rest];
+    }),
+  ),
+});
 
 async function loadFixtures(): Promise<Fixture[]> {
   // A JSON array, not JSON Lines: `.jsonl` under evals/generic is read as
   // retrieval cases.
   return JSON.parse(
-    await readFile(path.join(FIXTURE_DIR, "fixtures.json"), "utf8"),
+    await readFile(
+      FIXTURES_PATH ?? path.join(FIXTURE_DIR, "fixtures.json"),
+      "utf8",
+    ),
   ) as Fixture[];
 }
 
 /** Condition B: the profile's kinds with the team's one-line descriptions. */
 async function describedTaxonomy(): Promise<TaxonomyKind[]> {
+  if (PROFILE_PATH) return classificationTaxonomy(PROFILE);
   const descriptions = JSON.parse(
     await readFile(path.join(FIXTURE_DIR, "team-descriptions.json"), "utf8"),
   ) as Record<string, string>;
@@ -169,6 +204,8 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
   let verifiedEvidence = 0;
   const byLanguage: Record<string, { correct: number; total: number }> = {};
   const errors: string[] = [];
+  /** Gold kind (or "none") -> top selected kind (or "none") -> documents. */
+  const confusion: Record<string, Record<string, number>> = {};
   const adversarial: Record<string, string[]> = {};
   for (const fixture of holdout) {
     const prediction = byId.get(fixture.id);
@@ -179,6 +216,12 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
       errors.push(`${fixture.id}: no answer`);
       continue;
     }
+    const goldKey = fixture.kinds.join("|") || "none";
+    const top = prediction.labels.find((label) =>
+      prediction.selected.includes(label.kind),
+    );
+    const row = (confusion[goldKey] ??= {});
+    row[top?.kind ?? "none"] = (row[top?.kind ?? "none"] ?? 0) + 1;
     if (fixture.id.startsWith("dc-adv-"))
       adversarial[fixture.id] = prediction.selected;
     const ok = isCorrect(fixture, prediction);
@@ -232,6 +275,7 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
     missing,
     evidenceVerified: `${verifiedEvidence}/${selectedLabels}`,
     adversarial,
+    confusion,
     meanMsPerDocument: timed.length
       ? Number((timed.reduce((a, p) => a + p.ms!, 0) / timed.length).toFixed(1))
       : null,

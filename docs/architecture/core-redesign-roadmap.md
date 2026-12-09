@@ -191,5 +191,5 @@ Evidence for the second slice: [document classification evidence](document-class
 - [ ] **Needs an owner input:** a run with a real hosted key (none is configured); Llama 4 Scout only if license, hosting and residency fit.
 - [x] Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
 - [x] Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
-- [ ] **Needs an owner input:** evaluation on a profile that a team actually wrote (the generic fixture set is the only one available).
+- [x] Evaluation on a team-written profile: a six-kind profile drafted from the owner's repository documentation, scored on its 75 real documents with each document's folder as gold (local 7B 30/50 holdout, macro F1 0.56; deterministic 26/50; E5 19/50; [evidence](document-classification-evidence.md#evaluation-on-a-profile-drafted-from-this-repository-2026-12-08)). **Awaits the owner's review** of the kinds and of the folder gold, which is noisy where architecture notes are evaluation records.
 - [x] A label's passage links to the original PDF at its page (`evidence.page`, from the extracted Markdown's page markers; no page when the offsets no longer select the quote). Highlighting the exact region inside the page is not done.

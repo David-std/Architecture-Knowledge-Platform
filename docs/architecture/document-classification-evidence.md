@@ -65,3 +65,77 @@ tsx scripts/document-classification-benchmark.ts score <outDir> <arm> <answers.j
 - Passages are offsets into the extracted Markdown. The source page links each one to the original PDF at its page, but does not highlight the region inside the page.
 - Search also takes `decidedKinds`: a hit is kept only when its document's evidence comes from a source whose decided kinds for the current revision include one of them; machine proposals never count, and the filter only narrows the authorized scope. It is applied to each channel's candidates after that channel's own limit, so a filtered search can return fewer hits than the matching documents would allow.
 - Decided kinds bind the compiler: when a reviewer has decided the kinds of the revision being compiled, the compiler may propose only those kinds that the active profile still declares, and a decision that leaves none produces the provenance draft instead of a model call. A machine proposal never narrows or widens the compiler's kinds.
+
+## Evaluation on a profile drafted from this repository (2026-12-08)
+
+The fixtures above were written for the benchmark. This run uses real documents and a profile built from a real documentation tree: this repository's own `docs/`.
+
+**Profile.** `evals/generic/document-classification/repository-profile.json` is a complete `KnowledgeProfileV1` with six kinds. Each kind has a one-line description, written from a sample of the files in its folder and not tuned to individual documents:
+
+| Kind                    | Description (abridged)                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `architecture-decision` | numbered decision record with status and date: context, decision, consequences        |
+| `operational-runbook`   | commands and settings to start, configure, back up, restore and recover services      |
+| `user-guide`            | one product feature for its users: what it is, when to use it, how to configure it    |
+| `security-analysis`     | threats and defences: what untrusted content could do, controls, residual risk, tests |
+| `architecture-design`   | how the system is or will be built: components, flows, interfaces, standards, plans   |
+| `evaluation-record`     | dated record of an experiment, evaluation or release: what ran, results, conclusions  |
+
+The profile was drafted from the owner's repository. It is an evaluation fixture, not a product default, and its kinds still await the owner's review.
+
+**Gold labels come from folders, not from a reviewer.** `scripts/build-repository-classification-fixtures.ts` maps each folder to a kind: `docs/adr` to `architecture-decision`, `docs/runbooks` to `operational-runbook`, `docs/guides` to `user-guide`, `docs/security` to `security-analysis`, top-level `docs/architecture` to `architecture-design`, and `docs/architecture/archive` plus `docs/assurance/**` to `evaluation-record`. For each document, the title is its first heading and the text is the first 2,500 characters or so after any front matter. The script detects the language by counting common words, which marks five documents as Spanish. Paths are sorted, every third path goes to DEV, and the rest go to HOLDOUT. The generated `repository-fixtures.json` is committed, so a run can be reproduced even after the documents change. It is a snapshot of the tree at this commit: 75 documents, 25 DEV and 50 HOLDOUT.
+
+| Kind                    | DEV | HOLDOUT |
+| ----------------------- | --: | ------: |
+| `architecture-decision` |   2 |       4 |
+| `operational-runbook`   |   0 |       1 |
+| `user-guide`            |   6 |      10 |
+| `security-analysis`     |   1 |       1 |
+| `architecture-design`   |   8 |      18 |
+| `evaluation-record`     |   8 |      16 |
+
+**Known noise in the folder gold.** The folders are not a clean taxonomy. Several top-level `docs/architecture` notes are in fact evaluation ledgers, audits or protocols: the experiment ledger, the retrieval and ingestion audits, the RAG capability review, the evaluation protocols, the preregistration and this file. Some archive notes are plans rather than results. `docs/security/source-to-tool-evaluation.md` is an evaluation protocol. Two `README.md` indexes (the archive and assurance indexes) describe no single kind. The runbook and security classes have one holdout document each. Their per-kind F1 is therefore one coin toss, and macro F1 over six kinds moves by about 0.17 on a single document. No label was corrected by hand: correcting them would replace the folder gold with a judgement.
+
+**Results** (HOLDOUT, 50 documents; condition A drops the kind descriptions, condition B uses them; the non-model arms calibrate their "none fits" threshold on DEV):
+
+| Option (condition)                         | Correct | Macro F1 | EN / ES    | Passage verified | Time per document       |
+| ------------------------------------------ | ------: | -------: | ---------- | ---------------- | ----------------------- |
+| Deterministic profile overlap (A)          |   17/50 |     0.24 | 16/45, 1/5 | n/a              | 0.1 ms                  |
+| Deterministic profile overlap (B)          |   26/50 |     0.60 | 25/45, 1/5 | n/a              | 0.1 ms                  |
+| E5 nearest kind (A)                        |   19/50 |     0.33 | 16/45, 3/5 | n/a              | 91 ms (CPU)             |
+| E5 nearest kind (B)                        |   13/50 |     0.29 | 12/45, 1/5 | n/a              | 91 ms (CPU)             |
+| Local `qwen2.5:7b-instruct`, prompt v2 (B) |   30/50 |     0.56 | 27/45, 3/5 | 53/60            | 4.4 s (6 GB laptop GPU) |
+| Hosted provider with a real key (B)        | not run |          |            |                  |                         |
+
+None of the arms abstained on a labelled document. The local model answered all 50 prompts with valid JSON.
+
+Confusion of the local 7B (rows: folder gold; columns: top selected kind):
+
+| Gold \ predicted        | decision | runbook | guide | security | design | evaluation |
+| ----------------------- | -------: | ------: | ----: | -------: | -----: | ---------: |
+| `architecture-decision` |        4 |         |       |          |        |            |
+| `operational-runbook`   |          |       1 |       |          |        |            |
+| `user-guide`            |          |       1 |     4 |          |      5 |            |
+| `security-analysis`     |          |         |       |          |        |          1 |
+| `architecture-design`   |        2 |         |       |          |      8 |          8 |
+| `evaluation-record`     |        1 |         |       |          |      2 |         13 |
+
+**Reading.**
+
+- **ADRs are easy for every arm.** All four holdout ADRs were correct with the deterministic, local-model and E5 (A) options.
+- **Most local-model errors follow the gold noise.** Eight of its 20 errors put top-level architecture notes under `evaluation-record`: the audits, the research note, the RAG capability review, the evaluation protocol and the preregistration. They are records of an evaluation even though they live in `docs/architecture`. The security evaluation protocol went the same way.
+- **The 7B's own weakness is guides that read like design.** Five of ten guides, such as code context, retrieval and context engineering, and team context, were labelled `architecture-design` first. The guides explain how a feature works, and the profile's `user-guide` and `architecture-design` descriptions overlap there. This is the first point for the owner's review of the kinds.
+- **The deterministic arm gains most from descriptions here, from 17 to 26.** Its errors are a different kind: it sends nine architecture notes and five archive notes to `architecture-decision`, because those notes use the words "decision" and "context".
+- **E5 nearest kind is the weakest option and gets worse with descriptions.** In condition B it sends ten archive notes and seven architecture notes to `operational-runbook`.
+
+On the synthetic set, the local model scored 25/25. On real documents with folder gold, it scores 30/50. Part of the gap is label noise, and part is a real overlap between kinds. Without an owner-reviewed gold, this run does not separate the two.
+
+Evidence: ignored `reports/local/w3-repo-classification-20261208` (`baselines.json`, `prompts.jsonl`, `answers-local-7b.jsonl`, `score-local-qwen2.5-7b.json`). Reproduce:
+
+```powershell
+tsx scripts/build-repository-classification-fixtures.ts   # only to refresh the snapshot
+$fx = "evals/generic/document-classification"
+tsx scripts/document-classification-benchmark.ts baselines <outDir> --profile $fx/repository-profile.json --fixtures $fx/repository-fixtures.json
+tsx scripts/document-classification-benchmark.ts prompts <outDir> --profile $fx/repository-profile.json --fixtures $fx/repository-fixtures.json
+tsx scripts/document-classification-benchmark.ts score <outDir> <arm> <answers.jsonl> --profile $fx/repository-profile.json --fixtures $fx/repository-fixtures.json
+```
