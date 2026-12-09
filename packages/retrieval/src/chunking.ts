@@ -391,6 +391,32 @@ export function firstMarkdownHeadingLabel(body: string): string | null {
   return label || null;
 }
 
+/** A readable title from a file name: `retry-budget.md` -> `Retry Budget`. */
+export function fileNameTitle(relativePath: string): string {
+  const name = relativePath.replace(/\\/g, "/").split("/").pop() ?? "";
+  return name
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+/**
+ * The title of a Markdown document: its frontmatter `title`, else its first
+ * heading, else its file name. Imported vaults and managed publications use
+ * this one rule.
+ */
+export function markdownDocumentTitle(
+  declaredTitle: unknown,
+  body: string,
+  relativePath: string,
+): string {
+  const declared =
+    typeof declaredTitle === "string" ? declaredTitle.trim() : "";
+  return (
+    declared || firstMarkdownHeadingLabel(body) || fileNameTitle(relativePath)
+  );
+}
+
 function atomicType(
   block: Block,
   headingPath: readonly string[],

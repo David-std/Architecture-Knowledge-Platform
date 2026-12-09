@@ -641,6 +641,14 @@ paths:
                     agents: WARN cites them with a warning, EXCLUDE keeps them
                     from the Writer. Default: the knowledge base setting, else
                     WARN.
+                asOf:
+                  type: string
+                  maxLength: 64
+                  description: >-
+                    Answer from the approved knowledge as it stood at this ISO
+                    8601 time or managed Git commit; quotes are checked against,
+                    and cite, that revision, and the response reports it
+                    under asOf (ADR 0007).
       responses:
         "200":
           description: Cited answer, abstention or no candidates
@@ -749,6 +757,14 @@ paths:
                       default: DIRECT
                     sessionId: { type: string, format: uuid }
                     objectRefId: { type: string, format: uuid }
+                    asOf:
+                      type: string
+                      maxLength: 64
+                      description: >-
+                        Build the packet from the approved knowledge at this
+                        time or managed commit; refused with a session or a
+                        reasoning plan. The packet's corpusRevision is
+                        as-of:managed:<commit>.
                     maxTokens:
                       {
                         type: integer,
@@ -6345,6 +6361,15 @@ components:
             noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
             unavailable for compact packets. Never changes canonical support,
             knowledge trust, noAnswer or retrievalOutcome.
+        asOf:
+          type: string
+          maxLength: 64
+          description: >-
+            Search and Context. Read the approved (managed) knowledge as it stood at
+            this ISO 8601 time or managed Git commit: the last managed commit
+            at or before it. Documents changed since are read from Git at that
+            revision and cite it; permissions are checked as they are now; the
+            response states the resolved revision under asOf (ADR 0007).
         view:
           type: string
           enum: [FULL, BRIEF]

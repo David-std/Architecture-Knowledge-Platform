@@ -85,6 +85,10 @@
             "maxLength": 120
           },
           "description": "Only hits from documents whose evidence comes from a source a reviewer classified, for its current revision, as one of these kinds. Machine proposals never count; the filter only narrows the authorized scope."
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -160,6 +164,10 @@
             "PROJECT_CODE"
           ],
           "default": "SOURCE_BACKED"
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -527,6 +535,10 @@
         "lexicalRanking": {
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"]
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     }

@@ -232,6 +232,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/managed-repository.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/model-roles.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -258,6 +263,11 @@
     },
     {
       "path": "apps/api/src/retrieval/answerability-assessment.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/retrieval/as-of.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -538,6 +548,16 @@
     },
     {
       "path": "apps/api/test/answer-writer-ollama.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/as-of-search.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/as-of.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2713,6 +2733,16 @@
     },
     {
       "path": "docs/adr/0006-source-bound-answer-evidence-contract.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0007-as-of-retrieval-from-canonical-git.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0008-visual-page-retrieval-channel.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -5228,6 +5258,11 @@
     },
     {
       "path": "packages/retrieval/test/contextual-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/document-title.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

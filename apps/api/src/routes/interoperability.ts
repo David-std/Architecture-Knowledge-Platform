@@ -1,6 +1,5 @@
+import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   defaultCompilerKnowledgeProfileContext,
@@ -32,16 +31,7 @@ import {
   hasSpaceAccess,
   requirePermission,
 } from "../auth.js";
-import { assertManagedRepositoryBoundary } from "../projections.js";
 import { resolveProposalReviewPolicy } from "../review-policy.js";
-
-function repositoryPath(): string {
-  const managed =
-    process.env.AKP_MANAGED_REPO ||
-    path.join(tmpdir(), "akp-managed-knowledge");
-  assertManagedRepositoryBoundary(managed);
-  return managed;
-}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -434,7 +424,7 @@ export function registerInteroperabilityRoutes(
           plan.reviewKinds,
         );
         const created = await createReviewDraft(db, {
-          repositoryPath: repositoryPath(),
+          repositoryPath: managedRepositoryPath(),
           spaceId,
           vaultId,
           authorId: actor?.id ?? null,
