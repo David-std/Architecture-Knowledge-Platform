@@ -1047,7 +1047,9 @@ paths:
                   description: >-
                     BRIEF returns only what an agent resumes from: its open
                     claims with fences, the handoffs, findings, decisions and
-                    blockers left for it, and the cited context items; FULL
+                    blockers left for it, what a promotion must satisfy
+                    (allowed kinds, required frontmatter, review), and the
+                    cited context items; FULL
                     adds the revision sets, the knowledge profile, the raw
                     event log and ranking traces.
       responses:

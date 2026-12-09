@@ -7,7 +7,12 @@ const full = {
   sharedRevisionSetHash: "rev",
   effectiveRevisionSetHash: "eff",
   contextRevisionSet: { policy: { revision: "p" }, profile: { hash: "h" } },
-  knowledgeProfile: { profileId: "default" },
+  knowledgeProfile: {
+    profileId: "default",
+    hash: "profile-hash",
+    allowedKnowledgeKinds: ["decision", "rule"],
+    promotion: { allowedTargetScopes: ["TEAM"], reviewRequired: true },
+  },
   agentInstructionDigest: { revisionSetHash: "rev" },
   authorization: {
     principalId: "agent-b",
@@ -85,6 +90,11 @@ describe("bootstrap BRIEF view", () => {
       revisionSetHash: "rev",
       principal: { id: "agent-b", kind: "AGENT_PROCESS" },
       suggestedActions: ["CONTINUE_OPEN_WORK"],
+      promotion: {
+        allowedKinds: ["decision", "rule"],
+        requiredFrontmatter: ["type", "status", "knowledge_layer"],
+        reviewRequired: true,
+      },
       openWork: [{ claimId: "claim-1", workKey: "ticket:1", fencingToken: 2 }],
       handoffs: [
         {
