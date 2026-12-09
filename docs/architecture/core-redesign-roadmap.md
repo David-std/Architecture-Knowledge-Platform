@@ -112,8 +112,8 @@ This implementation and coverage audit is now supported by a **bounded S1 accept
 
 ### S3 — Multi-agent working loop and shared docs freshness
 
-- [ ] Walk a real task through ticket reference → bootstrap → claim → CODE/SEARCH → finding → structured handoff → resumed agent → review → Git publication → next bootstrap.
-- [ ] Test two concurrent principals, expired fence, revocation, revision conflict, blocked handoff and recovery after worker restart.
+- [x] Walk a real task through ticket reference → bootstrap → claim → CODE/SEARCH → finding → structured handoff → resumed agent → review → Git publication → next bootstrap (`apps/api/test/collaborative-journey.integration.test.ts`, two agent principals through the real API and worker; agents cannot approve). A run with two live model-driven agents is still to do.
+- [x] Test two concurrent principals, expired fence, revocation, revision conflict, blocked handoff and recovery after worker restart (the journey file plus `workspace-coordination` and `governed-product-flow`).
 - [ ] Simplify MCP action surface and duplicated API/Web business rules; keep a single application use-case owner.
 - [ ] Measure multi-agent resume success and documentation staleness against manual Obsidian + issue tracker workflow.
 - **Done when:** concrete end-to-end scenario is repeatable and measurable, not just independent endpoint checks.

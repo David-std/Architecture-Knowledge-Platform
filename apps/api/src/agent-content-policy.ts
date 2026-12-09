@@ -66,6 +66,16 @@ export async function agentContentFloor(
   );
 }
 
+/** Whether a document's trust tier meets a floor (no floor admits all). */
+export function meetsTrustFloor(
+  trust: string,
+  floor: TrustTier | undefined,
+): boolean {
+  if (!floor) return true;
+  const rank = TRUST_ORDER.indexOf(trust as TrustTier);
+  return rank >= TRUST_ORDER.indexOf(floor);
+}
+
 /** The stricter of a requested trust tier and a floor. */
 export function raiseTrust(
   requested: TrustTier | undefined,

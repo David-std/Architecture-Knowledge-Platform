@@ -562,6 +562,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/collaborative-journey.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/context-fabric-node.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
