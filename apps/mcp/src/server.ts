@@ -1,3 +1,4 @@
+import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
 import { recoveryHint } from "./recovery-hints.js";
 import { config } from "dotenv";
@@ -691,15 +692,19 @@ export function createMcpServer(): McpServer {
           ),
       },
     },
-    async (input) =>
-      compactTextResult(
-        hitsFirst(
-          await api("/v1/search", {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
-        ),
-      ),
+    async (input) => {
+      const response = await api("/v1/search", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return isBriefSearchResponse(response)
+        ? {
+            content: [
+              { type: "text" as const, text: briefSearchText(response) },
+            ],
+          }
+        : compactTextResult(hitsFirst(response));
+    },
   );
 
   server.registerTool(

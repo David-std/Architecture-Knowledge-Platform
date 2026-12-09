@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { briefSearchText, isBriefSearchResponse } from "../src/brief-text.js";
+
+const hit = (overrides: Record<string, unknown> = {}) => ({
+  documentId: "d1",
+  unitId: "u1",
+  title: "Federation Guide",
+  path: "managed/federation.md",
+  section: "Federation Guide > Limits",
+  trust: "HUMAN_REVIEWED",
+  lifecycle: "ACTIVE",
+  screening: "CLEAR",
+  excerpt: "Fanout runs at most\n four peers.",
+  ...overrides,
+});
+
+describe("BRIEF search text", () => {
+  it("states identity, section and excerpt once and leaves defaults out", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      hits: [hit()],
+    });
+    expect(text).toBe(
+      "outcome SUPPORTED\n" +
+        "[hit 1] Federation Guide > Limits | managed/federation.md | doc d1 unit u1 | HUMAN_REVIEWED\n" +
+        "  Fanout runs at most four peers.",
+    );
+  });
+
+  it("states every non-default fact a hit carries", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "PARTIAL",
+      degraded: true,
+      warnings: ["VECTOR_UNAVAILABLE"],
+      hits: [],
+      exploratoryHits: [
+        hit({
+          lifecycle: "SUPERSEDED",
+          screening: "FLAGGED",
+          screeningReason: "AGENT_DIRECTIVE",
+          warnings: ["STALE"],
+        }),
+      ],
+    });
+    expect(text).toContain(
+      "outcome PARTIAL | degraded | warnings VECTOR_UNAVAILABLE",
+    );
+    expect(text).toContain(
+      "| HUMAN_REVIEWED | SUPERSEDED | screening FLAGGED (AGENT_DIRECTIVE) | warnings STALE",
+    );
+    expect(text).toContain("[exploratory 1]");
+  });
+
+  it("recognizes only BRIEF responses", () => {
+    expect(isBriefSearchResponse({ view: "BRIEF", hits: [] })).toBe(true);
+    expect(isBriefSearchResponse({ hits: [] })).toBe(false);
+  });
+});
