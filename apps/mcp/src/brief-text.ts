@@ -31,7 +31,11 @@ interface BriefTextResponse {
 
 const QUIET_SCREENING = new Set(["CLEAR", "NOT_SCREENED"]);
 
-function hitLines(label: string, hit: BriefTextHit): string[] {
+function hitLines(
+  label: string,
+  hit: BriefTextHit,
+  shared: ReadonlySet<string>,
+): string[] {
   const facts = [hit.trust];
   if (hit.lifecycle !== "ACTIVE") facts.push(hit.lifecycle);
   if (hit.screening && !QUIET_SCREENING.has(hit.screening))
@@ -39,7 +43,8 @@ function hitLines(label: string, hit: BriefTextHit): string[] {
       `screening ${hit.screening}` +
         (hit.screeningReason ? ` (${hit.screeningReason})` : ""),
     );
-  if (hit.warnings?.length) facts.push(`warnings ${hit.warnings.join(",")}`);
+  const own = (hit.warnings ?? []).filter((warning) => !shared.has(warning));
+  if (own.length) facts.push(`warnings ${own.join(",")}`);
   // A heading path usually repeats the document title; say it once.
   let section = hit.section ?? "";
   while (section === hit.title || section.startsWith(`${hit.title} > `))
@@ -69,14 +74,24 @@ export function briefSearchText(response: BriefTextResponse): string {
   if (response.degraded) head.push("degraded");
   if (response.warnings?.length)
     head.push(`warnings ${response.warnings.join(",")}`);
+  // A warning every hit carries is stated once, not on each hit.
+  const all = [...response.hits, ...(response.exploratoryHits ?? [])];
+  const shared = new Set(
+    all.length > 1
+      ? (all[0]!.warnings ?? []).filter((warning) =>
+          all.every((hit) => hit.warnings?.includes(warning)),
+        )
+      : [],
+  );
+  if (shared.size) head.push(`every hit ${[...shared].join(",")}`);
   const lines = [head.join(" | ")];
   if (response.noAnswer)
     lines.push(`noAnswer ${JSON.stringify(response.noAnswer)}`);
   response.hits.forEach((hit, index) =>
-    lines.push(...hitLines(`hit ${index + 1}`, hit)),
+    lines.push(...hitLines(`hit ${index + 1}`, hit, shared)),
   );
   (response.exploratoryHits ?? []).forEach((hit, index) =>
-    lines.push(...hitLines(`exploratory ${index + 1}`, hit)),
+    lines.push(...hitLines(`exploratory ${index + 1}`, hit, shared)),
   );
   return lines.join("\n");
 }
