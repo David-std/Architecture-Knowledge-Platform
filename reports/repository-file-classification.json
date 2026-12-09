@@ -2907,17 +2907,17 @@
       "reason": "product documentation"
     },
     {
-      "path": "docs/architecture/s3-two-agent-handoff-evaluation.md",
-      "category": "PRODUCT_DOCUMENTATION",
-      "reason": "product documentation"
-    },
-    {
       "path": "docs/architecture/selective-semantic-admission.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
     {
       "path": "docs/architecture/source-to-context-trace.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/two-agent-handoff-evaluation.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
