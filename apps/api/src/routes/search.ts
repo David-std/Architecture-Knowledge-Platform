@@ -1,3 +1,12 @@
+import { GitKnowledgeStore } from "@akp/git-store";
+import {
+  type AsOfContext,
+  asOfPathAuthorizer,
+  fuseAsOf,
+  historicalHits,
+  resolveAsOfContext,
+} from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
 import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { briefSearchResponse } from "../search-brief.js";
 import {
@@ -163,6 +172,32 @@ export function registerSearchRoutes(
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
+      // As-of (ADR 0007): indexed channels see only documents unchanged since
+      // the revision; the others are read from Git at that revision below.
+      let asOfContext: AsOfContext | undefined;
+      if (parsed.data.asOf) {
+        try {
+          asOfContext = await resolveAsOfContext(
+            db,
+            new GitKnowledgeStore(managedRepositoryPath()),
+            { asOf: parsed.data.asOf, spaceId: requestedSpace, vaultIds },
+          );
+        } catch (error) {
+          const code = error instanceof Error ? error.message : "INVALID_AS_OF";
+          return reply.code(400).send({
+            code:
+              code.startsWith("AS_OF_") || code === "INVALID_AS_OF"
+                ? code
+                : "INVALID_AS_OF",
+          });
+        }
+      }
+      const retrievalAuthority = asOfContext
+        ? {
+            ...actorScope,
+            pathAuthorizer: asOfPathAuthorizer(asOfContext, pathAuthorizer),
+          }
+        : actorScope;
       let projectCode;
       try {
         projectCode = await resolveProjectCodeRetrieval(db, {
@@ -227,10 +262,10 @@ export function registerSearchRoutes(
         let assistedQueries: string[] = [];
         let passTruth: RetrievalTruthState | undefined;
         let candidates: readonly SearchHit[] | undefined;
-        const passHits = await executeScopedKnowledgeRetrieval(
+        const indexedHits = await executeScopedKnowledgeRetrieval(
           db,
           scopedRequest,
-          actorScope,
+          retrievalAuthority,
           scopedRetrievalOptions(
             {
               plan,
@@ -246,7 +281,7 @@ export function registerSearchRoutes(
                       traceId: request.id,
                     }
                   : undefined,
-              pathAuthorizer,
+              pathAuthorizer: retrievalAuthority.pathAuthorizer,
               truthConsistency: parsed.data.truthConsistency ?? "STRICT",
               onTruthState: (state) => {
                 passTruth = state;
@@ -265,7 +300,19 @@ export function registerSearchRoutes(
             },
           ),
         );
-        const pool = candidates ?? passHits;
+        const historical = asOfContext
+          ? historicalHits(
+              asOfContext,
+              parsed.data.query,
+              parsed.data.limit * 4,
+            )
+          : [];
+        const passHits = asOfContext
+          ? fuseAsOf(indexedHits, historical)
+          : indexedHits;
+        const pool = asOfContext
+          ? fuseAsOf(candidates ?? indexedHits, historical)
+          : (candidates ?? passHits);
         const admissionStart = performance.now();
         const assessment = await assessCandidateAnswerability(
           dependencies,
@@ -475,8 +522,23 @@ export function registerSearchRoutes(
           effectiveChannelState.warnings.length > 0,
         channels: effectiveChannelState.channels,
         fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
-        warnings: effectiveChannelState.warnings,
+        warnings: [
+          ...effectiveChannelState.warnings,
+          ...(asOfContext?.warnings ?? []),
+        ],
         indexRevisions: index,
+        ...(asOfContext
+          ? {
+              asOf: {
+                requested: asOfContext.requested,
+                revision: asOfContext.revision,
+                committedAt: asOfContext.committedAt,
+                historicalDocuments: new Set(
+                  asOfContext.units.map((unit) => unit.documentId),
+                ).size,
+              },
+            }
+          : {}),
         truth: truthState ?? null,
         ...(correctiveRetrieval ? { correctiveRetrieval } : {}),
         retrievalOutcome,
@@ -520,6 +582,7 @@ export function registerSearchRoutes(
       };
       if (parsed.data.view !== "BRIEF") return response;
       return {
+        ...(response.asOf ? { asOf: response.asOf } : {}),
         ...briefSearchResponse(
           response,
           [parsed.data.query, ...authorizedAssistedQueries],

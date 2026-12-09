@@ -1,6 +1,6 @@
 # ADR 0007 — As-of retrieval from canonical Git
 
-- **Status:** Accepted by the owner 2026-12-09 (option A of the temporal decision); implementation in phases below.
+- **Status:** Accepted by the owner 2026-12-09 (option A of the temporal decision). Phase 1 implemented (`apps/api/src/retrieval/as-of.ts`, `apps/api/test/as-of-search.integration.test.ts`); phases 2–4 open. Search, its MCP tool and BRIEF output accept and report `asOf`.
 - **Date:** 2026-12-09.
 - **Closes when done:** S2.11 (temporal filters constrain expanded and continuation candidates).
 

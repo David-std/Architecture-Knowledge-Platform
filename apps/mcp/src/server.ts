@@ -9,6 +9,7 @@ import {
   ModelResidency,
   QueryIntent,
   SearchRequest,
+  SearchWithSourceCandidatesRequest,
   TrustTier,
 } from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
@@ -690,6 +691,9 @@ export function createMcpServer(): McpServer {
         "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document.",
       inputSchema: {
         ...SearchRequest.shape,
+        asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
+          "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
+        ),
         view: z
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")
