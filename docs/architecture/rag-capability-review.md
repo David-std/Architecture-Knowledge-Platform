@@ -255,3 +255,27 @@ On the raw-file development pack (24 documents, 60 questions) with the final con
 The `char/4` estimate is about 8% below the real count (ratio 0.917), so it stays labelled approximate.
 
 What it shows: on a vault this small, compact context uses about nine times fewer tokens but answers seven fewer questions correctly; the losses are the retrieval and table misses listed above, which the full vault does not have. Compact context is needed when a vault exceeds the Writer's context; when the whole authorized vault fits, sending it is more accurate. Choosing between them by the authorized vault's real token size is the next candidate, to be measured on a new held-out pack and a larger vault before it changes any default. Evidence: ignored `reports/local/rawqa-dev3/s2-8-tokens.json` and the judge outputs kept with it.
+
+### Manual-search baseline (S2.3, 2026-12-09)
+
+The same 60 development questions were answered without AKP, the way someone works in a plain file vault: a separate model instance opened the 24 original files (PDF, DOCX, PPTX, XLSX, PNG, HTML, Markdown), extracted text where needed, searched it with plain text search and answered with the file and quote behind each fact. Two independent judges graded it with the development protocol.
+
+| Arm                                   | Context the answerer read               | Correct (both judges) | Unanswerable abstained | Claims unsupported | Claims partial |
+| ------------------------------------- | --------------------------------------- | --------------------- | ---------------------- | ------------------ | -------------- |
+| AKP compact context                   | 1,481 tokens per question               | 46/54                 | 6/6                    | 0                  | 5              |
+| Full vault in the Writer prompt       | 13,651 tokens per question              | 53/54                 | 6/6                    | 0                  | 0              |
+| Manual search over the original files | every file opened once (24), 7 searches | 54/54                 | 6/6                    | 0                  | 13 and 21      |
+
+What it shows: on a 24-document corpus a careful reader who opens every file answers everything, and the full vault in one prompt nearly does too; AKP's retrieved context answers fewer questions here. The manual arm's partial claims paraphrase its quotes instead of citing an exact span, which AKP's citations do by construction. The comparison does not show AKP's value on a corpus this small: it shows that retrieval quality, not the Writer, is what separates the arms, and that the manual and full-vault strategies stop working once a vault no longer fits in one reading or one prompt, which this pack does not test. A paired run on a larger vault, with the same questions for all three arms, is what decides between them.
+
+### Expanding the first documents in the Writer context (2026-12-09)
+
+Diagnosis of the eight development questions that AKP missed and the full vault answered: in three the gold document never reached the context (ranks 3, 7 and 12); in five it was retrieved at rank 1 to 3 but reached the Writer only as an excerpt, without the table header, the entity named earlier, the exception on another page or the figure description the answer needed. Until now only the leading document was expanded. `AKP_ANSWER_EXPANDED_DOCUMENTS` and `AKP_ANSWER_CONTEXT_CHARS` (off by default; default output unchanged) expand the first N retrieved documents whole, or by their sections around the hits, within a shared character budget and the Writer's 16-section limit. Same pack, same retrieval, Writer prompts answered once by a hosted Writer and graded by two independent judges:
+
+| Writer context                       | Correct (both judges) | False abstention | Wrong | Unanswerable answered                            | Claims unsupported |
+| ------------------------------------ | --------------------- | ---------------- | ----- | ------------------------------------------------ | ------------------ |
+| Leading document expanded (default)  | 46/54                 | 7                | 0     | 0/6                                              | 0                  |
+| First 4 documents, 48,000 characters | 50/54                 | 4                | 0     | 1/6 (states the number is absent; no false fact) | 0                  |
+| Full vault (reference)               | 53/54                 | 1                | 0     | 0/6                                              | 0                  |
+
+The four recovered answers are exactly the excerpt cases (a table header, an entity named in an earlier paragraph, an exception on another page, a cross-lingual answer in the second document). The remaining four are the three retrieval misses and one figure. Development evidence only: the option stays off until a held-out run, the large-vault experiment below being the next one.

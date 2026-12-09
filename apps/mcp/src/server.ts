@@ -21,6 +21,7 @@ import {
 } from "./instruction-bundle.js";
 import {
   GOVERNANCE_TOOLS,
+  assertNoCredentialInWrite,
   assertGovernanceToolAllowed,
   loadPersonTokenGovernance,
 } from "./principal-policy.js";
@@ -198,7 +199,8 @@ export function createMcpServer(): McpServer {
     name: "architecture-knowledge-platform",
     version: "0.2.0",
   });
-  // Governance tools are checked against the token's principal on every call.
+  // Write tools are screened for credentials and governance tools checked
+  // against the token's principal on every call.
   const register = server.registerTool.bind(server);
   server.registerTool = ((
     name: string,
@@ -208,16 +210,18 @@ export function createMcpServer(): McpServer {
     register(
       name,
       config as never,
-      (GOVERNANCE_TOOLS.has(name)
-        ? async (...args: unknown[]) => {
-            assertGovernanceToolAllowed(
-              name,
-              await resolveTokenPrincipalKind(),
-              personTokenGovernance,
-            );
-            return handler(...args);
-          }
-        : handler) as never,
+      (async (...args: unknown[]) => {
+        // The first argument is the tool input; no write may carry a
+        // credential, whatever this server's token.
+        assertNoCredentialInWrite(name, args[0]);
+        if (GOVERNANCE_TOOLS.has(name))
+          assertGovernanceToolAllowed(
+            name,
+            await resolveTokenPrincipalKind(),
+            personTokenGovernance,
+          );
+        return handler(...args);
+      }) as never,
     )) as typeof server.registerTool;
 
   server.registerResource(

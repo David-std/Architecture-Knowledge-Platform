@@ -37,6 +37,8 @@ describe("API runtime configuration", () => {
       bgeRerankMaxCandidates: 4,
       queryTranslation: null,
       queryTransformMode: "ALWAYS",
+      answerExpandedDocuments: 1,
+      answerContextChars: 16000,
     });
     expect(
       loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: "240", PORT: "9090" }),
@@ -360,6 +362,23 @@ describe("API runtime configuration", () => {
       ).toThrow(/AKP_EVIDENCE_ADMISSION_TIMEOUT_MS/);
     },
   );
+
+  it("expands only the leading Answer document by default and bounds wider expansion", () => {
+    expect(
+      loadApiRuntimeConfig({
+        AKP_ANSWER_EXPANDED_DOCUMENTS: "3",
+        AKP_ANSWER_CONTEXT_CHARS: "32000",
+      }),
+    ).toMatchObject({ answerExpandedDocuments: 3, answerContextChars: 32000 });
+    for (const value of ["", "0", "9", "1.5", "abc"])
+      expect(() =>
+        loadApiRuntimeConfig({ AKP_ANSWER_EXPANDED_DOCUMENTS: value }),
+      ).toThrow(/AKP_ANSWER_EXPANDED_DOCUMENTS/);
+    for (const value of ["", "3999", "48001", "16000.5", "abc"])
+      expect(() =>
+        loadApiRuntimeConfig({ AKP_ANSWER_CONTEXT_CHARS: value }),
+      ).toThrow(/AKP_ANSWER_CONTEXT_CHARS/);
+  });
 
   it("validates selective admission document diversity and conflict policy", () => {
     expect(

@@ -139,6 +139,8 @@ $env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
 $env:AKP_ANSWER_WRITER_BASE_URL = 'http://127.0.0.1:11439'  # optional private instance
 $env:AKP_ANSWER_WRITER_TIMEOUT_MS = '120000'  # optional; default 18000, cold models need more
 $env:AKP_ANSWER_PROMPT_GUIDANCE = 'BASELINE'  # optional; SOURCE_ATOMIC_V2 answers reworded or cross-lingual questions
+$env:AKP_ANSWER_EXPANDED_DOCUMENTS = '1'  # optional, 1-8; >1 also expands the next retrieved documents (unmeasured)
+$env:AKP_ANSWER_CONTEXT_CHARS = '16000'  # optional, 4000-48000; character budget shared by expanded documents
 # Hosted Writer (sends the retrieved passage text to Anthropic):
 $env:AKP_ANSWER_WRITER_PROVIDER = 'anthropic'
 $env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
