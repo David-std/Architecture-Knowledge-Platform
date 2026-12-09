@@ -57,4 +57,23 @@ describe("BRIEF search text", () => {
     expect(isBriefSearchResponse({ view: "BRIEF", hits: [] })).toBe(true);
     expect(isBriefSearchResponse({ hits: [] })).toBe(false);
   });
+
+  it("states a warning every hit carries once", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      hits: [
+        hit({ warnings: ["UNTRUSTED_RETRIEVED_CONTENT"] }),
+        hit({
+          unitId: "u2",
+          warnings: ["UNTRUSTED_RETRIEVED_CONTENT", "STALE"],
+        }),
+      ],
+    });
+    expect(text.split("\n")[0]).toBe(
+      "outcome SUPPORTED | every hit UNTRUSTED_RETRIEVED_CONTENT",
+    );
+    expect(text.match(/UNTRUSTED_RETRIEVED_CONTENT/g)).toHaveLength(1);
+    expect(text).toContain("unit u2 | HUMAN_REVIEWED | warnings STALE");
+  });
 });
