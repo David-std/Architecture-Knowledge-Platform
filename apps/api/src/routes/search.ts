@@ -1,3 +1,8 @@
+import {
+  fuseVisual,
+  visualChannelEnabled,
+  visualHits,
+} from "../retrieval/visual.js";
 import { GitKnowledgeStore } from "@akp/git-store";
 import {
   type AsOfContext,
@@ -198,6 +203,7 @@ export function registerSearchRoutes(
           });
         }
       }
+      let visualPageHits: SearchHit[] | undefined;
       let asOfVectorOrder:
         Awaited<ReturnType<typeof historicalVectorOrder>> | undefined;
       const retrievalAuthority = asOfContext
@@ -322,17 +328,44 @@ export function registerSearchRoutes(
               asOfVectorOrder,
             )
           : [];
-        const passHits = asOfContext
+        // Visual pages (ADR 0008) exist for the current revision only.
+        if (
+          visualChannelEnabled() &&
+          !asOfContext &&
+          visualPageHits === undefined
+        ) {
+          try {
+            visualPageHits = await visualHits(db, {
+              query: parsed.data.query,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+              ...(parsed.data.minimumTrust
+                ? { minimumTrust: parsed.data.minimumTrust }
+                : {}),
+              limit: parsed.data.limit,
+            });
+          } catch {
+            visualPageHits = [];
+            passWarnings.push("VISUAL_CHANNEL_UNAVAILABLE");
+          }
+        }
+        const visual = visualPageHits ?? [];
+        const textHits = asOfContext
           ? fuseAsOf(indexedHits, historical, asOfContext.revision, retargeted)
           : indexedHits;
-        const pool = asOfContext
+        const passHits = visual.length
+          ? fuseVisual(textHits, visual)
+          : textHits;
+        const textPool = asOfContext
           ? fuseAsOf(
               candidates ?? indexedHits,
               historical,
               asOfContext.revision,
               retargeted,
             )
-          : (candidates ?? passHits);
+          : (candidates ?? textHits);
+        const pool = visual.length ? fuseVisual(textPool, visual) : textPool;
         const admissionStart = performance.now();
         const assessment = await assessCandidateAnswerability(
           dependencies,

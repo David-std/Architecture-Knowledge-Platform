@@ -79,6 +79,22 @@ host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
 A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
 the OCR result. The capability is off when the variables are unset.
 
+A separate visual channel (ADR 0008) finds a page by what it shows. When the
+extractor has the `visual` extra and `AKP_VISUAL_PROVIDER=siglip`, and the
+worker and API run with `AKP_VISUAL_ENABLED=true`, every PDF page (rendered at
+150 DPI) and image source is embedded with a SigLIP-family encoder
+(`AKP_VISUAL_MODEL`, default `google/siglip2-base-patch16-224`, pinned by
+`AKP_VISUAL_MODEL_REVISION`); page images go to the object store and vectors
+to `visual_page_embeddings`. Search embeds the query with the same model's
+text tower, ranks pages by image similarity and returns each match as a hit
+on the document extracted from that source, with that page's extracted text,
+fused with the other channels by rank. Hits carry
+`VISUAL_PAGE_MATCH:<source>:<page>`; the channel is skipped for as-of
+requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails. A
+failure while embedding at ingestion records `VISUAL_PAGES_FAILED` and leaves
+the source searchable by its text. Off by default until the evaluation in
+ADR 0008 shows a gain.
+
 Fusion preserves each document/unit pair as a separate identity. Document-only
 signals attach to a leaf only when the observed leaf channels agree on exactly
 one unit; otherwise they remain document-scoped. Reranking uses that same atomic
