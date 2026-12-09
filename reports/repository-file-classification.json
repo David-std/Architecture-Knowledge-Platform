@@ -197,6 +197,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/focused-excerpt.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/governed-proposition-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -613,6 +618,11 @@
     },
     {
       "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/focused-excerpt.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

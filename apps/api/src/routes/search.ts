@@ -520,7 +520,10 @@ export function registerSearchRoutes(
       };
       if (parsed.data.view !== "BRIEF") return response;
       return {
-        ...briefSearchResponse(response),
+        ...briefSearchResponse(response, [
+          parsed.data.query,
+          ...authorizedAssistedQueries,
+        ]),
         ...(sourceDiscoveryRun
           ? {
               sourceCandidates: response.sourceCandidates,

@@ -687,7 +687,7 @@ export function createMcpServer(): McpServer {
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")
           .describe(
-            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and excerpt. FULL adds ranking traces and retrieval plans.",
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and a query-focused excerpt (read more with akp_read_passage). FULL adds ranking traces, retrieval plans and the whole excerpt.",
           ),
       },
     },

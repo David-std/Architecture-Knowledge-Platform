@@ -1,4 +1,5 @@
 import { withoutLocatorComments } from "./document-window.js";
+import { focusedExcerpt } from "./focused-excerpt.js";
 
 /**
  * The BRIEF view of a Search response: per hit only what an agent needs to
@@ -31,7 +32,10 @@ export interface BriefHit {
   excerpt: string;
 }
 
-export function briefHit(hit: BriefSource): BriefHit {
+export function briefHit(
+  hit: BriefSource,
+  queries: readonly string[] = [],
+): BriefHit {
   const section = hit.headingPath?.filter(Boolean).join(" > ");
   return {
     documentId: hit.documentId,
@@ -44,25 +48,34 @@ export function briefHit(hit: BriefSource): BriefHit {
     ...(hit.screening ? { screening: hit.screening.outcome } : {}),
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
-    excerpt: withoutLocatorComments(hit.excerpt),
+    excerpt: focusedExcerpt(withoutLocatorComments(hit.excerpt), queries),
   };
 }
 
-export function briefSearchResponse(response: {
-  retrievalOutcome: string;
-  degraded: boolean;
-  warnings: readonly string[];
-  hits: readonly BriefSource[];
-  exploratoryHits: readonly BriefSource[];
-  noAnswer?: unknown;
-}) {
+/**
+ * `queries` are the query and its authorized variants; each excerpt is cut
+ * to the part that shares the most of their terms.
+ */
+export function briefSearchResponse(
+  response: {
+    retrievalOutcome: string;
+    degraded: boolean;
+    warnings: readonly string[];
+    hits: readonly BriefSource[];
+    exploratoryHits: readonly BriefSource[];
+    noAnswer?: unknown;
+  },
+  queries: readonly string[] = [],
+) {
   return {
     view: "BRIEF" as const,
     retrievalOutcome: response.retrievalOutcome,
     degraded: response.degraded,
     warnings: response.warnings,
-    hits: response.hits.map(briefHit),
-    exploratoryHits: response.exploratoryHits.map(briefHit),
+    hits: response.hits.map((hit) => briefHit(hit, queries)),
+    exploratoryHits: response.exploratoryHits.map((hit) =>
+      briefHit(hit, queries),
+    ),
     ...(response.noAnswer ? { noAnswer: response.noAnswer } : {}),
   };
 }
