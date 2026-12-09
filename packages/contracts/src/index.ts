@@ -878,6 +878,25 @@ export const SourceLocation = z
   .strict();
 export type SourceLocation = z.infer<typeof SourceLocation>;
 
+export const DocumentUnitWindow = z
+  .object({
+    documentId: z.string().guid(),
+    unitId: z.string().guid(),
+    title: z.string(),
+    path: z.string(),
+    trust: TrustTier,
+    lifecycle: Lifecycle,
+    headingPath: z.array(z.string()),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    documentLength: z.number().int().nonnegative(),
+    truncatedBefore: z.boolean(),
+    truncatedAfter: z.boolean(),
+    text: z.string(),
+  })
+  .strict();
+export type DocumentUnitWindow = z.infer<typeof DocumentUnitWindow>;
+
 export const SearchHit = z.object({
   documentId: z.string().guid(),
   vaultId: z.string().guid(),

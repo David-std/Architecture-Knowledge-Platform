@@ -1520,6 +1520,32 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/documents/{id}/units/{unitId}/window:
+    get:
+      tags: [Knowledge]
+      operationId: getDocumentUnitWindow
+      summary: Read a bounded passage around one unit of a document.
+      description: Returns up to `chars` characters of the document centred on the unit a search hit names, cut at whole lines, so an agent can read the passage without loading the whole document.
+      x-akp-permission: knowledge:read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: unitId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: chars
+          schema: { type: integer, minimum: 200, maximum: 8000, default: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/impact/{id}:
     get:
       tags: [Knowledge]
