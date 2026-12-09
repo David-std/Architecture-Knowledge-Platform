@@ -499,6 +499,21 @@ paths:
                   channels:
                     type: array
                     items: { type: string }
+                  fusion: { $ref: "#/components/schemas/HybridFusion" }
+                  correctiveRetrieval:
+                    type: object
+                    description: >-
+                      Present when AKP_QUERY_TRANSFORM_MODE=on-weak-retrieval
+                      and the original query admitted nothing, so Search ran
+                      a second pass with the configured query transformer.
+                      supported reports whether that pass admitted evidence.
+                    required: [trigger, supported]
+                    additionalProperties: false
+                    properties:
+                      trigger:
+                        type: string
+                        enum: [NO_ADMITTED_EVIDENCE, NO_CANDIDATES]
+                      supported: { type: boolean }
                   indexRevisions:
                     type: [object, "null"]
                     additionalProperties: true
@@ -5929,6 +5944,12 @@ components:
         startUtf16: { type: integer, minimum: 0 }
         endUtf16: { type: integer, minimum: 0 }
         passageSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        sourceLocation:
+          description: >-
+            Page, slide or sheet of the original file where the cited passage
+            starts. Absent for sources without such coordinates.
+          allOf:
+            - { $ref: "#/components/schemas/SourceLocation" }
         trust:
           description: >-
             Trust tier of the cited document. A citation proves the text is in
@@ -6041,8 +6062,8 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Defaults applied to one-vault Search and Answer requests that leave the
-        value unset. Absent fields keep the deployment default.
+        Defaults applied to one-vault Search, Context and Answer requests that
+        leave the value unset. Absent fields keep the deployment default.
       properties:
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
@@ -6075,6 +6096,43 @@ components:
               allOf:
                 - { $ref: "#/components/schemas/TrustTier" }
             flaggedSources: { type: string, enum: [WARN, EXCLUDE] }
+        hybrid:
+          type: object
+          additionalProperties: false
+          description: >-
+            Hybrid fusion of one-vault Search, Context and Answer. WEIGHTED_RRF
+            (the default) multiplies each channel's reciprocal-rank
+            contribution by its weight, so raising lexical against vector
+            favours exact words over meaning. RRF ignores weights. Unset
+            weights keep the deployment defaults.
+          properties:
+            fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+            weights:
+              type: object
+              additionalProperties: false
+              properties:
+                exact: { $ref: "#/components/schemas/HybridChannelWeight" }
+                lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
+                vector: { $ref: "#/components/schemas/HybridChannelWeight" }
+                graph: { $ref: "#/components/schemas/HybridChannelWeight" }
+    HybridChannelWeight:
+      type: number
+      exclusiveMinimum: 0
+      maximum: 10
+    HybridFusion:
+      type: object
+      required: [fusion, weights]
+      description: The fusion and channel weights a retrieval ran with.
+      properties:
+        fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+        weights:
+          type: object
+          required: [exact, lexical, vector, graph]
+          properties:
+            exact: { type: number }
+            lexical: { type: number }
+            vector: { type: number }
+            graph: { type: number }
     VaultRetrievalSettingsResponse:
       type: object
       required: [settings, capabilities]
@@ -6087,6 +6145,7 @@ components:
             maxRerankCandidates: { type: integer }
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
+            deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
     SearchRequest:
       type: object
       required: [query, spaceId]
@@ -6276,6 +6335,19 @@ components:
           type: string
           minLength: 1
           maxLength: 8192
+    SourceLocation:
+      type: object
+      description: >-
+        Where a passage sits in its original file, from the extractor's
+        structural locators.
+      additionalProperties: false
+      properties:
+        page: { type: integer, minimum: 1 }
+        slide: { type: integer, minimum: 1 }
+        sheet: { type: string, minLength: 1, maxLength: 256 }
+        table: { type: integer, minimum: 1 }
+        row: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1 }
     SearchHit:
       type: object
       required:
@@ -6308,6 +6380,12 @@ components:
         vaultId: { type: string, format: uuid }
         unitId: { type: string, format: uuid }
         unitType: { type: string }
+        sourceLocation:
+          description: >-
+            Page, slide or sheet of the original file that holds the matched
+            unit. Absent for sources without such coordinates.
+          allOf:
+            - { $ref: "#/components/schemas/SourceLocation" }
         parentUnitId: { type: string, format: uuid }
         parentUnitType: { type: string }
         headingPath:

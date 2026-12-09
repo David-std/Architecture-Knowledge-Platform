@@ -175,6 +175,33 @@ export function documentArtifactConfigurationHash(
     .digest("hex");
 }
 
+/**
+ * A machine-safe code naming up to three rejected schema fields, with array
+ * indexes collapsed (`pages.0.kind` and `pages.1.kind` are one field).
+ */
+export function documentArtifactInvalidCode(
+  paths: readonly (readonly PropertyKey[])[],
+): string {
+  const fields = [
+    ...new Set(
+      paths.map((path) =>
+        path
+          .filter((segment) => typeof segment === "string")
+          .map((segment) =>
+            String(segment)
+              .replace(/[^A-Za-z0-9_]/g, "_")
+              .toUpperCase(),
+          )
+          .join(".")
+          .slice(0, 64),
+      ),
+    ),
+  ].filter(Boolean);
+  return ["EXTRACTOR_DOCUMENT_ARTIFACT_INVALID", ...fields.slice(0, 3)].join(
+    ":",
+  );
+}
+
 export function parseCanonicalExtractionResponse(
   value: unknown,
   expected: ExpectedDocumentArtifactIdentity,
@@ -185,11 +212,20 @@ export function parseCanonicalExtractionResponse(
   }
   const parsed = DocumentArtifactSchema.safeParse(response.document_artifact);
   if (!parsed.success) {
-    throw new Error(
+    const error = new Error(
       `EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:${parsed.error.issues
         .map((issue) => `${issue.path.join(".")}:${issue.message}`)
         .join("|")}`,
     );
+    // The message can quote source-derived values, so it is never persisted.
+    // Field paths are schema structure only; they make contract drift
+    // diagnosable from the job record without exposing content.
+    Object.assign(error, {
+      code: documentArtifactInvalidCode(
+        parsed.error.issues.map((issue) => issue.path),
+      ),
+    });
+    throw error;
   }
   if (parsed.data.source_id !== expected.sourceId) {
     throw new Error("EXTRACTOR_SOURCE_ID_MISMATCH");

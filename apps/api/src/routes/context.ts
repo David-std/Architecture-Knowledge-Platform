@@ -6,6 +6,12 @@ import {
   raiseTrust,
 } from "../agent-content-policy.js";
 import { documentScreenings } from "@akp/postgres";
+import {
+  effectiveHybridFusion,
+  hybridRetrievalPolicy,
+  loadVaultRetrievalSettings,
+  mergeRetrievalPolicy,
+} from "./retrieval-settings.js";
 import type { FastifyInstance } from "fastify";
 import {
   PostgresAuthorizationPort,
@@ -431,8 +437,25 @@ export function registerContextRoutes(
       let reasoningExecutionMode: "DIRECT" | "PLAN" | "DIRECT_FALLBACK" =
         "DIRECT";
 
+      // Context honours the same knowledge base defaults as Search, so one
+      // question retrieves the same evidence on both surfaces.
+      const vaultSettings =
+        vaultIds.length === 1 && vaultIds[0]
+          ? await loadVaultRetrievalSettings(db, vaultIds[0])
+          : {};
+      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
+      const rerankEnabled =
+        !!dependencies.crossEncoderReranker &&
+        vaultSettings.rerank?.enabled !== false;
+      const vaultLexicalRanking =
+        parsed.data.lexicalRanking === undefined && vaultSettings.lexicalRanking
+          ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
+          : {};
+
       const directRetrieval = () =>
         executeScopedKnowledgeRetrieval(db, scopedRequest, actorScope, {
+          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
+          ...vaultLexicalRanking,
           plan,
           vaultIds,
           graphScopes,
@@ -457,10 +480,11 @@ export function registerContextRoutes(
           answerabilityCandidateSink: (candidates) => {
             directAnswerabilityCandidates = candidates;
           },
-          ...(dependencies.crossEncoderReranker
+          ...(rerankEnabled && dependencies.crossEncoderReranker
             ? {
                 crossEncoderReranker: dependencies.crossEncoderReranker,
                 crossEncoderRerankMaxCandidates:
+                  vaultSettings.rerank?.candidates ??
                   dependencies.crossEncoderRerankMaxCandidates,
               }
             : {}),
@@ -539,6 +563,8 @@ export function registerContextRoutes(
         );
 
         const executionOptions: RetrievalExecutionOptions = {
+          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
+          ...vaultLexicalRanking,
           plan: operatorPlan,
           vaultIds,
           graphScopes,
@@ -584,12 +610,15 @@ export function registerContextRoutes(
             break;
           case "PPR_EXPAND":
             executionOptions.channels = ["exact", "graph"];
-            executionOptions.retrievalPolicy = {
-              graphMode: "ASSOCIATIVE",
-              channels: {
-                GRAPH_PPR: { enabled: true, weight: 1.1 },
+            executionOptions.retrievalPolicy = mergeRetrievalPolicy(
+              hybridPolicy,
+              {
+                graphMode: "ASSOCIATIVE",
+                channels: {
+                  GRAPH_PPR: { enabled: true, weight: 1.1 },
+                },
               },
-            };
+            );
             executionOptions.pprPolicy = {
               restartProbability: 1 - (invocation.damping ?? 0.85),
               maxIterations: invocation.maxIterations ?? 100,
@@ -600,12 +629,15 @@ export function registerContextRoutes(
             break;
           case "COMMUNITY_SEARCH":
             executionOptions.channels = ["lexical", "graph"];
-            executionOptions.retrievalPolicy = {
-              graphMode: invocation.strategy ?? "GLOBAL",
-              channels: {
-                COMMUNITY: { enabled: true, weight: 1.1 },
+            executionOptions.retrievalPolicy = mergeRetrievalPolicy(
+              hybridPolicy,
+              {
+                graphMode: invocation.strategy ?? "GLOBAL",
+                channels: {
+                  COMMUNITY: { enabled: true, weight: 1.1 },
+                },
               },
-            };
+            );
             break;
           case "LOAD_RAW":
             executionOptions.channels = ["raw"];
@@ -1345,6 +1377,7 @@ export function registerContextRoutes(
             ),
             indexStatus: String(indexRow.status ?? "DEGRADED"),
             channels: effectiveChannelState.channels,
+            fusion: effectiveHybridFusion(hybridPolicy),
             contextLevel: requestedContextLevel,
             vectorEnabled: capabilities.vectorAvailable,
             codeGraph: projectCode

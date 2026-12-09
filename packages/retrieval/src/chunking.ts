@@ -4,6 +4,10 @@ import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 import { markdownTableEvidence } from "./markdown-table-evidence.js";
 import { markdownVisibleSource } from "./markdown-visible-source.js";
+import {
+  parseAkpLocatorComment,
+  type SourceCoordinates,
+} from "./source-location.js";
 
 export const MAX_EMBEDDING_UNIT_CHARACTERS = 1_024;
 
@@ -398,14 +402,7 @@ function atomicType(
     : structural;
 }
 
-interface StructuredLocatorHint {
-  page?: number;
-  slide?: number;
-  sheet?: string;
-  table?: number;
-  row?: number;
-  column?: number;
-}
+type StructuredLocatorHint = SourceCoordinates;
 
 function lineOffsetAt(source: string, offset: number): number {
   let lines = 0;
@@ -427,52 +424,6 @@ function trimmedSourceSpan(
   return {
     startOffset: startOffset + leadingWhitespace,
     endOffset: endOffset - trailingWhitespace,
-  };
-}
-
-function parseAkpLocatorHint(comment: string): StructuredLocatorHint | null {
-  const match = /^<!--\s*akp-locator:\s*([\s\S]*?)\s*-->$/u.exec(comment);
-  if (!match) return null;
-  const fields = new Map(
-    (match[1] ?? "")
-      .split(";")
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .flatMap((entry) => {
-        const separator = entry.indexOf("=");
-        if (separator <= 0) return [];
-        return [
-          [
-            entry.slice(0, separator).trim().toLowerCase(),
-            entry.slice(separator + 1).trim(),
-          ] as const,
-        ];
-      }),
-  );
-  const positiveInteger = (key: string): number | undefined => {
-    const raw = fields.get(key);
-    if (!raw || !/^\d+$/u.test(raw)) return undefined;
-    const value = Number(raw);
-    return Number.isSafeInteger(value) && value > 0 ? value : undefined;
-  };
-  const sheet = fields.get("sheet");
-  return {
-    ...(positiveInteger("page") === undefined
-      ? {}
-      : { page: positiveInteger("page")! }),
-    ...(positiveInteger("slide") === undefined
-      ? {}
-      : { slide: positiveInteger("slide")! }),
-    ...(sheet && sheet.length <= 256 ? { sheet } : {}),
-    ...(positiveInteger("table") === undefined
-      ? {}
-      : { table: positiveInteger("table")! }),
-    ...(positiveInteger("row") === undefined
-      ? {}
-      : { row: positiveInteger("row")! }),
-    ...(positiveInteger("column") === undefined
-      ? {}
-      : { column: positiveInteger("column")! }),
   };
 }
 
@@ -648,7 +599,7 @@ export function parseKnowledgeUnits(
     const existing = commentsByContentLine.get(target) ?? [];
     existing.push({ startLine, endLine });
     commentsByContentLine.set(target, existing);
-    const hint = parseAkpLocatorHint(
+    const hint = parseAkpLocatorComment(
       normalized.slice(comment.startOffset, comment.endOffset),
     );
     if (hint) locatorHintsByContentLine.set(target, hint);

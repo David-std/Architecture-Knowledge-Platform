@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -58,6 +59,41 @@ class _RouteRule:
     priority: int
 
 
+IMAGE_ONLY_PAGE_TEXT_CHARACTERS = 32
+PDF_PROBE_PAGE_LIMIT = 200
+
+
+def pdf_has_image_only_pages(path: Path) -> bool:
+    """Whether some PDF page carries an image but (almost) no text layer.
+
+    Scans, phone photos and drawings exported as a raster put their content
+    in an image; the deterministic text extractor then returns nothing or only
+    a page footer. Such a page needs OCR whatever the file is called. A broken
+    or encrypted PDF is left to the extractor that reports it.
+    """
+
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(path))
+        for page in reader.pages[:PDF_PROBE_PAGE_LIMIT]:
+            text = "".join((page.extract_text() or "").split())
+            if len(text) >= IMAGE_ONLY_PAGE_TEXT_CHARACTERS:
+                continue
+            resources = page.get("/Resources")
+            resources = resources.get_object() if resources is not None else {}
+            objects = resources.get("/XObject") if resources else None
+            objects = objects.get_object() if objects is not None else {}
+            if any(
+                objects[name].get_object().get("/Subtype") == "/Image"
+                for name in objects
+            ):
+                return True
+    except Exception:  # noqa: BLE001 - a probe never decides failure
+        return False
+    return False
+
+
 def infer_complexity(request: DocumentExtractionRequest) -> str:
     """Infer a conservative routing class without pretending to understand layout."""
 
@@ -74,6 +110,11 @@ def infer_complexity(request: DocumentExtractionRequest) -> str:
         return "media"
     if media.startswith("image/"):
         return "scanned"
+    # Content evidence outranks the file name: a scan called "report.pdf" still
+    # needs OCR.
+    if media == "application/pdf" or request.source_path.suffix.lower() == ".pdf":
+        if pdf_has_image_only_pages(request.source_path):
+            return "scanned"
     name = request.source_path.name.lower()
     hints = {
         "scanned": "scanned",

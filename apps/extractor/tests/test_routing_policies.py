@@ -242,3 +242,61 @@ def test_audio_transcription_is_selected_when_it_is_the_required_media_capabilit
     )
     assert decision.selected_adapter == "openai-compatible-transcription"
     assert decision.selection_reason == "media-transcription"
+
+
+def _digital_fixture() -> Path:
+    return (
+        Path(__file__).resolve().parents[3]
+        / "test"
+        / "fixtures"
+        / "document-intelligence"
+        / "s1-digital-two-page.pdf"
+    )
+
+
+def _raster_pdf(target: Path) -> Path:
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (800, 600), "white")
+    ImageDraw.Draw(image).text((40, 40), "Scanned page", fill="black")
+    image.save(target, format="PDF")
+    return target
+
+
+def test_pdf_without_text_layer_routes_to_ocr_whatever_its_name(tmp_path: Path) -> None:
+    from app.registry import infer_complexity, pdf_has_image_only_pages
+
+    scan = _raster_pdf(tmp_path / "report.pdf")
+    assert pdf_has_image_only_pages(scan)
+    assert (
+        infer_complexity(DocumentExtractionRequest(source_path=scan, source_id="probe"))
+        == "scanned"
+    )
+    # Content evidence outranks a misleading name hint.
+    misnamed = _raster_pdf(tmp_path / "table-summary.pdf")
+    assert (
+        infer_complexity(DocumentExtractionRequest(source_path=misnamed, source_id="probe"))
+        == "scanned"
+    )
+
+
+def test_digital_and_blank_pdfs_keep_deterministic_routing(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+
+    from app.registry import infer_complexity, pdf_has_image_only_pages
+
+    digital = _digital_fixture()
+    assert not pdf_has_image_only_pages(digital)
+    assert (
+        infer_complexity(DocumentExtractionRequest(source_path=digital, source_id="probe"))
+        == "digital"
+    )
+    blank = tmp_path / "blank.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    with blank.open("wb") as output:
+        writer.write(output)
+    assert not pdf_has_image_only_pages(blank)
+    corrupt = tmp_path / "corrupt.pdf"
+    corrupt.write_bytes(b"not a valid PDF")
+    assert not pdf_has_image_only_pages(corrupt)

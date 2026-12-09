@@ -2,6 +2,9 @@ import type { DocumentArtifact } from "./index.js";
 
 export const SOURCE_MARKDOWN_RENDERER_VERSION = "1.0";
 
+/** `metadata.derivation` of an item a vision model generated from an image. */
+export const GENERATED_DESCRIPTION = "generated-description";
+
 /** One deterministic source renderer shared by ingest and authorized source reads. */
 function artifactItems(artifact: DocumentArtifact): DocumentArtifact["blocks"] {
   const specialized = [
@@ -116,6 +119,10 @@ function renderItem(item: DocumentArtifact["blocks"][number]): string {
     return text ? `${locator}$$\n${text}\n$$` : "";
   }
   if (item.kind === "figure") {
+    // Model output describing an image, not text printed in the source.
+    if (item.metadata.derivation === GENERATED_DESCRIPTION) {
+      return text ? `${locator}> Generated image description: ${text}` : "";
+    }
     const caption = item.caption ?? "";
     const captionText = caption.trim();
     if (captionText && (!text || captionText === text)) {

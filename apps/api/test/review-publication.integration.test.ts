@@ -770,6 +770,84 @@ validation, resubmission, or human approval.
     }
   });
 
+  it("publishes reviews cut from the same revision one after another when they touch different files", async () => {
+    const repository = repositoryFor("disjoint-batch");
+    const first = await propose(repository, "batch-first");
+    const second = await propose(repository, "batch-second");
+    const firstDecision = await decide(first.reviewId, "APPROVE", "first");
+    expect(firstDecision.statusCode, firstDecision.body).toBe(200);
+    const secondDecision = await decide(second.reviewId, "APPROVE", "second");
+    expect(secondDecision.statusCode, secondDecision.body).toBe(200);
+    expect(secondDecision.json()).toMatchObject({ status: "APPROVED" });
+    for (const proposal of [first, second]) {
+      expect(
+        await pathExists(path.join(repository, proposal.relativePath)),
+      ).toBe(true);
+    }
+  });
+
+  it("sends a stale review that edits the same file back for revision, and publishes the revision", async () => {
+    const repository = repositoryFor("same-file");
+    const sharedPath = `integration/reviews/shared-${randomUUID()}.md`;
+    const proposeShared = async (label: string) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/proposals",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId: defaultVault,
+          summary: `shared ${label}`,
+          changes: [{ path: sharedPath, content: documentContent() }],
+        },
+      });
+      expect(response.statusCode, response.body).toBe(201);
+      const body = response.json() as { reviewId: string };
+      createdReviewIds.add(body.reviewId);
+      return body.reviewId;
+    };
+    const first = await proposeShared("first");
+    const second = await proposeShared("second");
+    expect((await decide(first, "APPROVE", "first")).statusCode).toBe(200);
+    const mainAfterFirst = await new GitKnowledgeStore(repository).revision();
+
+    const stale = await decide(second, "APPROVE", "stale");
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toEqual({ code: "PUBLICATION_CONFLICT" });
+    expect(await new GitKnowledgeStore(repository).revision()).toBe(
+      mainAfterFirst,
+    );
+    const stored = await db.pool.query<{ status: string }>(
+      "select status from reviews where id=$1",
+      [second],
+    );
+    expect(stored.rows[0]?.status).toBe("CHANGES_REQUESTED");
+
+    const revised = await app.inject({
+      method: "POST",
+      url: `/v1/reviews/${second}/revise`,
+      headers,
+      payload: {
+        summary: "restated against the published version",
+        changes: [
+          {
+            path: sharedPath,
+            content: documentContent("TEST-REVISED-SHARED"),
+            reason: "resolve the conflict with the published version",
+          },
+        ],
+      },
+    });
+    expect(revised.statusCode, revised.body).toBe(200);
+    const approved = await decide(second, "APPROVE", "revised");
+    expect(approved.statusCode, approved.body).toBe(200);
+    const published = await new GitKnowledgeStore(repository).revision();
+    expect(published).not.toBe(mainAfterFirst);
+    expect(await git(repository, ["show", `HEAD:${sharedPath}`])).toContain(
+      "TEST-REVISED-SHARED",
+    );
+  });
+
   it("cleans the isolated draft worktree and branch after rejection", async () => {
     const repository = repositoryFor("reject-cleanup");
     const proposal = await propose(repository, "reject-cleanup");

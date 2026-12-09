@@ -742,6 +742,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/retrieval-settings.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/retrieval-settings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/review-policy.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1027,6 +1037,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/vision.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/document_intelligence.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1123,6 +1138,11 @@
     },
     {
       "path": "apps/extractor/tests/test_upload.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_vision.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1822,6 +1842,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/version-supersession.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/worker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1958,6 +1983,16 @@
     },
     {
       "path": "apps/worker/test/truth-maintenance.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/vector-freshness.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/version-supersession.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3072,6 +3107,11 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/multimodal-ingestion/pack.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/no-answer/basic.jsonl",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
@@ -3382,6 +3422,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/compiler/src/version-family.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/compiler/test/compiler-contract.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3413,6 +3458,11 @@
     },
     {
       "path": "packages/compiler/test/provider-registry.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/compiler/test/version-family.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4227,6 +4277,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/indexing/test/supersession.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/indexing/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4937,6 +4992,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/source-location.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/source-temporal-quote.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5207,6 +5267,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/source-location.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/source-span-provenance.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5328,6 +5393,11 @@
     },
     {
       "path": "policies/s2-technique-disposition.json",
+      "category": "PRODUCT_CONTRACT",
+      "reason": "configuration or policy contract"
+    },
+    {
+      "path": "policies/stage-coded-path-baseline.json",
       "category": "PRODUCT_CONTRACT",
       "reason": "configuration or policy contract"
     },
@@ -5468,6 +5538,11 @@
     },
     {
       "path": "scripts/evaluation/build-wp04-human-review.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/evaluation/generate-multimodal-ingestion-fixtures.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5845,6 +5920,11 @@
       "path": "scripts/minio-query-string-interop.test.mjs",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
+    },
+    {
+      "path": "scripts/multimodal-ingestion-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/optional-semantic-layer-rollback-evidence.ts",

@@ -6,11 +6,13 @@ import {
   buildFaithfulSourceMarkdown,
   canonicalJson,
   documentArtifactConfigurationHash,
+  documentArtifactInvalidCode,
   parseCanonicalExtractionResponse,
   renderDocumentArtifactDraft,
   renderDocumentArtifactPreview,
   renderDocumentArtifactMarkdown,
 } from "../src/document-artifact.js";
+import { operationalErrorRecord } from "../src/operational-error.js";
 
 const sourceId = "00000000-0000-0000-0000-000000000123";
 const sourceHash = "a".repeat(64);
@@ -416,6 +418,30 @@ describe("complete extraction material", () => {
     expect(markdown).not.toContain("null");
   });
 
+  it("labels a generated image description as model output, not source text", () => {
+    const parsed = parseCanonicalExtractionResponse(response(), {
+      sourceId,
+      sourceHash,
+    });
+    const described = {
+      ...parsed.artifact.blocks[0]!,
+      id: "vision-p1",
+      kind: "figure" as const,
+      text: "The fibre port is on the left.",
+      metadata: { derivation: "generated-description", model: "local" },
+    };
+    const markdown = renderDocumentArtifactMarkdown({
+      ...parsed.artifact,
+      blocks: [described],
+      figures: [described],
+      reading_order: [described.id],
+    });
+    expect(markdown).toContain(
+      "> Generated image description: The fibre port is on the left.",
+    );
+    expect(markdown).not.toContain("> Figure:");
+  });
+
   it("keeps the exact no-grid text fallback while adding distinct or equal captions", () => {
     const parsed = parseCanonicalExtractionResponse(response(), {
       sourceId,
@@ -586,5 +612,42 @@ describe("complete extraction material", () => {
         .filter((unit) => !unit.containerOnly)
         .some((unit) => unit.body.includes("akp-locator")),
     ).toBe(false);
+  });
+});
+
+describe("document artifact contract drift", () => {
+  it("persists the rejected fields as a safe code, never the message", () => {
+    const drifted = response();
+    const artifact = drifted.document_artifact as {
+      blocks: Record<string, unknown>[];
+    };
+    artifact.blocks = artifact.blocks.map((block) => ({
+      ...block,
+      kind: "slide",
+    }));
+    let caught: unknown;
+    try {
+      parseCanonicalExtractionResponse(drifted, { sourceId, sourceHash });
+    } catch (error) {
+      caught = error;
+    }
+    expect(operationalErrorRecord(caught)).toEqual({
+      code: "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:BLOCKS.KIND",
+      message: "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:BLOCKS.KIND",
+    });
+  });
+
+  it("collapses indexes, caps the field list and sanitizes segments", () => {
+    expect(
+      documentArtifactInvalidCode([
+        ["pages", 0, "kind"],
+        ["pages", 3, "kind"],
+        ["blocks", 1, "locator", "heading-path"],
+        ["tables", 0, "rows"],
+        ["figures", 0, "text"],
+      ]),
+    ).toBe(
+      "EXTRACTOR_DOCUMENT_ARTIFACT_INVALID:PAGES.KIND:BLOCKS.LOCATOR.HEADING_PATH:TABLES.ROWS",
+    );
   });
 });

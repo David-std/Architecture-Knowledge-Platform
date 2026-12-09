@@ -27,6 +27,7 @@ from ..models import (
     ArtifactItem,
     BoundingBox,
     DocumentArtifact,
+    DocumentItemKind,
     PageArtifact,
     StructuralLocator,
     TableArtifact,
@@ -723,7 +724,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             if heading_match:
                 level = int(heading_match.group(1))
                 heading_stack = heading_stack[: level - 1] + [text]
-                kind = "heading"
+                kind: DocumentItemKind = "heading"
                 metadata = {"level": level, "style": style, "heading_path": [*heading_stack]}
             else:
                 kind = "paragraph"
@@ -784,7 +785,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             pages.append(
                 PageArtifact(
                     id=f"slide-{slide_number}",
-                    kind="slide",
+                    kind="page",
                     page=slide_number,
                     text=text,
                     locator=locator,

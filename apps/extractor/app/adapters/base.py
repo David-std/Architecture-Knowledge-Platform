@@ -4,11 +4,39 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+import os
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from ..models import Artifact, ArtifactItem, DocumentArtifact, StructuralLocator, TableArtifact
+
+
+def administrator_endpoint(prefix: str) -> tuple[str, str] | None:
+    """Model endpoint chosen by the administrator, never by request content.
+
+    Reads ``<prefix>_ENDPOINT`` and ``<prefix>_MODE`` (``local`` or
+    ``remote``, default ``remote``). A remote endpoint must use HTTPS and may
+    not name a loopback host; credentials embedded in the URL are rejected.
+    """
+
+    endpoint = os.getenv(f"{prefix}_ENDPOINT", "").strip()
+    if not endpoint:
+        return None
+    mode = os.getenv(f"{prefix}_MODE", "remote").strip().lower()
+    if mode not in {"local", "remote"}:
+        return None
+    parsed = urlparse(endpoint)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    if parsed.username or parsed.password:
+        return None
+    if mode == "remote" and parsed.scheme != "https":
+        return None
+    if mode == "remote" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+        return None
+    return endpoint, mode
 
 
 def sha256_path(path: Path) -> str:
@@ -64,7 +92,7 @@ def flatten_document_artifact(document: DocumentArtifact) -> list[Artifact]:
     )
     for item in semantic_items:
         content = item.text
-        legacy_kind = item.kind
+        legacy_kind: str = item.kind
         if document.media_type.endswith("wordprocessingml.document"):
             legacy_kind = {
                 "paragraph": "docx-paragraph-text",

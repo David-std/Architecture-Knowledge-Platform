@@ -86,6 +86,8 @@ async function markIndexRequestComplete(
   const scope = await currentVaultCorpusRevision(db, event);
   // Only advance a projection to the current corpus revision. This prevents a
   // delayed request from regressing a newer revision after a worker restart.
+  // The vector marker additionally requires an ACTIVE embedding generation for
+  // that exact revision: a failed build must never be advertised as fresh.
   await db.pool.query(
     `update vault_index_revisions
         set ${field} = corpus_revision,
@@ -94,7 +96,17 @@ async function markIndexRequestComplete(
                                 and context_pack_revision is not null
                            then status else 'DEGRADED' end,
             updated_at=now()
-      where space_id=$1 and vault_id=$2`,
+      where space_id=$1 and vault_id=$2${
+        field === "vector_revision"
+          ? `
+        and exists (
+          select 1 from embedding_generations g
+           where g.space_id=vault_index_revisions.space_id
+             and g.vault_id=vault_index_revisions.vault_id
+             and g.corpus_revision=vault_index_revisions.corpus_revision
+             and g.status='ACTIVE')`
+          : ""
+      }`,
     [scope.spaceId, scope.vaultId],
   );
   await scheduleIndexChangeAssuranceIfReady(
@@ -154,6 +166,48 @@ async function enqueueImpactedEvaluation(
       event.eventId,
     ],
   );
+}
+
+type CatchUpStore = Pick<
+  GitKnowledgeStore,
+  "changedPathsBetween" | "isAncestor"
+>;
+
+/**
+ * Adds to `changes` every managed path that differs between the last
+ * projected managed revision and `revision`. A vault never projected before
+ * catches up from the repository's initial commit. When the projected
+ * revision is not an ancestor (history was replaced), only the event's own
+ * changes are used, as before.
+ */
+export async function withPublishedCatchUp(
+  db: Postgres,
+  git: Partial<CatchUpStore>,
+  scope: { spaceId: string; vaultId: string; revision: string },
+  changes: ManagedChange[],
+): Promise<ManagedChange[]> {
+  if (
+    typeof git.changedPathsBetween !== "function" ||
+    typeof git.isAncestor !== "function"
+  )
+    return changes;
+  const marker = await db.pool.query<{ lexical_revision: string | null }>(
+    `select lexical_revision from vault_index_revisions
+      where space_id=$1 and vault_id=$2`,
+    [scope.spaceId, scope.vaultId],
+  );
+  const projected =
+    /(?:^|\+)managed:([0-9a-f]{40})\b/.exec(
+      marker.rows[0]?.lexical_revision ?? "",
+    )?.[1] ?? null;
+  if (projected === scope.revision) return changes;
+  if (projected && !(await git.isAncestor(projected, scope.revision)))
+    return changes;
+  const published = await git.changedPathsBetween(projected, scope.revision);
+  const merged = new Map(changes.map((change) => [change.path, change]));
+  for (const change of published)
+    if (!merged.has(change.path)) merged.set(change.path, change);
+  return [...merged.values()];
 }
 
 export function changesFromEvent(event: IndexEvent): ManagedChange[] {
@@ -256,6 +310,15 @@ export function createIndexEventHandlers(
         const currentRevision = await git.revision();
         if (currentRevision !== revision) return;
       }
+      // Several reviews can be published before the worker runs. Their
+      // events are then stale except the newest, so the newest projects every
+      // path published since the last projected revision, not only its own.
+      const changes = await withPublishedCatchUp(
+        db,
+        git,
+        { spaceId, vaultId, revision },
+        changesFromEvent(event),
+      );
       await withSpan(
         "index.incremental",
         { "akp.event.type": event.eventType },
@@ -264,7 +327,7 @@ export function createIndexEventHandlers(
             spaceId,
             vaultId,
             revision,
-            changes: changesFromEvent(event),
+            changes,
             eventId: event.eventId,
             ...(typeof event.payload.sourceId === "string"
               ? { sourceId: event.payload.sourceId }

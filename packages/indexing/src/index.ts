@@ -507,9 +507,12 @@ async function rebuildChangedUnits(
       ? [options.spaceId, options.vaultId]
       : [options.spaceId, options.vaultId, changedPaths],
   );
+  // Superseded editions keep their units, marked with the document's
+  // lifecycle: query filters exclude them, and removing the supersedes
+  // relation restores them without re-indexing.
   const activeDocuments = documents.rows.filter(
     (document) =>
-      !["ARCHIVED", "DELETED_TOMBSTONE", "SUPERSEDED", "INVALID"].includes(
+      !["ARCHIVED", "DELETED_TOMBSTONE", "INVALID"].includes(
         document.lifecycle,
       ),
   );
@@ -611,7 +614,7 @@ async function rebuildChangedUnits(
           join knowledge_documents d on d.id=u.document_id
          where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
            and d.space_id=$1 and d.vault_id=$2
-           and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','SUPERSEDED','INVALID')
+           and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','INVALID')
            and not (u.document_id=any($5::uuid[]))
         on conflict(document_id,unit_key,corpus_revision) do update set
           space_id=excluded.space_id,vault_id=excluded.vault_id,
@@ -1145,6 +1148,53 @@ export async function incrementalIndex(
 }
 
 /** Rebuild managed-document edges inside one vault; never resolves targets across vaults. */
+/**
+ * A managed document is SUPERSEDED while an approved, live document declares
+ * a `supersedes` relation to it in canonical Git, and ACTIVE again once no
+ * such relation remains. Units follow their document so every retrieval
+ * channel excludes the superseded edition. Imported documents keep the
+ * lifecycle their source assigns.
+ */
+async function deriveSupersededLifecycle(
+  client: { query: (sql: string, values: unknown[]) => Promise<unknown> },
+  spaceId: string,
+  vaultId: string,
+): Promise<void> {
+  await client.query(
+    `
+    with target as (
+      select d.id,
+             exists (
+               select 1
+                 from knowledge_relations r
+                 join knowledge_documents f on f.id=r.from_document_id
+                where r.to_document_id=d.id
+                  and r.relation_type='supersedes'
+                  and r.provenance='managed-markdown'
+                  and f.vault_id=d.vault_id
+                  and f.lifecycle not in ('DELETED_TOMBSTONE','INVALID')
+             ) superseded
+        from knowledge_documents d
+       where d.space_id=$1 and d.vault_id=$2 and d.path like 'managed/%'
+         and d.lifecycle in ('ACTIVE','SUPERSEDED')
+    ), changed as (
+      update knowledge_documents d
+         set lifecycle=case when t.superseded then 'SUPERSEDED' else 'ACTIVE' end,
+             updated_at=now()
+        from target t
+       where d.id=t.id
+         and d.lifecycle <> case when t.superseded then 'SUPERSEDED' else 'ACTIVE' end
+      returning d.id,d.lifecycle
+    )
+    update knowledge_units u
+       set lifecycle=c.lifecycle
+      from changed c
+     where u.document_id=c.id and u.lifecycle in ('ACTIVE','SUPERSEDED')
+    `,
+    [spaceId, vaultId],
+  );
+}
+
 export async function rebuildManagedRelations(
   db: Postgres,
   spaceId: string,
@@ -1156,7 +1206,7 @@ export async function rebuildManagedRelations(
     select id,vault_id,path,external_id,aliases,raw_links,frontmatter
       from knowledge_documents
      where space_id=$1 and vault_id=$2
-       and lifecycle not in ('DELETED_TOMBSTONE','SUPERSEDED','INVALID')
+       and lifecycle not in ('DELETED_TOMBSTONE','INVALID')
     `,
     [spaceId, vaultId],
   );
@@ -1196,7 +1246,11 @@ export async function rebuildManagedRelations(
     for (const document of result.rows.filter((row) =>
       row.path.startsWith("managed/"),
     )) {
-      const edges: Array<{ target: string; relationType: string }> = [];
+      const edges: Array<{
+        target: string;
+        relationType: string;
+        inverse?: boolean;
+      }> = [];
       for (const link of document.raw_links ?? []) {
         edges.push({ target: link, relationType: "related_to" });
       }
@@ -1204,6 +1258,11 @@ export async function rebuildManagedRelations(
         for (const target of asStrings(document.frontmatter?.[field])) {
           edges.push({ target, relationType });
         }
+      }
+      // An older edition may name its successor; the edge still points from
+      // the newer document to the one it supersedes.
+      for (const target of asStrings(document.frontmatter?.superseded_by)) {
+        edges.push({ target, relationType: "supersedes", inverse: true });
       }
       const seen = new Set<string>();
       for (const edge of edges) {
@@ -1215,7 +1274,10 @@ export async function rebuildManagedRelations(
           document.vault_id !== vaultId
         )
           continue;
-        const key = `${target.id}:${edge.relationType}`;
+        const [from, to] = edge.inverse
+          ? [target.id, document.id]
+          : [document.id, target.id];
+        const key = `${from}:${to}:${edge.relationType}`;
         if (seen.has(key)) continue;
         seen.add(key);
         await client.query(
@@ -1227,8 +1289,8 @@ export async function rebuildManagedRelations(
           `,
           [
             spaceId,
-            document.id,
-            target.id,
+            from,
+            to,
             edge.relationType,
             JSON.stringify({ target: normalizedTarget(edge.target) }),
           ],
@@ -1236,6 +1298,7 @@ export async function rebuildManagedRelations(
         count += 1;
       }
     }
+    await deriveSupersededLifecycle(client, spaceId, vaultId);
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");

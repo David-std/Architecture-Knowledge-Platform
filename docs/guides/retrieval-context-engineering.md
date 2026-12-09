@@ -65,11 +65,49 @@ provenance and cannot authorize an answer from another row, cell or neighboring
 unit. Citation spans use exact UTF-16 offsets in the bound Markdown source
 frame. Fidelity to the original binary is measured separately.
 
+OCR recovers text printed in an image but not what the image shows: which side
+a connector is on, or the shape and colour of a symbol. When an administrator
+sets `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible chat
+completions endpoint that accepts images), each image and OCR-routed page also
+receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` per
+document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The
+description is a figure item with `derivation=generated-description`, rendered
+as `> Generated image description:` with the page locator, so a reviewer sees
+model output separately from source text and can remove it before approval.
+`AKP_VISION_MODE` defaults to `remote`, which requires HTTPS on a non-loopback
+host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
+A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
+the OCR result. The capability is off when the variables are unset.
+
 Fusion preserves each document/unit pair as a separate identity. Document-only
 signals attach to a leaf only when the observed leaf channels agree on exactly
 one unit; otherwise they remain document-scoped. Reranking uses that same atomic
 identity. Retrieving the right document therefore does not substitute for
 retrieving the unit containing the answer.
+
+## Document editions and supersession
+
+Editions of one document, such as "Travel policy (version 1)" and
+`travel-policy-v2.docx`, are recognised during compilation from the source
+title: the family is the title with version, ISO date and year markers removed
+(case and accents folded, at least six characters), and editions are ordered by
+an explicit version number, else by date. A year and a full date of that same
+year are not ordered. Comparison is limited to approved managed documents and
+pending drafts in the same vault and path scope.
+
+Compilation only proposes the relation. The draft gains `supersedes` for older
+editions and `superseded_by` for newer ones, with a review reason and, for
+approved documents, an impact conflict. A relation the draft already declares
+is kept as written. The reviewer can remove the proposed relation before
+approval.
+
+Lifecycle is derived from canonical Markdown, not set by the compiler. When the
+relation index is rebuilt after publication, a managed document targeted by a
+live `supersedes` relation (or declaring `superseded_by`) becomes `SUPERSEDED`
+with its units, and retrieval excludes it. Removing the relation in a later
+publication returns the document and its units to `ACTIVE` without
+re-indexing them. A relation that names a draft is inert until that draft is
+published.
 
 ## When to use it
 
@@ -115,6 +153,8 @@ AKP_QUERY_TRANSLATION_TIMEOUT_MS=10000
 AKP_QUERY_TRANSLATION_API_KEY=
 AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 ```
+
+`AKP_QUERY_TRANSFORM_MODE` decides when Search uses the configured transformer. `always` (the default) transforms every query. `on-weak-retrieval` is corrective: the original query runs alone first, and only when it admits no evidence does Search run a second pass with the transformed variants. The response then carries `correctiveRetrieval` with the trigger (`NO_ADMITTED_EVIDENCE` or `NO_CANDIDATES`) and whether the second pass admitted evidence, plus a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Supported queries pay no transformer latency. Answer inherits this behaviour through Search; Context still transforms every query when a transformer is configured.
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider still selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
 

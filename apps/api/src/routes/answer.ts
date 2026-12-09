@@ -28,6 +28,8 @@ import {
   observeAnswerWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
+  sourceLocationAt,
+  type SourceCoordinates,
 } from "@akp/retrieval";
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
@@ -87,6 +89,11 @@ export interface AnswerCitation {
   startUtf16: number;
   endUtf16: number;
   passageSha256: string;
+  /**
+   * Page, slide or sheet of the original file where the cited passage starts,
+   * when the source was extracted from such a file.
+   */
+  sourceLocation?: SourceCoordinates;
   /**
    * Governance state of the cited document. A citation proves the text is in
    * the document, not that the statement is reviewed policy.
@@ -670,6 +677,10 @@ export function registerAnswerRoutes(
           startUtf16: passage.startUtf16,
           endUtf16: passage.endUtf16,
           passageSha256: sha(passage.text),
+          ...(() => {
+            const location = sourceLocationAt(body, passage.startUtf16);
+            return location ? { sourceLocation: location } : {};
+          })(),
           trust: governance.get(passage.documentId)!.trust,
           lifecycle: governance.get(passage.documentId)!.lifecycle,
           screening: (() => {

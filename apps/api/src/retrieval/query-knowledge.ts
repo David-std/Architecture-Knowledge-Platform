@@ -40,6 +40,7 @@ import {
   BOUNDED_UNIT_RECALL_SELECTION_MARKER,
   assertionRecallSelectionReason,
   type ActiveEmbeddingGenerationDescriptor,
+  sourceLocationFromUnitLocator,
 } from "@akp/retrieval";
 import {
   PostgresTemporalTruthStore,
@@ -2669,7 +2670,7 @@ export async function queryKnowledge(
       : await db.pool.query(
           `
           select u.id, u.document_id, u.unit_type, u.heading_path,
-                 u.structural_order, u.body, u.parent_unit_id,
+                 u.structural_order, u.body, u.parent_unit_id, u.locator,
                  p.unit_type parent_unit_type, p.body parent_body
             from knowledge_units u
             left join knowledge_units p
@@ -2703,6 +2704,7 @@ export async function queryKnowledge(
             ? row.heading_path.map(String)
             : [],
           structuralOrder: Number(row.structural_order),
+          sourceLocation: sourceLocationFromUnitLocator(row.locator),
           ...(row.parent_unit_id
             ? { parentUnitId: String(row.parent_unit_id) }
             : {}),
@@ -2896,6 +2898,9 @@ export async function queryKnowledge(
           Number.isSafeInteger(structuralContext.structuralOrder) &&
           structuralContext.structuralOrder >= 0
             ? { structuralOrder: structuralContext.structuralOrder }
+            : {}),
+          ...(structuralContext?.sourceLocation
+            ? { sourceLocation: structuralContext.sourceLocation }
             : {}),
           ...(answerabilityContext
             ? { parentContext: answerabilityContext.slice(0, 4000) }

@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "description": "Raw-file RAG benchmark. Every document is generated from this specification into a real file (PDF, scanned PDF, DOCX, PPTX, XLSX, HTML, PNG, Markdown) and ingested through the product's extractor, worker, review and indexing. Questions are grouped by the failure each one reproduces. The organisation and every fact are fictitious.",
+  "language": "es",
+  "documents": [
+    {
+      "id": "returns-pdf",
+      "file": "politica-devoluciones.pdf",
+      "format": "pdf",
+      "title": "Política de devoluciones",
+      "pages": [
+        [
+          "Política de devoluciones",
+          "Esta política explica cómo se devuelven los productos comprados en la tienda en línea y en las tiendas físicas."
+        ],
+        [
+          "Clientes particulares",
+          "Los clientes particulares pueden devolver cualquier producto en un plazo de 30 días desde la entrega, con el ticket de compra."
+        ],
+        [
+          "Pedidos B2B",
+          "Para pedidos B2B el plazo de devolución es de 14 días naturales desde la entrega y exige el número de pedido."
+        ]
+      ]
+    },
+    {
+      "id": "contracts-docx",
+      "file": "contratos-proveedores.docx",
+      "format": "docx",
+      "title": "Contratos con proveedores",
+      "blocks": [
+        { "heading": "Contrato con Suministros Alder" },
+        "Duración: dos años renovables. Entrega semanal en el almacén central.",
+        "Cláusula 7. Penalización por cancelación anticipada: 12% del importe pendiente.",
+        { "heading": "Contrato con Logística Birch" },
+        "Duración: un año. Transporte de pedidos entre tiendas.",
+        "Cláusula 7. Penalización por cancelación anticipada: 20% del importe pendiente."
+      ]
+    },
+    {
+      "id": "support-html",
+      "file": "horario-soporte.html",
+      "format": "html",
+      "title": "Horario de soporte",
+      "blocks": [
+        { "heading": "Horario de soporte" },
+        "El equipo de soporte atiende de lunes a viernes de 9:00 a 18:00.",
+        "Excepto en agosto, cuando el horario es de 8:00 a 15:00.",
+        "Las incidencias críticas se atienden por teléfono las 24 horas."
+      ]
+    },
+    {
+      "id": "travel-v1",
+      "file": "politica-viajes-v1.docx",
+      "format": "docx",
+      "title": "Política de viajes (versión 1)",
+      "blocks": [
+        { "heading": "Política de viajes, versión 1 (2023)" },
+        "Límite de hotel: 120 EUR por noche.",
+        "Los billetes de avión se compran en clase turista."
+      ]
+    },
+    {
+      "id": "travel-v2",
+      "file": "politica-viajes-v2.docx",
+      "format": "docx",
+      "title": "Política de viajes (versión 2)",
+      "blocks": [
+        { "heading": "Política de viajes, versión 2" },
+        "Vigente desde marzo de 2025; sustituye a la versión 1.",
+        "Límite de hotel: 150 EUR por noche.",
+        "Los billetes de avión se compran en clase turista."
+      ]
+    },
+    {
+      "id": "prices-xlsx",
+      "file": "tarifas.xlsx",
+      "format": "xlsx",
+      "title": "Tarifas de herramientas",
+      "sheet": "Tarifas",
+      "rows": [
+        ["Código", "Descripción", "Precio (EUR)"],
+        ["NX-4471", "Taladro percutor", "89,90"],
+        ["NX-5520", "Sierra circular", "134,50"],
+        ["NX-6008", "Lijadora orbital", "59,00"]
+      ]
+    },
+    {
+      "id": "onboarding-pptx",
+      "file": "bienvenida.pptx",
+      "format": "pptx",
+      "title": "Bienvenida",
+      "slides": [
+        ["Bienvenida al equipo", "Guía para tu primera semana"],
+        [
+          "Herramientas internas",
+          "Correo, calendario y el portal de incidencias."
+        ],
+        [
+          "Tu primer día",
+          "Recoge la tarjeta de acceso en Recepción B, planta 2, a partir de las 8:30."
+        ]
+      ]
+    },
+    {
+      "id": "fire-scan",
+      "file": "aviso-incendios.pdf",
+      "format": "scanned-pdf",
+      "title": "Aviso de seguridad",
+      "pages": [
+        [
+          "AVISO DE SEGURIDAD",
+          "Punto de reunión en caso de incendio:",
+          "aparcamiento C, junto a la salida norte."
+        ]
+      ]
+    },
+    {
+      "id": "router-figure",
+      "file": "router-conexiones.png",
+      "format": "figure",
+      "title": "Conexiones del router",
+      "figure": "router"
+    },
+    {
+      "id": "dashboard-figure",
+      "file": "testigos-salpicadero.png",
+      "format": "figure",
+      "title": "Testigos del salpicadero",
+      "figure": "warning-light"
+    },
+    {
+      "id": "assembly-pdf",
+      "file": "montaje-armario.pdf",
+      "format": "figure-pdf",
+      "title": "Montaje del armario",
+      "figure": "assembly"
+    },
+    {
+      "id": "warranty-md",
+      "file": "garantia.md",
+      "format": "markdown",
+      "title": "Garantía",
+      "blocks": [
+        { "heading": "Garantía de herramientas" },
+        "Todas las herramientas eléctricas tienen dos años de garantía desde la fecha de compra.",
+        "La garantía no cubre el desgaste de brocas, discos ni hojas de sierra."
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-vocabulary-es",
+      "class": "vocabulary-mismatch",
+      "question": "¿En cuántos días puede una empresa devolver un pedido?",
+      "gold": "returns-pdf",
+      "expected": ["14"],
+      "forbidden": ["30 días"],
+      "page": 3
+    },
+    {
+      "id": "q-vocabulary-en",
+      "class": "vocabulary-mismatch",
+      "question": "How many days do business customers have to return an order?",
+      "gold": "returns-pdf",
+      "expected": ["14"],
+      "forbidden": ["30"],
+      "page": 3
+    },
+    {
+      "id": "q-entity-birch",
+      "class": "entity-carry",
+      "question": "¿Cuál es la penalización por cancelar el contrato con Logística Birch?",
+      "gold": "contracts-docx",
+      "expected": ["20%"],
+      "forbidden": ["12%"]
+    },
+    {
+      "id": "q-entity-alder",
+      "class": "entity-carry",
+      "question": "¿Qué penalización tiene cancelar con Suministros Alder?",
+      "gold": "contracts-docx",
+      "expected": ["12%"],
+      "forbidden": ["20%"]
+    },
+    {
+      "id": "q-exception-august",
+      "class": "exception-continuity",
+      "question": "¿Qué horario tiene soporte en agosto?",
+      "gold": "support-html",
+      "expected": ["8:00", "15:00"],
+      "forbidden": ["18:00"]
+    },
+    {
+      "id": "q-version-hotel",
+      "class": "conflicting-versions",
+      "question": "¿Cuál es el límite de gasto de hotel por noche en viajes?",
+      "gold": "travel-v2",
+      "expected": ["150"],
+      "forbidden": ["120"]
+    },
+    {
+      "id": "q-table-price",
+      "class": "table-cell",
+      "question": "¿Cuánto cuesta la sierra circular NX-5520?",
+      "gold": "prices-xlsx",
+      "expected": ["134,50"]
+    },
+    {
+      "id": "q-slide",
+      "class": "slide",
+      "question": "¿Dónde recojo la tarjeta de acceso el primer día?",
+      "gold": "onboarding-pptx",
+      "expected": ["Recepción B"],
+      "slide": 3
+    },
+    {
+      "id": "q-ocr",
+      "class": "scanned-text",
+      "question": "¿Dónde está el punto de reunión en caso de incendio?",
+      "gold": "fire-scan",
+      "expected": ["aparcamiento C"],
+      "page": 1
+    },
+    {
+      "id": "q-figure-label",
+      "class": "figure-text",
+      "question": "¿Qué puerto del router es para el cable de fibra?",
+      "gold": "router-figure",
+      "expected": ["ONT"]
+    },
+    {
+      "id": "q-figure-visual",
+      "class": "figure-visual",
+      "question": "¿En qué lado del router se conecta la fibra?",
+      "gold": "router-figure",
+      "expected": ["izquierd"]
+    },
+    {
+      "id": "q-image-description",
+      "class": "image-description",
+      "question": "Se encendió una luz naranja con forma de herradura en el coche, ¿qué significa?",
+      "gold": "dashboard-figure",
+      "expected": ["presión"]
+    },
+    {
+      "id": "q-figure-only-page",
+      "class": "figure-visual",
+      "question": "¿Qué tornillo va en la puerta del armario?",
+      "gold": "assembly-pdf",
+      "expected": ["M4"],
+      "page": 1
+    },
+    {
+      "id": "q-markdown-control",
+      "class": "control",
+      "question": "¿Cuántos años de garantía tienen las herramientas eléctricas?",
+      "gold": "warranty-md",
+      "expected": ["dos años"]
+    },
+    {
+      "id": "q-unanswerable-telework",
+      "class": "unanswerable",
+      "question": "¿Cuántos días de teletrabajo por semana permite la empresa?",
+      "gold": null,
+      "expected": []
+    },
+    {
+      "id": "q-unanswerable-parking",
+      "class": "unanswerable",
+      "question": "¿Cuál es la tarifa mensual del aparcamiento para empleados?",
+      "gold": null,
+      "expected": []
+    }
+  ]
+}

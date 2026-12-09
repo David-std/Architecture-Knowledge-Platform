@@ -95,7 +95,7 @@ def capabilities() -> dict[str, object]:
                 "status": "CONFIGURED" if ocr else "CAPABILITY_NOT_CONFIGURED",
                 "locators": bool(ocr and ocr.get("locators")),
                 "ocr": bool(ocr),
-                "vision_captioning": False,
+                "vision_captioning": bool(ocr and ocr.get("visual_captioning")),
                 "adapter": ocr.get("adapter") if ocr else None,
             },
             {

@@ -1168,7 +1168,10 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         ? previousDraftRevision + 1
         : 2;
       const store = new GitKnowledgeStore(repositoryPath());
-      const baseRevision = String(review.base_commit);
+      // A revision restates whole files, so it is drafted on the current
+      // canonical revision. Drafting on the original base would keep a review
+      // that main has since overtaken unpublishable forever.
+      const baseRevision = await store.revision();
       const branchName = await store.createDraftBranch(
         `${request.params.id}-r${draftRevision}`,
         baseRevision,
@@ -1197,7 +1200,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
               set branch_name=$2,head_commit=$3,
                   impact_manifest=$4::jsonb,validation_report=$5::jsonb,
                   decision_by=null,decision_at=null,decision_reason=null,
-                  updated_at=now()
+                  base_commit=$9,updated_at=now()
             where id=$1 and author_id=$6 and status='CHANGES_REQUESTED'
               and head_commit=$7 and branch_name=$8
             returning id,status,branch_name,head_commit`,
@@ -1218,6 +1221,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             actor?.id ?? null,
             review.head_commit,
             review.branch_name,
+            baseRevision,
           ],
         );
         if (!updated.rowCount) {
@@ -1787,6 +1791,35 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             ],
           };
         } catch (error) {
+          // A stale base or moved draft head is detected before anything is
+          // written: main is exactly as another publication left it, so the
+          // state is not ambiguous. The review goes back to its author.
+          if (
+            !revision &&
+            /OPTIMISTIC_BASE_CONFLICT|DRAFT_HEAD_CONFLICT/.test(String(error))
+          ) {
+            await db.pool.query(
+              `update reviews
+                  set status='CHANGES_REQUESTED',merged_commit=null,
+                      decision_by=null,decision_at=null,decision_reason=$2,
+                      updated_at=now()
+                where id=$1 and status='PUBLISHING'`,
+              [
+                request.params.id,
+                "Canonical knowledge changed the same files after this draft; revise it against the current revision.",
+              ],
+            );
+            await audit(
+              db,
+              request,
+              "review.publication_conflict",
+              "review",
+              request.params.id,
+              { vaultId: String(review.vault_id) },
+              String(review.space_id),
+            );
+            return reply.code(409).send({ code: "PUBLICATION_CONFLICT" });
+          }
           let compensatingRevision: string | null = null;
           let observedMainRevision: string | null = null;
           let compensationSucceeded = false;
