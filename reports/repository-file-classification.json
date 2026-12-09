@@ -877,6 +877,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/unit-channel-document-cap.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/upload-media.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
