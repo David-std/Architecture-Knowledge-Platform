@@ -301,16 +301,22 @@ export function leadDocumentContext(
   return context.filter((passage) => passage.documentId === lead);
 }
 
+type Span = { startUtf16: number; endUtf16: number };
+
 /**
- * Writer context: the top `rankedPassages` retrieved passages, with the
- * leading document (the one holding the best-ranked passage) expanded to its
- * own sections in document order. A short leading document is supplied whole
- * and marked complete, so questions about "the document" are answered from
- * one source and absence can be stated; a long one is supplied from the
- * sections around its retrieved passages outwards, within a character budget.
- * Passages from other documents follow in rank order. Further hits in the
- * leading document only choose which of its sections are supplied: they do
- * not take the places of other documents' passages.
+ * Writer context: the top `rankedPassages` retrieved passages, with the first
+ * `expandedDocuments` distinct documents (in the order of their best-ranked
+ * passage; by default only the leading one) expanded to their own sections in
+ * document order, sharing one `contextChars` budget. A document that fits the
+ * remaining budget is supplied whole and marked complete, so questions about
+ * "the document" are answered from one source and absence can be stated;
+ * otherwise it is supplied from the sections around its retrieved passages
+ * outwards until the budget is used. The leading document always gets at
+ * least one section; a later document that no longer fits keeps its excerpts.
+ * The leading document comes first; the other passages follow in rank order,
+ * an expanded document's sections in place of its best-ranked passage.
+ * Further hits in an expanded document only choose which of its sections are
+ * supplied: they do not take the places of other documents' passages.
  */
 export function buildAnswerContext(
   ranked: readonly SearchHit[],
@@ -318,25 +324,27 @@ export function buildAnswerContext(
   options: {
     rankedPassages: number;
     maxPassages?: number;
-    leadDocumentChars?: number;
+    /** Distinct documents to expand; 1 expands only the leading one. */
+    expandedDocuments?: number;
+    /** Character budget shared by the expanded documents. */
+    contextChars?: number;
   },
 ): AnswerContextPassage[] {
   const maxPassages = Math.min(
     options.maxPassages ?? MAX_CONTEXT_PASSAGES,
     MAX_CONTEXT_PASSAGES,
   );
-  const leadBudget = options.leadDocumentChars ?? LEAD_DOCUMENT_CHARS;
+  const expandedCount = Math.max(1, options.expandedDocuments ?? 1);
+  let budget = options.contextChars ?? LEAD_DOCUMENT_CHARS;
   const top: AnswerContextPassage[] = [];
   const spanKeys = new Set<string>();
+  // Documents eligible for expansion, in the order of their best-ranked hit.
+  const candidates: string[] = [];
   const otherSlots = Math.min(options.rankedPassages, maxPassages) - 1;
   let otherCount = 0;
   for (const hit of ranked) {
-    const leadId = top[0]?.documentId;
-    if (
-      otherCount >= otherSlots &&
-      (leadId === undefined || hit.documentId !== leadId)
-    )
-      continue;
+    const candidate = candidates.includes(hit.documentId);
+    if (otherCount >= otherSlots && !candidate) continue;
     const document = documents.get(hit.documentId);
     if (
       !document ||
@@ -349,7 +357,9 @@ export function buildAnswerContext(
     const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
     if (spanKeys.has(spanKey)) continue;
     spanKeys.add(spanKey);
-    if (top.length > 0 && document.id !== top[0]!.documentId) otherCount += 1;
+    if (top.length > 0 && !candidate) otherCount += 1;
+    if (!candidate && candidates.length < expandedCount)
+      candidates.push(document.id);
     top.push({
       documentId: document.id,
       vaultId: document.vaultId,
@@ -364,63 +374,93 @@ export function buildAnswerContext(
   }
   if (!top.length) return [];
 
-  const lead = documents.get(top[0]!.documentId)!;
-  const others = top.filter((passage) => passage.documentId !== lead.id);
-  const leadSlots = Math.max(1, maxPassages - others.length);
-  let sections = splitDocumentSections(lead.body);
-  const length = (s: { startUtf16: number; endUtf16: number }) =>
-    s.endUtf16 - s.startUtf16;
-  const total = sections.reduce((sum, s) => sum + length(s), 0);
-  // A short document split into more pages than there are slots is still
-  // supplied whole: the smallest neighbouring sections are joined.
-  if (total <= leadBudget && sections.length > leadSlots)
-    sections = joinNeighbours(sections, leadSlots);
-  let chosen: number[];
-  const complete = total <= leadBudget && sections.length <= leadSlots;
-  if (complete) chosen = sections.map((_, index) => index);
-  else {
-    const leadHits = top.filter((passage) => passage.documentId === lead.id);
-    const seeds = sections
-      .map((section, index) => ({ section, index }))
-      .filter(({ section }) =>
-        leadHits.some(
-          (hit) =>
-            hit.startUtf16 < section.endUtf16 &&
-            hit.endUtf16 > section.startUtf16,
-        ),
-      )
-      .map(({ index }) => index);
-    const distance = (index: number) =>
-      Math.min(...seeds.map((seed) => Math.abs(seed - index)));
-    const order = sections
-      .map((_, index) => index)
-      .sort((a, b) => distance(a) - distance(b) || a - b);
-    chosen = [];
+  const length = (s: Span) => s.endUtf16 - s.startUtf16;
+  const expanded = new Map<string, AnswerContextPassage[]>();
+  let committed = 0;
+  candidates.forEach((documentId, position) => {
+    const document = documents.get(documentId)!;
+    const hits = top.filter((passage) => passage.documentId === documentId);
+    // Places left once earlier expansions and later documents' excerpts are
+    // counted; the leading document's share is exactly as before.
+    const pending = top.filter(
+      (passage) =>
+        passage.documentId !== documentId && !expanded.has(passage.documentId),
+    ).length;
+    const slots = Math.max(1, maxPassages - committed - pending);
+    let sections = splitDocumentSections(document.body);
+    const total = sections.reduce((sum, s) => sum + length(s), 0);
+    // A short document split into more pages than there are slots is still
+    // supplied whole: the smallest neighbouring sections are joined.
+    if (total <= budget && sections.length > slots)
+      sections = joinNeighbours(sections, slots);
+    let chosen: number[];
+    const complete = total <= budget && sections.length <= slots;
     let used = 0;
-    for (const index of order) {
-      if (chosen.length >= leadSlots) break;
-      const size = length(sections[index]!);
-      if (chosen.length > 0 && used + size > leadBudget) continue;
-      chosen.push(index);
-      used += size;
+    if (complete) {
+      chosen = sections.map((_, index) => index);
+      used = total;
+    } else {
+      const seeds = sections
+        .map((section, index) => ({ section, index }))
+        .filter(({ section }) =>
+          hits.some(
+            (hit) =>
+              hit.startUtf16 < section.endUtf16 &&
+              hit.endUtf16 > section.startUtf16,
+          ),
+        )
+        .map(({ index }) => index);
+      const distance = (index: number) =>
+        Math.min(...seeds.map((seed) => Math.abs(seed - index)));
+      const order = sections
+        .map((_, index) => index)
+        .sort((a, b) => distance(a) - distance(b) || a - b);
+      chosen = [];
+      for (const index of order) {
+        if (chosen.length >= slots) break;
+        const size = length(sections[index]!);
+        // Only the leading document may exceed the budget, by one section.
+        if ((position > 0 || chosen.length > 0) && used + size > budget)
+          continue;
+        chosen.push(index);
+        used += size;
+      }
+      chosen.sort((a, b) => a - b);
     }
-    chosen.sort((a, b) => a - b);
-  }
-  const leadPassages = chosen.map((index): AnswerContextPassage => {
-    const section = sections[index]!;
-    return {
-      documentId: lead.id,
-      vaultId: lead.vaultId,
-      revision: lead.revision,
-      path: lead.path,
-      unitId: null,
-      startUtf16: section.startUtf16,
-      endUtf16: section.endUtf16,
-      text: lead.body.slice(section.startUtf16, section.endUtf16),
-      label: `${lead.path} (${edition(lead)}${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
-    };
+    // A later document with no section in the budget keeps its excerpts.
+    if (!chosen.length) return;
+    budget = Math.max(0, budget - used);
+    committed += chosen.length;
+    expanded.set(
+      documentId,
+      chosen.map((index): AnswerContextPassage => {
+        const section = sections[index]!;
+        return {
+          documentId: document.id,
+          vaultId: document.vaultId,
+          revision: document.revision,
+          path: document.path,
+          unitId: null,
+          startUtf16: section.startUtf16,
+          endUtf16: section.endUtf16,
+          text: document.body.slice(section.startUtf16, section.endUtf16),
+          label: `${document.path} (${edition(document)}${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
+        };
+      }),
+    );
   });
-  return [...leadPassages, ...others].slice(0, maxPassages);
+  // The leading document holds top[0], so its sections come first.
+  const context: AnswerContextPassage[] = [];
+  const emitted = new Set<string>();
+  for (const passage of top) {
+    const sections = expanded.get(passage.documentId);
+    if (!sections) context.push(passage);
+    else if (!emitted.has(passage.documentId)) {
+      emitted.add(passage.documentId);
+      context.push(...sections);
+    }
+  }
+  return context.slice(0, maxPassages);
 }
 
 const escapeRegExp = (text: string) =>
@@ -512,6 +552,13 @@ export interface AnswerRouteDependencies {
    * language; BASELINE is the default.
    */
   promptGuidance?: "BASELINE" | "SOURCE_ATOMIC_V2";
+  /**
+   * Writer context expansion: the first `expandedDocuments` distinct
+   * retrieved documents are expanded within `contextChars`. The defaults
+   * (one document, LEAD_DOCUMENT_CHARS) expand only the leading document.
+   */
+  expandedDocuments?: number;
+  contextChars?: number;
 }
 
 export function registerAnswerRoutes(
@@ -687,6 +734,12 @@ export function registerAnswerRoutes(
     );
     const context = buildAnswerContext(ranked, contextDocuments, {
       rankedPassages: contextPassages,
+      ...(dependencies.expandedDocuments !== undefined
+        ? { expandedDocuments: dependencies.expandedDocuments }
+        : {}),
+      ...(dependencies.contextChars !== undefined
+        ? { contextChars: dependencies.contextChars }
+        : {}),
     });
     timings.contextMs = lap();
     if (!context.length)
