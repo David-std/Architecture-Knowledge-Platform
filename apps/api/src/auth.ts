@@ -1,6 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Postgres } from "@akp/postgres";
+import {
+  AGENT_WRITE_CREDENTIAL_BLOCKED,
+  findCredentials,
+  isWriteAction,
+} from "./agent-write-policy.js";
 
 export type Permission =
   | "knowledge:read"
@@ -922,6 +927,19 @@ export function registerAuthentication(
           ...(requiredAction ? { action: requiredAction } : {}),
         });
         return;
+      }
+      if (isWriteAction(requiredAction)) {
+        const findings = findCredentials(request.body);
+        if (findings.length) {
+          await reply.code(422).send({
+            code: AGENT_WRITE_CREDENTIAL_BLOCKED,
+            action: requiredAction,
+            findings,
+            detail:
+              "Agents may not write credentials. Refer to where the credential is kept instead of its value.",
+          });
+          return;
+        }
       }
     }
     if (

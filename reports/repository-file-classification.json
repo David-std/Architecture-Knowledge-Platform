@@ -172,6 +172,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/agent-write-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -483,6 +488,11 @@
     },
     {
       "path": "apps/api/test/admission-observation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/agent-write-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -882,6 +892,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/unit-channel-document-cap.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/upload-media.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1213,6 +1228,11 @@
     },
     {
       "path": "apps/mcp/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/credential-write-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3077,6 +3097,16 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/document-classification/repository-fixtures.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/repository-profile.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/document-classification/team-descriptions.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
@@ -3248,6 +3278,11 @@
     },
     {
       "path": "evals/generic/source-to-tool-security/dev.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/executor.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -3547,6 +3582,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/credential-screen.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3588,6 +3628,11 @@
     },
     {
       "path": "packages/contracts/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/credential-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5510,6 +5555,16 @@
       "path": "scripts/browser-e2e.test.mjs",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
+    },
+    {
+      "path": "scripts/build-repository-classification-fixtures.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/build-repository-docs-pack.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
     },
     {
       "path": "scripts/capability-acceptance-matrix.ts",

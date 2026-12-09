@@ -10,6 +10,7 @@ import {
   effectiveHybridFusion,
   hybridRetrievalPolicy,
   mergeRetrievalPolicy,
+  vaultRetrievalDefaults,
 } from "../src/routes/retrieval-settings.js";
 
 function candidate(
@@ -173,5 +174,61 @@ describe("knowledge base hybrid settings", () => {
         question,
       ),
     ).toEqual({ fusion: "RRF" });
+  });
+});
+
+describe("vaultRetrievalDefaults", () => {
+  const reranker = {} as Parameters<
+    typeof vaultRetrievalDefaults
+  >[2]["crossEncoderReranker"];
+  const query = {
+    query: "how do I rotate keys",
+    lexicalRankingRequested: false,
+  };
+
+  it("contributes nothing for a knowledge base without settings", () => {
+    const defaults = vaultRetrievalDefaults({}, query, {});
+    expect(defaults.ranking).toEqual({});
+    expect(defaults.reranker).toEqual({});
+    expect(defaults.rerankEnabled).toBe(false);
+  });
+
+  it("applies the stored lexical ranking unless the request sets its own", () => {
+    expect(
+      vaultRetrievalDefaults({ lexicalRanking: "BM25" }, query, {}).ranking,
+    ).toEqual({ lexicalBm25: true });
+    expect(
+      vaultRetrievalDefaults({ lexicalRanking: "ALL_TERMS" }, query, {})
+        .ranking,
+    ).toEqual({ lexicalBm25: false });
+    expect(
+      vaultRetrievalDefaults(
+        { lexicalRanking: "BM25" },
+        { ...query, lexicalRankingRequested: true },
+        {},
+      ).ranking,
+    ).toEqual({});
+  });
+
+  it("uses the deployed reranker unless the knowledge base turns it off", () => {
+    const on = vaultRetrievalDefaults({ rerank: { candidates: 12 } }, query, {
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 30,
+    });
+    expect(on.rerankEnabled).toBe(true);
+    expect(on.reranker).toEqual({
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 12,
+    });
+    const deploymentCount = vaultRetrievalDefaults({}, query, {
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 30,
+    });
+    expect(deploymentCount.reranker.crossEncoderRerankMaxCandidates).toBe(30);
+    const off = vaultRetrievalDefaults({ rerank: { enabled: false } }, query, {
+      crossEncoderReranker: reranker,
+    });
+    expect(off.rerankEnabled).toBe(false);
+    expect(off.reranker).toEqual({});
   });
 });
