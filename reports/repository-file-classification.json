@@ -5217,6 +5217,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/document-title.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/embedding-configuration-hash.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
