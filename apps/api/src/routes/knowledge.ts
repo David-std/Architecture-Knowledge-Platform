@@ -21,6 +21,7 @@ import {
   documentUnitWindow,
   lineAt,
   lineSpan,
+  withoutLocatorComments,
 } from "../document-window.js";
 import path from "node:path";
 import {
@@ -489,7 +490,7 @@ export function registerKnowledgeRoutes(
         documentLength: window.documentLength,
         truncatedBefore: window.truncatedBefore,
         truncatedAfter: window.truncatedAfter,
-        text: window.text,
+        text: withoutLocatorComments(window.text),
       };
     },
   );

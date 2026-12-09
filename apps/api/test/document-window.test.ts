@@ -4,6 +4,7 @@ import {
   documentUnitWindow,
   lineAt,
   lineSpan,
+  withoutLocatorComments,
 } from "../src/document-window.js";
 
 const body = Array.from(
@@ -52,5 +53,13 @@ describe("document unit window", () => {
     expect(documentUnitWindow("😀".repeat(300), 1, 2, 200).startUtf16 % 2).toBe(
       0,
     );
+  });
+
+  it("drops ingestion locator comment lines only", () => {
+    expect(
+      withoutLocatorComments(
+        "<!-- akp-locator: line=3; heading=A -->\n## A\n\ntext <!-- kept -->\n<!-- akp-locator: line=9 -->",
+      ),
+    ).toBe("## A\n\ntext <!-- kept -->\n");
   });
 });
