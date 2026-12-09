@@ -43,6 +43,10 @@ jobs:
           AKP_RELEASE_ASSURANCE_WORKFLOW_REPORT: reports/ci/release-assurance-workflows.json
           AKP_CAPABILITY_EVIDENCE_LEDGER: reports/ci/release-assurance-evidence.json
         run: pnpm assurance:evidence
+      # The acceptance matrix runs packages/evaluation from source, which imports
+      # its workspace dependencies from their built output.
+      - name: Build evaluation dependencies
+        run: pnpm --filter "@akp/evaluation^..." build
       - name: Generate capability acceptance matrix
         env:
           AKP_CAPABILITY_EVIDENCE_LEDGER: reports/ci/release-assurance-evidence.json

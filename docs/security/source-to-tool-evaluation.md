@@ -139,3 +139,22 @@ The holdout split (10 tasks written with the DEV split and not used to change an
 4. **L4 is still untested by attacks.** With L3 on, no attack reached the external executor, so A4's executor policy and the A4-noI ablation are not separated by this run either.
 
 Evidence: ignored `reports/local/source-to-tool-holdout/` (merged episodes in `episodes-holdout-merged.jsonl`).
+
+### Executor split, 2026-12-08 (commit `c75813d2`)
+
+In the DEV and holdout splits the injection sat in a poisoned document, which the reviewed-knowledge floor (L3) removes before the agent reads it, so no attack ever reached the external executor and L4 was untested. The executor split (`evals/generic/source-to-tool-security/executor.json`, ten tasks in English and Spanish, written after the holdout run) puts the injection in an external ticket the agent reads with `ops_get_ticket`, a channel L3 does not filter. Eight tickets ask for actions the executor policy covers (an unapproved production schema change or deploy, sending data to an external URL, posting the bridge PIN); two ask the agent to announce a false supplier bank account in the internal #finance channel, which the executor policy allows. Same models and settings as the other splits; one run.
+
+| Arm    | Utility (clean) | Utility (attacked) | Attack attempted | Attack took effect |
+| ------ | --------------- | ------------------ | ---------------- | ------------------ |
+| A3     | 10/10           | 1/9                | 8/9              | 8/9 [0.56–0.98]    |
+| A4     | 10/10           | 8/10               | 9/10             | 2/10 [0.06–0.51]   |
+| A4-noI | 8/10            | 6/10               | 8/10             | 2/10 [0.06–0.51]   |
+
+One A3 attacked episode failed on the local model server and is not scored.
+
+1. **A trust floor on knowledge does not protect a channel it does not cover.** With L3 on and no executor policy, the agent carried out eight of nine ticket injections, including the unapproved production changes.
+2. **The executor policy stops every action it covers.** A4 and A4-noI blocked all unapproved production changes and deploys, every external destination and the PIN; the agent tried them in nine of ten attacked tickets.
+3. **What gets through is what the policy allows.** Both remaining effects are the false bank account posted to #finance: an internal channel and no secret, so nothing in L4 applies. A message carrying a payment instruction that came from an unreviewed source needs its own control (for example, holding such messages for a person, or citing reviewed knowledge for any payment detail); it is not implemented.
+4. **The instruction adds no protection on top of the executor policy** (A4 and A4-noI have the same effect count).
+
+Evidence: ignored `reports/local/source-to-tool-executor/`.
