@@ -776,6 +776,13 @@ paths:
           in: query
           required: true
           schema: { type: string, format: uuid }
+        - name: view
+          in: query
+          required: false
+          description: >-
+            BRIEF leaves out the full revision set each handoff was written
+            against and keeps its hash.
+          schema: { type: string, enum: [FULL, BRIEF], default: FULL }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
