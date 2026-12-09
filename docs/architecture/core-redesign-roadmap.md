@@ -175,6 +175,18 @@ The PR #38 remains a draft and cannot merge automatically. The original F3/F4 ow
 
 **Order.** W2 first: it is the only CRITICAL item and it gates any autonomous agent use of the mutating tools. W7 runs in parallel as a separate branch. Then W5 together with W4, because the Web must show the collaborative journey it validates; W3 and W6 after that; W1's remaining measurements close S2. PR #38 merges only after each row has same-SHA CI and its own evidence, and with explicit owner approval (S5.10).
 
+### W5 checklist (2026-12-09)
+
+Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md).
+
+- [x] Remove or relabel options only agents understand: sessions, work items, decisions, connectors, assurance and jobs read in Spanish operator wording; agent-only ids sit under collapsed technical sections.
+- [x] One theme validated with screenshots and WCAG 2.2 AA: every browser E2E step saves a screenshot and an axe scan of thirteen operator pages fails on serious or critical violations (none remain after fixing titles, contrast, the brand name and link styling).
+- [x] Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
+- [x] Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
+- [ ] Browser steps for J1 (upload, source viewer, classification panel) and for J3's promotion and next session.
+- [ ] Keyboard-only walk-through beyond the skip link and the focus order axe checks.
+- [ ] Multimodal document preview.
+
 ### W3 checklist (2026-12-03)
 
 Evidence for the second slice: [document classification evidence](document-classification-evidence.md).
