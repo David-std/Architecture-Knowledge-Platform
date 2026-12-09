@@ -3,6 +3,7 @@ import type { SearchHit } from "@akp/contracts";
 import {
   AnswerRequest,
   buildAnswerContext,
+  fitWriterContext,
   leadDocumentContext,
   locatePassage,
   rankAnswerCandidates,
@@ -698,5 +699,31 @@ describe("expanded documents and the Writer passage limit", () => {
         passage.text,
       );
     }
+  });
+});
+
+describe("fitWriterContext", () => {
+  const budget = (limit: number) => async (selected: readonly number[]) => {
+    if (selected.reduce((sum, n) => sum + n, 0) > limit)
+      throw new Error("ANSWER_WRITER_PROMPT_BUDGET_EXCEEDED_HEURISTIC");
+    return selected;
+  };
+  it("drops the lowest-ranked passages until the prompt fits", async () => {
+    await expect(fitWriterContext([5, 4, 3, 2], budget(10))).resolves.toEqual([
+      5, 4,
+    ]);
+    await expect(fitWriterContext([5, 4], budget(100))).resolves.toEqual([
+      5, 4,
+    ]);
+  });
+  it("never drops the leading passage and rethrows other failures", async () => {
+    await expect(fitWriterContext([50, 1], budget(10))).rejects.toThrow(
+      "PROMPT_BUDGET_EXCEEDED",
+    );
+    await expect(
+      fitWriterContext([1, 2], async () => {
+        throw new Error("ANSWER_WRITER_TIMEOUT");
+      }),
+    ).rejects.toThrow("ANSWER_WRITER_TIMEOUT");
   });
 });

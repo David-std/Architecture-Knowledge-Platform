@@ -275,6 +275,31 @@ function joinNeighbours(
   return joined;
 }
 
+/**
+ * Runs the Writer on a context that may not fit its prompt budget: the
+ * lowest-ranked passages are dropped, one at a time, until the request fits.
+ * The leading passage is never dropped; any other failure is rethrown.
+ */
+export async function fitWriterContext<P, R>(
+  passages: readonly P[],
+  write: (selected: readonly P[]) => Promise<R>,
+): Promise<R> {
+  let selected = passages;
+  for (;;) {
+    try {
+      return await write(selected);
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !error.message.includes("PROMPT_BUDGET_EXCEEDED") ||
+        selected.length <= 1
+      )
+        throw error;
+      selected = selected.slice(0, -1);
+    }
+  }
+}
+
 export interface AnswerContextDocument {
   id: string;
   vaultId: string;
@@ -761,7 +786,7 @@ export function registerAnswerRoutes(
         timings: finish(),
       };
 
-    const runWriter = async (selected: readonly AnswerContextPassage[]) => {
+    const writeOnce = async (selected: readonly AnswerContextPassage[]) => {
       const passages: WriterProbeInput["passages"] = [];
       const citations = new Map<string, AnswerCitation>();
       const originals = new Map<string, FrozenOriginalReference>();
@@ -857,6 +882,9 @@ export function registerAnswerRoutes(
         ),
       };
     };
+
+    const runWriter = (selected: readonly AnswerContextPassage[]) =>
+      fitWriterContext(selected, writeOnce);
 
     let attempt;
     try {
