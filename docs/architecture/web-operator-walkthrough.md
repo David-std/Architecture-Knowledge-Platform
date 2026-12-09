@@ -6,15 +6,15 @@ All operator pages read in Spanish, in words a person uses; values that only mat
 
 ## J1 Ingest and read
 
-| Step                                                                         | Web page                                    | Evidence                                                                               |
-| ---------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Upload a PDF, DOCX, image or Markdown file, optionally local-only or no-paid | Añadir fuentes (`/ingest`)                  | API: `source-upload.integration.test.ts`; Browser: page scanned for WCAG               |
-| Follow extraction and OCR                                                    | Ingestas y trabajos (`/jobs`, `/jobs/{id}`) | API: `document-intelligence.integration.test.ts`; Browser: page scanned                |
-| Read the original next to its fragments, with page locators                  | Fuente (`/sources/{id}`)                    | API: `source-upload.integration.test.ts`                                               |
-| See proposed kinds, each label's verified passage and its PDF page           | Fuente, panel de clasificación              | API: `classification-evidence-page.test.ts`, `source-upload.integration.test.ts`       |
-| Ask and get an answer citing the exact passage                               | Preguntar (`/ask`)                          | API: `answer-route`, raw-file QA development and held-out packs; Browser: page scanned |
+| Step                                                                         | Web page                                    | Evidence                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload a PDF, DOCX, image or Markdown file, optionally local-only or no-paid | Añadir fuentes (`/ingest`)                  | API: `source-upload.integration.test.ts`; Browser: step "J1 upload panel" (knowledge base, both boundary checkboxes and the file button, reached and toggled by keyboard), page scanned for WCAG    |
+| Follow extraction and OCR                                                    | Ingestas y trabajos (`/jobs`, `/jobs/{id}`) | API: `document-intelligence.integration.test.ts`; Browser: page scanned                                                                                                                             |
+| Read the original next to its fragments, with page locators                  | Fuente (`/sources/{id}`)                    | API: `source-upload.integration.test.ts`; Browser: step "J1 source page" opens a PDF source                                                                                                         |
+| See proposed kinds, each label's verified passage and its PDF page           | Fuente, panel de clasificación              | API: `classification-evidence-page.test.ts`, `source-upload.integration.test.ts`; Browser: step "J1 source page" (proposed kind, its passage, and the link "Ver en el original, p. 2" to `#page=2`) |
+| Ask and get an answer citing the exact passage                               | Preguntar (`/ask`)                          | API: `answer-route`, raw-file QA development and held-out packs; Browser: page scanned                                                                                                              |
 
-**Gap:** no browser step uploads a file or opens the source viewer; J1 is proven through the API and the raw-file packs, and its pages only through the accessibility scan.
+**Gap:** the browser does not submit an upload or follow extraction: the E2E runs no extraction worker and no object store, so the J1 source page reads a seeded PDF source (its Markdown projection with page markers and a classification proposal) and does not check the rendered PDF. Upload, extraction and OCR are proven through the API and the raw-file packs.
 
 ## J2 Shared knowledge
 

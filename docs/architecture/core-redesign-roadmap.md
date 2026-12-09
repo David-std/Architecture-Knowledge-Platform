@@ -183,7 +183,8 @@ Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md
 - [x] One theme validated with screenshots and WCAG 2.2 AA: every browser E2E step saves a screenshot and an axe scan of thirteen operator pages fails on serious or critical violations (none remain after fixing titles, contrast, the brand name and link styling).
 - [x] Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
 - [x] Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
-- [ ] Browser steps for J1 (upload, source viewer, classification panel) and for J3's promotion and next session.
+- [x] Browser steps for J1: the source page shows a PDF source with its classification proposal, the label's passage and its link to the original at that page; the upload panel's knowledge base, boundary checkboxes and file button are reachable and operable by keyboard (no upload is submitted: the E2E has no extraction worker or object store).
+- [ ] Browser steps for J3's promotion and the next session.
 - [ ] Keyboard-only walk-through beyond the skip link and the focus order axe checks.
 - [ ] Multimodal document preview.
 

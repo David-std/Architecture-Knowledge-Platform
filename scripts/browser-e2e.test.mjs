@@ -74,6 +74,8 @@ const fixture = {
   sourceId: randomUUID(),
   evidenceId: randomUUID(),
   documentId: randomUUID(),
+  j1SourceId: randomUUID(),
+  j1ArtifactId: randomUUID(),
   authorRulePath: "browser/e2e-rule-" + randomUUID().slice(0, 8) + ".md",
   authorRuleId: "BROWSER-E2E-RULE-" + randomUUID().slice(0, 8).toUpperCase(),
 };
@@ -629,6 +631,111 @@ async function seedReviewEvidence(db, reviewId) {
     [reviewId, [fixture.evidenceId]],
   );
   return excerpt;
+}
+
+/**
+ * J1 fixture: an extracted PDF source with its Markdown projection (page
+ * markers included) and a classification proposal whose evidence passage
+ * sits on page 2. The E2E runs no extraction worker and no object store, so
+ * the rows the worker would write are seeded directly.
+ */
+async function seedJ1Source(db) {
+  const title = "Browser J1 contract";
+  const quote =
+    "Teams must record every architecture decision with its rationale.";
+  const markdown =
+    "<!-- akp-locator: page=1; line=1 -->\n" +
+    "# Browser J1 contract\n\n" +
+    "Page one introduces the browser fixture.\n\n" +
+    "<!-- akp-locator: page=2; line=1 -->\n" +
+    quote +
+    "\n";
+  const start = markdown.indexOf(quote);
+  const sourceHash = sha256("browser-j1-source-" + fixture.j1SourceId);
+  const extractor = "browser-e2e";
+  const extractorVersion = "1.0";
+  const documentArtifact = {
+    source_id: fixture.j1SourceId,
+    source_hash: sourceHash,
+    media_type: "application/pdf",
+    extractor,
+    extractor_version: extractorVersion,
+    configuration: {},
+    headings: [
+      { id: "h1", kind: "heading", text: title, locator: { page: 1 } },
+    ],
+    paragraphs: [
+      {
+        id: "p1",
+        kind: "paragraph",
+        text: "Page one introduces the browser fixture.",
+        locator: { page: 1 },
+      },
+      { id: "p2", kind: "paragraph", text: quote, locator: { page: 2 } },
+    ],
+  };
+  await db.query(
+    "insert into sources(" +
+      "id,space_id,vault_id,title,source_uri,media_type,sha256,byte_size," +
+      "object_key,status,metadata,created_by" +
+      ") values($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8," +
+      "'ACTIVE','{}'::jsonb,$9)",
+    [
+      fixture.j1SourceId,
+      SPACE_ID,
+      fixture.vaultId,
+      title,
+      "browser://j1/" + fixture.j1SourceId,
+      sourceHash,
+      2048,
+      "browser-e2e/" + fixture.j1SourceId + ".pdf",
+      ADMIN_ID,
+    ],
+  );
+  await db.query(
+    "insert into source_artifacts(" +
+      "id,source_id,kind,object_key,source_hash,extractor,extractor_version," +
+      "quality,metadata,document_artifact,artifact_schema_version," +
+      "configuration_hash,structured_content_hash,source_markdown," +
+      "source_markdown_hash,source_markdown_renderer_version" +
+      ") values($1,$2,'document-artifact',$3,$4,$5,$6,'HIGH','{}'::jsonb," +
+      "$7::jsonb,'1.0',$8,$9,$10,$11,'1.0')",
+    [
+      fixture.j1ArtifactId,
+      fixture.j1SourceId,
+      "browser-e2e/" + fixture.j1SourceId + ".artifact.json",
+      sourceHash,
+      extractor,
+      extractorVersion,
+      JSON.stringify(documentArtifact),
+      sha256("{}"),
+      sha256(JSON.stringify(documentArtifact)),
+      markdown,
+      sha256(markdown),
+    ],
+  );
+  await db.query(
+    "insert into source_classifications(" +
+      "source_id,source_hash,classifier_key,profile_hash,space_id," +
+      "provider_kind,model,prompt_version,outcome,labels,selected,language" +
+      ") values($1,$2,$3,'browser-e2e-profile',$4,'OLLAMA_LOCAL'," +
+      "'browser-e2e-classifier','browser-e2e-1','CLASSIFIED',$5::jsonb," +
+      "array['decision'],'en')",
+    [
+      fixture.j1SourceId,
+      sourceHash,
+      sha256("browser-e2e-classifier"),
+      SPACE_ID,
+      JSON.stringify([
+        {
+          kind: "decision",
+          score: 0.87,
+          evidence: { quote, start, end: start + quote.length },
+        },
+      ]),
+    ],
+  );
+  return { title, quote };
 }
 
 async function screenshot(page, name) {
@@ -1323,6 +1430,76 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
 
     await browserStep(
       t,
+      "J1 source page shows the original and its classification",
+      pages,
+      async () => {
+        const j1 = await seedJ1Source(db);
+        await adminPage.goto(
+          ADMIN_WEB + "/sources/" + encodeURIComponent(fixture.j1SourceId),
+        );
+        await adminPage
+          .getByRole("heading", { level: 1, name: j1.title })
+          .waitFor();
+        const panel = adminPage.locator("#clasificacion");
+        await panel.waitFor();
+        const panelText = await panel.innerText();
+        assert.match(panelText, /Propuesto, pendiente de revisión/);
+        assert.match(panelText, /decision 87 %/);
+        await panel.locator("q", { hasText: j1.quote }).waitFor();
+        const pageLink = panel.getByRole("link", {
+          name: "Ver en el original, p. 2",
+        });
+        await pageLink.waitFor();
+        const href = (await pageLink.getAttribute("href")) ?? "";
+        assert.ok(
+          href.startsWith(
+            "/api/sources/" +
+              encodeURIComponent(fixture.j1SourceId) +
+              "/original",
+          ),
+          "page link targets the original: " + href,
+        );
+        assert.ok(href.endsWith("#page=2"), "page link opens p. 2: " + href);
+      },
+    );
+
+    await browserStep(t, "J1 upload panel", pages, async () => {
+      await adminPage.goto(
+        ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+      );
+      await adminPage.waitForLoadState("networkidle");
+      const upload = adminPage.getByRole("region", {
+        name: "Subir documentos",
+      });
+      const vaultSelect = upload.getByLabel("Base de conocimiento");
+      assert.equal(await vaultSelect.inputValue(), fixture.vaultId);
+      const localOnly = upload.getByRole("checkbox", {
+        name: /Solo modelos locales/,
+      });
+      const noPaid = upload.getByRole("checkbox", {
+        name: "Sin proveedores de pago",
+      });
+      const choose = upload.getByRole("button", { name: "Elegir archivos" });
+      await choose.waitFor();
+      assert.equal(await choose.isEnabled(), true);
+      const focused = (locator) =>
+        locator.evaluate((element) => element === document.activeElement);
+
+      await vaultSelect.focus();
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(localOnly), true, "Tab reaches local-only");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await localOnly.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(noPaid), true, "Tab reaches no-paid");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await noPaid.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(choose), true, "Tab reaches the file button");
+    });
+
+    await browserStep(
+      t,
       "10 operator pages meet WCAG 2.2 AA",
       pages,
       async () => {
@@ -1398,6 +1575,15 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
 
     if (browser) await browser.close().catch(() => undefined);
     if (databaseConnected) {
+      // The J1 source's classifications cascade with it.
+      await db
+        .query("delete from source_artifacts where source_id=$1", [
+          fixture.j1SourceId,
+        ])
+        .catch(() => undefined);
+      await db
+        .query("delete from sources where id=$1", [fixture.j1SourceId])
+        .catch(() => undefined);
       await db
         .query("delete from context_fabric_peers where id=$1", [
           fixture.federationPeerId,
