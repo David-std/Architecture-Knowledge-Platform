@@ -708,6 +708,7 @@ export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
    * only its identity, title, section, trust, lifecycle, source screening and
    * a query-focused excerpt of about 480 characters, with the search outcome
    * and warnings: what an agent needs to decide what to read next.
+   * Exploratory hits only fill what supported hits leave of the limit.
    */
   view: z.enum(["FULL", "BRIEF"]).default("FULL"),
 });

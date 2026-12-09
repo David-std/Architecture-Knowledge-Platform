@@ -66,16 +66,26 @@ export function briefSearchResponse(
     noAnswer?: unknown;
   },
   queries: readonly string[] = [],
+  /**
+   * The requested number of results: exploratory hits only fill what the
+   * supported hits leave of it.
+   */
+  limit?: number,
 ) {
+  const exploratory =
+    limit === undefined
+      ? response.exploratoryHits
+      : response.exploratoryHits.slice(
+          0,
+          Math.max(0, limit - response.hits.length),
+        );
   return {
     view: "BRIEF" as const,
     retrievalOutcome: response.retrievalOutcome,
     degraded: response.degraded,
     warnings: response.warnings,
     hits: response.hits.map((hit) => briefHit(hit, queries)),
-    exploratoryHits: response.exploratoryHits.map((hit) =>
-      briefHit(hit, queries),
-    ),
+    exploratoryHits: exploratory.map((hit) => briefHit(hit, queries)),
     ...(response.noAnswer ? { noAnswer: response.noAnswer } : {}),
   };
 }

@@ -85,4 +85,22 @@ describe("BRIEF search view", () => {
       "…reuses search. Fanout runs at most four peers. <!-- note -->",
     );
   });
+
+  it("fills only the requested number of results with exploratory hits", () => {
+    const run = (hits: number, limit: number) =>
+      briefSearchResponse(
+        {
+          retrievalOutcome: "SUPPORTED",
+          degraded: false,
+          warnings: [],
+          hits: Array.from({ length: hits }, () => hit()),
+          exploratoryHits: Array.from({ length: 3 }, () => hit()),
+        },
+        [],
+        limit,
+      );
+    expect(run(3, 3).exploratoryHits).toHaveLength(0);
+    expect(run(1, 3).exploratoryHits).toHaveLength(2);
+    expect(run(0, 5).exploratoryHits).toHaveLength(3);
+  });
 });
