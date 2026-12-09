@@ -1537,8 +1537,18 @@ paths:
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
+        - name: revision
+          in: query
+          required: false
+          description: >-
+            A managed Git commit: return the document's body as it stood at that
+            revision (read from Git, under today's access check) with the
+            commit under revision; current fields such as current_revision and
+            lifecycle are unchanged and relations are omitted.
+          schema: { type: string, pattern: "^[0-9a-f]{40}$" }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
