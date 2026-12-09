@@ -885,6 +885,11 @@ program
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--limit <number>", "Maximum hits", positiveInteger, 10)
   .option("--mode <mode>", "Retrieval mode", "SOURCE_BACKED")
+  .option(
+    "--brief",
+    "Per hit only identity, title, section, trust, screening and excerpt",
+    false,
+  )
   .action(
     async (
       query: string,
@@ -895,6 +900,7 @@ program
         federated: boolean;
         limit: number;
         mode: string;
+        brief: boolean;
       },
     ) => {
       const scope = await resolveCliVaultSelection({
@@ -919,6 +925,7 @@ program
             federated: options.federated,
             limit: options.limit,
             mode: options.mode,
+            ...(options.brief ? { view: "BRIEF" } : {}),
           }),
         }),
       );

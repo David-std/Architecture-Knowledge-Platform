@@ -211,6 +211,44 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     expect(write.statusCode).toBe(403);
   });
 
+  it("returns the same hits without ranking traces in the BRIEF view", async () => {
+    const run = (view?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: reader,
+        payload: {
+          spaceId,
+          vaultId,
+          query: "B2B returns",
+          limit: 5,
+          ...(view ? { view } : {}),
+        },
+      });
+    const full = (await run()).json();
+    const response = await run("BRIEF");
+    expect(response.statusCode).toBe(200);
+    const brief = response.json();
+    expect(brief.view).toBe("BRIEF");
+    expect(brief.retrievalOutcome).toBe(full.retrievalOutcome);
+    expect(brief.hits.map((hit: { unitId: string }) => hit.unitId)).toEqual(
+      full.hits.map((hit: { unitId: string }) => hit.unitId),
+    );
+    expect(brief.hits[0]).toMatchObject({
+      documentId,
+      title: "Business returns",
+      path: "returns/business.md",
+      trust: "HUMAN_REVIEWED",
+      screening: "NOT_SCREENED",
+    });
+    expect(brief.hits[0].excerpt).toContain("14 calendar days");
+    expect(brief.hits[0].fusionContributions).toBeUndefined();
+    expect(brief.plan).toBeUndefined();
+    expect(response.body.length).toBeLessThan((await run()).body.length / 2);
+    const invalid = await run("TINY");
+    expect(invalid.statusCode).toBe(400);
+  });
+
   it("runs Search and Context with the knowledge base's hybrid fusion and reports it", async () => {
     const search = (headers: Record<string, string>) =>
       app.inject({
