@@ -527,4 +527,34 @@ describe("as-of search", () => {
       `managed/${revivedPath}`,
     );
   });
+
+  it("returns a managed document as it stood at an earlier revision", async () => {
+    const id = (
+      await db.pool.query<{ id: string }>(
+        "select id from knowledge_documents where vault_id=$1 and path=$2",
+        [vaultId, `managed/${budgetPath}`],
+      )
+    ).rows[0]!.id;
+    const then = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${id}?revision=${firstRevision}`,
+      headers: personHeaders,
+    });
+    expect(then.statusCode, then.body).toBe(200);
+    expect(then.json()).toMatchObject({ revision: firstRevision });
+    expect(then.json().body).toContain("three times");
+    expect(then.json().current_revision).not.toBe(firstRevision);
+    const scoped = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${id}?revision=${firstRevision}`,
+      headers: scopedHeaders,
+    });
+    expect(scoped.statusCode).toBe(404);
+    const invalid = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${id}?revision=main`,
+      headers: personHeaders,
+    });
+    expect(invalid.statusCode).toBe(400);
+  });
 });
