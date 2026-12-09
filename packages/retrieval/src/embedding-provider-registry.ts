@@ -492,4 +492,33 @@ export class QueryEmbeddingService {
     }
     return vector;
   }
+
+  /**
+   * Passage vectors for text that is not in the index (for example a
+   * document's text at an earlier revision), from the same provider and with
+   * the same checks as a query vector.
+   */
+  async embedPassages(
+    passages: readonly string[],
+    generation: ActiveEmbeddingGenerationDescriptor,
+    signal?: AbortSignal,
+  ): Promise<number[][]> {
+    if (!passages.length) return [];
+    const provider = await this.resolveProvider(generation);
+    assertEmbeddingDescriptorCompatible(generation, provider.descriptor);
+    const vectors = await provider.embed(passages, {
+      role: "passage",
+      ...(signal ? { signal } : {}),
+    });
+    if (
+      vectors.length !== passages.length ||
+      vectors.some(
+        (vector) =>
+          vector.length !== generation.dimensions ||
+          vector.some((value) => !Number.isFinite(value)),
+      )
+    )
+      throw new Error("EMBEDDING_PASSAGE_VECTOR_INVALID");
+    return vectors;
+  }
 }

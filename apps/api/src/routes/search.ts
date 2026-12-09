@@ -4,6 +4,7 @@ import {
   asOfPathAuthorizer,
   fuseAsOf,
   historicalHits,
+  historicalVectorOrder,
   resolveAsOfContext,
 } from "../retrieval/as-of.js";
 import { managedRepositoryPath } from "../managed-repository.js";
@@ -197,6 +198,8 @@ export function registerSearchRoutes(
           });
         }
       }
+      let asOfVectorOrder:
+        Awaited<ReturnType<typeof historicalVectorOrder>> | undefined;
       const retrievalAuthority = asOfContext
         ? {
             ...actorScope,
@@ -306,12 +309,17 @@ export function registerSearchRoutes(
           ),
         );
         const retargeted = new WeakMap<SearchHit, SearchHit>();
+        if (asOfContext && asOfVectorOrder === undefined)
+          asOfVectorOrder = plan.channels.includes("vector")
+            ? await historicalVectorOrder(db, asOfContext, parsed.data.query)
+            : null;
         const historical = asOfContext
           ? historicalHits(
               asOfContext,
               parsed.data.query,
               parsed.data.limit * 4,
               parsed.data.minimumTrust,
+              asOfVectorOrder,
             )
           : [];
         const passHits = asOfContext
