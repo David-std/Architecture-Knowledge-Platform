@@ -13,6 +13,13 @@ const Frontmatter = z
   })
   .passthrough();
 
+/** Frontmatter fields every governed knowledge document must carry. */
+export const REQUIRED_FRONTMATTER_FIELDS: readonly string[] = Object.entries(
+  Frontmatter.shape,
+)
+  .filter(([, schema]) => !schema.isOptional())
+  .map(([field]) => field);
+
 export interface ValidationIssue {
   code: string;
   severity: "ERROR" | "WARNING";

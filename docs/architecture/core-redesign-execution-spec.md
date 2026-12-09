@@ -247,7 +247,7 @@ Set acceptance thresholds **before holdout**; preserve PR owner `precision ≥0.
 - [ ] S3.7 Validate governance: agent-origin finding cannot self-publish as a rule, must preserve source and review; approval refreshes index and packet for next participant.
 - [ ] S3.8 Investigate duplicate orchestration between API, Web and MCP. Move business actions into existing application boundary and remove obsolete route logic in cutover; preserve API contracts.
 - [ ] S3.9 Exercise worker restart, replay/idempotency, offline drafts and recovery of queued handoff/coordination messages.
-- [ ] S3.10 Pair with manual workflow (ticket + Markdown vault + copied prompt) to measure resume completeness, context re-entry time, token cost, unauthorized exposure and documentation freshness.
+- [x] S3.10 Pair with manual workflow (ticket + Markdown vault + copied prompt) to measure resume completeness, context re-entry time, token cost, unauthorized exposure and documentation freshness. Measured 2026-12-09 in [two-agent handoff evaluation](two-agent-handoff-evaluation.md): both resumed completely; AKP alone kept the restricted report out, marked the stale note superseded, required review and fenced the first agent; the manual folder cost under a third of the characters on seven documents. Six defects the run exposed are fixed.
 
 ### S3 gate
 
