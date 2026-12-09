@@ -80,3 +80,22 @@ export function normalizeReviewManifest(
     warnings: asStrings(reviewContext.warnings ?? impact.warnings),
   };
 }
+
+/** Where an agent's promotion came from, when the review is one. */
+export interface PromotionOrigin {
+  sessionId: string;
+  findingEventIds: string[];
+  targetLayers: string[];
+}
+
+export function promotionOrigin(impact: unknown): PromotionOrigin | null {
+  const request = asRecord(asRecord(impact).promotionRequest);
+  const sessionId =
+    typeof request.sessionId === "string" ? request.sessionId : "";
+  if (!sessionId) return null;
+  return {
+    sessionId,
+    findingEventIds: asStrings(request.evidenceEventIds),
+    targetLayers: asStrings(asRecord(request.targetScope).knowledgeLayers),
+  };
+}
