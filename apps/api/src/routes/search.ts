@@ -1,8 +1,7 @@
 import {
   effectiveHybridFusion,
-  adaptiveHybridAlpha,
-  hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
+  vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
 import { documentScreenings, type DocumentScreening } from "@akp/postgres";
 import {
@@ -119,17 +118,19 @@ export function registerSearchRoutes(
       const vaultSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
-      const hybridPolicy = hybridRetrievalPolicy(
+      const {
+        hybridPolicy,
+        hybridAlpha,
+        ranking: vaultRanking,
+        reranker: vaultReranker,
+      } = vaultRetrievalDefaults(
         vaultSettings,
-        parsed.data.query,
+        {
+          query: parsed.data.query,
+          lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
+        },
+        dependencies,
       );
-      const hybridAlpha = adaptiveHybridAlpha(vaultSettings, parsed.data.query);
-      const rerankEnabled =
-        !!dependencies.crossEncoderReranker &&
-        vaultSettings.rerank?.enabled !== false;
-      const rerankCandidates =
-        vaultSettings.rerank?.candidates ??
-        dependencies.crossEncoderRerankMaxCandidates;
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
@@ -249,17 +250,8 @@ export function registerSearchRoutes(
             answerabilityCandidateSink: (pool) => {
               candidates = pool;
             },
-            ...(rerankEnabled && dependencies.crossEncoderReranker
-              ? {
-                  crossEncoderReranker: dependencies.crossEncoderReranker,
-                  crossEncoderRerankMaxCandidates: rerankCandidates,
-                }
-              : {}),
-            ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-            ...(parsed.data.lexicalRanking === undefined &&
-            vaultSettings.lexicalRanking
-              ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
-              : {}),
+            ...vaultReranker,
+            ...vaultRanking,
             authorizationResolved: true,
             pathAuthorizer,
             truthConsistency: parsed.data.truthConsistency ?? "STRICT",

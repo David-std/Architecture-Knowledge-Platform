@@ -11,6 +11,7 @@ import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
 import {
   queryHybridAlpha,
   resolveRetrievalPolicy,
+  type BoundedCrossEncoderPort,
   type RetrievalCandidateChannel,
   type RetrievalPolicyInput,
 } from "@akp/retrieval";
@@ -126,6 +127,65 @@ export interface RetrievalCapabilities {
   deploymentRerankCandidates: number | null;
   /** Fusion and weights applied when a knowledge base sets none. */
   deploymentHybrid: EffectiveHybridFusion;
+}
+
+/** Ranking options a knowledge base's settings contribute to one retrieval. */
+export interface VaultRankingDefaults {
+  retrievalPolicy?: RetrievalPolicyInput;
+  lexicalBm25?: boolean;
+}
+
+/** The cross-encoder a knowledge base's settings allow, when deployed. */
+export interface VaultRerankerDefaults {
+  crossEncoderReranker?: BoundedCrossEncoderPort;
+  crossEncoderRerankMaxCandidates?: number;
+}
+
+/**
+ * The single place Search and Context turn a knowledge base's stored settings
+ * into retrieval engine options, so one question retrieves the same evidence
+ * on both surfaces. A value the request sets itself (lexical ranking) wins.
+ */
+export function vaultRetrievalDefaults(
+  settings: VaultRetrievalSettings,
+  input: { query: string; lexicalRankingRequested: boolean },
+  deployment: {
+    crossEncoderReranker?: BoundedCrossEncoderPort | undefined;
+    crossEncoderRerankMaxCandidates?: number | undefined;
+  },
+): {
+  hybridPolicy: RetrievalPolicyInput | undefined;
+  hybridAlpha: ReturnType<typeof adaptiveHybridAlpha>;
+  rerankEnabled: boolean;
+  ranking: VaultRankingDefaults;
+  reranker: VaultRerankerDefaults;
+} {
+  const hybridPolicy = hybridRetrievalPolicy(settings, input.query);
+  const reranker =
+    settings.rerank?.enabled !== false
+      ? deployment.crossEncoderReranker
+      : undefined;
+  const rerankCandidates =
+    settings.rerank?.candidates ?? deployment.crossEncoderRerankMaxCandidates;
+  return {
+    hybridPolicy,
+    hybridAlpha: adaptiveHybridAlpha(settings, input.query),
+    rerankEnabled: !!reranker,
+    ranking: {
+      ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
+      ...(!input.lexicalRankingRequested && settings.lexicalRanking
+        ? { lexicalBm25: settings.lexicalRanking === "BM25" }
+        : {}),
+    },
+    reranker: reranker
+      ? {
+          crossEncoderReranker: reranker,
+          ...(rerankCandidates !== undefined
+            ? { crossEncoderRerankMaxCandidates: rerankCandidates }
+            : {}),
+        }
+      : {},
+  };
 }
 
 /** Settings of one vault; invalid or absent stored values read as empty. */

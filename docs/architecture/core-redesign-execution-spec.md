@@ -208,6 +208,7 @@ The existing frozen F3 review provided **AI 51/72 ANSWERS**, 16 related, 5 wrong
 ### S2 backlog
 
 - [ ] S2.1 Define a single typed retrieval operation invoked by HTTP/MCP; API authenticates and scopes, retrieval owns pure ranking/evidence assembly. Avoid two semantic decision engines.
+  - Current state: MCP reaches retrieval only through the HTTP routes; Search and Context both run `executeScopedKnowledgeRetrieval` after `resolveAuthorizedKnowledgeRetrieval`, and Answer retrieves through `/v1/search` itself. Knowledge base settings become engine options in one place, `vaultRetrievalDefaults`. Open: Search and Context still assemble the remaining engine options (plan, scopes, transformer, sinks) separately.
 - [ ] S2.2 Build a fresh source-span holdout with balanced English/Spanish, precise values/versions, ambiguous names and negative/adversarial cases; freeze before comparing. Preserve private benchmark text locally.
 - [ ] S2.3 Establish Obsidian/manual search + AKP current baseline with exact versioned source corpus, allowed time/model/context budget.
 - [ ] S2.4 Diagnose stage failures: index miss, fused rank displacement, wrong unit, missing parent/source rows, reader “RELATED” error, answer assembling from an unsupported quote, missing ACL/revision.
