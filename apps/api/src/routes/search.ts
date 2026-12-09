@@ -1,3 +1,4 @@
+import { briefSearchResponse } from "../search-brief.js";
 import {
   effectiveHybridFusion,
   loadVaultRetrievalSettings,
@@ -456,7 +457,7 @@ export function registerSearchRoutes(
         String(index.status ?? "DEGRADED") === "CONSISTENT" ? 0 : 1,
         { projection: "aggregate" },
       );
-      return {
+      const response = {
         mode: parsed.data.mode,
         scope: {
           spaceId: requestedSpace,
@@ -512,6 +513,17 @@ export function registerSearchRoutes(
                     : "Broaden the query or lower the minimum trust explicitly.",
               }
             : null,
+      };
+      if (parsed.data.view !== "BRIEF") return response;
+      return {
+        ...briefSearchResponse(response),
+        ...(sourceDiscoveryRun
+          ? {
+              sourceCandidates: response.sourceCandidates,
+              sourceCandidateStatus: response.sourceCandidateStatus,
+              sourceCandidateCount: response.sourceCandidateCount,
+            }
+          : {}),
       };
     },
   );

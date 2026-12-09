@@ -462,6 +462,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/search-brief.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/server.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -793,6 +798,11 @@
     },
     {
       "path": "apps/api/test/search-answerability.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/search-brief.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

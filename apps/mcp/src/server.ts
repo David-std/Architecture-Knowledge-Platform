@@ -681,7 +681,15 @@ export function createMcpServer(): McpServer {
     {
       description:
         "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document.",
-      inputSchema: SearchRequest.shape,
+      inputSchema: {
+        ...SearchRequest.shape,
+        view: z
+          .enum(["BRIEF", "FULL"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and excerpt. FULL adds ranking traces and retrieval plans.",
+          ),
+      },
     },
     async (input) =>
       compactTextResult(

@@ -6247,6 +6247,15 @@ components:
             noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
             unavailable for compact packets. Never changes canonical support,
             knowledge trust, noAnswer or retrievalOutcome.
+        view:
+          type: string
+          enum: [FULL, BRIEF]
+          default: FULL
+          description: >
+            Search only. FULL returns every field, including ranking traces.
+            BRIEF returns per hit only its identity, title, section, trust,
+            lifecycle, source screening and excerpt, with the search outcome,
+            warnings and noAnswer; Context ignores it.
         lexicalRanking:
           type: string
           enum: [BM25, ALL_TERMS]

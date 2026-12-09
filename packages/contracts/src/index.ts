@@ -703,6 +703,13 @@ export type SourcePassageSearchRequest = z.infer<
 /** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
+  /**
+   * FULL returns every field, including ranking traces. BRIEF returns per hit
+   * only its identity, title, section, trust, lifecycle, source screening and
+   * excerpt, with the search outcome and warnings: what an agent needs to
+   * decide what to read next.
+   */
+  view: z.enum(["FULL", "BRIEF"]).default("FULL"),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest
