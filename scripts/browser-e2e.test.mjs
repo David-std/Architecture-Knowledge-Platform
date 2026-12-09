@@ -1656,6 +1656,29 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       },
     );
 
+    await browserStep(t, "search as of a date", pages, async () => {
+      const searchAt = (asOfDate) =>
+        adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries") +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId) +
+            "&asOfDate=" +
+            asOfDate,
+        );
+      // Today: the knowledge approved so far, stated as such.
+      await searchAt(new Date().toISOString().slice(0, 10));
+      await adminPage
+        .getByText("Resultados según el conocimiento aprobado al")
+        .waitFor();
+      // Before any publication: said plainly, not an error page.
+      await searchAt("2000-01-01");
+      await adminPage
+        .getByText("No había conocimiento aprobado en esta base")
+        .waitFor();
+    });
+
     await browserStep(t, "J1 upload panel", pages, async () => {
       await adminPage.goto(
         ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),

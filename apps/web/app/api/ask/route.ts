@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { akp, akpOptional } from "../../../lib/api";
-import type { AnswerCitation, AnswerResult } from "../../../lib/answer";
+import {
+  asOfFromDate,
+  type AnswerCitation,
+  type AnswerResult,
+} from "../../../lib/answer";
 import type { VaultOption } from "../../../lib/vault-scope";
 
 interface AskBody {
@@ -9,6 +13,7 @@ interface AskBody {
   query?: unknown;
   language?: unknown;
   reviewedOnly?: unknown;
+  asOfDate?: unknown;
 }
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -35,6 +40,7 @@ export async function POST(request: Request) {
   if (!query || query.length > 2000 || typeof body.vaultId !== "string")
     return NextResponse.json({ status: "FAILED" }, { status: 400 });
 
+  const asOf = asOfFromDate(body.asOfDate);
   const { vaults } = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
   const vault = vaults.find((item) => item.id === body.vaultId);
   if (!vault) return NextResponse.json({ status: "ACCESS_DENIED" });
@@ -50,9 +56,22 @@ export async function POST(request: Request) {
         language,
         minimumTrust:
           body.reviewedOnly === false ? "MACHINE_SUPPORTED" : "HUMAN_REVIEWED",
+        ...(asOf ? { asOf } : {}),
       }),
     });
   } catch (error) {
+    if (
+      asOf &&
+      error instanceof Error &&
+      error.message.includes("AS_OF_BEFORE_FIRST_REVISION")
+    )
+      return NextResponse.json({
+        status: "NO_CANDIDATES",
+        answer: null,
+        claims: [],
+        evidence: [],
+        warnings: ["AS_OF_BEFORE_FIRST_REVISION"],
+      });
     const unavailable =
       error instanceof Error && /^AKP 503/u.test(error.message);
     return NextResponse.json({
@@ -66,14 +85,23 @@ export async function POST(request: Request) {
     { body: string; revision: string } | null
   >();
   for (const id of new Set(result.claims.map((c) => c.citation.documentId))) {
+    // An as-of answer cites an earlier revision: fetch the text at it.
+    const revision = result.asOf?.revision;
     const document = await akpOptional<{
       body: string;
       current_revision: string;
-    }>(`/v1/documents/${encodeURIComponent(id)}`);
+      revision?: string;
+    }>(
+      `/v1/documents/${encodeURIComponent(id)}` +
+        (revision ? `?revision=${encodeURIComponent(revision)}` : ""),
+    );
     documents.set(
       id,
       document
-        ? { body: document.body, revision: document.current_revision }
+        ? {
+            body: document.body,
+            revision: document.revision ?? document.current_revision,
+          }
         : null,
     );
   }

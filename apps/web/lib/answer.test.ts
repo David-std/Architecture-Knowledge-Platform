@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  asOfFromDate,
+  asOfLabel,
   isFlagged,
   isReviewed,
   numberCitations,
@@ -78,5 +80,20 @@ describe("screening presentation", () => {
     expect(isFlagged({ screening: { outcome: "CLEAR" } })).toBe(false);
     expect(isFlagged({ screening: { outcome: "NOT_SCREENED" } })).toBe(false);
     expect(isFlagged({})).toBe(false);
+  });
+});
+
+describe("asOfFromDate", () => {
+  it("reads a picked day as its last instant in UTC", () => {
+    expect(asOfFromDate("2026-03-01")).toBe("2026-03-01T23:59:59.999Z");
+  });
+  it("ignores anything that is not a calendar date", () => {
+    expect(asOfFromDate("")).toBeUndefined();
+    expect(asOfFromDate("2026-13-40")).toBeUndefined();
+    expect(asOfFromDate("yesterday")).toBeUndefined();
+    expect(asOfFromDate(undefined)).toBeUndefined();
+  });
+  it("labels an as-of time as a Spanish date", () => {
+    expect(asOfLabel("2026-03-01T23:59:59.999Z")).toBe("1 de marzo de 2026");
   });
 });

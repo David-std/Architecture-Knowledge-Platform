@@ -46,3 +46,7 @@ The browser walks the promotion and the next session (step J3). A run with two l
 | Quality findings are triaged by a person                                 | Controles de calidad (`/admin/assurance`)   | Browser: step 9                                                                                   |
 
 **Gap:** revoking a principal and then reaching its references through another channel is proven through the API (`workspace-coordination`), not in the browser.
+
+## As of a date
+
+Preguntar and Buscar take a date ("Según lo aprobado al"). The answer or the results then read the approved knowledge as it stood at the end of that day; a note states the date and the revision used, and the cited text is the text of that revision. A date before the first publication says so plainly. Browser: step "search as of a date"; API: `as-of-search.integration.test.ts`.
