@@ -21,6 +21,7 @@ interface BriefTextHit {
 
 interface BriefTextResponse {
   view: "BRIEF";
+  asOf?: { revision: string; committedAt: string };
   retrievalOutcome: string;
   degraded?: boolean;
   warnings?: string[];
@@ -71,6 +72,10 @@ export function isBriefSearchResponse(
 
 export function briefSearchText(response: BriefTextResponse): string {
   const head = [`outcome ${response.retrievalOutcome}`];
+  if (response.asOf)
+    head.push(
+      `as of ${response.asOf.committedAt} (revision ${response.asOf.revision.slice(0, 12)})`,
+    );
   if (response.degraded) head.push("degraded");
   if (response.warnings?.length)
     head.push(`warnings ${response.warnings.join(",")}`);

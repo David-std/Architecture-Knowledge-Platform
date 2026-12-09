@@ -10,6 +10,7 @@ import {
 import { parseWikiLinks } from "@akp/vault-importer";
 import {
   createConfiguredEmbeddingProvider,
+  markdownDocumentTitle,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
@@ -375,7 +376,7 @@ async function synchronizeManagedPathsCore(
           options.vaultId,
           managedPath,
           externalId,
-          String(data.title ?? path.posix.basename(change.path, ".md")),
+          markdownDocumentTitle(data.title, parsed.content, change.path),
           String(data.type ?? "source-summary"),
           options.revision,
           parsed.content,

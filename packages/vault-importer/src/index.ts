@@ -10,7 +10,9 @@ import {
   embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
+  fileNameTitle,
   firstMarkdownHeadingLabel,
+  markdownDocumentTitle,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
   serializeEmbeddingRuntime,
@@ -215,13 +217,6 @@ function portableVaultPathKey(input: string): string {
     throw new Error(`VAULT_NON_PORTABLE_PATH:${input}`);
   }
   return normalized.toLocaleLowerCase("en-US");
-}
-
-function slugTitle(relativePath: string): string {
-  return path
-    .basename(relativePath, path.extname(relativePath))
-    .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function uniqueAliases(values: readonly string[]): string[] {
@@ -725,13 +720,13 @@ export async function inspectVault(
     }
 
     const body = parsed.content.trim();
-    const slugFallbackTitle = slugTitle(relativePath);
+    const slugFallbackTitle = fileNameTitle(relativePath);
     const declaredTitle =
       typeof frontmatter.title === "string" ? frontmatter.title.trim() : "";
     const headingFallback = declaredTitle
       ? null
       : firstMarkdownHeadingLabel(body);
-    const title = declaredTitle || headingFallback || slugFallbackTitle;
+    const title = markdownDocumentTitle(frontmatter.title, body, relativePath);
     const aliases = uniqueAliases([
       ...asStrings(frontmatter.aliases),
       ...(!declaredTitle &&

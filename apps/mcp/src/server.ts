@@ -10,6 +10,7 @@ import {
   QueryIntent,
   SearchRequest,
   DecidedKindsFilter,
+  SearchWithSourceCandidatesRequest,
   TrustTier,
 } from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
@@ -673,6 +674,9 @@ export function createMcpServer(): McpServer {
         minimumTrust: TrustTier.default("HUMAN_REVIEWED"),
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).default("EXCLUDE"),
         lexicalRanking: LexicalRanking.optional(),
+        asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
+          "Answer from the approved knowledge as it stood at this ISO 8601 time or managed Git commit; citations then name that revision.",
+        ),
       },
     },
     async (input) =>
@@ -692,6 +696,9 @@ export function createMcpServer(): McpServer {
       inputSchema: {
         ...SearchRequest.shape,
         decidedKinds: DecidedKindsFilter.optional(),
+        asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
+          "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
+        ),
         view: z
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")

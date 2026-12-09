@@ -890,6 +890,10 @@ program
     "Per hit only identity, title, section, trust, screening and excerpt",
     false,
   )
+  .option(
+    "--as-of <time-or-commit>",
+    "Read the approved knowledge as it stood at an ISO 8601 time or managed commit",
+  )
   .action(
     async (
       query: string,
@@ -901,6 +905,7 @@ program
         limit: number;
         mode: string;
         brief: boolean;
+        asOf?: string;
       },
     ) => {
       const scope = await resolveCliVaultSelection({
@@ -926,6 +931,7 @@ program
             limit: options.limit,
             mode: options.mode,
             ...(options.brief ? { view: "BRIEF" } : {}),
+            ...(options.asOf ? { asOf: options.asOf } : {}),
           }),
         }),
       );
@@ -941,6 +947,10 @@ program
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--intent <intent>", "Retrieval intent", "CONCEPTUAL")
   .option("--max-tokens <number>", "Context budget", positiveInteger, 6000)
+  .option(
+    "--as-of <time-or-commit>",
+    "Read the approved knowledge as it stood at an ISO 8601 time or managed commit",
+  )
   .action(
     async (
       query: string,
@@ -951,6 +961,7 @@ program
         federated: boolean;
         intent: string;
         maxTokens: number;
+        asOf?: string;
       },
     ) => {
       const scope = await resolveCliVaultSelection({
@@ -975,6 +986,7 @@ program
             federated: options.federated,
             intent: options.intent,
             maxTokens: options.maxTokens,
+            ...(options.asOf ? { asOf: options.asOf } : {}),
           }),
         }),
       );

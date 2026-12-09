@@ -718,6 +718,18 @@ export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
   decidedKinds: DecidedKindsFilter.optional(),
   /**
+   * Search the approved knowledge as it stood at this time (ISO 8601) or
+   * managed Git commit (40 hex characters): the last managed commit at or
+   * before it. Permissions are checked as they are now (ADR 0007).
+   */
+  asOf: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:[0-9a-f]{40}|\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)?)$/u,
+    )
+    .optional(),
+  /**
    * FULL returns every field, including ranking traces. BRIEF returns per hit
    * only its identity, title, section, trust, lifecycle, source screening and
    * a query-focused excerpt of about 480 characters, with the search outcome
@@ -1279,6 +1291,11 @@ export const ContextRequest = SearchRequest.extend({
   reasoningMode: z.enum(["DIRECT", "PLAN"]).default("DIRECT"),
   sessionId: z.string().guid().optional(),
   objectRefId: z.string().guid().optional(),
+  /**
+   * Build the packet from the approved knowledge as it stood at this time or
+   * managed commit (ADR 0007). Not with a session or a reasoning plan.
+   */
+  asOf: SearchWithSourceCandidatesRequest.shape.asOf,
 });
 export type ContextRequest = z.infer<typeof ContextRequest>;
 
