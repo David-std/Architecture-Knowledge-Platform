@@ -50,6 +50,7 @@ import {
 } from "../auth.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
+  assertReasoningRetrievalSupported,
   executeApplicationReasoning,
   type ReasoningRetrievalInvocation,
 } from "../reasoning-runtime.js";
@@ -506,17 +507,7 @@ export function registerContextRoutes(
         signal: AbortSignal,
       ): Promise<SearchHit[]> => {
         if (signal.aborted) throw new Error("REASONING_EXECUTION_ABORTED");
-        if (
-          invocation.kind === "TEMPORAL_AT" ||
-          (invocation.kind === "LOAD_RAW" &&
-            (invocation.sourceIds?.length ?? 0) > 0)
-        ) {
-          throw new Error(
-            invocation.kind === "TEMPORAL_AT"
-              ? "REASONING_TEMPORAL_AT_REQUIRES_AS_OF_SEARCH_CONTRACT"
-              : "REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED",
-          );
-        }
+        assertReasoningRetrievalSupported(invocation);
 
         const operatorIntent =
           invocation.kind === "RESOLVE_ENTITY" ||

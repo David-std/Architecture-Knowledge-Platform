@@ -54,6 +54,20 @@ export interface ReasoningRetrievalInvocation {
   maxBytes?: number;
 }
 
+/**
+ * Retrieval kinds a plan may name but the HTTP retrieval delegate cannot honour
+ * yet. They fail closed: an as-of step never silently runs as a current-time
+ * search, and a raw-source filter never widens to every source.
+ */
+export function assertReasoningRetrievalSupported(
+  invocation: ReasoningRetrievalInvocation,
+): void {
+  if (invocation.kind === "TEMPORAL_AT")
+    throw new Error("REASONING_TEMPORAL_AT_REQUIRES_AS_OF_SEARCH_CONTRACT");
+  if (invocation.kind === "LOAD_RAW" && (invocation.sourceIds?.length ?? 0) > 0)
+    throw new Error("REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED");
+}
+
 export type ReasoningRetrievalDelegate = (
   invocation: ReasoningRetrievalInvocation,
   signal: AbortSignal,
