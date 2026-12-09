@@ -661,3 +661,42 @@ describe("buildAnswerContext", () => {
     ).toEqual([]);
   });
 });
+
+describe("expanded documents and the Writer passage limit", () => {
+  it("never supplies a passage longer than one Writer passage", () => {
+    // Two long documents of many sections: supplying either whole within the
+    // remaining slots would need passages over 20,000 characters.
+    const body = (word: string) =>
+      Array.from(
+        { length: 20 },
+        (_, index) => `# Part ${index}\n` + `${word} `.repeat(400),
+      ).join("\n\n");
+    const make = (id: string, text: string): AnswerContextDocument => ({
+      id: hit(id, 0).documentId,
+      vaultId: hit(id, 0).vaultId,
+      revision: "r1",
+      path: `notes/${id}.md`,
+      body: text,
+    });
+    const first = make("1", body("alpha"));
+    const second = make("2", body("beta"));
+    const documents = new Map([first, second].map((d) => [d.id, d]));
+    const context = buildAnswerContext(
+      [
+        { ...hit("1", 1), excerpt: "alpha ".repeat(5) } as SearchHit,
+        { ...hit("2", 0.5), excerpt: "beta ".repeat(5) } as SearchHit,
+      ],
+      documents,
+      { rankedPassages: 4, expandedDocuments: 2, contextChars: 48_000 },
+    );
+    expect(context.length).toBeGreaterThan(0);
+    expect(context.length).toBeLessThanOrEqual(16);
+    for (const passage of context) {
+      expect(passage.text.length).toBeLessThanOrEqual(20_000);
+      const source = documents.get(passage.documentId)!.body;
+      expect(source.slice(passage.startUtf16, passage.endUtf16)).toBe(
+        passage.text,
+      );
+    }
+  });
+});

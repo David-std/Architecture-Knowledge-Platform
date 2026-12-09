@@ -246,19 +246,27 @@ export function splitDocumentSections(
 }
 
 /** Joins the shortest adjacent pair until at most `count` sections remain. */
+/** The Writer contract rejects a passage longer than this (answer-writer-request). */
+const WRITER_PASSAGE_MAX_CHARS = 20_000;
+
 function joinNeighbours(
   sections: readonly { startUtf16: number; endUtf16: number }[],
   count: number,
 ): { startUtf16: number; endUtf16: number }[] {
   const joined = sections.map((section) => ({ ...section }));
+  const pairLength = (i: number) =>
+    joined[i + 1]!.endUtf16 - joined[i]!.startUtf16;
   while (joined.length > Math.max(1, count)) {
-    let best = 0;
-    for (let i = 1; i + 1 < joined.length; i += 1)
+    // Join the shortest neighbouring pair that still fits one Writer passage;
+    // when none fits, stop: the caller then does not supply it whole.
+    let best = -1;
+    for (let i = 0; i + 1 < joined.length; i += 1)
       if (
-        joined[i + 1]!.endUtf16 - joined[i]!.startUtf16 <
-        joined[best + 1]!.endUtf16 - joined[best]!.startUtf16
+        pairLength(i) <= WRITER_PASSAGE_MAX_CHARS &&
+        (best < 0 || pairLength(i) < pairLength(best))
       )
         best = i;
+    if (best < 0) break;
     joined.splice(best, 2, {
       startUtf16: joined[best]!.startUtf16,
       endUtf16: joined[best + 1]!.endUtf16,
