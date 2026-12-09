@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -1460,6 +1460,199 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
           "page link targets the original: " + href,
         );
         assert.ok(href.endsWith("#page=2"), "page link opens p. 2: " + href);
+      },
+    );
+
+    await browserStep(
+      t,
+      "J3 agent promotion approved by keyboard and found next session",
+      pages,
+      async () => {
+        // An agent records a finding and asks to promote it, as in J3.
+        const suffix = randomUUID().slice(0, 8);
+        const j3Session = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 promotion " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        const agent = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/agent-processes", {
+            method: "POST",
+            body: {
+              label: "Browser J3 agent",
+              durationMinutes: 30,
+              allowedActions: [
+                "workspace:read",
+                "workspace:claim",
+                "workspace:event:append",
+                "knowledge:read",
+                "knowledge:propose",
+              ],
+            },
+          })
+        ).payload;
+        const j3Claim = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/claims", {
+            method: "POST",
+            token: agent.token,
+            body: { workKey: "browser/j3-" + suffix, leaseSeconds: 300 },
+          })
+        ).payload;
+        const finding = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/events", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              eventType: "FINDING",
+              claimId: j3Claim.id,
+              fencingToken: j3Claim.fencingToken,
+              payload: {
+                summary: "Parked deliveries need jitter before retrying.",
+              },
+            },
+          })
+        ).payload;
+        const findingId = String(finding.id);
+        const title = "Browser J3 retry jitter " + suffix;
+        const promotedPath = "browser/j3-retry-jitter-" + suffix + ".md";
+        const promotion = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/promotions", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              evidenceEventIds: [findingId],
+              summary: "Promote retry jitter",
+              changes: [
+                {
+                  path: promotedPath,
+                  content:
+                    "---\ntype: rule\nstatus: proposed\nknowledge_layer: project\n---\n# " +
+                    title +
+                    "\n\nParked webhook deliveries add random jitter to each retry so that they do not retry against one receiver at the same moment.\n",
+                  reason: "Promote the jitter finding.",
+                },
+              ],
+            },
+          })
+        ).payload;
+
+        // The reviewer sees where the proposal came from.
+        await adminPage.goto(ADMIN_WEB + "/reviews/" + promotion.reviewId);
+        const origin = adminPage.getByRole("region", {
+          name: "Propuesta por un agente",
+        });
+        await origin.waitFor();
+        const originText = await origin.innerText();
+        assert.match(originText, new RegExp("hallazgo nº " + findingId));
+        assert.equal(
+          await origin
+            .getByRole("link", { name: "sesión de trabajo" })
+            .getAttribute("href"),
+          "/sessions/" + j3Session.id,
+        );
+
+        // Keyboard only: Tab from the top of the page to the reason, type
+        // it, Tab to the approve button and press Enter.
+        const isFocused = (locator) =>
+          locator.evaluate((element) => element === document.activeElement);
+        const tabTo = async (locator, label, limit) => {
+          for (let presses = 0; presses < limit; presses += 1) {
+            if (await isFocused(locator)) return presses;
+            await adminPage.keyboard.press("Tab");
+          }
+          assert.fail("Tab never reached " + label);
+        };
+        await adminPage.evaluate(() => {
+          document.activeElement instanceof HTMLElement &&
+            document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        const reason = adminPage.locator('input[name="reason"]').first();
+        const approve = adminPage.getByRole("button", {
+          name: "Aprobar y publicar",
+        });
+        await tabTo(reason, "the reason field", 200);
+        await adminPage.keyboard.type("Cites the agent finding.");
+        await tabTo(approve, "the approve button", 5);
+        await adminPage.keyboard.press("Enter");
+        await adminPage
+          .getByText("APPROVED", { exact: true })
+          .first()
+          .waitFor();
+
+        // The worker indexes the publication; a new session finds it.
+        const drain = spawnSync("pnpm", ["--filter", "@akp/worker", "start"], {
+          cwd: ROOT,
+          env: {
+            ...process.env,
+            AKP_WORKER_DRAIN: "true",
+            AKP_WORKER_DRAIN_DEADLINE_MS: "20000",
+            AKP_MANAGED_REPO: MANAGED_REPO,
+          },
+          encoding: "utf8",
+          timeout: 180_000,
+          shell: process.platform === "win32",
+        });
+        // The drain report is one JSON line, on stderr when the drain fails.
+        const drainReport = ((drain.stdout ?? "") + "\n" + (drain.stderr ?? ""))
+          .split("\n")
+          .reverse()
+          .map((line) => {
+            try {
+              return JSON.parse(line);
+            } catch {
+              return null;
+            }
+          })
+          .find((entry) => entry?.mode === "DRAIN");
+        // The E2E also seeds assurance and connector work that never
+        // settles, so the drain ends at its deadline; what matters here is
+        // that every index delivery, the publication's included, succeeded.
+        assert.ok(
+          drainReport?.deliveries?.total > 0 &&
+            drainReport.deliveries.nonTerminal === 0 &&
+            drainReport.deliveries.quarantined === 0,
+          "worker drain: " +
+            (drain.stdout ?? "").slice(-1500) +
+            (drain.stderr ?? "").slice(-1500),
+        );
+        const nextSession = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 next session " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        assert.notEqual(
+          nextSession.contextRevisionSetHash,
+          j3Session.contextRevisionSetHash,
+        );
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries " + suffix) +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        // The published document is a visible result linking to it.
+        const published = adminPage
+          .getByRole("link", { name: new RegExp(suffix) })
+          .first();
+        await published.waitFor({ timeout: 20_000 });
+        assert.match(
+          (await published.getAttribute("href")) ?? "",
+          /^\/documents\//u,
+        );
       },
     );
 
