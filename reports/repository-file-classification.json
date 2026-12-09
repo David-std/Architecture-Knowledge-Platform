@@ -592,6 +592,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/governed-product-flow.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
