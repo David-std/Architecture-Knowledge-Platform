@@ -95,7 +95,7 @@ This implementation and coverage audit is now supported by a **bounded S1 accept
 
 - [ ] Use exact answer-bearing source spans on new independent positive/negative multilingual holdouts (not F3 tuning).
 - [ ] Compare **one** maintained reader/verifier to a published specialized alternative, while holding candidates/model budget constant. Keep failing question class taxonomy, not corpus-specific rules.
-- [x] Measure full-vault vs compact packet with **real model tokens** and answer accuracy (raw-file development pack, Qwen2.5 tokenizer: compact 1,481 tokens and 46/54 correct, full vault 13,651 tokens and 53/54; `char/4` is about 8% low and stays labelled approximate). The manual-search baseline is still open.
+- [x] Measure full-vault vs compact packet with **real model tokens** and answer accuracy (raw-file development pack, Qwen2.5 tokenizer: compact 1,481 tokens and 46/54 correct, full vault 13,651 tokens and 53/54; `char/4` is about 8% low and stays labelled approximate). Manual search over the original files answered 54/54 on the same pack; a paired run on a larger vault is still needed.
 - [x] Remove rejected shadow/translation alternatives and aliases after proof of zero consumers: every REJECTED and RETIRED technique in `policies/s2-technique-disposition.json` lists no remaining files, the evaluation-only NLI verifier left product code, and query translation is now a measured opt-in rather than a rejected path.
 - **Done when:** evidence gate passes prespecified precision, FAR and latency plus measured token saving with no loss of answer coverage.
 

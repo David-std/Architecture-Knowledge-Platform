@@ -255,3 +255,15 @@ On the raw-file development pack (24 documents, 60 questions) with the final con
 The `char/4` estimate is about 8% below the real count (ratio 0.917), so it stays labelled approximate.
 
 What it shows: on a vault this small, compact context uses about nine times fewer tokens but answers seven fewer questions correctly; the losses are the retrieval and table misses listed above, which the full vault does not have. Compact context is needed when a vault exceeds the Writer's context; when the whole authorized vault fits, sending it is more accurate. Choosing between them by the authorized vault's real token size is the next candidate, to be measured on a new held-out pack and a larger vault before it changes any default. Evidence: ignored `reports/local/rawqa-dev3/s2-8-tokens.json` and the judge outputs kept with it.
+
+### Manual-search baseline (S2.3, 2026-12-09)
+
+The same 60 development questions were answered without AKP, the way someone works in a plain file vault: a separate model instance opened the 24 original files (PDF, DOCX, PPTX, XLSX, PNG, HTML, Markdown), extracted text where needed, searched it with plain text search and answered with the file and quote behind each fact. Two independent judges graded it with the development protocol.
+
+| Arm                                   | Context the answerer read               | Correct (both judges) | Unanswerable abstained | Claims unsupported | Claims partial |
+| ------------------------------------- | --------------------------------------- | --------------------- | ---------------------- | ------------------ | -------------- |
+| AKP compact context                   | 1,481 tokens per question               | 46/54                 | 6/6                    | 0                  | 5              |
+| Full vault in the Writer prompt       | 13,651 tokens per question              | 53/54                 | 6/6                    | 0                  | 0              |
+| Manual search over the original files | every file opened once (24), 7 searches | 54/54                 | 6/6                    | 0                  | 13 and 21      |
+
+What it shows: on a 24-document corpus a careful reader who opens every file answers everything, and the full vault in one prompt nearly does too; AKP's retrieved context answers fewer questions here. The manual arm's partial claims paraphrase its quotes instead of citing an exact span, which AKP's citations do by construction. The comparison does not show AKP's value on a corpus this small: it shows that retrieval quality, not the Writer, is what separates the arms, and that the manual and full-vault strategies stop working once a vault no longer fits in one reading or one prompt, which this pack does not test. A paired run on a larger vault, with the same questions for all three arms, is what decides between them.
