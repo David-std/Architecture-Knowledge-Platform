@@ -303,6 +303,8 @@ With a per-document cap of 4, single-request Answer rose from 22 to 24 correct a
 
 ### Measured agent cost on the large vault (2026-12-09)
 
+**Correction (same day).** Every AKP arm in this section and in the sealed held-out section below ran with the vector channel off: the benchmark server lacked `AKP_VECTOR_ENABLED=true`, so Search used only the exact and lexical channels although the vault had an active E5 generation, and nothing in the responses said so (fixed: Search and Context now report `VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION`). The manual arms also read the live repository files, some edited after ingestion. These rows therefore compare manual search with lexical-only AKP; the comparison is repeated on a new sealed set with vectors on and both arms reading the same frozen snapshot of the ingested documents.
+
 Final-context tokens mix the agent's own reasoning with what it read, so each arm was run again with a single command-line tool that logs every character it prints: a manual tool (file list, regular-expression search with context, line-range reads) and an AKP tool (BRIEF Search, a bounded passage around a hit, a document line range). Same 40 development questions, same answer format with exact quotes, two judges per arm.
 
 | Arm                                                       | Correct (both judges) | Wrong | Characters read | Tool calls | Final context tokens |
