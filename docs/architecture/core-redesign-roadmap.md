@@ -184,9 +184,9 @@ Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md
 - [x] Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
 - [x] Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
 - [x] Browser steps for J1: the source page shows a PDF source with its classification proposal, the label's passage and its link to the original at that page; the upload panel's knowledge base, boundary checkboxes and file button are reachable and operable by keyboard (no upload is submitted: the E2E has no extraction worker or object store).
-- [ ] Browser steps for J3's promotion and the next session.
-- [ ] Keyboard-only walk-through beyond the skip link and the focus order axe checks.
-- [ ] Multimodal document preview.
+- [x] Browser steps for J3's promotion and the next session: an agent process records a finding and requests a promotion; the review page states that an agent proposed it, from which session and citing which findings; the operator approves it; the worker indexes the publication; a new session's search lists the published document.
+- [x] Keyboard-only walk-through beyond the skip link and the focus order axe checks: the J3 approval is done with Tab from the top of the review page to the reason, typing, Tab to "Aprobar y publicar" and Enter; the J1 upload panel is reached and operated with Tab and Space.
+- [x] Multimodal document preview: the source page shows the original beside its extracted fragments (PDFs open at a fragment's page, PNG/JPEG/WebP images inline, Markdown and plain text inline as unrendered text); other formats, such as DOCX, are offered as a download beside their fragments.
 
 ### W3 checklist (2026-12-03)
 

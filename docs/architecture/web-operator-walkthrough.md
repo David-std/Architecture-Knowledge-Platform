@@ -28,13 +28,13 @@ All operator pages read in Spanish, in words a person uses; values that only mat
 
 ## J3 Coordinated task
 
-| Step                                                                         | Web page                                         | Evidence                                                                                              |
-| ---------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| A session with its people and agent identities, work claimed and its turn    | Sesión de trabajo con agentes (`/sessions/{id}`) | Browser: steps 1 and 7                                                                                |
-| Agent A hands off; agent B resumes; the old turn fails                       | Sesión: "Hallazgos, traspasos y bloqueos"        | Browser: step 7; API: `collaborative-journey.integration.test.ts` (PR #136), `workspace-coordination` |
-| The finding becomes a promotion, a person approves, the next session sees it | Revisiones; Inicio                               | API: `collaborative-journey.integration.test.ts` (PR #136), `governed-product-flow`                   |
+| Step                                                                         | Web page                                                      | Evidence                                                                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| A session with its people and agent identities, work claimed and its turn    | Sesión de trabajo con agentes (`/sessions/{id}`)              | Browser: steps 1 and 7                                                                                                                  |
+| Agent A hands off; agent B resumes; the old turn fails                       | Sesión: "Hallazgos, traspasos y bloqueos"                     | Browser: step 7; API: `collaborative-journey.integration.test.ts` (PR #136), `workspace-coordination`                                   |
+| The finding becomes a promotion, a person approves, the next session sees it | Revisión (`/reviews/{id}`): "Propuesta por un agente"; Buscar | Browser: step J3 (approved with the keyboard only); API: `collaborative-journey.integration.test.ts` (PR #136), `governed-product-flow` |
 
-**Gap:** the browser shows the handoff but does not walk the promotion and the next session; a run with two live model-driven agents is still to do.
+The browser walks the promotion and the next session (step J3). A run with two live model-driven agents was measured on 2026-12-09 against a shared-folder workflow (S3.10, recorded on the RAG answer-quality branch). **Remaining gap:** search lists the published document once per matching unit and titles it with its file name.
 
 ## J4 External work
 
