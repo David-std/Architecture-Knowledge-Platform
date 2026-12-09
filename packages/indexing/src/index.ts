@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { documentArtifactGeneratedSections } from "@akp/contracts";
 import path from "node:path";
 import matter from "gray-matter";
 import type { Postgres } from "@akp/postgres";
@@ -521,7 +522,11 @@ async function rebuildChangedUnits(
 
   const parsed = activeDocuments.map((document) => ({
     document,
-    units: parseKnowledgeUnits(document.title, document.body_cache),
+    units: parseKnowledgeUnits(document.title, document.body_cache, {
+      generatedSections: documentArtifactGeneratedSections(
+        document.frontmatter,
+      ),
+    }),
     lexicalContextByUnitKey: tableRowLexicalContextByUnitKey(
       document.title,
       document.body_cache,

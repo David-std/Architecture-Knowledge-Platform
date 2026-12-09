@@ -124,7 +124,10 @@ export function lineAt(body: string, offset: number): number {
   return line;
 }
 
-/** Drops the ingestion locator comment lines, which carry no content. */
+/**
+ * Drops the ingestion locator comments, on their own lines or inline, which
+ * carry no content. Other comments are kept.
+ */
 export function withoutLocatorComments(text: string): string {
-  return text.replace(/^<!-- akp-locator:[^\n]*-->[ \t]*(?:\n|$)/gmu, "");
+  return text.replace(/<!--\s*akp-locator:[^>]*?-->[ \t]*\n?/gu, "");
 }

@@ -1,3 +1,4 @@
+import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
 import { recoveryHint } from "./recovery-hints.js";
 import { config } from "dotenv";
@@ -689,19 +690,23 @@ export function createMcpServer(): McpServer {
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")
           .describe(
-            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and excerpt. FULL adds ranking traces and retrieval plans.",
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and a query-focused excerpt (read more with akp_read_passage). FULL adds ranking traces, retrieval plans and the whole excerpt.",
           ),
       },
     },
-    async (input) =>
-      compactTextResult(
-        hitsFirst(
-          await api("/v1/search", {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
-        ),
-      ),
+    async (input) => {
+      const response = await api("/v1/search", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return isBriefSearchResponse(response)
+        ? {
+            content: [
+              { type: "text" as const, text: briefSearchText(response) },
+            ],
+          }
+        : compactTextResult(hitsFirst(response));
+    },
   );
 
   server.registerTool(

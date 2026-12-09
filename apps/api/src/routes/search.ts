@@ -1,3 +1,4 @@
+import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { briefSearchResponse } from "../search-brief.js";
 import {
   effectiveHybridFusion,
@@ -240,37 +241,40 @@ export function registerSearchRoutes(
           db,
           scopedRequest,
           actorScope,
-          {
-            plan,
-            vaultIds,
-            graphScopes,
-            rawScopes,
-            ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-            ...(useTransformer && dependencies.queryTransformer
-              ? {
-                  queryTransformer: dependencies.queryTransformer,
-                  queryTransformActorId: actor.id,
-                  queryTransformTraceId: request.id,
-                }
-              : {}),
-            warningSink: passWarnings,
-            ...(decidedKinds ? { decidedSourceKinds: decidedKinds } : {}),
-            availableChannelSink: availableChannels,
-            assistedQuerySink: (variants) => {
-              assistedQueries = [...variants];
+          scopedRetrievalOptions(
+            {
+              plan,
+              vaultIds,
+              graphScopes,
+              rawScopes,
+              codeCandidates: projectCode?.candidates,
+              transformer:
+                useTransformer && dependencies.queryTransformer
+                  ? {
+                      port: dependencies.queryTransformer,
+                      actorId: actor.id,
+                      traceId: request.id,
+                    }
+                  : undefined,
+              pathAuthorizer,
+              truthConsistency: parsed.data.truthConsistency ?? "STRICT",
+              onTruthState: (state) => {
+                passTruth = state;
+              },
+              warningSink: passWarnings,
+              availableChannelSink: availableChannels,
+              vaultOptions: { ...vaultRanking, ...vaultReranker },
             },
-            answerabilityCandidateSink: (pool) => {
-              candidates = pool;
+            {
+              ...(decidedKinds ? { decidedSourceKinds: decidedKinds } : {}),
+              assistedQuerySink: (variants) => {
+                assistedQueries = [...variants];
+              },
+              answerabilityCandidateSink: (pool) => {
+                candidates = pool;
+              },
             },
-            ...vaultReranker,
-            ...vaultRanking,
-            authorizationResolved: true,
-            pathAuthorizer,
-            truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-            truthStateSink: (state) => {
-              passTruth = state;
-            },
-          },
+          ),
         );
         const pool = candidates ?? passHits;
         const admissionStart = performance.now();
@@ -528,7 +532,11 @@ export function registerSearchRoutes(
       };
       if (parsed.data.view !== "BRIEF") return response;
       return {
-        ...briefSearchResponse(response),
+        ...briefSearchResponse(
+          response,
+          [parsed.data.query, ...authorizedAssistedQueries],
+          parsed.data.limit,
+        ),
         ...(sourceDiscoveryRun
           ? {
               sourceCandidates: response.sourceCandidates,

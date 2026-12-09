@@ -6333,8 +6333,10 @@ components:
           description: >
             Search only. FULL returns every field, including ranking traces.
             BRIEF returns per hit only its identity, title, section, trust,
-            lifecycle, source screening and excerpt, with the search outcome,
-            warnings and noAnswer; Context ignores it.
+            lifecycle, source screening and a query-focused excerpt (at most
+            about 480 characters; read more with the document unit window),
+            with the search outcome, warnings and noAnswer. Exploratory hits
+            only fill what supported hits leave of `limit`. Context ignores it.
         lexicalRanking:
           type: string
           enum: [BM25, ALL_TERMS]
