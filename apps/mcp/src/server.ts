@@ -1,3 +1,4 @@
+import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
 import { recoveryHint } from "./recovery-hints.js";
 import { config } from "dotenv";
@@ -426,10 +427,16 @@ export function createMcpServer(): McpServer {
         packetMode: z
           .enum(["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"])
           .default("COMPACT_AGENT_PACKET"),
+        view: z
+          .enum(["FULL", "BRIEF"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): open claims with fences, handoffs, findings, decisions, blockers and cited context items. FULL adds revision sets, the knowledge profile, the raw event log and ranking traces.",
+          ),
       },
     },
     async ({ sessionId, ...body }) =>
-      textResult(
+      (body.view === "BRIEF" ? compactTextResult : textResult)(
         await api(`/v1/sessions/${encodeURIComponent(sessionId)}/bootstrap`, {
           method: "POST",
           body: JSON.stringify(body),
@@ -689,19 +696,23 @@ export function createMcpServer(): McpServer {
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")
           .describe(
-            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and excerpt. FULL adds ranking traces and retrieval plans.",
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and a query-focused excerpt (read more with akp_read_passage). FULL adds ranking traces, retrieval plans and the whole excerpt.",
           ),
       },
     },
-    async (input) =>
-      compactTextResult(
-        hitsFirst(
-          await api("/v1/search", {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
-        ),
-      ),
+    async (input) => {
+      const response = await api("/v1/search", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return isBriefSearchResponse(response)
+        ? {
+            content: [
+              { type: "text" as const, text: briefSearchText(response) },
+            ],
+          }
+        : compactTextResult(hitsFirst(response));
+    },
   );
 
   server.registerTool(

@@ -1,3 +1,6 @@
+import { withoutLocatorComments } from "./document-window.js";
+import { focusedExcerpt } from "./focused-excerpt.js";
+
 /**
  * The BRIEF view of a Search response: per hit only what an agent needs to
  * decide what to read next. Ranking traces, plans and index revisions stay in
@@ -29,7 +32,10 @@ export interface BriefHit {
   excerpt: string;
 }
 
-export function briefHit(hit: BriefSource): BriefHit {
+export function briefHit(
+  hit: BriefSource,
+  queries: readonly string[] = [],
+): BriefHit {
   const section = hit.headingPath?.filter(Boolean).join(" > ");
   return {
     documentId: hit.documentId,
@@ -42,25 +48,77 @@ export function briefHit(hit: BriefSource): BriefHit {
     ...(hit.screening ? { screening: hit.screening.outcome } : {}),
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
-    excerpt: hit.excerpt,
+    excerpt: focusedExcerpt(withoutLocatorComments(hit.excerpt), queries),
   };
 }
 
-export function briefSearchResponse(response: {
-  retrievalOutcome: string;
-  degraded: boolean;
-  warnings: readonly string[];
-  hits: readonly BriefSource[];
-  exploratoryHits: readonly BriefSource[];
-  noAnswer?: unknown;
-}) {
+/**
+ * `queries` are the query and its authorized variants; each excerpt is cut
+ * to the part that shares the most of their terms.
+ */
+export function briefSearchResponse(
+  response: {
+    retrievalOutcome: string;
+    degraded: boolean;
+    warnings: readonly string[];
+    hits: readonly BriefSource[];
+    exploratoryHits: readonly BriefSource[];
+    noAnswer?: unknown;
+  },
+  queries: readonly string[] = [],
+  /**
+   * The requested number of results: exploratory hits only fill what the
+   * supported hits leave of it.
+   */
+  limit?: number,
+) {
+  const exploratory =
+    limit === undefined
+      ? response.exploratoryHits
+      : response.exploratoryHits.slice(
+          0,
+          Math.max(0, limit - response.hits.length),
+        );
+  const shown: BriefHit[] = [];
+  const distinct = (hits: readonly BriefSource[]) =>
+    hits
+      .map((hit) => briefHit(hit, queries))
+      .filter((hit) => {
+        if (shown.some((earlier) => repeats(earlier, hit))) return false;
+        shown.push(hit);
+        return true;
+      });
+  const hits = distinct(response.hits);
   return {
     view: "BRIEF" as const,
     retrievalOutcome: response.retrievalOutcome,
     degraded: response.degraded,
     warnings: response.warnings,
-    hits: response.hits.map(briefHit),
-    exploratoryHits: response.exploratoryHits.map(briefHit),
+    hits,
+    exploratoryHits: distinct(exploratory),
     ...(response.noAnswer ? { noAnswer: response.noAnswer } : {}),
   };
+}
+
+/** Excerpt text without Markdown heading markers, ellipses or spacing. */
+function comparableText(excerpt: string): string {
+  return excerpt
+    .replace(/^#{1,6}\s+/gmu, "")
+    .replace(/…/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * A later hit repeats an earlier one when both come from the same document
+ * and one excerpt contains the other: a document, its section and its
+ * paragraph often match the same sentences, and BRIEF shows them once.
+ */
+function repeats(earlier: BriefHit, later: BriefHit): boolean {
+  if (earlier.documentId !== later.documentId) return false;
+  const a = comparableText(earlier.excerpt);
+  const b = comparableText(later.excerpt);
+  if (!a || !b) return false;
+  return a.includes(b) || b.includes(a);
 }

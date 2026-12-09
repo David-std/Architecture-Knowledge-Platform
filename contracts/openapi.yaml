@@ -1050,6 +1050,16 @@ paths:
                   default: COMPACT_AGENT_PACKET
                   enum: [COMPACT_AGENT_PACKET, FULL_CONTEXT_PACKET]
                 objectRefId: { type: string, format: uuid }
+                view:
+                  type: string
+                  default: FULL
+                  enum: [FULL, BRIEF]
+                  description: >-
+                    BRIEF returns only what an agent resumes from: its open
+                    claims with fences, the handoffs, findings, decisions and
+                    blockers left for it, and the cited context items; FULL
+                    adds the revision sets, the knowledge profile, the raw
+                    event log and ranking traces.
       responses:
         "200":
           description: >-
@@ -6333,8 +6343,10 @@ components:
           description: >
             Search only. FULL returns every field, including ranking traces.
             BRIEF returns per hit only its identity, title, section, trust,
-            lifecycle, source screening and excerpt, with the search outcome,
-            warnings and noAnswer; Context ignores it.
+            lifecycle, source screening and a query-focused excerpt (at most
+            about 480 characters; read more with the document unit window),
+            with the search outcome, warnings and noAnswer. Exploratory hits
+            only fill what supported hits leave of `limit`. Context ignores it.
         lexicalRanking:
           type: string
           enum: [BM25, ALL_TERMS]
