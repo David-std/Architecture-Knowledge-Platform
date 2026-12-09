@@ -1,6 +1,5 @@
+import { managedRepositoryPath } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   pathMatchesVaultPrefix,
@@ -32,12 +31,6 @@ import {
   retrievalAuthorizationErrorStatus,
   resolveAuthorizedKnowledgeRetrieval,
 } from "../retrieval/authorized-scope.js";
-
-function managedRepositoryPath(): string {
-  return (
-    process.env.AKP_MANAGED_REPO || path.join(tmpdir(), "akp-managed-knowledge")
-  );
-}
 
 async function resolveDocument(
   db: Postgres,
