@@ -267,3 +267,15 @@ The same 60 development questions were answered without AKP, the way someone wor
 | Manual search over the original files | every file opened once (24), 7 searches | 54/54                 | 6/6                    | 0                  | 13 and 21      |
 
 What it shows: on a 24-document corpus a careful reader who opens every file answers everything, and the full vault in one prompt nearly does too; AKP's retrieved context answers fewer questions here. The manual arm's partial claims paraphrase its quotes instead of citing an exact span, which AKP's citations do by construction. The comparison does not show AKP's value on a corpus this small: it shows that retrieval quality, not the Writer, is what separates the arms, and that the manual and full-vault strategies stop working once a vault no longer fits in one reading or one prompt, which this pack does not test. A paired run on a larger vault, with the same questions for all three arms, is what decides between them.
+
+### Expanding the first documents in the Writer context (2026-12-09)
+
+Diagnosis of the eight development questions that AKP missed and the full vault answered: in three the gold document never reached the context (ranks 3, 7 and 12); in five it was retrieved at rank 1 to 3 but reached the Writer only as an excerpt, without the table header, the entity named earlier, the exception on another page or the figure description the answer needed. Until now only the leading document was expanded. `AKP_ANSWER_EXPANDED_DOCUMENTS` and `AKP_ANSWER_CONTEXT_CHARS` (off by default; default output unchanged) expand the first N retrieved documents whole, or by their sections around the hits, within a shared character budget and the Writer's 16-section limit. Same pack, same retrieval, Writer prompts answered once by a hosted Writer and graded by two independent judges:
+
+| Writer context                       | Correct (both judges) | False abstention | Wrong | Unanswerable answered                            | Claims unsupported |
+| ------------------------------------ | --------------------- | ---------------- | ----- | ------------------------------------------------ | ------------------ |
+| Leading document expanded (default)  | 46/54                 | 7                | 0     | 0/6                                              | 0                  |
+| First 4 documents, 48,000 characters | 50/54                 | 4                | 0     | 1/6 (states the number is absent; no false fact) | 0                  |
+| Full vault (reference)               | 53/54                 | 1                | 0     | 0/6                                              | 0                  |
+
+The four recovered answers are exactly the excerpt cases (a table header, an entity named in an earlier paragraph, an exception on another page, a cross-lingual answer in the second document). The remaining four are the three retrieval misses and one figure. Development evidence only: the option stays off until a held-out run, the large-vault experiment below being the next one.
