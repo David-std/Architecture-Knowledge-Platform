@@ -132,6 +132,16 @@ function managedPath(repositoryPath: string): string {
     : `managed/${normalized}`;
 }
 
+/** A managed document's Markdown body (without frontmatter) at a revision. */
+export async function documentBodyAt(
+  store: Pick<GitKnowledgeStore, "showFile">,
+  revision: string,
+  documentPath: string,
+): Promise<string | null> {
+  const raw = await readAt(store, revision, documentPath);
+  return raw === null ? null : matter(raw).content;
+}
+
 async function readAt(
   store: Pick<GitKnowledgeStore, "showFile">,
   revision: string,
@@ -245,13 +255,39 @@ export function historicalHits(
   });
 }
 
+/**
+ * An indexed hit of a document unchanged since R: its text is the text at R,
+ * so it cites R like every other hit of an as-of answer.
+ */
+export function atRevision(hit: SearchHit, revision: string): SearchHit {
+  return {
+    ...hit,
+    revision,
+    citations: hit.citations.map((citation) =>
+      /^managed\/.+@[0-9a-f]{40}$/u.test(citation)
+        ? citation.replace(/@[0-9a-f]{40}$/u, `@${revision}`)
+        : citation,
+    ),
+  };
+}
+
 /** Reciprocal-rank fusion of indexed and historical candidates. */
 export function fuseAsOf(
   indexed: readonly SearchHit[],
   historical: readonly SearchHit[],
+  revision: string,
+  /** Shared across fusions so one indexed hit stays one object. */
+  retargeted: WeakMap<SearchHit, SearchHit> = new WeakMap(),
 ): SearchHit[] {
   const fused = new Map<SearchHit, number>();
-  indexed.forEach((hit, rank) => fused.set(hit, 1 / (60 + rank + 1)));
+  indexed.forEach((hit, rank) => {
+    let atR = retargeted.get(hit);
+    if (!atR) {
+      atR = atRevision(hit, revision);
+      retargeted.set(hit, atR);
+    }
+    fused.set(atR, 1 / (60 + rank + 1));
+  });
   historical.forEach((hit, rank) => fused.set(hit, 1 / (60 + rank + 1)));
   return [...fused.entries()]
     .sort((left, right) => right[1] - left[1])

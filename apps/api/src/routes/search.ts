@@ -300,6 +300,7 @@ export function registerSearchRoutes(
             },
           ),
         );
+        const retargeted = new WeakMap<SearchHit, SearchHit>();
         const historical = asOfContext
           ? historicalHits(
               asOfContext,
@@ -308,10 +309,15 @@ export function registerSearchRoutes(
             )
           : [];
         const passHits = asOfContext
-          ? fuseAsOf(indexedHits, historical)
+          ? fuseAsOf(indexedHits, historical, asOfContext.revision, retargeted)
           : indexedHits;
         const pool = asOfContext
-          ? fuseAsOf(candidates ?? indexedHits, historical)
+          ? fuseAsOf(
+              candidates ?? indexedHits,
+              historical,
+              asOfContext.revision,
+              retargeted,
+            )
           : (candidates ?? passHits);
         const admissionStart = performance.now();
         const assessment = await assessCandidateAnswerability(

@@ -1,6 +1,6 @@
 # ADR 0007 — As-of retrieval from canonical Git
 
-- **Status:** Accepted by the owner 2026-12-09 (option A of the temporal decision). Phase 1 implemented (`apps/api/src/retrieval/as-of.ts`, `apps/api/test/as-of-search.integration.test.ts`); phases 2–4 open. Search, its MCP tool and BRIEF output accept and report `asOf`.
+- **Status:** Accepted by the owner 2026-12-09 (option A of the temporal decision). Phases 1 and 2 implemented: Search, Context and Answer (and `akp_search`, `akp_build_context`, `akp_answer`) accept `asOf`; tests in `apps/api/test/as-of-search.integration.test.ts` and `apps/api/test/as-of.test.ts`. Context refuses `asOf` with a session or a reasoning plan. Phases 3–4 open.
 - **Date:** 2026-12-09.
 - **Closes when done:** S2.11 (temporal filters constrain expanded and continuation candidates).
 

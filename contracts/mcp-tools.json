@@ -153,6 +153,10 @@
             "PROJECT_CODE"
           ],
           "default": "SOURCE_BACKED"
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -520,6 +524,10 @@
         "lexicalRanking": {
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"]
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     }

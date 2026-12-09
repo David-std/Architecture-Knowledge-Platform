@@ -10,6 +10,7 @@ import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
 import { repositoryPublicationKey } from "../src/projections.js";
+import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 /**
  * As-of search (ADR 0007, phase 1): after a document changes and another is
@@ -39,6 +40,41 @@ let db: Postgres;
 let fixtureRoot: string;
 let managedRepository: string;
 let firstRevision = "";
+let writerPrompts: string[] = [];
+const writer: AnswerWriterProvider = {
+  id: "as-of-writer",
+  model: "as-of-model",
+  modelDigestSha256: createHash("sha256").update("as-of-model").digest("hex"),
+  codeCommitSha: "c".repeat(40),
+  generate: async (bytes: Uint8Array) => {
+    const request = JSON.parse(Buffer.from(bytes).toString("utf8")) as {
+      messages: { content: string }[];
+    };
+    const prompt = request.messages[1]!.content;
+    writerPrompts.push(prompt);
+    const content = JSON.stringify({
+      statements: [
+        {
+          text: prompt.includes("three times")
+            ? "Deliveries retried at most three times."
+            : "Deliveries retried at most five times.",
+          citationId: "SECTION1",
+        },
+      ],
+      abstained: false,
+    });
+    return new TextEncoder().encode(
+      JSON.stringify({
+        model: "as-of-model",
+        message: { role: "assistant", content },
+        done: true,
+        done_reason: "stop",
+        prompt_eval_count: 10,
+        eval_count: 5,
+      }),
+    );
+  },
+};
 let between = "";
 const previous = {
   managedRepository: process.env.AKP_MANAGED_REPO,
@@ -176,7 +212,7 @@ beforeAll(async () => {
     [consumerName],
   );
   const module = await import("../src/server.js");
-  app = module.buildServer();
+  app = module.buildServer({ answerWriterProvider: writer });
 
   // Revision 1: the budget allows three attempts.
   firstRevision = await publish(
@@ -303,5 +339,78 @@ describe("as-of search", () => {
     expect(response.json()).toMatchObject({
       code: "AS_OF_BEFORE_FIRST_REVISION",
     });
+  });
+
+  it("answers from the text at the revision and cites it", async () => {
+    const ask = (asOf?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: personHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          language: "en",
+          query: "How many times are outbound webhook deliveries retried?",
+          ...(asOf ? { asOf } : {}),
+        },
+      });
+    writerPrompts = [];
+    const then = await ask(between);
+    expect(then.statusCode, then.body).toBe(200);
+    const thenBody = then.json() as {
+      status: string;
+      asOf?: { revision: string };
+      claims: Array<{ citation: { path: string; revision: string } }>;
+    };
+    expect(thenBody.status, then.body).toBe("ANSWERED");
+    expect(thenBody.asOf?.revision).toBe(firstRevision);
+    expect(writerPrompts.join("\n")).toContain("three times");
+    expect(writerPrompts.join("\n")).not.toContain("five times");
+    expect(thenBody.claims[0]!.citation).toMatchObject({
+      revision: firstRevision,
+    });
+
+    writerPrompts = [];
+    const now = await ask();
+    expect(now.statusCode, now.body).toBe(200);
+    expect(writerPrompts.join("\n")).toContain("five times");
+    const nowBody = now.json() as {
+      asOf?: unknown;
+      claims: Array<{ citation: { revision: string } }>;
+    };
+    expect(nowBody.asOf).toBeUndefined();
+    expect(nowBody.claims[0]!.citation.revision).not.toBe(firstRevision);
+  });
+
+  it("builds a context packet from the text at the revision", async () => {
+    const context = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/context",
+        headers: personHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: "webhook deliveries retry at most",
+          ...payload,
+        },
+      });
+    const then = await context({ asOf: between });
+    expect(then.statusCode, then.body).toBe(200);
+    const packet = then.json() as {
+      identity?: { corpusRevision: string };
+      corpusRevision?: string;
+    };
+    expect(packet.identity?.corpusRevision ?? packet.corpusRevision).toBe(
+      `as-of:managed:${firstRevision}`,
+    );
+    expect(then.body).toContain("three times");
+    expect(then.body).not.toContain("five times");
+    expect(then.body).not.toContain(fallbackPath);
+
+    const planned = await context({ asOf: between, reasoningMode: "PLAN" });
+    expect(planned.statusCode).toBe(400);
+    expect(planned.json()).toMatchObject({ code: "AS_OF_PLAN_UNSUPPORTED" });
   });
 });

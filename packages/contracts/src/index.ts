@@ -1277,6 +1277,11 @@ export const ContextRequest = SearchRequest.extend({
   reasoningMode: z.enum(["DIRECT", "PLAN"]).default("DIRECT"),
   sessionId: z.string().guid().optional(),
   objectRefId: z.string().guid().optional(),
+  /**
+   * Build the packet from the approved knowledge as it stood at this time or
+   * managed commit (ADR 0007). Not with a session or a reasoning plan.
+   */
+  asOf: SearchWithSourceCandidatesRequest.shape.asOf,
 });
 export type ContextRequest = z.infer<typeof ContextRequest>;
 
