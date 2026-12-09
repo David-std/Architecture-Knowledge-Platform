@@ -1,3 +1,4 @@
+import { briefBootstrap } from "../bootstrap-brief.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OpenTelemetryBridge } from "@akp/observability";
@@ -471,6 +472,7 @@ export function registerSessionRoutes(
       intent?: string;
       packetMode?: "COMPACT_AGENT_PACKET" | "FULL_CONTEXT_PACKET";
       objectRefId?: string;
+      view?: "FULL" | "BRIEF";
     };
   }>(
     "/v1/sessions/:id/bootstrap",
@@ -502,6 +504,10 @@ export function registerSessionRoutes(
         !["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"].includes(packetMode)
       ) {
         return reply.code(400).send({ code: "INVALID_BOOTSTRAP_PACKET_MODE" });
+      }
+      const view = request.body?.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_BOOTSTRAP_VIEW" });
       }
       const query = request.body?.query?.trim();
       if (query && Buffer.byteLength(query, "utf8") > 4096) {
@@ -711,12 +717,15 @@ export function registerSessionRoutes(
           `${session.contextRevisionSetHash}:${effectiveAuthorizationRevision}`,
         )
         .digest("hex");
-      return {
+      const full = {
         ...result,
         sharedRevisionSetHash: result.revisionSetHash,
         effectiveRevisionSetHash,
         contextRevisionSet: effectiveContextRevisionSet,
       };
+      return view === "BRIEF"
+        ? briefBootstrap(full as unknown as Record<string, unknown>)
+        : full;
     },
   );
 
