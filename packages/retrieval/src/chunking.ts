@@ -541,6 +541,14 @@ export interface ParseKnowledgeUnitsOptions {
    * parser. Product callers should normally use the default exported budget.
    */
   maxEmbeddingUnitCharacters?: number;
+  /**
+   * Second-level sections a template added around the content (for example a
+   * document artifact's provenance), in template order. Each leading name is
+   * left out, with every unit under it, only as the next section from the
+   * start, and each trailing name only as the next from the end, so content
+   * headings with the same text stay.
+   */
+  generatedSections?: GeneratedSections | undefined;
 }
 
 export function parseKnowledgeUnits(
@@ -609,6 +617,8 @@ export function parseKnowledgeUnits(
     (node) => node.type === "heading" && node.position,
   );
   const headings: HeadingEntry[] = [];
+  // Every second-level heading, empty sections included, in order.
+  const secondLevelSections: SecondLevelSection[] = [];
   let sectionStart = 0;
   let sectionIndex = 0;
   let tableIndex = 0;
@@ -877,8 +887,72 @@ export function parseKnowledgeUnits(
     while (headings.length > 0 && headings[headings.length - 1]!.depth >= depth)
       headings.pop();
     headings.push({ depth, label: headingLabel(node) });
+    if (headings.length === 2)
+      secondLevelSections.push({
+        startLine: position.start.line,
+        label: headings[1]!.label,
+      });
     sectionStart = position.end.line;
   }
   flushSection(lines.length);
-  return units;
+  return withoutGeneratedSections(
+    units,
+    options.generatedSections,
+    secondLevelSections,
+  );
+}
+
+export interface GeneratedSections {
+  leading: readonly string[];
+  trailing: readonly string[];
+}
+
+export interface SecondLevelSection {
+  /** 1-based line of the section's heading. */
+  startLine: number;
+  label: string;
+}
+
+/**
+ * Drops the template's leading and trailing second-level sections, with their
+ * descendants. `sections` lists every second-level heading in order, empty
+ * sections included, so only a section that is really first (or last) is
+ * matched. The document unit and content sections stay.
+ */
+export function withoutGeneratedSections<
+  T extends { headingPath: readonly string[]; locator: { startLine?: number } },
+>(
+  units: readonly T[],
+  generated: GeneratedSections | undefined,
+  sections: readonly SecondLevelSection[],
+): T[] {
+  if (!generated || sections.length === 0) return [...units];
+  const droppedRanges: Array<{ from: number; to: number; label: string }> = [];
+  const range = (index: number) => ({
+    from: sections[index]!.startLine,
+    to: sections[index + 1]?.startLine ?? Number.POSITIVE_INFINITY,
+    label: sections[index]!.label,
+  });
+  let first = 0;
+  for (const name of generated.leading) {
+    if (sections[first]?.label !== name) break;
+    droppedRanges.push(range(first));
+    first += 1;
+  }
+  let last = sections.length - 1;
+  for (const name of [...generated.trailing].reverse()) {
+    if (last < first || sections[last]?.label !== name) break;
+    droppedRanges.push(range(last));
+    last -= 1;
+  }
+  return units.filter((unit) => {
+    const line = unit.locator.startLine;
+    if (unit.headingPath.length < 2 || line === undefined) return true;
+    return !droppedRanges.some(
+      (dropped) =>
+        unit.headingPath[1] === dropped.label &&
+        line >= dropped.from &&
+        line < dropped.to,
+    );
+  });
 }

@@ -192,7 +192,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/bootstrap-brief.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/document-window.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/focused-excerpt.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -412,6 +422,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/scoped-retrieval-options.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/search.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -557,6 +572,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/bootstrap-brief.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/bootstrap-context.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -623,6 +643,11 @@
     },
     {
       "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/focused-excerpt.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1202,6 +1227,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/brief-text.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/context-facade.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1245,6 +1275,11 @@
       "path": "apps/mcp/src/server.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/mcp/test/brief-text.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/mcp/test/context-facade.test.ts",
@@ -3612,6 +3647,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/document-artifact-sections.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5228,6 +5268,11 @@
     },
     {
       "path": "packages/retrieval/test/explicit-calendar-date.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/generated-sections.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

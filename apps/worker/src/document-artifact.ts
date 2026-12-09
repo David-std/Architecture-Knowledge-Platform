@@ -5,6 +5,8 @@ import {
   canonicalSourceArtifactJson,
   renderSourceArtifactMarkdown,
   type DocumentArtifact,
+  DOCUMENT_ARTIFACT_PROVENANCE_HEADING,
+  DOCUMENT_ARTIFACT_UNCERTAINTY_HEADING,
 } from "@akp/contracts";
 
 export const DOCUMENT_ARTIFACT_SCHEMA_VERSION = "1.0";
@@ -381,7 +383,7 @@ document_artifact_schema_version: ${yamlString(DOCUMENT_ARTIFACT_SCHEMA_VERSION)
 
 # ${input.title}
 
-## Provenance
+## ${DOCUMENT_ARTIFACT_PROVENANCE_HEADING}
 
 - Immutable raw object SHA-256: \`${input.sha256}\`
 - Stable source reference: \`source:${input.sourceId}\`
@@ -392,7 +394,7 @@ document_artifact_schema_version: ${yamlString(DOCUMENT_ARTIFACT_SCHEMA_VERSION)
 
 ${markdown.trim() || "_No textual material was extracted._"}
 
-## Uncertainty
+## ${DOCUMENT_ARTIFACT_UNCERTAINTY_HEADING}
 
 This draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.
 `;

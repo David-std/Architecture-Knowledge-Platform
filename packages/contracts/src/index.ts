@@ -720,8 +720,9 @@ export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   /**
    * FULL returns every field, including ranking traces. BRIEF returns per hit
    * only its identity, title, section, trust, lifecycle, source screening and
-   * excerpt, with the search outcome and warnings: what an agent needs to
-   * decide what to read next.
+   * a query-focused excerpt of about 480 characters, with the search outcome
+   * and warnings: what an agent needs to decide what to read next.
+   * Exploratory hits only fill what supported hits leave of the limit.
    */
   view: z.enum(["FULL", "BRIEF"]).default("FULL"),
 });
@@ -1802,3 +1803,4 @@ export function canonicalSourceArtifactJson(value: unknown): string {
 
 export * from "./federated-graph.js";
 export * from "./source-markdown-renderer.js";
+export * from "./document-artifact-sections.js";

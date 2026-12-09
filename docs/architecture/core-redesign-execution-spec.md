@@ -207,10 +207,11 @@ The existing frozen F3 review provided **AI 51/72 ANSWERS**, 16 related, 5 wrong
 
 ### S2 backlog
 
-- [ ] S2.1 Define a single typed retrieval operation invoked by HTTP/MCP; API authenticates and scopes, retrieval owns pure ranking/evidence assembly. Avoid two semantic decision engines.
-  - Current state: MCP reaches retrieval only through the HTTP routes; Search and Context both run `executeScopedKnowledgeRetrieval` after `resolveAuthorizedKnowledgeRetrieval`, and Answer retrieves through `/v1/search` itself. Knowledge base settings become engine options in one place, `vaultRetrievalDefaults`. Open: Search and Context still assemble the remaining engine options (plan, scopes, transformer, sinks) separately.
+- [x] S2.1 Define a single typed retrieval operation invoked by HTTP/MCP; API authenticates and scopes, retrieval owns pure ranking/evidence assembly. Avoid two semantic decision engines.
+  - MCP reaches retrieval only through the HTTP routes; Search and Context both run `executeScopedKnowledgeRetrieval` after `resolveAuthorizedKnowledgeRetrieval`, and Answer retrieves through `/v1/search` itself. Knowledge base settings become engine options in one place, `vaultRetrievalDefaults`, and every engine call (Search passes, direct Context, each Context reasoning step) gets its scope, plan, truth consistency, transformer and sinks from `scopedRetrievalOptions` (`apps/api/src/routes/scoped-retrieval-options.ts`). Reasoning steps keep their operator-specific channels and policies on top.
 - [ ] S2.2 Build a fresh source-span holdout with balanced English/Spanish, precise values/versions, ambiguous names and negative/adversarial cases; freeze before comparing. Preserve private benchmark text locally.
-- [ ] S2.3 Establish Obsidian/manual search + AKP current baseline with exact versioned source corpus, allowed time/model/context budget.
+- [x] S2.3 Establish Obsidian/manual search + AKP current baseline with exact versioned source corpus, allowed time/model/context budget.
+  - Done on two packs in [the RAG capability review](rag-capability-review.md): a 24-document raw-file pack (manual 54/54, whole vault 53/54, AKP 46/54) and this repository's 80 documents, too large for one prompt (manual 34–35/36, an agent using AKP Search 36/36, single-request Answer 22/36), with both agents' context cost recorded.
 - [ ] S2.4 Diagnose stage failures: index miss, fused rank displacement, wrong unit, missing parent/source rows, reader “RELATED” error, answer assembling from an unsupported quote, missing ACL/revision.
 - [ ] S2.5 Test at most one promising established retrieval/reader alternative at a time, reusing the same authorized pool and budget. Do **not** add heuristic concept lists, alias exceptions, second vector DB or a new framework without comparative gain.
 - [ ] S2.6 Enforce quote **sufficiency** for requested slot(s), not merely verbatim matching. Exact citation, answerability and authenticity are separate conditions.
