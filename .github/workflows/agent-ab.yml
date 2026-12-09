@@ -233,6 +233,10 @@ jobs:
           pattern: agent-evidence-${{ github.run_id }}-*
           path: reports/ci/shards
           merge-multiple: true
+      # The aggregator runs packages/evaluation from source, which imports
+      # its workspace dependencies from their built output.
+      - name: Build evaluation dependencies
+        run: pnpm --filter "@akp/evaluation^..." build
       - name: Aggregate complete benchmark evidence
         run: pnpm benchmark:agent-shards:aggregate
       - name: Validate complete Agent A/B evidence

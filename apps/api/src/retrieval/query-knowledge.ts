@@ -986,25 +986,31 @@ export async function queryKnowledge(
   // a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
   // deployment). Document frequency, unit count and average length come from
   // the same authorized scope, so ranking never depends on unauthorized text.
+  // A term found in more than half of the scoped units still scores, but
+  // does not select candidates: its weight is at most ln 2, while unpacking
+  // every unit it matches makes the query grow with the corpus. With no
+  // selective term, every term selects, as before. Unit lengths come from a
+  // stored column and document frequency and selection from the GIN index,
+  // so only the selected units' vectors are read.
   const queryBm25Units = (query: string) =>
     db.pool.query<LexicalSearchRow>(
       `
-      with query_terms as (
+      with query_lexemes as (
         select distinct
                case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
                     then left(lexeme,5) else lexeme end term,
                length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
           from unnest(to_tsvector(
                  'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
-      ), query_tsquery as (
-        select to_tsquery('simple', string_agg(
-                 quote_literal(term) || case when prefix then ':*' else '' end,
-                 ' | ')) terms
-          from query_terms
-        having count(*) > 0
+      ), query_terms as (
+        select term,prefix,
+               to_tsquery('simple', quote_literal(term) ||
+                          case when prefix then ':*' else '' end) tsq
+          from query_lexemes
       ), scoped_units as (
         select u.id unit_id,u.unit_type,u.document_id,
-               d.current_revision document_revision,u.lexical_bm25_vector v
+               d.current_revision document_revision,
+               u.lexical_bm25_length unit_length
           from knowledge_documents d
           join vault_index_revisions i
             on i.space_id=d.space_id and i.vault_id=d.vault_id
@@ -1024,37 +1030,61 @@ export async function queryKnowledge(
            and ${trustClause("u.")}
       ), corpus as (
         select count(*)::float8 n,
-               greatest(avg(length(v)),1)::float8 average_length
+               greatest(avg(unit_length),1)::float8 average_length
           from scoped_units
+      ), document_frequency as (
+        select t.term,
+               (select count(*)
+                  from knowledge_units u
+                  join scoped_units s on s.unit_id=u.id
+                 where u.lexical_bm25_vector @@ t.tsq)::float8 df
+          from query_terms t
+      ), selective_terms as (
+        select f.term
+          from document_frequency f cross join corpus c
+         where f.df > 0 and f.df <= c.n * 0.5
+      ), query_tsquery as (
+        select to_tsquery('simple', string_agg(
+                 quote_literal(t.term) || case when t.prefix then ':*' else '' end,
+                 ' | ')) terms
+          from query_terms t
+         where not exists (select 1 from selective_terms)
+            or t.term in (select term from selective_terms)
+        having count(*) > 0
       ), matching as (
-        select s.*,length(s.v)::float8 unit_length
-          from scoped_units s,query_tsquery q
-         where s.v @@ q.terms
+        select s.unit_id,s.unit_type,s.document_id,s.document_revision,
+               s.unit_length::float8 unit_length,u.lexical_bm25_vector v
+          from knowledge_units u
+          join scoped_units s on s.unit_id=u.id
+          cross join query_tsquery q
+         where u.lexical_bm25_vector @@ q.terms
       ), term_frequency as (
-        select m.unit_id,t.term,
+        -- Each matched unit's columns travel with its term counts, so scoring
+        -- never joins the matched set back to itself: planner estimates for
+        -- these CTEs are poor, and a nested-loop self join grew quadratically.
+        select m.unit_id,m.document_id,m.unit_type,m.document_revision,
+               m.unit_length,t.term,
                sum(coalesce(array_length(entry.positions,1),1))::float8 tf
           from matching m
           cross join lateral unnest(m.v) entry
           join query_terms t
             on case when t.prefix then starts_with(entry.lexeme,t.term)
                     else entry.lexeme=t.term end
-         group by m.unit_id,t.term
-      ), document_frequency as (
-        select term,count(*)::float8 df from term_frequency group by term
+         group by m.unit_id,m.document_id,m.unit_type,m.document_revision,
+                  m.unit_length,t.term
       ), scored as (
-        select f.unit_id,
+        select f.unit_id,f.document_id,f.unit_type,f.document_revision,
                sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
-                   (f.tf + 1.2*(0.25 + 0.75*m.unit_length/c.average_length))) score
+                   (f.tf + 1.2*(0.25 + 0.75*f.unit_length/c.average_length))) score
           from term_frequency f
           join document_frequency df using (term)
-          join matching m using (unit_id)
           cross join corpus c
-         group by f.unit_id
+         group by f.unit_id,f.document_id,f.unit_type,f.document_revision
       )
-      select m.document_id id,m.unit_id,m.unit_type,m.document_revision,
+      select s.document_id id,s.unit_id,s.unit_type,s.document_revision,
              s.score,'lexical:bm25-unit-terms' match_reason
-        from scored s join matching m using (unit_id)
-       order by s.score desc,m.document_id,m.unit_id
+        from scored s
+       order by s.score desc,s.document_id,s.unit_id
        limit $3
       `,
       [

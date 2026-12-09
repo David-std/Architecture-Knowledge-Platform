@@ -1,4 +1,11 @@
 import { notifyAdmissionObservation } from "../admission-observation.js";
+import {
+  AGENT_TRUST_FLOOR_APPLIED,
+  FLAGGED_SOURCES_EXCLUDED,
+  agentContentFloor,
+  raiseTrust,
+} from "../agent-content-policy.js";
+import { documentScreenings } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
 import {
   PostgresAuthorizationPort,
@@ -248,6 +255,14 @@ export function registerContextRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      // Agents never receive less than their knowledge base's floor.
+      const agentFloor = await agentContentFloor(db, actor);
+      const trustFloor = raiseTrust(
+        parsed.data.minimumTrust,
+        agentFloor?.minimumTrust,
+      );
+      if (trustFloor.minimumTrust)
+        parsed.data.minimumTrust = trustFloor.minimumTrust;
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -994,6 +1009,21 @@ export function registerContextRoutes(
         );
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
+      // Agents never receive documents the source screening flagged, unless
+      // their knowledge base allows it.
+      if (agentFloor?.flaggedSources === "EXCLUDE" && hits.length) {
+        const screenings = await documentScreenings(db, [
+          ...new Set(hits.map((hit) => hit.documentId)),
+        ]);
+        const kept = hits.filter(
+          (hit) => screenings.get(hit.documentId)?.outcome !== "FLAGGED",
+        );
+        if (kept.length < hits.length) {
+          retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
+          hits = kept;
+        }
+      }
+      if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
 
       type MaterialConflictRow = {
         id: string;
@@ -1171,7 +1201,28 @@ export function registerContextRoutes(
             ],
           } satisfies SearchHit;
         });
-      const contextHits = [...hits, ...conflictCounterparts];
+      // Counterparts join after the hits were screened above, so the agent
+      // floor's flagged-source exclusion applies to them here as well.
+      const counterpartScreenings =
+        agentFloor?.flaggedSources === "EXCLUDE" &&
+        conflictCounterparts.length > 0
+          ? await documentScreenings(db, [
+              ...new Set(conflictCounterparts.map((hit) => hit.documentId)),
+            ])
+          : null;
+      const admittedCounterparts = counterpartScreenings
+        ? conflictCounterparts.filter(
+            (hit) =>
+              counterpartScreenings.get(hit.documentId)?.outcome !== "FLAGGED",
+          )
+        : conflictCounterparts;
+      if (
+        admittedCounterparts.length < conflictCounterparts.length &&
+        !retrievalWarnings.includes(FLAGGED_SOURCES_EXCLUDED)
+      ) {
+        retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
+      }
+      const contextHits = [...hits, ...admittedCounterparts];
       const querySupportedRank = new Map(
         answerability.candidateSignals
           .filter((signal) => signal.passageSupport.supported)

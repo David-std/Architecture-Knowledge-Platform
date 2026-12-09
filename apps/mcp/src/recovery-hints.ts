@@ -1,0 +1,18 @@
+// Agents recover from a scope error in one turn when the error says what to
+// send next. Hints name tools and fields only; they never echo request data.
+const RECOVERY_HINTS: Readonly<Record<string, string>> = {
+  VAULT_SCOPE_REQUIRED:
+    "pass vaultId; call akp_list_vaults to find the knowledge bases you can read.",
+  FEDERATED_QUERY_REQUIRES_EXPLICIT_OPT_IN:
+    "pass a single vaultId, or set federated to true to search several.",
+  PRINCIPAL_VAULT_SCOPE_DENIED:
+    "this agent token is bound to one knowledge base; omit vaultId or pass that one.",
+};
+
+export function recoveryHint(body: unknown): string | undefined {
+  if (!body || typeof body !== "object" || !("code" in body)) return undefined;
+  const code = (body as { code: unknown }).code;
+  return typeof code === "string" && Object.hasOwn(RECOVERY_HINTS, code)
+    ? RECOVERY_HINTS[code]
+    : undefined;
+}

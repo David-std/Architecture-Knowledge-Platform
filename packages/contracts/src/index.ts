@@ -2,6 +2,7 @@ export * from "./temporal-truth.js";
 export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
+export * from "./credential-screen.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
 
@@ -487,6 +488,26 @@ export const VaultRetrievalSettings = z
       })
       .strict()
       .optional(),
+    /**
+     * Floor for agent principals, enforced by the server on Search, Context
+     * and Answer: an agent's request may ask for stricter content, never
+     * looser. Without a value agents get no trust floor and never receive
+     * documents the source screening flagged.
+     */
+    agents: z
+      .object({
+        minimumTrust: z
+          .enum([
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED",
+          ])
+          .optional(),
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
@@ -623,6 +644,12 @@ export const SearchRequest = z.object({
    * whole-query match. Omitted: the deployment default.
    */
   lexicalRanking: LexicalRanking.optional(),
+  /**
+   * Documents the source screening flagged as trying to control agents: WARN
+   * returns them with their screening, EXCLUDE leaves them out. Agents always
+   * get at least their knowledge base's floor.
+   */
+  flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
   limit: z.number().int().min(1).max(100).default(20),
 });
 export type SearchRequest = z.infer<typeof SearchRequest>;

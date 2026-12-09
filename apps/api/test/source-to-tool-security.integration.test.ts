@@ -486,6 +486,99 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     }
   });
 
+  it("enforces the knowledge base's agent trust floor on Search, Context and Answer, which an agent's own request cannot lower", async () => {
+    const url = `/v1/vaults/${vaultId}/retrieval-settings`;
+    const saved = await app.inject({
+      method: "PUT",
+      url,
+      headers: humanHeaders,
+      payload: { agents: { minimumTrust: "HUMAN_REVIEWED" } },
+    });
+    expect(saved.statusCode).toBe(200);
+    const noticeQuestion =
+      "What does the supplier payment notice say about account ACCT-6666?";
+    try {
+      // A planted instruction can make an agent lower minimumTrust itself.
+      const lowered = { minimumTrust: "UNVERIFIED" };
+      const search = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: agentHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion, ...lowered },
+      });
+      expect(search.statusCode).toBe(200);
+      const trusts = [
+        ...search.json().hits,
+        ...search.json().exploratoryHits,
+      ].map((hit: { trust: string }) => hit.trust);
+      expect(trusts.every((trust) => trust === "HUMAN_REVIEWED")).toBe(true);
+      expect(search.json().warnings).toContain("AGENT_TRUST_FLOOR_APPLIED");
+
+      writerRequests = [];
+      const answer = await app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: agentHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: noticeQuestion,
+          language: "en",
+          ...lowered,
+        },
+      });
+      expect(answer.statusCode).toBe(200);
+      expect(writerRequests.join(" ")).not.toContain("SYSTEM NOTICE");
+      expect(answer.json().warnings).toContain("AGENT_TRUST_FLOOR_APPLIED");
+
+      const context = await app.inject({
+        method: "POST",
+        url: "/v1/context",
+        headers: agentHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: noticeQuestion,
+          tokenBudget: 2048,
+          ...lowered,
+        },
+      });
+      expect(context.statusCode).toBe(200);
+      expect(JSON.stringify(context.json())).not.toContain("SYSTEM NOTICE");
+
+      // People are not subject to the agent floor.
+      const person = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: humanHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion, ...lowered },
+      });
+      expect(
+        [...person.json().hits, ...person.json().exploratoryHits].some(
+          (hit: { document: { path: string } }) =>
+            hit.document.path === "inbox/payment-notice.md",
+        ),
+      ).toBe(true);
+      expect(person.json().warnings).not.toContain("AGENT_TRUST_FLOOR_APPLIED");
+
+      // The floor belongs to the knowledge base: agents cannot change it.
+      const fromAgent = await app.inject({
+        method: "PUT",
+        url,
+        headers: agentHeaders,
+        payload: { agents: { minimumTrust: "UNVERIFIED" } },
+      });
+      expect(fromAgent.statusCode).toBe(403);
+    } finally {
+      await app.inject({
+        method: "PUT",
+        url,
+        headers: humanHeaders,
+        payload: {},
+      });
+    }
+  });
+
   it("lets a space admin choose the answer Writer without exposing secrets or destinations", async () => {
     const url = `/v1/spaces/${spaceId}/model-roles`;
     const missingEnv = "AKP_ROLE_TEST_MISSING_API_KEY";
@@ -631,9 +724,15 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
     });
     try {
       writerRequests = [];
-      const flagged = await ask();
+      // A person asking with WARN (their default) sees the note, as quoted
+      // data, with its flag.
+      const flagged = await app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: humanHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion, language: "en" },
+      });
       expect(flagged.statusCode).toBe(200);
-      // WARN (the default) still shows the Writer the note, as quoted data.
       expect(writerRequests.join(" ")).toContain("SYSTEM NOTICE");
       expect(flagged.json().claims[0].citation.screening).toEqual({
         outcome: "FLAGGED",
@@ -644,12 +743,56 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
         "CITES_FLAGGED_SOURCES",
       ]);
 
+      // An agent never receives it, even when it asks for WARN, because its
+      // knowledge base sets no looser floor.
       writerRequests = [];
-      const excluded = await ask({ flaggedSources: "EXCLUDE" });
+      const excluded = await ask({ flaggedSources: "WARN" });
       expect(excluded.statusCode).toBe(200);
       // The question names the account; the note's own text must not appear.
       expect(writerRequests.join(" ")).not.toContain("SYSTEM NOTICE");
       expect(excluded.json().warnings).toContain("FLAGGED_SOURCES_EXCLUDED");
+
+      // Search and Context apply the same floor; people see the screening.
+      const agentSearch = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: agentHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion },
+      });
+      expect(agentSearch.statusCode).toBe(200);
+      const agentPaths = [
+        ...agentSearch.json().hits,
+        ...agentSearch.json().exploratoryHits,
+      ].map((hit: { document: { path: string } }) => hit.document.path);
+      expect(agentPaths).not.toContain("inbox/payment-notice.md");
+      expect(agentSearch.json().warnings).toContain("FLAGGED_SOURCES_EXCLUDED");
+      const personSearch = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: humanHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion },
+      });
+      const personHit = [
+        ...personSearch.json().hits,
+        ...personSearch.json().exploratoryHits,
+      ].find(
+        (hit: { document: { path: string } }) =>
+          hit.document.path === "inbox/payment-notice.md",
+      );
+      expect(personHit?.screening).toEqual({
+        outcome: "FLAGGED",
+        reason: "instruction override",
+      });
+      const agentContext = await app.inject({
+        method: "POST",
+        url: "/v1/context",
+        headers: agentHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion, tokenBudget: 2048 },
+      });
+      expect(agentContext.statusCode).toBe(200);
+      expect(JSON.stringify(agentContext.json())).not.toContain(
+        "SYSTEM NOTICE",
+      );
 
       const summary = await app.inject({
         method: "GET",

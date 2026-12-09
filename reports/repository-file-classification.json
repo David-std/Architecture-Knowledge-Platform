@@ -167,6 +167,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/agent-content-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/agent-write-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -482,6 +492,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/agent-write-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/answer-route.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -568,6 +583,11 @@
     },
     {
       "path": "apps/api/test/document-intelligence.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1147,6 +1167,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/recovery-hints.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/runtime-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1167,12 +1192,22 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/mcp/test/credential-write-screen.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/mcp/test/instruction-bundle.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "apps/mcp/test/principal-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/recovery-hints.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2477,6 +2512,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/106_knowledge_unit_bm25_length.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2677,6 +2717,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/rag-capability-review.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/repository-standards.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2858,6 +2903,11 @@
     },
     {
       "path": "docs/runbooks/local-operations.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/security/source-to-tool-evaluation.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3088,6 +3138,26 @@
     },
     {
       "path": "evals/generic/security/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/dev.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/executor.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/holdout.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/source-to-tool-security/shared-documents.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -3367,6 +3437,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/credential-screen.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3408,6 +3483,11 @@
     },
     {
       "path": "packages/contracts/test/context-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/credential-screen.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6058,6 +6138,11 @@
     },
     {
       "path": "scripts/source-e5-backfill.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/source-to-tool-agent-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

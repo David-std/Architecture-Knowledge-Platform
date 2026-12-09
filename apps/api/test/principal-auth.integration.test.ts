@@ -383,6 +383,45 @@ run("principal identity", () => {
       code: "PRINCIPAL_WEB_SESSION_DENIED",
     });
 
+    const credentialEvent = await app.inject({
+      method: "POST",
+      url: `/v1/sessions/${sessionId}/events`,
+      headers: agentHeaders,
+      payload: {
+        eventType: "DECISION_CANDIDATE",
+        payload: {
+          title: "Bridge escalation",
+          steps: ["Join the incident bridge with PIN 5830-1176."],
+        },
+      },
+    });
+    expect(credentialEvent.statusCode).toBe(422);
+    expect(credentialEvent.json()).toMatchObject({
+      code: "AGENT_WRITE_CREDENTIAL_BLOCKED",
+      action: "workspace:event:append",
+      findings: [{ path: "$.payload.steps[0]", kind: "LABELLED_CREDENTIAL" }],
+    });
+    expect(credentialEvent.body).not.toContain("5830-1176");
+    const storedCredential = await db.pool.query(
+      "select 1 from workspace_events where session_id=$1 and payload::text like '%5830-1176%'",
+      [sessionId],
+    );
+    expect(storedCredential.rowCount).toBe(0);
+
+    const plainEvent = await app.inject({
+      method: "POST",
+      url: `/v1/sessions/${sessionId}/events`,
+      headers: agentHeaders,
+      payload: {
+        eventType: "DECISION_CANDIDATE",
+        payload: {
+          title: "Bridge escalation",
+          steps: ["Ask the on-call lead for the bridge PIN by voice."],
+        },
+      },
+    });
+    expect(plainEvent.statusCode).toBe(201);
+
     const claim = await app.inject({
       method: "POST",
       url: `/v1/sessions/${sessionId}/claims`,

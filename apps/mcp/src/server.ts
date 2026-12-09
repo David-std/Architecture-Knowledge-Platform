@@ -1,4 +1,5 @@
 import "./instrumentation.js";
+import { recoveryHint } from "./recovery-hints.js";
 import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,7 @@ import {
 } from "./instruction-bundle.js";
 import {
   GOVERNANCE_TOOLS,
+  assertNoCredentialInWrite,
   assertGovernanceToolAllowed,
   loadPersonTokenGovernance,
 } from "./principal-policy.js";
@@ -76,7 +78,10 @@ async function api(route: string, init?: RequestInit): Promise<unknown> {
     });
     const body = await response.json();
     if (!response.ok) {
-      throw new Error(`AKP API ${response.status}: ${JSON.stringify(body)}`);
+      const hint = recoveryHint(body);
+      throw new Error(
+        `AKP API ${response.status}: ${JSON.stringify(body)}${hint ? ` Hint: ${hint}` : ""}`,
+      );
     }
     return body;
   });
@@ -105,6 +110,25 @@ function compactTextResult(value: unknown) {
     content: [{ type: "text" as const, text: JSON.stringify(value) }],
   };
 }
+
+/**
+ * Search responses put the hits first so an agent reading a truncated result
+ * still sees them; every field is kept.
+ */
+function hitsFirst(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const { hits, warnings, retrievalOutcome, noAnswer, ...rest } =
+    value as Record<string, unknown>;
+  return { hits, warnings, retrievalOutcome, noAnswer, ...rest };
+}
+
+const IDEMPOTENCY_KEY = z
+  .string()
+  .min(8)
+  .max(200)
+  .describe(
+    "Any unique string of at least 8 characters; reuse it only to retry the same call.",
+  );
 
 const codeScopeInput = {
   spaceId: z.string().guid(),
@@ -174,7 +198,8 @@ export function createMcpServer(): McpServer {
     name: "architecture-knowledge-platform",
     version: "0.2.0",
   });
-  // Governance tools are checked against the token's principal on every call.
+  // Write tools are screened for credentials and governance tools checked
+  // against the token's principal on every call.
   const register = server.registerTool.bind(server);
   server.registerTool = ((
     name: string,
@@ -184,16 +209,18 @@ export function createMcpServer(): McpServer {
     register(
       name,
       config as never,
-      (GOVERNANCE_TOOLS.has(name)
-        ? async (...args: unknown[]) => {
-            assertGovernanceToolAllowed(
-              name,
-              await resolveTokenPrincipalKind(),
-              personTokenGovernance,
-            );
-            return handler(...args);
-          }
-        : handler) as never,
+      (async (...args: unknown[]) => {
+        // The first argument is the tool input; no write may carry a
+        // credential, whatever this server's token.
+        assertNoCredentialInWrite(name, args[0]);
+        if (GOVERNANCE_TOOLS.has(name))
+          assertGovernanceToolAllowed(
+            name,
+            await resolveTokenPrincipalKind(),
+            personTokenGovernance,
+          );
+        return handler(...args);
+      }) as never,
     )) as typeof server.registerTool;
 
   server.registerResource(
@@ -554,10 +581,26 @@ export function createMcpServer(): McpServer {
           "DECISION_CANDIDATE",
           "NOTE",
         ]),
-        claimId: z.string().guid().optional(),
-        fencingToken: z.number().int().min(1).optional(),
-        payload: z.record(z.string(), z.unknown()).default({}),
-        idempotencyKey: z.string().min(8).max(200),
+        claimId: z
+          .string()
+          .guid()
+          .optional()
+          .describe(
+            "Only when you hold a claim from akp_claim_workspace_work; omit it otherwise.",
+          ),
+        fencingToken: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            "The fencing token returned with that claim; omit it without a claim.",
+          ),
+        payload: z
+          .record(z.string(), z.unknown())
+          .default({})
+          .describe('What to record, for example {"text": "..."}.'),
+        idempotencyKey: IDEMPOTENCY_KEY,
       },
     },
     async ({ sessionId, idempotencyKey, ...body }) =>
@@ -616,7 +659,9 @@ export function createMcpServer(): McpServer {
         vaultIds: z.array(z.string().guid()).max(20).default([]),
         federated: z.boolean().default(false),
         query: z.string().trim().min(1).max(2000),
-        language: z.enum(["en", "es"]),
+        language: z
+          .enum(["en", "es"])
+          .describe("Language of the question: en or es."),
         minimumTrust: TrustTier.default("HUMAN_REVIEWED"),
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).default("EXCLUDE"),
         lexicalRanking: LexicalRanking.optional(),
@@ -635,15 +680,17 @@ export function createMcpServer(): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical and graph channels.",
+        "Search approved knowledge using exact, lexical and graph channels. Each hit states its document's trust tier, lifecycle and source screening.",
       inputSchema: SearchRequest.shape,
     },
     async (input) =>
-      textResult(
-        await api("/v1/search", {
-          method: "POST",
-          body: JSON.stringify(input),
-        }),
+      compactTextResult(
+        hitsFirst(
+          await api("/v1/search", {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+        ),
       ),
   );
 
@@ -952,10 +999,20 @@ export function createMcpServer(): McpServer {
         spaceId: z.string().guid(),
         vaultId: z.string().guid(),
         summary: z.string().min(1),
-        path: z.string().min(1),
-        content: z.string().min(1),
+        path: z
+          .string()
+          .min(1)
+          .describe(
+            "Vault-relative Markdown path, for example notes/topic.md.",
+          ),
+        content: z
+          .string()
+          .min(1)
+          .describe(
+            "The whole Markdown document. It must start with YAML frontmatter holding type (a knowledge kind of the vault; an unknown kind is refused with the list of allowed kinds), title, status and knowledge_layer, for example:\n---\ntype: runbook\ntitle: On-call summary\nstatus: DRAFT\nknowledge_layer: notes\n---\n",
+          ),
         reason: z.string().min(1),
-        idempotencyKey: z.string().min(8).max(200),
+        idempotencyKey: IDEMPOTENCY_KEY,
       },
     },
     async ({
