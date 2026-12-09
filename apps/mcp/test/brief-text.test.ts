@@ -76,4 +76,19 @@ describe("BRIEF search text", () => {
     expect(text.match(/UNTRUSTED_RETRIEVED_CONTENT/g)).toHaveLength(1);
     expect(text).toContain("unit u2 | HUMAN_REVIEWED | warnings STALE");
   });
+
+  it("states the revision an as-of search read", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      asOf: {
+        revision: "a".repeat(40),
+        committedAt: "2026-03-01T00:00:00.000Z",
+      },
+      hits: [hit()],
+    });
+    expect(text.split("\n")[0]).toBe(
+      "outcome SUPPORTED | as of 2026-03-01T00:00:00.000Z (revision aaaaaaaaaaaa)",
+    );
+  });
 });

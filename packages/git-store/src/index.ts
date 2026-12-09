@@ -263,6 +263,38 @@ export class GitKnowledgeStore {
       });
   }
 
+  /**
+   * The main-branch commit in effect at `asOf`: the commit itself when `asOf`
+   * is a full commit hash on main, else the last commit at or before that
+   * time. Null when nothing was committed by then.
+   */
+  async commitAt(
+    asOf: string,
+  ): Promise<{ revision: string; committedAt: string } | null> {
+    let revision: string;
+    if (/^[0-9a-f]{40}$/u.test(asOf)) {
+      if (!(await this.isAncestor(asOf, "main"))) return null;
+      revision = asOf;
+    } else {
+      const time = new Date(asOf);
+      if (Number.isNaN(time.getTime())) throw new Error("INVALID_AS_OF");
+      revision = await this.git([
+        "rev-list",
+        "-1",
+        `--before=${time.toISOString()}`,
+        "main",
+      ]);
+      if (!revision) return null;
+    }
+    const committedAt = await this.git([
+      "show",
+      "-s",
+      "--format=%cI",
+      `${revision}^{commit}`,
+    ]);
+    return { revision, committedAt: new Date(committedAt).toISOString() };
+  }
+
   async commitMetadata(revision = "HEAD"): Promise<{
     revision: string;
     parents: string[];

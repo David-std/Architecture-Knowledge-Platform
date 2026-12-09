@@ -11,6 +11,9 @@
  * Authorization and revisions are re-checked after inference; any change
  * returns 409 and no answer text.
  */
+import { GitKnowledgeStore } from "@akp/git-store";
+import { documentBodyAt } from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -22,7 +25,12 @@ import {
   stricterFlaggedSources,
 } from "../agent-content-policy.js";
 import { documentScreenings, type Postgres } from "@akp/postgres";
-import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
+import {
+  LexicalRanking,
+  SearchWithSourceCandidatesRequest,
+  TrustTier,
+  type SearchHit,
+} from "@akp/contracts";
 import {
   freezeAnswerWriter,
   observeAnswerWriter,
@@ -69,6 +77,11 @@ export const AnswerRequest = z
      * Writer. The knowledge base default applies when omitted.
      */
     flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+    /**
+     * Answer from the approved knowledge as it stood at this time or managed
+     * commit; quotes are checked against, and cite, that revision (ADR 0007).
+     */
+    asOf: SearchWithSourceCandidatesRequest.shape.asOf,
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -705,6 +718,7 @@ export function registerAnswerRoutes(
           ? { lexicalRanking: input.lexicalRanking }
           : {}),
         ...(minimumTrust ? { minimumTrust } : {}),
+        ...(input.asOf ? { asOf: input.asOf } : {}),
         limit: 20,
       },
     });
@@ -715,6 +729,7 @@ export function registerAnswerRoutes(
       exploratoryHits?: SearchHit[];
       retrievalOutcome?: string;
       warnings?: string[];
+      asOf?: { requested: string; revision: string; committedAt: string };
     };
     timings.searchMs = lap();
     const candidates = rankAnswerCandidates(
@@ -757,18 +772,36 @@ export function registerAnswerRoutes(
     const paths = new Map(
       ranked.map((hit) => [hit.documentId, hit.document.path]),
     );
+    // As of a revision, every passage binds to the document's text at that
+    // revision, read from Git; a document absent then cannot be cited.
+    const asOf = searchBody.asOf;
+    const store = asOf
+      ? new GitKnowledgeStore(managedRepositoryPath())
+      : undefined;
+    const bodies = new Map<string, string>();
+    if (asOf && store)
+      for (const row of documents.rows) {
+        const body = await documentBodyAt(
+          store,
+          asOf.revision,
+          paths.get(row.id) ?? "",
+        );
+        if (body !== null) bodies.set(row.id, body);
+      }
     const contextDocuments = new Map<string, AnswerContextDocument>(
-      documents.rows.map((row) => [
-        row.id,
-        {
-          id: row.id,
-          vaultId: row.vault_id,
-          revision: row.current_revision,
-          path: paths.get(row.id) ?? row.id,
-          body: row.body_cache,
-          superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
-        },
-      ]),
+      documents.rows
+        .filter((row) => !asOf || bodies.has(row.id))
+        .map((row) => [
+          row.id,
+          {
+            id: row.id,
+            vaultId: row.vault_id,
+            revision: asOf ? asOf.revision : row.current_revision,
+            path: paths.get(row.id) ?? row.id,
+            body: asOf ? bodies.get(row.id)! : row.body_cache,
+            superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
+          },
+        ]),
     );
     const context = buildAnswerContext(ranked, contextDocuments, {
       rankedPassages: contextPassages,
@@ -938,7 +971,14 @@ export function registerAnswerRoutes(
             vaultId: c.vaultId,
             document: { path: c.path, externalId: null, title: c.path },
           })),
-        ) && cited.every((c) => revisionNow.get(c.documentId) === c.revision);
+        ) &&
+        cited.every((c) =>
+          // An as-of answer cites an immutable commit; the document must
+          // still exist and be readable, its current revision may differ.
+          asOf
+            ? revisionNow.has(c.documentId) && c.revision === asOf.revision
+            : revisionNow.get(c.documentId) === c.revision,
+        );
       if (!unchanged) throw new Error("CHANGED");
     } catch {
       return reply
@@ -994,6 +1034,7 @@ export function registerAnswerRoutes(
       ],
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
+      ...(asOf ? { asOf } : {}),
       timings: finish(),
       writer: {
         id: writer.id,

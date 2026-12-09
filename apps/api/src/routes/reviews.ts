@@ -1,6 +1,5 @@
+import { managedRepositoryPath } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   finalizeDecisionCandidatePublicationInTransaction,
@@ -18,7 +17,6 @@ import {
 } from "@akp/validation";
 import { withSpan } from "@akp/observability";
 import {
-  assertManagedRepositoryBoundary,
   repositoryPublicationKey,
   synchronizeManagedPaths,
   type ManagedChange,
@@ -56,14 +54,6 @@ async function appendReviewEvent(
 ): Promise<Awaited<ReturnType<AppendHelper>>> {
   const module = await (reviewOutboxModule ??= import("@akp/postgres"));
   return module.appendOutboxEvent(client, input);
-}
-
-function repositoryPath(): string {
-  const managed =
-    process.env.AKP_MANAGED_REPO ||
-    path.join(tmpdir(), "akp-managed-knowledge");
-  assertManagedRepositoryBoundary(managed);
-  return managed;
 }
 
 async function renewPublicationLock(
@@ -153,7 +143,7 @@ async function indexMergedChanges(
   );
   const vaultId = String(review.vault_id ?? "");
   if (!vaultId) throw new Error("REVIEW_VAULT_SCOPE_REQUIRED");
-  const store = new GitKnowledgeStore(repositoryPath());
+  const store = new GitKnowledgeStore(managedRepositoryPath());
   await synchronizeManagedPaths(db, store, {
     spaceId: String(review.space_id),
     vaultId,
@@ -372,7 +362,7 @@ export async function reconcilePublishingReview(
     };
   }
 
-  const publicationKey = repositoryPublicationKey(repositoryPath());
+  const publicationKey = repositoryPublicationKey(managedRepositoryPath());
   const lockOwner = `reconcile:${reviewId}:${randomUUID()}`;
   const lock = await db.pool.query(
     `
@@ -386,7 +376,7 @@ export async function reconcilePublishingReview(
     [publicationKey, lockOwner],
   );
   if (!lock.rowCount) throw new Error("PUBLICATION_LOCKED");
-  const store = new GitKnowledgeStore(repositoryPath());
+  const store = new GitKnowledgeStore(managedRepositoryPath());
   try {
     const refreshed = await db.pool.query("select * from reviews where id=$1", [
       reviewId,
@@ -882,7 +872,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         throw error;
       }
       const created = await createReviewDraft(db, {
-        repositoryPath: repositoryPath(),
+        repositoryPath: managedRepositoryPath(),
         spaceId,
         vaultId,
         authorId: actorOf(request)?.id ?? null,
@@ -1167,7 +1157,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const draftRevision = Number.isSafeInteger(previousDraftRevision)
         ? previousDraftRevision + 1
         : 2;
-      const store = new GitKnowledgeStore(repositoryPath());
+      const store = new GitKnowledgeStore(managedRepositoryPath());
       // A revision restates whole files, so it is drafted on the current
       // canonical revision. Drafting on the original base would keep a review
       // that main has since overtaken unpublishable forever.
@@ -1237,7 +1227,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           { vaultId: String(review.vault_id), draftRevision },
           String(review.space_id),
         );
-        await new GitKnowledgeStore(repositoryPath())
+        await new GitKnowledgeStore(managedRepositoryPath())
           .cleanupDraft(String(review.branch_name))
           .catch(async (cleanupError) =>
             recordPublicationFailure(
@@ -1543,7 +1533,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       ]);
 
       const approvalStatus = await reviewApprovalStatus(db, review);
-      const store = new GitKnowledgeStore(repositoryPath());
+      const store = new GitKnowledgeStore(managedRepositoryPath());
       const diff = await store
         .diff(String(review.base_commit), String(review.head_commit))
         .catch(() => "");
@@ -1678,8 +1668,10 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             },
           };
         }
-        const store = new GitKnowledgeStore(repositoryPath());
-        const publicationKey = repositoryPublicationKey(repositoryPath());
+        const store = new GitKnowledgeStore(managedRepositoryPath());
+        const publicationKey = repositoryPublicationKey(
+          managedRepositoryPath(),
+        );
         const lockOwner = `approve:${request.params.id}:${request.id}`;
         const lock = await db.pool.query(
           `
@@ -2024,7 +2016,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         String(review.space_id),
       );
       if (decision === "REJECT") {
-        await new GitKnowledgeStore(repositoryPath())
+        await new GitKnowledgeStore(managedRepositoryPath())
           .cleanupDraft(String(review.branch_name))
           .catch(async (cleanupError) => {
             await recordPublicationFailure(
@@ -2074,8 +2066,8 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const store = new GitKnowledgeStore(repositoryPath());
-      const publicationKey = repositoryPublicationKey(repositoryPath());
+      const store = new GitKnowledgeStore(managedRepositoryPath());
+      const publicationKey = repositoryPublicationKey(managedRepositoryPath());
       const lockOwner = `rollback:${request.params.id}:${request.id}`;
       const lock = await db.pool.query(
         `
