@@ -760,3 +760,25 @@ describe("buildAnswerContext with a single ranked passage", () => {
     );
   });
 });
+
+describe("locatePassage with Search excerpt windows", () => {
+  const body =
+    "# Title\n\nThe first paragraph is long enough to be windowed by Search.\n\n" +
+    "| Setting | Default |\n| --- | --- |\n| retry budget | three attempts |\n";
+  it("ignores the leading and trailing ellipsis of a window", () => {
+    const span = locatePassage(
+      body,
+      "…paragraph is long enough to be windowed by…",
+    );
+    expect(span?.text).toBe("paragraph is long enough to be windowed by");
+    expect(body.slice(span!.startUtf16, span!.endUtf16)).toBe(span!.text);
+    expect(
+      locatePassage(body, "…| retry budget | three attempts |\n   ")?.text,
+    ).toBe("| retry budget | three attempts |");
+  });
+  it("still rejects a window whose text is not in the document", () => {
+    expect(
+      locatePassage(body, "…a sentence that is nowhere at all…"),
+    ).toBeNull();
+  });
+});

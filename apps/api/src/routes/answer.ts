@@ -500,12 +500,16 @@ export function buildAnswerContext(
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Exact, then whitespace-equivalent location of a passage in its document. */
+/**
+ * Exact, then whitespace-equivalent location of a passage in its document.
+ * Search excerpts are windows of a longer unit marked with a leading and
+ * trailing ellipsis; the markers are not document text and are ignored.
+ */
 export function locatePassage(
   documentText: string,
   passage: string,
 ): { startUtf16: number; endUtf16: number; text: string } | null {
-  const trimmed = passage.trim();
+  const trimmed = passage.trim().replace(/^…\s*/u, "").replace(/\s*…$/u, "");
   if (trimmed.length < 12) return null;
   const exact = documentText.indexOf(trimmed);
   if (exact >= 0)
