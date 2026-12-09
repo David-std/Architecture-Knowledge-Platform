@@ -380,7 +380,12 @@ export function registerContextRoutes(
           asOfContext = await resolveAsOfContext(
             db,
             new GitKnowledgeStore(managedRepositoryPath()),
-            { asOf: requestedAsOf, spaceId: requestedSpace, vaultIds },
+            {
+              asOf: requestedAsOf,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+            },
           );
         } catch (error) {
           const code = error instanceof Error ? error.message : "INVALID_AS_OF";
@@ -529,6 +534,7 @@ export function registerContextRoutes(
           asOfContext,
           parsed.data.query,
           parsed.data.limit * 4,
+          scopedRequest.minimumTrust,
         );
         if (directAnswerabilityCandidates)
           directAnswerabilityCandidates = fuseAsOf(

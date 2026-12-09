@@ -31,6 +31,11 @@ const tokenHash = (token: string) =>
 const personHeaders = { authorization: `Bearer ${personToken}` };
 
 const budgetPath = `knowledge/retry-budget-${suffix}.md`;
+const restrictedPath = `knowledge/restricted/escape-hatch-${suffix}.md`;
+const revivedPath = `knowledge/open/revived-rule-${suffix}.md`;
+const scopedId = randomUUID();
+const scopedToken = `as-of-scoped-${randomUUID()}`;
+const scopedHeaders = { authorization: `Bearer ${scopedToken}` };
 const fallbackPath = `knowledge/carrier-fallback-${suffix}.md`;
 const page = (title: string, body: string) =>
   `---\ntype: rule\nstatus: proposed\nknowledge_layer: project\n---\n# ${title}\n\n${body}\n`;
@@ -175,6 +180,33 @@ beforeAll(async () => {
     pathPrefix: null,
     permissions: ["knowledge:read", "knowledge:review", "source:read"],
   });
+  await db.pool.query(
+    `insert into users(id,email,display_name) values ($1,$2,'As-of Scoped')`,
+    [scopedId, `${scopedId}@example.test`],
+  );
+  await db.pool.query(
+    `insert into memberships(user_id,space_id,role,path_prefix) values ($1,$2,'CONTRIBUTOR',null)`,
+    [scopedId, spaceId],
+  );
+  await grantVaultMembership(db, {
+    userId: scopedId,
+    vaultId,
+    role: "CONTRIBUTOR",
+    pathPrefix: "managed/knowledge/open",
+    permissions: ["knowledge:read"],
+  });
+  await db.pool.query(
+    `insert into api_tokens(user_id,token_hash,label,scopes) values($1,$2,'as-of scoped',$3::jsonb)`,
+    [
+      scopedId,
+      tokenHash(scopedToken),
+      JSON.stringify({
+        spaces: [
+          { spaceId, pathPrefix: null, permissions: ["knowledge:read"] },
+        ],
+      }),
+    ],
+  );
   for (const [userId, token, permissions] of [
     [
       personId,
@@ -214,6 +246,20 @@ beforeAll(async () => {
   const module = await import("../src/server.js");
   app = module.buildServer({ answerWriterProvider: writer });
 
+  await publish(
+    restrictedPath,
+    page(
+      "Escape hatch",
+      "Operators may force a delivery to retry at most seven times through the escape hatch.",
+    ),
+  );
+  await publish(
+    revivedPath,
+    page(
+      "Mirror delivery rule",
+      "Mirrored deliveries replay through the standby relay.",
+    ).replace("status: proposed", "status: superseded"),
+  );
   // Revision 1: the budget allows three attempts.
   firstRevision = await publish(
     budgetPath,
@@ -233,6 +279,20 @@ beforeAll(async () => {
     page(
       "Outbound webhook retry budget",
       "Outbound webhook deliveries retry at most five times before they are parked.",
+    ),
+  );
+  await publish(
+    restrictedPath,
+    page(
+      "Escape hatch",
+      "Operators may force a delivery to retry at most nine times through the escape hatch.",
+    ),
+  );
+  await publish(
+    revivedPath,
+    page(
+      "Mirror delivery rule",
+      "Mirrored deliveries replay through the standby relay.",
     ),
   );
   await publish(
@@ -412,5 +472,59 @@ describe("as-of search", () => {
     const planned = await context({ asOf: between, reasoningMode: "PLAN" });
     expect(planned.statusCode).toBe(400);
     expect(planned.json()).toMatchObject({ code: "AS_OF_PLAN_UNSUPPORTED" });
+  });
+
+  it("never returns history the caller cannot read now (S2.11)", async () => {
+    const scopedSearch = (asOf?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: scopedHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: "force a delivery to retry escape hatch",
+          limit: 5,
+          ...(asOf ? { asOf } : {}),
+        },
+      });
+    for (const asOf of [undefined, between]) {
+      const response = await scopedSearch(asOf);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.body).not.toContain("escape hatch");
+      expect(response.body).not.toContain(restrictedPath);
+    }
+    // The scoped caller does read its own folder, so the denial is the scope.
+    const own = await app.inject({
+      method: "POST",
+      url: "/v1/search",
+      headers: scopedHeaders,
+      payload: {
+        spaceId,
+        vaultId,
+        query: "mirrored deliveries standby relay",
+        limit: 5,
+      },
+    });
+    expect(own.statusCode, own.body).toBe(200);
+    expect(own.body).toContain(revivedPath);
+    // The person who can read it sees the text as it stood.
+    const person = await search(
+      "force a delivery to retry escape hatch",
+      between,
+    );
+    expect(person.body).toContain("seven times");
+    expect(person.body).not.toContain("nine times");
+  });
+
+  it("leaves out a document that was superseded at the revision (S2.11)", async () => {
+    const now = await search("mirrored deliveries standby relay");
+    expect(now.body).toContain(revivedPath);
+    const then = await search("mirrored deliveries standby relay", between);
+    expect(then.statusCode, then.body).toBe(200);
+    const body = then.json() as SearchBody;
+    expect(body.hits.map((hit) => hit.document.path)).not.toContain(
+      `managed/${revivedPath}`,
+    );
   });
 });

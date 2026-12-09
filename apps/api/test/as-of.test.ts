@@ -81,6 +81,7 @@ describe("as-of context", () => {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
+      authorize: () => true,
     });
     expect([...context.replaced].sort()).toEqual([
       "managed/notes/added.md",
@@ -104,6 +105,7 @@ describe("as-of context", () => {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
+      authorize: () => true,
     });
     const authorize = asOfPathAuthorizer(context, () => true);
     expect(authorize("managed/notes/unchanged.md")).toBe(true);
@@ -112,5 +114,25 @@ describe("as-of context", () => {
     expect(authorize("vault/imported.md")).toBe(false);
     const denied = asOfPathAuthorizer(context, () => false);
     expect(denied("managed/notes/unchanged.md")).toBe(false);
+  });
+
+  it("never reads history the caller cannot read now, nor below the trust floor", async () => {
+    const restricted = await resolveAsOfContext(db, store, {
+      asOf: "2026-03-01",
+      spaceId: "s",
+      vaultIds: ["v"],
+      authorize: (path) => !path.includes("deleted"),
+    });
+    expect(restricted.units).toHaveLength(0);
+    const open = await resolveAsOfContext(db, store, {
+      asOf: "2026-03-01",
+      spaceId: "s",
+      vaultIds: ["v"],
+      authorize: () => true,
+    });
+    expect(historicalHits(open, "legacy gateway", 5, "ATTESTED")).toEqual([]);
+    expect(
+      historicalHits(open, "legacy gateway", 5, "HUMAN_REVIEWED"),
+    ).toHaveLength(1);
   });
 });

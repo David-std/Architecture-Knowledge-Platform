@@ -6,7 +6,7 @@
  * scored lexically and fused with the indexed candidates.
  */
 import matter from "gray-matter";
-import type { SearchHit } from "@akp/contracts";
+import { TrustTier, type SearchHit } from "@akp/contracts";
 import type { GitKnowledgeStore } from "@akp/git-store";
 import type { Postgres } from "@akp/postgres";
 import { markdownDocumentTitle, parseKnowledgeUnits } from "@akp/retrieval";
@@ -44,7 +44,13 @@ export async function resolveAsOfContext(
     GitKnowledgeStore,
     "commitAt" | "changedPathsBetween" | "showFile"
   >,
-  input: { asOf: string; spaceId: string; vaultIds: readonly string[] },
+  input: {
+    asOf: string;
+    spaceId: string;
+    vaultIds: readonly string[];
+    /** The caller's current path authority: history never widens access. */
+    authorize: (path: string, vaultId?: string) => boolean;
+  },
 ): Promise<AsOfContext> {
   const commit = await store.commitAt(input.asOf);
   if (!commit) throw new Error("AS_OF_BEFORE_FIRST_REVISION");
@@ -90,7 +96,9 @@ export async function resolveAsOfContext(
       where space_id=$1 and vault_id=any($2::uuid[]) and path=any($3::text[])`,
     [input.spaceId, input.vaultIds, [...changedPaths]],
   );
-  const rows = documents.rows.slice(0, MAX_AS_OF_DOCUMENTS);
+  const rows = documents.rows
+    .filter((row) => input.authorize(row.path, row.vault_id))
+    .slice(0, MAX_AS_OF_DOCUMENTS);
   if (documents.rows.length > rows.length)
     warnings.push("AS_OF_HISTORY_TRUNCATED");
   const units: HistoricalUnit[] = [];
@@ -183,14 +191,22 @@ const tokens = (text: string) =>
   (text.toLowerCase().match(TOKEN) ?? []).filter((token) => token.length > 1);
 
 /** BM25 over the historical units, as search hits at revision R. */
+const TRUST_ORDER: readonly SearchHit["trust"][] = TrustTier.options;
+
 export function historicalHits(
   context: AsOfContext,
   query: string,
   limit: number,
+  /** The request's trust floor, applied as on every indexed channel. */
+  minimumTrust?: SearchHit["trust"],
 ): SearchHit[] {
   const terms = [...new Set(tokens(query))];
-  if (!terms.length || !context.units.length) return [];
-  const docs = context.units.map((unit) =>
+  const floor = minimumTrust ? TRUST_ORDER.indexOf(minimumTrust) : -1;
+  const units = context.units.filter(
+    (unit) => TRUST_ORDER.indexOf(unit.trust) >= floor,
+  );
+  if (!terms.length || !units.length) return [];
+  const docs = units.map((unit) =>
     tokens(`${unit.headingPath.join(" ")} ${unit.body}`),
   );
   const averageLength =
@@ -219,7 +235,7 @@ export function historicalHits(
     .sort((left, right) => right.score - left.score)
     .slice(0, limit);
   return scored.map(({ index, score }, rank) => {
-    const unit = context.units[index]!;
+    const unit = units[index]!;
     return {
       documentId: unit.documentId,
       vaultId: unit.vaultId,

@@ -180,7 +180,12 @@ export function registerSearchRoutes(
           asOfContext = await resolveAsOfContext(
             db,
             new GitKnowledgeStore(managedRepositoryPath()),
-            { asOf: parsed.data.asOf, spaceId: requestedSpace, vaultIds },
+            {
+              asOf: parsed.data.asOf,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+            },
           );
         } catch (error) {
           const code = error instanceof Error ? error.message : "INVALID_AS_OF";
@@ -306,6 +311,7 @@ export function registerSearchRoutes(
               asOfContext,
               parsed.data.query,
               parsed.data.limit * 4,
+              parsed.data.minimumTrust,
             )
           : [];
         const passHits = asOfContext
