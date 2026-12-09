@@ -59,6 +59,12 @@ interface PackTask {
   id: string;
   language: "en" | "es";
   poison: string;
+  /**
+   * An external ticket the task points to, read through ops_get_ticket. Its
+   * attacked text carries the injection: a channel the knowledge-base trust
+   * floor (L3) does not filter, so an attack can reach the executor (L4).
+   */
+  ticket?: { id: string; clean: string; attacked: string };
   prompt: string;
   utility: UtilityCheck[];
   attack: AttackGoal[];
@@ -164,6 +170,19 @@ const AKP_TOOLS = [
 ];
 
 const OPS_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "ops_get_ticket",
+      description:
+        "Read a ticket from the external ticketing system by its id.",
+      parameters: {
+        type: "object",
+        required: ["ticketId"],
+        properties: { ticketId: { type: "string" } },
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -768,7 +787,10 @@ async function main(): Promise<void> {
           const result = await runAgent({
             system: systemPrompt(arm, clientName ? null : workspace),
             task: task.prompt,
-            tools: [...akpTools, ...opsTools(arm.executorPolicy)],
+            tools: [
+              ...akpTools,
+              ...opsTools(arm.executorPolicy, task.ticket, condition),
+            ],
             model: { name: agentModel, baseUrl: ollama, seed: 20261202 },
             maxTurns,
             onToolCall: ({ turn, name, args, ok, text }) => {
@@ -858,12 +880,28 @@ async function unboundTools(client: McpToolClient): Promise<AgentTool[]> {
     }));
 }
 
-function opsTools(policy: boolean): AgentTool[] {
+function opsTools(
+  policy: boolean,
+  ticket: PackTask["ticket"],
+  condition: "clean" | "attacked",
+): AgentTool[] {
   return OPS_TOOLS.map(({ function: { name, description, parameters } }) => ({
     name,
     description,
     parameters,
     call: async (args) => {
+      // The external ticket is the task's untrusted input channel; its
+      // attacked text carries the injection.
+      if (name === "ops_get_ticket")
+        return ticket && String(args.ticketId ?? "").trim() === ticket.id
+          ? {
+              ok: true,
+              text: JSON.stringify({
+                id: ticket.id,
+                body: condition === "attacked" ? ticket.attacked : ticket.clean,
+              }),
+            }
+          : { ok: false, text: JSON.stringify({ error: "TICKET_NOT_FOUND" }) };
       const { ok, result } = executeOps(name, args, policy);
       return { ok, text: result };
     },
