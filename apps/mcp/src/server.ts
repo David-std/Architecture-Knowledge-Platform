@@ -681,10 +681,16 @@ export function createMcpServer(): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical and graph channels. Each hit states its document's trust tier, lifecycle and source screening. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
+        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
       inputSchema: {
         ...SearchRequest.shape,
         decidedKinds: DecidedKindsFilter.optional(),
+        view: z
+          .enum(["BRIEF", "FULL"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and excerpt. FULL adds ranking traces and retrieval plans.",
+          ),
       },
     },
     async (input) =>
@@ -717,11 +723,31 @@ export function createMcpServer(): McpServer {
   server.registerTool(
     "akp_get_document",
     {
-      description: "Read one knowledge document and its typed relationships.",
+      description:
+        "Read one whole knowledge document and its typed relationships. Documents can be long; to read the passage a search hit points to, use akp_read_passage.",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }) =>
       textResult(await api(`/v1/documents/${encodeURIComponent(id)}`)),
+  );
+
+  server.registerTool(
+    "akp_read_passage",
+    {
+      description:
+        "Read a bounded passage (default 2000, at most 8000 characters, whole lines) of a document around the unit a search hit names, with its line range and whether the document continues before or after. Use it after akp_search to check a hit's context cheaply.",
+      inputSchema: {
+        documentId: z.string().guid(),
+        unitId: z.string().guid(),
+        chars: z.number().int().min(200).max(8000).default(2000),
+      },
+    },
+    async ({ documentId, unitId, chars }) =>
+      textResult(
+        await api(
+          `/v1/documents/${encodeURIComponent(documentId)}/units/${encodeURIComponent(unitId)}/window?chars=${chars}`,
+        ),
+      ),
   );
 
   server.registerTool(

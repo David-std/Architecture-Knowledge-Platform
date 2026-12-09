@@ -192,6 +192,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/document-window.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/governed-proposition-shadow.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -457,6 +462,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/search-brief.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/server.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -598,6 +608,16 @@
     },
     {
       "path": "apps/api/test/document-intelligence.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/document-window.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/document-window.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -793,6 +813,11 @@
     },
     {
       "path": "apps/api/test/search-answerability.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/search-brief.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

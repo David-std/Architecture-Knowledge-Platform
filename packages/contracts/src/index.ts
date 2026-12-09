@@ -717,6 +717,13 @@ export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
   decidedKinds: DecidedKindsFilter.optional(),
+  /**
+   * FULL returns every field, including ranking traces. BRIEF returns per hit
+   * only its identity, title, section, trust, lifecycle, source screening and
+   * excerpt, with the search outcome and warnings: what an agent needs to
+   * decide what to read next.
+   */
+  view: z.enum(["FULL", "BRIEF"]).default("FULL"),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest
@@ -891,6 +898,25 @@ export const SourceLocation = z
   })
   .strict();
 export type SourceLocation = z.infer<typeof SourceLocation>;
+
+export const DocumentUnitWindow = z
+  .object({
+    documentId: z.string().guid(),
+    unitId: z.string().guid(),
+    title: z.string(),
+    path: z.string(),
+    trust: TrustTier,
+    lifecycle: Lifecycle,
+    headingPath: z.array(z.string()),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    documentLength: z.number().int().nonnegative(),
+    truncatedBefore: z.boolean(),
+    truncatedAfter: z.boolean(),
+    text: z.string(),
+  })
+  .strict();
+export type DocumentUnitWindow = z.infer<typeof DocumentUnitWindow>;
 
 export const SearchHit = z.object({
   documentId: z.string().guid(),
