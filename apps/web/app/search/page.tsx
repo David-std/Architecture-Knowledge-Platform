@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { akp, akpOptional } from "../../lib/api";
 import { InfoTooltip } from "../components/info-tooltip";
-import { searchResultPresentation } from "./search-result";
+import { onePerDocument, searchResultPresentation } from "./search-result";
 import {
   scopedSearchRequest,
   selectVault,
@@ -192,7 +192,7 @@ export default async function SearchPage({
           mode: "SOURCE_BACKED",
         })
       : null;
-  const result =
+  const rawResult =
     commonRequest && selected
       ? await akp<SearchResponse>("/v1/search", {
           method: "POST",
@@ -210,6 +210,7 @@ export default async function SearchPage({
           }),
         })
       : null;
+  const result = rawResult ? onePerDocument(rawResult) : null;
   const presentation = result ? searchResultPresentation(result) : null;
   const exploratoryHits = result?.exploratoryHits ?? [];
   const evidenceEntries = result

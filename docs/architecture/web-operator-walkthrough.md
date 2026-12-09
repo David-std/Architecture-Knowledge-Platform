@@ -34,7 +34,7 @@ All operator pages read in Spanish, in words a person uses; values that only mat
 | Agent A hands off; agent B resumes; the old turn fails                       | Sesión: "Hallazgos, traspasos y bloqueos"                     | Browser: step 7; API: `collaborative-journey.integration.test.ts` (PR #136), `workspace-coordination`                                   |
 | The finding becomes a promotion, a person approves, the next session sees it | Revisión (`/reviews/{id}`): "Propuesta por un agente"; Buscar | Browser: step J3 (approved with the keyboard only); API: `collaborative-journey.integration.test.ts` (PR #136), `governed-product-flow` |
 
-The browser walks the promotion and the next session (step J3). A run with two live model-driven agents was measured on 2026-12-09 against a shared-folder workflow (S3.10, recorded on the RAG answer-quality branch). **Remaining gap:** search lists the published document once per matching unit and titles it with its file name.
+The browser walks the promotion and the next session (step J3). A run with two live model-driven agents was measured on 2026-12-09 against a shared-folder workflow (S3.10, recorded on the RAG answer-quality branch). **Remaining gap:** search titles a document without frontmatter `title` with its file name rather than its first heading.
 
 ## J4 External work
 
