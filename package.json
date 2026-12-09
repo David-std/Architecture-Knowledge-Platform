@@ -79,6 +79,7 @@
     "benchmark:structured-proposition-family-disjoint": "tsx scripts/structured-proposition-family-disjoint-benchmark.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.11.0",
     "dependency-cruiser": "^16.0.0",

@@ -8,6 +8,7 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import pg from "pg";
+import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, request as playwrightRequest } from "playwright";
 
 const { Client } = pg;
@@ -651,6 +652,8 @@ async function browserStep(t, name, pages, fn) {
     try {
       await fn();
       record(name, "PASSED", { durationMs: Date.now() - started });
+      // Every passing step leaves a screenshot of what the operator saw.
+      await screenshot(pages.admin, name + "-admin");
       console.log(`[browser-e2e] PASS ${name}`);
     } catch (error) {
       for (const [label, page] of Object.entries(pages)) {
@@ -1317,6 +1320,63 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         "ACKNOWLEDGED",
       );
     });
+
+    await browserStep(
+      t,
+      "10 operator pages meet WCAG 2.2 AA",
+      pages,
+      async () => {
+        const operatorPages = [
+          "/",
+          "/ask",
+          "/search",
+          "/sources",
+          "/ingest",
+          "/reviews",
+          "/knowledge-bases",
+          "/decisions",
+          "/sessions/" + session.id,
+          "/jobs",
+          "/admin/models",
+          "/admin/connectors",
+          "/admin/assurance",
+        ];
+        const report = [];
+        for (const route of operatorPages) {
+          await adminPage.goto(ADMIN_WEB + route);
+          await adminPage.waitForLoadState("networkidle");
+          const { violations } = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          report.push({
+            route,
+            violations: violations.map((violation) => ({
+              id: violation.id,
+              impact: violation.impact,
+              help: violation.help,
+              nodes: violation.nodes.length,
+              targets: violation.nodes
+                .slice(0, 3)
+                .map((node) => node.target.join(" ")),
+            })),
+          });
+          await screenshot(adminPage, "page" + route);
+        }
+        await writeFile(
+          path.join(REPORT_DIR, "accessibility.json"),
+          JSON.stringify(report, null, 2),
+          "utf8",
+        );
+        const blocking = report.flatMap(({ route, violations }) =>
+          violations
+            .filter((violation) =>
+              ["critical", "serious"].includes(violation.impact ?? ""),
+            )
+            .map((violation) => route + " " + violation.id),
+        );
+        assert.deepEqual(blocking, []);
+      },
+    );
   } finally {
     await writeFile(
       path.join(REPORT_DIR, "browser-e2e.json"),
