@@ -1033,6 +1033,16 @@ paths:
                   default: COMPACT_AGENT_PACKET
                   enum: [COMPACT_AGENT_PACKET, FULL_CONTEXT_PACKET]
                 objectRefId: { type: string, format: uuid }
+                view:
+                  type: string
+                  default: FULL
+                  enum: [FULL, BRIEF]
+                  description: >-
+                    BRIEF returns only what an agent resumes from: its open
+                    claims with fences, the handoffs, findings, decisions and
+                    blockers left for it, and the cited context items; FULL
+                    adds the revision sets, the knowledge profile, the raw
+                    event log and ranking traces.
       responses:
         "200":
           description: >-

@@ -1081,6 +1081,11 @@
             "type": "string",
             "default": "COMPACT_AGENT_PACKET",
             "enum": ["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"]
+          },
+          "view": {
+            "type": "string",
+            "default": "BRIEF",
+            "enum": ["FULL", "BRIEF"]
           }
         }
       },

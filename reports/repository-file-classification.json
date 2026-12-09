@@ -192,6 +192,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/bootstrap-brief.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/document-window.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -563,6 +568,11 @@
     },
     {
       "path": "apps/api/test/bm25-postgres-shadow.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/bootstrap-brief.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

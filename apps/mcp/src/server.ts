@@ -426,10 +426,16 @@ export function createMcpServer(): McpServer {
         packetMode: z
           .enum(["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"])
           .default("COMPACT_AGENT_PACKET"),
+        view: z
+          .enum(["FULL", "BRIEF"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): open claims with fences, handoffs, findings, decisions, blockers and cited context items. FULL adds revision sets, the knowledge profile, the raw event log and ranking traces.",
+          ),
       },
     },
     async ({ sessionId, ...body }) =>
-      textResult(
+      (body.view === "BRIEF" ? compactTextResult : textResult)(
         await api(`/v1/sessions/${encodeURIComponent(sessionId)}/bootstrap`, {
           method: "POST",
           body: JSON.stringify(body),
