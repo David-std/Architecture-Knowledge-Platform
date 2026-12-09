@@ -393,6 +393,25 @@ try {
     );
   }
 
+  // The default BRIEF view is text lines for an agent to read.
+  const briefSearch = await client.callTool({
+    name: "akp_search",
+    arguments: {
+      query: "dependency inversion architecture",
+      intent: "CONCEPTUAL",
+      spaceId,
+      vaultIds: [vaultId],
+      federated: false,
+      limit: 3,
+    },
+  });
+  const briefText = (
+    briefSearch.content as Array<{ type: string; text?: string }>
+  ).find((item) => item.type === "text")?.text;
+  if (briefSearch.isError || !briefText?.startsWith("outcome ")) {
+    throw new Error(`Unexpected MCP BRIEF search text: ${briefText}`);
+  }
+  // FULL keeps the JSON payload whose provenance the facade must preserve.
   const search = await client.callTool({
     name: "akp_search",
     arguments: {
@@ -402,6 +421,7 @@ try {
       vaultIds: [vaultId],
       federated: false,
       limit: 3,
+      view: "FULL",
     },
   });
   const searchPayload = structuredToolResult(search);
