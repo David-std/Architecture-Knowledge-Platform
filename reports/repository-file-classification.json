@@ -5512,6 +5512,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "scripts/build-repository-docs-pack.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/capability-acceptance-matrix.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
