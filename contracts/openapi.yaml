@@ -2342,6 +2342,45 @@ paths:
             description: The stored original no longer matches the source record,
           }
         "503": { description: Raw object store not configured }
+  /v1/sources/{id}/pages/{page}/image:
+    get:
+      tags: [Sources]
+      operationId: getSourcePageImage
+      x-akp-permission: source:read
+      summary: One page of a PDF or image source as a bounded PNG
+      description: >-
+        Rendered by the extractor (at most 2000 pixels on the longer side) so a
+        multimodal agent or viewer can look at what text extraction and
+        generated descriptions lose, such as which box an arrow joins. Same
+        access as the original.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: page,
+            in: path,
+            required: true,
+            schema: { type: integer, minimum: 1, maximum: 100000 },
+          }
+      responses:
+        "200":
+          description: The page as PNG; header x-akp-page-count gives the page count
+          content:
+            image/png: { schema: { type: string, format: binary } }
+        "400": { description: Page is not a positive integer }
+        "404":
+          description: Source or page not found, or source not readable as a whole vault
+        "410":
+          {
+            description: The stored original no longer matches the source record,
+          }
+        "415": { description: The source is not a PDF or raster image }
+        "502": { description: The extractor could not render the page }
+        "503": { description: Raw object store or extractor unavailable }
   /v1/ingest/{id}:
     get:
       tags: [Ingestion]

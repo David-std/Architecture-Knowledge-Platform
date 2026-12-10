@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 
 from .adapters.base import flatten_document_artifact
 from .adapters.chunkr_async import verify_chunkr_webhook
@@ -455,6 +455,51 @@ def visual_embed_text(
     encoder = _visual_encoder()
     vectors = encoder.embed_texts([str(text) for text in texts])
     return {"descriptor": encoder.descriptor, "vectors": vectors}
+
+
+@app.post("/v1/page-image")
+async def page_image(
+    file: Annotated[UploadFile, File(...)],
+    expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
+    media_type: Annotated[str, Form()],
+    page: Annotated[int, Form(ge=1, le=100000)],
+    x_akp_extractor_token: Annotated[str | None, Header()] = None,
+) -> Response:
+    """One page of a source as a bounded PNG (see ``page_image``)."""
+
+    from .page_image import PAGE_TYPES, PageImageError, page_png
+
+    _authorize(x_akp_extractor_token)
+    if media_type not in PAGE_TYPES:
+        raise HTTPException(status_code=415, detail={"code": "PAGE_IMAGE_UNSUPPORTED_MEDIA_TYPE"})
+    maximum_bytes = int(os.getenv("AKP_MAX_SOURCE_BYTES", str(512 * 1024 * 1024)))
+    digest = hashlib.sha256()
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="akp-page-", delete=False) as handle:
+            temporary_path = Path(handle.name)
+            written = 0
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > maximum_bytes:
+                    raise HTTPException(
+                        status_code=413, detail="Source exceeds configured size limit"
+                    )
+                digest.update(chunk)
+                handle.write(chunk)
+        if digest.hexdigest() != expected_sha256.lower():
+            raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
+        try:
+            png, count = page_png(temporary_path, media_type, page)
+        except PageImageError as error:
+            status = 404 if error.code == "PAGE_IMAGE_PAGE_OUT_OF_RANGE" else 422
+            raise HTTPException(status_code=status, detail={"code": error.code}) from error
+        return Response(
+            content=png, media_type="image/png", headers={"x-akp-page-count": str(count)}
+        )
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 @app.post("/v1/visual/embed-upload")

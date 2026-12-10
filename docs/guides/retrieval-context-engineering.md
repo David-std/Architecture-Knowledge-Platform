@@ -82,6 +82,16 @@ host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
 A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
 the OCR result. The capability is off when the variables are unset.
 
+A generated description can still get a figure wrong; in measured diagrams a
+local model sometimes drew an arrow backwards. An agent that can see images
+checks the original instead: `akp_view_source_page` (MCP) returns one page of
+the PDF, scan or image a document was extracted from as a PNG of at most 2000
+pixels, through `GET /v1/sources/{id}/pages/{page}/image`, with the same
+`source:read` access as the original. The extractor renders PDF pages with
+`pdftoppm`. A search hit's `sourceLocation.page` names the page; an image page
+costs more context than its text, so use it when the text does not settle the
+answer.
+
 A separate visual channel (ADR 0008) finds a page by what it shows. When the
 extractor has the `visual` extra and `AKP_VISUAL_PROVIDER=siglip`, and the
 worker and API run with `AKP_VISUAL_ENABLED=true`, every PDF page (rendered at

@@ -1142,6 +1142,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/page_image.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/ports.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1218,6 +1223,11 @@
     },
     {
       "path": "apps/extractor/tests/test_ocr_transcription.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_page_image.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
