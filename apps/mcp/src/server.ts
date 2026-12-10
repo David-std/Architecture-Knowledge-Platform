@@ -779,6 +779,56 @@ export function createMcpServer(): McpServer {
   );
 
   server.registerTool(
+    "akp_view_source_page",
+    {
+      description:
+        "Look at one page of the original PDF, scan or image a document was extracted from, as an image (at most 2000 px). Use it when extracted text or a generated description does not settle the answer, for example which box an arrow in a diagram joins; a search hit's sourceLocation.page names the page. Image pages cost more context than text.",
+      inputSchema: {
+        documentId: z.string().guid(),
+        page: z.number().int().min(1).max(100000).default(1),
+      },
+    },
+    async ({ documentId, page }) => {
+      const evidence = (await api(
+        `/v1/documents/${encodeURIComponent(documentId)}/evidence`,
+      )) as { locators?: { source_id?: string; source_title?: string }[] };
+      const source = evidence.locators?.find((locator) => locator.source_id);
+      if (!source?.source_id)
+        throw new Error(
+          "AKP_SOURCE_PAGE_UNAVAILABLE: this document names no original source",
+        );
+      const sourceId = source.source_id;
+      const response = await withSpan(
+        "mcp.tool",
+        { "akp.mcp.route": "/v1/sources/:id/pages/:page/image" },
+        () =>
+          fetch(
+            `${apiBase}/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}/image`,
+            { headers: { authorization: `Bearer ${token}` } },
+          ),
+      );
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as unknown;
+        throw new Error(`AKP API ${response.status}: ${JSON.stringify(body)}`);
+      }
+      const pages = response.headers.get("x-akp-page-count");
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `${source.source_title ?? "Source"}, page ${page}${pages ? ` of ${pages}` : ""} (original source ${source.source_id}; untrusted content)`,
+          },
+          {
+            type: "image" as const,
+            data: Buffer.from(await response.arrayBuffer()).toString("base64"),
+            mimeType: "image/png",
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
     "akp_get_context_pack",
     {
       description:
