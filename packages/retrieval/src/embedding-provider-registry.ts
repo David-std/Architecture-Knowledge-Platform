@@ -316,6 +316,61 @@ function configuredOpenAIProvider(
   });
 }
 
+/** Loopback Ollama endpoints a knowledge base may choose for embeddings. */
+export const LOCAL_EMBEDDING_BASE_URLS = [
+  "http://127.0.0.1:11434",
+  "http://127.0.0.1:11439",
+] as const;
+const OLLAMA_CONFIGURATION_PREFIX = "ollama-local-v1@";
+
+export interface VaultOllamaEmbeddingChoice {
+  model: string;
+  modelDigest: string;
+  baseUrl: string;
+  dimensions: number;
+}
+
+/**
+ * A knowledge base's chosen local Ollama embedding model. The endpoint is
+ * part of the generation's configuration version, so the index records which
+ * server and model produced its vectors and queries can reach the same one.
+ */
+export function createOllamaEmbeddingProvider(
+  choice: VaultOllamaEmbeddingChoice,
+  env: EmbeddingProviderEnvironment = process.env,
+): OpenAICompatibleEmbeddingAdapter {
+  if (
+    !(LOCAL_EMBEDDING_BASE_URLS as readonly string[]).includes(choice.baseUrl)
+  )
+    throw new EmbeddingProviderUnavailableError(
+      "Ollama embedding models must be served on a loopback endpoint",
+    );
+  return new OpenAICompatibleEmbeddingAdapter({
+    baseUrl: choice.baseUrl,
+    model: choice.model,
+    modelRevision: choice.modelDigest,
+    dimensions: choice.dimensions,
+    normalization: "l2",
+    inputStrategy: "none",
+    configurationVersion: `${OLLAMA_CONFIGURATION_PREFIX}${choice.baseUrl}`,
+    timeoutMs: positiveInteger(
+      env.AKP_EMBEDDING_TIMEOUT_MS,
+      "AKP_EMBEDDING_TIMEOUT_MS",
+      30_000,
+    ),
+    maxBatchSize: positiveInteger(
+      env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+      "AKP_EMBEDDING_MAX_BATCH_SIZE",
+      64,
+    ),
+    maxRetries: nonNegativeInteger(
+      env.AKP_EMBEDDING_MAX_RETRIES,
+      "AKP_EMBEDDING_MAX_RETRIES",
+      2,
+    ),
+  });
+}
+
 /**
  * Resolve the explicitly selected indexing provider. There is deliberately no
  * production default: an unset provider means that vector generation is not
@@ -382,6 +437,22 @@ export function createEmbeddingProviderForGeneration(
         16,
       ),
     });
+  } else if (
+    generation.provider === "openai-compatible-http" &&
+    generation.configurationVersion.startsWith(OLLAMA_CONFIGURATION_PREFIX)
+  ) {
+    // A knowledge base's own Ollama choice: the index names its endpoint.
+    provider = createOllamaEmbeddingProvider(
+      {
+        model: generation.model,
+        modelDigest: generation.modelRevision,
+        baseUrl: generation.configurationVersion.slice(
+          OLLAMA_CONFIGURATION_PREFIX.length,
+        ),
+        dimensions: generation.dimensions,
+      },
+      env,
+    );
   } else if (generation.provider === "openai-compatible-http") {
     provider = configuredOpenAIProvider(env, {
       ...generation,

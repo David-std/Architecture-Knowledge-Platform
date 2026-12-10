@@ -1,3 +1,4 @@
+import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import { createHash } from "node:crypto";
 import { documentArtifactGeneratedSections } from "@akp/contracts";
 import path from "node:path";
@@ -9,7 +10,6 @@ import {
 } from "@akp/git-store";
 import { parseWikiLinks } from "@akp/vault-importer";
 import {
-  createConfiguredEmbeddingProvider,
   markdownDocumentTitle,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
@@ -1068,12 +1068,12 @@ export async function incrementalIndex(
     });
 
     const vectorEnabled = process.env.AKP_VECTOR_ENABLED === "true";
-    let provider: ReturnType<typeof createConfiguredEmbeddingProvider> = null;
+    let provider: Awaited<ReturnType<typeof vaultEmbeddingProvider>> = null;
     let vectorWarning = vectorEnabled
       ? "VECTOR_PROVIDER_NOT_CONFIGURED"
       : "VECTOR_DISABLED_PENDING_BENCHMARK";
     try {
-      provider = createConfiguredEmbeddingProvider();
+      provider = await vaultEmbeddingProvider(db, options.vaultId);
       if (provider) {
         vectorWarning = vectorEnabled
           ? "VECTOR_BUILD_PENDING"
@@ -1399,3 +1399,5 @@ export async function reconcileIncrementalIndex(
   };
 }
 export * from "./source-e5-index.js";
+
+export { vaultEmbeddingProvider } from "./vault-embedding-provider.js";

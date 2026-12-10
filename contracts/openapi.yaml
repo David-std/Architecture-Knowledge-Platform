@@ -6142,6 +6142,33 @@ components:
         Defaults applied to one-vault Search, Context and Answer requests that
         leave the value unset. Absent fields keep the deployment default.
       properties:
+        embedding:
+          description: >-
+            The embedding model this knowledge base indexes and searches with.
+            DEPLOYMENT_DEFAULT uses the server's configured provider;
+            OLLAMA_LOCAL is a loopback Ollama model pinned by digest, checked
+            on save (installed with that digest, vectors of the declared size).
+            A change returns reindexRequired; the new vector index is built
+            beside the current one and activated when complete.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [providerKind]
+              properties:
+                providerKind: { type: string, enum: [DEPLOYMENT_DEFAULT] }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model, modelDigest, dimensions]
+              properties:
+                providerKind: { type: string, enum: [OLLAMA_LOCAL] }
+                model:
+                  { type: string, pattern: "^[a-z0-9][a-z0-9._:/-]{0,127}$" }
+                modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+                baseUrl:
+                  type: string
+                  enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
+                  default: "http://127.0.0.1:11434"
+                dimensions: { type: integer, minimum: 1, maximum: 2000 }
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
           type: object

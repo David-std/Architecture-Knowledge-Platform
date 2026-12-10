@@ -4407,6 +4407,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/vault-embedding-provider.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/test/community-index.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5508,6 +5513,11 @@
     },
     {
       "path": "packages/retrieval/test/tokenizer-contract.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/vault-embedding-choice.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
