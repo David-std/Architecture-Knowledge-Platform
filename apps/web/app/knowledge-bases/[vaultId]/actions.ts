@@ -12,10 +12,14 @@ export async function saveRetrievalSettings(form: FormData): Promise<void> {
   if (!UUID.test(vaultId)) throw new Error("VAULT_ID_INVALID");
   let code = "SAVED";
   try {
-    await akp(`/v1/vaults/${encodeURIComponent(vaultId)}/retrieval-settings`, {
-      method: "PUT",
-      body: JSON.stringify(retrievalSettingsFromForm(form)),
-    });
+    const saved = await akp<{ reindexRequired?: boolean }>(
+      `/v1/vaults/${encodeURIComponent(vaultId)}/retrieval-settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify(retrievalSettingsFromForm(form)),
+      },
+    );
+    if (saved.reindexRequired) code = "SAVED_REINDEX_REQUIRED";
   } catch (error) {
     code = errorCode(error);
   }
@@ -48,4 +52,24 @@ export async function overrideScreening(form: FormData): Promise<void> {
   const base = `/knowledge-bases/${encodeURIComponent(vaultId)}`;
   revalidatePath(base);
   redirect(`${base}?tab=security&result=${encodeURIComponent(code)}`);
+}
+
+/** Rebuilds the knowledge base's indexes, with its current embedding model. */
+export async function reindexVault(form: FormData): Promise<void> {
+  const vaultId = String(form.get("vaultId") ?? "");
+  const spaceId = String(form.get("spaceId") ?? "");
+  if (!UUID.test(vaultId) || !UUID.test(spaceId))
+    throw new Error("VAULT_ID_INVALID");
+  let code = "REINDEX_STARTED";
+  try {
+    await akp("/v1/reindex", {
+      method: "POST",
+      body: JSON.stringify({ spaceId, vaultId }),
+    });
+  } catch (error) {
+    code = errorCode(error);
+  }
+  const base = `/knowledge-bases/${encodeURIComponent(vaultId)}`;
+  revalidatePath(base);
+  redirect(`${base}?tab=settings&result=${encodeURIComponent(code)}`);
 }
