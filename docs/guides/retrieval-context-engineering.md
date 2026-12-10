@@ -70,7 +70,10 @@ a connector is on, or the shape and colour of a symbol. When an administrator
 sets `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible chat
 completions endpoint that accepts images), each image and OCR-routed page also
 receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` per
-document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The
+document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). A
+reasoning model can spend its whole reply budget thinking and return nothing;
+`AKP_VISION_REASONING_EFFORT` (`none`, `minimal`, `low`, `medium` or `high`)
+is then sent as `reasoning_effort`, and is omitted when unset. The
 description is a figure item with `derivation=generated-description`, rendered
 as `> Generated image description:` with the page locator, so a reviewer sees
 model output separately from source text and can remove it before approval.
@@ -78,6 +81,16 @@ model output separately from source text and can remove it before approval.
 host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
 A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
 the OCR result. The capability is off when the variables are unset.
+
+A generated description can still get a figure wrong; in measured diagrams a
+local model sometimes drew an arrow backwards. An agent that can see images
+checks the original instead: `akp_view_source_page` (MCP) returns one page of
+the PDF, scan or image a document was extracted from as a PNG of at most 2000
+pixels, through `GET /v1/sources/{id}/pages/{page}/image`, with the same
+`source:read` access as the original. The extractor renders PDF pages with
+`pdftoppm`. A search hit's `sourceLocation.page` names the page; an image page
+costs more context than its text, so use it when the text does not settle the
+answer.
 
 A separate visual channel (ADR 0008) finds a page by what it shows. When the
 extractor has the `visual` extra and `AKP_VISUAL_PROVIDER=siglip`, and the

@@ -161,27 +161,43 @@ async function main(): Promise<void> {
 
   const pack = JSON.parse(readFileSync(PACK_PATH, "utf8")) as Pack;
   const workRoot = mkdtempSync(path.join(tmpdir(), "akp-multimodal-"));
-  const filesDir = path.join(workRoot, "files");
+  // --files DIR ingests files that already exist (named by each pack
+  // document's `file`) instead of generating them from the pack.
+  const existingFiles = option("files");
+  const filesDir = existingFiles
+    ? path.resolve(existingFiles)
+    : path.join(workRoot, "files");
   const managedRepo = path.join(workRoot, "managed");
-  execFileSync(
-    process.env.AKP_PYTHON ?? "python",
-    [
-      path.join(
-        ROOT,
-        "scripts",
-        "evaluation",
-        "generate-multimodal-ingestion-fixtures.py",
-      ),
-      "--pack",
-      PACK_PATH,
-      "--out",
-      filesDir,
-    ],
-    { stdio: "inherit" },
-  );
-  const fileManifest = JSON.parse(
-    readFileSync(path.join(filesDir, "manifest.json"), "utf8"),
-  ) as { packSha256: string; files: { id: string; sha256: string }[] };
+  if (!existingFiles)
+    execFileSync(
+      process.env.AKP_PYTHON ?? "python",
+      [
+        path.join(
+          ROOT,
+          "scripts",
+          "evaluation",
+          "generate-multimodal-ingestion-fixtures.py",
+        ),
+        "--pack",
+        PACK_PATH,
+        "--out",
+        filesDir,
+      ],
+      { stdio: "inherit" },
+    );
+  const fileManifest = existingFiles
+    ? {
+        packSha256: "",
+        files: pack.documents.map((document) => ({
+          id: document.id,
+          sha256: createHash("sha256")
+            .update(readFileSync(path.join(filesDir, document.file)))
+            .digest("hex"),
+        })),
+      }
+    : (JSON.parse(
+        readFileSync(path.join(filesDir, "manifest.json"), "utf8"),
+      ) as { packSha256: string; files: { id: string; sha256: string }[] });
 
   const eventConsumer = `multimodal-${randomUUID()}`;
   const token = randomBytes(32).toString("hex");

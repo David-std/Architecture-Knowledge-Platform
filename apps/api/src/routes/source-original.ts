@@ -5,9 +5,9 @@
  * every other type is a download, so uploaded HTML or SVG never runs on the
  * API origin. The stored hash is re-checked against the response length.
  */
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Postgres } from "@akp/postgres";
-import type { ObjectStore } from "@akp/object-store";
+import type { ObjectStore, RawObjectRef } from "@akp/object-store";
 import { actorOf, requirePermission } from "../auth.js";
 import { authorizedVaultIds } from "./knowledge.js";
 
@@ -28,6 +28,47 @@ export function contentDisposition(
   return `${kind}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+interface StoredSource {
+  row: { title: string | null; media_type: string | null; sha256: string };
+  stored: RawObjectRef;
+  store: ObjectStore;
+}
+
+/** The readable source and its verified stored object, or a refusal. */
+async function readableStoredSource(
+  db: Postgres,
+  rawStore: ObjectStore | undefined,
+  request: FastifyRequest<{ Params: { id: string } }>,
+): Promise<StoredSource | { status: number; code: string }> {
+  if (!UUID.test(request.params.id))
+    return { status: 404, code: "SOURCE_NOT_FOUND" };
+  const scope = await authorizedVaultIds(
+    db,
+    actorOf(request),
+    "source:read",
+    true,
+  );
+  if (!scope.vaultIds.length) return { status: 404, code: "SOURCE_NOT_FOUND" };
+  const source = await db.pool.query<{
+    title: string | null;
+    media_type: string | null;
+    sha256: string;
+    object_key: string;
+  }>(
+    `select title,media_type,sha256,object_key
+       from sources
+      where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])`,
+    [request.params.id, scope.spaces, scope.vaultIds],
+  );
+  const row = source.rows[0];
+  if (!row) return { status: 404, code: "SOURCE_NOT_FOUND" };
+  if (!rawStore) return { status: 503, code: "RAW_STORE_UNAVAILABLE" };
+  const stored = await rawStore.exists(row.sha256);
+  if (!stored || stored.key !== row.object_key)
+    return { status: 410, code: "SOURCE_ORIGINAL_UNAVAILABLE" };
+  return { row, stored, store: rawStore };
+}
+
 export function registerSourceOriginalRoutes(
   app: FastifyInstance,
   db: Postgres,
@@ -37,36 +78,10 @@ export function registerSourceOriginalRoutes(
     "/v1/sources/:id/original",
     { preHandler: requirePermission("source:read") },
     async (request, reply) => {
-      if (!UUID.test(request.params.id))
-        return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      const scope = await authorizedVaultIds(
-        db,
-        actorOf(request),
-        "source:read",
-        true,
-      );
-      if (!scope.vaultIds.length)
-        return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      const source = await db.pool.query<{
-        title: string | null;
-        media_type: string | null;
-        sha256: string;
-        byte_size: string | number;
-        object_key: string;
-        metadata: { bucket?: string } | null;
-      }>(
-        `select title,media_type,sha256,byte_size,object_key,metadata
-           from sources
-          where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])`,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const row = source.rows[0];
-      if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      if (!rawStore)
-        return reply.code(503).send({ code: "RAW_STORE_UNAVAILABLE" });
-      const stored = await rawStore.exists(row.sha256);
-      if (!stored || stored.key !== row.object_key)
-        return reply.code(410).send({ code: "SOURCE_ORIGINAL_UNAVAILABLE" });
+      const found = await readableStoredSource(db, rawStore, request);
+      if ("code" in found)
+        return reply.code(found.status).send({ code: found.code });
+      const { row, stored, store } = found;
       const mediaType = row.media_type ?? "application/octet-stream";
       const inline = INLINE_TYPES.has(mediaType);
       reply
@@ -90,7 +105,79 @@ export function registerSourceOriginalRoutes(
         )
         .header("cache-control", "private, no-store")
         .header("x-akp-source-sha256", row.sha256);
-      return reply.send(await rawStore.get(stored));
+      return reply.send(await store.get(stored));
+    },
+  );
+
+  // One page as a bounded PNG, rendered by the extractor, so a multimodal
+  // agent or viewer can look at what extraction and descriptions lose.
+  app.get<{ Params: { id: string; page: string } }>(
+    "/v1/sources/:id/pages/:page/image",
+    { preHandler: requirePermission("source:read") },
+    async (request, reply) => {
+      const page = Number(request.params.page);
+      if (!Number.isInteger(page) || page < 1 || page > 100_000)
+        return reply.code(400).send({ code: "PAGE_IMAGE_PAGE_INVALID" });
+      const found = await readableStoredSource(db, rawStore, request);
+      if ("code" in found)
+        return reply.code(found.status).send({ code: found.code });
+      const { row, stored, store } = found;
+      const mediaType = row.media_type ?? "application/octet-stream";
+      if (!INLINE_TYPES.has(mediaType))
+        return reply
+          .code(415)
+          .send({ code: "PAGE_IMAGE_UNSUPPORTED_MEDIA_TYPE" });
+      const chunks: Buffer[] = [];
+      for await (const chunk of await store.get(stored))
+        chunks.push(Buffer.from(chunk as Uint8Array));
+      const form = new FormData();
+      form.set(
+        "file",
+        new Blob([Buffer.concat(chunks)], { type: mediaType }),
+        "source",
+      );
+      form.set("expected_sha256", row.sha256);
+      form.set("media_type", mediaType);
+      form.set("page", String(page));
+      let response: Response;
+      try {
+        response = await fetch(
+          `${process.env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090"}/v1/page-image`,
+          {
+            method: "POST",
+            headers: {
+              "x-akp-extractor-token":
+                process.env.AKP_EXTRACTOR_TOKEN ??
+                "local-extractor-development-token",
+            },
+            body: form,
+            signal: AbortSignal.timeout(120_000),
+          },
+        );
+      } catch {
+        return reply
+          .code(503)
+          .send({ code: "PAGE_IMAGE_RENDERER_UNAVAILABLE" });
+      }
+      if (response.status === 404)
+        return reply.code(404).send({ code: "PAGE_IMAGE_PAGE_OUT_OF_RANGE" });
+      if (!response.ok)
+        return reply.code(502).send({ code: "PAGE_IMAGE_RENDER_FAILED" });
+      return reply
+        .header("content-type", "image/png")
+        .header(
+          "content-disposition",
+          contentDisposition("inline", `page-${page}.png`),
+        )
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "sandbox; default-src 'none'")
+        .header("cache-control", "private, no-store")
+        .header(
+          "x-akp-page-count",
+          response.headers.get("x-akp-page-count") ?? "",
+        )
+        .header("x-akp-source-sha256", row.sha256)
+        .send(Buffer.from(await response.arrayBuffer()));
     },
   );
 }
