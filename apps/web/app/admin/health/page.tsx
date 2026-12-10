@@ -316,7 +316,7 @@ export default async function HealthPage() {
         </div>
       </div>
 
-      <h2 style={{ marginTop: 36, marginBottom: 14 }}>Continuous Assurance</h2>
+      <h2 style={{ marginTop: 36, marginBottom: 14 }}>Controles de calidad</h2>
       <div className="metrics-grid">
         <div className="metric-card">
           <div className="metric-card-top">
@@ -440,7 +440,7 @@ export default async function HealthPage() {
         </table>
       ) : (
         <p className="card">
-          No hay findings abiertos de Continuous Assurance en el scope
+          No hay hallazgos abiertos de los controles de calidad en el alcance
           autorizado.
         </p>
       )}

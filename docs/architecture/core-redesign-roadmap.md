@@ -175,6 +175,19 @@ The PR #38 remains a draft and cannot merge automatically. The original F3/F4 ow
 
 **Order.** W2 first: it is the only CRITICAL item and it gates any autonomous agent use of the mutating tools. W7 runs in parallel as a separate branch. Then W5 together with W4, because the Web must show the collaborative journey it validates; W3 and W6 after that; W1's remaining measurements close S2. PR #38 merges only after each row has same-SHA CI and its own evidence, and with explicit owner approval (S5.10).
 
+### W5 checklist (2026-12-09)
+
+Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md).
+
+- [x] Remove or relabel options only agents understand: sessions, work items, decisions, connectors, assurance and jobs read in Spanish operator wording; agent-only ids sit under collapsed technical sections.
+- [x] One theme validated with screenshots and WCAG 2.2 AA: every browser E2E step saves a screenshot and an axe scan of thirteen operator pages fails on serious or critical violations (none remain after fixing titles, contrast, the brand name and link styling).
+- [x] Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
+- [x] Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
+- [x] Browser steps for J1: the source page shows a PDF source with its classification proposal, the label's passage and its link to the original at that page; the upload panel's knowledge base, boundary checkboxes and file button are reachable and operable by keyboard (no upload is submitted: the E2E has no extraction worker or object store).
+- [x] Browser steps for J3's promotion and the next session: an agent process records a finding and requests a promotion; the review page states that an agent proposed it, from which session and citing which findings; the operator approves it; the worker indexes the publication; a new session's search lists the published document.
+- [x] Keyboard-only walk-through beyond the skip link and the focus order axe checks: the J3 approval is done with Tab from the top of the review page to the reason, typing, Tab to "Aprobar y publicar" and Enter; the J1 upload panel is reached and operated with Tab and Space.
+- [x] Multimodal document preview: the source page shows the original beside its extracted fragments (PDFs open at a fragment's page, PNG/JPEG/WebP images inline, Markdown and plain text inline as unrendered text); other formats, such as DOCX, are offered as a download beside their fragments.
+
 ### W3 checklist (2026-12-03)
 
 Evidence for the second slice: [document classification evidence](document-classification-evidence.md).

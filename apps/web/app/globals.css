@@ -18,7 +18,8 @@
   --text: #1c1917;
   --text-secondary: #524d47;
   --text-muted: #736c64;
-  --text-dim: #999084;
+  /* At least 4.5:1 on --bg and --surface (WCAG 2.2 AA body text). */
+  --text-dim: #6b645c;
 
   /* Accent colors */
   --primary: #181615;
@@ -3024,6 +3025,10 @@ table button {
   max-width: 72ch;
   color: var(--text-muted);
   font-size: 0.875rem;
+}
+/* Links inside running text must not rely on color alone. */
+.settings-help a {
+  text-decoration: underline;
 }
 .settings-spaces {
   display: flex;

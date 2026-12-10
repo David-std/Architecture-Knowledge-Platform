@@ -67,8 +67,8 @@ export default async function ConnectorsPage({
   if (!selected) {
     return (
       <main>
-        <p className="muted">Source connectors</p>
-        <h1>Connectors</h1>
+        <p className="muted">Fuentes que se sincronizan solas</p>
+        <h1>Conectores</h1>
         <div className="card">No hay vaults visibles para esta identidad.</div>
       </main>
     );
@@ -97,9 +97,9 @@ export default async function ConnectorsPage({
   return (
     <main>
       <p className="muted">
-        Checkpoints, frescura, ACL, gaps y propagación de borrados
+        Qué fuentes se sincronizan, si están al día, sus permisos y los borrados
       </p>
-      <h1>Source connectors</h1>
+      <h1>Conectores</h1>
 
       <div className="card">
         <strong>Vault</strong>
@@ -120,7 +120,7 @@ export default async function ConnectorsPage({
 
       <div className="grid">
         <section className="card">
-          <span className="muted">Connectors</span>
+          <span className="muted">Conectores</span>
           <p className="metric">{connectors.length}</p>
         </section>
         <section className="card">
@@ -128,11 +128,11 @@ export default async function ConnectorsPage({
           <p className="metric">{pending}</p>
         </section>
         <section className="card">
-          <span className="muted">Gaps de secuencia</span>
+          <span className="muted">Eventos perdidos en la secuencia</span>
           <p className="metric">{gaps}</p>
         </section>
         <section className="card">
-          <span className="muted">Objetos con ACL incierto</span>
+          <span className="muted">Objetos con permisos dudosos</span>
           <p className="metric">{uncertainAcl}</p>
         </section>
         <section className="card">
@@ -146,12 +146,12 @@ export default async function ConnectorsPage({
           <table>
             <thead>
               <tr>
-                <th>Connector</th>
-                <th>Estado / checkpoint</th>
-                <th>Sync / retry</th>
+                <th>Conector</th>
+                <th>Estado y último punto aplicado</th>
+                <th>Sincronización y reintentos</th>
                 <th>Permisos</th>
                 <th>Objetos</th>
-                <th>Webhook / borrados</th>
+                <th>Avisos y borrados</th>
               </tr>
             </thead>
             <tbody>
@@ -167,7 +167,7 @@ export default async function ConnectorsPage({
                   <td>
                     {connector.state}
                     <br />
-                    checkpoint {String(connector.applied_sequence)}
+                    punto aplicado {String(connector.applied_sequence)}
                     <br />
                     <small>
                       actualizado {connector.checkpoint_updated_at ?? "—"}
@@ -192,12 +192,13 @@ export default async function ConnectorsPage({
                     último evento {connector.last_event_at ?? "—"}
                     <br />
                     <small>
-                      pending {connector.pending_events} · gaps{" "}
-                      {connector.gap_events} · retry {connector.retry_events}
+                      pendientes {connector.pending_events} · perdidos{" "}
+                      {connector.gap_events} · reintentos{" "}
+                      {connector.retry_events}
                     </small>
                     <br />
                     <small>
-                      intentos {connector.total_apply_attempts} · rejected{" "}
+                      intentos {connector.total_apply_attempts} · rechazados{" "}
                       {connector.rejected_events}
                     </small>
                     {connector.last_error_code ? (
@@ -211,7 +212,7 @@ export default async function ConnectorsPage({
                     {connector.descriptor.permissionFidelity ?? "—"}
                     <br />
                     <small>
-                      ACL incierto: {connector.uncertain_acl_objects}
+                      permisos dudosos: {connector.uncertain_acl_objects}
                     </small>
                     <br />
                     <small>
@@ -222,30 +223,30 @@ export default async function ConnectorsPage({
                     activos {connector.active_objects}
                     <br />
                     <small>
-                      replication {connector.descriptor.replication ?? "—"} ·
-                      trust {connector.descriptor.contentTrust ?? "—"}
+                      réplica {connector.descriptor.replication ?? "—"} ·
+                      confianza {connector.descriptor.contentTrust ?? "—"}
                     </small>
                     <br />
                     <small>
-                      SLA{" "}
+                      actualizar cada{" "}
                       {connector.descriptor.freshnessSlaSeconds
                         ? `${connector.descriptor.freshnessSlaSeconds}s`
-                        : "no declarado"}
+                        : "sin plazo declarado"}
                     </small>
                   </td>
                   <td>
                     {connector.webhook_status}
                     <br />
                     <small>
-                      cursor{" "}
+                      lectura incremental{" "}
                       {connector.descriptor.incremental?.cursor ? "sí" : "no"} ·
-                      webhook{" "}
+                      avisos (webhook){" "}
                       {connector.descriptor.incremental?.webhook ? "sí" : "no"}
                     </small>
                     <br />
                     <small>
                       {connector.descriptor.deletionPropagation ?? "—"} ·
-                      tombstones {connector.tombstones}
+                      borrados registrados {connector.tombstones}
                     </small>
                   </td>
                 </tr>
@@ -254,9 +255,7 @@ export default async function ConnectorsPage({
           </table>
         </div>
       ) : (
-        <p className="card">
-          No hay source connectors registrados para este vault.
-        </p>
+        <p className="card">No hay conectores registrados para este vault.</p>
       )}
     </main>
   );

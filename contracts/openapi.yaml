@@ -2382,9 +2382,10 @@ paths:
       x-akp-permission: source:read
       summary: The original bytes of a source, for the document viewer
       description: >-
-        PDF and raster images are served for inline display; every other type
-        as an attachment with application/octet-stream and a sandboxing content
-        policy, so uploaded HTML or SVG never runs on the API origin.
+        PDF and raster images are served for inline display, and plain text
+        and Markdown inline as text/plain (shown, never rendered); every other
+        type as an attachment with application/octet-stream and a sandboxing
+        content policy, so uploaded HTML or SVG never runs on the API origin.
       parameters:
         - {
             name: id,

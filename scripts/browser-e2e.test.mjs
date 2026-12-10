@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +8,7 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import pg from "pg";
+import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, request as playwrightRequest } from "playwright";
 
 const { Client } = pg;
@@ -73,6 +74,8 @@ const fixture = {
   sourceId: randomUUID(),
   evidenceId: randomUUID(),
   documentId: randomUUID(),
+  j1SourceId: randomUUID(),
+  j1ArtifactId: randomUUID(),
   authorRulePath: "browser/e2e-rule-" + randomUUID().slice(0, 8) + ".md",
   authorRuleId: "BROWSER-E2E-RULE-" + randomUUID().slice(0, 8).toUpperCase(),
 };
@@ -630,6 +633,111 @@ async function seedReviewEvidence(db, reviewId) {
   return excerpt;
 }
 
+/**
+ * J1 fixture: an extracted PDF source with its Markdown projection (page
+ * markers included) and a classification proposal whose evidence passage
+ * sits on page 2. The E2E runs no extraction worker and no object store, so
+ * the rows the worker would write are seeded directly.
+ */
+async function seedJ1Source(db) {
+  const title = "Browser J1 contract";
+  const quote =
+    "Teams must record every architecture decision with its rationale.";
+  const markdown =
+    "<!-- akp-locator: page=1; line=1 -->\n" +
+    "# Browser J1 contract\n\n" +
+    "Page one introduces the browser fixture.\n\n" +
+    "<!-- akp-locator: page=2; line=1 -->\n" +
+    quote +
+    "\n";
+  const start = markdown.indexOf(quote);
+  const sourceHash = sha256("browser-j1-source-" + fixture.j1SourceId);
+  const extractor = "browser-e2e";
+  const extractorVersion = "1.0";
+  const documentArtifact = {
+    source_id: fixture.j1SourceId,
+    source_hash: sourceHash,
+    media_type: "application/pdf",
+    extractor,
+    extractor_version: extractorVersion,
+    configuration: {},
+    headings: [
+      { id: "h1", kind: "heading", text: title, locator: { page: 1 } },
+    ],
+    paragraphs: [
+      {
+        id: "p1",
+        kind: "paragraph",
+        text: "Page one introduces the browser fixture.",
+        locator: { page: 1 },
+      },
+      { id: "p2", kind: "paragraph", text: quote, locator: { page: 2 } },
+    ],
+  };
+  await db.query(
+    "insert into sources(" +
+      "id,space_id,vault_id,title,source_uri,media_type,sha256,byte_size," +
+      "object_key,status,metadata,created_by" +
+      ") values($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8," +
+      "'ACTIVE','{}'::jsonb,$9)",
+    [
+      fixture.j1SourceId,
+      SPACE_ID,
+      fixture.vaultId,
+      title,
+      "browser://j1/" + fixture.j1SourceId,
+      sourceHash,
+      2048,
+      "browser-e2e/" + fixture.j1SourceId + ".pdf",
+      ADMIN_ID,
+    ],
+  );
+  await db.query(
+    "insert into source_artifacts(" +
+      "id,source_id,kind,object_key,source_hash,extractor,extractor_version," +
+      "quality,metadata,document_artifact,artifact_schema_version," +
+      "configuration_hash,structured_content_hash,source_markdown," +
+      "source_markdown_hash,source_markdown_renderer_version" +
+      ") values($1,$2,'document-artifact',$3,$4,$5,$6,'HIGH','{}'::jsonb," +
+      "$7::jsonb,'1.0',$8,$9,$10,$11,'1.0')",
+    [
+      fixture.j1ArtifactId,
+      fixture.j1SourceId,
+      "browser-e2e/" + fixture.j1SourceId + ".artifact.json",
+      sourceHash,
+      extractor,
+      extractorVersion,
+      JSON.stringify(documentArtifact),
+      sha256("{}"),
+      sha256(JSON.stringify(documentArtifact)),
+      markdown,
+      sha256(markdown),
+    ],
+  );
+  await db.query(
+    "insert into source_classifications(" +
+      "source_id,source_hash,classifier_key,profile_hash,space_id," +
+      "provider_kind,model,prompt_version,outcome,labels,selected,language" +
+      ") values($1,$2,$3,'browser-e2e-profile',$4,'OLLAMA_LOCAL'," +
+      "'browser-e2e-classifier','browser-e2e-1','CLASSIFIED',$5::jsonb," +
+      "array['decision'],'en')",
+    [
+      fixture.j1SourceId,
+      sourceHash,
+      sha256("browser-e2e-classifier"),
+      SPACE_ID,
+      JSON.stringify([
+        {
+          kind: "decision",
+          score: 0.87,
+          evidence: { quote, start, end: start + quote.length },
+        },
+      ]),
+    ],
+  );
+  return { title, quote };
+}
+
 async function screenshot(page, name) {
   try {
     await page.screenshot({
@@ -651,6 +759,8 @@ async function browserStep(t, name, pages, fn) {
     try {
       await fn();
       record(name, "PASSED", { durationMs: Date.now() - started });
+      // Every passing step leaves a screenshot of what the operator saw.
+      await screenshot(pages.admin, name + "-admin");
       console.log(`[browser-e2e] PASS ${name}`);
     } catch (error) {
       for (const [label, page] of Object.entries(pages)) {
@@ -800,14 +910,14 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         .waitFor();
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /Browser E2E workspace bootstrap/);
-      assert.match(body, /Retrieved context IDs/);
-      assert.match(body, /packet/i);
-      assert.match(body, /CURRENT/);
-      assert.match(body, /Offline snapshot readiness/);
-      assert.match(body, /Snapshot age/);
+      assert.match(body, /Contexto usado por el agente/);
+      assert.match(body, /paquetes? de contexto/);
+      assert.match(body, /Al día/);
+      assert.match(body, /Copia para trabajar sin conexión/);
+      assert.match(body, /Antigüedad/);
       assert.match(body, /FEDERATION_REMOTE_QUERY/);
       assert.match(body, /CONNECTOR_LIVE_READ/);
-      assert.match(body, /queued drafts 0/);
+      assert.match(body, /borradores en cola 0/);
     });
 
     await browserStep(t, "1b federation partial state", pages, async () => {
@@ -828,7 +938,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser\/task-1/);
       assert.match(body, /Browser handoff verified/);
-      assert.match(body, /Handoffs/);
+      assert.match(body, /Traspasos/);
     });
 
     await browserStep(
@@ -1285,8 +1395,8 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser-e2e-connector/);
       assert.match(body, /PROVIDER_TIMEOUT/);
-      assert.match(body, /pending 1/);
-      assert.match(body, /retry 1/);
+      assert.match(body, /pendientes 1/);
+      assert.match(body, /reintentos 1/);
     });
 
     await browserStep(t, "9 assurance finding triage", pages, async () => {
@@ -1310,13 +1420,356 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       await updatedRow
         .locator("td")
         .nth(2)
-        .getByText("ACKNOWLEDGED", { exact: true })
+        .getByText("Visto", { exact: true })
         .waitFor();
       assert.equal(
         await updatedRow.locator('select[name="status"]').inputValue(),
         "ACKNOWLEDGED",
       );
     });
+
+    await browserStep(
+      t,
+      "J1 source page shows the original and its classification",
+      pages,
+      async () => {
+        const j1 = await seedJ1Source(db);
+        await adminPage.goto(
+          ADMIN_WEB + "/sources/" + encodeURIComponent(fixture.j1SourceId),
+        );
+        await adminPage
+          .getByRole("heading", { level: 1, name: j1.title })
+          .waitFor();
+        const panel = adminPage.locator("#clasificacion");
+        await panel.waitFor();
+        const panelText = await panel.innerText();
+        assert.match(panelText, /Propuesto, pendiente de revisión/);
+        assert.match(panelText, /decision 87 %/);
+        await panel.locator("q", { hasText: j1.quote }).waitFor();
+        const pageLink = panel.getByRole("link", {
+          name: "Ver en el original, p. 2",
+        });
+        await pageLink.waitFor();
+        const href = (await pageLink.getAttribute("href")) ?? "";
+        assert.ok(
+          href.startsWith(
+            "/api/sources/" +
+              encodeURIComponent(fixture.j1SourceId) +
+              "/original",
+          ),
+          "page link targets the original: " + href,
+        );
+        assert.ok(href.endsWith("#page=2"), "page link opens p. 2: " + href);
+      },
+    );
+
+    await browserStep(
+      t,
+      "J3 agent promotion approved by keyboard and found next session",
+      pages,
+      async () => {
+        // An agent records a finding and asks to promote it, as in J3.
+        const suffix = randomUUID().slice(0, 8);
+        const j3Session = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 promotion " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        const agent = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/agent-processes", {
+            method: "POST",
+            body: {
+              label: "Browser J3 agent",
+              durationMinutes: 30,
+              allowedActions: [
+                "workspace:read",
+                "workspace:claim",
+                "workspace:event:append",
+                "knowledge:read",
+                "knowledge:propose",
+              ],
+            },
+          })
+        ).payload;
+        const j3Claim = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/claims", {
+            method: "POST",
+            token: agent.token,
+            body: { workKey: "browser/j3-" + suffix, leaseSeconds: 300 },
+          })
+        ).payload;
+        const finding = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/events", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              eventType: "FINDING",
+              claimId: j3Claim.id,
+              fencingToken: j3Claim.fencingToken,
+              payload: {
+                summary: "Parked deliveries need jitter before retrying.",
+              },
+            },
+          })
+        ).payload;
+        const findingId = String(finding.id);
+        const title = "Browser J3 retry jitter " + suffix;
+        const promotedPath = "browser/j3-retry-jitter-" + suffix + ".md";
+        const promotion = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/promotions", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              evidenceEventIds: [findingId],
+              summary: "Promote retry jitter",
+              changes: [
+                {
+                  path: promotedPath,
+                  content:
+                    "---\ntype: rule\nstatus: proposed\nknowledge_layer: project\n---\n# " +
+                    title +
+                    "\n\nParked webhook deliveries add random jitter to each retry so that they do not retry against one receiver at the same moment.\n",
+                  reason: "Promote the jitter finding.",
+                },
+              ],
+            },
+          })
+        ).payload;
+
+        // The reviewer sees where the proposal came from.
+        await adminPage.goto(ADMIN_WEB + "/reviews/" + promotion.reviewId);
+        const origin = adminPage.getByRole("region", {
+          name: "Propuesta por un agente",
+        });
+        await origin.waitFor();
+        const originText = await origin.innerText();
+        assert.match(originText, new RegExp("hallazgo nº " + findingId));
+        assert.equal(
+          await origin
+            .getByRole("link", { name: "sesión de trabajo" })
+            .getAttribute("href"),
+          "/sessions/" + j3Session.id,
+        );
+
+        // Keyboard only: Tab from the top of the page to the reason, type
+        // it, Tab to the approve button and press Enter.
+        const isFocused = (locator) =>
+          locator.evaluate((element) => element === document.activeElement);
+        const tabTo = async (locator, label, limit) => {
+          for (let presses = 0; presses < limit; presses += 1) {
+            if (await isFocused(locator)) return presses;
+            await adminPage.keyboard.press("Tab");
+          }
+          assert.fail("Tab never reached " + label);
+        };
+        await adminPage.evaluate(() => {
+          document.activeElement instanceof HTMLElement &&
+            document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        const reason = adminPage.locator('input[name="reason"]').first();
+        const approve = adminPage.getByRole("button", {
+          name: "Aprobar y publicar",
+        });
+        await tabTo(reason, "the reason field", 200);
+        await adminPage.keyboard.type("Cites the agent finding.");
+        await tabTo(approve, "the approve button", 5);
+        await adminPage.keyboard.press("Enter");
+        await adminPage
+          .getByText("APPROVED", { exact: true })
+          .first()
+          .waitFor();
+
+        // The worker indexes the publication; a new session finds it.
+        const drain = spawnSync("pnpm", ["--filter", "@akp/worker", "start"], {
+          cwd: ROOT,
+          env: {
+            ...process.env,
+            AKP_WORKER_DRAIN: "true",
+            AKP_WORKER_DRAIN_DEADLINE_MS: "20000",
+            AKP_MANAGED_REPO: MANAGED_REPO,
+          },
+          encoding: "utf8",
+          timeout: 180_000,
+          shell: process.platform === "win32",
+        });
+        // The drain report is one JSON line, on stderr when the drain fails.
+        const drainReport = ((drain.stdout ?? "") + "\n" + (drain.stderr ?? ""))
+          .split("\n")
+          .reverse()
+          .map((line) => {
+            try {
+              return JSON.parse(line);
+            } catch {
+              return null;
+            }
+          })
+          .find((entry) => entry?.mode === "DRAIN");
+        // The E2E also seeds assurance and connector work that never
+        // settles, so the drain ends at its deadline; what matters here is
+        // that every index delivery, the publication's included, succeeded.
+        assert.ok(
+          drainReport?.deliveries?.total > 0 &&
+            drainReport.deliveries.nonTerminal === 0 &&
+            drainReport.deliveries.quarantined === 0,
+          "worker drain: " +
+            (drain.stdout ?? "").slice(-1500) +
+            (drain.stderr ?? "").slice(-1500),
+        );
+        const nextSession = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 next session " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        assert.notEqual(
+          nextSession.contextRevisionSetHash,
+          j3Session.contextRevisionSetHash,
+        );
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries " + suffix) +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        // The published document is a visible result linking to it.
+        const published = adminPage
+          .getByRole("link", { name: new RegExp(suffix) })
+          .first();
+        await published.waitFor({ timeout: 20_000 });
+        assert.match(
+          (await published.getAttribute("href")) ?? "",
+          /^\/documents\//u,
+        );
+      },
+    );
+
+    await browserStep(t, "search as of a date", pages, async () => {
+      const searchAt = (asOfDate) =>
+        adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries") +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId) +
+            "&asOfDate=" +
+            asOfDate,
+        );
+      // Today: the knowledge approved so far, stated as such.
+      await searchAt(new Date().toISOString().slice(0, 10));
+      await adminPage
+        .getByText("Resultados según el conocimiento aprobado al")
+        .waitFor();
+      // Before any publication: said plainly, not an error page.
+      await searchAt("2000-01-01");
+      await adminPage
+        .getByText("No había conocimiento aprobado en esta base")
+        .waitFor();
+    });
+
+    await browserStep(t, "J1 upload panel", pages, async () => {
+      await adminPage.goto(
+        ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+      );
+      await adminPage.waitForLoadState("networkidle");
+      const upload = adminPage.getByRole("region", {
+        name: "Subir documentos",
+      });
+      const vaultSelect = upload.getByLabel("Base de conocimiento");
+      assert.equal(await vaultSelect.inputValue(), fixture.vaultId);
+      const localOnly = upload.getByRole("checkbox", {
+        name: /Solo modelos locales/,
+      });
+      const noPaid = upload.getByRole("checkbox", {
+        name: "Sin proveedores de pago",
+      });
+      const choose = upload.getByRole("button", { name: "Elegir archivos" });
+      await choose.waitFor();
+      assert.equal(await choose.isEnabled(), true);
+      const focused = (locator) =>
+        locator.evaluate((element) => element === document.activeElement);
+
+      await vaultSelect.focus();
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(localOnly), true, "Tab reaches local-only");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await localOnly.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(noPaid), true, "Tab reaches no-paid");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await noPaid.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(choose), true, "Tab reaches the file button");
+    });
+
+    await browserStep(
+      t,
+      "10 operator pages meet WCAG 2.2 AA",
+      pages,
+      async () => {
+        const operatorPages = [
+          "/",
+          "/ask",
+          "/search",
+          "/sources",
+          "/ingest",
+          "/reviews",
+          "/knowledge-bases",
+          "/decisions",
+          "/sessions/" + session.id,
+          "/jobs",
+          "/admin/models",
+          "/admin/connectors",
+          "/admin/assurance",
+        ];
+        const report = [];
+        for (const route of operatorPages) {
+          await adminPage.goto(ADMIN_WEB + route);
+          await adminPage.waitForLoadState("networkidle");
+          const { violations } = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          report.push({
+            route,
+            violations: violations.map((violation) => ({
+              id: violation.id,
+              impact: violation.impact,
+              help: violation.help,
+              nodes: violation.nodes.length,
+              targets: violation.nodes
+                .slice(0, 3)
+                .map((node) => node.target.join(" ")),
+            })),
+          });
+          await screenshot(adminPage, "page" + route);
+        }
+        await writeFile(
+          path.join(REPORT_DIR, "accessibility.json"),
+          JSON.stringify(report, null, 2),
+          "utf8",
+        );
+        const blocking = report.flatMap(({ route, violations }) =>
+          violations
+            .filter((violation) =>
+              ["critical", "serious"].includes(violation.impact ?? ""),
+            )
+            .map((violation) => route + " " + violation.id),
+        );
+        assert.deepEqual(blocking, []);
+      },
+    );
   } finally {
     await writeFile(
       path.join(REPORT_DIR, "browser-e2e.json"),
@@ -1338,6 +1791,15 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
 
     if (browser) await browser.close().catch(() => undefined);
     if (databaseConnected) {
+      // The J1 source's classifications cascade with it.
+      await db
+        .query("delete from source_artifacts where source_id=$1", [
+          fixture.j1SourceId,
+        ])
+        .catch(() => undefined);
+      await db
+        .query("delete from sources where id=$1", [fixture.j1SourceId])
+        .catch(() => undefined);
       await db
         .query("delete from context_fabric_peers where id=$1", [
           fixture.federationPeerId,

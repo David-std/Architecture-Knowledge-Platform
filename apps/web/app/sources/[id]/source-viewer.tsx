@@ -18,6 +18,8 @@ const KIND_LABEL: Record<ViewerFragment["kind"], string> = {
 };
 
 const INLINE_IMAGES = new Set(["image/png", "image/jpeg", "image/webp"]);
+/** Served as plain text by the API, so the browser shows it unrendered. */
+const INLINE_TEXT = new Set(["text/plain", "text/markdown"]);
 
 /**
  * The original document beside the fragments extracted from it. Selecting a
@@ -56,6 +58,8 @@ export function SourceViewer({
             title={`Original: ${title}`}
             src={page ? `${original}#page=${page}` : original}
           />
+        ) : INLINE_TEXT.has(mediaType) ? (
+          <iframe title={`Original: ${title}`} src={original} />
         ) : INLINE_IMAGES.has(mediaType) ? (
           // eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin original, not a static asset
           <img src={original} alt={`Original: ${title}`} />

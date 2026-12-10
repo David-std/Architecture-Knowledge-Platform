@@ -1,7 +1,8 @@
+import { asOfFromDate, asOfLabel } from "../../lib/answer";
 import Link from "next/link";
 import { akp, akpOptional } from "../../lib/api";
 import { InfoTooltip } from "../components/info-tooltip";
-import { searchResultPresentation } from "./search-result";
+import { onePerDocument, searchResultPresentation } from "./search-result";
 import {
   scopedSearchRequest,
   selectVault,
@@ -67,6 +68,7 @@ export interface SearchResponse {
   retrievalOutcome?: "SUPPORTED" | "EXPLORATORY_ONLY" | "NO_CANDIDATES";
   hits: SearchHit[];
   exploratoryHits?: SearchHit[];
+  asOf?: { requested: string; revision: string; committedAt: string };
   noAnswer: {
     status?: string;
     reason: string;
@@ -171,10 +173,13 @@ export default async function SearchPage({
     vaultId?: string;
     intent?: string;
     reasoningMode?: string;
+    asOfDate?: string;
   }>;
 }) {
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  // As of a past day: Search and Context read the knowledge approved then.
+  const asOf = asOfFromDate(params.asOfDate);
   const requestedIntent = intents.includes(
     params.intent as (typeof intents)[number],
   )
@@ -187,29 +192,46 @@ export default async function SearchPage({
   const selected = selection.vault;
   const commonRequest =
     query && selected
-      ? scopedSearchRequest(query, selected, {
-          ...(requestedIntent ? { intent: requestedIntent } : {}),
-          mode: "SOURCE_BACKED",
-        })
+      ? {
+          ...scopedSearchRequest(query, selected, {
+            ...(requestedIntent ? { intent: requestedIntent } : {}),
+            mode: "SOURCE_BACKED",
+          }),
+          ...(asOf ? { asOf } : {}),
+        }
       : null;
-  const result =
+  // Nothing was approved yet on a day before the first publication.
+  let asOfBeforeHistory = false;
+  const rawResult =
     commonRequest && selected
       ? await akp<SearchResponse>("/v1/search", {
           method: "POST",
           body: JSON.stringify({ ...commonRequest, limit: 20 }),
+        }).catch((error: unknown) => {
+          if (
+            asOf &&
+            error instanceof Error &&
+            error.message.includes("AS_OF_BEFORE_FIRST_REVISION")
+          ) {
+            asOfBeforeHistory = true;
+            return null;
+          }
+          throw error;
         })
       : null;
   const packet =
-    commonRequest && selected
+    commonRequest && selected && !asOfBeforeHistory
       ? await akp<ContextPacket>("/v1/context", {
           method: "POST",
           body: JSON.stringify({
             ...commonRequest,
             maxTokens: 1600,
-            reasoningMode: requestedReasoningMode,
+            // A reasoning plan reads current truth; as-of runs direct.
+            reasoningMode: asOf ? "DIRECT" : requestedReasoningMode,
           }),
         })
       : null;
+  const result = rawResult ? onePerDocument(rawResult) : null;
   const presentation = result ? searchResultPresentation(result) : null;
   const exploratoryHits = result?.exploratoryHits ?? [];
   const evidenceEntries = result
@@ -287,6 +309,20 @@ export default async function SearchPage({
                 <option value="PLAN">Planner acotado con fallback</option>
               </select>
             </label>
+            <label className="form-field-label">
+              <span className="form-label-title">Según lo aprobado al</span>
+              <input
+                type="date"
+                name="asOfDate"
+                defaultValue={params.asOfDate ?? ""}
+                max={new Date().toISOString().slice(0, 10)}
+                className="form-select"
+                aria-describedby="search-as-of-help"
+              />
+              <small id="search-as-of-help">
+                Vacío: el conocimiento de hoy.
+              </small>
+            </label>
           </details>
         </div>
         <div className="search-input-block">
@@ -322,6 +358,22 @@ export default async function SearchPage({
         <div className="card" role="alert">
           La consulta no se ejecutó: {selection.status}.
         </div>
+      ) : null}
+
+      {asOfBeforeHistory ? (
+        <p className="card" role="status" style={{ marginTop: 16 }}>
+          No había conocimiento aprobado en esta base el {asOfLabel(asOf!)}.
+          Elige una fecha posterior.
+        </p>
+      ) : null}
+
+      {result?.asOf ? (
+        <p className="card" role="note" style={{ marginTop: 16 }}>
+          Resultados según el conocimiento aprobado al{" "}
+          {asOfLabel(result.asOf.requested)} (revisión{" "}
+          <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
+          {asOfLabel(result.asOf.committedAt)}).
+        </p>
       ) : null}
 
       {result && !result.noAnswer ? (

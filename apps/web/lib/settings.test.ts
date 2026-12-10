@@ -133,3 +133,33 @@ describe("flagged source policy", () => {
     expect(retrievalSettingsFromForm(form({ flaggedSources: "" }))).toEqual({});
   });
 });
+
+describe("embedding model choice", () => {
+  const form = (entries: Record<string, string>) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(entries)) data.set(key, value);
+    return data;
+  };
+  it("reads a local Ollama model pinned by digest", () => {
+    expect(
+      retrievalSettingsFromForm(
+        form({
+          embeddingProvider: "OLLAMA_LOCAL",
+          embeddingModel: "bge-m3:latest",
+          embeddingDigest: "A".repeat(64),
+          embeddingBaseUrl: "http://127.0.0.1:11439",
+          embeddingDimensions: "1024",
+        }),
+      ).embedding,
+    ).toEqual({
+      providerKind: "OLLAMA_LOCAL",
+      model: "bge-m3:latest",
+      modelDigest: "a".repeat(64),
+      baseUrl: "http://127.0.0.1:11439",
+      dimensions: 1024,
+    });
+  });
+  it("leaves the deployment model when none is chosen", () => {
+    expect(retrievalSettingsFromForm(form({})).embedding).toBeUndefined();
+  });
+});

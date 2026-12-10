@@ -46,6 +46,31 @@ type AssuranceFinding = {
   resolved_at?: string | null;
 };
 
+const STATUS_LABELS: Record<AssuranceFinding["status"], string> = {
+  OPEN: "Abierto",
+  ACKNOWLEDGED: "Visto",
+  RESOLVED: "Resuelto",
+  FALSE_POSITIVE: "Falso positivo",
+};
+
+const SEVERITY_LABELS: Record<string, string> = {
+  CRITICAL: "Crítica",
+  HIGH: "Alta",
+  MEDIUM: "Media",
+  LOW: "Baja",
+  INFO: "Informativa",
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  PROMOTION: "Solicitar propuesta de cambio",
+  RECOMPILE: "Solicitar recompilación",
+  REINDEX: "Solicitar reindexado",
+};
+
+const FINDING_STATUSES = Object.keys(STATUS_LABELS) as Array<
+  AssuranceFinding["status"]
+>;
+
 type Capabilities = {
   detectors: string[];
   implementedDetectors: string[];
@@ -73,8 +98,8 @@ export default async function AssurancePage({
   if (!selected) {
     return (
       <main>
-        <p className="muted">Continuous Assurance</p>
-        <h1>Assurance</h1>
+        <p className="muted">Revisión automática del conocimiento</p>
+        <h1>Controles de calidad</h1>
         <div className="card">No hay vaults visibles para esta identidad.</div>
       </main>
     );
@@ -164,9 +189,10 @@ export default async function AssurancePage({
   return (
     <main>
       <p className="muted">
-        Findings diagnósticos no canónicos, runs durables y lifecycle auditable
+        Comprobaciones automáticas que detectan problemas en el conocimiento.
+        Sus hallazgos son diagnósticos: no cambian el conocimiento aprobado.
       </p>
-      <h1>Continuous Assurance</h1>
+      <h1>Controles de calidad</h1>
 
       <div className="card">
         <strong>Vault</strong>
@@ -187,15 +213,15 @@ export default async function AssurancePage({
 
       <div className="grid">
         <section className="card">
-          <span className="muted">Runs recientes</span>
+          <span className="muted">Ejecuciones recientes</span>
           <p className="metric">{runResponse.runs.length}</p>
         </section>
         <section className="card">
-          <span className="muted">Findings visibles</span>
+          <span className="muted">Hallazgos visibles</span>
           <p className="metric">{findingResponse.findings.length}</p>
         </section>
         <section className="card">
-          <span className="muted">Open críticos / altos</span>
+          <span className="muted">Abiertos de gravedad crítica o alta</span>
           <p className="metric">{openCritical}</p>
         </section>
       </div>
@@ -208,25 +234,26 @@ export default async function AssurancePage({
           name="idempotencyKey"
           value={`web-assurance-${randomUUID()}`}
         />
-        <strong>Ejecutar run manual</strong>
+        <strong>Comprobar ahora</strong>
         <p className="muted">
-          Ejecuta todos los detectores implementados. El finding resultante
-          sigue siendo diagnóstico y no publica conocimiento.
+          Ejecuta todas las comprobaciones disponibles. Los hallazgos siguen
+          siendo diagnósticos y no publican conocimiento.
         </p>
-        <button type="submit">Ejecutar Assurance</button>
+        <button type="submit">Ejecutar controles de calidad</button>
       </form>
 
-      <h2>Findings</h2>
+      <h2>Hallazgos</h2>
       <form method="get" className="card">
         <input type="hidden" name="vaultId" value={selected.id} />
         <label>
           Estado{" "}
           <select name="status" defaultValue={query.status ?? ""}>
             <option value="">Todos</option>
-            <option value="OPEN">OPEN</option>
-            <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-            <option value="RESOLVED">RESOLVED</option>
-            <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
+            {FINDING_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {STATUS_LABELS[status]}
+              </option>
+            ))}
           </select>
         </label>{" "}
         <label>
@@ -235,13 +262,13 @@ export default async function AssurancePage({
             <option value="">Todas</option>
             {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map((severity) => (
               <option key={severity} value={severity}>
-                {severity}
+                {SEVERITY_LABELS[severity]}
               </option>
             ))}
           </select>
         </label>{" "}
         <label>
-          Detector{" "}
+          Comprobación{" "}
           <select name="detector" defaultValue={query.detector ?? ""}>
             <option value="">Todos</option>
             {capabilities.implementedDetectors.map((detector) => (
@@ -264,18 +291,20 @@ export default async function AssurancePage({
             <thead>
               <tr>
                 <th>Severidad</th>
-                <th>Detector</th>
+                <th>Comprobación</th>
                 <th>Estado</th>
-                <th>Targets / evidencia</th>
+                <th>Afecta a / evidencia</th>
                 <th>Hallazgo</th>
-                <th>Lifecycle</th>
+                <th>Gestionar</th>
               </tr>
             </thead>
             <tbody>
               {findingResponse.findings.map((finding) => (
                 <tr key={finding.id}>
                   <td>
-                    <span className="badge">{finding.severity}</span>
+                    <span className="badge">
+                      {SEVERITY_LABELS[finding.severity] ?? finding.severity}
+                    </span>
                   </td>
                   <td>
                     {finding.detector}
@@ -286,9 +315,9 @@ export default async function AssurancePage({
                     <br />
                     <code>{finding.code}</code>
                   </td>
-                  <td>{finding.status}</td>
+                  <td>{STATUS_LABELS[finding.status] ?? finding.status}</td>
                   <td>
-                    <small>targets</small>
+                    <small>afecta a</small>
                     <br />
                     {finding.target_ids.length
                       ? finding.target_ids.map((id) => (
@@ -297,12 +326,12 @@ export default async function AssurancePage({
                       : "—"}
                     <br />
                     <small>
-                      evidence {finding.evidence_ids.length} · support sets{" "}
-                      {finding.support_set_ids.length}
+                      evidencias {finding.evidence_ids.length} · conjuntos de
+                      apoyo {finding.support_set_ids.length}
                     </small>
                     {finding.evidence_ids.length ? (
                       <details>
-                        <summary>Evidence IDs</summary>
+                        <summary>Ver identificadores de la evidencia</summary>
                         <pre>
                           {JSON.stringify(finding.evidence_ids, null, 2)}
                         </pre>
@@ -321,7 +350,7 @@ export default async function AssurancePage({
                     ) : null}
                     <br />
                     <small>
-                      first {finding.first_seen_at} · last{" "}
+                      visto por primera vez {finding.first_seen_at} · última{" "}
                       {finding.last_seen_at}
                     </small>
                   </td>
@@ -336,18 +365,21 @@ export default async function AssurancePage({
                         key={`${finding.id}:${finding.status}`}
                         name="status"
                         defaultValue={finding.status}
+                        aria-label="Estado del hallazgo"
                       >
-                        <option value="OPEN">OPEN</option>
-                        <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-                        <option value="RESOLVED">RESOLVED</option>
-                        <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
+                        {FINDING_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {STATUS_LABELS[status]}
+                          </option>
+                        ))}
                       </select>
                       <input
                         name="reason"
                         placeholder="Motivo opcional"
+                        aria-label="Motivo del cambio de estado (opcional)"
                         maxLength={2000}
                       />
-                      <button type="submit">Guardar</button>
+                      <button type="submit">Guardar estado</button>
                     </form>
                     {finding.proposed_action &&
                     ["PROMOTION", "RECOMPILE", "REINDEX"].includes(
@@ -371,10 +403,11 @@ export default async function AssurancePage({
                         <input
                           name="reason"
                           placeholder="Motivo de la solicitud"
+                          aria-label="Motivo de la solicitud"
                           maxLength={2000}
                         />
                         <button type="submit">
-                          Solicitar {finding.proposed_action}
+                          {ACTION_LABELS[finding.proposed_action]}
                         </button>
                       </form>
                     ) : null}
@@ -385,19 +418,19 @@ export default async function AssurancePage({
           </table>
         </div>
       ) : (
-        <p className="card">No hay findings para los filtros seleccionados.</p>
+        <p className="card">No hay hallazgos para los filtros seleccionados.</p>
       )}
 
-      <h2>Historial de runs</h2>
+      <h2>Historial de ejecuciones</h2>
       {runResponse.runs.length ? (
         <div className="card">
           <table>
             <thead>
               <tr>
-                <th>Run</th>
-                <th>Trigger</th>
+                <th>Ejecución</th>
+                <th>Origen</th>
                 <th>Estado</th>
-                <th>Detectores</th>
+                <th>Comprobaciones</th>
                 <th>Intentos</th>
                 <th>Creado / completado</th>
               </tr>
@@ -425,12 +458,14 @@ export default async function AssurancePage({
           </table>
         </div>
       ) : (
-        <p className="card">No hay runs de Assurance para este vault.</p>
+        <p className="card">
+          No hay ejecuciones de los controles de calidad para este vault.
+        </p>
       )}
 
       <p className="muted">
-        Authority: {capabilities.findingAuthority} · contenido externo:{" "}
-        {capabilities.externalContentTrust}
+        Autoridad de los hallazgos: {capabilities.findingAuthority} · contenido
+        externo: {capabilities.externalContentTrust}
       </p>
     </main>
   );

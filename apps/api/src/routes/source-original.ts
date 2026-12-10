@@ -1,9 +1,10 @@
 /**
  * The original bytes of an ingested source, for the document viewer. Access
- * matches GET /v1/sources/:id (whole-vault source:read). Only PDF and raster
- * images are served for inline display, under a sandboxing content policy;
- * every other type is a download, so uploaded HTML or SVG never runs on the
- * API origin. The stored hash is re-checked against the response length.
+ * matches GET /v1/sources/:id (whole-vault source:read). Only PDF, raster
+ * images and plain text (Markdown is served as text/plain) are served for
+ * inline display, under a sandboxing content policy; every other type is a
+ * download, so uploaded HTML or SVG never runs on the API origin. The stored
+ * hash is re-checked against the response length.
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Postgres } from "@akp/postgres";
@@ -17,6 +18,8 @@ const INLINE_TYPES = new Set([
   "image/jpeg",
   "image/webp",
 ]);
+/** Shown as text, never interpreted: Markdown is not rendered as HTML. */
+const TEXT_TYPES = new Set(["text/plain", "text/markdown"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** Content-Disposition with an ASCII fallback and an RFC 5987 UTF-8 name. */
@@ -83,9 +86,17 @@ export function registerSourceOriginalRoutes(
         return reply.code(found.status).send({ code: found.code });
       const { row, stored, store } = found;
       const mediaType = row.media_type ?? "application/octet-stream";
-      const inline = INLINE_TYPES.has(mediaType);
+      const text = TEXT_TYPES.has(mediaType);
+      const inline = INLINE_TYPES.has(mediaType) || text;
       reply
-        .header("content-type", inline ? mediaType : "application/octet-stream")
+        .header(
+          "content-type",
+          text
+            ? "text/plain; charset=utf-8"
+            : inline
+              ? mediaType
+              : "application/octet-stream",
+        )
         .header("content-length", String(stored.bytes))
         .header(
           "content-disposition",

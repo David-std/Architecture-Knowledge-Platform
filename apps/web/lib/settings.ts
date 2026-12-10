@@ -4,7 +4,18 @@
  * value again; these helpers only shape what the forms send.
  */
 
+export type EmbeddingModelChoice =
+  | { providerKind: "DEPLOYMENT_DEFAULT" }
+  | {
+      providerKind: "OLLAMA_LOCAL";
+      model: string;
+      modelDigest: string;
+      baseUrl: string;
+      dimensions: number;
+    };
+
 export interface RetrievalSettings {
+  embedding?: EmbeddingModelChoice;
   lexicalRanking?: "BM25" | "ALL_TERMS";
   rerank?: { enabled: boolean; candidates: number };
   answer?: {
@@ -88,6 +99,16 @@ const decimal = (form: FormData, name: string): number | undefined => {
 /** Builds the settings a knowledge base form describes; blank means default. */
 export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   const settings: RetrievalSettings = {};
+  if (text(form, "embeddingProvider") === "OLLAMA_LOCAL") {
+    const dimensions = integer(form, "embeddingDimensions");
+    settings.embedding = {
+      providerKind: "OLLAMA_LOCAL",
+      model: text(form, "embeddingModel") ?? "",
+      modelDigest: (text(form, "embeddingDigest") ?? "").toLowerCase(),
+      baseUrl: text(form, "embeddingBaseUrl") ?? "http://127.0.0.1:11434",
+      dimensions: dimensions ?? 0,
+    };
+  }
   const lexical = text(form, "lexicalRanking");
   if (lexical === "BM25" || lexical === "ALL_TERMS")
     settings.lexicalRanking = lexical;
@@ -189,6 +210,12 @@ export function providerLabel(setting: ModelRoleSetting): string {
 
 const RESULT_MESSAGES: Record<string, string> = {
   SAVED: "Cambios guardados.",
+  SAVED_REINDEX_REQUIRED:
+    "Cambios guardados. Reindexa esta base para usar el nuevo modelo de embeddings; hasta entonces la búsqueda sigue con el índice actual.",
+  REINDEX_STARTED:
+    "Reindexado en curso. El índice nuevo se activa cuando esté completo.",
+  EMBEDDING_MODEL_DIMENSIONS_MISMATCH:
+    "El modelo responde con vectores de otro tamaño. Revise las dimensiones.",
   RESET: "El rol vuelve a usar el modelo del despliegue.",
   CREDENTIAL_PRESENT: "La variable de credencial está definida en el servidor.",
   CREDENTIAL_MISSING:
@@ -225,6 +252,8 @@ export function resultMessage(code: string | undefined): string | null {
 export function isSuccessCode(code: string | undefined): boolean {
   return (
     code === "SAVED" ||
+    code === "SAVED_REINDEX_REQUIRED" ||
+    code === "REINDEX_STARTED" ||
     code === "RESET" ||
     code === "OVERRIDE_SAVED" ||
     code === "CLASSIFICATION_SAVED" ||

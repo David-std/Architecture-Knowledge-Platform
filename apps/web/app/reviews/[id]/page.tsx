@@ -5,6 +5,7 @@ import {
   asRecord,
   asStrings,
   normalizeReviewManifest,
+  promotionOrigin,
 } from "../../../lib/review-manifest";
 
 interface ReviewResponse {
@@ -95,6 +96,7 @@ export default async function ReviewPage({
   const impact = review.impact_manifest ?? {};
   const validation = review.validation_report ?? {};
   const normalized = normalizeReviewManifest(impact, validation);
+  const origin = promotionOrigin(impact);
   const {
     reviewContext,
     identity,
@@ -179,6 +181,29 @@ export default async function ReviewPage({
           {String(impact.disposition ?? "UNSPECIFIED")}
         </span>
       </p>
+
+      {origin ? (
+        <section
+          className="card"
+          aria-labelledby="review-origin"
+          style={{ marginBottom: 16 }}
+        >
+          <h2 id="review-origin">Propuesta por un agente</h2>
+          <p>
+            Un agente pidió publicar lo que registró en su{" "}
+            <a href={`/sessions/${origin.sessionId}`}>sesión de trabajo</a>.
+            Nada se publica hasta que una persona lo aprueba aquí.
+          </p>
+          <p>
+            {origin.findingEventIds.length
+              ? `Se apoya en ${origin.findingEventIds.length === 1 ? "el hallazgo" : "los hallazgos"} ${origin.findingEventIds.map((eventId) => `nº ${eventId}`).join(", ")} de esa sesión.`
+              : "No cita hallazgos de la sesión."}
+            {origin.targetLayers.length
+              ? ` Destino: ${origin.targetLayers.join(", ")}.`
+              : ""}
+          </p>
+        </section>
+      ) : null}
 
       <div className="grid">
         <div className="card">
@@ -777,7 +802,7 @@ export default async function ReviewPage({
         </section>
 
         <section className="card">
-          <h3>Assurance findings relacionados</h3>
+          <h3>Hallazgos relacionados de los controles de calidad</h3>
           {assuranceFindings.length ? (
             <ul>
               {assuranceFindings.map((finding, index) => (
