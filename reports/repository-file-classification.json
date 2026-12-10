@@ -4417,6 +4417,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/indexing/test/document-source-attribution.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/indexing/test/embedding-configuration-hash.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
