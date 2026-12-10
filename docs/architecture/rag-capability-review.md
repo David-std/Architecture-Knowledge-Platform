@@ -342,3 +342,26 @@ A new set of 40 questions (12 English lookups, 10 Spanish questions about Englis
 | AKP           | 34/34   | 0       | 0     | 6/6                    | 56         | 101,697         | 93,249               |
 
 With the vector channel on, AKP is ahead on every axis, by small margins: one more complete answer, 26% fewer calls, 10% fewer characters read. A single search contains the answer for about 55–58% of development questions; Spanish questions over English text and natural-language phrasings that long logs match lexically are the main misses, which is where the next measured changes aim (a stronger multilingual embedding model first).
+
+### Where the first search loses the answer (S2.4, 2026-12-09)
+
+Agents search several times because one search often misses the answer. On the 36 answerable development questions of the large vault, one BRIEF search (limit 4) was scored by whether its text already contains every expected fact, and the answer-bearing unit's rank was traced per channel (top 20, FULL view).
+
+| Configuration                                      | First search contains the answer              | Cross-lingual |
+| -------------------------------------------------- | --------------------------------------------- | ------------- |
+| Lexical only (vector channel off by configuration) | 18/36                                         | 3/11          |
+| E5-small vectors, default weights (lexical 1.5)    | 20/36                                         | 5/11          |
+| E5-small, per-document cap 4                       | 21/36                                         | 5/11          |
+| BGE-M3 vectors (Ollama), default weights           | 21/36                                         | 4/11          |
+| E5-small, weights lexical 1.0 / vector 1.5         | 22/36                                         | 5/11          |
+| BGE-M3, weights lexical 1.0 / vector 1.5           | 25/36                                         | 5/11          |
+| Cross-encoder rerank over 20 candidates            | not usable: over 300 s per search on this CPU |               |
+
+Stage findings:
+
+- **Fused rank displacement** is the largest single loss. In four questions the vector channel ranked the answer first while the lexical channel ranked it 43rd–52nd, and the default lexical weight (1.5 against 1.0) pushed it to 2nd–5th; very long log documents share many generic words with natural-language questions and win lexically. Raising the vector weight recovers these, and a stronger embedding model only pays off when the fusion lets it.
+- **Index miss** (not in the top 20 of any channel) remains for about a quarter of the questions, most of them Spanish questions over English text; query translation works (its variant is correct) but does not bring the passage into the top 20, so cross-lingual stays at 5/11 in every configuration.
+- **Wrong window**: in about two questions the unit is retrieved but the focused BRIEF excerpt leaves the fact out.
+- The embedding model alone barely matters (E5-small 20, BGE-M3 21); the reranker only reorders the candidates it is given (4 by default), so it cannot recover a passage ranked lower.
+
+Per-knowledge-base weights and embedding models are already settings; no default changes until the best configuration is confirmed on a new sealed set.
