@@ -70,7 +70,10 @@ a connector is on, or the shape and colour of a symbol. When an administrator
 sets `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible chat
 completions endpoint that accepts images), each image and OCR-routed page also
 receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` per
-document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The
+document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). A
+reasoning model can spend its whole reply budget thinking and return nothing;
+`AKP_VISION_REASONING_EFFORT` (`none`, `minimal`, `low`, `medium` or `high`)
+is then sent as `reasoning_effort`, and is omitted when unset. The
 description is a figure item with `derivation=generated-description`, rendered
 as `> Generated image description:` with the page locator, so a reviewer sees
 model output separately from source text and can remove it before approval.

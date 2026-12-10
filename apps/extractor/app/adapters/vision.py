@@ -53,6 +53,7 @@ class VisionDescriber:
     api_key: str
     timeout_seconds: float
     max_images: int
+    reasoning_effort: str = ""
 
     def describe(
         self,
@@ -88,6 +89,13 @@ class VisionDescriber:
                 "model": self.model,
                 "temperature": 0,
                 "max_tokens": 900,
+                # A reasoning model can spend the whole reply budget thinking
+                # and return no content; the administrator may lower it.
+                **(
+                    {"reasoning_effort": self.reasoning_effort}
+                    if self.reasoning_effort
+                    else {}
+                ),
                 "messages": [
                     {
                         "role": "user",
@@ -168,4 +176,15 @@ def configured_vision_describer() -> VisionDescriber | None:
         api_key=os.getenv("AKP_VISION_API_KEY", "").strip(),
         timeout_seconds=_bounded("AKP_VISION_TIMEOUT_SECONDS", 120, 1, 600),
         max_images=int(_bounded("AKP_VISION_MAX_IMAGES", 20, 1, 500)),
+        reasoning_effort=_reasoning_effort(),
     )
+
+
+_REASONING_EFFORTS = {"none", "minimal", "low", "medium", "high"}
+
+
+def _reasoning_effort() -> str:
+    """``AKP_VISION_REASONING_EFFORT``: sent only when set to a known level."""
+
+    value = os.getenv("AKP_VISION_REASONING_EFFORT", "").strip().lower()
+    return value if value in _REASONING_EFFORTS else ""
