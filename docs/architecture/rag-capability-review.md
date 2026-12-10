@@ -365,3 +365,14 @@ Stage findings:
 - The embedding model alone barely matters (E5-small 20, BGE-M3 21); the reranker only reorders the candidates it is given (4 by default), so it cannot recover a passage ranked lower.
 
 Per-knowledge-base weights and embedding models are already settings; no default changes until the best configuration is confirmed on a new sealed set.
+
+### Third sealed set: a mixed-format vault (2026-12-09)
+
+A vault of 20 files built for this test: six digital PDFs (some with tables), four DOCX files, a scanned PDF and three scanned page images (rendered at 150 DPI with slight rotation and noise), and six diagrams drawn from the product's real flows (ingestion states, publication, claim handoff, search pipeline, as-of, deployment). A separate author wrote 34 questions (7 PDF, 5 DOCX, 6 scan, 7 diagram-only, 5 unanswerable; 13 in Spanish) and sealed them (SHA-256 `22ce6229…`). The manual arm is an agent that opens PDFs and images directly and reads DOCX with python-docx; the AKP arm sees the ingested vault only through Search and passages (default configuration: deterministic and OCR extraction, E5 vectors, query translation; no image descriptions, visual channel off). Four judges wrote a specific reason for every line.
+
+| Arm            | Correct | Wrong | False abstention | Unanswerable abstained | Final context tokens |
+| -------------- | ------- | ----- | ---------------- | ---------------------- | -------------------- |
+| Manual (files) | 29/29   | 0     | 0                | 5/5                    | 88,284               |
+| AKP            | 27/29   | 0     | 2                | 5/5                    | 77,229               |
+
+Manual search is more accurate here. Both AKP misses are diagram questions whose answer is an arrow (where a released job goes; what follows a lost publication lock): OCR recovers a diagram's labels but not which box an arrow joins, so AKP's text never states the transition, while an agent viewing the image sees it. Three supported answers about diagrams also cited the wrong label fragment for the same reason. AKP read 12% fewer context tokens. On 20 files an agent can afford to open nearly everything; the measured gap is diagram structure, which the optional vision descriptions (`AKP_VISION_ENDPOINT`) and the visual channel (ADR 0008) address. They are measured next on this vault as development, and any claim needs a new sealed set.
