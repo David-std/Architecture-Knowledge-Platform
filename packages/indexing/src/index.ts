@@ -1,23 +1,27 @@
+import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import { createHash } from "node:crypto";
+import { documentArtifactGeneratedSections } from "@akp/contracts";
 import path from "node:path";
 import matter from "gray-matter";
-import type { Postgres } from "@akp/postgres";
+import type { Postgres, PostgresPoolClient } from "@akp/postgres";
 import {
   GitKnowledgeFileNotFoundError,
   type GitKnowledgeStore,
 } from "@akp/git-store";
 import { parseWikiLinks } from "@akp/vault-importer";
 import {
-  createConfiguredEmbeddingProvider,
+  markdownDocumentTitle,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import { sharedEntityEdges } from "./entity-relations.js";
 
 export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
+export * from "./entity-relations.js";
 export * from "./community-index.js";
 export * from "./source-projection-units.js";
 
@@ -219,6 +223,35 @@ function resolveTarget(
  * event after this idempotent document/version update and schedule a scoped
  * projection repair separately.
  */
+const ARTIFACT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * The source a managed document was extracted from: the source of the
+ * artifact its frontmatter names, else the event's source when the pass
+ * writes only this document.
+ */
+async function documentSourceId(
+  client: PostgresPoolClient,
+  frontmatter: Record<string, unknown>,
+  options: SynchronizeManagedPathsOptions,
+  onlyDocument: boolean,
+): Promise<string | undefined> {
+  const artifactId = frontmatter.source_artifact_id;
+  if (typeof artifactId === "string" && ARTIFACT_ID.test(artifactId)) {
+    const source = await client.query<{ source_id: string }>(
+      `
+      select a.source_id from source_artifacts a
+        join sources s on s.id=a.source_id
+       where a.id=$1 and s.space_id=$2 and s.vault_id=$3
+      `,
+      [artifactId, options.spaceId, options.vaultId],
+    );
+    if (source.rows[0]) return source.rows[0].source_id;
+  }
+  return onlyDocument ? options.sourceId : undefined;
+}
+
 async function synchronizeManagedPathsCore(
   db: Postgres,
   store: GitKnowledgeStore,
@@ -239,6 +272,9 @@ async function synchronizeManagedPathsCore(
         Number(left.operation === "DELETE") -
         Number(right.operation === "DELETE"),
     );
+    const writtenChanges = orderedChanges.filter(
+      (change) => change.operation !== "DELETE",
+    ).length;
     for (const change of orderedChanges) {
       const managedPath = normalizeManagedPath(change.path);
       // A durable tombstone is authoritative. Do not rehydrate a deleted
@@ -372,7 +408,7 @@ async function synchronizeManagedPathsCore(
           options.vaultId,
           managedPath,
           externalId,
-          String(data.title ?? path.posix.basename(change.path, ".md")),
+          markdownDocumentTitle(data.title, parsed.content, change.path),
           String(data.type ?? "source-summary"),
           options.revision,
           parsed.content,
@@ -427,7 +463,13 @@ async function synchronizeManagedPathsCore(
           JSON.stringify(data),
         ],
       );
-      if (options.sourceId) {
+      const documentSource = await documentSourceId(
+        client,
+        data,
+        options,
+        writtenChanges === 1,
+      );
+      if (documentSource) {
         await client.query(
           `
         insert into document_evidence(document_id,evidence_id)
@@ -435,7 +477,7 @@ async function synchronizeManagedPathsCore(
          where e.source_id=$2 and e.space_id=$3 and e.vault_id=$4
         on conflict do nothing
         `,
-          [documentId, options.sourceId, options.spaceId, options.vaultId],
+          [documentId, documentSource, options.spaceId, options.vaultId],
         );
       }
       indexedPaths.push(managedPath);
@@ -519,7 +561,11 @@ async function rebuildChangedUnits(
 
   const parsed = activeDocuments.map((document) => ({
     document,
-    units: parseKnowledgeUnits(document.title, document.body_cache),
+    units: parseKnowledgeUnits(document.title, document.body_cache, {
+      generatedSections: documentArtifactGeneratedSections(
+        document.frontmatter,
+      ),
+    }),
     lexicalContextByUnitKey: tableRowLexicalContextByUnitKey(
       document.title,
       document.body_cache,
@@ -527,6 +573,7 @@ async function rebuildChangedUnits(
   }));
 
   const artifactIdsByDocument = new Map<string, string>();
+  const sourceIdsByDocument = new Map<string, string>();
   const frontmatterArtifactIds = [
     ...new Set(
       activeDocuments
@@ -541,25 +588,35 @@ async function rebuildChangedUnits(
     ),
   ];
   if (frontmatterArtifactIds.length > 0) {
-    const artifacts = await db.pool.query<{ id: string }>(
+    const artifacts = await db.pool.query<{ id: string; source_id: string }>(
       `
-      select a.id
+      select a.id,a.source_id
         from source_artifacts a
         join sources s on s.id=a.source_id
        where a.id=any($1::uuid[]) and s.space_id=$2 and s.vault_id=$3
       `,
       [frontmatterArtifactIds, options.spaceId, options.vaultId],
     );
-    const validArtifactIds = new Set(artifacts.rows.map((row) => row.id));
+    const sourceByArtifact = new Map(
+      artifacts.rows.map((row) => [row.id, row.source_id]),
+    );
     for (const document of activeDocuments) {
       const candidate = document.frontmatter?.source_artifact_id;
-      if (typeof candidate === "string" && validArtifactIds.has(candidate)) {
+      const source =
+        typeof candidate === "string"
+          ? sourceByArtifact.get(candidate)
+          : undefined;
+      if (typeof candidate === "string" && source) {
         artifactIdsByDocument.set(document.id, candidate);
+        sourceIdsByDocument.set(document.id, source);
       }
     }
   }
+  // The event's source describes one document. A pass that rebuilds several
+  // (a catch-up or a batch publication) must not attribute all of them to it;
+  // those documents name their own artifact in frontmatter.
   let artifactId: string | null = null;
-  if (options.sourceId) {
+  if (options.sourceId && activeDocuments.length === 1) {
     const artifact = await db.pool.query<{ id: string }>(
       `
       select a.id from source_artifacts a
@@ -572,6 +629,14 @@ async function rebuildChangedUnits(
     );
     artifactId = artifact.rows[0]?.id ?? null;
   }
+
+  const documentSourceIds = (documentId: string): string[] => {
+    const own = sourceIdsByDocument.get(documentId);
+    if (own) return [own];
+    return options.sourceId && activeDocuments.length === 1
+      ? [options.sourceId]
+      : [];
+  };
 
   const client = await db.pool.connect();
   let unitsRebuilt = 0;
@@ -705,7 +770,7 @@ async function rebuildChangedUnits(
             corpusRevision,
             document.lifecycle,
             document.trust_tier,
-            options.sourceId ? [options.sourceId] : [],
+            documentSourceIds(document.id),
             unit.tokenEstimate,
             unit.parentUnitKey
               ? (unitIds.get(unit.parentUnitKey) ?? null)
@@ -1060,12 +1125,12 @@ export async function incrementalIndex(
     });
 
     const vectorEnabled = process.env.AKP_VECTOR_ENABLED === "true";
-    let provider: ReturnType<typeof createConfiguredEmbeddingProvider> = null;
+    let provider: Awaited<ReturnType<typeof vaultEmbeddingProvider>> = null;
     let vectorWarning = vectorEnabled
       ? "VECTOR_PROVIDER_NOT_CONFIGURED"
       : "VECTOR_DISABLED_PENDING_BENCHMARK";
     try {
-      provider = createConfiguredEmbeddingProvider();
+      provider = await vaultEmbeddingProvider(db, options.vaultId);
       if (provider) {
         vectorWarning = vectorEnabled
           ? "VECTOR_BUILD_PENDING"
@@ -1298,6 +1363,31 @@ export async function rebuildManagedRelations(
         count += 1;
       }
     }
+    const shared = sharedEntityEdges(
+      result.rows
+        .filter((row) => row.path.startsWith("managed/"))
+        .map((row) => ({
+          id: row.id,
+          relations: asStrings(row.frontmatter?.entity_relations),
+        })),
+    );
+    for (const edge of shared) {
+      const inserted = await client.query(
+        `
+        insert into knowledge_relations(
+          space_id,from_document_id,to_document_id,relation_type,provenance,metadata
+        ) values($1,$2,$3,'related_to','managed-markdown',$4::jsonb)
+        on conflict do nothing
+        `,
+        [
+          spaceId,
+          edge.fromId,
+          edge.toId,
+          JSON.stringify({ sharedEntities: edge.shared }),
+        ],
+      );
+      count += inserted.rowCount ?? 0;
+    }
     await deriveSupersededLifecycle(client, spaceId, vaultId);
     await client.query("commit");
   } catch (error) {
@@ -1366,3 +1456,5 @@ export async function reconcileIncrementalIndex(
   };
 }
 export * from "./source-e5-index.js";
+
+export { vaultEmbeddingProvider } from "./vault-embedding-provider.js";

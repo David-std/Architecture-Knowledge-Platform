@@ -1,3 +1,14 @@
+import { GitKnowledgeStore } from "@akp/git-store";
+import {
+  type AsOfContext,
+  asOfPathAuthorizer,
+  fuseAsOf,
+  historicalHits,
+  historicalVectorOrder,
+  resolveAsOfContext,
+} from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
+import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { notifyAdmissionObservation } from "../admission-observation.js";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -8,9 +19,9 @@ import {
 import { documentScreenings } from "@akp/postgres";
 import {
   effectiveHybridFusion,
-  hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
   mergeRetrievalPolicy,
+  vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
 import type { FastifyInstance } from "fastify";
 import {
@@ -49,6 +60,7 @@ import {
 } from "../auth.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
+  assertReasoningRetrievalSupported,
   executeApplicationReasoning,
   type ReasoningRetrievalInvocation,
 } from "../reasoning-runtime.js";
@@ -72,6 +84,7 @@ import {
 import {
   activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
   combineVaultIndexRows,
   effectiveRetrievalChannels,
@@ -354,8 +367,47 @@ export function registerContextRoutes(
         reasoningMode: requestedReasoningMode,
         sessionId: _sessionId,
         objectRefId: _objectRefId,
+        asOf: requestedAsOf,
         ...contextSearchRequest
       } = parsed.data;
+      // As-of (ADR 0007): a session pins the current revision set and a
+      // reasoning plan reads current truth, so neither mixes with history.
+      let asOfContext: AsOfContext | undefined;
+      if (requestedAsOf) {
+        if (contextSessionId)
+          return reply.code(400).send({ code: "AS_OF_SESSION_UNSUPPORTED" });
+        if (requestedReasoningMode === "PLAN")
+          return reply.code(400).send({ code: "AS_OF_PLAN_UNSUPPORTED" });
+        try {
+          asOfContext = await resolveAsOfContext(
+            db,
+            new GitKnowledgeStore(managedRepositoryPath()),
+            {
+              asOf: requestedAsOf,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+            },
+          );
+        } catch (error) {
+          const code = error instanceof Error ? error.message : "INVALID_AS_OF";
+          return reply.code(400).send({
+            code:
+              code.startsWith("AS_OF_") || code === "INVALID_AS_OF"
+                ? code
+                : "INVALID_AS_OF",
+          });
+        }
+      }
+      const retrievalAuthority = asOfContext
+        ? {
+            ...actorScope,
+            pathAuthorizer: asOfPathAuthorizer(asOfContext, pathAuthorizer),
+          }
+        : actorScope;
+      const asOfRetargeted = new WeakMap<SearchHit, SearchHit>();
+      // Every later scope check uses the as-of filter when one applies.
+      const retrievalPathAuthorizer = retrievalAuthority.pathAuthorizer;
       const scopedRequest: SearchInput = {
         ...contextSearchRequest,
         vaultIds,
@@ -371,7 +423,7 @@ export function registerContextRoutes(
             : {}),
           query: parsed.data.query,
           graphScopes,
-          pathAuthorizer,
+          pathAuthorizer: retrievalPathAuthorizer,
         });
       } catch (error) {
         const code =
@@ -424,6 +476,13 @@ export function registerContextRoutes(
       const intent = plan.intent;
       const maxTokens = contextBudgetForIntent(intent, requestedMaxTokens);
       const retrievalWarnings: string[] = [
+        ...((await vectorChannelDisabledByConfiguration(
+          db,
+          requestedSpace,
+          vaultIds,
+        ))
+          ? ["VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION"]
+          : []),
         ...plan.omittedChannels.map(
           (channel) => `PLAN_CHANNEL_OMITTED:${channel}`,
         ),
@@ -443,75 +502,99 @@ export function registerContextRoutes(
         vaultIds.length === 1 && vaultIds[0]
           ? await loadVaultRetrievalSettings(db, vaultIds[0])
           : {};
-      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
-      const rerankEnabled =
-        !!dependencies.crossEncoderReranker &&
-        vaultSettings.rerank?.enabled !== false;
-      const vaultLexicalRanking =
-        parsed.data.lexicalRanking === undefined && vaultSettings.lexicalRanking
-          ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
-          : {};
+      const {
+        hybridPolicy,
+        hybridAlpha,
+        ranking: vaultRanking,
+        reranker: vaultReranker,
+      } = vaultRetrievalDefaults(
+        vaultSettings,
+        {
+          query: parsed.data.query,
+          lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
+        },
+        dependencies,
+      );
 
-      const directRetrieval = () =>
-        executeScopedKnowledgeRetrieval(db, scopedRequest, actorScope, {
-          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-          ...vaultLexicalRanking,
-          plan,
-          vaultIds,
-          graphScopes,
-          rawScopes,
-          ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-          ...(dependencies.queryTransformer
-            ? {
-                queryTransformer: dependencies.queryTransformer,
-                queryTransformActorId: actor.id,
-                queryTransformTraceId: request.id,
-              }
-            : {}),
-          warningSink: retrievalWarnings,
-          availableChannelSink: availableChannels,
-          assistedQuerySink: (variants) => {
-            authorizedAssistedQueries.splice(
-              0,
-              authorizedAssistedQueries.length,
-              ...variants,
-            );
-          },
-          answerabilityCandidateSink: (candidates) => {
-            directAnswerabilityCandidates = candidates;
-          },
-          ...(rerankEnabled && dependencies.crossEncoderReranker
-            ? {
-                crossEncoderReranker: dependencies.crossEncoderReranker,
-                crossEncoderRerankMaxCandidates:
-                  vaultSettings.rerank?.candidates ??
-                  dependencies.crossEncoderRerankMaxCandidates,
-              }
-            : {}),
-          authorizationResolved: true,
-          pathAuthorizer,
-          truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-          truthStateSink: (state) => {
-            truthState = state;
-          },
-        });
+      const sharedRetrieval = {
+        vaultIds,
+        graphScopes,
+        rawScopes,
+        codeCandidates: projectCode?.candidates,
+        transformer: dependencies.queryTransformer
+          ? {
+              port: dependencies.queryTransformer,
+              actorId: actor.id,
+              traceId: request.id,
+            }
+          : undefined,
+        pathAuthorizer: retrievalAuthority.pathAuthorizer,
+        truthConsistency: parsed.data.truthConsistency ?? "STRICT",
+        onTruthState: (state: RetrievalTruthState) => {
+          truthState = state;
+        },
+        warningSink: retrievalWarnings,
+        availableChannelSink: availableChannels,
+      } as const;
+      const directRetrieval = async () => {
+        const indexed = await indexedRetrieval();
+        if (!asOfContext) return indexed;
+        const vectorOrder = plan.channels.includes("vector")
+          ? await historicalVectorOrder(db, asOfContext, parsed.data.query)
+          : null;
+        const historical = historicalHits(
+          asOfContext,
+          parsed.data.query,
+          parsed.data.limit * 4,
+          scopedRequest.minimumTrust,
+          vectorOrder,
+        );
+        if (directAnswerabilityCandidates)
+          directAnswerabilityCandidates = fuseAsOf(
+            directAnswerabilityCandidates,
+            historical,
+            asOfContext.revision,
+            asOfRetargeted,
+          );
+        return fuseAsOf(
+          indexed,
+          historical,
+          asOfContext.revision,
+          asOfRetargeted,
+        );
+      };
+      const indexedRetrieval = () =>
+        executeScopedKnowledgeRetrieval(
+          db,
+          scopedRequest,
+          retrievalAuthority,
+          scopedRetrievalOptions(
+            {
+              ...sharedRetrieval,
+              plan,
+              vaultOptions: { ...vaultRanking, ...vaultReranker },
+            },
+            {
+              assistedQuerySink: (variants) => {
+                authorizedAssistedQueries.splice(
+                  0,
+                  authorizedAssistedQueries.length,
+                  ...variants,
+                );
+              },
+              answerabilityCandidateSink: (candidates) => {
+                directAnswerabilityCandidates = candidates;
+              },
+            },
+          ),
+        );
 
       const reasoningRetrieval = async (
         invocation: ReasoningRetrievalInvocation,
         signal: AbortSignal,
       ): Promise<SearchHit[]> => {
         if (signal.aborted) throw new Error("REASONING_EXECUTION_ABORTED");
-        if (
-          invocation.kind === "TEMPORAL_AT" ||
-          (invocation.kind === "LOAD_RAW" &&
-            (invocation.sourceIds?.length ?? 0) > 0)
-        ) {
-          throw new Error(
-            invocation.kind === "TEMPORAL_AT"
-              ? "REASONING_TEMPORAL_AT_REQUIRES_AS_OF_SEARCH_CONTRACT"
-              : "REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED",
-          );
-        }
+        assertReasoningRetrievalSupported(invocation);
 
         const operatorIntent =
           invocation.kind === "RESOLVE_ENTITY" ||
@@ -562,30 +645,14 @@ export function registerContextRoutes(
           ),
         );
 
-        const executionOptions: RetrievalExecutionOptions = {
-          ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-          ...vaultLexicalRanking,
-          plan: operatorPlan,
-          vaultIds,
-          graphScopes,
-          rawScopes,
-          ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-          ...(dependencies.queryTransformer
-            ? {
-                queryTransformer: dependencies.queryTransformer,
-                queryTransformActorId: actor.id,
-                queryTransformTraceId: request.id,
-              }
-            : {}),
-          warningSink: retrievalWarnings,
-          availableChannelSink: availableChannels,
-          authorizationResolved: true,
-          pathAuthorizer,
-          truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-          truthStateSink: (state) => {
-            truthState = state;
-          },
-        };
+        // Reasoning steps rank with the knowledge base's settings but do not
+        // apply its reranker, as before.
+        const executionOptions: RetrievalExecutionOptions =
+          scopedRetrievalOptions({
+            ...sharedRetrieval,
+            plan: operatorPlan,
+            vaultOptions: vaultRanking,
+          });
 
         switch (invocation.kind) {
           case "RESOLVE_ENTITY":
@@ -647,7 +714,7 @@ export function registerContextRoutes(
         const result = await executeScopedKnowledgeRetrieval(
           db,
           operatorRequest,
-          actorScope,
+          retrievalAuthority,
           executionOptions,
         );
         if (signal.aborted) throw new Error("REASONING_EXECUTION_ABORTED");
@@ -826,7 +893,7 @@ export function registerContextRoutes(
                   allowExternalPeers: false,
                   allowedExternalPeerIds: [],
                   pathAuthorizer: (vaultId, prefix) =>
-                    pathAuthorizer(prefix, vaultId),
+                    retrievalPathAuthorizer(prefix, vaultId),
                 },
               },
               capabilities,
@@ -1153,7 +1220,7 @@ export function registerContextRoutes(
             allowedContextLifecycles.has(String(row.lifecycle)) &&
             (TRUST_RANK[String(row.trust_tier)] ?? -1) >= contextMinimumTrust &&
             modeAllowsCurrentDocument(scopedRequest.mode, current) &&
-            pathAuthorizer(String(row.path), String(row.vault_id)) &&
+            retrievalPathAuthorizer(String(row.path), String(row.vault_id)) &&
             (!requiresSourceRead(String(row.layer), String(row.type)) ||
               pathAllowedByScopes(
                 String(row.path),
@@ -1174,7 +1241,7 @@ export function registerContextRoutes(
                       String(row.space_id) &&
                     String(citation.vaultId ?? citation.vault_id ?? "") ===
                       String(row.vault_id) &&
-                    pathAuthorizer(
+                    retrievalPathAuthorizer(
                       String(citation.path ?? ""),
                       String(
                         citation.vaultId ?? citation.vault_id ?? row.vault_id,
@@ -1188,7 +1255,7 @@ export function registerContextRoutes(
                     )}`,
                 );
           const rowPathAuthorizer = (value: string) =>
-            pathAuthorizer(value, String(row.vault_id));
+            retrievalPathAuthorizer(value, String(row.vault_id));
           const citations = [
             ...new Set([
               ...documentCitations,
@@ -1348,7 +1415,9 @@ export function registerContextRoutes(
         const packetInput = {
           request: scopedRequest,
           intent,
-          corpusRevision: String(indexRow.corpus_revision ?? "unknown"),
+          corpusRevision: asOfContext
+            ? `as-of:managed:${asOfContext.revision}`
+            : String(indexRow.corpus_revision ?? "unknown"),
           maxTokens,
           requestedContextLevel,
           searchedChannels: effectiveChannelState.channels,
@@ -1377,7 +1446,7 @@ export function registerContextRoutes(
             ),
             indexStatus: String(indexRow.status ?? "DEGRADED"),
             channels: effectiveChannelState.channels,
-            fusion: effectiveHybridFusion(hybridPolicy),
+            fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
             contextLevel: requestedContextLevel,
             vectorEnabled: capabilities.vectorAvailable,
             codeGraph: projectCode

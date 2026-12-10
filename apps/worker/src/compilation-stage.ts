@@ -26,6 +26,10 @@ import {
   renderDocumentArtifactDraft,
   type FaithfulSourceMarkdown,
 } from "./document-artifact.js";
+import {
+  proposeEntityRelations,
+  type RelationExtractionMetadata,
+} from "./relation-extraction.js";
 import { proposeVersionSupersession } from "./version-supersession.js";
 import { assertEvidenceFragmentIntegrity } from "./evidence-fragment.js";
 import {
@@ -119,6 +123,8 @@ export interface CompilationStageMetadata {
   retrievalWarnings?: string[];
   identity?: unknown;
   warnings?: string[];
+  /** Present when the space assigned a relation extraction model. */
+  relationExtraction?: RelationExtractionMetadata;
   knowledgeCandidateCount?: number;
   contradictionCount?: number;
   compilerResult?: KnowledgeCompilerResult;
@@ -492,6 +498,17 @@ export async function buildCompilationStage(
     });
   }
   const pathPrefix = await loadRetrievalPathPrefix(db, input);
+  const relationInput = {
+    spaceId: input.spaceId,
+    sourceId: input.sourceId,
+    title: input.title,
+    sourceText: input.sourceMarkdown.content,
+    residency: mostRestrictiveModelResidency(
+      boundary.organizationResidency,
+      boundary.spaceResidency,
+      boundary.sourceResidency,
+    ),
+  };
   if (!decision.selected) {
     return withSpan(
       "compile.plan",
@@ -506,13 +523,21 @@ export async function buildCompilationStage(
           vault.corpusRevision,
           pathPrefix,
         );
+        const proposed = await proposeEntityRelations(
+          db,
+          relationInput,
+          await proposeVersionSupersession(db, input, pathPrefix, plan),
+        );
         return {
           plan: await validateCompilationPlan(
-            await proposeVersionSupersession(db, input, pathPrefix, plan),
+            proposed.plan,
             "SOURCE_SUMMARY_FALLBACK",
           ),
           metadata: {
             mode: "SOURCE_SUMMARY_FALLBACK",
+            ...(proposed.metadata
+              ? { relationExtraction: proposed.metadata }
+              : {}),
             sourceMarkdownHash: input.sourceMarkdown.sha256,
             sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
             modelRoute: routeMetadata,
@@ -637,13 +662,16 @@ export async function buildCompilationStage(
     vault.knowledgeProfile,
     currentVault.knowledgeProfile,
   );
+  const proposed = await proposeEntityRelations(
+    db,
+    relationInput,
+    await proposeVersionSupersession(db, input, pathPrefix, compiled.plan),
+  );
   return {
-    plan: await validateCompilationPlan(
-      await proposeVersionSupersession(db, input, pathPrefix, compiled.plan),
-      "GENERATIVE",
-    ),
+    plan: await validateCompilationPlan(proposed.plan, "GENERATIVE"),
     metadata: {
       mode: "GENERATIVE",
+      ...(proposed.metadata ? { relationExtraction: proposed.metadata } : {}),
       sourceMarkdownHash: input.sourceMarkdown.sha256,
       sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
       provider: compiled.provider,

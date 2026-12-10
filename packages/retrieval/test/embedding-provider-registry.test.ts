@@ -111,6 +111,35 @@ describe("embedding provider registry", () => {
     ).toThrow(/PASSAGE_CONTEXT/);
   });
 
+  it("resolves the document-context recipe as its own generation", () => {
+    const env = {
+      AKP_EMBEDDING_PROVIDER: "deterministic-test",
+      NODE_ENV: "test",
+    };
+    const titleHeading = createConfiguredEmbeddingProvider({
+      ...env,
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "title-heading-v1",
+    })!;
+    const documentContext = createConfiguredEmbeddingProvider({
+      ...env,
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "document-context-v1",
+    })!;
+    expect(documentContext.descriptor.inputStrategy).toBe(
+      "deterministic-token-hash-v1+document-context-v1",
+    );
+    expect(documentContext.descriptor.configurationHash).not.toBe(
+      titleHeading.descriptor.configurationHash,
+    );
+    expect(() =>
+      withEmbeddingPassageContext(titleHeading, "document-context-v1"),
+    ).toThrow(EmbeddingProviderUnavailableError);
+    const resolved = createEmbeddingProviderForGeneration(
+      { ...generation, ...documentContext.descriptor },
+      { NODE_ENV: "test" },
+    );
+    expect(resolved.descriptor).toEqual(documentContext.descriptor);
+  });
+
   it("compares runtime objects canonically and rejects incompatible generations", () => {
     expect(() =>
       assertEmbeddingDescriptorCompatible(generation, {

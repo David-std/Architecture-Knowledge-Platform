@@ -94,6 +94,8 @@ function neutralProfileRow(revisionId = PROFILE_REVISION_ID) {
 function dbWithNeutralProfile(postCompileRevisionId = PROFILE_REVISION_ID) {
   const query = vi
     .fn()
+    // No relation extraction model is assigned.
+    .mockResolvedValue({ rows: [] })
     .mockResolvedValueOnce({ rows: [neutralProfileRow()] })
     .mockResolvedValueOnce({
       rows: [

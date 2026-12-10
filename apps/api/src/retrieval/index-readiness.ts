@@ -382,6 +382,26 @@ export async function activeCommunityIndexAvailable(
     return false;
   }
 }
+/**
+ * True when a vault has an active vector generation but the deployment turned
+ * the vector channel off (AKP_VECTOR_ENABLED is not "true"): retrieval then
+ * runs without semantic matching, which a response must say rather than hide.
+ */
+export async function vectorChannelDisabledByConfiguration(
+  db: Postgres,
+  spaceId: string,
+  vaultIds: readonly string[],
+): Promise<boolean> {
+  if (process.env.AKP_VECTOR_ENABLED === "true") return false;
+  const generations = await db.pool.query(
+    `select 1 from embedding_generations
+      where space_id=$1 and vault_id=any($2::uuid[]) and status='ACTIVE'
+      limit 1`,
+    [spaceId, vaultIds],
+  );
+  return (generations.rowCount ?? 0) > 0;
+}
+
 export async function activeVectorProviderAvailable(
   db: Postgres,
   spaceId: string,

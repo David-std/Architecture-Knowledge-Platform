@@ -32,11 +32,25 @@ docling-cpu = [
   "torchvision==0.28.0",
   "docling-core==2.92.0; sys_platform != 'darwin'",
 ]
+# Visual page retrieval (ADR 0008): renders PDF pages and embeds pages,
+# figures and images with a SigLIP-family encoder. CPU PyTorch, as above.
+visual = [
+  "torch==2.13.0",
+  "transformers>=5.0,<6",
+  "pypdfium2>=4.30,<6",
+  "sentencepiece>=0.2,<1",
+  "protobuf>=5,<7",
+]
 marker = ["marker-pdf>=2.0,<3"]
 chunkr = ["chunkr-ai>=0.3,<1"]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<9", "ruff>=0.8,<1", "mypy>=1.13,<2"]
+
+[[tool.mypy.overrides]]
+# Optional "visual" extra: absent from the default install that CI checks.
+module = ["torch", "torch.*", "transformers", "transformers.*", "pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -70,10 +84,15 @@ constraint-dependencies = [
 conflicts = [
   [{ extra = "docling-cpu" }, { extra = "docling" }],
   [{ extra = "docling-cpu" }, { extra = "marker" }],
+  [{ extra = "visual" }, { extra = "docling" }],
+  [{ extra = "visual" }, { extra = "marker" }],
 ]
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cpu", extra = "docling-cpu", marker = "sys_platform != 'darwin'" }]
+torch = [
+  { index = "pytorch-cpu", extra = "docling-cpu", marker = "sys_platform != 'darwin'" },
+  { index = "pytorch-cpu", extra = "visual", marker = "sys_platform != 'darwin'" },
+]
 torchvision = [{ index = "pytorch-cpu", extra = "docling-cpu", marker = "sys_platform != 'darwin'" }]
 
 [[tool.uv.index]]

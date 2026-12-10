@@ -7,9 +7,12 @@ import type { Postgres } from "@akp/postgres";
 import {
   configurationHashForEmbeddingDescriptor,
   createConfiguredEmbeddingProvider,
+  embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
+  fileNameTitle,
   firstMarkdownHeadingLabel,
+  markdownDocumentTitle,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
   serializeEmbeddingRuntime,
@@ -214,13 +217,6 @@ function portableVaultPathKey(input: string): string {
     throw new Error(`VAULT_NON_PORTABLE_PATH:${input}`);
   }
   return normalized.toLocaleLowerCase("en-US");
-}
-
-function slugTitle(relativePath: string): string {
-  return path
-    .basename(relativePath, path.extname(relativePath))
-    .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function uniqueAliases(values: readonly string[]): string[] {
@@ -724,13 +720,13 @@ export async function inspectVault(
     }
 
     const body = parsed.content.trim();
-    const slugFallbackTitle = slugTitle(relativePath);
+    const slugFallbackTitle = fileNameTitle(relativePath);
     const declaredTitle =
       typeof frontmatter.title === "string" ? frontmatter.title.trim() : "";
     const headingFallback = declaredTitle
       ? null
       : firstMarkdownHeadingLabel(body);
-    const title = declaredTitle || headingFallback || slugFallbackTitle;
+    const title = markdownDocumentTitle(frontmatter.title, body, relativePath);
     const aliases = uniqueAliases([
       ...asStrings(frontmatter.aliases),
       ...(!declaredTitle &&
@@ -1142,9 +1138,12 @@ async function buildImportedEmbeddingGeneration(
     body: string;
     title: string;
     heading_path: string[];
+    locator: unknown;
+    document_lead: string;
   }>(
     `
-    select u.id,u.content_hash,u.body,d.title,u.heading_path
+    select u.id,u.content_hash,u.body,d.title,u.heading_path,u.locator,
+           case when $4 then akp_embedding_document_lead(u.id) else '' end document_lead
       from knowledge_units u
       join knowledge_documents d on d.id=u.document_id
      where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
@@ -1155,7 +1154,13 @@ async function buildImportedEmbeddingGeneration(
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
      order by u.document_id,u.structural_order,u.id
     `,
-    [options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      embeddingPassageContext(provider.descriptor.inputStrategy) ===
+        "document-context-v1",
+    ],
   );
 
   const units = {
@@ -1164,6 +1169,8 @@ async function buildImportedEmbeddingGeneration(
         body: unit.body,
         title: unit.title,
         headingPath: unit.heading_path,
+        locator: unit.locator,
+        documentLead: unit.document_lead,
       };
       return {
         ...unit,
@@ -1204,7 +1211,7 @@ async function buildImportedEmbeddingGeneration(
             and d.lifecycle in ('ACTIVE','DISPUTED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
             and u.content_hash=e.content_hash
-            and e.input_hash=akp_embedding_passage_input_hash($6,d.title,u.heading_path,u.body)
+            and e.input_hash=akp_embedding_unit_input_hash($6,u.id,d.title,u.heading_path,u.body,u.locator)
             and e.embedding_dimensions=$5
        )
     `,
@@ -1311,7 +1318,7 @@ async function buildImportedEmbeddingGeneration(
           and d.lifecycle in ('ACTIVE','DISPUTED')
           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
         where e.generation_id=$4
-          and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
+          and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
           and u.embedding_eligible=true
           and u.lifecycle in ('ACTIVE','DISPUTED')
           and e.embedding_dimensions=$5) matching,
@@ -2269,7 +2276,7 @@ export async function importVaultReadOnly(
               and d.lifecycle in ('ACTIVE','DISPUTED')
               and d.refresh_status not in ('STALE_BLOCKED','INVALID')
             where e.generation_id=$4 and u.embedding_eligible=true
-              and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
+              and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
               and u.lifecycle in ('ACTIVE','DISPUTED')
               and e.embedding_dimensions=$5) matching,
           (select count(*)::int from unit_embeddings where generation_id=$4) stored

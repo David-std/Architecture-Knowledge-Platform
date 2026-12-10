@@ -1,0 +1,542 @@
+{
+  "schemaVersion": 1,
+  "description": "Labelled questions for scoring the query router (classifyQueryShape and planQuery). Neutral domains (library, bakery, bus network, school, warehouse, hiking club, municipal services, software releases); no concept of any real vault. Each class lists the planner intents that count as a correct route. Every class needs the exact, lexical and vector channels: a route may add tools but must not drop one of them.",
+  "classes": {
+    "lookup": {
+      "acceptedIntents": ["CONCEPTUAL", "EXACT_LOOKUP"],
+      "meaning": "One fact from one passage, asked with the source's own words."
+    },
+    "paraphrased": {
+      "acceptedIntents": ["CONCEPTUAL"],
+      "meaning": "One fact, asked in everyday words that the source does not use."
+    },
+    "identifier-heavy": {
+      "acceptedIntents": ["EXACT_LOOKUP", "PROJECT_CODE"],
+      "meaning": "The question names a code, reference, version or symbol that must match literally."
+    },
+    "comparison": {
+      "acceptedIntents": ["COMPARISON"],
+      "meaning": "Two or more named things set against each other."
+    },
+    "global-synthesis": {
+      "acceptedIntents": ["GLOBAL_SYNTHESIS"],
+      "meaning": "A summary or overview across many documents."
+    },
+    "multi-hop": {
+      "acceptedIntents": ["IMPACT_ANALYSIS"],
+      "meaning": "The answer needs a fact found through another fact (a chain of two or more passages)."
+    }
+  },
+  "requiredChannels": ["exact", "lexical", "vector"],
+  "questions": [
+    {
+      "id": "lk-en-01",
+      "class": "lookup",
+      "language": "en",
+      "question": "What time does the north branch library open on Saturdays?"
+    },
+    {
+      "id": "lk-en-02",
+      "class": "lookup",
+      "language": "en",
+      "question": "How many books can a member borrow at the same time?"
+    },
+    {
+      "id": "lk-en-03",
+      "class": "lookup",
+      "language": "en",
+      "question": "What is the late fee per day for an overdue DVD?"
+    },
+    {
+      "id": "lk-en-04",
+      "class": "lookup",
+      "language": "en",
+      "question": "At what oven temperature is the sourdough loaf baked?"
+    },
+    {
+      "id": "lk-en-05",
+      "class": "lookup",
+      "language": "en",
+      "question": "How does heavy rain affect the garbage collection schedule?"
+    },
+    {
+      "id": "lk-en-06",
+      "class": "lookup",
+      "language": "en",
+      "question": "Where do I file a complaint about a missed bus stop?"
+    },
+    {
+      "id": "lk-en-07",
+      "class": "lookup",
+      "language": "en",
+      "question": "Which source of funding pays for the school lunch program?"
+    },
+    {
+      "id": "lk-es-01",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿A qué hora cierra la biblioteca de la sede sur los domingos?"
+    },
+    {
+      "id": "lk-es-02",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuántos días dura el préstamo de una revista?"
+    },
+    {
+      "id": "lk-es-03",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuál es la temperatura de la cámara de fermentación de la panadería?"
+    },
+    {
+      "id": "lk-es-04",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Con cuántos días de anticipación hay que pedir una cita en la oficina municipal?"
+    },
+    {
+      "id": "lk-es-05",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cómo afecta una alerta de calor al horario de las excursiones del club?"
+    },
+    {
+      "id": "lk-es-06",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuál es la fuente de agua potable más cercana al refugio de montaña?"
+    },
+    {
+      "id": "lk-es-07",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Qué pasos sigue el almacén para recibir un pedido devuelto?"
+    },
+
+    {
+      "id": "pp-en-01",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "If I keep a novel two weeks too long, how much will I end up paying?"
+    },
+    {
+      "id": "pp-en-02",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "My kid forgot their lunch money; can they still eat at school today?"
+    },
+    {
+      "id": "pp-en-03",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "How early do I need to show up so the bakery still has bread left?"
+    },
+    {
+      "id": "pp-en-04",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Is there anything I can do if the bus drove right past me while I was waving?"
+    },
+    {
+      "id": "pp-en-05",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "What should I bring along so I don't freeze on the overnight mountain walk?"
+    },
+    {
+      "id": "pp-en-06",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Who do I talk to when a parcel shows up crushed at the loading dock?"
+    },
+    {
+      "id": "pp-en-07",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Can my neighbour pick up the books I reserved if I am sick?"
+    },
+    {
+      "id": "pp-es-01",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Si me quedo con un libro más tiempo del permitido, ¿cuánto me van a cobrar?"
+    },
+    {
+      "id": "pp-es-02",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Mi hijo llega tarde casi todos los días, ¿qué consecuencias tiene?"
+    },
+    {
+      "id": "pp-es-03",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "¿Qué hago si el autobús pasa lleno y no para?"
+    },
+    {
+      "id": "pp-es-04",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "¿Puedo llevar a mi perro en la caminata del sábado?"
+    },
+    {
+      "id": "pp-es-05",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Se me cayó una caja de botellas en el pasillo, ¿a quién aviso?"
+    },
+    {
+      "id": "pp-es-06",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "¿Hasta cuándo puedo devolver un pan que salió quemado por dentro?"
+    },
+    {
+      "id": "pp-es-07",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "¿Me pueden guardar un sitio en la sala de estudio si salgo a comer?"
+    },
+
+    {
+      "id": "id-en-01",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What does error code E-4012 mean on the PX-200 label printer?"
+    },
+    {
+      "id": "id-en-02",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Which shelf holds SKU 88-410-B in the north warehouse?"
+    },
+    {
+      "id": "id-en-03",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What changed in release v2.3.1 of the timetable app?"
+    },
+    {
+      "id": "id-en-04",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What is the default value of `max_retries` in the export job?"
+    },
+    {
+      "id": "id-en-05",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Which bus routes stop at stop ID BUS_STOP_1147?"
+    },
+    {
+      "id": "id-en-06",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Who owns the B2B invoicing rule in policy POL-07?"
+    },
+    {
+      "id": "id-en-07",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What does \"cold chain break\" mean in the receiving checklist?"
+    },
+    {
+      "id": "id-es-01",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué significa la alarma AL-305 del horno H2?"
+    },
+    {
+      "id": "id-es-02",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿En qué pasillo está el lote LT-2024-118?"
+    },
+    {
+      "id": "id-es-03",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué dice la norma ISO 9001 citada en el manual de calidad sobre auditorías?"
+    },
+    {
+      "id": "id-es-04",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Cuál es el valor de timeout_ms en config/export.yaml?"
+    },
+    {
+      "id": "id-es-05",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué cambió entre la versión 3.0 y la 3.1 del reglamento escolar RE-12?"
+    },
+    {
+      "id": "id-es-06",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué ruta cubre la línea L7 los festivos?"
+    },
+    {
+      "id": "id-es-07",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué entiende el manual por \"rotura de stock\"?"
+    },
+
+    {
+      "id": "cp-en-01",
+      "class": "comparison",
+      "language": "en",
+      "question": "Compare the weekday and weekend bus timetables."
+    },
+    {
+      "id": "cp-en-02",
+      "class": "comparison",
+      "language": "en",
+      "question": "What is the difference between a reservation and a hold at the library?"
+    },
+    {
+      "id": "cp-en-03",
+      "class": "comparison",
+      "language": "en",
+      "question": "Rye bread versus wheat bread: which one rises longer?"
+    },
+    {
+      "id": "cp-en-04",
+      "class": "comparison",
+      "language": "en",
+      "question": "How do the junior and senior hiking routes differ in length and elevation?"
+    },
+    {
+      "id": "cp-en-05",
+      "class": "comparison",
+      "language": "en",
+      "question": "Is express delivery or standard delivery cheaper for a pallet?"
+    },
+    {
+      "id": "cp-en-06",
+      "class": "comparison",
+      "language": "en",
+      "question": "Which has stricter rules, the reading room or the study room?"
+    },
+    {
+      "id": "cp-en-07",
+      "class": "comparison",
+      "language": "en",
+      "question": "Morning shift vs night shift: who has more breaks?"
+    },
+    {
+      "id": "cp-es-01",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Qué diferencia hay entre el abono mensual y el abono anual del autobús?"
+    },
+    {
+      "id": "cp-es-02",
+      "class": "comparison",
+      "language": "es",
+      "question": "Compara el reglamento de 2023 con el de 2024 en cuanto a faltas."
+    },
+    {
+      "id": "cp-es-03",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿En qué se distinguen la masa madre y la levadura seca en el proceso de la panadería?"
+    },
+    {
+      "id": "cp-es-04",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Es más larga la ruta del lago o la ruta del bosque?"
+    },
+    {
+      "id": "cp-es-05",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Qué turno de almacén tiene más personal, el de mañana o el de tarde?"
+    },
+    {
+      "id": "cp-es-06",
+      "class": "comparison",
+      "language": "es",
+      "question": "Comparar las tarifas de la sala de estudio y de la sala de reuniones."
+    },
+    {
+      "id": "cp-es-07",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Cuál es mejor para principiantes: la escalada en roca o el senderismo de alta montaña?"
+    },
+
+    {
+      "id": "gs-en-01",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Give me an overview of all the safety rules across the documents."
+    },
+    {
+      "id": "gs-en-02",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Summarize the main themes of the whole collection."
+    },
+    {
+      "id": "gs-en-03",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "What are the recurring problems reported across all incident logs?"
+    },
+    {
+      "id": "gs-en-04",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Write a global summary of how the warehouse handles returns."
+    },
+    {
+      "id": "gs-en-05",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Across every school policy, which rules mention parents?"
+    },
+    {
+      "id": "gs-en-06",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "What does the corpus say overall about opening hours?"
+    },
+    {
+      "id": "gs-en-07",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Give a synthesis of the club's trip reports from last year."
+    },
+    {
+      "id": "gs-es-01",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Dame un panorama de todas las normas de seguridad del almacén."
+    },
+    {
+      "id": "gs-es-02",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Resume los temas principales de todo el corpus."
+    },
+    {
+      "id": "gs-es-03",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "¿Qué problemas se repiten en todos los informes de incidencias?"
+    },
+    {
+      "id": "gs-es-04",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Haz una síntesis de las quejas de los usuarios del autobús."
+    },
+    {
+      "id": "gs-es-05",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "En conjunto, ¿qué dicen los documentos sobre el horario de verano?"
+    },
+    {
+      "id": "gs-es-06",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Dame una visión global de las reglas de préstamo de la biblioteca."
+    },
+    {
+      "id": "gs-es-07",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "¿Cuáles son las ideas comunes a todas las guías del club de montaña?"
+    },
+
+    {
+      "id": "mh-en-01",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Who approves expenses for the team that maintains the bread oven?"
+    },
+    {
+      "id": "mh-en-02",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "If the flour supplier changes, which recipes are affected?"
+    },
+    {
+      "id": "mh-en-03",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "What is the phone number of the manager of the branch where the rare-books room is?"
+    },
+    {
+      "id": "mh-en-04",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Which downstream reports depend on the daily stock export?"
+    },
+    {
+      "id": "mh-en-05",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Which bus line reaches the school whose principal signed the transport agreement?"
+    },
+    {
+      "id": "mh-en-06",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "What is the impact on the trip calendar if the mountain hut closes?"
+    },
+    {
+      "id": "mh-en-07",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Trace which documents rely on the old returns policy."
+    },
+    {
+      "id": "mh-es-01",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Quién aprueba las compras del equipo que mantiene las cámaras frigoríficas?"
+    },
+    {
+      "id": "mh-es-02",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "Si cambia el horario de la línea L3, ¿qué colegios se ven afectados?"
+    },
+    {
+      "id": "mh-es-03",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Cuál es el correo del responsable de la sede donde está la sala infantil?"
+    },
+    {
+      "id": "mh-es-04",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué informes dependen del inventario semanal del almacén?"
+    },
+    {
+      "id": "mh-es-05",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué impacto tiene en las excursiones el cierre de la carretera del puerto?"
+    },
+    {
+      "id": "mh-es-06",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué guía escribió la persona que coordina el refugio del norte?"
+    },
+    {
+      "id": "mh-es-07",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "Recorre la cadena de aprobaciones de un pedido urgente de harina."
+    }
+  ]
+}

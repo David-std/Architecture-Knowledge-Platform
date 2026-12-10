@@ -302,6 +302,13 @@ export interface RetrievalExecutionOptions {
   lexicalBm25?: boolean;
   /** Diagnostic-only 1/2/4 sibling depth; not accepted without the opt-in. */
   experimentalBoundedUnitPerDocumentLimit?: 1 | 2 | 4;
+  /**
+   * At most this many units of one document enter each unit-level channel
+   * (vector and BM25) candidate list, so one very long document cannot fill
+   * the list. Off by default; `AKP_RETRIEVAL_MAX_UNITS_PER_DOCUMENT` (1-16)
+   * sets a deployment value.
+   */
+  maxUnitsPerDocument?: number;
   vaultIds?: string[];
   /** Exact, authorized Code Graph candidates resolved by the HTTP boundary. */
   codeCandidates?: CodeChannelCandidate[];
@@ -481,6 +488,42 @@ export function mergeVectorRows(
       String(left.unit_id).localeCompare(String(right.unit_id)),
   );
 }
+/**
+ * Keeps rows in their order, dropping a document's rows past the first
+ * `cap`, until `limit` rows are kept.
+ */
+export function capUnitsPerDocument<T extends { id: string }>(
+  rows: readonly T[],
+  cap: number | undefined,
+  limit: number,
+): T[] {
+  if (cap === undefined) return rows.slice(0, limit);
+  const perDocument = new Map<string, number>();
+  const kept: T[] = [];
+  for (const row of rows) {
+    if (kept.length >= limit) break;
+    const count = perDocument.get(row.id) ?? 0;
+    if (count >= cap) continue;
+    perDocument.set(row.id, count + 1);
+    kept.push(row);
+  }
+  return kept;
+}
+
+/** A per-document unit cap from an option or the deployment variable. */
+export function resolveMaxUnitsPerDocument(
+  option: number | undefined,
+  env: string | undefined = process.env.AKP_RETRIEVAL_MAX_UNITS_PER_DOCUMENT,
+): number | undefined {
+  const value = option ?? (env ? Number(env) : undefined);
+  return value !== undefined &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 16
+    ? value
+    : undefined;
+}
+
 export function internalAnswerabilityCandidateLimit(
   presentationLimit: number,
 ): number {
@@ -534,6 +577,15 @@ export async function queryKnowledge(
   const internalCandidateLimit =
     benchmarkCandidatePoolLimit ??
     internalAnswerabilityCandidateLimit(input.limit);
+  const maxUnitsPerDocument = resolveMaxUnitsPerDocument(
+    options.maxUnitsPerDocument,
+  );
+  // With a per-document cap, unit channels read deeper so the capped list
+  // can still fill with other documents.
+  const unitChannelFetchLimit =
+    maxUnitsPerDocument === undefined
+      ? internalCandidateLimit
+      : Math.min(internalCandidateLimit * 8, 1600);
   telemetry.histogram(
     "retrieval_answerability_internal_candidate_limit",
     internalCandidateLimit,
@@ -836,14 +888,18 @@ export async function queryKnowledge(
         : input.mode === "SOURCE_BACKED"
           ? `and not (${alias}layer='resource' or ${alias}type='raw-resource')`
           : "";
+  // A superseded edition stays retrievable while it is published, so a
+  // question about that edition can be answered. Evidence admission accepts
+  // only ACTIVE units, so it is never admitted evidence: it is returned as an
+  // exploratory hit carrying its SUPERSEDED lifecycle.
   const lifecycleClause =
     input.mode === "DRAFT_INCLUDED"
-      ? "in ('ACTIVE','DISPUTED','DRAFT')"
-      : "in ('ACTIVE','DISPUTED')";
+      ? "in ('ACTIVE','DISPUTED','SUPERSEDED','DRAFT')"
+      : "in ('ACTIVE','DISPUTED','SUPERSEDED')";
   const allowedLifecycles = new Set(
     input.mode === "DRAFT_INCLUDED"
-      ? ["ACTIVE", "DISPUTED", "DRAFT"]
-      : ["ACTIVE", "DISPUTED"],
+      ? ["ACTIVE", "DISPUTED", "SUPERSEDED", "DRAFT"]
+      : ["ACTIVE", "DISPUTED", "SUPERSEDED"],
   );
   const minimumTrust = TRUST_RANK[input.minimumTrust] ?? 1;
   const trustClause = (alias = "") =>
@@ -1091,7 +1147,7 @@ export async function queryKnowledge(
       [
         spaceId,
         query,
-        internalCandidateLimit,
+        unitChannelFetchLimit,
         rawAuthorizationJson,
         documentScopeJson,
       ],
@@ -1262,7 +1318,11 @@ export async function queryKnowledge(
           queryBm25Units(assisted.query),
         );
         bm25Rows.push(
-          ...ranked.rows.map((row) =>
+          ...capUnitsPerDocument(
+            ranked.rows,
+            maxUnitsPerDocument,
+            internalCandidateLimit,
+          ).map((row) =>
             assisted.variant
               ? {
                   ...row,
@@ -1467,8 +1527,8 @@ export async function queryKnowledge(
                  and e.embedding_dimensions=${dimensions}
                  and e.content_hash=u.content_hash
                  and u.corpus_revision=g.corpus_revision
-                 and (right(g.input_strategy,length('+title-heading-v1'))<>'+title-heading-v1'
-                   or e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body))
+                 and (not akp_embedding_strategy_is_contextual(g.input_strategy)
+                   or e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator))
                  and u.embedding_eligible
                  and u.lifecycle ${lifecycleClause}
                  and ${trustClause("u.")}
@@ -1487,7 +1547,7 @@ export async function queryKnowledge(
                 spaceId,
                 toPgVector(queryVector),
                 generation.vaultId,
-                internalCandidateLimit,
+                unitChannelFetchLimit,
                 rawAuthorizationJson,
                 documentScopeJson,
               ],
@@ -1495,7 +1555,11 @@ export async function queryKnowledge(
           );
           options.availableChannelSink?.add("vector");
           vector.rows.push(
-            ...result.rows.map((row) =>
+            ...capUnitsPerDocument(
+              result.rows,
+              maxUnitsPerDocument,
+              internalCandidateLimit,
+            ).map((row) =>
               assisted.variant
                 ? {
                     ...row,

@@ -174,6 +174,46 @@ describe("query planner", () => {
     ).toEqual([]);
   });
 
+  it("only adds channels to the base retrievers, whatever the intent", () => {
+    const capabilities = {
+      vectorAvailable: true,
+      graphConsistent: true,
+      communityAvailable: true,
+      rawAllowed: true,
+      codeAdapterAvailable: true,
+      contextPackAvailable: true,
+    };
+    for (const intent of [
+      "EXACT_LOOKUP",
+      "CONCEPTUAL",
+      "COMPARISON",
+      "WORKFLOW_EXECUTION",
+      "SOURCE_VERIFICATION",
+      "PROJECT_CODE",
+      "GLOBAL_SYNTHESIS",
+      "IMPACT_ANALYSIS",
+    ] as const) {
+      for (const available of [capabilities, {}]) {
+        const plan = planQuery("requested information", intent, available);
+        expect(plan.channels).toEqual(
+          expect.arrayContaining(
+            available === capabilities
+              ? ["exact", "lexical", "vector"]
+              : ["exact", "lexical"],
+          ),
+        );
+      }
+    }
+    // A lookup that merely mentions an effect is misrouted to impact
+    // analysis; it keeps lexical recall and only gains the graph.
+    const misrouted = planQuery(
+      "How does heavy rain affect the garbage collection schedule?",
+      { capabilities },
+    );
+    expect(misrouted.intent).toBe("IMPACT_ANALYSIS");
+    expect(misrouted.channels).toEqual(["exact", "lexical", "graph", "vector"]);
+  });
+
   it("classifies Deep Spec query-shape signals independently from intent", () => {
     expect(
       classifyQueryShape(
@@ -264,7 +304,7 @@ describe("query planner", () => {
     });
 
     expect(plan.intent).toBe("IMPACT_ANALYSIS");
-    expect(plan.channels).toEqual(["exact"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.omittedChannels).toEqual(["graph"]);
     expect(plan.maxGraphHops).toBe(0);
   });
@@ -275,7 +315,7 @@ describe("query planner", () => {
       graphConsistent: false,
     });
 
-    expect(plan.channels).toEqual(["lexical"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.maxGraphHops).toBe(0);
     expect(plan.omittedChannels).toEqual(["vector", "graph"]);
   });
@@ -286,7 +326,7 @@ describe("query planner", () => {
       graphConsistent: false,
     });
 
-    expect(plan.channels).toEqual(["lexical"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.capabilities.vectorAvailable).toBe(false);
   });
 
@@ -321,7 +361,7 @@ describe("query planner", () => {
 
     expect(first).toEqual(second);
     expect(first.capabilities).toEqual(DEFAULT_QUERY_PLANNER_CAPABILITIES);
-    expect(first.channels).toEqual(["lexical"]);
+    expect(first.channels).toEqual(["exact", "lexical"]);
     expect(first.omittedChannels).toEqual(["vector", "graph"]);
   });
 });

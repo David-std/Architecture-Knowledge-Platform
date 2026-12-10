@@ -135,6 +135,20 @@ function declaresSource(content: string, sourceId: string): boolean {
   ).test(frontmatter);
 }
 
+/** The proposed document that represents the compiled source itself. */
+export function sourceDraft(
+  plan: CompilationPlan,
+  sourceId: string,
+): CompilationPlan["proposedChanges"][number] | undefined {
+  const drafts = plan.proposedChanges.filter(
+    (change) => change.operation === "CREATE" || change.operation === "UPDATE",
+  );
+  return (
+    drafts.find((change) => declaresSource(change.content, sourceId)) ??
+    (drafts.length === 1 ? drafts[0] : undefined)
+  );
+}
+
 /**
  * Adds a YAML list field to a Markdown document's frontmatter. A field the
  * draft already declares is left as written: the author's relation wins.
@@ -167,12 +181,7 @@ export async function proposeVersionSupersession(
   plan: CompilationPlan,
 ): Promise<CompilationPlan> {
   if (!scope.vaultId) return plan;
-  const drafts = plan.proposedChanges.filter(
-    (change) => change.operation === "CREATE" || change.operation === "UPDATE",
-  );
-  const draft =
-    drafts.find((change) => declaresSource(change.content, scope.sourceId)) ??
-    (drafts.length === 1 ? drafts[0] : undefined);
+  const draft = sourceDraft(plan, scope.sourceId);
   if (!draft) return plan;
   const edition = documentEdition(scope.title);
   if (!edition.version && !edition.date) return plan;

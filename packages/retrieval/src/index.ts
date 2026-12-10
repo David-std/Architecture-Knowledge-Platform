@@ -1,6 +1,7 @@
 export * from "./rrf.js";
 export * from "./context-packet.js";
 export * from "./query-planner.js";
+export * from "./query-alpha.js";
 export * from "./candidate-policy.js";
 export * from "./ppr.js";
 export * from "./chunking.js";

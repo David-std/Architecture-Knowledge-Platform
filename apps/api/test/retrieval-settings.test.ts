@@ -6,9 +6,11 @@ import {
   type RetrievalCandidate,
 } from "@akp/retrieval";
 import {
+  adaptiveHybridAlpha,
   effectiveHybridFusion,
   hybridRetrievalPolicy,
   mergeRetrievalPolicy,
+  vaultRetrievalDefaults,
 } from "../src/routes/retrieval-settings.js";
 
 function candidate(
@@ -93,5 +95,140 @@ describe("knowledge base hybrid settings", () => {
     expect(policy.channels.LEXICAL.weight).toBe(0.5);
     expect(policy.channels.GRAPH_PPR).toEqual({ enabled: true, weight: 1.1 });
     expect(policy.graphMode).toBe("ASSOCIATIVE");
+  });
+  it("leaves weights alone unless adaptive alpha is switched on", () => {
+    const question = "What does alarm AL-305 on oven H2 mean?";
+    expect(
+      hybridRetrievalPolicy({ hybrid: { weights: { lexical: 2 } } }, question),
+    ).toEqual({ channels: { LEXICAL: { weight: 2 } } });
+    expect(adaptiveHybridAlpha({ hybrid: {} }, question)).toBeUndefined();
+  });
+
+  it("scales exact and lexical against vector per question, from the base weights", () => {
+    const settings = {
+      hybrid: { adaptiveAlpha: true, weights: { vector: 2 } },
+    } as const;
+    const identifier = resolveRetrievalPolicy(
+      hybridRetrievalPolicy(
+        settings,
+        "What does alarm AL-305 on oven H2 mean?",
+      ),
+    );
+    expect(identifier.channels.EXACT.weight).toBe(6);
+    expect(identifier.channels.LEXICAL.weight).toBe(3);
+    expect(identifier.channels.VECTOR.weight).toBe(1);
+    expect(identifier.channels.GRAPH_TYPED.weight).toBe(1.4);
+
+    const neutral = resolveRetrievalPolicy(
+      hybridRetrievalPolicy(settings, "When does the library open?"),
+    );
+    expect(neutral.channels.LEXICAL.weight).toBe(1.5);
+    expect(neutral.channels.VECTOR.weight).toBe(2);
+  });
+
+  it("lets the question decide between exact words and meaning", () => {
+    const leaderFor = (question: string) => {
+      const policy = resolveRetrievalPolicy(
+        hybridRetrievalPolicy(
+          {
+            hybrid: { adaptiveAlpha: true, weights: { lexical: 1, vector: 1 } },
+          },
+          question,
+        ),
+      );
+      return reciprocalRankFusion(
+        retrievalCandidatesToRankedChannels(candidates, policy),
+      )[0]!.id;
+    };
+    expect(leaderFor("Which shelf holds SKU 88-410-B?")).toBe("exact-words");
+    expect(
+      leaderFor(
+        "If I keep a novel two weeks too long, how much will I end up paying?",
+      ),
+    ).toBe("same-meaning");
+  });
+
+  it("reports the alpha it applied and does nothing under plain RRF", () => {
+    const settings = { hybrid: { adaptiveAlpha: true } };
+    const question = "Which shelf holds SKU 88-410-B?";
+    const alpha = adaptiveHybridAlpha(settings, question)!;
+    expect(
+      effectiveHybridFusion(
+        hybridRetrievalPolicy(settings, question),
+        alpha.alpha,
+      ),
+    ).toEqual({
+      fusion: "WEIGHTED_RRF",
+      alpha: 0.2,
+      weights: { exact: 6, lexical: 3, vector: 0.5, graph: 1.4 },
+    });
+    expect(
+      adaptiveHybridAlpha(
+        { hybrid: { adaptiveAlpha: true, fusion: "RRF" } },
+        question,
+      ),
+    ).toBeUndefined();
+    expect(
+      hybridRetrievalPolicy(
+        { hybrid: { adaptiveAlpha: true, fusion: "RRF" } },
+        question,
+      ),
+    ).toEqual({ fusion: "RRF" });
+  });
+});
+
+describe("vaultRetrievalDefaults", () => {
+  const reranker = {} as Parameters<
+    typeof vaultRetrievalDefaults
+  >[2]["crossEncoderReranker"];
+  const query = {
+    query: "how do I rotate keys",
+    lexicalRankingRequested: false,
+  };
+
+  it("contributes nothing for a knowledge base without settings", () => {
+    const defaults = vaultRetrievalDefaults({}, query, {});
+    expect(defaults.ranking).toEqual({});
+    expect(defaults.reranker).toEqual({});
+    expect(defaults.rerankEnabled).toBe(false);
+  });
+
+  it("applies the stored lexical ranking unless the request sets its own", () => {
+    expect(
+      vaultRetrievalDefaults({ lexicalRanking: "BM25" }, query, {}).ranking,
+    ).toEqual({ lexicalBm25: true });
+    expect(
+      vaultRetrievalDefaults({ lexicalRanking: "ALL_TERMS" }, query, {})
+        .ranking,
+    ).toEqual({ lexicalBm25: false });
+    expect(
+      vaultRetrievalDefaults(
+        { lexicalRanking: "BM25" },
+        { ...query, lexicalRankingRequested: true },
+        {},
+      ).ranking,
+    ).toEqual({});
+  });
+
+  it("uses the deployed reranker unless the knowledge base turns it off", () => {
+    const on = vaultRetrievalDefaults({ rerank: { candidates: 12 } }, query, {
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 30,
+    });
+    expect(on.rerankEnabled).toBe(true);
+    expect(on.reranker).toEqual({
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 12,
+    });
+    const deploymentCount = vaultRetrievalDefaults({}, query, {
+      crossEncoderReranker: reranker,
+      crossEncoderRerankMaxCandidates: 30,
+    });
+    expect(deploymentCount.reranker.crossEncoderRerankMaxCandidates).toBe(30);
+    const off = vaultRetrievalDefaults({ rerank: { enabled: false } }, query, {
+      crossEncoderReranker: reranker,
+    });
+    expect(off.rerankEnabled).toBe(false);
+    expect(off.reranker).toEqual({});
   });
 });

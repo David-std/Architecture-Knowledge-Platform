@@ -207,10 +207,12 @@ The existing frozen F3 review provided **AI 51/72 ANSWERS**, 16 related, 5 wrong
 
 ### S2 backlog
 
-- [ ] S2.1 Define a single typed retrieval operation invoked by HTTP/MCP; API authenticates and scopes, retrieval owns pure ranking/evidence assembly. Avoid two semantic decision engines.
-- [ ] S2.2 Build a fresh source-span holdout with balanced English/Spanish, precise values/versions, ambiguous names and negative/adversarial cases; freeze before comparing. Preserve private benchmark text locally.
-- [ ] S2.3 Establish Obsidian/manual search + AKP current baseline with exact versioned source corpus, allowed time/model/context budget.
-- [ ] S2.4 Diagnose stage failures: index miss, fused rank displacement, wrong unit, missing parent/source rows, reader “RELATED” error, answer assembling from an unsupported quote, missing ACL/revision.
+- [x] S2.1 Define a single typed retrieval operation invoked by HTTP/MCP; API authenticates and scopes, retrieval owns pure ranking/evidence assembly. Avoid two semantic decision engines.
+  - MCP reaches retrieval only through the HTTP routes; Search and Context both run `executeScopedKnowledgeRetrieval` after `resolveAuthorizedKnowledgeRetrieval`, and Answer retrieves through `/v1/search` itself. Knowledge base settings become engine options in one place, `vaultRetrievalDefaults`, and every engine call (Search passes, direct Context, each Context reasoning step) gets its scope, plan, truth consistency, transformer and sinks from `scopedRetrievalOptions` (`apps/api/src/routes/scoped-retrieval-options.ts`). Reasoning steps keep their operator-specific channels and policies on top.
+- [x] S2.2 Build a fresh source-span holdout with balanced English/Spanish, precise values/versions, ambiguous names and negative/adversarial cases; freeze before comparing. Preserve private benchmark text locally. Done 2026-12-09: two sealed sets written by a separate author and frozen by SHA-256 before any run — 40 questions over the large Markdown vault (English, Spanish, numeric, two-fact, unanswerable; used once, see [RAG capability review](rag-capability-review.md)) and 34 over a mixed PDF/DOCX/scan/diagram vault; question text stays in local scratch storage.
+- [x] S2.3 Establish Obsidian/manual search + AKP current baseline with exact versioned source corpus, allowed time/model/context budget.
+  - Done on two packs in [the RAG capability review](rag-capability-review.md): a 24-document raw-file pack (manual 54/54, whole vault 53/54, AKP 46/54) and this repository's 80 documents, too large for one prompt (manual 34–35/36, an agent using AKP Search 36/36, single-request Answer 22/36), with both agents' context cost recorded.
+- [x] S2.4 Diagnose stage failures: index miss, fused rank displacement, wrong unit, missing parent/source rows, reader “RELATED” error, answer assembling from an unsupported quote, missing ACL/revision. Done 2026-12-09 for the first search on the large vault (per-channel ranks of the answer-bearing unit): fused rank displacement by the lexical weight, index misses concentrated in cross-lingual questions, and excerpt-window misses; no ACL or revision loss; see "Where the first search loses the answer" in the [RAG capability review](rag-capability-review.md).
 - [ ] S2.5 Test at most one promising established retrieval/reader alternative at a time, reusing the same authorized pool and budget. Do **not** add heuristic concept lists, alias exceptions, second vector DB or a new framework without comparative gain.
 - [ ] S2.6 Enforce quote **sufficiency** for requested slot(s), not merely verbatim matching. Exact citation, answerability and authenticity are separate conditions.
 - [ ] S2.7 Preserve fail-closed semantics on reader errors; report degradation and allow authorized exploratory results only where route semantics permit.
@@ -218,6 +220,7 @@ The existing frozen F3 review provided **AI 51/72 ANSWERS**, 16 related, 5 wrong
 - [ ] S2.9 Ensure truncated primary evidence triggers a continuation/gap; never silently replace it with higher-ranked but unsupported summary.
 - [ ] S2.10 Remove measured-rejected alternate verifier, translation or QA code, flags and dual behavior after checking consumers and tests. Maintain a reproducible record of removals and release notes.
 - [ ] S2.11 Prove permission, freshness and temporal filters also constrain graph/aggregate/expanded and continuation candidates; no cross-vault inference via hidden nodes.
+  - Permission, freshness and trust part proven by `apps/api/test/expanded-candidate-scope.integration.test.ts` (with the existing `graph-retrieval` and `security` integration tests): graph traversal over `/v1/search` and `/v1/context`, associative PPR, DRIFT/GLOBAL community routing, material-conflict counterparts and continuation handles exclude out-of-path, foreign-vault, `INVALID`, `STALE_BLOCKED` and below-floor documents, never reach a visible tail through one, and leak none of their ids, external ids, titles or paths. It exposed and fixed flagged counterparts reaching agents whose floor excludes flagged sources. Temporal part open: Search, Context and Answer have no as-of contract and the planner never emits `TEMPORAL_AT`; a plan that names it fails closed (`assertReasoningRetrievalSupported`, covered by `apps/api/test/reasoning-runtime.test.ts`) rather than running as a current-time search.
 
 ### S2 gate
 
@@ -244,7 +247,7 @@ Set acceptance thresholds **before holdout**; preserve PR owner `precision ≥0.
 - [ ] S3.7 Validate governance: agent-origin finding cannot self-publish as a rule, must preserve source and review; approval refreshes index and packet for next participant.
 - [ ] S3.8 Investigate duplicate orchestration between API, Web and MCP. Move business actions into existing application boundary and remove obsolete route logic in cutover; preserve API contracts.
 - [ ] S3.9 Exercise worker restart, replay/idempotency, offline drafts and recovery of queued handoff/coordination messages.
-- [ ] S3.10 Pair with manual workflow (ticket + Markdown vault + copied prompt) to measure resume completeness, context re-entry time, token cost, unauthorized exposure and documentation freshness.
+- [x] S3.10 Pair with manual workflow (ticket + Markdown vault + copied prompt) to measure resume completeness, context re-entry time, token cost, unauthorized exposure and documentation freshness. Measured 2026-12-09 in [two-agent handoff evaluation](two-agent-handoff-evaluation.md): both resumed completely; AKP alone kept the restricted report out, marked the stale note superseded, required review and fenced the first agent; the manual folder cost under a third of the characters on seven documents. Six defects the run exposed are fixed.
 
 ### S3 gate
 

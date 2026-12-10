@@ -17,7 +17,7 @@
  * descriptions run when the extractor has AKP_VISION_ENDPOINT configured.
  *
  *   tsx scripts/multimodal-ingestion-benchmark.ts --out reports/local/multimodal \
- *     [--vector] [--rerank] [--answer --writer-model qwen2.5:7b-instruct --ollama URL]
+ *     [--vector] [--rerank] [--relations MODEL] [--answer --writer-model qwen2.5:7b-instruct --ollama URL]
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
@@ -30,16 +30,14 @@ import {
   Postgres,
   grantVaultMembership,
   registerVault,
+  saveModelRole,
 } from "../packages/postgres/src/index.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, "..");
-const PACK_PATH = path.join(
-  ROOT,
-  "evals",
-  "generic",
-  "multimodal-ingestion",
-  "pack.json",
+const PACK_PATH = path.resolve(
+  option("pack") ??
+    path.join(ROOT, "evals", "generic", "multimodal-ingestion", "pack.json"),
 );
 const DEFAULT_SPACE = "00000000-0000-0000-0000-000000000003";
 const DEFAULT_ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -69,12 +67,16 @@ interface PackDocument {
   file: string;
   format: string;
   title: string;
+  /** Document language when it differs from the pack's. */
+  language?: string;
 }
 interface PackQuestion {
   id: string;
   class: string;
   question: string;
   gold: string | null;
+  /** Further documents a relation question needs besides `gold`. */
+  related?: string[];
   expected: string[];
   forbidden?: string[];
   page?: number;
@@ -105,6 +107,8 @@ interface QuestionOutcome {
   gold: string | null;
   candidateRank: number | null;
   admittedRank: number | null;
+  /** Share of the gold and related documents among the candidates. */
+  documentCoverage: number | null;
   retrievalOutcome: string;
   goldPage: number | null;
   expectedPage: number | null;
@@ -113,6 +117,8 @@ interface QuestionOutcome {
     answerStatus: string | null;
     reason?: string;
     contextHasGold: boolean;
+    /** Share of the gold and related documents the Writer saw. */
+    contextCoverage: number | null;
     contextPages: number[];
     abstained: boolean;
     text: string;
@@ -147,30 +153,51 @@ async function main(): Promise<void> {
   // Cross-encoder reranking of fused candidates (local BGE, off by default).
   const rerank = option("rerank") === "true";
   const ollama = option("ollama") ?? "http://127.0.0.1:11439";
+  // Model that proposes entity relations into the drafts; off when absent.
+  const relations = option("relations");
+  if (relations === "true") throw new Error("--relations needs a model name");
   const writerModel = option("writer-model") ?? "qwen2.5:7b-instruct";
   mkdirSync(outDir, { recursive: true });
 
   const pack = JSON.parse(readFileSync(PACK_PATH, "utf8")) as Pack;
   const workRoot = mkdtempSync(path.join(tmpdir(), "akp-multimodal-"));
-  const filesDir = path.join(workRoot, "files");
+  // --files DIR ingests files that already exist (named by each pack
+  // document's `file`) instead of generating them from the pack.
+  const existingFiles = option("files");
+  const filesDir = existingFiles
+    ? path.resolve(existingFiles)
+    : path.join(workRoot, "files");
   const managedRepo = path.join(workRoot, "managed");
-  execFileSync(
-    process.env.AKP_PYTHON ?? "python",
-    [
-      path.join(
-        ROOT,
-        "scripts",
-        "evaluation",
-        "generate-multimodal-ingestion-fixtures.py",
-      ),
-      "--out",
-      filesDir,
-    ],
-    { stdio: "inherit" },
-  );
-  const fileManifest = JSON.parse(
-    readFileSync(path.join(filesDir, "manifest.json"), "utf8"),
-  ) as { packSha256: string; files: { id: string; sha256: string }[] };
+  if (!existingFiles)
+    execFileSync(
+      process.env.AKP_PYTHON ?? "python",
+      [
+        path.join(
+          ROOT,
+          "scripts",
+          "evaluation",
+          "generate-multimodal-ingestion-fixtures.py",
+        ),
+        "--pack",
+        PACK_PATH,
+        "--out",
+        filesDir,
+      ],
+      { stdio: "inherit" },
+    );
+  const fileManifest = existingFiles
+    ? {
+        packSha256: "",
+        files: pack.documents.map((document) => ({
+          id: document.id,
+          sha256: createHash("sha256")
+            .update(readFileSync(path.join(filesDir, document.file)))
+            .digest("hex"),
+        })),
+      }
+    : (JSON.parse(
+        readFileSync(path.join(filesDir, "manifest.json"), "utf8"),
+      ) as { packSha256: string; files: { id: string; sha256: string }[] });
 
   const eventConsumer = `multimodal-${randomUUID()}`;
   const token = randomBytes(32).toString("hex");
@@ -276,6 +303,36 @@ async function main(): Promise<void> {
     [eventConsumer],
   );
 
+  // The role is stored per space, so each arm sets or clears it explicitly.
+  if (relations) {
+    const tags = (await (await fetch(`${ollama}/api/tags`)).json()) as {
+      models: { name: string; digest: string }[];
+    };
+    const extractor = tags.models.find((model) => model.name === relations);
+    if (!extractor) throw new Error(`extractor ${relations} not on ${ollama}`);
+    await saveModelRole(
+      db,
+      DEFAULT_SPACE,
+      "RELATION_EXTRACTOR",
+      {
+        providerKind: "OLLAMA_LOCAL",
+        model: relations,
+        modelDigest: extractor.digest,
+        baseUrl: ollama,
+        timeoutMs: 180_000,
+      },
+      DEFAULT_ADMIN,
+    );
+  } else {
+    await saveModelRole(
+      db,
+      DEFAULT_SPACE,
+      "RELATION_EXTRACTOR",
+      null,
+      DEFAULT_ADMIN,
+    );
+  }
+
   const { buildServer } = await import("../apps/api/src/server.js");
   const app: FastifyInstance = buildServer({});
   await app.ready();
@@ -296,7 +353,7 @@ async function main(): Promise<void> {
   const drain = async (label: string) => {
     const started = performance.now();
     const tsx = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
-    await execFileAsync(
+    const run = await execFileAsync(
       process.execPath,
       [tsx, path.join(ROOT, "apps", "worker", "src", "worker.ts")],
       {
@@ -326,6 +383,11 @@ async function main(): Promise<void> {
         },
       },
     );
+    writeFileSync(
+      path.join(outDir, `worker-${label}.log`),
+      `${run.stdout}
+${run.stderr}`,
+    );
     console.log(
       `worker ${label}: ${((performance.now() - started) / 1000).toFixed(1)}s`,
     );
@@ -349,7 +411,7 @@ async function main(): Promise<void> {
       policy: "REVIEW_REQUIRED",
       // The uploader states the document language, as an operator would; it
       // steers transcription and generated image descriptions.
-      documentIntelligence: { language: pack.language },
+      documentIntelligence: { language: document.language ?? pack.language },
     });
     if (response.status !== 202)
       throw new Error(
@@ -463,7 +525,51 @@ async function main(): Promise<void> {
     )
   ).rows[0];
 
+  // An ingested index is reusable: raw-file-qa-evaluation.ts asks questions
+  // against it without extracting the files again.
+  writeFileSync(
+    path.join(outDir, "ingested.json"),
+    `${JSON.stringify(
+      {
+        pack: path.relative(ROOT, PACK_PATH).replaceAll("\\", "/"),
+        packSha256: fileManifest.packSha256,
+        commit: process.env.AKP_BUILD_COMMIT_SHA,
+        vaultId,
+        index,
+        documents,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  if (option("ingest-only") === "true") {
+    for (const document of documents)
+      console.log(
+        `${document.id.padEnd(28)} ${document.jobState} ${document.lifecycle} facts=${document.expectedFactsFound}/${document.expectedFactsTotal} embedded=${document.embeddedUnits}/${document.units}`,
+      );
+    await app.close();
+    await db.close();
+    return;
+  }
+
   // 4. Questions.
+  const graph = (
+    await db.pool.query<{ edges: number; shared: number }>(
+      `select count(*)::int edges,
+              count(*) filter (where r.metadata ? 'sharedEntities')::int shared
+         from knowledge_relations r
+         join knowledge_documents d on d.id=r.from_document_id
+        where d.vault_id=$1`,
+      [vaultId],
+    )
+  ).rows[0];
+  const extractedRelations = (
+    await db.pool.query<{ job: string; relations: unknown }>(
+      `select id::text job,stage_outputs->'compilation'->'relationExtraction' relations
+         from ingest_jobs where vault_id=$1`,
+      [vaultId],
+    )
+  ).rows;
   const questions: QuestionOutcome[] = [];
   for (const question of pack.questions) {
     const goldId = question.gold
@@ -494,12 +600,24 @@ async function main(): Promise<void> {
     ];
     const rank = (list: string[]) =>
       goldId && list.includes(goldId) ? list.indexOf(goldId) + 1 : null;
+    const needed = [question.gold, ...(question.related ?? [])].flatMap((id) =>
+      id ? [documentIdByPackId.get(id) ?? "missing"] : [],
+    );
+    const coverage = (found: string[]) =>
+      question.related
+        ? Number(
+            (
+              needed.filter((id) => found.includes(id)).length / needed.length
+            ).toFixed(3),
+          )
+        : null;
     const outcome: QuestionOutcome = {
       id: question.id,
       class: question.class,
       gold: question.gold,
       candidateRank: rank(candidates),
       admittedRank: rank(admitted),
+      documentCoverage: coverage(candidates),
       retrievalOutcome: body.retrievalOutcome ?? `HTTP_${search.status}`,
       goldPage: goldHit?.sourceLocation?.page ?? null,
       expectedPage: question.page ?? null,
@@ -536,6 +654,9 @@ async function main(): Promise<void> {
         // Whether the Writer saw the gold document, and from which pages.
         contextHasGold: (answerBody.evidence ?? []).some(
           (item) => !!goldId && item.documentId === goldId,
+        ),
+        contextCoverage: coverage(
+          (answerBody.evidence ?? []).map((item) => item.documentId ?? ""),
         ),
         contextPages: [
           ...new Set(
@@ -604,13 +725,14 @@ async function main(): Promise<void> {
   );
   const report = {
     meta: {
-      pack: "evals/generic/multimodal-ingestion/pack.json",
+      pack: path.relative(ROOT, PACK_PATH).replaceAll("\\", "/"),
       packSha256: fileManifest.packSha256,
       files: fileManifest.files,
       commit: process.env.AKP_BUILD_COMMIT_SHA,
       runAt: new Date().toISOString(),
       vector,
       rerank,
+      relations: relations ?? null,
       // Optional query transformation, configured through the environment.
       queryTransform: process.env.AKP_QUERY_TRANSFORM_PROVIDER
         ? {
@@ -623,6 +745,7 @@ async function main(): Promise<void> {
       answer: answer ? { writerModel } : false,
     },
     index,
+    graph: { ...graph, extraction: extractedRelations },
     extraction: {
       documentsCompleted: documents.filter((document) => document.documentId)
         .length,
@@ -712,7 +835,7 @@ async function main(): Promise<void> {
   };
   const file = path.join(
     outDir,
-    `multimodal-${vector ? "hybrid" : "lexical"}${rerank ? "-rerank" : ""}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
+    `multimodal-${vector ? "hybrid" : "lexical"}${rerank ? "-rerank" : ""}${relations ? "-relations" : ""}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
   writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
   console.log(

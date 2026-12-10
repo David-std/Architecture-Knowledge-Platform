@@ -1,3 +1,4 @@
+import { briefBootstrap } from "../bootstrap-brief.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OpenTelemetryBridge } from "@akp/observability";
@@ -69,9 +70,23 @@ const USER_EVENT_TYPES = new Set([
   "NOTE",
 ]);
 
+const MIN_LEASE_SECONDS = 15;
+const MAX_LEASE_SECONDS = 900;
+/** States the accepted lease range so a client can correct its request. */
+const INVALID_CLAIM_LEASE = {
+  code: "INVALID_CLAIM_LEASE",
+  message: `leaseSeconds must be an integer from ${MIN_LEASE_SECONDS} to ${MAX_LEASE_SECONDS}.`,
+  minSeconds: MIN_LEASE_SECONDS,
+  maxSeconds: MAX_LEASE_SECONDS,
+} as const;
+
 function boundedLeaseSeconds(value: unknown): number | null {
   const candidate = Number(value ?? 120);
-  if (!Number.isInteger(candidate) || candidate < 15 || candidate > 900) {
+  if (
+    !Number.isInteger(candidate) ||
+    candidate < MIN_LEASE_SECONDS ||
+    candidate > MAX_LEASE_SECONDS
+  ) {
     return null;
   }
   return candidate;
@@ -245,7 +260,7 @@ export function registerSessionRoutes(
   );
 
   app.get<{
-    Querystring: { spaceId?: string; vaultId?: string };
+    Querystring: { spaceId?: string; vaultId?: string; view?: string };
   }>(
     "/v1/workspace/handoffs/inbox",
     {
@@ -261,6 +276,10 @@ export function registerSessionRoutes(
       const vaultId = request.query.vaultId?.trim();
       if (!spaceId || !vaultId) {
         return reply.code(400).send({ code: "VAULT_SCOPE_REQUIRED" });
+      }
+      const view = request.query.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_HANDOFF_VIEW" });
       }
       if (
         !unrestrictedSpaceIdsForPermission(actor, "knowledge:read").includes(
@@ -294,12 +313,20 @@ export function registerSessionRoutes(
           .code(code === "VAULT_SCOPE_NOT_FOUND" ? 404 : 403)
           .send({ code });
       }
+      const handoffs = await listWorkspaceHandoffsForRecipient(db, {
+        actorId: actor.id,
+        spaceId,
+        vaultId,
+      });
+      // BRIEF leaves out the full revision set each handoff was written
+      // against; its hash stays, and importing a handoff reads the stored set.
       return {
-        handoffs: await listWorkspaceHandoffsForRecipient(db, {
-          actorId: actor.id,
-          spaceId,
-          vaultId,
-        }),
+        handoffs:
+          view === "BRIEF"
+            ? handoffs.map(
+                ({ contextRevision: _revision, ...handoff }) => handoff,
+              )
+            : handoffs,
       };
     },
   );
@@ -457,6 +484,7 @@ export function registerSessionRoutes(
       intent?: string;
       packetMode?: "COMPACT_AGENT_PACKET" | "FULL_CONTEXT_PACKET";
       objectRefId?: string;
+      view?: "FULL" | "BRIEF";
     };
   }>(
     "/v1/sessions/:id/bootstrap",
@@ -488,6 +516,10 @@ export function registerSessionRoutes(
         !["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"].includes(packetMode)
       ) {
         return reply.code(400).send({ code: "INVALID_BOOTSTRAP_PACKET_MODE" });
+      }
+      const view = request.body?.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_BOOTSTRAP_VIEW" });
       }
       const query = request.body?.query?.trim();
       if (query && Buffer.byteLength(query, "utf8") > 4096) {
@@ -697,12 +729,15 @@ export function registerSessionRoutes(
           `${session.contextRevisionSetHash}:${effectiveAuthorizationRevision}`,
         )
         .digest("hex");
-      return {
+      const full = {
         ...result,
         sharedRevisionSetHash: result.revisionSetHash,
         effectiveRevisionSetHash,
         contextRevisionSet: effectiveContextRevisionSet,
       };
+      return view === "BRIEF"
+        ? briefBootstrap(full as unknown as Record<string, unknown>)
+        : full;
     },
   );
 
@@ -1171,7 +1206,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const claim = await claimWorkspaceWork(db, {
         sessionId: session.id,
@@ -1235,7 +1270,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const claim = await heartbeatWorkspaceWork(db, {
         sessionId: session.id,
@@ -1369,7 +1404,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const note = request.body.note?.trim();
       if (note && Buffer.byteLength(note, "utf8") > 2048) {

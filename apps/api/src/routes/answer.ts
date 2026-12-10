@@ -11,6 +11,9 @@
  * Authorization and revisions are re-checked after inference; any change
  * returns 409 and no answer text.
  */
+import { GitKnowledgeStore } from "@akp/git-store";
+import { documentBodyAt } from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -22,13 +25,19 @@ import {
   stricterFlaggedSources,
 } from "../agent-content-policy.js";
 import { documentScreenings, type Postgres } from "@akp/postgres";
-import { LexicalRanking, TrustTier, type SearchHit } from "@akp/contracts";
+import {
+  LexicalRanking,
+  SearchWithSourceCandidatesRequest,
+  TrustTier,
+  type SearchHit,
+} from "@akp/contracts";
 import {
   freezeAnswerWriter,
   observeAnswerWriter,
   type FrozenOriginalReference,
   type WriterProbeInput,
-  sourceLocationAt,
+  sourceLocationOfSpan,
+  sourcePlaceBoundaries,
   type SourceCoordinates,
 } from "@akp/retrieval";
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
@@ -68,6 +77,11 @@ export const AnswerRequest = z
      * Writer. The knowledge base default applies when omitted.
      */
     flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+    /**
+     * Answer from the approved knowledge as it stood at this time or managed
+     * commit; quotes are checked against, and cite, that revision (ADR 0007).
+     */
+    asOf: SearchWithSourceCandidatesRequest.shape.asOf,
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -116,6 +130,8 @@ const SYSTEM_PROMPT =
   "Each section names its source document. When the question refers to the document, note or text, answer from the sections of " +
   "the document it is about and do not add facts from other documents. When a document is marked complete, all of its text is " +
   "supplied: a statement that it does not mention or specify something is then source-backed, so say so and cite one of its sections. " +
+  "A section marked superseded edition comes from an earlier edition that a newer document replaced: answer from it only when the " +
+  "question asks about that edition, and say that it was superseded. " +
   "Respond in the question language.";
 
 /** Trust tiers that come from review; anything else is an unreviewed source. */
@@ -154,6 +170,9 @@ const safeCut = (text: string, index: number) =>
  * headings (outside fenced code and a leading frontmatter block). Sections
  * shorter than `minChars` are merged with the next one; sections longer than
  * `maxChars` are split at blank lines, or hard-cut when a paragraph is longer.
+ * A rendered source document also starts a section wherever it moves to
+ * another page, slide or sheet, and such sections are never merged, so that a
+ * section and every claim citing it come from one place in the original file.
  * Offsets are UTF-16 indexes into `body`; the sections never overlap.
  */
 export function splitDocumentSections(
@@ -179,7 +198,9 @@ export function splitDocumentSections(
     first = false;
     offset += line.length;
   }
-  starts.push(body.length);
+  const places = new Set(sourcePlaceBoundaries(body));
+  starts.push(...places, body.length);
+  starts.sort((a, b) => a - b);
 
   const trimmed: { startUtf16: number; endUtf16: number }[] = [];
   for (let i = 0; i + 1 < starts.length; i += 1) {
@@ -195,6 +216,7 @@ export function splitDocumentSections(
     const last = merged.at(-1);
     if (
       last &&
+      !places.has(section.startUtf16) &&
       last.endUtf16 - last.startUtf16 < minChars &&
       section.endUtf16 - last.startUtf16 <= maxChars
     )
@@ -206,6 +228,7 @@ export function splitDocumentSections(
   if (
     tail &&
     beforeTail &&
+    !places.has(tail.startUtf16) &&
     tail.endUtf16 - tail.startUtf16 < minChars &&
     tail.endUtf16 - beforeTail.startUtf16 <= maxChars
   ) {
@@ -235,13 +258,73 @@ export function splitDocumentSections(
   return sections;
 }
 
+/** Joins the shortest adjacent pair until at most `count` sections remain. */
+/** The Writer contract rejects a passage longer than this (answer-writer-request). */
+const WRITER_PASSAGE_MAX_CHARS = 20_000;
+
+function joinNeighbours(
+  sections: readonly { startUtf16: number; endUtf16: number }[],
+  count: number,
+): { startUtf16: number; endUtf16: number }[] {
+  const joined = sections.map((section) => ({ ...section }));
+  const pairLength = (i: number) =>
+    joined[i + 1]!.endUtf16 - joined[i]!.startUtf16;
+  while (joined.length > Math.max(1, count)) {
+    // Join the shortest neighbouring pair that still fits one Writer passage;
+    // when none fits, stop: the caller then does not supply it whole.
+    let best = -1;
+    for (let i = 0; i + 1 < joined.length; i += 1)
+      if (
+        pairLength(i) <= WRITER_PASSAGE_MAX_CHARS &&
+        (best < 0 || pairLength(i) < pairLength(best))
+      )
+        best = i;
+    if (best < 0) break;
+    joined.splice(best, 2, {
+      startUtf16: joined[best]!.startUtf16,
+      endUtf16: joined[best + 1]!.endUtf16,
+    });
+  }
+  return joined;
+}
+
+/**
+ * Runs the Writer on a context that may not fit its prompt budget: the
+ * lowest-ranked passages are dropped, one at a time, until the request fits.
+ * The leading passage is never dropped; any other failure is rethrown.
+ */
+export async function fitWriterContext<P, R>(
+  passages: readonly P[],
+  write: (selected: readonly P[]) => Promise<R>,
+): Promise<R> {
+  let selected = passages;
+  for (;;) {
+    try {
+      return await write(selected);
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !error.message.includes("PROMPT_BUDGET_EXCEEDED") ||
+        selected.length <= 1
+      )
+        throw error;
+      selected = selected.slice(0, -1);
+    }
+  }
+}
+
 export interface AnswerContextDocument {
   id: string;
   vaultId: string;
   revision: string;
   path: string;
   body: string;
+  /** An earlier edition that an approved newer document supersedes. */
+  superseded?: boolean;
 }
+
+const edition = (document: AnswerContextDocument) =>
+  document.superseded ? "superseded edition, " : "";
 
 export interface AnswerContextPassage {
   documentId: string;
@@ -264,14 +347,22 @@ export function leadDocumentContext(
   return context.filter((passage) => passage.documentId === lead);
 }
 
+type Span = { startUtf16: number; endUtf16: number };
+
 /**
- * Writer context: the top `rankedPassages` retrieved passages, with the
- * leading document (the one holding the best-ranked passage) expanded to its
- * own sections in document order. A short leading document is supplied whole
- * and marked complete, so questions about "the document" are answered from
- * one source and absence can be stated; a long one is supplied from the
- * sections around its retrieved passages outwards, within a character budget.
- * Passages from other documents follow in rank order.
+ * Writer context: the top `rankedPassages` retrieved passages, with the first
+ * `expandedDocuments` distinct documents (in the order of their best-ranked
+ * passage; by default only the leading one) expanded to their own sections in
+ * document order, sharing one `contextChars` budget. A document that fits the
+ * remaining budget is supplied whole and marked complete, so questions about
+ * "the document" are answered from one source and absence can be stated;
+ * otherwise it is supplied from the sections around its retrieved passages
+ * outwards until the budget is used. The leading document always gets at
+ * least one section; a later document that no longer fits keeps its excerpts.
+ * The leading document comes first; the other passages follow in rank order,
+ * an expanded document's sections in place of its best-ranked passage.
+ * Further hits in an expanded document only choose which of its sections are
+ * supplied: they do not take the places of other documents' passages.
  */
 export function buildAnswerContext(
   ranked: readonly SearchHit[],
@@ -279,18 +370,28 @@ export function buildAnswerContext(
   options: {
     rankedPassages: number;
     maxPassages?: number;
-    leadDocumentChars?: number;
+    /** Distinct documents to expand; 1 expands only the leading one. */
+    expandedDocuments?: number;
+    /** Character budget shared by the expanded documents. */
+    contextChars?: number;
   },
 ): AnswerContextPassage[] {
   const maxPassages = Math.min(
     options.maxPassages ?? MAX_CONTEXT_PASSAGES,
     MAX_CONTEXT_PASSAGES,
   );
-  const leadBudget = options.leadDocumentChars ?? LEAD_DOCUMENT_CHARS;
+  const expandedCount = Math.max(1, options.expandedDocuments ?? 1);
+  let budget = options.contextChars ?? LEAD_DOCUMENT_CHARS;
   const top: AnswerContextPassage[] = [];
   const spanKeys = new Set<string>();
+  // Documents eligible for expansion, in the order of their best-ranked hit.
+  const candidates: string[] = [];
+  const otherSlots = Math.min(options.rankedPassages, maxPassages) - 1;
+  let otherCount = 0;
   for (const hit of ranked) {
-    if (top.length >= Math.min(options.rankedPassages, maxPassages)) break;
+    const candidate = candidates.includes(hit.documentId);
+    // The first located passage always enters; the slot limit counts the rest.
+    if (top.length > 0 && otherCount >= otherSlots && !candidate) continue;
     const document = documents.get(hit.documentId);
     if (
       !document ||
@@ -303,6 +404,9 @@ export function buildAnswerContext(
     const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
     if (spanKeys.has(spanKey)) continue;
     spanKeys.add(spanKey);
+    if (top.length > 0 && !candidate) otherCount += 1;
+    if (!candidate && candidates.length < expandedCount)
+      candidates.push(document.id);
     top.push({
       documentId: document.id,
       vaultId: document.vaultId,
@@ -312,75 +416,113 @@ export function buildAnswerContext(
       startUtf16: span.startUtf16,
       endUtf16: span.endUtf16,
       text: span.text,
-      label: `${document.path} (excerpt)`,
+      label: `${document.path} (${edition(document)}excerpt)`,
     });
   }
   if (!top.length) return [];
 
-  const lead = documents.get(top[0]!.documentId)!;
-  const others = top.filter((passage) => passage.documentId !== lead.id);
-  const leadSlots = Math.max(1, maxPassages - others.length);
-  const sections = splitDocumentSections(lead.body);
-  const length = (s: { startUtf16: number; endUtf16: number }) =>
-    s.endUtf16 - s.startUtf16;
-  const total = sections.reduce((sum, s) => sum + length(s), 0);
-  let chosen: number[];
-  const complete = total <= leadBudget && sections.length <= leadSlots;
-  if (complete) chosen = sections.map((_, index) => index);
-  else {
-    const leadHits = top.filter((passage) => passage.documentId === lead.id);
-    const seeds = sections
-      .map((section, index) => ({ section, index }))
-      .filter(({ section }) =>
-        leadHits.some(
-          (hit) =>
-            hit.startUtf16 < section.endUtf16 &&
-            hit.endUtf16 > section.startUtf16,
-        ),
-      )
-      .map(({ index }) => index);
-    const distance = (index: number) =>
-      Math.min(...seeds.map((seed) => Math.abs(seed - index)));
-    const order = sections
-      .map((_, index) => index)
-      .sort((a, b) => distance(a) - distance(b) || a - b);
-    chosen = [];
+  const length = (s: Span) => s.endUtf16 - s.startUtf16;
+  const expanded = new Map<string, AnswerContextPassage[]>();
+  let committed = 0;
+  candidates.forEach((documentId, position) => {
+    const document = documents.get(documentId)!;
+    const hits = top.filter((passage) => passage.documentId === documentId);
+    // Places left once earlier expansions and later documents' excerpts are
+    // counted; the leading document's share is exactly as before.
+    const pending = top.filter(
+      (passage) =>
+        passage.documentId !== documentId && !expanded.has(passage.documentId),
+    ).length;
+    const slots = Math.max(1, maxPassages - committed - pending);
+    let sections = splitDocumentSections(document.body);
+    const total = sections.reduce((sum, s) => sum + length(s), 0);
+    // A short document split into more pages than there are slots is still
+    // supplied whole: the smallest neighbouring sections are joined.
+    if (total <= budget && sections.length > slots)
+      sections = joinNeighbours(sections, slots);
+    let chosen: number[];
+    const complete = total <= budget && sections.length <= slots;
     let used = 0;
-    for (const index of order) {
-      if (chosen.length >= leadSlots) break;
-      const size = length(sections[index]!);
-      if (chosen.length > 0 && used + size > leadBudget) continue;
-      chosen.push(index);
-      used += size;
+    if (complete) {
+      chosen = sections.map((_, index) => index);
+      used = total;
+    } else {
+      const seeds = sections
+        .map((section, index) => ({ section, index }))
+        .filter(({ section }) =>
+          hits.some(
+            (hit) =>
+              hit.startUtf16 < section.endUtf16 &&
+              hit.endUtf16 > section.startUtf16,
+          ),
+        )
+        .map(({ index }) => index);
+      const distance = (index: number) =>
+        Math.min(...seeds.map((seed) => Math.abs(seed - index)));
+      const order = sections
+        .map((_, index) => index)
+        .sort((a, b) => distance(a) - distance(b) || a - b);
+      chosen = [];
+      for (const index of order) {
+        if (chosen.length >= slots) break;
+        const size = length(sections[index]!);
+        // Only the leading document may exceed the budget, by one section.
+        if ((position > 0 || chosen.length > 0) && used + size > budget)
+          continue;
+        chosen.push(index);
+        used += size;
+      }
+      chosen.sort((a, b) => a - b);
     }
-    chosen.sort((a, b) => a - b);
-  }
-  const leadPassages = chosen.map((index): AnswerContextPassage => {
-    const section = sections[index]!;
-    return {
-      documentId: lead.id,
-      vaultId: lead.vaultId,
-      revision: lead.revision,
-      path: lead.path,
-      unitId: null,
-      startUtf16: section.startUtf16,
-      endUtf16: section.endUtf16,
-      text: lead.body.slice(section.startUtf16, section.endUtf16),
-      label: `${lead.path} (${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
-    };
+    // A later document with no section in the budget keeps its excerpts.
+    if (!chosen.length) return;
+    budget = Math.max(0, budget - used);
+    committed += chosen.length;
+    expanded.set(
+      documentId,
+      chosen.map((index): AnswerContextPassage => {
+        const section = sections[index]!;
+        return {
+          documentId: document.id,
+          vaultId: document.vaultId,
+          revision: document.revision,
+          path: document.path,
+          unitId: null,
+          startUtf16: section.startUtf16,
+          endUtf16: section.endUtf16,
+          text: document.body.slice(section.startUtf16, section.endUtf16),
+          label: `${document.path} (${edition(document)}${complete ? "complete document, " : ""}section ${index + 1} of ${sections.length})`,
+        };
+      }),
+    );
   });
-  return [...leadPassages, ...others].slice(0, maxPassages);
+  // The leading document holds top[0], so its sections come first.
+  const context: AnswerContextPassage[] = [];
+  const emitted = new Set<string>();
+  for (const passage of top) {
+    const sections = expanded.get(passage.documentId);
+    if (!sections) context.push(passage);
+    else if (!emitted.has(passage.documentId)) {
+      emitted.add(passage.documentId);
+      context.push(...sections);
+    }
+  }
+  return context.slice(0, maxPassages);
 }
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Exact, then whitespace-equivalent location of a passage in its document. */
+/**
+ * Exact, then whitespace-equivalent location of a passage in its document.
+ * Search excerpts are windows of a longer unit marked with a leading and
+ * trailing ellipsis; the markers are not document text and are ignored.
+ */
 export function locatePassage(
   documentText: string,
   passage: string,
 ): { startUtf16: number; endUtf16: number; text: string } | null {
-  const trimmed = passage.trim();
+  const trimmed = passage.trim().replace(/^…\s*/u, "").replace(/\s*…$/u, "");
   if (trimmed.length < 12) return null;
   const exact = documentText.indexOf(trimmed);
   if (exact >= 0)
@@ -405,6 +547,8 @@ export function locatePassage(
  * ordered by the bounded cross-encoder come first in its post-rerank order
  * (the rerank keeps the fused score, so score alone would undo it); the rest
  * follow by fused retrieval score. Ties keep the Search response order.
+ * A superseded edition keeps its retrieval rank: its context label marks
+ * it, so a question about that edition can still be answered from it.
  */
 export function rankAnswerCandidates(
   hits: readonly SearchHit[],
@@ -453,6 +597,19 @@ export interface AnswerRouteDependencies {
   /** Writer context window and output budget, fixed per deployment. */
   contextTokens?: 4096 | 8192 | 16384;
   maxOutputTokens?: number;
+  /**
+   * Writer answerability guidance. SOURCE_ATOMIC_V2 lets a directly stated
+   * relationship answer a question worded differently or in another
+   * language; BASELINE is the default.
+   */
+  promptGuidance?: "BASELINE" | "SOURCE_ATOMIC_V2";
+  /**
+   * Writer context expansion: the first `expandedDocuments` distinct
+   * retrieved documents are expanded within `contextChars`. The defaults
+   * (one document, LEAD_DOCUMENT_CHARS) expand only the leading document.
+   */
+  expandedDocuments?: number;
+  contextChars?: number;
 }
 
 export function registerAnswerRoutes(
@@ -561,6 +718,7 @@ export function registerAnswerRoutes(
           ? { lexicalRanking: input.lexicalRanking }
           : {}),
         ...(minimumTrust ? { minimumTrust } : {}),
+        ...(input.asOf ? { asOf: input.asOf } : {}),
         limit: 20,
       },
     });
@@ -571,6 +729,7 @@ export function registerAnswerRoutes(
       exploratoryHits?: SearchHit[];
       retrievalOutcome?: string;
       warnings?: string[];
+      asOf?: { requested: string; revision: string; committedAt: string };
     };
     timings.searchMs = lap();
     const candidates = rankAnswerCandidates(
@@ -613,20 +772,45 @@ export function registerAnswerRoutes(
     const paths = new Map(
       ranked.map((hit) => [hit.documentId, hit.document.path]),
     );
+    // As of a revision, every passage binds to the document's text at that
+    // revision, read from Git; a document absent then cannot be cited.
+    const asOf = searchBody.asOf;
+    const store = asOf
+      ? new GitKnowledgeStore(managedRepositoryPath())
+      : undefined;
+    const bodies = new Map<string, string>();
+    if (asOf && store)
+      for (const row of documents.rows) {
+        const body = await documentBodyAt(
+          store,
+          asOf.revision,
+          paths.get(row.id) ?? "",
+        );
+        if (body !== null) bodies.set(row.id, body);
+      }
     const contextDocuments = new Map<string, AnswerContextDocument>(
-      documents.rows.map((row) => [
-        row.id,
-        {
-          id: row.id,
-          vaultId: row.vault_id,
-          revision: row.current_revision,
-          path: paths.get(row.id) ?? row.id,
-          body: row.body_cache,
-        },
-      ]),
+      documents.rows
+        .filter((row) => !asOf || bodies.has(row.id))
+        .map((row) => [
+          row.id,
+          {
+            id: row.id,
+            vaultId: row.vault_id,
+            revision: asOf ? asOf.revision : row.current_revision,
+            path: paths.get(row.id) ?? row.id,
+            body: asOf ? bodies.get(row.id)! : row.body_cache,
+            superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
+          },
+        ]),
     );
     const context = buildAnswerContext(ranked, contextDocuments, {
       rankedPassages: contextPassages,
+      ...(dependencies.expandedDocuments !== undefined
+        ? { expandedDocuments: dependencies.expandedDocuments }
+        : {}),
+      ...(dependencies.contextChars !== undefined
+        ? { contextChars: dependencies.contextChars }
+        : {}),
     });
     timings.contextMs = lap();
     if (!context.length)
@@ -640,7 +824,7 @@ export function registerAnswerRoutes(
         timings: finish(),
       };
 
-    const runWriter = async (selected: readonly AnswerContextPassage[]) => {
+    const writeOnce = async (selected: readonly AnswerContextPassage[]) => {
       const passages: WriterProbeInput["passages"] = [];
       const citations = new Map<string, AnswerCitation>();
       const originals = new Map<string, FrozenOriginalReference>();
@@ -678,7 +862,11 @@ export function registerAnswerRoutes(
           endUtf16: passage.endUtf16,
           passageSha256: sha(passage.text),
           ...(() => {
-            const location = sourceLocationAt(body, passage.startUtf16);
+            const location = sourceLocationOfSpan(
+              body,
+              passage.startUtf16,
+              passage.endUtf16,
+            );
             return location ? { sourceLocation: location } : {};
           })(),
           trust: governance.get(passage.documentId)!.trust,
@@ -718,6 +906,7 @@ export function registerAnswerRoutes(
         maxOutputTokens,
         disableThinking: true,
         answerContract: "CANONICAL_CLAIMS",
+        promptGuidance: dependencies.promptGuidance ?? "BASELINE",
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
       timings.writerCalls += 1;
@@ -731,6 +920,9 @@ export function registerAnswerRoutes(
         ),
       };
     };
+
+    const runWriter = (selected: readonly AnswerContextPassage[]) =>
+      fitWriterContext(selected, writeOnce);
 
     let attempt;
     try {
@@ -779,7 +971,14 @@ export function registerAnswerRoutes(
             vaultId: c.vaultId,
             document: { path: c.path, externalId: null, title: c.path },
           })),
-        ) && cited.every((c) => revisionNow.get(c.documentId) === c.revision);
+        ) &&
+        cited.every((c) =>
+          // An as-of answer cites an immutable commit; the document must
+          // still exist and be readable, its current revision may differ.
+          asOf
+            ? revisionNow.has(c.documentId) && c.revision === asOf.revision
+            : revisionNow.get(c.documentId) === c.revision,
+        );
       if (!unchanged) throw new Error("CHANGED");
     } catch {
       return reply
@@ -835,6 +1034,7 @@ export function registerAnswerRoutes(
       ],
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
+      ...(asOf ? { asOf } : {}),
       timings: finish(),
       writer: {
         id: writer.id,

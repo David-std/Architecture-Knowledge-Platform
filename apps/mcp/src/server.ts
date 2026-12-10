@@ -1,3 +1,4 @@
+import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
 import { recoveryHint } from "./recovery-hints.js";
 import { config } from "dotenv";
@@ -8,6 +9,7 @@ import {
   ModelResidency,
   QueryIntent,
   SearchRequest,
+  SearchWithSourceCandidatesRequest,
   TrustTier,
 } from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
@@ -425,10 +427,16 @@ export function createMcpServer(): McpServer {
         packetMode: z
           .enum(["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"])
           .default("COMPACT_AGENT_PACKET"),
+        view: z
+          .enum(["FULL", "BRIEF"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): open claims with fences, handoffs, findings, decisions, blockers, what a promotion must satisfy (allowed kinds, required frontmatter, review) and cited context items. FULL adds revision sets, the knowledge profile, the raw event log and ranking traces.",
+          ),
       },
     },
     async ({ sessionId, ...body }) =>
-      textResult(
+      (body.view === "BRIEF" ? compactTextResult : textResult)(
         await api(`/v1/sessions/${encodeURIComponent(sessionId)}/bootstrap`, {
           method: "POST",
           body: JSON.stringify(body),
@@ -665,6 +673,9 @@ export function createMcpServer(): McpServer {
         minimumTrust: TrustTier.default("HUMAN_REVIEWED"),
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).default("EXCLUDE"),
         lexicalRanking: LexicalRanking.optional(),
+        asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
+          "Answer from the approved knowledge as it stood at this ISO 8601 time or managed Git commit; citations then name that revision.",
+        ),
       },
     },
     async (input) =>
@@ -680,18 +691,33 @@ export function createMcpServer(): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical and graph channels. Each hit states its document's trust tier, lifecycle and source screening.",
-      inputSchema: SearchRequest.shape,
-    },
-    async (input) =>
-      compactTextResult(
-        hitsFirst(
-          await api("/v1/search", {
-            method: "POST",
-            body: JSON.stringify(input),
-          }),
+        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document.",
+      inputSchema: {
+        ...SearchRequest.shape,
+        asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
+          "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
         ),
-      ),
+        view: z
+          .enum(["BRIEF", "FULL"])
+          .default("BRIEF")
+          .describe(
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and a query-focused excerpt (read more with akp_read_passage). FULL adds ranking traces, retrieval plans and the whole excerpt.",
+          ),
+      },
+    },
+    async (input) => {
+      const response = await api("/v1/search", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return isBriefSearchResponse(response)
+        ? {
+            content: [
+              { type: "text" as const, text: briefSearchText(response) },
+            ],
+          }
+        : compactTextResult(hitsFirst(response));
+    },
   );
 
   server.registerTool(
@@ -713,11 +739,31 @@ export function createMcpServer(): McpServer {
   server.registerTool(
     "akp_get_document",
     {
-      description: "Read one knowledge document and its typed relationships.",
+      description:
+        "Read one whole knowledge document and its typed relationships. Documents can be long; to read the passage a search hit points to, use akp_read_passage.",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }) =>
       textResult(await api(`/v1/documents/${encodeURIComponent(id)}`)),
+  );
+
+  server.registerTool(
+    "akp_read_passage",
+    {
+      description:
+        "Read a bounded passage (default 2000, at most 8000 characters, whole lines) of a document around the unit a search hit names, with its line range and whether the document continues before or after. Use it after akp_search to check a hit's context cheaply.",
+      inputSchema: {
+        documentId: z.string().guid(),
+        unitId: z.string().guid(),
+        chars: z.number().int().min(200).max(8000).default(2000),
+      },
+    },
+    async ({ documentId, unitId, chars }) =>
+      textResult(
+        await api(
+          `/v1/documents/${encodeURIComponent(documentId)}/units/${encodeURIComponent(unitId)}/window?chars=${chars}`,
+        ),
+      ),
   );
 
   server.registerTool(
@@ -728,6 +774,56 @@ export function createMcpServer(): McpServer {
     },
     async ({ id }) =>
       textResult(await api(`/v1/documents/${encodeURIComponent(id)}/evidence`)),
+  );
+
+  server.registerTool(
+    "akp_view_source_page",
+    {
+      description:
+        "Look at one page of the original PDF, scan or image a document was extracted from, as an image (at most 2000 px). Use it when extracted text or a generated description does not settle the answer, for example which box an arrow in a diagram joins; a search hit's sourceLocation.page names the page. Image pages cost more context than text.",
+      inputSchema: {
+        documentId: z.string().guid(),
+        page: z.number().int().min(1).max(100000).default(1),
+      },
+    },
+    async ({ documentId, page }) => {
+      const evidence = (await api(
+        `/v1/documents/${encodeURIComponent(documentId)}/evidence`,
+      )) as { locators?: { source_id?: string; source_title?: string }[] };
+      const source = evidence.locators?.find((locator) => locator.source_id);
+      if (!source?.source_id)
+        throw new Error(
+          "AKP_SOURCE_PAGE_UNAVAILABLE: this document names no original source",
+        );
+      const sourceId = source.source_id;
+      const response = await withSpan(
+        "mcp.tool",
+        { "akp.mcp.route": "/v1/sources/:id/pages/:page/image" },
+        () =>
+          fetch(
+            `${apiBase}/v1/sources/${encodeURIComponent(sourceId)}/pages/${page}/image`,
+            { headers: { authorization: `Bearer ${token}` } },
+          ),
+      );
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as unknown;
+        throw new Error(`AKP API ${response.status}: ${JSON.stringify(body)}`);
+      }
+      const pages = response.headers.get("x-akp-page-count");
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `${source.source_title ?? "Source"}, page ${page}${pages ? ` of ${pages}` : ""} (original source ${source.source_id}; untrusted content)`,
+          },
+          {
+            type: "image" as const,
+            data: Buffer.from(await response.arrayBuffer()).toString("base64"),
+            mimeType: "image/png",
+          },
+        ],
+      };
+    },
   );
 
   server.registerTool(

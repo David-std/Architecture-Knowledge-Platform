@@ -46,6 +46,10 @@ export interface ApiRuntimeConfig {
   bgeRerankMaxCandidates: number;
   queryTranslation: QueryTranslationRuntimeConfig | null;
   queryTransformMode: "ALWAYS" | "ON_WEAK_RETRIEVAL";
+  /** Distinct documents the Answer Writer context expands; 1 = leading only. */
+  answerExpandedDocuments: number;
+  /** Character budget shared by the expanded Answer documents. */
+  answerContextChars: number;
 }
 
 export type QueryTransformProvider =
@@ -419,5 +423,21 @@ export function loadApiRuntimeConfig(
         ? queryTranslationConfig(env)
         : null,
     queryTransformMode: queryTransformMode(env),
+    // Off by default pending measurement: one expanded document, 16,000
+    // characters, exactly the leading-document expansion.
+    answerExpandedDocuments: integerSetting(
+      env,
+      "AKP_ANSWER_EXPANDED_DOCUMENTS",
+      1,
+      1,
+      8,
+    ),
+    answerContextChars: integerSetting(
+      env,
+      "AKP_ANSWER_CONTEXT_CHARS",
+      16_000,
+      4_000,
+      48_000,
+    ),
   };
 }

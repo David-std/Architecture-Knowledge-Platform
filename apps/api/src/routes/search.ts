@@ -1,7 +1,24 @@
 import {
+  fuseVisual,
+  visualChannelEnabled,
+  visualHits,
+} from "../retrieval/visual.js";
+import { GitKnowledgeStore } from "@akp/git-store";
+import {
+  type AsOfContext,
+  asOfPathAuthorizer,
+  fuseAsOf,
+  historicalHits,
+  historicalVectorOrder,
+  resolveAsOfContext,
+} from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
+import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
+import { briefSearchResponse } from "../search-brief.js";
+import {
   effectiveHybridFusion,
-  hybridRetrievalPolicy,
   loadVaultRetrievalSettings,
+  vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
 import { documentScreenings, type DocumentScreening } from "@akp/postgres";
 import {
@@ -36,6 +53,7 @@ import {
 import {
   activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
   combineVaultIndexRows,
   effectiveRetrievalChannels,
@@ -118,13 +136,19 @@ export function registerSearchRoutes(
       const vaultSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
-      const hybridPolicy = hybridRetrievalPolicy(vaultSettings);
-      const rerankEnabled =
-        !!dependencies.crossEncoderReranker &&
-        vaultSettings.rerank?.enabled !== false;
-      const rerankCandidates =
-        vaultSettings.rerank?.candidates ??
-        dependencies.crossEncoderRerankMaxCandidates;
+      const {
+        hybridPolicy,
+        hybridAlpha,
+        ranking: vaultRanking,
+        reranker: vaultReranker,
+      } = vaultRetrievalDefaults(
+        vaultSettings,
+        {
+          query: parsed.data.query,
+          lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
+        },
+        dependencies,
+      );
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
@@ -155,6 +179,40 @@ export function registerSearchRoutes(
         vaultIds,
         ...(vaultIds.length === 1 ? { vaultId: vaultIds[0] } : {}),
       };
+      // As-of (ADR 0007): indexed channels see only documents unchanged since
+      // the revision; the others are read from Git at that revision below.
+      let asOfContext: AsOfContext | undefined;
+      if (parsed.data.asOf) {
+        try {
+          asOfContext = await resolveAsOfContext(
+            db,
+            new GitKnowledgeStore(managedRepositoryPath()),
+            {
+              asOf: parsed.data.asOf,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+            },
+          );
+        } catch (error) {
+          const code = error instanceof Error ? error.message : "INVALID_AS_OF";
+          return reply.code(400).send({
+            code:
+              code.startsWith("AS_OF_") || code === "INVALID_AS_OF"
+                ? code
+                : "INVALID_AS_OF",
+          });
+        }
+      }
+      let visualPageHits: SearchHit[] | undefined;
+      let asOfVectorOrder:
+        Awaited<ReturnType<typeof historicalVectorOrder>> | undefined;
+      const retrievalAuthority = asOfContext
+        ? {
+            ...actorScope,
+            pathAuthorizer: asOfPathAuthorizer(asOfContext, pathAuthorizer),
+          }
+        : actorScope;
       let projectCode;
       try {
         projectCode = await resolveProjectCodeRetrieval(db, {
@@ -206,6 +264,13 @@ export function registerSearchRoutes(
         vaultIds.length,
       );
       const retrievalWarnings: string[] = [
+        ...((await vectorChannelDisabledByConfiguration(
+          db,
+          requestedSpace,
+          vaultIds,
+        ))
+          ? ["VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION"]
+          : []),
         ...plan.omittedChannels.map(
           (channel) => `PLAN_CHANNEL_OMITTED:${channel}`,
         ),
@@ -219,51 +284,96 @@ export function registerSearchRoutes(
         let assistedQueries: string[] = [];
         let passTruth: RetrievalTruthState | undefined;
         let candidates: readonly SearchHit[] | undefined;
-        const passHits = await executeScopedKnowledgeRetrieval(
+        const indexedHits = await executeScopedKnowledgeRetrieval(
           db,
           scopedRequest,
-          actorScope,
-          {
-            plan,
-            vaultIds,
-            graphScopes,
-            rawScopes,
-            ...(projectCode ? { codeCandidates: projectCode.candidates } : {}),
-            ...(useTransformer && dependencies.queryTransformer
-              ? {
-                  queryTransformer: dependencies.queryTransformer,
-                  queryTransformActorId: actor.id,
-                  queryTransformTraceId: request.id,
-                }
-              : {}),
-            warningSink: passWarnings,
-            availableChannelSink: availableChannels,
-            assistedQuerySink: (variants) => {
-              assistedQueries = [...variants];
+          retrievalAuthority,
+          scopedRetrievalOptions(
+            {
+              plan,
+              vaultIds,
+              graphScopes,
+              rawScopes,
+              codeCandidates: projectCode?.candidates,
+              transformer:
+                useTransformer && dependencies.queryTransformer
+                  ? {
+                      port: dependencies.queryTransformer,
+                      actorId: actor.id,
+                      traceId: request.id,
+                    }
+                  : undefined,
+              pathAuthorizer: retrievalAuthority.pathAuthorizer,
+              truthConsistency: parsed.data.truthConsistency ?? "STRICT",
+              onTruthState: (state) => {
+                passTruth = state;
+              },
+              warningSink: passWarnings,
+              availableChannelSink: availableChannels,
+              vaultOptions: { ...vaultRanking, ...vaultReranker },
             },
-            answerabilityCandidateSink: (pool) => {
-              candidates = pool;
+            {
+              assistedQuerySink: (variants) => {
+                assistedQueries = [...variants];
+              },
+              answerabilityCandidateSink: (pool) => {
+                candidates = pool;
+              },
             },
-            ...(rerankEnabled && dependencies.crossEncoderReranker
-              ? {
-                  crossEncoderReranker: dependencies.crossEncoderReranker,
-                  crossEncoderRerankMaxCandidates: rerankCandidates,
-                }
-              : {}),
-            ...(hybridPolicy ? { retrievalPolicy: hybridPolicy } : {}),
-            ...(parsed.data.lexicalRanking === undefined &&
-            vaultSettings.lexicalRanking
-              ? { lexicalBm25: vaultSettings.lexicalRanking === "BM25" }
-              : {}),
-            authorizationResolved: true,
-            pathAuthorizer,
-            truthConsistency: parsed.data.truthConsistency ?? "STRICT",
-            truthStateSink: (state) => {
-              passTruth = state;
-            },
-          },
+          ),
         );
-        const pool = candidates ?? passHits;
+        const retargeted = new WeakMap<SearchHit, SearchHit>();
+        if (asOfContext && asOfVectorOrder === undefined)
+          asOfVectorOrder = plan.channels.includes("vector")
+            ? await historicalVectorOrder(db, asOfContext, parsed.data.query)
+            : null;
+        const historical = asOfContext
+          ? historicalHits(
+              asOfContext,
+              parsed.data.query,
+              parsed.data.limit * 4,
+              parsed.data.minimumTrust,
+              asOfVectorOrder,
+            )
+          : [];
+        // Visual pages (ADR 0008) exist for the current revision only.
+        if (
+          visualChannelEnabled() &&
+          !asOfContext &&
+          visualPageHits === undefined
+        ) {
+          try {
+            visualPageHits = await visualHits(db, {
+              query: parsed.data.query,
+              spaceId: requestedSpace,
+              vaultIds,
+              authorize: pathAuthorizer,
+              ...(parsed.data.minimumTrust
+                ? { minimumTrust: parsed.data.minimumTrust }
+                : {}),
+              limit: parsed.data.limit,
+            });
+          } catch {
+            visualPageHits = [];
+            passWarnings.push("VISUAL_CHANNEL_UNAVAILABLE");
+          }
+        }
+        const visual = visualPageHits ?? [];
+        const textHits = asOfContext
+          ? fuseAsOf(indexedHits, historical, asOfContext.revision, retargeted)
+          : indexedHits;
+        const passHits = visual.length
+          ? fuseVisual(textHits, visual)
+          : textHits;
+        const textPool = asOfContext
+          ? fuseAsOf(
+              candidates ?? indexedHits,
+              historical,
+              asOfContext.revision,
+              retargeted,
+            )
+          : (candidates ?? textHits);
+        const pool = visual.length ? fuseVisual(textPool, visual) : textPool;
         const admissionStart = performance.now();
         const assessment = await assessCandidateAnswerability(
           dependencies,
@@ -459,7 +569,7 @@ export function registerSearchRoutes(
         String(index.status ?? "DEGRADED") === "CONSISTENT" ? 0 : 1,
         { projection: "aggregate" },
       );
-      return {
+      const response = {
         mode: parsed.data.mode,
         scope: {
           spaceId: requestedSpace,
@@ -472,9 +582,24 @@ export function registerSearchRoutes(
           String(index.status ?? "DEGRADED") !== "CONSISTENT" ||
           effectiveChannelState.warnings.length > 0,
         channels: effectiveChannelState.channels,
-        fusion: effectiveHybridFusion(hybridPolicy),
-        warnings: effectiveChannelState.warnings,
+        fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
+        warnings: [
+          ...effectiveChannelState.warnings,
+          ...(asOfContext?.warnings ?? []),
+        ],
         indexRevisions: index,
+        ...(asOfContext
+          ? {
+              asOf: {
+                requested: asOfContext.requested,
+                revision: asOfContext.revision,
+                committedAt: asOfContext.committedAt,
+                historicalDocuments: new Set(
+                  asOfContext.units.map((unit) => unit.documentId),
+                ).size,
+              },
+            }
+          : {}),
         truth: truthState ?? null,
         ...(correctiveRetrieval ? { correctiveRetrieval } : {}),
         retrievalOutcome,
@@ -515,6 +640,22 @@ export function registerSearchRoutes(
                     : "Broaden the query or lower the minimum trust explicitly.",
               }
             : null,
+      };
+      if (parsed.data.view !== "BRIEF") return response;
+      return {
+        ...(response.asOf ? { asOf: response.asOf } : {}),
+        ...briefSearchResponse(
+          response,
+          [parsed.data.query, ...authorizedAssistedQueries],
+          parsed.data.limit,
+        ),
+        ...(sourceDiscoveryRun
+          ? {
+              sourceCandidates: response.sourceCandidates,
+              sourceCandidateStatus: response.sourceCandidateStatus,
+              sourceCandidateCount: response.sourceCandidateCount,
+            }
+          : {}),
       };
     },
   );

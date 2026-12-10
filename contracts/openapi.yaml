@@ -624,6 +624,14 @@ paths:
                     agents: WARN cites them with a warning, EXCLUDE keeps them
                     from the Writer. Default: the knowledge base setting, else
                     WARN.
+                asOf:
+                  type: string
+                  maxLength: 64
+                  description: >-
+                    Answer from the approved knowledge as it stood at this ISO
+                    8601 time or managed Git commit; quotes are checked against,
+                    and cite, that revision, and the response reports it
+                    under asOf (ADR 0007).
       responses:
         "200":
           description: Cited answer, abstention or no candidates
@@ -732,6 +740,14 @@ paths:
                       default: DIRECT
                     sessionId: { type: string, format: uuid }
                     objectRefId: { type: string, format: uuid }
+                    asOf:
+                      type: string
+                      maxLength: 64
+                      description: >-
+                        Build the packet from the approved knowledge at this
+                        time or managed commit; refused with a session or a
+                        reasoning plan. The packet's corpusRevision is
+                        as-of:managed:<commit>.
                     maxTokens:
                       {
                         type: integer,
@@ -776,6 +792,13 @@ paths:
           in: query
           required: true
           schema: { type: string, format: uuid }
+        - name: view
+          in: query
+          required: false
+          description: >-
+            BRIEF leaves out the full revision set each handoff was written
+            against and keeps its hash.
+          schema: { type: string, enum: [FULL, BRIEF], default: FULL }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1033,6 +1056,18 @@ paths:
                   default: COMPACT_AGENT_PACKET
                   enum: [COMPACT_AGENT_PACKET, FULL_CONTEXT_PACKET]
                 objectRefId: { type: string, format: uuid }
+                view:
+                  type: string
+                  default: FULL
+                  enum: [FULL, BRIEF]
+                  description: >-
+                    BRIEF returns only what an agent resumes from: its open
+                    claims with fences, the handoffs, findings, decisions and
+                    blockers left for it, what a promotion must satisfy
+                    (allowed kinds, required frontmatter, review), and the
+                    cited context items; FULL
+                    adds the revision sets, the knowledge profile, the raw
+                    event log and ranking traces.
       responses:
         "200":
           description: >-
@@ -1502,8 +1537,18 @@ paths:
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
+        - name: revision
+          in: query
+          required: false
+          description: >-
+            A managed Git commit: return the document's body as it stood at that
+            revision (read from Git, under today's access check) with the
+            commit under revision; current fields such as current_revision and
+            lifecycle are unchanged and relations are omitted.
+          schema: { type: string, pattern: "^[0-9a-f]{40}$" }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1520,6 +1565,32 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/documents/{id}/units/{unitId}/window:
+    get:
+      tags: [Knowledge]
+      operationId: getDocumentUnitWindow
+      summary: Read a bounded passage around one unit of a document.
+      description: Returns up to `chars` characters of the document centred on the unit a search hit names, cut at whole lines, so an agent can read the passage without loading the whole document.
+      x-akp-permission: knowledge:read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: unitId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: chars
+          schema: { type: integer, minimum: 200, maximum: 8000, default: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/impact/{id}:
     get:
       tags: [Knowledge]
@@ -2271,6 +2342,45 @@ paths:
             description: The stored original no longer matches the source record,
           }
         "503": { description: Raw object store not configured }
+  /v1/sources/{id}/pages/{page}/image:
+    get:
+      tags: [Sources]
+      operationId: getSourcePageImage
+      x-akp-permission: source:read
+      summary: One page of a PDF or image source as a bounded PNG
+      description: >-
+        Rendered by the extractor (at most 2000 pixels on the longer side) so a
+        multimodal agent or viewer can look at what text extraction and
+        generated descriptions lose, such as which box an arrow joins. Same
+        access as the original.
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: page,
+            in: path,
+            required: true,
+            schema: { type: integer, minimum: 1, maximum: 100000 },
+          }
+      responses:
+        "200":
+          description: The page as PNG; header x-akp-page-count gives the page count
+          content:
+            image/png: { schema: { type: string, format: binary } }
+        "400": { description: Page is not a positive integer }
+        "404":
+          description: Source or page not found, or source not readable as a whole vault
+        "410":
+          {
+            description: The stored original no longer matches the source record,
+          }
+        "415": { description: The source is not a PDF or raster image }
+        "502": { description: The extractor could not render the page }
+        "503": { description: Raw object store or extractor unavailable }
   /v1/ingest/{id}:
     get:
       tags: [Ingestion]
@@ -5991,7 +6101,13 @@ components:
         screenedAt: { type: string, format: date-time }
     ModelRole:
       type: string
-      enum: [ANSWER_WRITER, SOURCE_SCREENING, DOCUMENT_CLASSIFIER]
+      enum:
+        [
+          ANSWER_WRITER,
+          SOURCE_SCREENING,
+          DOCUMENT_CLASSIFIER,
+          RELATION_EXTRACTOR,
+        ]
     ModelRoleSetting:
       oneOf:
         - type: object
@@ -6065,6 +6181,33 @@ components:
         Defaults applied to one-vault Search, Context and Answer requests that
         leave the value unset. Absent fields keep the deployment default.
       properties:
+        embedding:
+          description: >-
+            The embedding model this knowledge base indexes and searches with.
+            DEPLOYMENT_DEFAULT uses the server's configured provider;
+            OLLAMA_LOCAL is a loopback Ollama model pinned by digest, checked
+            on save (installed with that digest, vectors of the declared size).
+            A change returns reindexRequired; the new vector index is built
+            beside the current one and activated when complete.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [providerKind]
+              properties:
+                providerKind: { type: string, enum: [DEPLOYMENT_DEFAULT] }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model, modelDigest, dimensions]
+              properties:
+                providerKind: { type: string, enum: [OLLAMA_LOCAL] }
+                model:
+                  { type: string, pattern: "^[a-z0-9][a-z0-9._:/-]{0,127}$" }
+                modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+                baseUrl:
+                  type: string
+                  enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
+                  default: "http://127.0.0.1:11434"
+                dimensions: { type: integer, minimum: 1, maximum: 2000 }
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
           type: object
@@ -6104,9 +6247,14 @@ components:
             (the default) multiplies each channel's reciprocal-rank
             contribution by its weight, so raising lexical against vector
             favours exact words over meaning. RRF ignores weights. Unset
-            weights keep the deployment defaults.
+            weights keep the deployment defaults. adaptiveAlpha (opt-in)
+            moves the exact and lexical weights against the vector weight
+            per question, from its form alone: identifier tokens, quoted
+            phrases and numbers favour exact words, a long question without
+            them favours meaning. It changes nothing under RRF.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+            adaptiveAlpha: { type: boolean }
             weights:
               type: object
               additionalProperties: false
@@ -6125,6 +6273,14 @@ components:
       description: The fusion and channel weights a retrieval ran with.
       properties:
         fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
+        alpha:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: >-
+            Present when the knowledge base's adaptiveAlpha applied: the
+            share of this question's reweighting given to the vector channel
+            (0.5 is neutral, lower favours exact words).
         weights:
           type: object
           required: [exact, lexical, vector, graph]
@@ -6202,6 +6358,26 @@ components:
             noncanonical SOURCE discovery. Requires SOURCE_BACKED or RAW_ONLY;
             unavailable for compact packets. Never changes canonical support,
             knowledge trust, noAnswer or retrievalOutcome.
+        asOf:
+          type: string
+          maxLength: 64
+          description: >-
+            Search and Context. Read the approved (managed) knowledge as it stood at
+            this ISO 8601 time or managed Git commit: the last managed commit
+            at or before it. Documents changed since are read from Git at that
+            revision and cite it; permissions are checked as they are now; the
+            response states the resolved revision under asOf (ADR 0007).
+        view:
+          type: string
+          enum: [FULL, BRIEF]
+          default: FULL
+          description: >
+            Search only. FULL returns every field, including ranking traces.
+            BRIEF returns per hit only its identity, title, section, trust,
+            lifecycle, source screening and a query-focused excerpt (at most
+            about 480 characters; read more with the document unit window),
+            with the search outcome, warnings and noAnswer. Exploratory hits
+            only fill what supported hits leave of `limit`. Context ignores it.
         lexicalRanking:
           type: string
           enum: [BM25, ALL_TERMS]
