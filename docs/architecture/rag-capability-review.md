@@ -376,3 +376,16 @@ A vault of 20 files built for this test: six digital PDFs (some with tables), fo
 | AKP            | 27/29   | 0     | 2                | 5/5                    | 77,229               |
 
 Manual search is more accurate here. Both AKP misses are diagram questions whose answer is an arrow (where a released job goes; what follows a lost publication lock): OCR recovers a diagram's labels but not which box an arrow joins, so AKP's text never states the transition, while an agent viewing the image sees it. Three supported answers about diagrams also cited the wrong label fragment for the same reason. AKP read 12% fewer context tokens. On 20 files an agent can afford to open nearly everything; the measured gap is diagram structure, which the optional vision descriptions (`AKP_VISION_ENDPOINT`) and the visual channel (ADR 0008) address. They are measured next on this vault as development, and any claim needs a new sealed set.
+
+#### Development rerun with diagram descriptions (not a sealed result)
+
+After the sealed run the same vault was re-ingested with generated image descriptions on (a local 9B vision model, `AKP_VISION_REASONING_EFFORT=none`, and a diagram instruction that lists each arrow as `source -> target (label)`). Two defects found on the way are fixed: a reasoning vision model returned empty content, so every image silently kept only OCR, and a multi-document indexing pass attributed every document to the first event's source, so "view original" and visual page hits pointed at the wrong file. The questions were known by then, so this is development evidence only.
+
+| Arm (same 34 questions)                       | Correct | False abstention | Final context tokens         |
+| --------------------------------------------- | ------- | ---------------- | ---------------------------- |
+| Manual (files, sealed run)                    | 29/29   | 0                | 88,284                       |
+| AKP, OCR only (sealed run)                    | 27/29   | 2                | 77,229                       |
+| AKP + diagram descriptions                    | 29/29   | 0                | 74,547                       |
+| AKP + descriptions + original page on request | 29/29   | 0                | 92,301 (inflated, see below) |
+
+The descriptions close the diagram gap but are not reliable on arrow direction: the description of the ingestion-state diagram drew the decisive arrow backwards, and the answer was right only because the agent noticed the inconsistency. The arm that can open the original page read both diagrams correctly; its token count is inflated because a shared helper script made it repeat its first eight calls, so it measures accuracy, not cost. A sealed set over a larger mixed vault decides whether either variant beats manual search.
