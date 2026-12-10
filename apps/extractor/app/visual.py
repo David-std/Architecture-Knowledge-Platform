@@ -162,7 +162,7 @@ def render_pages(path: Path, media_type: str, dpi: int = DEFAULT_DPI) -> list[tu
     """Page images of a PDF, or the image itself for an image source."""
 
     if media_type == "application/pdf":
-        import pypdfium2 as pdfium  # type: ignore[import-untyped]
+        import pypdfium2 as pdfium
 
         document = pdfium.PdfDocument(str(path))
         try:
