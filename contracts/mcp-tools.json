@@ -1547,6 +1547,16 @@
       }
     },
     {
+      "name": "akp_view_source_page",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/sources/{id}/pages/{page}/image"
+      }
+    },
+    {
       "name": "akp_get_context_pack",
       "version": "1.0.0",
       "permission": "knowledge:read",

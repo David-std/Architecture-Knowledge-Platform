@@ -342,3 +342,50 @@ A new set of 40 questions (12 English lookups, 10 Spanish questions about Englis
 | AKP           | 34/34   | 0       | 0     | 6/6                    | 56         | 101,697         | 93,249               |
 
 With the vector channel on, AKP is ahead on every axis, by small margins: one more complete answer, 26% fewer calls, 10% fewer characters read. A single search contains the answer for about 55–58% of development questions; Spanish questions over English text and natural-language phrasings that long logs match lexically are the main misses, which is where the next measured changes aim (a stronger multilingual embedding model first).
+
+### Where the first search loses the answer (S2.4, 2026-12-09)
+
+Agents search several times because one search often misses the answer. On the 36 answerable development questions of the large vault, one BRIEF search (limit 4) was scored by whether its text already contains every expected fact, and the answer-bearing unit's rank was traced per channel (top 20, FULL view).
+
+| Configuration                                      | First search contains the answer              | Cross-lingual |
+| -------------------------------------------------- | --------------------------------------------- | ------------- |
+| Lexical only (vector channel off by configuration) | 18/36                                         | 3/11          |
+| E5-small vectors, default weights (lexical 1.5)    | 20/36                                         | 5/11          |
+| E5-small, per-document cap 4                       | 21/36                                         | 5/11          |
+| BGE-M3 vectors (Ollama), default weights           | 21/36                                         | 4/11          |
+| E5-small, weights lexical 1.0 / vector 1.5         | 22/36                                         | 5/11          |
+| BGE-M3, weights lexical 1.0 / vector 1.5           | 25/36                                         | 5/11          |
+| Cross-encoder rerank over 20 candidates            | not usable: over 300 s per search on this CPU |               |
+
+Stage findings:
+
+- **Fused rank displacement** is the largest single loss. In four questions the vector channel ranked the answer first while the lexical channel ranked it 43rd–52nd, and the default lexical weight (1.5 against 1.0) pushed it to 2nd–5th; very long log documents share many generic words with natural-language questions and win lexically. Raising the vector weight recovers these, and a stronger embedding model only pays off when the fusion lets it.
+- **Index miss** (not in the top 20 of any channel) remains for about a quarter of the questions, most of them Spanish questions over English text; query translation works (its variant is correct) but does not bring the passage into the top 20, so cross-lingual stays at 5/11 in every configuration.
+- **Wrong window**: in about two questions the unit is retrieved but the focused BRIEF excerpt leaves the fact out.
+- The embedding model alone barely matters (E5-small 20, BGE-M3 21); the reranker only reorders the candidates it is given (4 by default), so it cannot recover a passage ranked lower.
+
+Per-knowledge-base weights and embedding models are already settings; no default changes until the best configuration is confirmed on a new sealed set.
+
+### Third sealed set: a mixed-format vault (2026-12-09)
+
+A vault of 20 files built for this test: six digital PDFs (some with tables), four DOCX files, a scanned PDF and three scanned page images (rendered at 150 DPI with slight rotation and noise), and six diagrams drawn from the product's real flows (ingestion states, publication, claim handoff, search pipeline, as-of, deployment). A separate author wrote 34 questions (7 PDF, 5 DOCX, 6 scan, 7 diagram-only, 5 unanswerable; 13 in Spanish) and sealed them (SHA-256 `22ce6229…`). The manual arm is an agent that opens PDFs and images directly and reads DOCX with python-docx; the AKP arm sees the ingested vault only through Search and passages (default configuration: deterministic and OCR extraction, E5 vectors, query translation; no image descriptions, visual channel off). Four judges wrote a specific reason for every line.
+
+| Arm            | Correct | Wrong | False abstention | Unanswerable abstained | Final context tokens |
+| -------------- | ------- | ----- | ---------------- | ---------------------- | -------------------- |
+| Manual (files) | 29/29   | 0     | 0                | 5/5                    | 88,284               |
+| AKP            | 27/29   | 0     | 2                | 5/5                    | 77,229               |
+
+Manual search is more accurate here. Both AKP misses are diagram questions whose answer is an arrow (where a released job goes; what follows a lost publication lock): OCR recovers a diagram's labels but not which box an arrow joins, so AKP's text never states the transition, while an agent viewing the image sees it. Three supported answers about diagrams also cited the wrong label fragment for the same reason. AKP read 12% fewer context tokens. On 20 files an agent can afford to open nearly everything; the measured gap is diagram structure, which the optional vision descriptions (`AKP_VISION_ENDPOINT`) and the visual channel (ADR 0008) address. They are measured next on this vault as development, and any claim needs a new sealed set.
+
+#### Development rerun with diagram descriptions (not a sealed result)
+
+After the sealed run the same vault was re-ingested with generated image descriptions on (a local 9B vision model, `AKP_VISION_REASONING_EFFORT=none`, and a diagram instruction that lists each arrow as `source -> target (label)`). Two defects found on the way are fixed: a reasoning vision model returned empty content, so every image silently kept only OCR, and a multi-document indexing pass attributed every document to the first event's source, so "view original" and visual page hits pointed at the wrong file. The questions were known by then, so this is development evidence only.
+
+| Arm (same 34 questions)                       | Correct | False abstention | Final context tokens         |
+| --------------------------------------------- | ------- | ---------------- | ---------------------------- |
+| Manual (files, sealed run)                    | 29/29   | 0                | 88,284                       |
+| AKP, OCR only (sealed run)                    | 27/29   | 2                | 77,229                       |
+| AKP + diagram descriptions                    | 29/29   | 0                | 74,547                       |
+| AKP + descriptions + original page on request | 29/29   | 0                | 92,301 (inflated, see below) |
+
+The descriptions close the diagram gap but are not reliable on arrow direction: the description of the ingestion-state diagram drew the decisive arrow backwards, and the answer was right only because the agent noticed the inconsistency. The arm that can open the original page read both diagrams correctly; its token count is inflated because a shared helper script made it repeat its first eight calls, so it measures accuracy, not cost. A sealed set over a larger mixed vault decides whether either variant beats manual search.
