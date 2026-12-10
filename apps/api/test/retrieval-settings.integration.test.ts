@@ -4,7 +4,7 @@
  * hybrid fusion and report it, and when Search applies a query transformer.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { QueryTransformerPort } from "@akp/retrieval";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
@@ -188,6 +188,75 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
       });
       expect(response.statusCode).toBe(400);
       expect(response.json().code).toBe("INVALID_RETRIEVAL_SETTINGS");
+    }
+  });
+
+  it("stores a knowledge base's own embedding model only when it is installed and sized as declared", async () => {
+    const digest = "a".repeat(64);
+    const realFetch = globalThis.fetch;
+    // A loopback Ollama with one embedding model of 3 dimensions.
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith("http://127.0.0.1:11439"))
+        return realFetch(input, init);
+      if (url.endsWith("/api/tags"))
+        return new Response(
+          JSON.stringify({ models: [{ name: "bge-m3:latest", digest }] }),
+        );
+      const texts = (JSON.parse(String(init?.body)) as { input: string[] })
+        .input;
+      return new Response(
+        JSON.stringify({
+          data: texts.map((_, index) => ({ index, embedding: [0.6, 0.8, 0] })),
+        }),
+      );
+    });
+    const put = (embedding: Record<string, unknown>) =>
+      app.inject({
+        method: "PUT",
+        url: settingsUrl,
+        headers: admin,
+        payload: { embedding },
+      });
+    const choice = {
+      providerKind: "OLLAMA_LOCAL",
+      model: "bge-m3:latest",
+      modelDigest: digest,
+      baseUrl: "http://127.0.0.1:11439",
+    };
+    try {
+      const wrongDigest = await put({
+        ...choice,
+        modelDigest: "b".repeat(64),
+        dimensions: 3,
+      });
+      expect(wrongDigest.statusCode).toBe(422);
+      expect(wrongDigest.json().code).toBe("MODEL_DIGEST_MISMATCH");
+      const wrongSize = await put({ ...choice, dimensions: 1024 });
+      expect(wrongSize.statusCode).toBe(422);
+      expect(wrongSize.json().code).toBe("EMBEDDING_MODEL_DIMENSIONS_MISMATCH");
+      const remote = await put({
+        ...choice,
+        baseUrl: "http://10.0.0.5:11434",
+        dimensions: 3,
+      });
+      expect(remote.statusCode).toBe(400);
+      const stored = await put({ ...choice, dimensions: 3 });
+      expect(stored.statusCode, stored.body).toBe(200);
+      expect(stored.json()).toMatchObject({
+        reindexRequired: true,
+        settings: { embedding: { model: "bge-m3:latest", dimensions: 3 } },
+      });
+      const unchanged = await put({ ...choice, dimensions: 3 });
+      expect(unchanged.json().reindexRequired).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+      await app.inject({
+        method: "PUT",
+        url: settingsUrl,
+        headers: admin,
+        payload: {},
+      });
     }
   });
 

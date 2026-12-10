@@ -1,3 +1,6 @@
+import { GitKnowledgeStore } from "@akp/git-store";
+import { documentBodyAt } from "../retrieval/as-of.js";
+import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
@@ -341,11 +344,17 @@ export function registerKnowledgeRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { revision?: string } }>(
     "/v1/documents/:id",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
       const actor = actorOf(request);
+      const requestedRevision = request.query.revision;
+      if (
+        requestedRevision !== undefined &&
+        !/^[0-9a-f]{40}$/u.test(requestedRevision)
+      )
+        return reply.code(400).send({ code: "INVALID_DOCUMENT_REVISION" });
       const scope = await authorizedVaultIds(
         db,
         actor,
@@ -380,6 +389,28 @@ export function registerKnowledgeRoutes(
         });
       }
       const document = accessible[0];
+      // A managed document as it stood at an earlier revision (ADR 0007):
+      // its text from Git, under today's access check. Relations are current.
+      if (
+        requestedRevision !== undefined &&
+        requestedRevision !== document.current_revision
+      ) {
+        const body = String(document.path).startsWith("managed/")
+          ? await documentBodyAt(
+              new GitKnowledgeStore(managedRepositoryPath()),
+              requestedRevision,
+              String(document.path),
+            ).catch(() => null)
+          : null;
+        if (body === null)
+          return reply.code(404).send({ code: "DOCUMENT_REVISION_NOT_FOUND" });
+        return {
+          ...document,
+          body,
+          revision: requestedRevision,
+          relations: [],
+        };
+      }
       const relations = await db.pool.query(
         `
         select r.relation_type, r.provenance,

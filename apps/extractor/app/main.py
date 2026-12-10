@@ -422,3 +422,90 @@ async def chunkr_webhook(request: Request) -> dict[str, object]:
         "taskId": str(event["task_id"]),
         "status": str(event["status"]),
     }
+
+
+# Visual page retrieval (ADR 0008) ----------------------------------------
+
+
+def _visual_encoder():
+    from .visual import configured_visual_encoder
+
+    encoder = configured_visual_encoder()
+    if encoder is None:
+        raise HTTPException(status_code=503, detail={"code": "VISUAL_PROVIDER_NOT_CONFIGURED"})
+    return encoder
+
+
+@app.post("/v1/visual/embed-text")
+def visual_embed_text(
+    body: dict[str, Any],
+    x_akp_extractor_token: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Query vectors in the visual space, for the API's visual channel."""
+
+    _authorize(x_akp_extractor_token)
+    texts = body.get("texts")
+    if (
+        not isinstance(texts, list)
+        or not texts
+        or len(texts) > 16
+        or not all(isinstance(text, str) and 0 < len(text) <= 2000 for text in texts)
+    ):
+        raise HTTPException(status_code=400, detail={"code": "INVALID_VISUAL_TEXTS"})
+    encoder = _visual_encoder()
+    vectors = encoder.embed_texts([str(text) for text in texts])
+    return {"descriptor": encoder.descriptor, "vectors": vectors}
+
+
+@app.post("/v1/visual/embed-upload")
+async def visual_embed_upload(
+    file: Annotated[UploadFile, File(...)],
+    expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
+    media_type: Annotated[str, Form()],
+    x_akp_extractor_token: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Render a PDF's pages (or take an image) and embed each page image."""
+
+    import base64
+
+    from .visual import embed_source
+
+    _authorize(x_akp_extractor_token)
+    if media_type not in {"application/pdf", "image/png", "image/jpeg", "image/webp"}:
+        raise HTTPException(status_code=415, detail={"code": "VISUAL_UNSUPPORTED_MEDIA_TYPE"})
+    encoder = _visual_encoder()
+    maximum_bytes = int(os.getenv("AKP_MAX_SOURCE_BYTES", str(512 * 1024 * 1024)))
+    digest = hashlib.sha256()
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="akp-visual-", delete=False) as handle:
+            temporary_path = Path(handle.name)
+            written = 0
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > maximum_bytes:
+                    raise HTTPException(
+                        status_code=413, detail="Source exceeds configured size limit"
+                    )
+                digest.update(chunk)
+                handle.write(chunk)
+        if digest.hexdigest() != expected_sha256.lower():
+            raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
+        pages = embed_source(temporary_path, media_type, encoder)
+        return {
+            "descriptor": encoder.descriptor,
+            "pages": [
+                {
+                    "page": page.page,
+                    "width": page.width,
+                    "height": page.height,
+                    "imageSha256": page.image_sha256,
+                    "imageJpegBase64": base64.b64encode(page.image_jpeg).decode("ascii"),
+                    "vector": page.vector,
+                }
+                for page in pages
+            ],
+        }
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
