@@ -5,6 +5,8 @@
  * knowledge:read on the vault; changing needs unrestricted admin on it, and
  * every change is audited.
  */
+import { createOllamaEmbeddingProvider } from "@akp/retrieval";
+import { verifyModelRole } from "../model-roles.js";
 import type { FastifyInstance } from "fastify";
 import { VaultRetrievalSettings } from "@akp/contracts";
 import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
@@ -282,6 +284,32 @@ export function registerRetrievalSettingsRoutes(
       )
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
       const before = await loadVaultRetrievalSettings(db, vaultId);
+      // A knowledge base's own embedding model must be installed with the
+      // pinned digest and produce vectors of the declared size before it is
+      // stored; using it then needs a re-index of the knowledge base.
+      const embeddingChanged =
+        JSON.stringify(before.embedding ?? null) !==
+        JSON.stringify(parsed.data.embedding ?? null);
+      const embedding = parsed.data.embedding;
+      if (embeddingChanged && embedding?.providerKind === "OLLAMA_LOCAL") {
+        const installed = await verifyModelRole({
+          providerKind: "OLLAMA_LOCAL",
+          model: embedding.model,
+          modelDigest: embedding.modelDigest,
+          baseUrl: embedding.baseUrl,
+        });
+        if (!installed.ok)
+          return reply.code(422).send({ code: installed.code });
+        try {
+          await createOllamaEmbeddingProvider(embedding).embed(["probe"], {
+            role: "passage",
+          });
+        } catch {
+          return reply
+            .code(422)
+            .send({ code: "EMBEDDING_MODEL_DIMENSIONS_MISMATCH" });
+        }
+      }
       await db.pool.query(
         `update vaults
             set retrieval_config=jsonb_set(coalesce(retrieval_config,'{}'::jsonb),
@@ -298,7 +326,11 @@ export function registerRetrievalSettingsRoutes(
         { vaultId, before, after: parsed.data },
         spaceId,
       );
-      return { settings: parsed.data, capabilities };
+      return {
+        settings: parsed.data,
+        capabilities,
+        ...(embeddingChanged ? { reindexRequired: true } : {}),
+      };
     },
   );
 }

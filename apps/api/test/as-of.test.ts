@@ -3,6 +3,7 @@ import type { Postgres } from "@akp/postgres";
 import {
   asOfPathAuthorizer,
   historicalHits,
+  historicalVectorOrder,
   resolveAsOfContext,
 } from "../src/retrieval/as-of.js";
 
@@ -134,5 +135,76 @@ describe("as-of context", () => {
     expect(
       historicalHits(open, "legacy gateway", 5, "HUMAN_REVIEWED"),
     ).toHaveLength(1);
+  });
+
+  it("finds history by meaning through the vault's active embedding generation", async () => {
+    const context = await resolveAsOfContext(db, store, {
+      asOf: "2026-03-01",
+      spaceId: "s",
+      vaultIds: ["v"],
+      authorize: () => true,
+    });
+    const generationDb = {
+      pool: {
+        query: async () => ({
+          rows: [
+            {
+              id: "g",
+              space_id: "s",
+              vault_id: "v",
+              corpus_revision: "c",
+              provider: "test",
+              model: "m",
+              model_revision: "1",
+              dimensions: 2,
+              normalization: "none",
+              input_strategy: "body-v1",
+              configuration_version: "1",
+              runtime: "test",
+              configuration_hash: "h",
+            },
+          ],
+        }),
+      },
+    } as unknown as Postgres;
+    // The query shares no word with the passage; only the vectors meet.
+    const service = {
+      embedQuery: async () => [1, 0],
+      embedPassages: async (passages: readonly string[]) =>
+        passages.map(() => [0.9, 0.1]),
+    };
+    const order = await historicalVectorOrder(
+      generationDb,
+      context,
+      "upstream wait limit",
+      service,
+    );
+    expect(order?.size).toBe(context.units.length);
+    expect(historicalHits(context, "upstream wait limit", 5)).toEqual([]);
+    const hits = historicalHits(
+      context,
+      "upstream wait limit",
+      5,
+      undefined,
+      order,
+    );
+    expect(hits[0]).toMatchObject({ documentId: "doc-deleted" });
+    expect(hits[0]!.fusionContributions?.map((entry) => entry.channel)).toEqual(
+      ["as-of-vector"],
+    );
+  });
+
+  it("states when no generation can embed the history", async () => {
+    const context = await resolveAsOfContext(db, store, {
+      asOf: "2026-03-01",
+      spaceId: "s",
+      vaultIds: ["v"],
+      authorize: () => true,
+    });
+    const none = {
+      pool: { query: async () => ({ rows: [] }) },
+    } as unknown as Postgres;
+    expect(await historicalVectorOrder(none, context, "anything")).toBeNull();
+    expect(context.warnings).toContain("AS_OF_VECTOR_UNAVAILABLE:v");
   });
 });

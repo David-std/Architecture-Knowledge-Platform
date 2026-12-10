@@ -461,8 +461,32 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
 /** One channel's weight in weighted reciprocal-rank fusion. */
 export const HybridChannelWeight = z.number().gt(0).max(10);
 
+/**
+ * The embedding model a knowledge base indexes and searches with (like a
+ * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
+ * the server's configured provider; OLLAMA_LOCAL is a loopback Ollama model
+ * pinned by digest. Changing it requires re-indexing the knowledge base: the
+ * new vector index is built beside the current one and activated when whole.
+ */
+export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
+  z.object({ providerKind: z.literal("DEPLOYMENT_DEFAULT") }).strict(),
+  z
+    .object({
+      providerKind: z.literal("OLLAMA_LOCAL"),
+      model: z.string().regex(/^[a-z0-9][a-z0-9._:/-]{0,127}$/u),
+      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+      baseUrl: z
+        .enum(["http://127.0.0.1:11434", "http://127.0.0.1:11439"])
+        .default("http://127.0.0.1:11434"),
+      dimensions: z.number().int().min(1).max(2000),
+    })
+    .strict(),
+]);
+export type VaultEmbeddingModel = z.infer<typeof VaultEmbeddingModel>;
+
 export const VaultRetrievalSettings = z
   .object({
+    embedding: VaultEmbeddingModel.optional(),
     lexicalRanking: LexicalRanking.optional(),
     rerank: z
       .object({

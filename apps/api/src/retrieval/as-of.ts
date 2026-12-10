@@ -9,7 +9,16 @@ import matter from "gray-matter";
 import { TrustTier, type SearchHit } from "@akp/contracts";
 import type { GitKnowledgeStore } from "@akp/git-store";
 import type { Postgres } from "@akp/postgres";
-import { markdownDocumentTitle, parseKnowledgeUnits } from "@akp/retrieval";
+import {
+  QueryEmbeddingService,
+  embeddingPassageText,
+  markdownDocumentTitle,
+  parseKnowledgeUnits,
+} from "@akp/retrieval";
+import {
+  activeDescriptor,
+  type ActiveEmbeddingGenerationRow,
+} from "./index-readiness.js";
 
 export interface AsOfContext {
   requested: string;
@@ -32,6 +41,8 @@ export interface HistoricalUnit {
   trust: SearchHit["trust"];
   headingPath: string[];
   body: string;
+  /** Opening text of the document at R, for document-context inputs. */
+  documentLead: string;
 }
 
 const MANAGED_REVISION = /(?:^|\+)managed:([0-9a-f]{40})\b/u;
@@ -109,6 +120,7 @@ export async function resolveAsOfContext(
     const data = parsed.data as Record<string, unknown>;
     if (isSupersededAt(data)) continue;
     const title = markdownDocumentTitle(data.title, parsed.content, row.path);
+    const documentLead = parsed.content.trim().slice(0, 600);
     for (const unit of parseKnowledgeUnits(title, parsed.content)) {
       if (unit.unitType === "DOCUMENT" || !unit.body.trim()) continue;
       units.push({
@@ -121,6 +133,7 @@ export async function resolveAsOfContext(
         trust: row.trust_tier,
         headingPath: [...unit.headingPath],
         body: unit.body,
+        documentLead,
       });
     }
   }
@@ -193,19 +206,107 @@ const tokens = (text: string) =>
 /** BM25 over the historical units, as search hits at revision R. */
 const TRUST_ORDER: readonly SearchHit["trust"][] = TrustTier.options;
 
+/** Historical units embedded per request; beyond it the response says so. */
+export const MAX_AS_OF_EMBEDDED_UNITS = 256;
+
+/**
+ * Historical units ranked by similarity to the query, with the vault's active
+ * embedding generation (its model and passage input form), so they compete
+ * with indexed vectors on the same terms. Null when no generation is active
+ * or its provider is unavailable.
+ */
+export async function historicalVectorOrder(
+  db: Postgres,
+  context: AsOfContext,
+  query: string,
+  service: Pick<
+    QueryEmbeddingService,
+    "embedQuery" | "embedPassages"
+  > = new QueryEmbeddingService(),
+): Promise<Map<HistoricalUnit, number> | null> {
+  if (!context.units.length) return null;
+  const vaultIds = [...new Set(context.units.map((unit) => unit.vaultId))];
+  const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
+    `select id,space_id,vault_id,corpus_revision,provider,model,model_revision,
+            dimensions,normalization,input_strategy,configuration_version,
+            runtime,configuration_hash
+       from embedding_generations
+      where vault_id=any($1::uuid[]) and status='ACTIVE'
+      order by vault_id,activated_at desc nulls last`,
+    [vaultIds],
+  );
+  const byVault = new Map(
+    generations.rows.map((row) => [row.vault_id, activeDescriptor(row)]),
+  );
+  const ranked: Array<{ unit: HistoricalUnit; similarity: number }> = [];
+  for (const vaultId of vaultIds) {
+    const generation = byVault.get(vaultId);
+    if (!generation) {
+      context.warnings.push(`AS_OF_VECTOR_UNAVAILABLE:${vaultId}`);
+      continue;
+    }
+    const units = context.units.filter((unit) => unit.vaultId === vaultId);
+    const embedded = units.slice(0, MAX_AS_OF_EMBEDDED_UNITS);
+    if (embedded.length < units.length)
+      context.warnings.push(`AS_OF_VECTOR_PARTIAL:${vaultId}`);
+    try {
+      const queryVector = await service.embedQuery(query, generation);
+      const vectors = await service.embedPassages(
+        embedded.map((unit) =>
+          embeddingPassageText(
+            {
+              body: unit.body,
+              title: unit.title,
+              headingPath: unit.headingPath,
+              documentLead: unit.documentLead,
+            },
+            generation.inputStrategy,
+          ),
+        ),
+        generation,
+      );
+      vectors.forEach((vector, index) =>
+        ranked.push({
+          unit: embedded[index]!,
+          similarity: cosine(queryVector, vector),
+        }),
+      );
+    } catch {
+      context.warnings.push(`AS_OF_VECTOR_UNAVAILABLE:${vaultId}`);
+    }
+  }
+  if (!ranked.length) return null;
+  ranked.sort((left, right) => right.similarity - left.similarity);
+  return new Map(ranked.map((entry, rank) => [entry.unit, rank]));
+}
+
+function cosine(left: readonly number[], right: readonly number[]): number {
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    dot += left[index]! * right[index]!;
+    leftNorm += left[index]! ** 2;
+    rightNorm += right[index]! ** 2;
+  }
+  return dot / (Math.sqrt(leftNorm * rightNorm) || 1);
+}
+
 export function historicalHits(
   context: AsOfContext,
   query: string,
   limit: number,
   /** The request's trust floor, applied as on every indexed channel. */
   minimumTrust?: SearchHit["trust"],
+  /** Vector ranks of historical units, fused with their lexical ranks. */
+  vectorOrder?: ReadonlyMap<HistoricalUnit, number> | null,
 ): SearchHit[] {
   const terms = [...new Set(tokens(query))];
   const floor = minimumTrust ? TRUST_ORDER.indexOf(minimumTrust) : -1;
   const units = context.units.filter(
     (unit) => TRUST_ORDER.indexOf(unit.trust) >= floor,
   );
-  if (!terms.length || !units.length) return [];
+  if (!units.length) return [];
   const docs = units.map((unit) =>
     tokens(`${unit.headingPath.join(" ")} ${unit.body}`),
   );
@@ -217,7 +318,7 @@ export function historicalHits(
       docs.filter((words) => words.includes(term)).length,
     ]),
   );
-  const scored = docs
+  const lexical = docs
     .map((words, index) => {
       let score = 0;
       for (const term of terms) {
@@ -232,10 +333,42 @@ export function historicalHits(
       return { index, score };
     })
     .filter((entry) => entry.score > 0)
-    .sort((left, right) => right.score - left.score)
+    .sort((left, right) => right.score - left.score);
+  const lexicalRank = new Map(
+    lexical.map((entry, rank) => [entry.index, { rank, score: entry.score }]),
+  );
+  // Reciprocal-rank fusion of the lexical and vector orders.
+  const candidates = units
+    .map((unit, index) => {
+      const lexicalEntry = lexicalRank.get(index);
+      const vectorRank = vectorOrder?.get(unit);
+      const fused =
+        (lexicalEntry ? 1 / (60 + lexicalEntry.rank + 1) : 0) +
+        (vectorRank !== undefined ? 1 / (60 + vectorRank + 1) : 0);
+      return { unit, lexicalEntry, vectorRank, fused };
+    })
+    .filter((entry) => entry.fused > 0)
+    .sort((left, right) => right.fused - left.fused)
     .slice(0, limit);
-  return scored.map(({ index, score }, rank) => {
-    const unit = units[index]!;
+  return candidates.map(({ unit, lexicalEntry, vectorRank, fused }) => {
+    const contributions: NonNullable<SearchHit["fusionContributions"]> = [];
+    if (lexicalEntry)
+      contributions.push({
+        channel: "as-of-lexical",
+        rank: lexicalEntry.rank + 1,
+        channelWeight: 1,
+        reason: "text of the document at the as-of revision",
+        rawScore: lexicalEntry.score,
+        candidateRevision: context.revision,
+      });
+    if (vectorRank !== undefined)
+      contributions.push({
+        channel: "as-of-vector",
+        rank: vectorRank + 1,
+        channelWeight: 1,
+        reason: "embedding of the text at the as-of revision",
+        candidateRevision: context.revision,
+      });
     return {
       documentId: unit.documentId,
       vaultId: unit.vaultId,
@@ -251,18 +384,13 @@ export function historicalHits(
       trust: unit.trust,
       lifecycle: "ACTIVE",
       refreshStatus: "HISTORICAL",
-      score,
-      reasons: [`as-of ${context.revision.slice(0, 12)} lexical`],
-      fusionContributions: [
-        {
-          channel: "as-of-lexical",
-          rank: rank + 1,
-          channelWeight: 1,
-          reason: "text of the document at the as-of revision",
-          rawScore: score,
-          candidateRevision: context.revision,
-        },
+      score: fused,
+      reasons: [
+        `as-of ${context.revision.slice(0, 12)} ${contributions
+          .map((entry) => entry.channel.replace("as-of-", ""))
+          .join("+")}`,
       ],
+      fusionContributions: contributions,
       excerpt:
         unit.body.length > 1200 ? `${unit.body.slice(0, 1200)}…` : unit.body,
       citations: [`${unit.path}@${context.revision}`],

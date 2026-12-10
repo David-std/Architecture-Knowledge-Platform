@@ -302,6 +302,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/retrieval/visual.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/review-draft.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -972,6 +977,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/visual-search.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/work-activity.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1162,6 +1172,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/visual.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/Dockerfile",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1233,6 +1248,11 @@
     },
     {
       "path": "apps/extractor/tests/test_vision.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_visual.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1952,6 +1972,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/visual-pages.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/worker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2103,6 +2128,11 @@
     },
     {
       "path": "apps/worker/test/version-supersession.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/visual-pages.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2683,6 +2713,11 @@
     },
     {
       "path": "db/migrations/106_knowledge_unit_bm25_length.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/107_visual_page_embeddings.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4422,6 +4457,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/vault-embedding-provider.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/test/community-index.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5523,6 +5563,11 @@
     },
     {
       "path": "packages/retrieval/test/tokenizer-contract.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/vault-embedding-choice.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

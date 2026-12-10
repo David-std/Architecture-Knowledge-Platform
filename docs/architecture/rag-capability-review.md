@@ -303,6 +303,8 @@ With a per-document cap of 4, single-request Answer rose from 22 to 24 correct a
 
 ### Measured agent cost on the large vault (2026-12-09)
 
+**Correction (same day).** Every AKP arm in this section and in the sealed held-out section below ran with the vector channel off: the benchmark server lacked `AKP_VECTOR_ENABLED=true`, so Search used only the exact and lexical channels although the vault had an active E5 generation, and nothing in the responses said so (fixed: Search and Context now report `VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION`). The manual arms also read the live repository files, some edited after ingestion. These rows therefore compare manual search with lexical-only AKP; the comparison is repeated on a new sealed set with vectors on and both arms reading the same frozen snapshot of the ingested documents.
+
 Final-context tokens mix the agent's own reasoning with what it read, so each arm was run again with a single command-line tool that logs every character it prints: a manual tool (file list, regular-expression search with context, line-range reads) and an AKP tool (BRIEF Search, a bounded passage around a hit, a document line range). Same 40 development questions, same answer format with exact quotes, two judges per arm.
 
 | Arm                                                       | Correct (both judges) | Wrong | Characters read | Tool calls | Final context tokens |
@@ -329,3 +331,14 @@ The configuration was frozen first: BRIEF Search with query-focused excerpts, te
 On held-out questions the two arms tie: the same accuracy, no wrong answer, and the same characters read. The six answers that miss a secondary detail are nearly the same questions in both arms (five shared; manual search also omitted a cap's direction, and AKP a license). The development-set gains in cost (12–29% fewer characters) did not carry over, so they were partly specific to those questions or to run-to-run variation.
 
 The grading itself had to be corrected. Several judge subagents across these runs labeled every answer they did not single out as correct with one generic reason, so it is unclear whether each was compared with its reference; their PARTIAL and WRONG labels name specific facts and stand. For this set, judges were re-run with a reason required on every line, and the two arms' answers to the disputed questions were then compared directly under one criterion. The table reflects that comparison; the judges had reported 30 against 36 in both directions depending on how strictly each applied the same rule. Development-set numbers above come from the earlier judging and are less certain in the same way.
+
+### Second sealed set, vector channel on (2026-12-09)
+
+A new set of 40 questions (12 English lookups, 10 Spanish questions about English documents, 6 numeric, 6 two-fact, 6 unanswerable; 26 gold documents) was written by a separate author from a frozen export of the ingested documents and sealed (SHA-256 `3dc561b9…`) before any run. Both arms read that same export: manual search through file tools, AKP through Search (BRIEF, E5-small vectors and lexical, query translation) and passages. Four judges wrote a specific reason for every line.
+
+| Arm           | Correct | Partial | Wrong | Unanswerable abstained | Tool calls | Characters read | Final context tokens |
+| ------------- | ------- | ------- | ----- | ---------------------- | ---------- | --------------- | -------------------- |
+| Manual search | 33/34   | 1       | 0     | 6/6                    | 76         | 113,149         | 103,188              |
+| AKP           | 34/34   | 0       | 0     | 6/6                    | 56         | 101,697         | 93,249               |
+
+With the vector channel on, AKP is ahead on every axis, by small margins: one more complete answer, 26% fewer calls, 10% fewer characters read. A single search contains the answer for about 55–58% of development questions; Spanish questions over English text and natural-language phrasings that long logs match lexically are the main misses, which is where the next measured changes aim (a stronger multilingual embedding model first).

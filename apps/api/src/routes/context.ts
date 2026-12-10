@@ -4,6 +4,7 @@ import {
   asOfPathAuthorizer,
   fuseAsOf,
   historicalHits,
+  historicalVectorOrder,
   resolveAsOfContext,
 } from "../retrieval/as-of.js";
 import { managedRepositoryPath } from "../managed-repository.js";
@@ -83,6 +84,7 @@ import {
 import {
   activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
   combineVaultIndexRows,
   effectiveRetrievalChannels,
@@ -474,6 +476,13 @@ export function registerContextRoutes(
       const intent = plan.intent;
       const maxTokens = contextBudgetForIntent(intent, requestedMaxTokens);
       const retrievalWarnings: string[] = [
+        ...((await vectorChannelDisabledByConfiguration(
+          db,
+          requestedSpace,
+          vaultIds,
+        ))
+          ? ["VECTOR_CHANNEL_DISABLED_BY_CONFIGURATION"]
+          : []),
         ...plan.omittedChannels.map(
           (channel) => `PLAN_CHANNEL_OMITTED:${channel}`,
         ),
@@ -530,11 +539,15 @@ export function registerContextRoutes(
       const directRetrieval = async () => {
         const indexed = await indexedRetrieval();
         if (!asOfContext) return indexed;
+        const vectorOrder = plan.channels.includes("vector")
+          ? await historicalVectorOrder(db, asOfContext, parsed.data.query)
+          : null;
         const historical = historicalHits(
           asOfContext,
           parsed.data.query,
           parsed.data.limit * 4,
           scopedRequest.minimumTrust,
+          vectorOrder,
         );
         if (directAnswerabilityCandidates)
           directAnswerabilityCandidates = fuseAsOf(

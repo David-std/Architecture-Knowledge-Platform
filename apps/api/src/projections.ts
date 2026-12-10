@@ -8,13 +8,13 @@ import type {
   SynchronizeManagedPathsOptions,
 } from "@akp/indexing";
 import {
-  createConfiguredEmbeddingProvider,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
 import {
   buildEmbeddingIndex,
   rebuildCommunityIndex,
+  vaultEmbeddingProvider,
   vaultIndexRevisionStatus,
 } from "@akp/indexing";
 import type { GitKnowledgeStore } from "@akp/git-store";
@@ -321,9 +321,9 @@ export async function rebuildSpaceProjections(
     graphRevision: corpusRevision,
   });
 
-  let provider: ReturnType<typeof createConfiguredEmbeddingProvider> = null;
+  let provider: Awaited<ReturnType<typeof vaultEmbeddingProvider>> = null;
   try {
-    provider = createConfiguredEmbeddingProvider();
+    provider = await vaultEmbeddingProvider(db, vaultId);
   } catch {
     await db.pool.query(
       `update vault_index_revisions
