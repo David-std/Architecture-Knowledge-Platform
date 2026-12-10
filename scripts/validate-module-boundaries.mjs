@@ -10,8 +10,6 @@ export const pureModuleDependencies = Object.freeze({
   "@akp/domain": [],
   "@akp/application": ["@akp/contracts", "@akp/domain"],
   "@akp/compiler": ["@akp/contracts"],
-  "@akp/graph": ["@akp/domain"],
-  "@akp/policy": ["@akp/contracts"],
   "@akp/project-adapter": ["@akp/contracts"],
   "@akp/retrieval": ["@akp/contracts"],
   "@akp/validation": ["@akp/contracts"],

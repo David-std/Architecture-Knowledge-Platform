@@ -8,7 +8,7 @@ import type { SemanticEvidenceAssessment } from "./semantic-evidence.js";
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const hex = /^[a-f0-9]{64}$/u;
 /** Exact identity of the reviewer INPUT; never a certificate of model independence. */
-export function s2CorroborationInputSha256(input: {
+export function corroborationInputSha256(input: {
   question: string;
   claim: string;
   quote: string;
@@ -119,7 +119,7 @@ export function reviewClaimCorroboration(input: {
     return make("REJECTED", "INVALID_CORROBORATION_SCOPE_OR_QUORUM");
   let binding: string, bound: ReturnType<typeof attributeVerbatimQuote>;
   try {
-    binding = s2CorroborationInputSha256(input);
+    binding = corroborationInputSha256(input);
     bound = attributeVerbatimQuote(
       {
         answerText: input.claim,

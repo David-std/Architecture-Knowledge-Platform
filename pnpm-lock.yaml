@@ -306,18 +306,11 @@ importers:
       "@akp/retrieval":
         specifier: "*"
         version: link:../retrieval
+      "@huggingface/transformers":
+        specifier: 4.2.0
+        version: 4.2.0(@types/node@24.13.3)
 
-  packages/git-store:
-    dependencies:
-      "@akp/domain":
-        specifier: "*"
-        version: link:../domain
-
-  packages/graph:
-    dependencies:
-      "@akp/domain":
-        specifier: "*"
-        version: link:../domain
+  packages/git-store: {}
 
   packages/indexing:
     dependencies:
@@ -386,12 +379,6 @@ importers:
       "@opentelemetry/context-async-hooks":
         specifier: 2.11.0
         version: 2.11.0(@opentelemetry/api@1.9.1)
-
-  packages/policy:
-    dependencies:
-      "@akp/contracts":
-        specifier: "*"
-        version: link:../contracts
 
   packages/postgres:
     dependencies:

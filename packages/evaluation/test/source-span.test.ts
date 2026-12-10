@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   scoreSpanObservations,
-  s2WilsonLower,
+  wilsonLower,
   type SpanFixture,
   type SpanObservation,
 } from "../src/source-span.js";
@@ -178,8 +178,8 @@ describe("S2 exact source-span measurement (not a live retrieval test)", () => {
     expect(() => scoreSpanObservations(fixture, observations)).toThrow(
       "OBSERVATION_TOKENIZER_NOT_PINNED",
     );
-    expect(s2WilsonLower(0, 0)).toBeNull();
-    expect(s2WilsonLower(20, 20)).toBeLessThan(1);
+    expect(wilsonLower(0, 0)).toBeNull();
+    expect(wilsonLower(20, 20)).toBeLessThan(1);
   });
 
   it("does not misreport unexecuted admission as zero false admissions", () => {

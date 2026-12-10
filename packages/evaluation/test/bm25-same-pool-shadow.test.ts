@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  s2Bm25Tokens,
+  bm25Tokens,
   shadowBm25SamePool,
 } from "../src/bm25-same-pool-shadow.js";
 
 describe("S2 offline BM25 shadow (not a source sufficiency or release gate)", () => {
   it("preserves accented EN/ES terms, negations and technical identifiers", () => {
-    expect(s2Bm25Tokens("¿Quién NO aprobó la política? M-7 api_key")).toEqual([
+    expect(bm25Tokens("¿Quién NO aprobó la política? M-7 api_key")).toEqual([
       "quién",
       "no",
       "aprobó",
@@ -15,8 +15,8 @@ describe("S2 offline BM25 shadow (not a source sufficiency or release gate)", ()
       "m-7",
       "api_key",
     ]);
-    expect(s2Bm25Tokens("año ano")).toEqual(["año", "ano"]);
-    expect(s2Bm25Tokens("A.P.I. v2.1")).toEqual(["a", "p", "i", "v2", "1"]);
+    expect(bm25Tokens("año ano")).toEqual(["año", "ano"]);
+    expect(bm25Tokens("A.P.I. v2.1")).toEqual(["a", "p", "i", "v2", "1"]);
   });
 
   it("documents a Spanish morphological false-rank: a generic passage can beat a rare identifier", () => {

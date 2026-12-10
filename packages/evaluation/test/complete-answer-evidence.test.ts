@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   assessCompleteAnswer,
-  s2ExplicitQualifierReviewHints,
+  explicitQualifierReviewHints,
   RELATION_FACETS,
   type SourceBoundRelationFacetReview,
   type WholeAnswerCheck,
@@ -403,20 +403,18 @@ describe("S2 complete multi-claim answer proof in shadow", () => {
 
   it("G19 only proposes review needs for qualifiers; EN/ES clues never certify truth", () => {
     expect(
-      s2ExplicitQualifierReviewHints(
+      explicitQualifierReviewHints(
         "Orion may launch if validated before 2031.",
         "Orion may not launch unless the operator approves after 2031.",
       ),
     ).toEqual(["conditions", "modality", "temporal"]);
     expect(
-      s2ExplicitQualifierReviewHints(
+      explicitQualifierReviewHints(
         "El sistema puede activarse solo si hay permiso desde 2030.",
         "El sistema debe permanecer cerrado hasta 2031.",
       ),
     ).toEqual(["conditions", "modality", "temporal"]);
-    expect(s2ExplicitQualifierReviewHints("A uses B.", "A uses B.")).toEqual(
-      [],
-    );
+    expect(explicitQualifierReviewHints("A uses B.", "A uses B.")).toEqual([]);
   });
 
   it("G19 refuses partial or unreviewed conditional and modal relationships despite positive model support", async () => {

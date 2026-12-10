@@ -44,6 +44,7 @@ export * from "./claim-numeric-integrity.js";
 export * from "./evidence-window-selection.js";
 export * from "./http-evidence-replay.js";
 export * from "./bm25-same-pool-shadow.js";
+export * from "./local-multilingual-nli-evidence.js";
 
 export interface RetrievalMetrics {
   recallAtK: number;
@@ -62,7 +63,7 @@ export type {
   PairedAdjudicatedCase,
   EvaluatedArm,
 } from "./prospective-paired-score.js";
-export { s2ClusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
+export { clusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
 export { auditProspectiveSourceReview } from "./prospective-source-review-audit.js";
 export { preparePreInferenceBlindReview } from "./preinference-blind-review.js";
 export { buildPrivateUnseenReviewKit } from "./private-unseen-review.js";

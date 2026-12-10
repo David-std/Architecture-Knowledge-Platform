@@ -7,8 +7,8 @@ import {
   LOCAL_MULTILINGUAL_NLI_MDEBERTA_DESCRIPTOR,
   LOCAL_MULTILINGUAL_NLI_MINILM_DESCRIPTOR,
   LocalMultilingualNliEvidenceVerifier,
-  retrievalAnswerabilityCandidateKey,
-} from "../packages/retrieval/src/index.js";
+} from "../packages/evaluation/src/index.js";
+import { retrievalAnswerabilityCandidateKey } from "../packages/retrieval/src/index.js";
 
 type EvaluationSplit = "CALIBRATION" | "HOLDOUT";
 

@@ -38,7 +38,7 @@ export interface Bm25ShadowResult {
 }
 
 /** NFKC preserves Spanish ñ/accents; no English-only stemming or stopwords. */
-export function s2Bm25Tokens(text: string): string[] {
+export function bm25Tokens(text: string): string[] {
   return (
     text
       .normalize("NFKC")
@@ -85,12 +85,12 @@ export function shadowBm25SamePool(input: {
       throw new Error("BM25_AMBIGUOUS_OR_UNBOUNDED_SOURCE");
     }
     keys.add(candidate.candidateKey);
-    const tokens = s2Bm25Tokens(candidate.passage);
+    const tokens = bm25Tokens(candidate.passage);
     const terms = new Map<string, number>();
     for (const term of tokens) terms.set(term, (terms.get(term) ?? 0) + 1);
     return { candidate, tokens, terms };
   });
-  const query = s2Bm25Tokens(input.query);
+  const query = bm25Tokens(input.query);
   const uniqueQuery = [...new Set(query)];
   const N = documents.length;
   const averageLength =
