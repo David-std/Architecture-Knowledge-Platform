@@ -7,10 +7,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  latestSourceMarkdown,
   setClassificationDecision,
   sourceClassification,
+  type ClassificationLabel,
   type Postgres,
 } from "@akp/postgres";
+import { sourcePageAt } from "@akp/retrieval";
 import { actorOf, audit, requirePermission } from "../auth.js";
 import { vaultProfileContext } from "../review-policy.js";
 import { authorizedVaultIds } from "./knowledge.js";
@@ -46,6 +49,28 @@ async function readableSource(
   return row ? { spaceId: row.space_id, vaultId: row.vault_id } : null;
 }
 
+/**
+ * Adds to each label's passage the page of the original it falls on, read
+ * from the page markers of the extracted Markdown the passage was located
+ * in. A passage whose offsets no longer select its quote in that text (the
+ * source was extracted again) gets no page rather than a wrong one.
+ */
+export function withEvidencePages(
+  labels: ClassificationLabel[],
+  markdown: string | null,
+): ClassificationLabel[] {
+  return labels.map((label) => {
+    const evidence = label.evidence;
+    if (!evidence || markdown === null) return label;
+    if (markdown.slice(evidence.start, evidence.end) !== evidence.quote)
+      return label;
+    const page = sourcePageAt(markdown, evidence.start);
+    return page === undefined
+      ? label
+      : { ...label, evidence: { ...evidence, page } };
+  });
+}
+
 export function registerSourceClassificationRoutes(
   app: FastifyInstance,
   db: Postgres,
@@ -66,6 +91,13 @@ export function registerSourceClassificationRoutes(
         source.spaceId,
         source.vaultId,
       );
+      const classification = await sourceClassification(db, request.params.id);
+      const proposal = classification.proposal;
+      if (proposal?.labels.some((label) => label.evidence))
+        proposal.labels = withEvidencePages(
+          proposal.labels,
+          await latestSourceMarkdown(db, request.params.id),
+        );
       return {
         sourceId: request.params.id,
         profile: {
@@ -73,7 +105,7 @@ export function registerSourceClassificationRoutes(
           profileHash: profile.profileHash,
           kinds: Object.keys(profile.profile.knowledgeKinds).sort(),
         },
-        ...(await sourceClassification(db, request.params.id)),
+        ...classification,
       };
     },
   );

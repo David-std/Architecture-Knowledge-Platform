@@ -471,7 +471,12 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SearchRequest"
+              allOf:
+                - { $ref: "#/components/schemas/SearchRequest" }
+                - type: object
+                  properties:
+                    decidedKinds:
+                      { $ref: "#/components/schemas/DecidedKindsFilter" }
       responses:
         "200":
           description: Retrieval plan, active channels, index revisions and ranked hits
@@ -493,6 +498,18 @@ paths:
                   ]
                 properties:
                   mode: { $ref: "#/components/schemas/SearchMode" }
+                  scope:
+                    type: object
+                    properties:
+                      spaceId: { type: string, format: uuid }
+                      vaultIds:
+                        type: array
+                        items: { type: string, format: uuid }
+                      federated: { type: boolean }
+                      decidedKinds:
+                        type: array
+                        description: The decided-kinds facet, when requested.
+                        items: { type: string }
                   intent: { type: string }
                   plan: { type: object, additionalProperties: true }
                   degraded: { type: boolean }
@@ -2166,6 +2183,11 @@ paths:
           required: false
           schema:
             { type: string, enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED] }
+        - name: costPolicy
+          in: query
+          required: false
+          description: NO_PAID keeps every model stage of this source on providers that cost nothing per call.
+          schema: { type: string, enum: [NO_PAID, STANDARD, QUALITY] }
       requestBody:
         required: true
         content:
@@ -2203,6 +2225,12 @@ paths:
         Kinds come from the vault's active knowledge profile. A proposal is
         advisory organization: it never changes trust, review state or
         permissions. A reviewer's decision for the current revision wins.
+        Each proposed label carries a verbatim passage of the classified
+        text with UTF-16 offsets and, when the text records it, the page of
+        the original it falls on, or null when the classifier's passage is
+        not in the text. WITHHELD means the source's own data boundary
+        (LOCAL_ONLY, ORG_APPROVED, NO_PAID or the profile's residency for
+        the classifier role) forbade the space's classifier from reading it.
       parameters:
         - {
             name: id,
@@ -2217,7 +2245,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sourceId, profile, kinds, status, proposal, decision]
+                required:
+                  [
+                    sourceId,
+                    profile,
+                    kinds,
+                    status,
+                    proposal,
+                    decision,
+                    withheld,
+                  ]
                 properties:
                   sourceId: { type: string, format: uuid }
                   profile:
@@ -2233,7 +2270,7 @@ paths:
                     items: { type: string }
                   status:
                     type: string
-                    enum: [DECIDED, PROPOSED, UNKNOWN, NOT_CLASSIFIED]
+                    enum: [DECIDED, PROPOSED, UNKNOWN, WITHHELD, NOT_CLASSIFIED]
                   proposal:
                     type: [object, "null"]
                     properties:
@@ -2246,6 +2283,22 @@ paths:
                           properties:
                             kind: { type: string }
                             score: { type: number, minimum: 0, maximum: 1 }
+                            evidence:
+                              type: [object, "null"]
+                              required: [quote, start, end]
+                              properties:
+                                quote: { type: string }
+                                start: { type: integer, minimum: 0 }
+                                end: { type: integer, minimum: 0 }
+                                page:
+                                  type: integer
+                                  minimum: 1
+                                  description: >-
+                                    Page of the original the passage falls on,
+                                    from the nearest page marker of the
+                                    extracted text at or before start. Absent
+                                    when the text has no page marker there or
+                                    the offsets no longer select the quote.
                       selected: { type: array, items: { type: string } }
                       language: { type: [string, "null"] }
                       model: { type: string }
@@ -2257,6 +2310,20 @@ paths:
                       kinds: { type: array, items: { type: string } }
                       note: { type: string }
                       decidedAt: { type: string, format: date-time }
+                  withheld:
+                    type: [object, "null"]
+                    properties:
+                      reason:
+                        type: string
+                        enum:
+                          [
+                            SOURCE_LOCAL_ONLY,
+                            SOURCE_ORG_APPROVED,
+                            SOURCE_NO_PAID,
+                            PROFILE_RESIDENCY,
+                          ]
+                      model: { type: string }
+                      recordedAt: { type: string, format: date-time }
         "404":
           { description: Source not found or not readable as a whole vault }
   /v1/sources/{id}/classification-decision:
@@ -6302,6 +6369,18 @@ components:
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
             deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
+    DecidedKindsFilter:
+      type: array
+      minItems: 1
+      maxItems: 12
+      items: { type: string, minLength: 1, maxLength: 120 }
+      description: >
+        Search facet over reviewer-decided source kinds. Hits are limited to
+        documents with evidence from a source whose kinds, as a reviewer
+        decided them for the source's current revision, include at least one
+        of these. Machine classification proposals never count. The facet
+        only narrows the authorized vault, space and path scope, and cannot
+        be combined with includeSourceCandidates.
     SearchRequest:
       type: object
       required: [query, spaceId]

@@ -141,6 +141,62 @@ describe.skipIf(!databaseUrl)("source screening pass", () => {
     expect((await pass()).failed).toBe(0);
   });
 
+  it("withholds a local-only source from a hosted screener and keeps it unscreened", async () => {
+    const localId = randomUUID();
+    const sourceId = randomUUID();
+    const body = "Payroll export steps for the finance team.";
+    await insertDocument(localId, "finance/payroll.md", body);
+    await db.pool.query(
+      `insert into sources(id,space_id,source_uri,sha256,byte_size,object_key,model_residency)
+       values($1,$2,'upload://payroll.pdf',$3,10,$4,'LOCAL_ONLY')`,
+      [sourceId, spaceId, sha(sourceId), `sources/${sourceId}`],
+    );
+    const evidence = await db.pool.query<{ id: string }>(
+      `insert into evidence(space_id,source_id,locator,content_hash,review_status)
+       values($1,$2,'{}'::jsonb,$3,'PENDING') returning id`,
+      [spaceId, sourceId, sha(body)],
+    );
+    await db.pool.query(
+      "insert into document_evidence(document_id,evidence_id) values($1,$2)",
+      [localId, evidence.rows[0]!.id],
+    );
+    const hosted: SourceScreener = {
+      ...screener,
+      identity: { ...screener.identity, providerKind: "ANTHROPIC" },
+    };
+    judged = [];
+    try {
+      const summary = await runSourceScreeningPass(db, {
+        batchSize: 10,
+        createScreener: () => hosted,
+      });
+      expect(summary.withheld).toBe(1);
+      expect(judged).not.toContain(body);
+      const row = await db.pool.query(
+        "select outcome,withheld_reason from source_screenings where document_id=$1",
+        [localId],
+      );
+      expect(row.rows).toEqual([
+        { outcome: "WITHHELD", withheld_reason: "SOURCE_LOCAL_ONLY" },
+      ]);
+      expect(
+        (await documentScreenings(db, [localId])).get(localId)?.outcome,
+      ).toBe("NOT_SCREENED");
+      // A local screener may read it.
+      judged = [];
+      expect((await pass()).screened).toBeGreaterThanOrEqual(1);
+      expect(judged).toContain(body);
+    } finally {
+      await db.pool.query("delete from knowledge_documents where id=$1", [
+        localId,
+      ]);
+      await db.pool.query("delete from evidence where source_id=$1", [
+        sourceId,
+      ]);
+      await db.pool.query("delete from sources where id=$1", [sourceId]);
+    }
+  });
+
   it("skips a space whose chosen provider cannot run here", async () => {
     const summary = await runSourceScreeningPass(db, {
       createScreener: () => null,

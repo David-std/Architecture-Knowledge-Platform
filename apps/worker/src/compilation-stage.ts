@@ -20,7 +20,11 @@ import {
   type TrustTier,
 } from "@akp/contracts";
 import { OpenTelemetryBridge, withSpan } from "@akp/observability";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  decidedSourceKinds,
+  resolveAuthorizedVaultScope,
+  type Postgres,
+} from "@akp/postgres";
 import {
   assertFaithfulSourceMarkdown,
   renderDocumentArtifactDraft,
@@ -35,6 +39,7 @@ import { assertEvidenceFragmentIntegrity } from "./evidence-fragment.js";
 import {
   executePreparedGroundedKnowledgeCompilation,
   prepareGroundedKnowledgeCompilation,
+  sourceCompilerKnowledgeKinds,
 } from "./knowledge-compilation.js";
 
 const modelRouteTelemetry = new OpenTelemetryBridge();
@@ -67,6 +72,7 @@ interface ModelResidencyRow {
   organization_model_residency: string;
   space_model_residency: string;
   source_model_residency: string;
+  source_model_cost_policy?: string | null;
 }
 
 interface CompilerRoutingBoundary {
@@ -75,6 +81,8 @@ interface CompilerRoutingBoundary {
   spaceResidency: ModelResidencyValue;
   sourceResidency: ModelResidencyValue;
   profileResidency: ModelResidencyValue;
+  /** The source's own cost policy; NO_PAID binds every model stage. */
+  sourceCostPolicy: "NO_PAID" | "PAID_ALLOWED";
   structuredOutputRequired: boolean;
 }
 
@@ -110,6 +118,7 @@ export interface CompilationStageMetadata {
       profile: ModelResidencyValue;
     };
     structuredOutputRequired: boolean;
+    costPolicy?: "NO_PAID" | "PAID_ALLOWED";
     selected?: ConfiguredKnowledgeCompiler["descriptor"];
     rejected: KnowledgeCompilerRouteDecision["rejected"];
     attempts: Array<{
@@ -118,6 +127,14 @@ export interface CompilationStageMetadata {
       errorCode?: string;
     }>;
     degraded: boolean;
+  };
+  /**
+   * Present when a reviewer decided this source revision's kinds: the decided
+   * kinds and the profile kinds the compiler was allowed to propose.
+   */
+  classification?: {
+    decidedKinds: string[];
+    allowedKnowledgeKinds: string[];
   };
   retrievalChannels?: string[];
   retrievalWarnings?: string[];
@@ -220,7 +237,8 @@ async function loadCompilerRoutingBoundary(
     `
     select o.model_residency organization_model_residency,
            s.model_residency space_model_residency,
-           src.model_residency source_model_residency
+           src.model_residency source_model_residency,
+           src.model_cost_policy source_model_cost_policy
       from spaces s
       join organizations o on o.id=s.organization_id
       join sources src on src.space_id=s.id
@@ -248,6 +266,8 @@ async function loadCompilerRoutingBoundary(
     spaceResidency,
     sourceResidency,
     profileResidency,
+    sourceCostPolicy:
+      row.source_model_cost_policy === "NO_PAID" ? "NO_PAID" : "PAID_ALLOWED",
     effectiveResidency: mostRestrictiveModelResidency(
       sourceResidency,
       organizationResidency,
@@ -273,6 +293,7 @@ function modelRouteMetadata(
       profile: boundary.profileResidency,
     },
     structuredOutputRequired: boundary.structuredOutputRequired,
+    costPolicy: boundary.sourceCostPolicy,
     ...(decision.selected ? { selected: decision.selected.descriptor } : {}),
     rejected: decision.rejected,
     attempts: [],
@@ -484,6 +505,7 @@ export async function buildCompilationStage(
   const decision = routeKnowledgeCompilerCandidates(routeCandidates, {
     dataResidency: boundary.effectiveResidency,
     structuredOutputRequired: boundary.structuredOutputRequired,
+    costPolicy: boundary.sourceCostPolicy,
   });
   const routeMetadata = modelRouteMetadata(boundary, decision);
   modelRouteTelemetry.counter("model_route_decisions_total", 1, {
@@ -508,9 +530,13 @@ export async function buildCompilationStage(
       boundary.spaceResidency,
       boundary.sourceResidency,
     ),
+    costPolicy: boundary.sourceCostPolicy,
   };
-  if (!decision.selected) {
-    return withSpan(
+  const fallback = (
+    reason: string,
+    classification?: CompilationStageMetadata["classification"],
+  ): Promise<CompilationStageOutput> =>
+    withSpan(
       "compile.plan",
       {
         "akp.compiler.mode": "SOURCE_SUMMARY_FALLBACK",
@@ -541,18 +567,45 @@ export async function buildCompilationStage(
             sourceMarkdownHash: input.sourceMarkdown.sha256,
             sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
             modelRoute: routeMetadata,
-            reason:
-              routeCandidates.length === 0
-                ? "GENERIC_COMPILER_DISABLED_OR_UNCONFIGURED"
-                : "MODEL_ROUTE_NO_COMPATIBLE_CANDIDATE",
+            ...(classification ? { classification } : {}),
+            reason,
           },
         };
       },
+    );
+  if (!decision.selected) {
+    return fallback(
+      routeCandidates.length === 0
+        ? "GENERIC_COMPILER_DISABLED_OR_UNCONFIGURED"
+        : "MODEL_ROUTE_NO_COMPATIBLE_CANDIDATE",
     );
   }
   const vaultId = input.vaultId;
   if (!vaultId) throw new Error("KNOWLEDGE_COMPILER_VAULT_REQUIRED");
 
+  // Only a reviewer's decision for this revision narrows the kinds the
+  // compiler may propose; a machine proposal never does (ADR 0005 D3).
+  const decidedKinds = await decidedSourceKinds(db, {
+    spaceId: input.spaceId,
+    sourceId: input.sourceId,
+    sourceHash: input.sha256,
+  });
+  const classification: CompilationStageMetadata["classification"] =
+    decidedKinds === null
+      ? undefined
+      : {
+          decidedKinds,
+          allowedKnowledgeKinds: sourceCompilerKnowledgeKinds(
+            vault.knowledgeProfile.profile,
+            decidedKinds,
+          ),
+        };
+  if (classification && !classification.allowedKnowledgeKinds.length) {
+    return fallback(
+      "CLASSIFICATION_DECISION_ALLOWS_NO_PROFILE_KIND",
+      classification,
+    );
+  }
   const evidence = await loadEvidence(db, {
     ...input,
     vaultId,
@@ -574,6 +627,7 @@ export async function buildCompilationStage(
     vaultId,
     pathPrefix,
     vectorEnabled: input.vectorEnabled,
+    decidedKinds,
   });
 
   let compiled:
@@ -676,6 +730,7 @@ export async function buildCompilationStage(
       sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
       provider: compiled.provider,
       modelRoute: routeMetadata,
+      ...(classification ? { classification } : {}),
       retrievalChannels: compiled.retrievalChannels,
       retrievalWarnings: compiled.retrievalWarnings,
       identity: compiled.result.identity,

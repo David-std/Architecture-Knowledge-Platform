@@ -9,6 +9,7 @@ import {
   ModelResidency,
   QueryIntent,
   SearchRequest,
+  DecidedKindsFilter,
   SearchWithSourceCandidatesRequest,
   TrustTier,
 } from "@akp/contracts";
@@ -691,9 +692,10 @@ export function createMcpServer(): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document.",
+        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
       inputSchema: {
         ...SearchRequest.shape,
+        decidedKinds: DecidedKindsFilter.optional(),
         asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
           "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
         ),

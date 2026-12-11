@@ -7,10 +7,36 @@
  */
 import type { Postgres } from "./index.js";
 
+/**
+ * A verbatim passage of the classified text that supports a label, located by
+ * UTF-16 offsets into that text. Absent when the classifier gave no passage or
+ * its passage is not in the text.
+ */
+export interface ClassificationEvidence {
+  quote: string;
+  start: number;
+  end: number;
+  /**
+   * The page of the original the passage falls on. Never stored: the API
+   * resolves it from the text's page markers when it serves the label.
+   */
+  page?: number;
+}
+
 export interface ClassificationLabel {
   kind: string;
   score: number;
+  evidence?: ClassificationEvidence | null;
 }
+
+export type ModelResidencyValue =
+  "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED";
+
+export type ClassificationWithheldReason =
+  | "SOURCE_LOCAL_ONLY"
+  | "SOURCE_ORG_APPROVED"
+  | "SOURCE_NO_PAID"
+  | "PROFILE_RESIDENCY";
 
 export interface PendingClassificationSource {
   sourceId: string;
@@ -19,6 +45,9 @@ export interface PendingClassificationSource {
   vaultId: string;
   title: string;
   markdown: string;
+  /** The source's own data boundary, which every model stage must honour. */
+  modelResidency: ModelResidencyValue;
+  modelCostPolicy: "NO_PAID" | "PAID_ALLOWED";
 }
 
 /**
@@ -43,8 +72,11 @@ export async function pendingClassificationSources(
     vault_id: string;
     title: string | null;
     source_markdown: string;
+    model_residency: ModelResidencyValue;
+    model_cost_policy: "NO_PAID" | "PAID_ALLOWED";
   }>(
-    `select s.id source_id,s.sha256,s.vault_id,s.title,a.source_markdown
+    `select s.id source_id,s.sha256,s.vault_id,s.title,a.source_markdown,
+            s.model_residency,s.model_cost_policy
        from sources s
        join lateral (
          select source_markdown from source_artifacts
@@ -75,6 +107,8 @@ export async function pendingClassificationSources(
     vaultId: row.vault_id,
     title: row.title ?? "",
     markdown: row.source_markdown,
+    modelResidency: row.model_residency,
+    modelCostPolicy: row.model_cost_policy,
   }));
 }
 
@@ -90,21 +124,23 @@ export async function recordSourceClassification(
     providerKind: "OLLAMA_LOCAL" | "ANTHROPIC";
     model: string;
     promptVersion: string;
-    outcome: "CLASSIFIED" | "UNKNOWN" | "FAILED";
+    outcome: "CLASSIFIED" | "UNKNOWN" | "FAILED" | "WITHHELD";
     labels: ClassificationLabel[];
     selected: string[];
     language: string | null;
+    withheldReason?: ClassificationWithheldReason | null;
   },
 ): Promise<void> {
   await db.pool.query(
     `insert into source_classifications(
        source_id,source_hash,classifier_key,profile_hash,profile_revision_id,space_id,
-       provider_kind,model,prompt_version,outcome,labels,selected,language)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13)
+       provider_kind,model,prompt_version,outcome,labels,selected,language,
+       withheld_reason)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13,$14)
      on conflict (source_id,source_hash,classifier_key,profile_hash) do update
        set outcome=excluded.outcome, labels=excluded.labels,
            selected=excluded.selected, language=excluded.language,
-           classified_at=now()`,
+           withheld_reason=excluded.withheld_reason, classified_at=now()`,
     [
       input.sourceId,
       input.sourceHash,
@@ -119,6 +155,7 @@ export async function recordSourceClassification(
       JSON.stringify(input.labels),
       input.selected,
       input.language,
+      input.outcome === "WITHHELD" ? (input.withheldReason ?? null) : null,
     ],
   );
 }
@@ -126,7 +163,7 @@ export async function recordSourceClassification(
 export interface SourceClassificationView {
   /** The reviewer's kinds when decided, else the latest proposal's. */
   kinds: string[];
-  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "NOT_CLASSIFIED";
+  status: "DECIDED" | "PROPOSED" | "UNKNOWN" | "WITHHELD" | "NOT_CLASSIFIED";
   proposal: {
     outcome: "CLASSIFIED" | "UNKNOWN";
     labels: ClassificationLabel[];
@@ -137,6 +174,15 @@ export interface SourceClassificationView {
     classifiedAt: string;
   } | null;
   decision: { kinds: string[]; note: string; decidedAt: string } | null;
+  /**
+   * Set when no proposal exists because the source's data boundary forbade
+   * the space's classifier from reading it.
+   */
+  withheld: {
+    reason: ClassificationWithheldReason;
+    model: string;
+    recordedAt: string;
+  } | null;
 }
 
 export async function sourceClassification(
@@ -155,7 +201,19 @@ export async function sourceClassification(
     `select c.outcome,c.labels,c.selected,c.language,c.model,c.profile_hash,
             c.classified_at
        from source_classifications c join sources s on s.id=c.source_id
-      where c.source_id=$1 and c.source_hash=s.sha256 and c.outcome<>'FAILED'
+      where c.source_id=$1 and c.source_hash=s.sha256
+        and c.outcome in ('CLASSIFIED','UNKNOWN')
+      order by c.classified_at desc limit 1`,
+    [sourceId],
+  );
+  const withheld = await db.pool.query<{
+    withheld_reason: ClassificationWithheldReason;
+    model: string;
+    classified_at: Date;
+  }>(
+    `select c.withheld_reason,c.model,c.classified_at
+       from source_classifications c join sources s on s.id=c.source_id
+      where c.source_id=$1 and c.source_hash=s.sha256 and c.outcome='WITHHELD'
       order by c.classified_at desc limit 1`,
     [sourceId],
   );
@@ -171,6 +229,7 @@ export async function sourceClassification(
   );
   const p = proposal.rows[0];
   const d = decision.rows[0];
+  const w = withheld.rows[0];
   return {
     kinds: d ? d.kinds : p ? p.selected : [],
     status: d
@@ -179,7 +238,9 @@ export async function sourceClassification(
         ? p.outcome === "CLASSIFIED"
           ? "PROPOSED"
           : "UNKNOWN"
-        : "NOT_CLASSIFIED",
+        : w
+          ? "WITHHELD"
+          : "NOT_CLASSIFIED",
     proposal: p
       ? {
           outcome: p.outcome,
@@ -198,7 +259,34 @@ export async function sourceClassification(
           decidedAt: new Date(d.decided_at).toISOString(),
         }
       : null,
+    withheld:
+      w && !p
+        ? {
+            reason: w.withheld_reason,
+            model: w.model,
+            recordedAt: new Date(w.classified_at).toISOString(),
+          }
+        : null,
   };
+}
+
+/**
+ * The kinds a reviewer decided for one revision of a source, or null when no
+ * reviewer has decided that revision. A machine proposal is never returned:
+ * only a decision may narrow what the compiler proposes for the source.
+ */
+export async function decidedSourceKinds(
+  db: Postgres,
+  input: { spaceId: string; sourceId: string; sourceHash: string },
+): Promise<string[] | null> {
+  const result = await db.pool.query<{ kinds: string[] }>(
+    `select d.kinds
+       from source_classification_decisions d join sources s on s.id=d.source_id
+      where d.source_id=$1 and d.source_hash=$2 and s.space_id=$3`,
+    [input.sourceId, input.sourceHash, input.spaceId],
+  );
+  const row = result.rows[0];
+  return row ? [...row.kinds] : null;
 }
 
 /** Records a reviewer's kinds for the source's current revision. */
@@ -215,4 +303,60 @@ export async function setClassificationDecision(
     [input.sourceId, input.kinds, input.note, input.actorId],
   );
   return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * Of the given documents, those with evidence from a source whose reviewer
+ * decision for its current revision includes one of `kinds`. Only decisions
+ * count: a machine proposal is advisory and never makes a document match.
+ * Evidence and source must share the document's space and vault, so the
+ * facet can only narrow a caller's already authorized candidates.
+ */
+export async function documentsWithDecidedSourceKinds(
+  db: Postgres,
+  input: {
+    spaceId: string;
+    documentIds: readonly string[];
+    kinds: readonly string[];
+  },
+): Promise<Set<string>> {
+  if (input.documentIds.length === 0 || input.kinds.length === 0)
+    return new Set();
+  const result = await db.pool.query<{ document_id: string }>(
+    `select distinct de.document_id
+       from document_evidence de
+       join knowledge_documents d on d.id=de.document_id
+       join evidence e on e.id=de.evidence_id
+        and e.space_id=d.space_id
+        and e.vault_id is not distinct from d.vault_id
+       join sources s on s.id=e.source_id
+        and s.space_id=d.space_id
+        and s.vault_id is not distinct from d.vault_id
+       join source_classification_decisions c
+         on c.source_id=s.id and c.source_hash=s.sha256
+      where de.document_id=any($1::uuid[])
+        and d.space_id=$2
+        and c.kinds && $3::text[]`,
+    [[...new Set(input.documentIds)], input.spaceId, [...new Set(input.kinds)]],
+  );
+  return new Set(result.rows.map((row) => String(row.document_id)));
+}
+
+/**
+ * The extracted Markdown a classifier reads for a source: its latest
+ * non-empty rendered artifact, the same text `pendingClassificationSources`
+ * hands the classifier. Evidence offsets point into this text.
+ */
+export async function latestSourceMarkdown(
+  db: Postgres,
+  sourceId: string,
+): Promise<string | null> {
+  const result = await db.pool.query<{ source_markdown: string }>(
+    `select source_markdown from source_artifacts
+      where source_id=$1 and source_markdown is not null
+        and length(source_markdown)>0
+      order by created_at desc limit 1`,
+    [sourceId],
+  );
+  return result.rows[0]?.source_markdown ?? null;
 }

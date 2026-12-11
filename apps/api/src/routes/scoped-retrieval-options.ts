@@ -41,7 +41,7 @@ export function scopedRetrievalOptions(
   input: ScopedRetrievalInput,
   extra: Pick<
     RetrievalExecutionOptions,
-    "assistedQuerySink" | "answerabilityCandidateSink"
+    "assistedQuerySink" | "answerabilityCandidateSink" | "decidedSourceKinds"
   > = {},
 ): RetrievalExecutionOptions {
   return {
