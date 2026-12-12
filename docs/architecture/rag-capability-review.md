@@ -389,3 +389,15 @@ After the sealed run the same vault was re-ingested with generated image descrip
 | AKP + descriptions + original page on request | 29/29   | 0                | 92,301 (inflated, see below) |
 
 The descriptions close the diagram gap but are not reliable on arrow direction: the description of the ingestion-state diagram drew the decisive arrow backwards, and the answer was right only because the agent noticed the inconsistency. The arm that can open the original page read both diagrams correctly; its token count is inflated because a shared helper script made it repeat its first eight calls, so it measures accuracy, not cost. A sealed set over a larger mixed vault decides whether either variant beats manual search.
+
+### Fourth sealed set: text vault, and the fusion-weight candidate (2026-12-10)
+
+A separate author wrote 36 questions (10 English lookups, 9 Spanish over English text, 6 numeric, 5 two-fact, 6 unanswerable) whose answers lie only in the 38 documents no earlier question used, and sealed them (SHA-256 `1c1b0fdd…`). Three arms answered through measured tools; two judges graded every line with a specific reason.
+
+| Arm                                              | Correct (judge A / B) | Partial | Wrong | Unanswerable abstained | Calls | Characters read | Final context tokens |
+| ------------------------------------------------ | --------------------- | ------- | ----- | ---------------------- | ----- | --------------- | -------------------- |
+| Manual (grep and read files)                     | 29 / 27               | 1 / 3   | 0     | 6/6                    | 68    | 199,820         | 132,675              |
+| AKP default (E5-small, lexical 1.5 / vector 1.0) | 28 / 28               | 2 / 2   | 0     | 6/6                    | 58    | 109,237         | 99,732               |
+| AKP candidate (BGE-M3, lexical 1.0 / vector 1.5) | 25 / 25               | 5 / 5   | 0     | 6/6                    | 54    | 106,668         | 100,770              |
+
+AKP matches manual search on precision (no wrong answers, no false abstentions; the partials are omitted secondary facts, two of them shared by every arm) with 45% fewer characters read and 25% less final context. The development candidate that raised first-search coverage from 21/36 to 25/36 does not hold on held-out questions: it is no better, costs the same and takes twice the time on CPU. The default stays; BGE-M3 and the weights remain per-knowledge-base settings.
