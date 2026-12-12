@@ -20,7 +20,6 @@ import { documentScreenings } from "@akp/postgres";
 import {
   effectiveHybridFusion,
   loadVaultRetrievalSettings,
-  mergeRetrievalPolicy,
   vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
 import type { FastifyInstance } from "fastify";
@@ -602,16 +601,11 @@ export function registerContextRoutes(
             ? "EXACT_LOOKUP"
             : invocation.kind === "SEARCH_CODE"
               ? "PROJECT_CODE"
-              : invocation.kind === "TRAVERSE_TYPED" ||
-                  invocation.kind === "PPR_EXPAND"
+              : invocation.kind === "TRAVERSE_TYPED"
                 ? "IMPACT_ANALYSIS"
-                : invocation.kind === "COMMUNITY_SEARCH"
-                  ? invocation.strategy === "GLOBAL"
-                    ? "GLOBAL_SYNTHESIS"
-                    : "CONCEPTUAL"
-                  : invocation.kind === "LOAD_RAW"
-                    ? "SOURCE_VERIFICATION"
-                    : "CONCEPTUAL";
+                : invocation.kind === "LOAD_RAW"
+                  ? "SOURCE_VERIFICATION"
+                  : "CONCEPTUAL";
         const operatorRequest: SearchInput = {
           ...scopedRequest,
           query: invocation.query,
@@ -632,10 +626,7 @@ export function registerContextRoutes(
             ...(operatorRequest.mode === "PROJECT_CODE"
               ? { codeSymbolOrPath: true }
               : {}),
-            ...(invocation.kind === "TRAVERSE_TYPED" ||
-            invocation.kind === "PPR_EXPAND"
-              ? { multiHop: true }
-              : {}),
+            ...(invocation.kind === "TRAVERSE_TYPED" ? { multiHop: true } : {}),
           },
         });
         retrievalWarnings.push(
@@ -678,37 +669,6 @@ export function registerContextRoutes(
                 : {}),
               maxCandidates: invocation.limit,
             };
-            break;
-          case "PPR_EXPAND":
-            executionOptions.channels = ["exact", "graph"];
-            executionOptions.retrievalPolicy = mergeRetrievalPolicy(
-              hybridPolicy,
-              {
-                graphMode: "ASSOCIATIVE",
-                channels: {
-                  GRAPH_PPR: { enabled: true, weight: 1.1 },
-                },
-              },
-            );
-            executionOptions.pprPolicy = {
-              restartProbability: 1 - (invocation.damping ?? 0.85),
-              maxIterations: invocation.maxIterations ?? 100,
-              maxNodes: Math.max(100, invocation.limit * 4),
-              minimumScore: 0,
-              perScopeCap: invocation.limit,
-            };
-            break;
-          case "COMMUNITY_SEARCH":
-            executionOptions.channels = ["lexical", "graph"];
-            executionOptions.retrievalPolicy = mergeRetrievalPolicy(
-              hybridPolicy,
-              {
-                graphMode: invocation.strategy ?? "GLOBAL",
-                channels: {
-                  COMMUNITY: { enabled: true, weight: 1.1 },
-                },
-              },
-            );
             break;
           case "LOAD_RAW":
             executionOptions.channels = ["raw"];
