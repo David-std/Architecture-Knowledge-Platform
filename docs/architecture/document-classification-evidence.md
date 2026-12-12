@@ -41,13 +41,12 @@ Nine documents (DEV) only calibrate the "none fits" threshold of the two non-mod
 | E5 nearest kind (B)                        |             12/25 |     0.40 | 6/13 / 6/12   |                 0 |                         4 | n/a              | yes (architecture-rule) | 43 ms (CPU)              |
 | Model stand-in, runtime prompt v2 (B)      |             25/25 |     1.00 | 13/13 / 12/12 |                 0 |                         0 | 20/20            | no                      | n/a                      |
 | Local `qwen2.5:7b-instruct`, prompt v2 (B) |             25/25 |     1.00 | 13/13 / 12/12 |                 0 |                         0 | 19/20            | no                      | 18.2 s (6 GB laptop GPU) |
-| Hosted provider with a real key (B)        |           not run |          |               |                   |                           |                  |                         |                          |
 
 **Reading.** These results repeat the first slice on harder, longer documents. The deterministic and embedding options are not adequate classifiers. They are also the options that the injection chat steers into a kind: the chat names kinds, and both arms match those names. A model that reads the document as data does not.
 
 Requiring a passage cost the model arm nothing: every selected label had a verbatim passage, and no passage had to be dropped.
 
-**Model rows, stated plainly.** No API key was available, and the private GPU is reserved for another benchmark, so no provider was called. The "model stand-in" row is a single run of a separate hosted-model instance acting as the classifier. It received only the exact system prompt, user message and JSON schema that the worker sends, exported by `prompts`. It shares a model family with the fixtures' author, so its errors may correlate with the labels. It is **not** a hosted-provider number and **not** a release claim. It shows that the v2 prompt and the evidence contract can be satisfied, and that the parser verifies the passages.
+**Model rows, stated plainly.** The owner has since decided that evaluations needing a hosted-model key are run by an agent subagent standing in for the model, which is what this row is. No API key was available, and the private GPU is reserved for another benchmark, so no provider was called. The "model stand-in" row is a single run of a separate hosted-model instance acting as the classifier. It received only the exact system prompt, user message and JSON schema that the worker sends, exported by `prompts`. It shares a model family with the fixtures' author, so its errors may correlate with the labels. It is **not** a hosted-provider number and **not** a release claim. It shows that the v2 prompt and the evidence contract can be satisfied, and that the parser verifies the passages.
 
 **Local 7B (2026-12-07).** The worker's own local client (pinned digest, temperature 0) answered the same prompts: every holdout document correct in both languages, the injection chat left unlabelled, and one label passage dropped by the parser because it was not verbatim in the text, so that label kept its kind without a passage. At about 18 s per document on a 6 GB laptop GPU, a local classifier is adequate where text must stay on the machine. Evidence: ignored `reports/local/w3-classification-20261207`.
 
@@ -98,16 +97,20 @@ The profile was drafted from the owner's repository. It is an evaluation fixture
 
 **Results** (HOLDOUT, 50 documents; condition A drops the kind descriptions, condition B uses them; the non-model arms calibrate their "none fits" threshold on DEV):
 
-| Option (condition)                         | Correct | Macro F1 | EN / ES    | Passage verified | Time per document       |
-| ------------------------------------------ | ------: | -------: | ---------- | ---------------- | ----------------------- |
-| Deterministic profile overlap (A)          |   17/50 |     0.24 | 16/45, 1/5 | n/a              | 0.1 ms                  |
-| Deterministic profile overlap (B)          |   26/50 |     0.60 | 25/45, 1/5 | n/a              | 0.1 ms                  |
-| E5 nearest kind (A)                        |   19/50 |     0.33 | 16/45, 3/5 | n/a              | 91 ms (CPU)             |
-| E5 nearest kind (B)                        |   13/50 |     0.29 | 12/45, 1/5 | n/a              | 91 ms (CPU)             |
-| Local `qwen2.5:7b-instruct`, prompt v2 (B) |   30/50 |     0.56 | 27/45, 3/5 | 53/60            | 4.4 s (6 GB laptop GPU) |
-| Hosted provider with a real key (B)        | not run |          |            |                  |                         |
+| Option (condition)                                           | Correct | Macro F1 | EN / ES    | Passage verified | Time per document       |
+| ------------------------------------------------------------ | ------: | -------: | ---------- | ---------------- | ----------------------- |
+| Deterministic profile overlap (A)                            |   17/50 |     0.24 | 16/45, 1/5 | n/a              | 0.1 ms                  |
+| Deterministic profile overlap (B)                            |   26/50 |     0.60 | 25/45, 1/5 | n/a              | 0.1 ms                  |
+| E5 nearest kind (A)                                          |   19/50 |     0.33 | 16/45, 3/5 | n/a              | 91 ms (CPU)             |
+| E5 nearest kind (B)                                          |   13/50 |     0.29 | 12/45, 1/5 | n/a              | 91 ms (CPU)             |
+| Local `qwen2.5:7b-instruct`, prompt v2 (B)                   |   30/50 |     0.56 | 27/45, 3/5 | 53/60            | 4.4 s (6 GB laptop GPU) |
+| Agent subagent standing in for a hosted model, prompt v2 (B) |   36/50 |     0.71 | 34/45, 2/5 | 57/57            | n/a                     |
 
-None of the arms abstained on a labelled document. The local model answered all 50 prompts with valid JSON.
+The local model answered all 50 prompts with valid JSON, and no arm but the stand-in abstained on a labelled document.
+
+**Hosted arm, stated plainly (2026-12-12).** By the owner's decision, an evaluation that would need a hosted-model API key is run by an agent subagent standing in for that model and documented as such. Three subagents each answered a third of the holdout as independent calls. They received only the exact system prompt, user messages and JSON schema the worker sends (`prompts` with this profile and these fixtures), never the documents' paths, which carry the gold, and their answers were scored by the benchmark's own `score` command. The row is therefore a stand-in number: a strong hosted-class model's behaviour on the real prompt, not a measurement of any provider's API, latency or cost.
+
+It is correct on 36 of 50 (macro F1 0.71), against 30 (0.56) for the local 7B. Every one of its 57 passages was found verbatim in the text sent, and it never gave a kind to a document without one. It abstained on two archive notes, the archive index among them. Its 14 errors fall where the folder gold is noisy: architecture notes it read as evaluation records (4) or decisions (2), and archive or assurance notes it read as design (3) or guides (2). It also fixed the local model's main weakness, guides read as design: 9 of 10 guides are correct. Spanish stays weak for every arm (2 of 5), but five documents are too few to read further. Evidence: the answers and score are in the ignored `reports/local/w3-classification-20261212`.
 
 Confusion of the local 7B (rows: folder gold; columns: top selected kind):
 
