@@ -1366,6 +1366,7 @@ export function registerSessionRoutes(
       blockers?: string[];
       changedResourceRefs?: string[];
       evidenceRefs?: string[];
+      testOutcomes?: string[];
       questions?: string[];
       note?: string;
     };
@@ -1417,6 +1418,7 @@ export function registerSessionRoutes(
         request.body.blockers,
         request.body.changedResourceRefs,
         request.body.evidenceRefs,
+        request.body.testOutcomes,
         request.body.questions,
       ].some((value) => value !== undefined);
       const summary = structuredRequested
@@ -1435,6 +1437,11 @@ export function registerSessionRoutes(
         100,
         1_000,
       );
+      const testOutcomes = boundedHandoffList(
+        request.body.testOutcomes,
+        50,
+        2_000,
+      );
       const questions = boundedHandoffList(request.body.questions, 50, 2_000);
       const handoff =
         structuredRequested &&
@@ -1444,6 +1451,7 @@ export function registerSessionRoutes(
         blockers &&
         changedResourceRefs &&
         evidenceRefs &&
+        testOutcomes &&
         questions
           ? {
               summary,
@@ -1452,6 +1460,7 @@ export function registerSessionRoutes(
               blockers,
               changedResourceRefs,
               evidenceRefs,
+              testOutcomes,
               questions,
             }
           : null;

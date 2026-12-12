@@ -812,6 +812,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/reader-failure-routes.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/real-semantic-retrieval.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

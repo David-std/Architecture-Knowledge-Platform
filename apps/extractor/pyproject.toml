@@ -47,6 +47,11 @@ chunkr = ["chunkr-ai>=0.3,<1"]
 [dependency-groups]
 dev = ["pytest>=8.3,<9", "ruff>=0.8,<1", "mypy>=1.13,<2"]
 
+[[tool.mypy.overrides]]
+# Optional "visual" extra: absent from the default install that CI checks.
+module = ["torch", "torch.*", "transformers", "transformers.*", "pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

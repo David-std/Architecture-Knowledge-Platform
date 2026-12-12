@@ -124,6 +124,11 @@ const docs = {
     vaultId: foreignVaultId,
     layer: "source",
   }),
+  // A visible source cited by the visible neighbour, so a reasoning plan's
+  // citation check has something legitimate to keep.
+  visibleSource: documentFixture("visiblesource", "shared/vsource-{t}.md", {
+    layer: "source",
+  }),
 } satisfies Record<string, FixtureDocument>;
 
 const relations: Array<[keyof typeof docs, keyof typeof docs, string]> = [
@@ -143,6 +148,7 @@ const relations: Array<[keyof typeof docs, keyof typeof docs, string]> = [
   ["seed", "hiddenSource", "supports"],
   ["seed", "invalidSource", "supports"],
   ["seed", "foreignSource", "supports"],
+  ["visible", "visibleSource", "supports"],
 ];
 
 /** Documents whose identity must never reach a path-scoped caller. */
@@ -505,6 +511,76 @@ describe.skipIf(!databaseUrl)("expanded candidate scope (S2.11)", () => {
       expect(sectionIds, key).not.toContain(docs[key].id);
     }
     expectNoIdentity(context.json(), hiddenKeys);
+  });
+
+  it("keeps a reasoning plan's entity resolution and typed traversal to the same visible, current, in-scope neighbours", async () => {
+    const context = await app.inject({
+      method: "POST",
+      url: "/v1/context",
+      headers: sharedHeaders,
+      payload: {
+        ...graphRequest(),
+        minimumTrust: "MACHINE_SUPPORTED",
+        reasoningMode: "PLAN",
+        maxTokens: 8_000,
+      },
+    });
+    expect(context.statusCode, context.body).toBe(200);
+    const body = context.json() as {
+      sections: Array<{ documentId: string }>;
+      retrievalConfiguration: {
+        reasoning: {
+          execution: string;
+          trace: {
+            steps: Array<{ operator: string; resultRefs: string[] }>;
+          };
+        };
+      };
+    };
+    // Control: the plan really ran and traversed the graph, rather than
+    // falling back to direct retrieval.
+    const reasoning = body.retrievalConfiguration.reasoning;
+    expect(reasoning.execution).toBe("PLAN");
+    const stepRefs = new Map(
+      reasoning.trace.steps.map((step) => [step.operator, step.resultRefs]),
+    );
+    // The traversal follows every relation type to visible neighbours at one
+    // and two hops, and never reaches a hidden, foreign, invalid or stale
+    // node or anything bridged only through one.
+    const traversed = stepRefs.get("TRAVERSE_TYPED") ?? [];
+    expect(traversed).toContain(docs.visible.id);
+    expect(traversed).toContain(docs.visibleTail.id);
+    // The citation check keeps the visible neighbour, which cites a visible
+    // source, and withholds the seed, whose only cited sources are hidden,
+    // invalid or foreign and so must not count as support.
+    const verified = stepRefs.get("VERIFY_SUPPORT") ?? [];
+    expect(verified).toContain(docs.visible.id);
+    expect(verified).not.toContain(docs.seed.id);
+    for (const key of [...hiddenKeys, ...bridgedKeys]) {
+      expect(traversed, key).not.toContain(docs[key].id);
+      expect(verified, key).not.toContain(docs[key].id);
+    }
+    const sectionIds = body.sections.map((section) => section.documentId);
+    for (const key of [...hiddenKeys, ...bridgedKeys]) {
+      expect(sectionIds, key).not.toContain(docs[key].id);
+    }
+    // The trace and every other field carry no hidden identity either.
+    expectNoIdentity(body, hiddenKeys);
+  });
+
+  it("rejects an as-of reasoning plan instead of mixing history with current truth", async () => {
+    const context = await app.inject({
+      method: "POST",
+      url: "/v1/context",
+      headers: sharedHeaders,
+      payload: {
+        ...graphRequest(),
+        reasoningMode: "PLAN",
+        asOf: new Date(Date.now() - 60_000).toISOString(),
+      },
+    });
+    expect(context.statusCode, context.body).toBe(400);
+    expect(context.json().code).toBe("AS_OF_PLAN_UNSUPPORTED");
   });
 
   it("applies the agent trust floor to graph-expanded neighbours and their tails", async () => {

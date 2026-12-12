@@ -145,14 +145,7 @@ export const ReasoningOperator = z.enum([
   "SEARCH_VECTOR",
   "SEARCH_CODE",
   "TRAVERSE_TYPED",
-  "PPR_EXPAND",
-  "COMMUNITY_SEARCH",
-  "TEMPORAL_AT",
-  "FILTER_SCOPE",
-  "JOIN_EVIDENCE",
   "COMPARE",
-  "AGGREGATE",
-  "CALCULATE",
   "VERIFY_SUPPORT",
   "LOAD_RAW",
   "BUILD_CONTEXT",
@@ -267,117 +260,12 @@ export const ReasoningStep = z.discriminatedUnion("operator", [
   z
     .object({
       ...ReasoningStepBase,
-      operator: z.literal("PPR_EXPAND"),
-      args: z
-        .object({
-          seedStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          damping: z.number().gt(0).lt(1).default(0.85),
-          maxIterations: z.number().int().min(1).max(500).default(100),
-          limit: z.number().int().min(1).max(500).default(100),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("COMMUNITY_SEARCH"),
-      args: QueryArgs.extend({
-        strategy: z.enum(["GLOBAL", "DRIFT"]).default("GLOBAL"),
-      }).strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("TEMPORAL_AT"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          asOf: z.string().datetime(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("FILTER_SCOPE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          vaultIds: z.array(z.string().guid()).max(20).default([]),
-          pathPrefixes: z
-            .array(z.string().min(1).max(2048))
-            .max(64)
-            .default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("JOIN_EVIDENCE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          minimumSupport: z.number().int().min(1).max(20).default(1),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
       operator: z.literal("COMPARE"),
       args: z
         .object({
           leftStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           rightStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           fields: z.array(z.string().min(1).max(160)).max(32).default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("AGGREGATE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          operation: z.enum([
-            "COUNT",
-            "DISTINCT_COUNT",
-            "SUM",
-            "AVERAGE",
-            "MIN",
-            "MAX",
-          ]),
-          field: z.string().min(1).max(160).optional(),
-          groupBy: z.string().min(1).max(160).optional(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("CALCULATE"),
-      args: z
-        .object({
-          operation: z.enum(["COUNT", "SUM", "AVERAGE", "MIN", "MAX", "RATIO"]),
-          inputStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          field: z.string().min(1).max(160).optional(),
-          numeratorField: z.string().min(1).max(160).optional(),
-          denominatorField: z.string().min(1).max(160).optional(),
         })
         .strict(),
     })

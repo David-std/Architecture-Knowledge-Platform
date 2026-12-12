@@ -560,6 +560,7 @@ export function createMcpServer(): McpServer {
           .max(100)
           .optional(),
         evidenceRefs: z.array(z.string().min(1).max(1000)).max(100).optional(),
+        testOutcomes: z.array(z.string().min(1).max(2000)).max(50).optional(),
         questions: z.array(z.string().min(1).max(2000)).max(50).optional(),
         note: z.string().max(2048).optional(),
         idempotencyKey: z.string().min(8).max(200),
