@@ -671,7 +671,11 @@ export function registerContextRoutes(
             executionOptions.graphPolicy = {
               maxHops: invocation.maxHops ?? 3,
               directionPolicy: invocation.direction ?? "both",
-              allowedRelationTypes: invocation.relationTypes ?? [],
+              // A plan's empty relation list means "every relation type";
+              // the graph policy reads an explicit empty list as "none".
+              ...(invocation.relationTypes?.length
+                ? { allowedRelationTypes: invocation.relationTypes }
+                : {}),
               maxCandidates: invocation.limit,
             };
             break;
