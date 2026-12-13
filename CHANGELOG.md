@@ -17,6 +17,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Expanded the human workspace for work, service, agent-session, review, decision, graph, temporal, team and degraded-state workflows.
 - Added same-revision capability acceptance, domain-quality, federation, scale/concurrency, agent and release-assurance workflows with explicit limitation reporting.
 - Completed the v0.4 product documentation set and strengthened repository hygiene requirements.
+- Search ranks the lexical hits of a question and its translated variants by each query's own order, so a translation that matches a long document in the other language no longer crowds out the original question's results.
+- With a configured evidence Reader, an admitted quote is re-read on its own before admission by default (`AKP_EVIDENCE_READER_CONFIRM_QUOTE`, now `true`); set it to `false` to restore single-pass admission.
 
 ### Upgrade notes
 

@@ -302,7 +302,7 @@ export function loadApiRuntimeConfig(
       confirmQuoteSufficiency: booleanSetting(
         env,
         "AKP_EVIDENCE_READER_CONFIRM_QUOTE",
-        false,
+        true,
       ),
       retryUnboundValueOnce: booleanSetting(
         env,
