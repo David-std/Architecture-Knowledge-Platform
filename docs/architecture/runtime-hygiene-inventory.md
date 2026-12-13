@@ -84,4 +84,19 @@ Done in the proposed order, one behaviour-preserving step per commit. The moves 
 | `POST /v1/search` adapter                                        | `apps/api/src/routes/search.ts` (415 lines)          |
 | `POST /v1/context` and generated packet reads                    | `apps/api/src/routes/context.ts`                     |
 
-**Not done: moving each channel's SQL into `@akp/postgres`.** The channel queries in `query-knowledge.ts` (exact, BM25, vector, graph, community, code) still build their SQL inline, mixed with authorization and truth filtering. Moving them is not a mechanical move: each channel needs its own behaviour freeze over the lexical-ranking, semantic, graph and temporal-truth integration suites, plus a decision on which policy stays in the API. This is the next S5.2 slice, and it is left for the owner.
+### Channel SQL in `@akp/postgres`
+
+Every query the retrieval engine issued now lives in `@akp/postgres`, behind typed functions that take one `KnowledgeRetrievalScope` (space, vaults, permitted paths, raw-source grants, search mode, trust floor). The engine keeps planning, query variants, truth filtering, graph path validation, PPR, fusion and admission wiring, and issues no SQL. It went from 3,136 to 2,221 lines.
+
+| Queries                                                           | Module now                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Scope predicates shared by every channel                          | `packages/postgres/src/knowledge-retrieval-scope.ts`             |
+| Index revisions, query-variant trace, document and unit hydration | `packages/postgres/src/knowledge-retrieval-records.ts`           |
+| Exact, lexical and BM25 channels                                  | `packages/postgres/src/knowledge-retrieval-lexical.ts`           |
+| Embedding generations and the vector channel                      | `packages/postgres/src/knowledge-retrieval-vector.ts`            |
+| Context-pack, raw-source and project-code channels                | `packages/postgres/src/knowledge-retrieval-document-channels.ts` |
+| Typed graph traversal, path documents and community routing       | `packages/postgres/src/knowledge-retrieval-graph.ts`             |
+
+The move was one channel group per commit. The SQL text is unchanged: a check compares every moved query with the one it replaced, and a capture of every query the engine sent during 19 Search, Context and retrieval integration suites (1,854 queries, 47 distinct texts) is identical before and after, with the same parameters apart from the random fixture names each run generates. The scope predicates now refuse a non-UUID vault id and the vector query a non-integer dimension, because both are inlined into SQL; the engine already rejected both earlier.
+
+Still in the API: index readiness and warm-up (`index-readiness.ts`), as-of reads (`as-of.ts`), persisted packet revalidation (`context-snapshot.ts`) and the visual page channel (`visual.ts`) issue their own queries, as do several routes.
