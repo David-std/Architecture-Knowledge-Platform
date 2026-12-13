@@ -245,7 +245,8 @@ Set acceptance thresholds **before holdout**; preserve PR owner `precision ≥0.
 
 ### S3 backlog
 
-- [ ] S3.1 Choose a realistic two-agent code-change task involving a ticket, repository and at least one approved engineering rule. Distinct agents must have distinct principals and bounded actions.
+- [x] S3.1 Choose a realistic two-agent code-change task involving a ticket, repository and at least one approved engineering rule. Distinct agents must have distinct principals and bounded actions.
+  - Run on 2026-12-12 in [two-agent handoff evaluation](two-agent-handoff-evaluation.md#two-agents-on-a-real-code-change-s31-2026-12-12): ticket WEBHOOK-219 split between two agent principals on a real repository, with approved webhook and engineering rules, superseded traps and a restricted vault. The result passed 17/17 hidden acceptance checks. Fencing, scope and review held. The run exposed and fixed cross-vault indexing and a handoff inbox without the claim's fencing token.
 - [x] S3.2 Bootstrap both agents against revision-controlled authorized context, including work, knowledge and source-of-record refs. Verify stale/revoked credentials fail.
   - Evidence: `bootstrap-context.integration.test.ts` (principal-aware authorization revision, policy drift, pinned revision conflicts), `security.integration.test.ts` (revoked tokens, revoked vault grant does not replay a write), `owner-corpus-http-evaluation` (revoked membership fails closed); the S3.10 live run bootstrapped both agents from one session with work, knowledge and ticket refs.
 - [x] S3.3 Confirm non-overlapping claims succeed; overlapping claims, expired fences and stale owner retry fail deterministically.
