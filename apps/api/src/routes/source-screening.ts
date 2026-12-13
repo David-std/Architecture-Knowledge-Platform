@@ -8,7 +8,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  enabledVaultSpace,
+  knowledgeDocumentVault,
   resolveAuthorizedVaultScope,
+  vaultDocumentIdsUnderPrefix,
   setScreeningOverride,
   vaultScreeningSummary,
   type Postgres,
@@ -29,11 +32,7 @@ async function readableDocuments(
   vaultId: string,
   permission: "knowledge:read" | "knowledge:review",
 ): Promise<{ spaceId: string; documentIds: string[] } | null> {
-  const vault = await db.pool.query<{ space_id: string }>(
-    "select space_id from vaults where id=$1 and enabled",
-    [vaultId],
-  );
-  const spaceId = vault.rows[0]?.space_id;
+  const spaceId = await enabledVaultSpace(db, vaultId);
   if (!spaceId) return null;
   try {
     const scope = await resolveAuthorizedVaultScope(db, {
@@ -45,12 +44,14 @@ async function readableDocuments(
     });
     const access = scope.accessByVault[vaultId];
     if (!access) return null;
-    const documents = await db.pool.query<{ id: string }>(
-      `select id from knowledge_documents
-        where vault_id=$1 and ($2::text is null or path like $2 || '%')`,
-      [vaultId, access.pathPrefix],
-    );
-    return { spaceId, documentIds: documents.rows.map((row) => row.id) };
+    return {
+      spaceId,
+      documentIds: await vaultDocumentIdsUnderPrefix(
+        db,
+        vaultId,
+        access.pathPrefix,
+      ),
+    };
   } catch {
     return null;
   }
@@ -94,11 +95,10 @@ export function registerSourceScreeningRoutes(
       const parsed = Override.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ code: "INVALID_SCREENING_OVERRIDE" });
-      const document = await db.pool.query<{ vault_id: string }>(
-        "select vault_id from knowledge_documents where id=$1",
-        [request.params.documentId],
+      const vaultId = await knowledgeDocumentVault(
+        db,
+        request.params.documentId,
       );
-      const vaultId = document.rows[0]?.vault_id;
       const actor = actorOf(request)!;
       const readable = vaultId
         ? await readableDocuments(db, actor.id, vaultId, "knowledge:review")

@@ -26,6 +26,10 @@ import type { FastifyInstance } from "fastify";
 import {
   PostgresAuthorizationPort,
   PostgresTemporalTruthStore,
+  readStoredContextContinuation,
+  readStoredContextPacket,
+  readVaultIndexRevisionsWithCommunity,
+  type CurrentContextDocumentRow,
   type Postgres,
 } from "@akp/postgres";
 import {
@@ -110,13 +114,10 @@ import {
   SearchRouteDependencies,
 } from "../retrieval/answerability-assessment.js";
 import {
-  CurrentContextDocumentRow,
   modeAllowsCurrentDocument,
   readableContextSnapshot,
   sameAuthorizedVaultAccess,
   sameGraphScopeSet,
-  StoredContextContinuationRow,
-  StoredContextPacketRow,
 } from "../retrieval/context-snapshot.js";
 
 /**
@@ -139,16 +140,7 @@ export function registerContextRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      const result = await db.pool.query<StoredContextPacketRow>(
-        `
-        select id,space_id,corpus_revision,packet_hash,request,packet
-          from context_packets
-         where id=$1 and (expires_at is null or expires_at > now())
-         limit 1
-        `,
-        [request.params.id],
-      );
-      const row = result.rows[0];
+      const row = await readStoredContextPacket(db, request.params.id);
       if (!row) {
         return reply
           .code(404)
@@ -187,19 +179,10 @@ export function registerContextRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      const result = await db.pool.query<StoredContextContinuationRow>(
-        `
-        select p.id,p.space_id,p.corpus_revision,p.packet_hash,p.request,p.packet,
-               c.handle,c.reason,c.remaining_tokens,c.sections
-          from context_packets p
-          join context_packet_continuations c on c.packet_id=p.id
-         where p.id=$1 and c.handle=$2
-           and (p.expires_at is null or p.expires_at > now())
-         limit 1
-        `,
-        [request.params.id, request.params.handle],
-      );
-      const row = result.rows[0];
+      const row = await readStoredContextContinuation(db, {
+        packetId: request.params.id,
+        handle: request.params.handle,
+      });
       const sectionsResult = ContextPacketSchema.shape.sections.safeParse(
         row?.sections,
       );
@@ -431,27 +414,11 @@ export function registerContextRoutes(
             : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
         return reply.code(404).send({ code });
       }
-      const indexRows = await db.pool.query(
-        `
-        select i.vault_id,i.corpus_revision,i.lexical_revision,i.vector_revision,
-               i.graph_revision,i.context_pack_revision,i.status,i.warnings,
-               i.retrieval_configuration_version,
-               (
-                 select c.community_revision
-                   from community_index_revisions c
-                  where c.space_id=i.space_id and c.vault_id=i.vault_id
-                    and c.status='ACTIVE' and c.stale=false
-                    and c.graph_revision=i.graph_revision
-                  order by c.activated_at desc nulls last,c.updated_at desc
-                  limit 1
-               ) community_revision
-          from vault_index_revisions i
-         where i.space_id=$1 and i.vault_id=any($2::uuid[])
-         order by i.vault_id
-        `,
-        [requestedSpace, vaultIds],
-      );
-      const indexRow = combineVaultIndexRows(indexRows.rows);
+      const indexRows = await readVaultIndexRevisionsWithCommunity(db, {
+        spaceId: requestedSpace,
+        vaultIds,
+      });
+      const indexRow = combineVaultIndexRows(indexRows);
       const capabilities = plannerCapabilitiesForIndex(indexRow, {
         vectorProviderAvailable: await activeVectorProviderAvailable(
           db,
@@ -461,7 +428,7 @@ export function registerContextRoutes(
         communityAvailable: await activeCommunityIndexAvailable(
           db,
           requestedSpace,
-          indexRows.rows,
+          indexRows,
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
@@ -689,7 +656,7 @@ export function registerContextRoutes(
       try {
         if (requestedReasoningMode === "PLAN") {
           try {
-            if (indexRows.rows.length !== vaultIds.length) {
+            if (indexRows.length !== vaultIds.length) {
               throw new Error("REASONING_REVISION_SET_INCOMPLETE");
             }
             const reasoningConfigurationVersion = String(
@@ -697,7 +664,7 @@ export function registerContextRoutes(
             );
             const reasoningRevisionSet = reasoningRevisionSetFromRows(
               requestedSpace,
-              indexRows.rows,
+              indexRows,
               reasoningConfigurationVersion,
             );
             const reasoningTruthStore = new PostgresTemporalTruthStore(db);
@@ -707,7 +674,7 @@ export function registerContextRoutes(
                 vaultIds,
               );
             const reasoningProfileVersions = new Map(
-              indexRows.rows.map((row) => [
+              indexRows.map((row) => [
                 String(row.vault_id ?? ""),
                 String(row.retrieval_configuration_version ?? "rrf-v1"),
               ]),
@@ -773,34 +740,16 @@ export function registerContextRoutes(
                 if (!sameGraphScopeSet(rawScopes, currentRawScopes)) {
                   return false;
                 }
-                const currentIndexRows = await db.pool.query(
-                  `
-                  select i.vault_id,i.corpus_revision,i.lexical_revision,
-                         i.vector_revision,i.graph_revision,
-                         i.context_pack_revision,i.status,i.warnings,
-                         i.retrieval_configuration_version,
-                         (
-                           select c.community_revision
-                             from community_index_revisions c
-                            where c.space_id=i.space_id
-                              and c.vault_id=i.vault_id
-                              and c.status='ACTIVE' and c.stale=false
-                              and c.graph_revision=i.graph_revision
-                            order by c.activated_at desc nulls last,
-                                     c.updated_at desc
-                            limit 1
-                         ) community_revision
-                    from vault_index_revisions i
-                   where i.space_id=$1 and i.vault_id=any($2::uuid[])
-                   order by i.vault_id
-                  `,
-                  [requestedSpace, vaultIds],
-                );
-                if (currentIndexRows.rows.length !== vaultIds.length) {
+                const currentIndexRows =
+                  await readVaultIndexRevisionsWithCommunity(db, {
+                    spaceId: requestedSpace,
+                    vaultIds,
+                  });
+                if (currentIndexRows.length !== vaultIds.length) {
                   return false;
                 }
                 if (
-                  currentIndexRows.rows.some(
+                  currentIndexRows.some(
                     (row) =>
                       reasoningProfileVersions.get(
                         String(row.vault_id ?? ""),
@@ -810,12 +759,11 @@ export function registerContextRoutes(
                 ) {
                   return false;
                 }
-                const currentCombinedIndex = combineVaultIndexRows(
-                  currentIndexRows.rows,
-                );
+                const currentCombinedIndex =
+                  combineVaultIndexRows(currentIndexRows);
                 const currentRevisionSet = reasoningRevisionSetFromRows(
                   requestedSpace,
-                  currentIndexRows.rows,
+                  currentIndexRows,
                   String(
                     currentCombinedIndex.retrieval_configuration_version ??
                       "rrf-v1",
@@ -928,35 +876,20 @@ export function registerContextRoutes(
               throw new Error("REASONING_TRACE_PERSIST_FAILED");
             }
 
-            const finalIndexRows = await db.pool.query(
-              `
-              select i.vault_id,i.corpus_revision,i.lexical_revision,
-                     i.vector_revision,i.graph_revision,i.context_pack_revision,
-                     i.status,i.warnings,i.retrieval_configuration_version,
-                     (
-                       select c.community_revision
-                         from community_index_revisions c
-                        where c.space_id=i.space_id and c.vault_id=i.vault_id
-                          and c.status='ACTIVE' and c.stale=false
-                          and c.graph_revision=i.graph_revision
-                        order by c.activated_at desc nulls last,c.updated_at desc
-                        limit 1
-                     ) community_revision
-                from vault_index_revisions i
-               where i.space_id=$1 and i.vault_id=any($2::uuid[])
-               order by i.vault_id
-              `,
-              [requestedSpace, vaultIds],
+            const finalIndexRows = await readVaultIndexRevisionsWithCommunity(
+              db,
+              {
+                spaceId: requestedSpace,
+                vaultIds,
+              },
             );
-            if (finalIndexRows.rows.length !== vaultIds.length) {
+            if (finalIndexRows.length !== vaultIds.length) {
               throw new Error("CONTEXT_REVISION_CHANGED");
             }
-            const finalCombinedIndex = combineVaultIndexRows(
-              finalIndexRows.rows,
-            );
+            const finalCombinedIndex = combineVaultIndexRows(finalIndexRows);
             const finalRevisionSet = reasoningRevisionSetFromRows(
               requestedSpace,
-              finalIndexRows.rows,
+              finalIndexRows,
               String(
                 finalCombinedIndex.retrieval_configuration_version ?? "rrf-v1",
               ),

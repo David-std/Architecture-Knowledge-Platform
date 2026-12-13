@@ -7,9 +7,20 @@
  * AKP_VISUAL_ENABLED=true.
  */
 import { TrustTier, type SearchHit } from "@akp/contracts";
-import type { Postgres } from "@akp/postgres";
+import {
+  readVisualPageUnits,
+  searchVisualPages,
+  type Postgres,
+  type VisualPageUnitRow,
+} from "@akp/postgres";
 
 const PAGES_CONSIDERED = 20;
+
+/** A page unit with the governance values its hit carries. */
+type PageUnit = VisualPageUnitRow & {
+  trust_tier: SearchHit["trust"];
+  lifecycle: SearchHit["lifecycle"];
+};
 const EXCERPT_CHARACTERS = 900;
 
 export function visualChannelEnabled(
@@ -49,28 +60,6 @@ export async function embedVisualQuery(
   return { vector, descriptor: body.descriptor };
 }
 
-interface PageRow {
-  source_id: string;
-  page: number;
-  similarity: number;
-}
-
-interface UnitRow {
-  unit_id: string;
-  document_id: string;
-  vault_id: string;
-  body: string;
-  heading_path: string[];
-  path: string;
-  title: string;
-  type: string;
-  trust_tier: SearchHit["trust"];
-  lifecycle: SearchHit["lifecycle"];
-  refresh_status: string;
-  current_revision: string;
-  external_id: string | null;
-}
-
 /** Pages that look like the query, as hits on their extracted documents. */
 export async function visualHits(
   db: Postgres,
@@ -87,46 +76,29 @@ export async function visualHits(
   const { vector, descriptor } = await (input.embed ?? embedVisualQuery)(
     input.query,
   );
-  const literal = `[${vector.join(",")}]`;
-  const pages = await db.pool.query<PageRow>(
-    `select source_id,page,
-            1 - (embedding::vector(${descriptor.dimensions}) <=> $5::vector(${descriptor.dimensions})) similarity
-       from visual_page_embeddings
-      where space_id=$1 and vault_id=any($2::uuid[])
-        and model=$3 and model_revision=$4 and dimensions=${descriptor.dimensions}
-      order by embedding::vector(${descriptor.dimensions}) <=> $5::vector(${descriptor.dimensions})
-      limit ${PAGES_CONSIDERED}`,
-    [
-      input.spaceId,
-      input.vaultIds,
-      descriptor.model,
-      descriptor.modelRevision,
-      literal,
-    ],
-  );
+  const pages = await searchVisualPages(db, {
+    spaceId: input.spaceId,
+    vaultIds: input.vaultIds,
+    model: descriptor.model,
+    modelRevision: descriptor.modelRevision,
+    dimensions: descriptor.dimensions,
+    queryVector: `[${vector.join(",")}]`,
+    limit: PAGES_CONSIDERED,
+  });
   const floor = input.minimumTrust
     ? TrustTier.options.indexOf(input.minimumTrust)
     : -1;
   const hits: SearchHit[] = [];
   const seenDocuments = new Set<string>();
-  for (const page of pages.rows) {
+  for (const page of pages) {
     if (hits.length >= input.limit) break;
-    const units = await db.pool.query<UnitRow>(
-      `select u.id unit_id,u.document_id,d.vault_id,u.body,u.heading_path,
-              d.path,d.title,d.type,d.trust_tier,d.lifecycle,d.refresh_status,
-              d.current_revision,d.external_id
-         from knowledge_units u
-         join knowledge_documents d on d.id=u.document_id
-        where u.space_id=$1 and d.vault_id=any($2::uuid[])
-          and $3=any(u.source_ids)
-          and u.locator->>'page'=$4
-          and not u.container_only
-          and d.lifecycle in ('ACTIVE','DISPUTED')
-        order by u.structural_order
-        limit 12`,
-      [input.spaceId, input.vaultIds, page.source_id, String(page.page)],
-    );
-    const readable = units.rows.filter(
+    const units = (await readVisualPageUnits(db, {
+      spaceId: input.spaceId,
+      vaultIds: input.vaultIds,
+      sourceId: page.source_id,
+      page: page.page,
+    })) as PageUnit[];
+    const readable = units.filter(
       (unit) =>
         input.authorize(unit.path, unit.vault_id) &&
         TrustTier.options.indexOf(unit.trust_tier) >= floor,

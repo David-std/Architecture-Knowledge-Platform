@@ -4607,6 +4607,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/context-packets.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/context-revision-set.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4647,6 +4652,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/knowledge-retrieval-as-of.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/knowledge-retrieval-document-channels.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4662,6 +4672,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/knowledge-retrieval-readiness.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/knowledge-retrieval-records.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4673,6 +4688,11 @@
     },
     {
       "path": "packages/postgres/src/knowledge-retrieval-vector.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-visual.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
