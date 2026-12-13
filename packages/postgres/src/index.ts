@@ -49,6 +49,7 @@ export * from "./evaluation-runs.js";
 export * from "./code-knowledge-links.js";
 export * from "./schema-dry-runs.js";
 export * from "./ingest-jobs.js";
+export * from "./audit-export-records.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;
