@@ -13,6 +13,10 @@ export const pureModuleDependencies = Object.freeze({
   "@akp/project-adapter": ["@akp/contracts"],
   "@akp/retrieval": ["@akp/contracts"],
   "@akp/validation": ["@akp/contracts"],
+  // Client surfaces reach business rules only through the API: no
+  // persistence, application or retrieval package of their own.
+  "@akp/mcp": ["@akp/contracts", "@akp/observability"],
+  "@akp/web": [],
 });
 
 export function validateModuleGraph(manifests) {
