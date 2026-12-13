@@ -290,6 +290,17 @@ Schema dry-run is read-only. Error Book entries can become regression evals;
 audit views remain scope-controlled. Resolve recurring failures only after
 verification evidence exists.
 
+## Provider usage record
+
+Record which optional providers this deployment configures and uses. With the stack running and an admin token:
+
+```powershell
+$env:AKP_OPERATOR_TOKEN = "<admin token>"
+node scripts/report-deployment-provider-usage.mjs --env-file .env --extractor-url http://127.0.0.1:8090 --api-url http://127.0.0.1:8080
+```
+
+The report lands in `reports/local/deployment-provider-usage.{json,md}` (ignored by Git) and holds names, counts and local/remote endpoint classes only. API counters reset when the API restarts; extraction counts come from the job history. See [provider activation](../architecture/provider-activation.md).
+
 ## Backup and managed-Git restore
 
 ```powershell

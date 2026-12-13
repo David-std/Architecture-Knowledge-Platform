@@ -787,6 +787,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/project-code-isolation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/projection-vector-preservation.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -798,6 +803,11 @@
     },
     {
       "path": "apps/api/test/projects-code-graph.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/provider-activation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1887,6 +1897,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/extraction-activation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/ingest-transition.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2038,6 +2053,11 @@
     },
     {
       "path": "apps/worker/test/external-work-connectors.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/extraction-activation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2938,6 +2958,11 @@
     },
     {
       "path": "docs/architecture/modules.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/provider-activation.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -4577,7 +4602,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/observability/src/provider-activation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/observability/test/bridge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/observability/test/provider-activation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4628,6 +4663,11 @@
     },
     {
       "path": "packages/postgres/src/epistemic-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/extraction-provider-activation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4763,6 +4803,11 @@
     },
     {
       "path": "packages/postgres/test/authorization-port.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/extraction-provider-activation.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6360,6 +6405,16 @@
       "path": "scripts/report-architecture-inventory.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/report-deployment-provider-usage.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/report-deployment-provider-usage.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "scripts/report-iteration-label-names.mjs",

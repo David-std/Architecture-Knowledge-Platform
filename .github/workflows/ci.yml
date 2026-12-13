@@ -37,6 +37,8 @@ jobs:
         run: node --test scripts/minio-query-string-interop.test.mjs
       - name: Verify document classification benchmark scoring
         run: pnpm classification:benchmark:test
+      - name: Verify deployment provider usage report
+        run: pnpm providers:usage:test
       - run: pnpm audit --audit-level high
       - name: Verify frozen S2 source-span holdout
         run: node scripts/validate-s2-span-holdout.mjs --self-test
