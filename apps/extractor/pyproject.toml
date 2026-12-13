@@ -22,6 +22,9 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy providers are intentionally opt-in. The deterministic adapter remains
 # the only default path; installing an extra does not select that provider.
+# On Linux the plain `docling` extra resolves PyTorch from PyPI, which pulls
+# NVIDIA's proprietary CUDA wheels. Use `docling-cpu` for any image or
+# environment that is distributed or used for benchmarks.
 docling = ["docling>=2.0,<3"]
 # CPU provider profile keeps the same PyTorch/TorchVision versions.
 docling-cpu = [

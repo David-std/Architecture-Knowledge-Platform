@@ -13,7 +13,7 @@ from app.adapters.docling_native import (
 from app.adapters.docling_native import (
     document_from_docling_conversion,
 )
-from app.adapters.optional import DoclingAdapter
+from app.adapters.optional import DOCLING_LAYOUT_REPOSITORY, DoclingAdapter
 from app.ports import DocumentExtractionRequest, DocumentIntelligenceError
 
 
@@ -120,6 +120,13 @@ def test_explicit_tesseract_cli_ocr_is_passed_to_docling_pdf_pipeline(
             self.do_ocr = False
             self.do_table_structure = False
             self.document_timeout = 0.0
+            self.layout_options = Spec(
+                model_spec=Spec(repo_id=DOCLING_LAYOUT_REPOSITORY, revision="main")
+            )
+
+    class Spec(SimpleNamespace):
+        def model_copy(self, *, update: dict[str, object]) -> Spec:
+            return Spec(**{**vars(self), **update})
 
     class CliOptions:
         def __init__(self, *, lang: list[str], scale: float) -> None:
@@ -142,6 +149,7 @@ def test_explicit_tesseract_cli_ocr_is_passed_to_docling_pdf_pipeline(
     pipeline_options.PdfPipelineOptions = Pipeline  # type: ignore[attr-defined]
     pipeline_options.TesseractCliOcrOptions = CliOptions  # type: ignore[attr-defined]
     converter_module.PdfFormatOption = lambda *, pipeline_options: pipeline_options  # type: ignore[attr-defined]
+    converter_module.ImageFormatOption = lambda *, pipeline_options: pipeline_options  # type: ignore[attr-defined]
     converter_module.DocumentConverter = lambda **kwargs: kwargs  # type: ignore[attr-defined]
     source = tmp_path / "scanned.pdf"
     source.write_bytes(b"%PDF-synthetic-test-only")

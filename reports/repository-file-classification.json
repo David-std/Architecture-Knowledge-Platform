@@ -1217,6 +1217,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/extractor/tests/test_model_pins.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/extractor/tests/test_native_providers.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3555,6 +3560,11 @@
       "path": "evals/schemas/retrieval-case.schema.json",
       "category": "PRODUCT_CONTRACT",
       "reason": "evaluation case schema contract"
+    },
+    {
+      "path": "LICENSE",
+      "category": "PRODUCT_CONTRACT",
+      "reason": "configuration or policy contract"
     },
     {
       "path": "ops/otel-collector.yaml",
@@ -6755,6 +6765,11 @@
       "path": "test/fixtures/vault/README.md",
       "category": "FIXTURE_GENERIC",
       "reason": "portable test or evaluation fixture"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
     },
     {
       "path": "tsconfig.base.json",

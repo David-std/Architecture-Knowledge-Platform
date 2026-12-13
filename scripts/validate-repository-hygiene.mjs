@@ -29,6 +29,7 @@ const allowedRootFiles = new Set([
   "CONTRIBUTING.md",
   "LICENSE",
   "LICENSE.md",
+  "THIRD_PARTY_NOTICES.md",
   "README.md",
   ".dockerignore",
   "Dockerfile",
@@ -107,7 +108,7 @@ function classify(file) {
     return ["GENERATED_CANONICAL", "reproducible product report"];
   }
   if (
-    /^(?:docs\/|README\.md$|AGENTS\.md$|ARCHITECTURE\.md$|CONTRIBUTING\.md$|CHANGELOG\.md$)/.test(
+    /^(?:docs\/|README\.md$|AGENTS\.md$|ARCHITECTURE\.md$|CONTRIBUTING\.md$|CHANGELOG\.md$|THIRD_PARTY_NOTICES\.md$)/.test(
       file,
     )
   ) {

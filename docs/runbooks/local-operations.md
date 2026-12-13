@@ -367,7 +367,18 @@ uv run --locked --extra docling-cpu python -c "import torch; print(torch.__versi
 
 Select `docling-cpu` on every `uv run` that needs this environment. It installs the optional Docling provider and pins the same Torch, TorchVision and Docling Core versions as the existing provider lock, with CPU wheels on Linux and Windows. The [explicit PyTorch index](https://docs.astral.sh/uv/guides/integration/pytorch/#configuring-accelerators-with-optional-dependencies) is scoped to those packages. Provider selection remains an explicit extractor configuration decision.
 
-The CPU profile conflicts with the normal `docling` extra to prevent mixing incompatible accelerator sources. Use the normal profile for the existing accelerator setup; base installation still excludes heavyweight providers. CI selects the CPU profile for native Docling and OCR tests and asserts `torch.version.cuda is None` before extraction.
+The CPU profile conflicts with the plain `docling` extra to prevent mixing incompatible accelerator sources. `docling-cpu` is the documented Docling profile: CI and the document-intelligence benchmark select it and assert `torch.version.cuda is None` before extraction. Do not use the plain `docling` extra for a distributed image, a shared environment or benchmark evidence: on Linux it installs PyTorch from PyPI, which pulls NVIDIA's proprietary CUDA libraries (see the [third-party license audit](../architecture/third-party-license-audit.md)). It remains only for an operator's own GPU host, where that operator accepts NVIDIA's terms. The base installation still excludes heavyweight providers.
+
+### Model downloads
+
+Docling and the visual channel download model weights on first use; AKP requests each one at a fixed revision so that a rebuild fetches the same files the license audit recorded:
+
+- Docling's layout model `docling-project/docling-layout-heron` is pinned by the extractor (`DOCLING_LAYOUT_REVISION` in `apps/extractor/app/adapters/optional.py`) for PDF and image conversion. If a Docling upgrade changes its default layout repository, conversion fails closed with `DOCLING_LAYOUT_MODEL_UNPINNED` until the new model is audited and pinned.
+- RapidOCR, Docling's automatic OCR engine, downloads PP-OCR files from URLs under the locked `rapidocr` release tag, each listed with a SHA-256 in that release. Upgrading `rapidocr` in `uv.lock` is what changes them.
+- TableFormer comes from `docling-project/docling-models` at the tag the locked Docling release requests.
+- The visual encoder defaults to `google/siglip2-base-patch16-224` at commit `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`. `AKP_VISUAL_MODEL_REVISION` overrides it; another `AKP_VISUAL_MODEL` has no default commit, so set its revision explicitly.
+
+With `AKP_LOCAL_FILES_ONLY=true` the visual encoder loads only files already in the Hugging Face cache.
 
 ## Recover missing or corrupt historical source projections
 

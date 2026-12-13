@@ -315,6 +315,10 @@ Start with:
 - [Contributing](CONTRIBUTING.md)
 - [Release history](CHANGELOG.md)
 
+## License
+
+AKP is proprietary: all rights are reserved and no license is granted without written permission ([LICENSE](LICENSE)). Third-party components keep their own licenses. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the notices, source offers and model licenses that ship with AKP images, and the [third-party license audit](docs/architecture/third-party-license-audit.md) records every dependency, model and hosted service.
+
 ## Design boundary
 
 Imported vaults, source content, model output and connector payloads are inputs, not product configuration or authority. The generic runtime does not assume a particular organization, corpus, repository layout, course or developer workstation.

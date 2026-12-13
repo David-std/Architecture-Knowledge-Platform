@@ -19,6 +19,10 @@ from typing import Any, Protocol
 from PIL import Image
 
 DEFAULT_MODEL = "google/siglip2-base-patch16-224"
+# Hugging Face commit of DEFAULT_MODEL (read through the Hub API on 2026-12-13).
+# A branch such as ``main`` can move; a commit cannot, so the default download
+# is reproducible and matches the third-party license audit.
+DEFAULT_MODEL_REVISION = "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
 DEFAULT_DPI = 150
 _MAX_PAGES = 2000
 _MAX_IMAGE_SIDE = 2048
@@ -127,11 +131,27 @@ def configured_visual_encoder() -> VisualEncoder | None:
 
     if os.getenv("AKP_VISUAL_PROVIDER", "").strip().lower() != "siglip":
         return None
+    model, revision = configured_visual_model()
     return _cached_encoder(
-        os.getenv("AKP_VISUAL_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL,
-        os.getenv("AKP_VISUAL_MODEL_REVISION", "").strip() or None,
+        model,
+        revision,
         os.getenv("AKP_LOCAL_FILES_ONLY", "").strip().lower() in {"1", "true"},
     )
+
+
+def configured_visual_model() -> tuple[str, str | None]:
+    """The model ID and revision to load.
+
+    The default model is pinned to ``DEFAULT_MODEL_REVISION`` unless the
+    administrator sets ``AKP_VISUAL_MODEL_REVISION``. Another model has no
+    default commit, so its revision must be configured to be reproducible.
+    """
+
+    model = os.getenv("AKP_VISUAL_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    revision = os.getenv("AKP_VISUAL_MODEL_REVISION", "").strip() or None
+    if revision is None and model == DEFAULT_MODEL:
+        revision = DEFAULT_MODEL_REVISION
+    return model, revision
 
 
 _ENCODERS: dict[tuple[str, str | None, bool], SiglipEncoder] = {}
