@@ -315,6 +315,7 @@ export function registerSessionRoutes(
       }
       const handoffs = await listWorkspaceHandoffsForRecipient(db, {
         actorId: actor.id,
+        principalId: actor.principalId,
         spaceId,
         vaultId,
       });

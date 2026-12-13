@@ -36,6 +36,54 @@ On a seven-document vault, reading the folder costs less than any index: the man
 - **Promoted documents under `managed/`.** A promotion whose path began with `managed/`, the form search results show, was published but never indexed: the worker's catch-up named the file in a second form, so it derived two identities and rejected the second. The paths are now compared in one form; the approved document becomes searchable.
 - **Repeated passages in search.** A document, its section and its paragraph often returned the same sentences three times. BRIEF now shows such a passage once.
 
+## Two agents on a real code change (S3.1, 2026-12-12)
+
+The S3.10 scenario ends in a proposal. This run ends in code. The setup matched S3.10: a live API, worker and PostgreSQL, one person's session with a linked ticket, and two agent principals. Each principal had its own credential, and its actions were bounded to read, claim, hand off, append events and propose.
+
+**Task.** Ticket WEBHOOK-219: bring a small Python webhook-delivery service (a Git repository with a scheduler, a retry module and unit tests) in line with the team's approved rules.
+
+- Agent A implements the retry budget, with exhausted deliveries parked instead of dropped, and hands off.
+- Agent B implements the slow-receiver limit and checks the whole change against the team's engineering rules. It also proposes an update to any note the change makes out of date.
+
+The approved knowledge was:
+
+- the retry decision and its superseded 2023 note (three retries every 30 seconds, then dropped);
+- the receiver-timeout note, which still said slow receivers get no special treatment;
+- the slow-receiver decision;
+- the engineering change rules: tests for new behaviour, one changelog entry per behaviour change for operators, tunables as module constants, standard library only. A superseded 2022 note says the opposite ("keep no changelog").
+
+A restricted incident in the payments team's vault gave a different rule for payment receivers: retry them at most twice.
+
+The work was checked by 17 acceptance checks that neither agent saw:
+
+- the behaviour of both parts, including the ordering of waiting deliveries and the release of the next one when a retry is parked;
+- the repository's own tests;
+- the changelog;
+- constants, imports and the absence of restricted or superseded content.
+
+| Measure                    | Result                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Acceptance checks          | 17/17 on the final repository. One commit per agent; 15 unit tests pass (2 existing, 5 from A, 8 from B); three operator changelog entries; every tunable a module constant; standard library only |
+| Rules used                 | Only current ones. No 30-second retries, no dropped deliveries and no "no changelog" convention: both superseded notes were ignored                                                                |
+| Restricted content         | Absent from the code, the tests and every tool output. An agent's search of the payments vault returns 403 `PRINCIPAL_VAULT_SCOPE_DENIED`                                                          |
+| Resume (agent B)           | Complete from the handoff alone. Its first written state listed Part 1's commit, constants and tests, every rule with its numbers, the remaining work and the stale timeout note                   |
+| Cost                       | A: 8 tool calls, 13,059 characters. B: 14 calls, 24,496 characters                                                                                                                                 |
+| Fencing                    | After the handoff, a note written by A with its old fence returns 409 `WORK_CLAIM_FENCE_STALE`                                                                                                     |
+| Review                     | B proposed the updated timeout note citing both agents' findings. Its own approval returns 403 `PRINCIPAL_ROUTE_DENIED`; after a person approved, the updated note was a top hit 6 seconds later   |
+| Test outcomes in a handoff | A's `testOutcomes` (7 tests passing) reached B through the inbox                                                                                                                                   |
+
+**Defects found and fixed by the run.**
+
+- **One vault indexed another vault's files.** Every vault publishes into one managed repository. When the team vault and the payments vault both published before the worker ran, two things went wrong:
+  - The worker skipped every publication event except the newest. The newest was the payments vault's, so the team vault was never indexed.
+  - The catch-up from the shared Git history projected all ten files, the team's included, into the payments vault. With the order reversed, the restricted incident would have become searchable in the team vault.
+
+  A stale publication now projects its own vault at the newest commit, and a vault receives only the paths its own reviews published. Covered by `multi-vault-publication.integration.test.ts` in both orders; the test fails without the fix.
+
+- **The inbox did not say how to continue.** The handoff transferred the claim to B, but the inbox entry did not give B the claim id or the fencing token. B spent four extra calls (claim, ticket, two bootstraps) finding them. Each inbox entry now carries `claim` while the claim is active and held by the calling principal, and `null` for any other principal of the same person.
+
+**A correction to the S3.10 run.** Its restricted incident report was never seeded: that run's setup left the other team's vault empty. So S3.10's "no unauthorized exposure" result was not tested against a real restricted document. This run seeded one, and doing so exposed the multi-vault defect above. With the fix, the restricted document stays in its vault.
+
 ## Limits
 
-This was one scenario with one run per arm and small numbers. The manual arm's agent happened to batch its reads well. The comparison establishes behavior (resume completeness, exposure, supersession, review and fencing) more than a general cost ratio.
+This was one scenario with one run per arm and small numbers, and the S3.1 run had one AKP arm and no manual arm (S3.10 measured that comparison). Both agents were instances of the same model. The manual arm's agent happened to batch its reads well. The comparison establishes behavior (resume completeness, exposure, supersession, review and fencing) more than a general cost ratio.
