@@ -437,29 +437,59 @@ export async function transformedRetrievalQueries(input: {
 export function lexicalRowKey(row: LexicalSearchRow): string {
   return `${row.id}:${row.unit_id ?? ""}`;
 }
+/**
+ * Merges lexical rows of the original query and its transformed variants.
+ * Lexical scores of different query texts are not comparable (a translated
+ * query can outscore the original only because it matches a longer document
+ * in the other language), so rows are merged by their rank within their own
+ * query: the variants interleave, the original query wins ties, and a unit
+ * found by several queries keeps its best rank. With one query this is the
+ * plain score order.
+ */
 export function mergeLexicalRows(
   rows: readonly LexicalSearchRow[],
 ): LexicalSearchRow[] {
-  const best = new Map<string, LexicalSearchRow>();
+  const byQuery = new Map<number, LexicalSearchRow[]>();
   for (const row of rows) {
-    const key = lexicalRowKey(row);
-    const current = best.get(key);
-    if (
-      !current ||
-      Number(row.score) > Number(current.score) ||
-      (Number(row.score) === Number(current.score) &&
-        current.query_variant_kind !== undefined &&
-        row.query_variant_kind === undefined)
-    ) {
-      best.set(key, row);
+    const query = row.query_variant_ordinal ?? -1;
+    const list = byQuery.get(query);
+    if (list) list.push(row);
+    else byQuery.set(query, [row]);
+  }
+  const byScore = (left: LexicalSearchRow, right: LexicalSearchRow) =>
+    Number(right.score) - Number(left.score) ||
+    String(left.id).localeCompare(String(right.id)) ||
+    String(left.unit_id ?? "").localeCompare(String(right.unit_id ?? ""));
+  const best = new Map<
+    string,
+    { row: LexicalSearchRow; rank: number; query: number }
+  >();
+  for (const [query, list] of byQuery) {
+    const seen = new Set<string>();
+    let rank = 0;
+    for (const row of [...list].sort(byScore)) {
+      const key = lexicalRowKey(row);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rank += 1;
+      const current = best.get(key);
+      if (
+        !current ||
+        rank < current.rank ||
+        (rank === current.rank && query < current.query)
+      ) {
+        best.set(key, { row, rank, query });
+      }
     }
   }
-  return [...best.values()].sort(
-    (left, right) =>
-      Number(right.score) - Number(left.score) ||
-      String(left.id).localeCompare(String(right.id)) ||
-      String(left.unit_id ?? "").localeCompare(String(right.unit_id ?? "")),
-  );
+  return [...best.values()]
+    .sort(
+      (left, right) =>
+        left.rank - right.rank ||
+        left.query - right.query ||
+        byScore(left.row, right.row),
+    )
+    .map((entry) => entry.row);
 }
 export function vectorRowKey(row: VectorSearchRow): string {
   return `${row.generation_id}:${row.unit_id}`;
