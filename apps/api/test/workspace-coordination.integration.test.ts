@@ -687,6 +687,29 @@ describe("workspace coordination integration", () => {
     });
     expect(inboxHandoff?.handoffEventId).toMatch(/^[1-9][0-9]*$/);
 
+    // The queued handoff is durable state, not process memory: restart the
+    // API and resume the receiver from a new instance.
+    await app.close();
+    app = (await import("../src/server.js")).buildServer();
+    await app.ready();
+    const inboxAfterRestart = await app.inject({
+      method: "GET",
+      url: `/v1/workspace/handoffs/inbox?spaceId=${spaceId}&vaultId=${vaultId}`,
+      headers: receiverAgentHeaders,
+    });
+    expect(inboxAfterRestart.statusCode).toBe(200);
+    expect(
+      (
+        inboxAfterRestart.json() as {
+          handoffs: Array<{ handoffEventId: string; testOutcomes: string[] }>;
+        }
+      ).handoffs.find(
+        (entry) => entry.handoffEventId === inboxHandoff!.handoffEventId,
+      ),
+    ).toMatchObject({
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
+    });
+
     const handoffImportIdempotencyKey = `handoff-import-${randomUUID()}`;
     const importedHandoff = await app.inject({
       method: "POST",
