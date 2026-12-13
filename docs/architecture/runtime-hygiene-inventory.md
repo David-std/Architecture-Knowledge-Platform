@@ -44,12 +44,10 @@ Every `s2-*` module got a real reference check covering imports, package re-expo
 
 ## 3. Third-party providers and dependencies (S4)
 
-Every optional provider still has runtime consumers, so none was removed:
+Marker and Chunkr were retired on 2026-12-12 by the owner's decision: Docling is the one structured provider and Tesseract the deterministic OCR fallback. Every remaining optional provider has runtime consumers:
 
 | Provider                           | Runtime consumers                                                                                                      | Activation                                                       |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Marker (`marker-pdf`)              | `apps/extractor/app/adapters/marker_native.py`, `optional.py`, `registry.py`, `document_intelligence.py`               | `marker` extra + `AKP_DOCUMENT_INTELLIGENCE_SELECTION`           |
-| Chunkr (`chunkr-ai`)               | `adapters/chunkr_async.py`, `chunkr_runtime.py`, `registry.py`, `main.py` (`AKP_CHUNKR_MODE`)                          | `chunkr` extra; cloud mode sends documents off-host              |
 | Docling                            | `adapters/docling_native.py`, `registry.py`; benchmark workflow                                                        | `docling` / `docling-cpu` extras                                 |
 | Tesseract OCR                      | `adapters/ocr_local.py`, `registry.py`; extractor Dockerfile                                                           | Installed in the image; deterministic fallback for scans         |
 | Remote transcription (Whisper API) | `adapters/transcription.py`                                                                                            | `AKP_TRANSCRIPTION_ENDPOINT` / `_API_KEY`                        |

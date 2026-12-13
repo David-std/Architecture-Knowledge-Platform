@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from .adapters.base import infer_media_type
 from .adapters.deterministic import DeterministicTextAdapter
 from .adapters.ocr_local import TesseractOcrAdapter
-from .adapters.optional import ChunkrAdapter, DoclingAdapter, MarkerAdapter
+from .adapters.optional import DoclingAdapter
 from .adapters.transcription import OpenAICompatibleTranscriptionAdapter
 from .models import DocumentArtifact
 from .ports import (
@@ -223,13 +223,6 @@ class ExtractorRegistry:
         # NO_PAID unless it explicitly declares itself local.
         return not availability.local
 
-    @staticmethod
-    def _chunkr_opt_in(request: DocumentExtractionRequest, preferred: str) -> bool:
-        return (
-            preferred == "chunkr"
-            or request.configuration.get("chunkr_opt_in") is True
-        )
-
     def _policy_rejection(
         self,
         name: str,
@@ -243,15 +236,13 @@ class ExtractorRegistry:
             return "PRIVACY_POLICY_LOCAL_ONLY"
         if request.cost_policy == CostPolicy.NO_PAID and self._is_paid_remote(availability):
             return "COST_POLICY_NO_PAID"
-        if name == "chunkr" and not self._chunkr_opt_in(request, preferred):
-            return "CHUNKR_REQUIRES_EXPLICIT_OPT_IN"
-        # Docling and Marker are serious but heavyweight structured providers.
-        # Merely installing the extra must not silently change the default
-        # extraction semantics. A benchmark selection or explicit per-request
-        # provider choice is required. Chunkr has its own explicit opt-in gate;
-        # transcription is allowed when it is the requested media capability.
+        # Docling is a serious but heavyweight structured provider. Merely
+        # installing the extra must not silently change the default extraction
+        # semantics. A benchmark selection or explicit per-request provider
+        # choice is required; transcription is allowed when it is the
+        # requested media capability.
         if (
-            name in {"docling", "marker"}
+            name == "docling"
             and availability.benchmark_required
             and preferred != name
         ):
@@ -272,7 +263,7 @@ class ExtractorRegistry:
 
     @staticmethod
     def _supports_ocr(name: str, availability: AdapterAvailability) -> bool:
-        return availability.ocr or name in {"tesseract-ocr", "docling", "marker"}
+        return availability.ocr or name in {"tesseract-ocr", "docling"}
 
     @staticmethod
     def _rank(
@@ -299,23 +290,15 @@ class ExtractorRegistry:
                 return (-8_000, rule.priority, "local-ocr-required")
             if name == "docling":
                 return (-7_500, rule.priority, "structured-ocr-required")
-            if name == "marker":
-                return (-7_400, rule.priority, "structured-ocr-required")
         if request.formula or complexity == "formula":
-            if name == "marker":
-                return (-7_000, rule.priority, "formula-capability")
             if name == "docling":
                 return (-6_800, rule.priority, "formula-capability")
         if request.tables or complexity == "table-heavy":
             if name == "docling":
                 return (-6_500, rule.priority, "table-structure-capability")
-            if name == "marker":
-                return (-6_300, rule.priority, "table-structure-capability")
         if complexity in {"complex", "scanned"}:
             if name == "docling":
                 return (-6_000, rule.priority, "complex-structure-capability")
-            if name == "marker":
-                return (-5_900, rule.priority, "complex-structure-capability")
         if media_type in {"text/plain", "text/markdown", "text/html"} or media_type.startswith(
             ("application/json", "application/xml", "application/javascript")
         ):
@@ -329,8 +312,6 @@ class ExtractorRegistry:
         } and complexity in {"simple", "digital"}:
             if name == "docling":
                 return (-5_000, rule.priority, "configured-structured-document-provider")
-        if name == "chunkr":
-            return (-4_800, rule.priority, "explicit-chunkr-capability")
         if name == "deterministic-baseline":
             return (-1_000, rule.priority, "deterministic-fallback")
         return (0, rule.priority, "configured-candidate")
@@ -428,7 +409,7 @@ class ExtractorRegistry:
         reason = rank[2]
         warnings = [f"{name}:{rejection}" for name, rejection in rejected.items()]
         optional_structured_candidates = {
-            name for name in candidates if name in {"docling", "marker", "chunkr"}
+            name for name in candidates if name == "docling"
         }
         if (
             optional_structured_candidates
@@ -580,32 +561,6 @@ def build_default_registry() -> ExtractorRegistry:
             "table-heavy",
         },
         priority=50,
-    )
-    registry.register(
-        MarkerAdapter(),
-        media={"application/pdf"},
-        complexities={"complex", "scanned", "formula", "table-heavy"},
-        priority=60,
-    )
-    registry.register(
-        ChunkrAdapter(),
-        media={
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "image/png",
-            "image/jpeg",
-        },
-        complexities={
-            "simple",
-            "digital",
-            "complex",
-            "scanned",
-            "formula",
-            "table-heavy",
-        },
-        priority=70,
     )
     registry.register(
         OpenAICompatibleTranscriptionAdapter(),

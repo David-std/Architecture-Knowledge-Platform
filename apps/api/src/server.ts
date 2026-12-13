@@ -59,7 +59,6 @@ import { registerContextFabricRoutes } from "./routes/context-fabric.js";
 import { registerDecisionWorkflowRoutes } from "./routes/decision-workflow.js";
 import { registerWorkspacePresenceRoutes } from "./routes/workspace-presence.js";
 import { registerGovernanceRoutes } from "./routes/governance.js";
-import { registerProviderTaskRoutes } from "./routes/provider-tasks.js";
 import { registerOperatorRoutes } from "./routes/operator.js";
 import { registerAuthentication } from "./auth.js";
 import { registerWriteIdempotency } from "./idempotency.js";
@@ -358,7 +357,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
-  registerProviderTaskRoutes(app, db);
   registerOperatorRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.

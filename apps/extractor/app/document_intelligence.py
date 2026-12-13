@@ -1,7 +1,7 @@
 """Stable import surface for the document-intelligence port and registry."""
 
 from .adapters.deterministic import DeterministicTextAdapter
-from .adapters.optional import ChunkrAdapter, DoclingAdapter, MarkerAdapter
+from .adapters.optional import DoclingAdapter
 from .models import DocumentArtifact, StructuralLocator
 from .ports import (
     AdapterAvailability,
@@ -17,7 +17,6 @@ __all__ = [
     "AdapterAvailability",
     "CapabilityNotConfigured",
     "CapabilityStatus",
-    "ChunkrAdapter",
     "DeterministicTextAdapter",
     "DoclingAdapter",
     "DocumentArtifact",
@@ -25,7 +24,6 @@ __all__ = [
     "DocumentIntelligenceError",
     "DocumentIntelligencePort",
     "ExtractorRegistry",
-    "MarkerAdapter",
     "RoutingDecision",
     "StructuralLocator",
     "default_registry",

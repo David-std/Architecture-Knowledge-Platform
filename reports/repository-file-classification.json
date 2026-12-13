@@ -417,11 +417,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/provider-tasks.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/retrieval-settings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1102,27 +1097,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/extractor/app/adapters/chunkr_async.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/extractor/app/adapters/chunkr_runtime.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/extractor/app/adapters/deterministic.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/extractor/app/adapters/docling_native.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/extractor/app/adapters/marker_native.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1172,11 +1152,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/extractor/app/provider_task_journal.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/extractor/app/registry.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1203,11 +1178,6 @@
     },
     {
       "path": "apps/extractor/tests/test_capabilities.py",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/extractor/tests/test_chunkr_durability.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

@@ -22,9 +22,7 @@ const telemetry = new OpenTelemetryBridge();
 const knownExtractorProviders = new Set([
   "deterministic-baseline",
   "tesseract-ocr",
-  "chunkr",
   "docling",
-  "marker",
   "openai-compatible-transcription",
 ]);
 

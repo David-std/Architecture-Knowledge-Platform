@@ -1086,9 +1086,6 @@ export function registerOperatorRoutes(
       ]);
       return sanitizeOperationalValue({
         job: row,
-        providerTasks:
-          (row.stage_outputs as Record<string, unknown> | null)
-            ?.providerTasks ?? {},
         events: events.rows,
         outbox: outbox.rows,
       });

@@ -3983,50 +3983,6 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
-  /internal/provider-tasks:
-    post:
-      tags: [Ingestion]
-      operationId: journalProviderTask
-      security:
-        - providerTaskCallbackAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [provider, taskId, status]
-              properties:
-                jobId: { type: string, format: uuid }
-                sourceId: { type: string, format: uuid }
-                provider:
-                  type: string
-                  minLength: 1
-                  maxLength: 64
-                  pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
-                taskId: { type: string, minLength: 1, maxLength: 256 }
-                status:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                  pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-                taskType: { type: string, minLength: 1, maxLength: 80 }
-                mode: { type: string, minLength: 1, maxLength: 40 }
-                eventTime: { type: string, format: date-time }
-                metadata: { type: object, additionalProperties: true }
-      responses:
-        "202":
-          description: Provider task lifecycle update durably journaled or deduplicated.
-          content:
-            application/json:
-              schema: { type: object, additionalProperties: true }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "413": { $ref: "#/components/responses/TooLarge" }
-        "503": { $ref: "#/components/responses/ServiceUnavailable" }
-
   /v1/operator/me:
     get:
       tags: [Governance]
@@ -5374,11 +5330,6 @@ components:
       in: cookie
       name: akp_session
       description: HttpOnly session carrying the effective TokenScopeSet snapshot.
-    providerTaskCallbackAuth:
-      type: apiKey
-      in: header
-      name: x-akp-provider-task-token
-      description: Internal extractor/provider callback journal token.
   parameters:
     IdempotencyKey:
       in: header

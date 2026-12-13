@@ -16,10 +16,8 @@ from ..ports import (
     DocumentIntelligenceError,
 )
 from .base import infer_media_type
-from .chunkr_runtime import ChunkrAdapter
 from .docling_native import DoclingAdapter as _NativeDoclingAdapter
 from .docling_native import document_from_docling_conversion, map_docling_document
-from .marker_native import MarkerAdapter
 
 
 class DoclingAdapter(_NativeDoclingAdapter):
@@ -113,4 +111,4 @@ class DoclingAdapter(_NativeDoclingAdapter):
             raise DocumentIntelligenceError("DOCLING_EXTRACTION_FAILED") from error
 
 
-__all__ = ["ChunkrAdapter", "DoclingAdapter", "MarkerAdapter"]
+__all__ = ["DoclingAdapter"]

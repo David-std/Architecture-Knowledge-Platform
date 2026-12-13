@@ -11,7 +11,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 # These are bounded local runtime tools, not heavyweight VLM/provider models.
 # They make the default container capable of real OCR, scanned-PDF
-# rasterization and video audio demux while Docling/Marker remain opt-in extras.
+# rasterization and video audio demux while Docling remains an opt-in extra.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ffmpeg \
