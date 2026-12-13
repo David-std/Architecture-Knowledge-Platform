@@ -1,0 +1,555 @@
+{
+  "schemaVersion": 1,
+  "description": "Held-out labelled questions for the query router. Written before the shape-derived router was run on them and never used for tuning. Neutral domains different from the development pack (swimming pool, veterinary clinic, hotel, recycling center, community garden, museum, bicycle workshop); no concept of any real vault. Same classes, accepted intents and required channels as development.json.",
+  "classes": {
+    "lookup": {
+      "acceptedIntents": [
+        "CONCEPTUAL",
+        "EXACT_LOOKUP"
+      ],
+      "meaning": "One fact from one passage, asked with the source's own words."
+    },
+    "paraphrased": {
+      "acceptedIntents": [
+        "CONCEPTUAL"
+      ],
+      "meaning": "One fact, asked in everyday words that the source does not use."
+    },
+    "identifier-heavy": {
+      "acceptedIntents": [
+        "EXACT_LOOKUP",
+        "PROJECT_CODE"
+      ],
+      "meaning": "The question names a code, reference, version or symbol that must match literally."
+    },
+    "comparison": {
+      "acceptedIntents": [
+        "COMPARISON"
+      ],
+      "meaning": "Two or more named things set against each other."
+    },
+    "global-synthesis": {
+      "acceptedIntents": [
+        "GLOBAL_SYNTHESIS"
+      ],
+      "meaning": "A summary or overview across many documents."
+    },
+    "multi-hop": {
+      "acceptedIntents": [
+        "IMPACT_ANALYSIS"
+      ],
+      "meaning": "The answer needs a fact found through another fact (a chain of two or more passages)."
+    }
+  },
+  "requiredChannels": [
+    "exact",
+    "lexical",
+    "vector"
+  ],
+  "questions": [
+    {
+      "id": "lk-en-01",
+      "class": "lookup",
+      "language": "en",
+      "question": "How deep is the shallow end of the public swimming pool?"
+    },
+    {
+      "id": "lk-en-02",
+      "class": "lookup",
+      "language": "en",
+      "question": "What vaccines does a puppy need before its first walk outside?"
+    },
+    {
+      "id": "lk-en-03",
+      "class": "lookup",
+      "language": "en",
+      "question": "How long can a hotel guest leave luggage at the front desk after checkout?"
+    },
+    {
+      "id": "lk-en-04",
+      "class": "lookup",
+      "language": "en",
+      "question": "Which day is glass collected at the recycling center?"
+    },
+    {
+      "id": "lk-en-05",
+      "class": "lookup",
+      "language": "en",
+      "question": "How much water do tomato beds in the community garden need per week?"
+    },
+    {
+      "id": "lk-en-06",
+      "class": "lookup",
+      "language": "en",
+      "question": "When does the museum offer free admission for students?"
+    },
+    {
+      "id": "lk-en-07",
+      "class": "lookup",
+      "language": "en",
+      "question": "What tire pressure does the bike workshop recommend for city bikes?"
+    },
+    {
+      "id": "lk-es-01",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuántas personas caben en la piscina climatizada a la vez?"
+    },
+    {
+      "id": "lk-es-02",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿A qué hora termina el turno de urgencias de la clínica veterinaria?"
+    },
+    {
+      "id": "lk-es-03",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Qué documentos pide el hotel al registrarse?"
+    },
+    {
+      "id": "lk-es-04",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Se aceptan pilas usadas en el punto limpio?"
+    },
+    {
+      "id": "lk-es-05",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuánto cuesta alquilar una parcela en el huerto comunitario?"
+    },
+    {
+      "id": "lk-es-06",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Qué sala del museo expone la colección de cerámica?"
+    },
+    {
+      "id": "lk-es-07",
+      "class": "lookup",
+      "language": "es",
+      "question": "¿Cuánto tarda el taller en cambiar una cadena de bicicleta?"
+    },
+    {
+      "id": "pp-en-01",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "My dog keeps scratching his ears; should I bring him in or wait?"
+    },
+    {
+      "id": "pp-en-02",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Can I go swimming right after I eat lunch at the pool?"
+    },
+    {
+      "id": "pp-en-03",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "The room next door is really loud at night, what can I do?"
+    },
+    {
+      "id": "pp-en-04",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "I have an old fridge I want to get rid of, where does it go?"
+    },
+    {
+      "id": "pp-en-05",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Someone keeps taking vegetables from my plot, who handles that?"
+    },
+    {
+      "id": "pp-en-06",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "Am I allowed to take pictures of the paintings with my phone?"
+    },
+    {
+      "id": "pp-en-07",
+      "class": "paraphrased",
+      "language": "en",
+      "question": "My back wheel wobbles when I ride downhill, is that dangerous?"
+    },
+    {
+      "id": "pp-es-01",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Mi gato no quiere comer desde ayer, ¿es grave?"
+    },
+    {
+      "id": "pp-es-02",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Se me olvidó el gorro de baño, ¿puedo entrar igual?"
+    },
+    {
+      "id": "pp-es-03",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Llegamos muy tarde de noche, ¿alguien nos abre la puerta del hotel?"
+    },
+    {
+      "id": "pp-es-04",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Tengo muchas cajas de cartón de la mudanza, ¿qué hago con ellas?"
+    },
+    {
+      "id": "pp-es-05",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "Quiero plantar algo que crezca rápido este mes, ¿qué me recomiendan?"
+    },
+    {
+      "id": "pp-es-06",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "¿Puedo entrar al museo con un cochecito de bebé?"
+    },
+    {
+      "id": "pp-es-07",
+      "class": "paraphrased",
+      "language": "es",
+      "question": "La bici hace un ruido raro al frenar, ¿la tengo que llevar?"
+    },
+    {
+      "id": "id-en-01",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What does fault code F-221 mean on the pool's chlorine dosing pump?"
+    },
+    {
+      "id": "id-en-02",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Which room is booked under reservation RSV-90311?"
+    },
+    {
+      "id": "id-en-03",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What is the dosage listed for drug code VX-15 in the clinic formulary?"
+    },
+    {
+      "id": "id-en-04",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What is the default value of `pickup_window_days` in the recycling scheduler?"
+    },
+    {
+      "id": "id-en-05",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Which plot number is assigned to member GDN_0042?"
+    },
+    {
+      "id": "id-en-06",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "What changed in version 4.2.0 of the museum audio guide app?"
+    },
+    {
+      "id": "id-en-07",
+      "class": "identifier-heavy",
+      "language": "en",
+      "question": "Where is exhibit inventory number MUS-1987-033 currently on display?"
+    },
+    {
+      "id": "id-es-01",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué indica el error E07 en la máquina de calibrado de ruedas?"
+    },
+    {
+      "id": "id-es-02",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué tratamiento corresponde al protocolo VET-PR-12?"
+    },
+    {
+      "id": "id-es-03",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Cuál es el valor de max_guests en config/rooms.yaml?"
+    },
+    {
+      "id": "id-es-04",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿En qué contenedor va el residuo con código LER 20 01 36?"
+    },
+    {
+      "id": "id-es-05",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué parcela tiene asignado el riego automático RG-04?"
+    },
+    {
+      "id": "id-es-06",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué dice la cláusula 7.3 del reglamento de la piscina?"
+    },
+    {
+      "id": "id-es-07",
+      "class": "identifier-heavy",
+      "language": "es",
+      "question": "¿Qué cambió en la versión 1.8 del protocolo de check-in HTL-CHK?"
+    },
+    {
+      "id": "cp-en-01",
+      "class": "comparison",
+      "language": "en",
+      "question": "Compare the adult and child swimming lesson schedules."
+    },
+    {
+      "id": "cp-en-02",
+      "class": "comparison",
+      "language": "en",
+      "question": "What is the difference between a standard room and a superior room?"
+    },
+    {
+      "id": "cp-en-03",
+      "class": "comparison",
+      "language": "en",
+      "question": "Cats versus dogs: which needs more frequent check-ups at the clinic?"
+    },
+    {
+      "id": "cp-en-04",
+      "class": "comparison",
+      "language": "en",
+      "question": "Is the guided tour or the audio guide better for a first visit to the museum?"
+    },
+    {
+      "id": "cp-en-05",
+      "class": "comparison",
+      "language": "en",
+      "question": "How do raised beds and ground plots differ in yield and maintenance?"
+    },
+    {
+      "id": "cp-en-06",
+      "class": "comparison",
+      "language": "en",
+      "question": "Which is cheaper to repair, a road bike or an electric bike?"
+    },
+    {
+      "id": "cp-en-07",
+      "class": "comparison",
+      "language": "en",
+      "question": "Hard plastic vs soft plastic: which bin does each go in?"
+    },
+    {
+      "id": "cp-es-01",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Qué diferencia hay entre la entrada general y la entrada reducida del museo?"
+    },
+    {
+      "id": "cp-es-02",
+      "class": "comparison",
+      "language": "es",
+      "question": "Compara las tarifas de temporada alta y baja del hotel."
+    },
+    {
+      "id": "cp-es-03",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿En qué se distingue la vacuna anual de la de refuerzo en perros?"
+    },
+    {
+      "id": "cp-es-04",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Es mejor regar por goteo o por aspersión en el huerto?"
+    },
+    {
+      "id": "cp-es-05",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Qué piscina tiene más horario, la cubierta o la exterior?"
+    },
+    {
+      "id": "cp-es-06",
+      "class": "comparison",
+      "language": "es",
+      "question": "Comparar el servicio de reparación exprés con el estándar del taller."
+    },
+    {
+      "id": "cp-es-07",
+      "class": "comparison",
+      "language": "es",
+      "question": "¿Cuál recicla más material, el punto limpio fijo o el móvil?"
+    },
+    {
+      "id": "gs-en-01",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Give me an overview of all the hygiene rules across the pool documents."
+    },
+    {
+      "id": "gs-en-02",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Summarize the main complaints guests made in every hotel review."
+    },
+    {
+      "id": "gs-en-03",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "What themes come up across all the museum's exhibition notes?"
+    },
+    {
+      "id": "gs-en-04",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Across every clinic protocol, which steps mention owner consent?"
+    },
+    {
+      "id": "gs-en-05",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Write a global summary of how the recycling center handles hazardous waste."
+    },
+    {
+      "id": "gs-en-06",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "What does the whole collection of garden newsletters say about pests?"
+    },
+    {
+      "id": "gs-en-07",
+      "class": "global-synthesis",
+      "language": "en",
+      "question": "Give a synthesis of all the repair logs from the bike workshop this year."
+    },
+    {
+      "id": "gs-es-01",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Dame un panorama de todas las normas del huerto comunitario."
+    },
+    {
+      "id": "gs-es-02",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Resume los temas comunes a todos los protocolos de la clínica veterinaria."
+    },
+    {
+      "id": "gs-es-03",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "¿Qué problemas aparecen una y otra vez en los informes del hotel?"
+    },
+    {
+      "id": "gs-es-04",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Haz una síntesis de todas las guías de visita del museo."
+    },
+    {
+      "id": "gs-es-05",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "En conjunto, ¿qué dicen los documentos sobre la seguridad en la piscina?"
+    },
+    {
+      "id": "gs-es-06",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "Dame una visión global de las campañas de reciclaje de los últimos años."
+    },
+    {
+      "id": "gs-es-07",
+      "class": "global-synthesis",
+      "language": "es",
+      "question": "¿Cuáles son las recomendaciones que se repiten en todos los manuales del taller?"
+    },
+    {
+      "id": "mh-en-01",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Who signs off on purchases for the team that maintains the pool filters?"
+    },
+    {
+      "id": "mh-en-02",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "If the clinic changes its vaccine supplier, which treatment plans are affected?"
+    },
+    {
+      "id": "mh-en-03",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "What is the email of the curator of the gallery where the tapestry hangs?"
+    },
+    {
+      "id": "mh-en-04",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Which downstream schedules depend on the weekly room occupancy report?"
+    },
+    {
+      "id": "mh-en-05",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "What is the impact on the garden's watering plan if the well pump breaks?"
+    },
+    {
+      "id": "mh-en-06",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Which workshop mechanic trained the volunteer who fixes the rental bikes?"
+    },
+    {
+      "id": "mh-en-07",
+      "class": "multi-hop",
+      "language": "en",
+      "question": "Trace which procedures rely on the old hazardous waste form."
+    },
+    {
+      "id": "mh-es-01",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Quién aprueba los gastos del equipo que limpia la piscina exterior?"
+    },
+    {
+      "id": "mh-es-02",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "Si cierra el proveedor de semillas, ¿qué cultivos del huerto se ven afectados?"
+    },
+    {
+      "id": "mh-es-03",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Cuál es el teléfono del veterinario que dirige la sede donde está el quirófano nuevo?"
+    },
+    {
+      "id": "mh-es-04",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué informes dependen del registro diario de reservas del hotel?"
+    },
+    {
+      "id": "mh-es-05",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué impacto tiene en las visitas guiadas el cierre de la sala de escultura?"
+    },
+    {
+      "id": "mh-es-06",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "¿Qué voluntario formó a la persona que coordina el punto limpio móvil?"
+    },
+    {
+      "id": "mh-es-07",
+      "class": "multi-hop",
+      "language": "es",
+      "question": "Recorre la cadena de aprobaciones de una reparación de bicicleta en garantía."
+    }
+  ]
+}
