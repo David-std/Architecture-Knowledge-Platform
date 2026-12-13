@@ -202,7 +202,14 @@ describe("API runtime configuration", () => {
       maxOutputTokens: 256,
       reasoningEffort: null,
       retryUnboundValueOnce: false,
+      confirmQuoteSufficiency: true,
     });
+    expect(
+      loadApiRuntimeConfig({
+        ...base,
+        AKP_EVIDENCE_READER_CONFIRM_QUOTE: "false",
+      }).evidenceReader,
+    ).toMatchObject({ confirmQuoteSufficiency: false });
     expect(
       loadApiRuntimeConfig({
         ...base,
