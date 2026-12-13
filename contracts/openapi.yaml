@@ -799,7 +799,11 @@ paths:
       description: >
         List durable structured handoffs addressed to the authenticated user
         within one authorized space and vault. AGENT_PROCESS callers remain
-        constrained to the vault bound into their credential.
+        constrained to the vault bound into their credential. Each handoff
+        carries `claim` (claimId, fencingToken, leaseExpiresAt) while the
+        handed-off claim is still active and held by the calling principal,
+        and null otherwise, so another principal of the same person never
+        receives the fencing token.
       parameters:
         - name: spaceId
           in: query

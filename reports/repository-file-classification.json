@@ -722,6 +722,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/multi-vault-publication.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/offline-snapshot.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
