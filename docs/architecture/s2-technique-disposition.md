@@ -67,4 +67,4 @@ The server reads no `AKP_S2_*` flag. The one-release guard in `apps/api/src/runt
 - `s2_reviewed_source_propositions` keeps its rows. Dropping the table needs an owner-approved migration and a backup.
 - The three `UNIMPLEMENTED_GATE` techniques remain release gates, not code to remove.
 - The BGE rename guard is removed in the first release after 0.4.
-- Each retrieval channel's SQL moved from `apps/api/src/retrieval/query-knowledge.ts` to `@akp/postgres` (S5.2); index readiness, as-of, packet revalidation and the visual channel still query from the API.
+- Each retrieval channel's SQL moved from `apps/api/src/retrieval/query-knowledge.ts` to `@akp/postgres` (S5.2); index readiness, as-of, packet revalidation and the visual channel followed, so the retrieval layer issues no SQL.
