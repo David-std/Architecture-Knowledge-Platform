@@ -307,6 +307,17 @@ No abandoned runtime adapter or dangling optional config appears in the shipped 
 - [ ] S5.9 Update README/architecture diagrams/feature status to distinguish: supported default, configured optional, mocked only, measured and unmeasured.
 - [ ] S5.10 Obtain explicit owner review for merging the redesigned product or changing default RAG/OCR/model provider. Draft PR #38 cannot substitute a passing architectural gate for retrieval acceptance.
 
+**S5 status (2026-12-13, branch `chore/retire-marker-chunkr`).** No S5 item is ticked; none has the evidence its gate asks for.
+
+- S5.1: `41cd76b3` recorded the post-S2 inventory in the [runtime hygiene inventory](runtime-hygiene-inventory.md); a comparison of coupling removed against the S0 report has not been written.
+- S5.2: partly done. `routes/search.ts` is an HTTP adapter (6,406 to 688 lines) and ranking moved to `apps/api/src/retrieval/` and `@akp/retrieval`; per-channel SQL is still in `query-knowledge.ts` (3,168 lines), not in `@akp/postgres`.
+- S5.3, S5.4, S5.5: not started beyond the S2-era label and module removals listed in the changelog upgrade notes.
+- S5.6: the stage-label renames, retired evaluation routes and the Marker/Chunkr cutover were released with changelog upgrade notes; a full API/MCP naming review has not been done.
+- S5.7, S5.8: need integration, browser and MCP suites, a restore/rebuild and upgrade rehearsal and a real Team Node run; not run for this branch.
+- S5.9: `docs/status.md`, the roadmap and this file record supported, optional, retired and unmeasured capabilities; README diagrams have not been redrawn against that split.
+- S5.10: owner review is pending; PR #38 stays open and unmerged.
+- The stage also depends on S2.5, S2.6 (being measured) and S4.1–S4.5, S4.7–S4.9 (no evidence yet).
+
 ### S5 gate
 
 Source-level architecture reflects the documented module graph, no known critical duplicate authority remains, all active integrations have run-mode/contract/license evidence, backups and upgrade paths are proven, and all supported user journeys run in one reproducible Team Node profile. Unverified features must be removed from the main promise or marked experimental.
@@ -409,7 +420,7 @@ Long-running integration tests, DB migrations, real provider sandbox runs and A/
 1. **S1 source projection lifecycle:** current fallback makes a full Markdown draft; generative route compiles proposals. Determine the source-faithful representation persistence in both modes before altering lifecycle. No blind data migration.
 2. **S2 supported default:** keep `LAYERED` off as default until a new held-out evaluation demonstrates precision/recall/FAR/latency. Existing F3 AI grading explicitly failed numeric acceptance.
 3. **S3 priority:** the supported Team Context behavior may already be broad, but value relative to manual vault/issue tracking is not independently demonstrated. Build J3 first, not more event types.
-4. **S4 optional adapters:** Graphify CODE is a separate capability; Marker/Chunkr removal remains contingent on usage, fidelity and license. Jira/Linear simulated-only until live sandbox verification.
+4. **S4 optional adapters:** Graphify CODE is a separate capability; Marker/Chunkr were retired on 2026-12-12 (S4.6); Docling is the structured provider. Jira/Linear simulated-only until live sandbox verification.
 5. **S5 legacy removal:** remove obsolete aliases/duplicate code only with complete call-site inventory and one migration; no new permanent compatibility shims.
 6. **CI/branch:** PR #38 stays draft until the owner explicitly authorizes merge. If external CI remains pending, mark it pending, not passed.
 
