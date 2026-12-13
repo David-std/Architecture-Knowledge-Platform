@@ -29,6 +29,8 @@ import {
   rerankBoundedHitsWithCrossEncoder,
   rehydrateStructuralContext,
   reciprocalRankFusion,
+  propagateGraphRelevance,
+  retrievalFusionIdentity,
   projectUnitAwareFusionCandidates,
   planQuery,
   personalizedPageRank,
@@ -403,6 +405,35 @@ export function lexicalRowKey(row: LexicalSearchRow): string {
  * found by several queries keeps its best rank. With one query this is the
  * plain score order.
  */
+/**
+ * Orders graph seeds by their best per-channel document rank (ties keep the
+ * channel order), and numbers them 1..n for reciprocal-rank seed weights.
+ */
+export function graphSeedRanks(
+  channels: readonly (readonly string[])[],
+): Array<{ id: string; rank: number }> {
+  const best = new Map<string, { rank: number; channel: number }>();
+  channels.forEach((ids, channel) => {
+    let rank = 0;
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      rank += 1;
+      const current = best.get(id);
+      if (!current || rank < current.rank) best.set(id, { rank, channel });
+    }
+  });
+  return [...best.entries()]
+    .sort(
+      ([leftId, left], [rightId, right]) =>
+        left.rank - right.rank ||
+        left.channel - right.channel ||
+        leftId.localeCompare(rightId),
+    )
+    .map(([id], index) => ({ id, rank: index + 1 }));
+}
+
 export function mergeLexicalRows(
   rows: readonly LexicalSearchRow[],
 ): LexicalSearchRow[] {
@@ -1160,17 +1191,17 @@ export async function queryKnowledge(
   }
   recordRetrievalCandidates("vector", vector.rows.length);
 
-  const seedIds = [
-    ...new Set(
-      [
-        ...exact.rows,
-        ...lexical.rows.filter(
-          (row) => !isAssertionRecallSelectionReason(row.match_reason),
-        ),
-        ...vector.rows,
-      ].map((row) => String(row.id)),
-    ),
-  ];
+  // Seeds in order of their best rank in any channel, so the graph starts
+  // from the strongest matches of every channel, not from all lexical rows
+  // before the first vector row.
+  const seedRanks = graphSeedRanks([
+    exact.rows.map((row) => String(row.id)),
+    lexical.rows
+      .filter((row) => !isAssertionRecallSelectionReason(row.match_reason))
+      .map((row) => String(row.id)),
+    vector.rows.map((row) => String(row.id)),
+  ]);
+  const seedIds = seedRanks.map((seed) => seed.id);
   const communityCandidates: CommunityCandidateRow[] = [];
   if (
     (retrievalPolicy.graphMode === "GLOBAL" ||
@@ -1791,9 +1822,21 @@ export async function queryKnowledge(
   ];
   const fusionProjection =
     projectUnitAwareFusionCandidates(retrievalCandidates);
+  // The graph does not vote as an independent ranked list: under RRF any
+  // second vote outweighs a first place in one channel, so every neighbor of
+  // a weak match would outrank a strong direct match. Graph relevance is
+  // propagated from the fused direct score of each path's seed instead, and
+  // so are DRIFT communities, whose members are one hop from each retrieved
+  // member. GLOBAL communities have no seed and still form a ranked list.
   const rankedChannels = retrievalCandidatesToRankedChannels(
     fusionProjection.candidates,
     retrievalPolicy,
+  ).filter(
+    (channel) =>
+      channel.channel !== "graph" &&
+      !(
+        channel.channel === "community" && retrievalPolicy.graphMode === "DRIFT"
+      ),
   );
   const fusionTarget = (fusionId: string) => {
     const target = fusionProjection.targetsByFusionId.get(fusionId);
@@ -1804,7 +1847,36 @@ export async function queryKnowledge(
   // visual/API presentation limit. A small presentation request must not hide
   // a support-bearing semantic unit before passage verification runs.
   const fusedRanked = await withSpan("retrieve.fuse", {}, async () =>
-    reciprocalRankFusion(rankedChannels),
+    propagateGraphRelevance({
+      fused: reciprocalRankFusion(rankedChannels),
+      documentOf: (fusionId) => fusionTarget(fusionId).documentId,
+      documentFusionId: (documentId) => retrievalFusionIdentity(documentId),
+      channels: [
+        {
+          channel: "graph",
+          weight: retrievalPolicy.channels.GRAPH_TYPED.enabled
+            ? (retrievalPolicy.channels.GRAPH_TYPED.weight ?? 1)
+            : 0,
+          reason: "graph:bounded-path",
+          paths: graph.rows.flatMap((row) => row.provenance),
+        },
+        {
+          // A community co-member is one hop from each retrieved member.
+          channel: "community",
+          weight: retrievalPolicy.channels.COMMUNITY.enabled
+            ? (retrievalPolicy.channels.COMMUNITY.weight ?? 1)
+            : 0,
+          reason: "community:drift-routing",
+          paths: communityCandidates.flatMap((row) =>
+            (row.seed_document_ids ?? []).map((seed) => ({
+              seedDocumentId: String(seed),
+              targetDocumentId: String(row.id),
+              graphScore: graphPolicy.decay,
+            })),
+          ),
+        },
+      ],
+    }),
   );
   const fusedPrimary = fusedRanked.slice(0, internalCandidateLimit);
   const fusedPrimaryIds = new Set(fusedPrimary.map((item) => item.id));
