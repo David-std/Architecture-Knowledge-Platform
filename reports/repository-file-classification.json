@@ -1207,6 +1207,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/extractor/tests/test_docling_docx_locators.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/extractor/tests/test_docling_runtime.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
