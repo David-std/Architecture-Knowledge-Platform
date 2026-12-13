@@ -4,8 +4,6 @@ import type { Postgres, PostgresPoolClient } from "./index.js";
 export type PostgresQueryable = Pick<PostgresPoolClient, "query">;
 
 export interface PostgresTransactionOptions {
-  /** Open a read-only repeatable-read snapshot instead of a plain `begin`. */
-  readOnlySnapshot?: boolean;
   /**
    * Swallow a failed rollback so the operation's own error surfaces. By
    * default a failed rollback replaces it.
@@ -25,11 +23,7 @@ export async function withPostgresTransaction<T>(
 ): Promise<T> {
   const client = await db.pool.connect();
   try {
-    await client.query(
-      options.readOnlySnapshot
-        ? "begin isolation level repeatable read read only"
-        : "begin",
-    );
+    await client.query("begin");
     const value = await operation(client);
     await client.query("commit");
     return value;

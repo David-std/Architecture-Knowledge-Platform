@@ -46,6 +46,9 @@ export * from "./vault-retrieval-settings.js";
 export * from "./knowledge-export.js";
 export * from "./error-book.js";
 export * from "./evaluation-runs.js";
+export * from "./code-knowledge-links.js";
+export * from "./schema-dry-runs.js";
+export * from "./ingest-jobs.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;
