@@ -3,49 +3,31 @@
   "description": "Held-out labelled questions for the query router. Written before the shape-derived router was run on them and never used for tuning. Neutral domains different from the development pack (swimming pool, veterinary clinic, hotel, recycling center, community garden, museum, bicycle workshop); no concept of any real vault. Same classes, accepted intents and required channels as development.json.",
   "classes": {
     "lookup": {
-      "acceptedIntents": [
-        "CONCEPTUAL",
-        "EXACT_LOOKUP"
-      ],
+      "acceptedIntents": ["CONCEPTUAL", "EXACT_LOOKUP"],
       "meaning": "One fact from one passage, asked with the source's own words."
     },
     "paraphrased": {
-      "acceptedIntents": [
-        "CONCEPTUAL"
-      ],
+      "acceptedIntents": ["CONCEPTUAL"],
       "meaning": "One fact, asked in everyday words that the source does not use."
     },
     "identifier-heavy": {
-      "acceptedIntents": [
-        "EXACT_LOOKUP",
-        "PROJECT_CODE"
-      ],
+      "acceptedIntents": ["EXACT_LOOKUP", "PROJECT_CODE"],
       "meaning": "The question names a code, reference, version or symbol that must match literally."
     },
     "comparison": {
-      "acceptedIntents": [
-        "COMPARISON"
-      ],
+      "acceptedIntents": ["COMPARISON"],
       "meaning": "Two or more named things set against each other."
     },
     "global-synthesis": {
-      "acceptedIntents": [
-        "GLOBAL_SYNTHESIS"
-      ],
+      "acceptedIntents": ["GLOBAL_SYNTHESIS"],
       "meaning": "A summary or overview across many documents."
     },
     "multi-hop": {
-      "acceptedIntents": [
-        "IMPACT_ANALYSIS"
-      ],
+      "acceptedIntents": ["IMPACT_ANALYSIS"],
       "meaning": "The answer needs a fact found through another fact (a chain of two or more passages)."
     }
   },
-  "requiredChannels": [
-    "exact",
-    "lexical",
-    "vector"
-  ],
+  "requiredChannels": ["exact", "lexical", "vector"],
   "questions": [
     {
       "id": "lk-en-01",
