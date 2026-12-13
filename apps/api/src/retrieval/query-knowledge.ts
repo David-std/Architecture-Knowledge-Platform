@@ -182,6 +182,29 @@ export interface CodeChannelRow extends DocumentChannelRow {
   code_support_text?: string;
   code_citations?: string[];
 }
+/**
+ * Rows of the `code` channel. The project's Code Graph (or, without one, the
+ * project snapshot documents) is read only when the plan selected `code`;
+ * every other plan, including every ordinary document question, never reaches
+ * a code graph.
+ */
+export async function readCodeChannelRows(
+  channels: ReadonlySet<string>,
+  loadCodeCandidates: (() => Promise<CodeChannelCandidate[]>) | undefined,
+  searchSnapshotDocuments: () => Promise<CodeChannelRow[]>,
+): Promise<CodeChannelRow[]> {
+  if (!channels.has("code")) return [];
+  if (!loadCodeCandidates) return searchSnapshotDocuments();
+  return (await loadCodeCandidates()).map((candidate) => ({
+    id: candidate.id,
+    document_revision: candidate.documentRevision,
+    match_reason: candidate.reason,
+    ...(candidate.supportText
+      ? { code_support_text: candidate.supportText }
+      : {}),
+    code_citations: candidate.citations,
+  }));
+}
 /** A rule-themed source or unreviewed projection must not gain mandatory selection priority. */
 
 export function mayPrioritizeGovernedRule(input: {
@@ -309,8 +332,11 @@ export interface RetrievalExecutionOptions {
    */
   maxUnitsPerDocument?: number;
   vaultIds?: string[];
-  /** Exact, authorized Code Graph candidates resolved by the HTTP boundary. */
-  codeCandidates?: CodeChannelCandidate[];
+  /**
+   * Loads exact, authorized Code Graph candidates resolved by the HTTP
+   * boundary. Called only when the plan selects the `code` channel.
+   */
+  loadCodeCandidates?: () => Promise<CodeChannelCandidate[]>;
   /** Applied after policy/trust filtering so a scoped caller never receives a
    * path it is not allowed to read. */
   pathAuthorizer?: (path: string, vaultId?: string) => boolean;
@@ -1315,26 +1341,14 @@ export async function queryKnowledge(
   };
   if (channels.has("raw")) options.availableChannelSink?.add("raw");
 
-  const codeFallback: { rows: CodeChannelRow[] } = channels.has("code")
-    ? options.codeCandidates !== undefined
-      ? {
-          rows: options.codeCandidates.map((candidate) => ({
-            id: candidate.id,
-            document_revision: candidate.documentRevision,
-            match_reason: candidate.reason,
-            ...(candidate.supportText
-              ? { code_support_text: candidate.supportText }
-              : {}),
-            code_citations: candidate.citations,
-          })),
-        }
-      : {
-          rows: await searchProjectCodeDocuments(db, retrievalScope, {
-            query: input.query,
-            limit: Math.max(input.limit, 10),
-          }),
-        }
-    : { rows: [] };
+  const codeFallback = {
+    rows: await readCodeChannelRows(channels, options.loadCodeCandidates, () =>
+      searchProjectCodeDocuments(db, retrievalScope, {
+        query: input.query,
+        limit: Math.max(input.limit, 10),
+      }),
+    ),
+  };
   if (channels.has("code")) options.availableChannelSink?.add("code");
   const codeCitationsByCandidate = new Map(
     codeFallback.rows.map((row) => [String(row.id), row.code_citations ?? []]),

@@ -260,7 +260,6 @@ export function registerSearchRoutes(
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
-        // No project code adapter is registered in the current runtime.
         codeAdapterAvailable: projectCode?.available ?? false,
       });
       const plan = planAuthorizedKnowledgeQuery(
@@ -299,7 +298,7 @@ export function registerSearchRoutes(
               vaultIds,
               graphScopes,
               rawScopes,
-              codeCandidates: projectCode?.candidates,
+              loadCodeCandidates: projectCode?.loadCandidates,
               transformer:
                 useTransformer && dependencies.queryTransformer
                   ? {

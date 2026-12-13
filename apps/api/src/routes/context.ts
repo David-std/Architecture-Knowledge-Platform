@@ -486,7 +486,7 @@ export function registerContextRoutes(
         vaultIds,
         graphScopes,
         rawScopes,
-        codeCandidates: projectCode?.candidates,
+        loadCodeCandidates: projectCode?.loadCandidates,
         transformer: dependencies.queryTransformer
           ? {
               port: dependencies.queryTransformer,

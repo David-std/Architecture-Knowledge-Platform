@@ -65,6 +65,10 @@ Use Code Context before broad refactors, dependency changes, API modifications, 
 
 Do not use it as a substitute for the repository itself. Source files and commit identity remain the code authority; the code graph is a rebuildable projection.
 
+## Separate from document retrieval
+
+Code Context is a code feature for symbol lookup and impact analysis. It is not knowledge-graph retrieval and does not answer document questions. Search and Context reach the CODE graph only when a request names a project (`projectId`) **and** the query plan selects the `code` channel (intent `PROJECT_CODE` or a reasoning plan's `SEARCH_CODE` step). For a project-scoped request the API reads only the graph catalog to decide whether the CODE graph is ready; node and path lookups run when the `code` channel executes. A document question therefore never traverses a code graph, and the document graph channel, PPR and community routing read the knowledge (`EPISTEMIC`) graph, not `CODE`. `apps/api/test/project-code-isolation.test.ts` covers this: ordinary document questions in English and Spanish plan no `code` channel and make no code-graph node or path read.
+
 ## Configuration
 
 Project paths must be beneath `AKP_PROJECT_ROOTS`. A code snapshot includes repository identity and commit SHA.
