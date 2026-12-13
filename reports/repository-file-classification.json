@@ -2917,6 +2917,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/document-intelligence-parser-comparison.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/evidence-admission-handoff.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -5818,6 +5823,16 @@
     },
     {
       "path": "scripts/document_intelligence_binary_benchmark.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document_intelligence_parser_comparison_summary.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document_intelligence_parser_comparison.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
