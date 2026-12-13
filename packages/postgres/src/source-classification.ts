@@ -185,6 +185,24 @@ export interface SourceClassificationView {
   } | null;
 }
 
+/** The space and vault of a source within the given spaces and vaults. */
+export async function sourceInScope(
+  db: Postgres,
+  input: {
+    sourceId: string;
+    spaceIds: readonly string[];
+    vaultIds: readonly string[];
+  },
+): Promise<{ spaceId: string; vaultId: string } | null> {
+  const source = await db.pool.query<{ space_id: string; vault_id: string }>(
+    `select space_id,vault_id from sources
+      where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])`,
+    [input.sourceId, input.spaceIds, input.vaultIds],
+  );
+  const row = source.rows[0];
+  return row ? { spaceId: row.space_id, vaultId: row.vault_id } : null;
+}
+
 export async function sourceClassification(
   db: Postgres,
   sourceId: string,

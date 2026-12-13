@@ -248,6 +248,44 @@ export async function vaultScreeningSummary(
   };
 }
 
+/** The space of an enabled vault, or undefined. */
+export async function enabledVaultSpace(
+  db: Postgres,
+  vaultId: string,
+): Promise<string | undefined> {
+  const vault = await db.pool.query<{ space_id: string }>(
+    "select space_id from vaults where id=$1 and enabled",
+    [vaultId],
+  );
+  return vault.rows[0]?.space_id;
+}
+
+/** Ids of the vault's documents under a path prefix (all when null). */
+export async function vaultDocumentIdsUnderPrefix(
+  db: Postgres,
+  vaultId: string,
+  pathPrefix: string | null,
+): Promise<string[]> {
+  const documents = await db.pool.query<{ id: string }>(
+    `select id from knowledge_documents
+        where vault_id=$1 and ($2::text is null or path like $2 || '%')`,
+    [vaultId, pathPrefix],
+  );
+  return documents.rows.map((row) => row.id);
+}
+
+/** The vault of a knowledge document, or undefined. */
+export async function knowledgeDocumentVault(
+  db: Postgres,
+  documentId: string,
+): Promise<string | undefined> {
+  const document = await db.pool.query<{ vault_id: string }>(
+    "select vault_id from knowledge_documents where id=$1",
+    [documentId],
+  );
+  return document.rows[0]?.vault_id;
+}
+
 /** Records a reviewer's decision for the document's current revision. */
 export async function setScreeningOverride(
   db: Postgres,

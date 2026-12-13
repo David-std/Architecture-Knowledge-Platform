@@ -18,7 +18,7 @@ This note describes how AKP retrieves approved knowledge and answers a question 
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Scope resolution and post-inference re-check                     | `apps/api/src/retrieval/authorized-scope.ts`, `scope-policy.ts`                                  |
 | Retrieval engine and index readiness                             | `apps/api/src/retrieval/query-knowledge.ts`, `index-readiness.ts`, `answerability-assessment.ts` |
-| Retrieval channel SQL and its scope predicates                   | `@akp/postgres` (`knowledge-retrieval-*.ts`)                                                     |
+| Retrieval channel, readiness, as-of and visual SQL               | `@akp/postgres` (`knowledge-retrieval-*.ts`, `context-packets.ts`)                               |
 | HTTP adapters                                                    | `apps/api/src/routes/search.ts`, `context.ts`, `answer.ts`                                       |
 | Ranking, fusion, answerability, packet assembly, Writer contract | `@akp/retrieval` (`answer-writer.ts`, `answer-writer-request.ts`, `answerability.ts`, `rrf.ts`)  |
 | Writer providers                                                 | `apps/api/src/answer-writer-ollama.ts`, `apps/api/src/answer-writer-anthropic.ts`                |

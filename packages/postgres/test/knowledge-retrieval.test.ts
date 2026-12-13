@@ -6,6 +6,17 @@ import {
   type KnowledgeRetrievalScope,
 } from "../src/knowledge-retrieval-scope.js";
 import { searchVectorKnowledgeUnits } from "../src/knowledge-retrieval-vector.js";
+import {
+  readVisualPageUnits,
+  searchVisualPages,
+} from "../src/knowledge-retrieval-visual.js";
+import {
+  readActiveCommunityGraphRevisions,
+  readCurrentActiveEmbeddingGenerations,
+  readDistinctActiveEmbeddingConfigurations,
+} from "../src/knowledge-retrieval-readiness.js";
+import { readActiveEmbeddingGenerationsByActivation } from "../src/knowledge-retrieval-as-of.js";
+import { readCurrentContextDocuments } from "../src/context-packets.js";
 
 const vaultId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const scope: KnowledgeRetrievalScope = {
@@ -103,5 +114,85 @@ describe("knowledge retrieval channel queries", () => {
         limit: 4,
       }),
     ).rejects.toThrow("EMBEDDING_GENERATION_DIMENSIONS_INVALID");
+  });
+});
+
+describe("knowledge retrieval readiness, packet and visual queries", () => {
+  it("binds readiness reads to the space and vaults", async () => {
+    const { db, calls } = recordingDb();
+    await readActiveCommunityGraphRevisions(db, {
+      spaceId: scope.spaceId,
+      vaultIds: [vaultId],
+    });
+    expect(calls[0]?.values).toEqual([scope.spaceId, [vaultId]]);
+    expect(calls[0]?.sql).toContain("status='ACTIVE' and stale=false");
+  });
+
+  it("reads only active embedding generations", async () => {
+    const { db, calls } = recordingDb();
+    await readDistinctActiveEmbeddingConfigurations(db);
+    await readCurrentActiveEmbeddingGenerations(db, {
+      spaceId: scope.spaceId,
+      vaultIds: [vaultId],
+    });
+    await readActiveEmbeddingGenerationsByActivation(db, [vaultId]);
+    expect(calls.map((call) => call.values)).toEqual([
+      undefined,
+      [scope.spaceId, [vaultId]],
+      [[vaultId]],
+    ]);
+    for (const call of calls) expect(call.sql).toContain("status='ACTIVE'");
+    expect(calls[1]?.sql).toContain("i.vector_revision=g.corpus_revision");
+  });
+
+  it("reads no documents for a packet without sections", async () => {
+    const { db, calls } = recordingDb();
+    await expect(
+      readCurrentContextDocuments(db, {
+        spaceId: scope.spaceId,
+        documentIds: [],
+      }),
+    ).resolves.toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("inlines only a whole positive visual dimension and page limit", async () => {
+    const { db, calls } = recordingDb();
+    const input = {
+      spaceId: scope.spaceId,
+      vaultIds: [vaultId],
+      model: "m",
+      modelRevision: "r",
+      dimensions: 3,
+      queryVector: "[1,0,0]",
+      limit: 20,
+    };
+    await searchVisualPages(db, input);
+    expect(calls[0]?.values).toEqual([
+      scope.spaceId,
+      [vaultId],
+      "m",
+      "r",
+      "[1,0,0]",
+    ]);
+    expect(calls[0]?.sql).toContain("dimensions=3");
+    expect(calls[0]?.sql).toContain("limit 20");
+    await expect(
+      searchVisualPages(db, { ...input, dimensions: 2.5 }),
+    ).rejects.toThrow("VISUAL_EMBEDDING_DIMENSIONS_INVALID");
+    await expect(searchVisualPages(db, { ...input, limit: 0 })).rejects.toThrow(
+      "VISUAL_PAGE_LIMIT_INVALID",
+    );
+  });
+
+  it("matches a page's units by the page number as text", async () => {
+    const { db, calls } = recordingDb();
+    await readVisualPageUnits(db, {
+      spaceId: scope.spaceId,
+      vaultIds: [vaultId],
+      sourceId: "s",
+      page: 4,
+    });
+    expect(calls[0]?.values).toEqual([scope.spaceId, [vaultId], "s", "4"]);
   });
 });

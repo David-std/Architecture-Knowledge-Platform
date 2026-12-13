@@ -6,7 +6,14 @@ import {
   createEmbeddingProviderForGeneration,
   planQuery,
 } from "@akp/retrieval";
-import type { ActiveEmbeddingGenerationRow, Postgres } from "@akp/postgres";
+import {
+  hasActiveEmbeddingGeneration,
+  readActiveCommunityGraphRevisions,
+  readCurrentActiveEmbeddingGenerations,
+  readDistinctActiveEmbeddingConfigurations,
+  type ActiveEmbeddingGenerationRow,
+  type Postgres,
+} from "@akp/postgres";
 import { RetrievalExecutionOptions } from "./query-knowledge.js";
 import type {
   ContextRevisionSet,
@@ -55,17 +62,9 @@ export async function warmUpRetrievalModels(
   let embeddingConfigurations = 0;
   if (options.embeddings !== false)
     try {
-      const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
-        `select distinct on (provider,model,model_revision,dimensions,normalization,
-                           input_strategy,configuration_version,configuration_hash)
-              id,space_id,vault_id,corpus_revision,provider,model,model_revision,
-              dimensions,normalization,input_strategy,configuration_version,
-              runtime,configuration_hash
-         from embedding_generations
-        where status='ACTIVE'`,
-      );
+      const generations = await readDistinctActiveEmbeddingConfigurations(db);
       const service = new QueryEmbeddingService();
-      for (const row of generations.rows) {
+      for (const row of generations) {
         try {
           await service.embedQuery("warm-up", activeDescriptor(row));
           embeddingConfigurations += 1;
@@ -342,23 +341,12 @@ export async function activeCommunityIndexAvailable(
     return false;
   }
   try {
-    const active = await db.pool.query<{
-      vault_id: string;
-      graph_revision: string;
-    }>(
-      `
-      select vault_id,graph_revision
-        from community_index_revisions
-       where space_id=$1 and vault_id=any($2::uuid[])
-         and status='ACTIVE' and stale=false
-      `,
-      [spaceId, expected.map((row) => row.vaultId)],
-    );
+    const active = await readActiveCommunityGraphRevisions(db, {
+      spaceId,
+      vaultIds: expected.map((row) => row.vaultId),
+    });
     const byVault = new Map(
-      active.rows.map((row) => [
-        String(row.vault_id),
-        String(row.graph_revision),
-      ]),
+      active.map((row) => [String(row.vault_id), String(row.graph_revision)]),
     );
     return expected.every(
       (row) => byVault.get(row.vaultId) === row.graphRevision,
@@ -378,13 +366,7 @@ export async function vectorChannelDisabledByConfiguration(
   vaultIds: readonly string[],
 ): Promise<boolean> {
   if (process.env.AKP_VECTOR_ENABLED === "true") return false;
-  const generations = await db.pool.query(
-    `select 1 from embedding_generations
-      where space_id=$1 and vault_id=any($2::uuid[]) and status='ACTIVE'
-      limit 1`,
-    [spaceId, vaultIds],
-  );
-  return (generations.rowCount ?? 0) > 0;
+  return hasActiveEmbeddingGeneration(db, { spaceId, vaultIds });
 }
 
 export async function activeVectorProviderAvailable(
@@ -394,23 +376,11 @@ export async function activeVectorProviderAvailable(
 ): Promise<boolean> {
   if (process.env.AKP_VECTOR_ENABLED !== "true") return false;
   try {
-    const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
-      `
-      select distinct on (g.vault_id)
-             g.id,g.space_id,g.vault_id,g.corpus_revision,g.provider,g.model,
-             g.model_revision,g.dimensions,g.normalization,g.input_strategy,
-             g.configuration_version,g.runtime,g.configuration_hash
-        from embedding_generations g
-        join vault_index_revisions i
-          on i.space_id=g.space_id and i.vault_id=g.vault_id
-         and i.vector_revision=g.corpus_revision
-       where g.space_id=$1 and g.vault_id=any($2::uuid[])
-         and g.status='ACTIVE'
-       order by g.vault_id,g.activated_at desc nulls last,g.created_at desc
-      `,
-      [spaceId, vaultIds],
-    );
-    return generations.rows.some((row) => {
+    const generations = await readCurrentActiveEmbeddingGenerations(db, {
+      spaceId,
+      vaultIds,
+    });
+    return generations.some((row) => {
       try {
         createEmbeddingProviderForGeneration(activeDescriptor(row));
         return true;
