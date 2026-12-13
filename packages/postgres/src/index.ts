@@ -26,6 +26,8 @@ export * from "./database-safety.js";
 export * from "./model-roles.js";
 export * from "./source-screening.js";
 export * from "./source-classification.js";
+export type { KnowledgeRetrievalScope } from "./knowledge-retrieval-scope.js";
+export * from "./knowledge-retrieval-records.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

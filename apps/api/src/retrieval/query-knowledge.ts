@@ -46,6 +46,11 @@ import {
   PostgresTemporalTruthStore,
   pathMatchesVaultPrefix,
   Postgres,
+  readRetrievedDocuments,
+  readRetrievedUnits,
+  readVaultIndexRevisions,
+  recordRetrievalQueryTrace,
+  type KnowledgeRetrievalScope,
   type TruthSnapshot,
 } from "@akp/postgres";
 import type { CodeChannelCandidate } from "../project-code-retrieval.js";
@@ -374,45 +379,33 @@ export async function transformedRetrievalQueries(input: {
       input.options.queryTransformMaxVariants,
     );
 
-    const persisted = await input.db.pool.query<{ id: string }>(
-      `
-      insert into retrieval_query_traces(
-        space_id,actor_id,trace_id,original_query,original_query_hash,
-        intent,strategy,transformer_id,transform_kind,variants,variant_count,
-        assisted_channels,vault_ids,scope,truth_snapshot
-      ) values(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::text[],$13::uuid[],
-        $14::jsonb,$15::jsonb
-      )
-      returning id
-      `,
-      [
-        input.spaceId,
-        input.options.queryTransformActorId ?? null,
-        input.options.queryTransformTraceId ?? null,
-        transformed.originalQuery,
-        createHash("sha256").update(transformed.originalQuery).digest("hex"),
-        input.intent,
-        input.strategy,
-        transformed.transformerId,
-        transformed.kind,
-        JSON.stringify(transformed.variants),
-        transformed.variants.length,
-        input.assistedChannels,
-        input.vaultIds,
-        JSON.stringify({
-          vaultIds: input.vaultIds,
-          graphScopes: input.graphScopes,
-        }),
-        JSON.stringify(input.truthSnapshot),
-      ],
-    );
-    if (!persisted.rows[0]?.id) {
+    const traceId = await recordRetrievalQueryTrace(input.db, {
+      spaceId: input.spaceId,
+      actorId: input.options.queryTransformActorId ?? null,
+      traceId: input.options.queryTransformTraceId ?? null,
+      originalQuery: transformed.originalQuery,
+      originalQueryHash: createHash("sha256")
+        .update(transformed.originalQuery)
+        .digest("hex"),
+      intent: input.intent,
+      strategy: input.strategy,
+      transformerId: transformed.transformerId,
+      transformKind: transformed.kind,
+      variantsJson: JSON.stringify(transformed.variants),
+      variantCount: transformed.variants.length,
+      assistedChannels: input.assistedChannels,
+      vaultIds: input.vaultIds,
+      scopeJson: JSON.stringify({
+        vaultIds: input.vaultIds,
+        graphScopes: input.graphScopes,
+      }),
+      truthSnapshotJson: JSON.stringify(input.truthSnapshot),
+    });
+    if (!traceId) {
       input.options.warningSink?.push("QUERY_TRANSFORM_TRACE_NOT_PERSISTED");
       return [{ query: input.originalQuery }];
     }
 
-    const traceId = persisted.rows[0].id;
     return [
       { query: input.originalQuery },
       ...transformed.variants.map((variant) => ({
@@ -722,18 +715,10 @@ export async function queryKnowledge(
     }
     return state;
   };
-  const indexRows = await db.pool.query(
-    `select vault_id,corpus_revision,lexical_revision,vector_revision,
-            graph_revision,context_pack_revision,status,warnings,
-            retrieval_configuration_version
-       from vault_index_revisions
-      where space_id=$1 and vault_id=any($2::uuid[])
-      order by vault_id`,
-    [spaceId, vaultIds],
-  );
-  const index = combineVaultIndexRows(indexRows.rows);
+  const indexRows = await readVaultIndexRevisions(db, { spaceId, vaultIds });
+  const index = combineVaultIndexRows(indexRows);
   const indexRevisionByVault = new Map(
-    indexRows.rows.map((row) => [String(row.vault_id ?? ""), row]),
+    indexRows.map((row) => [String(row.vault_id ?? ""), row]),
   );
   const inferredCapabilities = plannerCapabilitiesForIndex(index, {
     vectorProviderAvailable:
@@ -742,7 +727,7 @@ export async function queryKnowledge(
     communityAvailable: await activeCommunityIndexAvailable(
       db,
       spaceId,
-      indexRows.rows,
+      indexRows,
     ),
     // Direct library callers do not carry an actor. Raw retrieval therefore
     // fails closed unless they explicitly request RAW_ONLY or inject policy.
@@ -909,6 +894,14 @@ export async function queryKnowledge(
     "when 'HUMAN_REVIEWED' then 2 " +
     "when 'ATTESTED' then 3 else -1 end) " +
     `>= ${minimumTrust}`;
+  const retrievalScope: KnowledgeRetrievalScope = {
+    spaceId,
+    vaultIds,
+    mode: input.mode,
+    minimumTrustRank: minimumTrust,
+    documentScopeJson,
+    rawAuthorizationJson,
+  };
 
   const assistedChannels = [
     ...(channels.has("lexical") || channels.has("graph") ? ["LEXICAL"] : []),
@@ -2670,55 +2663,14 @@ export async function queryKnowledge(
     return [];
   }
 
-  const details = await db.pool.query(
-    `
-    select d.id, d.space_id, d.vault_id, d.external_id, d.current_revision, d.path, d.title, d.aliases, d.type, d.layer,
-           d.trust_tier, d.lifecycle, d.body_cache,
-           d.refresh_status,
-           coalesce(
-             jsonb_agg(distinct jsonb_build_object(
-               'id',cited.id,'spaceId',cited.space_id,'vaultId',cited.vault_id,
-               'path',cited.path,'revision',cited.current_revision
-             ))
-               filter (where cited.id is not null),
-             '[]'::jsonb
-           ) citations,
-           coalesce(jsonb_agg(distinct e.locator) filter (where e.id is not null),'[]'::jsonb)
-             evidence_locators
-      from knowledge_documents d
-      left join knowledge_relations r
-        on r.from_document_id = d.id
-       and r.space_id = d.space_id
-       and r.relation_type in ('supports', 'derives_from', 'related_to')
-      left join knowledge_documents cited
-        on cited.id = r.to_document_id
-       and (cited.layer in ('source', 'resource', 'evidence') or cited.type like '%evidence%')
-       and cited.space_id = d.space_id
-       and cited.vault_id is not distinct from d.vault_id
-       and cited.lifecycle in ('ACTIVE','DISPUTED')
-       and cited.refresh_status not in ('STALE_BLOCKED','INVALID')
-      left join document_evidence de on de.document_id=d.id
-      left join evidence e on e.id=de.evidence_id
-       and e.space_id = d.space_id
-       and e.vault_id is not distinct from d.vault_id
-     where d.id = any($1::uuid[])
-       and d.space_id = $2
-       ${vaultFilter("d.")}
-       and ${trustClause("d.")}
-     group by d.id
-    `,
-    [
-      [
-        ...new Set(
-          (options.stageDiagnosticSink ? fusedRanked : fused).map(
-            (item) => fusionTarget(item.id).documentId,
-          ),
-        ),
-      ],
-      spaceId,
-    ],
-  );
-  const byId = new Map(details.rows.map((row) => [String(row.id), row]));
+  const details = await readRetrievedDocuments(db, retrievalScope, [
+    ...new Set(
+      (options.stageDiagnosticSink ? fusedRanked : fused).map(
+        (item) => fusionTarget(item.id).documentId,
+      ),
+    ),
+  ]);
+  const byId = new Map(details.map((row) => [String(row.id), row]));
   const fusionItems = options.stageDiagnosticSink ? fusedRanked : fused;
   const selectedUnitIds = [
     ...new Set(
@@ -2730,26 +2682,10 @@ export async function queryKnowledge(
   ];
   const selectedUnits =
     selectedUnitIds.length === 0
-      ? { rows: [] }
-      : await db.pool.query(
-          `
-          select u.id, u.document_id, u.unit_type, u.heading_path,
-                 u.structural_order, u.body, u.parent_unit_id, u.locator,
-                 p.unit_type parent_unit_type, p.body parent_body
-            from knowledge_units u
-            left join knowledge_units p
-              on p.id=u.parent_unit_id
-             and p.document_id=u.document_id
-             and p.space_id=u.space_id
-             and p.vault_id=u.vault_id
-           where u.id=any($1::uuid[])
-             and u.space_id=$2
-             and u.vault_id=any($3::uuid[])
-          `,
-          [selectedUnitIds, spaceId, vaultIds],
-        );
+      ? []
+      : await readRetrievedUnits(db, retrievalScope, selectedUnitIds);
   const structuralContextByUnit = new Map(
-    selectedUnits.rows.map((row) => {
+    selectedUnits.map((row) => {
       const unit = {
         body: String(row.body),
         unitType: String(row.unit_type),
