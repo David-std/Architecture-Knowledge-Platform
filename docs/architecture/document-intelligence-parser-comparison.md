@@ -52,6 +52,6 @@ This is the routing the registry already applies: the deterministic extractor by
 
 ## Findings to act on
 
-- Docling's DOCX artifacts carry no source locators, so Docling must not be selected for DOCX until it does; citations into a Word document need paragraph locators, which the deterministic extractor provides.
+- Docling's DOCX artifacts carried no source locators in this run (the 0% above): Docling emits no provenance for Word documents. Commit `1805810d` fixes this in the native mapper, which now aligns Docling items with the Word body order and assigns the same paragraph and table locators as the deterministic extractor. The DOCX locator rate has not been re-measured since that fix; the table keeps the measured value, and Docling should stay unselected for DOCX until a re-run confirms the locators.
 - Docling is the only structured-table path. Selecting it automatically for table-heavy PDFs would need a table detector in routing and its 15–34 s per PDF on CPU; that remains a per-knowledge-base choice.
 - The corpus is synthetic and generated from this repository's documents; scans are simulated. Re-run the harness on representative customer documents before changing a default.

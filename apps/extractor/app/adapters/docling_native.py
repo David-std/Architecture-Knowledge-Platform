@@ -6,7 +6,10 @@ It never serializes the document to Markdown/text and then reparses it.
 
 from __future__ import annotations
 
+import unicodedata
+import zipfile
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from ..models import (
@@ -27,6 +30,11 @@ from ..ports import (
     DocumentIntelligencePort,
 )
 from .base import infer_media_type, sha256_path
+
+try:
+    from docx.opc.exceptions import PackageNotFoundError
+except ImportError:  # pragma: no cover - python-docx is a base dependency
+    PackageNotFoundError = OSError  # type: ignore[misc,assignment]
 
 
 def _enum_value(value: Any) -> str:
@@ -354,6 +362,109 @@ def _page_artifacts(document: Any, *, source_hash: str, source_ref: str) -> list
     return result
 
 
+# A source python-docx cannot read keeps Docling's output without coordinates.
+_DOCX_READ_ERRORS = (
+    OSError,
+    ValueError,
+    KeyError,
+    SyntaxError,
+    zipfile.BadZipFile,
+    PackageNotFoundError,
+)
+_DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _normalized(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+class _DocxBodyLocator:
+    """Derive the deterministic DOCX coordinates for Docling items.
+
+    Docling's Word backend emits no provenance (no page, span or region), so a
+    DOCX item would otherwise carry only the source path. Word has no pages;
+    the citation coordinate is the 1-based body paragraph or table ordinal in
+    body order, exactly as the deterministic python-docx path numbers it
+    (``docx-paragraph``/``paragraph`` and ``docx-table``/``table``/``row``).
+    Docling skips empty paragraphs and may split one paragraph into an inline
+    group of fragments, so items are aligned to the body in reading order by
+    normalized text. An item that cannot be aligned keeps no coordinate rather
+    than receiving a guessed one.
+    """
+
+    def __init__(self, body: list[tuple[str, int, str]]) -> None:
+        # Entries are ("paragraph", number, normalized text) or ("table", number, "").
+        self._body = body
+        self._cursor = 0
+        self._fragment_parent: str | None = None
+        self._fragment_index = 0
+        self._labels: dict[str, str] = {}
+        self._tables: dict[str, int] = {}
+
+    @classmethod
+    def from_source(cls, path: Path) -> _DocxBodyLocator:
+        from docx import Document
+        from docx.table import Table
+
+        body: list[tuple[str, int, str]] = []
+        paragraph_number = 0
+        table_number = 0
+        for block in Document(str(path)).iter_inner_content():
+            if isinstance(block, Table):
+                table_number += 1
+                body.append(("table", table_number, ""))
+                continue
+            paragraph_number += 1
+            text = _normalized(block.text)
+            if text:
+                body.append(("paragraph", paragraph_number, text))
+        return cls(body)
+
+    def locate(
+        self,
+        *,
+        ref: str,
+        label: str,
+        parent: str | None,
+        text: str | None,
+        content_layer: str | None,
+    ) -> dict[str, Any] | None:
+        self._labels[ref] = label
+        if parent is not None and parent in self._tables:
+            # Cell content and nested tables belong to the enclosing body table.
+            self._tables[ref] = self._tables[parent]
+            return {"kind": "docx-table", "table": self._tables[parent], "row": 1}
+        if content_layer and content_layer != "body":
+            return None
+        if self._fragment_parent is not None and parent != self._fragment_parent:
+            self._cursor = self._fragment_index + 1
+            self._fragment_parent = None
+        if label == "table":
+            for index in range(self._cursor, len(self._body)):
+                entry_kind, number, _ = self._body[index]
+                if entry_kind == "table":
+                    self._cursor = index + 1
+                    self._tables[ref] = number
+                    return {"kind": "docx-table", "table": number, "row": 1}
+            return None
+        wanted = _normalized(text or "")
+        if not wanted:
+            return None
+        for index in range(self._cursor, len(self._body)):
+            entry_kind, number, paragraph_text = self._body[index]
+            if entry_kind != "paragraph" or wanted not in paragraph_text:
+                continue
+            if parent is not None and self._labels.get(parent) == "inline":
+                # Further fragments of the same Word paragraph may follow.
+                self._fragment_parent = parent
+                self._fragment_index = index
+                self._cursor = index
+            else:
+                self._cursor = index + 1
+            return {"kind": "docx-paragraph", "paragraph": number}
+        return None
+
+
 def map_docling_document(
     document: Any,
     request: DocumentExtractionRequest,
@@ -376,6 +487,13 @@ def map_docling_document(
     ]
     bounding_boxes: list[BoundingBox] = []
     heading_stack: list[str] = []
+    warnings: list[str] = []
+    docx_body: _DocxBodyLocator | None = None
+    if infer_media_type(request.source_path, request.media_type) == _DOCX_MEDIA_TYPE:
+        try:
+            docx_body = _DocxBodyLocator.from_source(request.source_path)
+        except _DOCX_READ_ERRORS:
+            warnings.append("DOCLING_DOCX_STRUCTURAL_LOCATORS_UNAVAILABLE")
 
     iterator = getattr(document, "iterate_items", None)
     if not callable(iterator):
@@ -408,6 +526,22 @@ def map_docling_document(
                 kind=kind,
                 heading_path=heading_stack,
             )
+            content_layer = getattr(item, "content_layer", None)
+            if docx_body is not None and locator.page is None:
+                coordinates = docx_body.locate(
+                    ref=ref,
+                    label=label,
+                    parent=_parent(item),
+                    text=text,
+                    content_layer=_enum_value(content_layer) if content_layer is not None else None,
+                )
+                if coordinates is not None:
+                    locator = StructuralLocator.model_validate(
+                        {
+                            **locator.model_dump(exclude_none=True),
+                            **coordinates,
+                        }
+                    )
             if locator.region:
                 bounding_boxes.append(locator.region)
             metadata: dict[str, Any] = {
@@ -422,7 +556,6 @@ def map_docling_document(
                 "footnotes": _refs(item, "footnotes"),
                 **provenance_meta,
             }
-            content_layer = getattr(item, "content_layer", None)
             if content_layer is not None:
                 metadata["content_layer"] = _enum_value(content_layer)
             raw_meta = getattr(item, "meta", None)
@@ -481,7 +614,6 @@ def map_docling_document(
     pages = _page_artifacts(document, source_hash=source_hash, source_ref=source_ref)
     locators.extend(page.locator for page in pages)
     doc_version = getattr(document, "version", None)
-    warnings: list[str] = []
     if not blocks:
         warnings.append("DOCLING_NO_STRUCTURED_ITEMS")
 
