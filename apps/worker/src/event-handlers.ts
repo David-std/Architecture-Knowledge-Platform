@@ -175,10 +175,15 @@ type CatchUpStore = Pick<
 
 /**
  * Adds to `changes` every managed path that differs between the last
- * projected managed revision and `revision`. A vault never projected before
- * catches up from the repository's initial commit. When the projected
- * revision is not an ancestor (history was replaced), only the event's own
- * changes are used, as before.
+ * projected managed revision and `revision` and belongs to this vault. A
+ * vault never projected before catches up from the repository's initial
+ * commit. When the projected revision is not an ancestor (history was
+ * replaced), only the event's own changes are used, as before.
+ *
+ * Every vault publishes into the same managed repository, so the Git diff
+ * also holds other vaults' files. A path belongs to the vault whose most
+ * recent published review wrote it; a path no review wrote belongs to the
+ * vault only while no other vault has published into the repository.
  */
 export async function withPublishedCatchUp(
   db: Postgres,
@@ -204,6 +209,10 @@ export async function withPublishedCatchUp(
   if (projected && !(await git.isAncestor(projected, scope.revision)))
     return changes;
   const published = await git.changedPathsBetween(projected, scope.revision);
+  const owners = await managedPathOwners(db);
+  const publishedByOtherVault = [...owners.values()].some(
+    (vaultId) => vaultId !== scope.vaultId,
+  );
   // Event changes name paths relative to the managed directory, Git names
   // them relative to the repository, and a repository may hold files in
   // either layout. Compare and return both in the event's form: one file must
@@ -213,10 +222,33 @@ export async function withPublishedCatchUp(
   );
   for (const change of published) {
     const relative = relativeManagedChangePath(change.path);
+    const owner = owners.get(relative);
+    if (owner ? owner !== scope.vaultId : publishedByOtherVault) continue;
     if (!merged.has(relative))
       merged.set(relative, { ...change, path: relative });
   }
   return [...merged.values()];
+}
+
+/** The vault of the latest published review that wrote each managed path. */
+async function managedPathOwners(db: Postgres): Promise<Map<string, string>> {
+  const result = await db.pool.query<{ path: string; vault_id: string }>(
+    `select distinct on (change->>'path') change->>'path' path,
+            r.vault_id::text vault_id
+       from reviews r
+       cross join lateral jsonb_array_elements(
+         coalesce(r.impact_manifest->'proposedChanges','[]'::jsonb)
+       ) change
+      where r.merged_commit is not null and r.vault_id is not null
+        and change->>'path' is not null
+      order by change->>'path', r.decision_at desc nulls last,
+               r.updated_at desc`,
+  );
+  const owners = new Map<string, string>();
+  for (const row of result.rows)
+    if (row.path && row.vault_id)
+      owners.set(relativeManagedChangePath(row.path), row.vault_id);
+  return owners;
 }
 
 /** A path relative to the managed directory; other paths stay as given. */
@@ -321,12 +353,18 @@ export function createIndexEventHandlers(
       }
       // A publication event carries the managed-Git commit that was merged
       // for that review. If another publication has already advanced main,
-      // this is a stale redelivery: indexing it would regress the projection
-      // after the newer event has completed. The newer commit has its own
-      // durable event, so acknowledge this event without replaying old bytes.
+      // replaying this event's old bytes would regress the projection. The
+      // newer commit may belong to another vault, though, whose event never
+      // projects this one; so a stale event projects this vault at main, from
+      // the paths this vault published since its last projected revision.
+      let indexRevision = revision;
+      let ownChanges = changesFromEvent(event);
       if (typeof git.revision === "function") {
         const currentRevision = await git.revision();
-        if (currentRevision !== revision) return;
+        if (currentRevision !== revision) {
+          indexRevision = currentRevision;
+          ownChanges = [];
+        }
       }
       // Several reviews can be published before the worker runs. Their
       // events are then stale except the newest, so the newest projects every
@@ -334,8 +372,8 @@ export function createIndexEventHandlers(
       const changes = await withPublishedCatchUp(
         db,
         git,
-        { spaceId, vaultId, revision },
-        changesFromEvent(event),
+        { spaceId, vaultId, revision: indexRevision },
+        ownChanges,
       );
       await withSpan(
         "index.incremental",
@@ -344,7 +382,7 @@ export function createIndexEventHandlers(
           incrementalIndex(db, git, {
             spaceId,
             vaultId,
-            revision,
+            revision: indexRevision,
             changes,
             eventId: event.eventId,
             ...(typeof event.payload.sourceId === "string"
