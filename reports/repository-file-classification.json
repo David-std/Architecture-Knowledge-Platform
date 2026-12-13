@@ -717,6 +717,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/lexical-query-variant-merge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/lexical-ranking.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
