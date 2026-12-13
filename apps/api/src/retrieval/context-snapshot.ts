@@ -1,8 +1,11 @@
 import {
   PostgresAuthorizationPort,
   pathMatchesVaultPrefix,
+  readCurrentContextDocuments,
   type AuthorizedVaultScope,
+  type CurrentContextDocumentRow,
   type Postgres,
+  type StoredContextPacketRow,
 } from "@akp/postgres";
 import {
   type GraphScope,
@@ -23,32 +26,6 @@ import { modeAllowsDocumentKind, TRUST_RANK } from "./query-knowledge.js";
 import { actorOf, hasSpaceAccess, hasPathAccess } from "../auth.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
 
-export interface StoredContextPacketRow {
-  id: string;
-  space_id: string;
-  corpus_revision: string;
-  packet_hash: string;
-  request: unknown;
-  packet: unknown;
-}
-export interface StoredContextContinuationRow extends StoredContextPacketRow {
-  handle: string;
-  reason: string;
-  remaining_tokens: number;
-  sections: unknown;
-}
-export interface CurrentContextDocumentRow {
-  id: string;
-  space_id: string;
-  vault_id: string;
-  path: string;
-  current_revision: string;
-  lifecycle: string;
-  refresh_status: string;
-  trust_tier: string;
-  layer: string;
-  type: string;
-}
 export function sameAuthorizedVaultAccess(
   left: AuthorizedVaultScope["accessByVault"],
   right: AuthorizedVaultScope["accessByVault"],
@@ -139,20 +116,12 @@ export async function readableContextSnapshot(
   const documentIds = [
     ...new Set(sections.map((section) => section.documentId)),
   ];
-  const currentDocuments =
-    documentIds.length === 0
-      ? { rows: [] as CurrentContextDocumentRow[] }
-      : await db.pool.query<CurrentContextDocumentRow>(
-          `
-          select id,space_id,vault_id,path,current_revision,lifecycle,
-                 refresh_status,trust_tier,layer,type
-            from knowledge_documents
-           where space_id=$1 and id=any($2::uuid[])
-          `,
-          [row.space_id, documentIds],
-        );
+  const currentDocuments = await readCurrentContextDocuments(db, {
+    spaceId: row.space_id,
+    documentIds,
+  });
   const currentById = new Map(
-    currentDocuments.rows.map((document) => [String(document.id), document]),
+    currentDocuments.map((document) => [String(document.id), document]),
   );
   const allowedLifecycles = new Set(
     contextRequest.mode === "DRAFT_INCLUDED"

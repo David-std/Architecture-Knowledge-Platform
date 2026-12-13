@@ -132,6 +132,37 @@ export async function readVaultIndexRevisions(
 }
 
 /**
+ * The projection revisions of the vaults, each with the revision of its
+ * active community index built on the vault's current graph revision.
+ */
+export async function readVaultIndexRevisionsWithCommunity(
+  db: Postgres,
+  input: { spaceId: string; vaultIds: readonly string[] },
+): Promise<VaultIndexRevisionRow[]> {
+  const result = await db.pool.query<VaultIndexRevisionRow>(
+    `
+        select i.vault_id,i.corpus_revision,i.lexical_revision,i.vector_revision,
+               i.graph_revision,i.context_pack_revision,i.status,i.warnings,
+               i.retrieval_configuration_version,
+               (
+                 select c.community_revision
+                   from community_index_revisions c
+                  where c.space_id=i.space_id and c.vault_id=i.vault_id
+                    and c.status='ACTIVE' and c.stale=false
+                    and c.graph_revision=i.graph_revision
+                  order by c.activated_at desc nulls last,c.updated_at desc
+                  limit 1
+               ) community_revision
+          from vault_index_revisions i
+         where i.space_id=$1 and i.vault_id=any($2::uuid[])
+         order by i.vault_id
+        `,
+    [input.spaceId, input.vaultIds],
+  );
+  return result.rows;
+}
+
+/**
  * The scope's documents among `documentIds` that meet its trust floor, with
  * their live supporting sources and evidence locators.
  */
