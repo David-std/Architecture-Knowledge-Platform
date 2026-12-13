@@ -62,6 +62,12 @@ describe("classification prompt", () => {
     ).toBeLessThan(12_200);
   });
 
+  it("asks for the primary kind first and a second kind only for a full match", () => {
+    const prompt = classificationSystemPrompt(taxonomy);
+    expect(prompt).toContain("its primary kind");
+    expect(prompt).toContain("Give a second kind only when");
+  });
+
   it("asks for a verbatim passage per label", () => {
     expect(classificationSystemPrompt(taxonomy)).toContain(
       "exactly as it appears in the document",
@@ -136,6 +142,25 @@ describe("parseClassification", () => {
       selected: ["runbook"],
       language: "es",
     });
+  });
+
+  it("keeps the model's order on equal confidence, so its first label stays the primary", () => {
+    const result = parseClassification(
+      {
+        labels: [
+          { kind: "service-contract", confidence: 0.8 },
+          { kind: "runbook", confidence: 0.8 },
+          { kind: "architecture-decision", confidence: 0.9 },
+        ],
+        language: "en",
+      },
+      taxonomy,
+    );
+    expect(result.selected).toEqual([
+      "architecture-decision",
+      "service-contract",
+      "runbook",
+    ]);
   });
 
   it("attaches located evidence and drops a fabricated passage but not the label", () => {

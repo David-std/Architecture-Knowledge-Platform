@@ -17,6 +17,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Expanded the human workspace for work, service, agent-session, review, decision, graph, temporal, team and degraded-state workflows.
 - Added same-revision capability acceptance, domain-quality, federation, scale/concurrency, agent and release-assurance workflows with explicit limitation reporting.
 - Completed the v0.4 product documentation set and strengthened repository hygiene requirements.
+- Document-kind proposals (prompt `kind-proposal-v5`) ask for one primary kind first and a second kind only when the whole document also serves that kind or the profile's description allows it; on equal confidence the classifier's own order is kept, so the first label it gave stays the primary. The classification benchmark reports "primary correct" and "exact set" separately.
 
 ### Upgrade notes
 
