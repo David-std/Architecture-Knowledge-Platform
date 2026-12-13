@@ -31,6 +31,7 @@ export * from "./knowledge-retrieval-records.js";
 export * from "./knowledge-retrieval-lexical.js";
 export * from "./knowledge-retrieval-vector.js";
 export * from "./knowledge-retrieval-document-channels.js";
+export * from "./knowledge-retrieval-graph.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

@@ -50,14 +50,18 @@ import {
   readRetrievedUnits,
   readVaultIndexRevisions,
   readActiveEmbeddingGenerations,
+  readGraphPathDocuments,
   recordRetrievalQueryTrace,
   searchBm25KnowledgeUnits,
+  searchCommunityCandidates,
   searchContextPackDocuments,
   searchExactKnowledgeDocuments,
   searchLexicalKnowledgeDocuments,
   searchProjectCodeDocuments,
   searchRawSourceDocuments,
   searchVectorKnowledgeUnits,
+  traverseKnowledgeGraph,
+  type CommunityCandidateRow,
   type DocumentChannelRow,
   type KnowledgeRetrievalScope,
   type LexicalCandidateRow,
@@ -139,32 +143,11 @@ export const TRUST_RANK: Record<string, number> = {
   HUMAN_REVIEWED: 2,
   ATTESTED: 3,
 };
-export interface GraphTraversalRow {
-  seed_document_id: string;
-  seed_vault_id: string;
-  target_document_id: string;
-  hops: number;
-  graph_score: number;
-  path_document_ids: string[];
-  path_relation_types: string[];
-  path_directions: string[];
-}
 export interface GraphCandidateRow {
   id: string;
   weight: number;
   candidateRevision: string;
   provenance: GraphPathProvenance[];
-}
-export interface GraphDocumentRow {
-  id: string;
-  space_id: string;
-  vault_id: string;
-  external_id: string | null;
-  path: string;
-  current_revision: string;
-  lifecycle: string;
-  refresh_status: string;
-  trust_tier: string;
 }
 export interface QueryTransformContributionTrace {
   transformerId: string;
@@ -177,12 +160,6 @@ export interface LexicalSearchRow extends LexicalCandidateRow {
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
-}
-export interface CommunityCandidateRow extends DocumentChannelRow {
-  vault_id: string;
-  community_key: string;
-  community_revision: string;
-  orientation_score: number;
 }
 export interface CodeChannelRow extends DocumentChannelRow {
   match_reason?: string;
@@ -594,12 +571,6 @@ export async function queryKnowledge(
   ) {
     throw new Error("INVALID_VAULT_ID");
   }
-  const vaultFilter = (alias = "") =>
-    vaultIds.length === 0
-      ? ""
-      : `and ${alias}vault_id=any(array[${vaultIds
-          .map((id) => `'${id}'::uuid`)
-          .join(",")}])`;
   const truthConsistency: TruthConsistencyMode =
     options.truthConsistency ??
     input.truthConsistency ??
@@ -777,18 +748,6 @@ export async function queryKnowledge(
       path_prefix: scope.pathPrefix,
     })),
   );
-  const documentScopeClause = (alias: string, parameter: number) => `
-    and exists (
-      select 1
-        from jsonb_to_recordset($${parameter}::jsonb)
-          as permitted(vault_id uuid,path_prefix text)
-       where permitted.vault_id=${alias}vault_id
-         and (
-           permitted.path_prefix is null
-           or ${alias}path=permitted.path_prefix
-           or starts_with(${alias}path,permitted.path_prefix || '/')
-         )
-    )`;
   const rawScopes = normalizeRawScopes(
     vaultIds,
     options.rawScopes,
@@ -803,25 +762,6 @@ export async function queryKnowledge(
           })),
         )
       : null;
-  const rawAuthorizationClause = (alias: string, parameter: number) => {
-    const parameterRef = "$" + String(parameter);
-    return `and (
-      ${parameterRef}::jsonb is null
-      or not (${alias}layer='resource' or ${alias}type='raw-resource')
-      or exists(
-        select 1
-          from jsonb_to_recordset(
-            coalesce(${parameterRef}::jsonb,'[]'::jsonb)
-          ) as raw_scope(vault_id uuid,path_prefix text)
-         where raw_scope.vault_id=${alias}vault_id
-           and (
-             raw_scope.path_prefix is null
-             or ${alias}path=raw_scope.path_prefix
-             or starts_with(${alias}path,raw_scope.path_prefix || '/')
-           )
-      )
-    )`;
-  };
   const requestedByPolicy = options.channels ?? plan.channels;
   const requestedChannels = requestedByPolicy.filter(
     (channel) =>
@@ -852,35 +792,14 @@ export async function queryKnowledge(
     options.warningSink?.push(warning);
   }
   const channels = new Set(consistency.channels);
-  const modeClause = (alias = "") =>
-    input.mode === "RAW_ONLY"
-      ? `and (${alias}layer='resource' or ${alias}type='raw-resource')`
-      : input.mode === "COMPILED_ONLY"
-        ? `and ${alias}layer not in ('resource','source') and ${alias}type<>'raw-resource'`
-        : input.mode === "SOURCE_BACKED"
-          ? `and not (${alias}layer='resource' or ${alias}type='raw-resource')`
-          : "";
-  // A superseded edition stays retrievable while it is published, so a
-  // question about that edition can be answered. Evidence admission accepts
-  // only ACTIVE units, so it is never admitted evidence: it is returned as an
-  // exploratory hit carrying its SUPERSEDED lifecycle.
-  const lifecycleClause =
-    input.mode === "DRAFT_INCLUDED"
-      ? "in ('ACTIVE','DISPUTED','SUPERSEDED','DRAFT')"
-      : "in ('ACTIVE','DISPUTED','SUPERSEDED')";
+  // The lifecycles the SQL scope admits; graph path documents are checked
+  // against them again after traversal.
   const allowedLifecycles = new Set(
     input.mode === "DRAFT_INCLUDED"
       ? ["ACTIVE", "DISPUTED", "SUPERSEDED", "DRAFT"]
       : ["ACTIVE", "DISPUTED", "SUPERSEDED"],
   );
   const minimumTrust = TRUST_RANK[input.minimumTrust] ?? 1;
-  const trustClause = (alias = "") =>
-    `(case ${alias}trust_tier ` +
-    "when 'UNVERIFIED' then 0 " +
-    "when 'MACHINE_SUPPORTED' then 1 " +
-    "when 'HUMAN_REVIEWED' then 2 " +
-    "when 'ATTESTED' then 3 else -1 end) " +
-    `>= ${minimumTrust}`;
   const retrievalScope: KnowledgeRetrievalScope = {
     spaceId,
     vaultIds,
@@ -1230,116 +1149,24 @@ export async function queryKnowledge(
     effectiveCapabilities.communityAvailable
   ) {
     const driftSeeds = seedIds.filter((id) => UUID_PATTERN.test(id));
+    const communityMode = retrievalPolicy.graphMode;
     try {
       const routed = await observedRetrieval("community", () =>
-        db.pool.query<CommunityCandidateRow>(
-          `
-          with graph_scopes as (
-            select scope.vault_id,scope.path_prefix
-              from jsonb_to_recordset($8::jsonb)
-                as scope(vault_id uuid,path_prefix text)
-          ), scoped_seeds as (
-            select d.id
-              from knowledge_documents d
-              join graph_scopes scope on scope.vault_id=d.vault_id
-             where d.id=any($4::uuid[])
-               and d.space_id=$1
-               and (
-                 scope.path_prefix is null
-                 or d.path=scope.path_prefix
-                 or starts_with(d.path,scope.path_prefix || '/')
-               )
-          ), query as (
-            select plainto_tsquery('simple',$2) terms
+        searchCommunityCandidates(db, retrievalScope, {
+          query: input.query,
+          seedDocumentIds: driftSeeds,
+          graphMode: communityMode,
+          limit: Math.max(input.limit * 4, 40),
+          graphScopesJson: JSON.stringify(
+            graphScopes.map((scope) => ({
+              vault_id: scope.vaultId,
+              path_prefix: scope.pathPrefix,
+            })),
           ),
-          active_community as (
-            select r.id revision_id,r.vault_id,r.community_revision,
-                   c.community_key,c.member_count,c.summary
-              from community_index_revisions r
-              join vault_index_revisions vi
-                on vi.space_id=r.space_id and vi.vault_id=r.vault_id
-               and vi.graph_revision=vi.corpus_revision
-               and r.graph_revision=vi.graph_revision
-              join community_index_communities c on c.revision_id=r.id
-             where r.space_id=$1
-               and r.vault_id=any($3::uuid[])
-               and r.status='ACTIVE' and r.stale=false
-               and c.summary_lifecycle='DERIVED_INDEX'
-               and c.citable=false
-          ),
-          drift_community as (
-            select distinct m.revision_id,m.community_key
-              from community_index_memberships m
-             where m.document_id in (select id from scoped_seeds)
-          ),
-          oriented as (
-            select ac.*,
-                   ts_rank_cd(
-                     to_tsvector('simple',coalesce(ac.summary,'')),
-                     query.terms
-                   ) text_score,
-                   case when dc.community_key is not null then 1 else 0 end
-                     seed_match
-              from active_community ac
-              cross join query
-              left join drift_community dc
-                on dc.revision_id=ac.revision_id
-               and dc.community_key=ac.community_key
-             where $5::text='GLOBAL'
-                or dc.community_key is not null
-          )
-          select d.id,d.vault_id,d.current_revision document_revision,
-                 o.community_key,o.community_revision,
-                 (
-                   100 * o.seed_match +
-                   10 * o.text_score +
-                   ln(greatest(o.member_count,1) + 1)
-                 )::double precision orientation_score
-            from oriented o
-            join community_index_memberships m
-              on m.revision_id=o.revision_id
-             and m.community_key=o.community_key
-            join knowledge_documents d on d.id=m.document_id
-            join graph_scopes scope on scope.vault_id=d.vault_id
-           where d.space_id=$1
-             and (
-               scope.path_prefix is null
-               or d.path=scope.path_prefix
-               or starts_with(d.path,scope.path_prefix || '/')
-             )
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${modeClause("d.")}
-             ${rawAuthorizationClause("d.", 7)}
-             and not (
-               $5::text='DRIFT'
-               and exists(select 1 from scoped_seeds)
-               and d.id in (select id from scoped_seeds)
-             )
-           order by orientation_score desc,o.community_key,d.id
-           limit $6
-          `,
-          [
-            spaceId,
-            input.query,
-            vaultIds,
-            driftSeeds,
-            retrievalPolicy.graphMode,
-            Math.max(input.limit * 4, 40),
-            rawAuthorizationJson,
-            JSON.stringify(
-              graphScopes.map((scope) => ({
-                vault_id: scope.vaultId,
-                path_prefix: scope.pathPrefix,
-              })),
-            ),
-          ],
-        ),
+        }),
       );
       communityCandidates.push(
-        ...(await filterDerivedTruth(routed.rows, {
+        ...(await filterDerivedTruth(routed, {
           derivedStoreKind: "COMMUNITY_REPORT",
           ref: communityTruthRef,
           warningKind: "COMMUNITY",
@@ -1436,245 +1263,25 @@ export async function queryKnowledge(
     graphPolicy.maxHops === 0 ||
     graphScopes.length === 0
       ? []
-      : (
-          await observedRetrieval("graph", () =>
-            db.pool.query<GraphTraversalRow>(
-              `
-            with recursive
-            graph_scopes as (
-              select scope.vault_id,scope.path_prefix
-                from jsonb_to_recordset($8::jsonb)
-                  as scope(vault_id uuid,path_prefix text)
+      : await observedRetrieval("graph", () =>
+          traverseKnowledgeGraph(db, retrievalScope, {
+            seedDocumentIds: candidateSeedIds,
+            maxHops: graphPolicy.maxHops,
+            relationTypes: graphPolicy.allowedRelationTypes,
+            relationWeightsJson: JSON.stringify(graphPolicy.relationWeights),
+            decay: graphPolicy.decay,
+            direction: graphPolicy.directionPolicy,
+            graphScopesJson: JSON.stringify(
+              graphScopes.map((scope) => ({
+                vault_id: scope.vaultId,
+                path_prefix: scope.pathPrefix,
+              })),
             ),
-            scoped_documents as (
-              select d.id,d.space_id,d.vault_id,d.external_id,d.path,
-                     d.lifecycle,d.refresh_status
-                from knowledge_documents d
-                join graph_scopes scope on scope.vault_id=d.vault_id
-               where d.id=any($2::uuid[])
-                 and d.space_id=$1
-                 and d.lifecycle ${lifecycleClause}
-                 and ${trustClause("d.")}
-                 and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("d.")}
-                 ${rawAuthorizationClause("d.", 12)}
-                 and (
-                   scope.path_prefix is null
-                   or d.path=scope.path_prefix
-                   or starts_with(d.path,scope.path_prefix || '/')
-                 )
-               order by array_position($2::uuid[],d.id)
-               limit $10::integer
-            ),
-            oriented_edges as (
-              select distinct r.id,r.relation_type,
-                     r.from_document_id current_document_id,
-                     r.to_document_id next_document_id,
-                     'outgoing' direction,
-                     r.weight::double precision weight,
-                     edge_from.vault_id
-                from knowledge_relations r
-                join knowledge_documents edge_from
-                  on edge_from.id=r.from_document_id
-                 and edge_from.space_id=$1
-                join knowledge_documents edge_to
-                  on edge_to.id=r.to_document_id
-                 and edge_to.space_id=$1
-                 and edge_to.vault_id=edge_from.vault_id
-                join graph_scopes scope on scope.vault_id=edge_from.vault_id
-               where r.space_id=$1
-                 and r.relation_type=any($4::text[])
-                 and r.weight is not null
-                 and r.weight >= 0
-                 and r.weight <= 1000000
-                 and edge_from.lifecycle ${lifecycleClause}
-                 and edge_to.lifecycle ${lifecycleClause}
-                 and ${trustClause("edge_from.")}
-                 and ${trustClause("edge_to.")}
-                 and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("edge_from.")}
-                 ${modeClause("edge_to.")}
-                 ${rawAuthorizationClause("edge_from.", 12)}
-                 ${rawAuthorizationClause("edge_to.", 12)}
-                 and $7::text in ('outgoing','both')
-                 and (
-                   scope.path_prefix is null
-                   or (
-                     (
-                       edge_from.path=scope.path_prefix
-                       or starts_with(edge_from.path,scope.path_prefix || '/')
-                     )
-                     and (
-                       edge_to.path=scope.path_prefix
-                       or starts_with(edge_to.path,scope.path_prefix || '/')
-                     )
-                   )
-                 )
-              union all
-              select distinct r.id,r.relation_type,
-                     r.to_document_id current_document_id,
-                     r.from_document_id next_document_id,
-                     'incoming' direction,
-                     r.weight::double precision weight,
-                     edge_to.vault_id
-                from knowledge_relations r
-                join knowledge_documents edge_from
-                  on edge_from.id=r.from_document_id
-                 and edge_from.space_id=$1
-                join knowledge_documents edge_to
-                  on edge_to.id=r.to_document_id
-                 and edge_to.space_id=$1
-                 and edge_to.vault_id=edge_from.vault_id
-                join graph_scopes scope on scope.vault_id=edge_to.vault_id
-               where r.space_id=$1
-                 and r.relation_type=any($4::text[])
-                 and r.weight is not null
-                 and r.weight >= 0
-                 and r.weight <= 1000000
-                 and edge_from.lifecycle ${lifecycleClause}
-                 and edge_to.lifecycle ${lifecycleClause}
-                 and ${trustClause("edge_from.")}
-                 and ${trustClause("edge_to.")}
-                 and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("edge_from.")}
-                 ${modeClause("edge_to.")}
-                 ${rawAuthorizationClause("edge_from.", 12)}
-                 ${rawAuthorizationClause("edge_to.", 12)}
-                 and $7::text in ('incoming','both')
-                 and (
-                   scope.path_prefix is null
-                   or (
-                     (
-                       edge_from.path=scope.path_prefix
-                       or starts_with(edge_from.path,scope.path_prefix || '/')
-                     )
-                     and (
-                       edge_to.path=scope.path_prefix
-                       or starts_with(edge_to.path,scope.path_prefix || '/')
-                     )
-                   )
-                 )
-            ),
-            graph_paths(
-              seed_document_id,seed_vault_id,current_document_id,hops,
-              graph_score,visited_document_ids,path_document_ids,
-              path_relation_types,path_directions
-            ) as (
-              select d.id,d.vault_id,d.id,0,1::double precision,
-                     array[d.id]::uuid[],array[d.id]::uuid[],
-                     array[]::text[],array[]::text[]
-                from scoped_documents d
-              union all
-              select gp.seed_document_id,gp.seed_vault_id,next_doc.id,
-                     gp.hops+1,
-                     gp.graph_score
-                       * coalesce(
-                           ($5::jsonb ->> edge.relation_type)::double precision,
-                           1::double precision
-                         )
-                       * edge.weight
-                        * $6::double precision,
-                     array_append(gp.visited_document_ids,next_doc.id),
-                     array_append(gp.path_document_ids,next_doc.id),
-                     array_append(gp.path_relation_types,edge.relation_type),
-                     array_append(gp.path_directions,edge.direction)
-                from graph_paths gp
-                join lateral (
-                  select candidate_edge.*
-                   from oriented_edges candidate_edge
-                   where candidate_edge.current_document_id=gp.current_document_id
-                     and candidate_edge.vault_id=gp.seed_vault_id
-                   order by candidate_edge.weight
-                              * coalesce(
-                                  ($5::jsonb ->> candidate_edge.relation_type)::double precision,
-                                  1::double precision
-                                ) desc,
-                            candidate_edge.relation_type,candidate_edge.id
-                   limit $11::integer
-                ) edge on true
-                join knowledge_documents next_doc
-                  on next_doc.id=edge.next_document_id
-                 and next_doc.space_id=$1
-                 and next_doc.vault_id=gp.seed_vault_id
-                 and next_doc.lifecycle ${lifecycleClause}
-                 and ${trustClause("next_doc.")}
-                 and next_doc.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("next_doc.")}
-                 ${rawAuthorizationClause("next_doc.", 12)}
-               where gp.hops < $3::integer
-                 and not (next_doc.id=any(gp.visited_document_ids))
-            ),
-            unique_paths as (
-              select distinct on (
-                       gp.seed_document_id,gp.current_document_id,
-                       gp.path_document_ids,gp.path_relation_types,
-                       gp.path_directions
-                     ) gp.*
-                from graph_paths gp
-               where gp.hops>0
-               order by gp.seed_document_id,gp.current_document_id,
-                        gp.path_document_ids,gp.path_relation_types,
-                        gp.path_directions,gp.graph_score desc
-            ),
-            ranked_paths as (
-              select path.*,
-                     row_number() over (
-                       partition by path.current_document_id
-                       order by path.graph_score desc,path.hops,
-                                path.seed_document_id,path.path_document_ids,
-                                path.path_relation_types,path.path_directions
-                     ) as path_rank
-                from unique_paths path
-            ),
-            candidate_scores as (
-              select current_document_id target_document_id,
-                     sum(graph_score) graph_score
-                from ranked_paths
-               where path_rank <= $9::integer
-               group by current_document_id
-            ),
-            ranked_candidates as (
-              select target_document_id,
-                     row_number() over (
-                       order by graph_score desc,target_document_id
-                     ) as candidate_rank
-                from candidate_scores
-            )
-            select rp.seed_document_id,rp.seed_vault_id,
-                   rp.current_document_id target_document_id,
-                   rp.hops,rp.graph_score,rp.path_document_ids,
-                   rp.path_relation_types,rp.path_directions
-              from ranked_paths rp
-              join ranked_candidates rc
-                on rc.target_document_id=rp.current_document_id
-             where rp.path_rank <= $9::integer
-               and rc.candidate_rank <= $10::integer
-             order by rc.candidate_rank,rp.path_rank
-            `,
-              [
-                spaceId,
-                candidateSeedIds,
-                graphPolicy.maxHops,
-                graphPolicy.allowedRelationTypes,
-                JSON.stringify(graphPolicy.relationWeights),
-                graphPolicy.decay,
-                graphPolicy.directionPolicy,
-                JSON.stringify(
-                  graphScopes.map((scope) => ({
-                    vault_id: scope.vaultId,
-                    path_prefix: scope.pathPrefix,
-                  })),
-                ),
-                graphPolicy.maxPathsPerCandidate,
-                graphPolicy.maxCandidates,
-                GRAPH_HARD_MAX_FANOUT,
-                rawAuthorizationJson,
-              ],
-            ),
-          )
-        ).rows;
+            maxPathsPerCandidate: graphPolicy.maxPathsPerCandidate,
+            maxCandidates: graphPolicy.maxCandidates,
+            maxFanout: GRAPH_HARD_MAX_FANOUT,
+          }),
+        );
 
   const graphNodeIds = [
     ...new Set(
@@ -1687,20 +1294,10 @@ export async function queryKnowledge(
   ].filter((id) => UUID_PATTERN.test(id));
   const graphNodeDetails =
     graphNodeIds.length === 0
-      ? { rows: [] as GraphDocumentRow[] }
-      : await db.pool.query<GraphDocumentRow>(
-          `
-          select id,space_id,vault_id,external_id,path,current_revision,
-                 lifecycle,refresh_status,trust_tier
-            from knowledge_documents
-           where id=any($1::uuid[])
-             and space_id=$2
-             and vault_id=any($3::uuid[])
-          `,
-          [graphNodeIds, spaceId, vaultIds],
-        );
+      ? []
+      : await readGraphPathDocuments(db, retrievalScope, graphNodeIds);
   const graphNodeById = new Map(
-    graphNodeDetails.rows.map((row) => [String(row.id), row]),
+    graphNodeDetails.map((row) => [String(row.id), row]),
   );
   const graphPathsByCandidate = new Map<string, GraphPathProvenance[]>();
   for (const row of graphRows) {
