@@ -17,7 +17,10 @@ const row = (
   match_reason: "lexical",
   ...(ordinal === undefined
     ? {}
-    : { query_variant_kind: "MULTI_QUERY" as const, query_variant_ordinal: ordinal }),
+    : {
+        query_variant_kind: "MULTI_QUERY" as const,
+        query_variant_ordinal: ordinal,
+      }),
 });
 
 describe("merging lexical rows of a query and its variants", () => {
