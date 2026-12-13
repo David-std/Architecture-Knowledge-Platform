@@ -3002,6 +3002,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/third-party-license-audit.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/two-agent-handoff-evaluation.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
