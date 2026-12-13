@@ -133,6 +133,30 @@ Confusion of the local 7B (rows: folder gold; columns: top selected kind):
 
 On the synthetic set, the local model scored 25/25. On real documents with folder gold, it scores 30/50. Part of the gap is label noise, and part is a real overlap between kinds. Without an owner-reviewed gold, this run does not separate the two.
 
+**Content gold from two blind judges (2026-12-12).** To separate label noise from real errors, two agent subagents labelled all 75 documents (DEV and HOLDOUT) from their text alone, under anonymous ids, with the profile's kind descriptions and no access to paths, folders or any arm's answer. They agreed on 70 of 75 primary kinds and on 74 of 75 when a second compatible kind counts. The folder agrees with either judge on only 55. The content gold is the union of both judges' primary kinds, or no kind when both said none (3 documents); it changes 24 of the 75 folder labels. It is a judgement by two model judges, not an owner review, and is stated as such. The same holdout answers, re-scored without re-running anything:
+
+| Option (condition)                                           | Correct, folder gold | Correct, content gold | Macro F1, content gold |
+| ------------------------------------------------------------ | -------------------: | --------------------: | ---------------------: |
+| Deterministic profile overlap (A)                            |                17/50 |                 14/50 |                        |
+| Deterministic profile overlap (B)                            |                26/50 |                 24/50 |                        |
+| E5 nearest kind (A)                                          |                19/50 |                 19/50 |                        |
+| E5 nearest kind (B)                                          |                13/50 |                 14/50 |                        |
+| Local `qwen2.5:7b-instruct`, prompt v2 (B)                   |                30/50 |                 30/50 |                   0.63 |
+| Agent subagent standing in for a hosted model, prompt v2 (B) |                36/50 |                 46/50 |                   0.86 |
+
+Most of the stand-in's "errors" were the folder's: against the content gold it is right on 46 of 50 (42/45 English, 4/5 Spanish). Its four remaining errors are two archive notes read as guides instead of design, one design note read as a decision, and one index given a kind where the judges gave none. The local 7B does not gain, because its errors are its own: design notes read as evaluation records (7) and guides read as design (5) account for 12 of its 20.
+
+**Trying to close the local model's gap (DEV only).** Three generic changes were tried on the 25 DEV documents against the content gold, and none was taken to the holdout because none improved DEV:
+
+| Change                                                                                              | DEV correct |
+| --------------------------------------------------------------------------------------------------- | ----------: |
+| Local 7B, current profile                                                                           |       19/25 |
+| Local 7B, guide, design and evaluation descriptions rewritten to say who each is written for        |       17/25 |
+| Local `qwen3.5:9b`, current profile, thinking off (with thinking on it took 457 s for one document) |       19/25 |
+| Either model, keep only the top label, or labels within 0.05 or 0.1 of it                           |       19/25 |
+
+The remaining errors are a real choice between `user-guide` and `architecture-design` on guides that also explain internals, and between `architecture-design` and `evaluation-record` on notes that design and measure. The model's confidences do not separate them: both labels come back at 0.8 to 1.0. So a 7B or 9B local model reaches about 60% on this profile and a hosted-class model about 90%. Classification only proposes kinds for review, so the local model stays usable, with lower recall of the intended kind. A space that wants the higher figure assigns a hosted model to the classification role; one that must stay local accepts the difference. Evidence: ignored `reports/local/w3-content-20261212` (both judges' labels, the content gold, the DEV prompts and answers for each change).
+
 Evidence: ignored `reports/local/w3-repo-classification-20261208` (`baselines.json`, `prompts.jsonl`, `answers-local-7b.jsonl`, `score-local-qwen2.5-7b.json`). Reproduce:
 
 ```powershell

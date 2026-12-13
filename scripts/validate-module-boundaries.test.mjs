@@ -31,6 +31,21 @@ test("prevents infra imports from pure domain, retrieval and application", () =>
   );
 });
 
+test("keeps MCP and Web as API clients without their own business packages", () => {
+  const result = validateModuleGraph([
+    mod("@akp/postgres", "packages/postgres"),
+    mod("@akp/retrieval", "packages/retrieval"),
+    mod("@akp/mcp", "apps/mcp", { "@akp/postgres": "*" }),
+    mod("@akp/web", "apps/web", { "@akp/retrieval": "*" }),
+  ]);
+  assert.ok(
+    result.errors.includes("CORE_BOUNDARY_VIOLATION:@akp/mcp:@akp/postgres"),
+  );
+  assert.ok(
+    result.errors.includes("CORE_BOUNDARY_VIOLATION:@akp/web:@akp/retrieval"),
+  );
+});
+
 test("prevents package imports of application containers", () => {
   const result = validateModuleGraph([
     mod("@akp/worker", "apps/worker"),
