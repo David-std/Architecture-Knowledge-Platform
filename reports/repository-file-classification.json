@@ -3322,6 +3322,11 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/query-routing/holdout.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/raw-file-qa/development.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
