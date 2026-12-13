@@ -157,6 +157,26 @@ Most of the stand-in's "errors" were the folder's: against the content gold it i
 
 The remaining errors are a real choice between `user-guide` and `architecture-design` on guides that also explain internals, and between `architecture-design` and `evaluation-record` on notes that design and measure. The model's confidences do not separate them: both labels come back at 0.8 to 1.0. So a 7B or 9B local model reaches about 60% on this profile and a hosted-class model about 90%. Classification only proposes kinds for review, so the local model stays usable, with lower recall of the intended kind. A space that wants the higher figure assigns a hosted model to the classification role; one that must stay local accepts the difference. Evidence: ignored `reports/local/w3-content-20261212` (both judges' labels, the content gold, the DEV prompts and answers for each change).
 
+**Prompt `kind-proposal-v4`: index notes and designs that name their own tools (2026-12-13).** The 46/50 run had four errors that both judges agreed on. One index note was given a kind. Two design notes that describe their own CLI or function were read as guides, and one design note that reports settled choices was read as a decision. The system prompt now adds two generic rules, with no document, path or profile kind named. First, judge the form the document itself takes, not the form of what it describes: specifying a command, tool, setting or rule does not make a document a guide or procedure, and recounting choices already made does not make it a decision record. Second, a document whose content is mainly links to, or an introduction of, other files (an index, a reading order, a folder or project README) has no kind of its own unless the profile defines one. A first wording (v3) also told the model that such documents have "no kind", and it made the model abstain on three design notes. v4 says instead to give them the kind their own form matches.
+
+All runs below are agent subagent runs. A separate subagent answered each batch of at most 18 prompts under anonymous ids, with only the exact system prompt, user messages and schema, and the benchmark's `score` command scored them against the content gold. The **new held-out set** has 18 repository documents that none of the 75 fixtures includes: the root README, AGENTS, ARCHITECTURE, CHANGELOG and CONTRIBUTING files, two Web specifications, ADRs 0007 and 0008, the two-agent handoff evaluation, three `docs/` notes, the retrieval generality policy and four folder READMEs. A separate blind subagent recorded its gold before any classifier ran: 9 documents with a kind and 9 with none. It was never used for tuning.
+
+| Run (agent subagent) | DEV (25) | Original holdout (50) | New held-out (18) | Kind given to a no-kind document (holdout + new) |
+| -------------------- | -------: | --------------------: | ----------------: | -----------------------------------------------: |
+| v2, 2026-12-12 run   |        — |                 46/50 |                 — |                                            1 + — |
+| v2, rerun 2026-12-13 |    24/25 |                 39/50 |             12/18 |                                            2 + 4 |
+| v3 (first wording)   |    24/25 |                 40/50 |             13/18 |                                            0 + 4 |
+| v4 (shipped)         |    23/25 |                 41/50 |             14/18 |                                            0 + 2 |
+
+**Reading, stated plainly.**
+
+- **The target was not reached.** No run exceeds 46/50. The v2 rerun scores 39/50 on the same prompts that scored 46/50 the day before. Run-to-run variance of the stand-in, about seven documents, is larger than any prompt effect measured here. The 46/50 was a favourable single run, not a stable baseline.
+- **The index rule works.** Across the holdout and the new set, v2 gave a kind to six no-kind documents (two archive and assurance indexes, AGENTS, the root README and two folder READMEs). v4 gave a kind to two of them, both READMEs that also explain how to run something (one read as design, one as guide). That is the one gain that holds on documents never used for tuning.
+- **The design-versus-guide rule does not work.** In every run, two archive design notes that specify their own CLI or service were still read as guides. The disposition note was read as a decision by both v2 and v4. Most of the other holdout errors are design notes read as evaluation records, the same overlap that the local-model section describes.
+- **DEV did not separate the versions.** DEV has no no-kind document and none of the four target errors. v4 lost one DEV document there: it abstained on one evaluation note.
+
+v4 stays as the prompt because it reduces kinds given to index documents on the new held-out set without losing accuracy on either holdout. The remaining errors are the profile's design, guide and evaluation overlap. They need the owner's review of those three kind descriptions, not more prompt wording. Evidence: ignored `reports/local/w3-classification-20261213` (held-out fixtures and gold, prompt packets, every subagent's answers and each score).
+
 Evidence: ignored `reports/local/w3-repo-classification-20261208` (`baselines.json`, `prompts.jsonl`, `answers-local-7b.jsonl`, `score-local-qwen2.5-7b.json`). Reproduce:
 
 ```powershell
