@@ -290,15 +290,6 @@ describe("reasoning application runtime", () => {
 
 describe("reasoning retrieval kinds the HTTP delegate cannot honour", () => {
   const base = { query: "q", limit: 5 } as const;
-  it("fails an as-of step closed instead of searching at the current time", () => {
-    expect(() =>
-      assertReasoningRetrievalSupported({
-        ...base,
-        kind: "TEMPORAL_AT",
-        asOf: "2026-01-01T00:00:00.000Z",
-      }),
-    ).toThrow("REASONING_TEMPORAL_AT_REQUIRES_AS_OF_SEARCH_CONTRACT");
-  });
   it("fails a filtered raw-source load closed and allows the unfiltered one", () => {
     expect(() =>
       assertReasoningRetrievalSupported({

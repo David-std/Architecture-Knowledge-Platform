@@ -359,7 +359,11 @@ async function main(): Promise<void> {
       {
         cwd: ROOT,
         windowsHide: true,
-        timeout: 1_800_000,
+        // Generated image descriptions make extraction slow on CPU; a large
+        // mixed collection may need longer than the default half hour.
+        timeout: Number(
+          process.env.AKP_BENCHMARK_WORKER_TIMEOUT_MS ?? 1_800_000,
+        ),
         maxBuffer: 64 * 1024 * 1024,
         env: {
           ...process.env,

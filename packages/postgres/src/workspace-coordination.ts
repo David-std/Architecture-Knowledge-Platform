@@ -109,6 +109,7 @@ export interface StructuredWorkspaceHandoff {
   blockers: string[];
   changedResourceRefs: string[];
   evidenceRefs: string[];
+  testOutcomes: string[];
   questions: string[];
 }
 
@@ -127,6 +128,7 @@ export interface WorkspaceHandoffInboxItem {
   blockers: string[];
   changedResourceRefs: string[];
   evidenceRefs: string[];
+  testOutcomes: string[];
   questions: string[];
   contextRevision: ContextRevisionSet | null;
   contextRevisionSetHash: string | null;
@@ -1193,6 +1195,7 @@ export async function handoffWorkspaceWork(
               contextRevision: pinnedContext.revisionSet,
               contextRevisionSetHash: pinnedContext.revisionSetHash,
               evidenceRefs: input.handoff.evidenceRefs,
+              testOutcomes: input.handoff.testOutcomes,
               questions: input.handoff.questions,
             }
           : {}),
@@ -1255,6 +1258,7 @@ export async function listWorkspaceHandoffsForRecipient(
       blockers: stringList(payload.blockers),
       changedResourceRefs: stringList(payload.changedResourceRefs),
       evidenceRefs: stringList(payload.evidenceRefs),
+      testOutcomes: stringList(payload.testOutcomes),
       questions: stringList(payload.questions),
       contextRevision:
         payload.contextRevision &&
@@ -1382,6 +1386,7 @@ export async function importWorkspaceHandoffToSession(
         blockers: stringList(sourcePayload.blockers),
         changedResourceRefs: stringList(sourcePayload.changedResourceRefs),
         evidenceRefs: stringList(sourcePayload.evidenceRefs),
+        testOutcomes: stringList(sourcePayload.testOutcomes),
         questions: stringList(sourcePayload.questions),
         sourceContextRevision:
           sourcePayload.contextRevision &&

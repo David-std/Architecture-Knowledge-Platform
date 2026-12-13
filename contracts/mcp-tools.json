@@ -1328,6 +1328,15 @@
               "maxLength": 1000
             }
           },
+          "testOutcomes": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
           "questions": {
             "type": "array",
             "maxItems": 50,
