@@ -736,3 +736,45 @@ export async function summarizeSourceConnectorInbox(
       : null,
   };
 }
+
+/** The provider-pull settings of a connector registration. */
+export interface SourceConnectorProviderRow {
+  id: string;
+  source_system: string;
+  connector_mode: string;
+  credential_ref: string | null;
+  provider_config: Record<string, unknown>;
+  state: string;
+}
+
+/** A connector registration's provider-pull settings, by id. */
+export async function readSourceConnectorProvider(
+  db: Postgres,
+  connectorId: string,
+): Promise<SourceConnectorProviderRow | undefined> {
+  const connector = await db.pool.query<SourceConnectorProviderRow>(
+    `select id,source_system,connector_mode,credential_ref,provider_config,state
+           from source_connector_registrations
+          where id=$1`,
+    [connectorId],
+  );
+  return connector.rows[0];
+}
+
+/** A connector registration's webhook public key and state, by id. */
+export async function readSourceConnectorWebhookKey(
+  db: Postgres,
+  connectorId: string,
+): Promise<{ id: string; public_key_pem: string; state: string } | undefined> {
+  const connector = await db.pool.query<{
+    id: string;
+    public_key_pem: string;
+    state: string;
+  }>(
+    `select id,public_key_pem,state
+           from source_connector_registrations
+          where id=$1`,
+    [connectorId],
+  );
+  return connector.rows[0];
+}
