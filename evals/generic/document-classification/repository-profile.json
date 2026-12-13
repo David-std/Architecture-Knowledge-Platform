@@ -1,13 +1,16 @@
 {
   "schemaVersion": 1,
   "profileId": "akp-repository-docs",
-  "version": "0.1.0-draft",
-  "displayName": "AKP repository documentation (draft for owner review)",
+  "version": "0.2.0-draft",
+  "displayName": "AKP repository documentation (draft with the owner taxonomy rules)",
   "knowledgeKinds": {
     "architecture-decision": {
-      "description": "A numbered decision record with a status and date: the context that forced a choice, the decision taken and its consequences.",
+      "description": "A formal record of exactly one decision, in the style of an architecture decision record: the context that forced the choice, the decision taken, its status and its consequences. A document that catalogues, summarizes or recounts many choices is primarily an architecture-design, even when it calls them decisions, and may carry architecture-decision as a second kind; a design that only mentions the decision behind it stays a design.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",
@@ -15,9 +18,12 @@
       "artifactContract": "markdown"
     },
     "operational-runbook": {
-      "description": "Operating procedures for running the platform: the commands and settings to start, configure, back up, restore and recover its services, and the failures to expect.",
+      "description": "Operating procedures for the people who run and maintain a deployed system: the commands and settings to start, configure, monitor, back up, restore and recover its services, the failures to expect and how to respond. It is written to be followed while operating the system, not to explain how the system is built.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",
@@ -25,9 +31,12 @@
       "artifactContract": "markdown"
     },
     "user-guide": {
-      "description": "A guide to one product feature for the people who use it: what the feature is, when to use it, how it works and how to configure or call it.",
+      "description": "A guide for the people who use a finished feature rather than build or change it: what the feature is for, when to use it, the steps to use it and usage examples. Mentioning commands, parameters or endpoints does not make a document a guide: a document that tells the people who build or change the system why something works as it does, what must stay true or what will change is an architecture-design.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",
@@ -35,9 +44,12 @@
       "artifactContract": "markdown"
     },
     "security-analysis": {
-      "description": "An analysis of threats and defences: what an attacker or untrusted content could do, the controls that stop it, the residual risk, or how those defences are tested.",
+      "description": "An analysis of threats and defences: what an attacker or untrusted content could do, the controls that stop it, the residual risk, or how those defences are tested. It is classified by this purpose even when it also describes components or cites test results.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",
@@ -45,9 +57,12 @@
       "artifactContract": "markdown"
     },
     "architecture-design": {
-      "description": "A description of how the system is built or will be built: its components, data flows, interfaces, standards and planned changes, kept as the reference for working on it.",
+      "description": "A living reference for the people who build or change the system, kept current while they work on it: how the system is or will be built and why, its components, data flows, interfaces, invariants, standards and planned changes. It stays primarily an architecture-design when it names commands, parameters or endpoints, cites measurements, or summarizes many choices already made. Such a reference may carry evaluation-record as a second kind when its content substantially reports measured results, and architecture-decision as a second kind when it catalogues or summarizes many choices. Judge by what the document is for the team today, not by where it sits or what it once was.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",
@@ -55,9 +70,12 @@
       "artifactContract": "markdown"
     },
     "evaluation-record": {
-      "description": "A dated record of an experiment, evaluation or release: what was run, the measured results and evidence, and what was concluded at the time.",
+      "description": "A dated snapshot of what was run and what was concluded at the time (an experiment, benchmark, evaluation, audit or release check), kept as a record that nobody updates afterwards. A living reference the team keeps current for working on the system is primarily an architecture-design even when it cites measurements or results; it may carry evaluation-record as a second kind when its content substantially reports measured results. A dated record stays primarily an evaluation-record even when it proposes next steps or design changes.",
       "fields": {
-        "statement": { "type": "markdown", "required": true }
+        "statement": {
+          "type": "markdown",
+          "required": true
+        }
       },
       "lifecycle": "repository-doc",
       "evidencePolicy": "grounded",

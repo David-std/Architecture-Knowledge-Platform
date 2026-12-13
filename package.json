@@ -56,6 +56,7 @@
     "benchmark:scale": "node --expose-gc node_modules/tsx/dist/cli.mjs scripts/load-scale-benchmark.ts",
     "benchmark:concurrency": "tsx scripts/concurrency-benchmark.ts",
     "test:browser": "node --test scripts/browser-e2e.test.mjs",
+    "classification:benchmark:test": "node --test scripts/document-classification-scoring.test.mjs",
     "benchmark:scale:enterprise": "tsx scripts/enterprise-state-scale-benchmark.ts",
     "assurance:capabilities": "tsx scripts/capability-acceptance-matrix.ts",
     "benchmark:agent-arena": "tsx scripts/agent-arena-benchmark.ts",
