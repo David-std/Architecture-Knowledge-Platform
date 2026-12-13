@@ -52,9 +52,13 @@ import {
   readActiveEmbeddingGenerations,
   recordRetrievalQueryTrace,
   searchBm25KnowledgeUnits,
+  searchContextPackDocuments,
   searchExactKnowledgeDocuments,
   searchLexicalKnowledgeDocuments,
+  searchProjectCodeDocuments,
+  searchRawSourceDocuments,
   searchVectorKnowledgeUnits,
+  type DocumentChannelRow,
   type KnowledgeRetrievalScope,
   type LexicalCandidateRow,
   type VectorCandidateRow,
@@ -173,11 +177,6 @@ export interface LexicalSearchRow extends LexicalCandidateRow {
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
-}
-export interface DocumentChannelRow {
-  id: string;
-  document_revision: string;
-  vault_id?: string;
 }
 export interface CommunityCandidateRow extends DocumentChannelRow {
   vault_id: string;
@@ -1356,28 +1355,14 @@ export async function queryKnowledge(
   }
   recordRetrievalCandidates("community", communityCandidates.length);
 
-  const contextPack = channels.has("context-pack")
-    ? await db.pool.query<DocumentChannelRow>(
-        `
-          with query as (select plainto_tsquery('simple',$2) terms)
-          select d.id,d.vault_id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 4)}
-             and (d.layer='context-pack' or d.type='context-pack')
-             and d.lexical_search_vector @@ query.terms
-           order by ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.path,d.id
-           limit $3
-          `,
-        [spaceId, input.query, Math.max(input.limit, 10), documentScopeJson],
-      )
-    : { rows: [] as DocumentChannelRow[] };
+  const contextPack = {
+    rows: channels.has("context-pack")
+      ? await searchContextPackDocuments(db, retrievalScope, {
+          query: input.query,
+          limit: Math.max(input.limit, 10),
+        })
+      : [],
+  };
   if (contextPack.rows.length > 0) {
     contextPack.rows.splice(
       0,
@@ -1395,57 +1380,21 @@ export async function queryKnowledge(
     options.availableChannelSink?.add("context-pack");
   }
 
-  const rawFallback =
-    channels.has("raw") && rawScopes.length > 0
-      ? await db.pool.query<DocumentChannelRow>(
-          `
-          with query as (select plainto_tsquery('simple',$2) terms),
-          raw_scopes as (
-            select scope.vault_id,scope.path_prefix
-              from jsonb_to_recordset($4::jsonb)
-                as scope(vault_id uuid,path_prefix text)
-          )
-          select d.id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 5)}
-             and (d.layer in ('source','resource') or d.type='raw-resource')
-             ${modeClause("d.")}
-             and exists(
-               select 1
-                 from raw_scopes scope
-                where scope.vault_id=d.vault_id
-                  and (
-                    scope.path_prefix is null
-                    or d.path=scope.path_prefix
-                    or starts_with(d.path,scope.path_prefix || '/')
-                  )
-             )
-             and d.lexical_search_vector @@ query.terms
-           order by d.trust_tier desc,
-                    ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.path,d.id
-           limit $3
-          `,
-          [
-            spaceId,
-            input.query,
-            Math.max(input.limit, 10),
-            JSON.stringify(
+  const rawFallback = {
+    rows:
+      channels.has("raw") && rawScopes.length > 0
+        ? await searchRawSourceDocuments(db, retrievalScope, {
+            query: input.query,
+            limit: Math.max(input.limit, 10),
+            rawScopesJson: JSON.stringify(
               rawScopes.map((scope) => ({
                 vault_id: scope.vaultId,
                 path_prefix: scope.pathPrefix,
               })),
             ),
-            documentScopeJson,
-          ],
-        )
-      : { rows: [] as DocumentChannelRow[] };
+          })
+        : [],
+  };
   if (channels.has("raw")) options.availableChannelSink?.add("raw");
 
   const codeFallback: { rows: CodeChannelRow[] } = channels.has("code")
@@ -1461,27 +1410,12 @@ export async function queryKnowledge(
             code_citations: candidate.citations,
           })),
         }
-      : await db.pool.query<CodeChannelRow>(
-          `
-          with query as (select plainto_tsquery('simple',$2) terms)
-          select d.id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 4)}
-             and d.layer='project'
-             and d.lexical_search_vector @@ query.terms
-           order by d.updated_at desc,
-                    ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.id
-           limit $3
-          `,
-          [spaceId, input.query, Math.max(input.limit, 10), documentScopeJson],
-        )
+      : {
+          rows: await searchProjectCodeDocuments(db, retrievalScope, {
+            query: input.query,
+            limit: Math.max(input.limit, 10),
+          }),
+        }
     : { rows: [] };
   if (channels.has("code")) options.availableChannelSink?.add("code");
   const codeCitationsByCandidate = new Map(
