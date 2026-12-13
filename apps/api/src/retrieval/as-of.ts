@@ -8,7 +8,12 @@
 import matter from "gray-matter";
 import { TrustTier, type SearchHit } from "@akp/contracts";
 import type { GitKnowledgeStore } from "@akp/git-store";
-import type { ActiveEmbeddingGenerationRow, Postgres } from "@akp/postgres";
+import {
+  readActiveEmbeddingGenerationsByActivation,
+  readKnowledgeDocumentsByPath,
+  readVaultLexicalRevisions,
+  type Postgres,
+} from "@akp/postgres";
 import {
   QueryEmbeddingService,
   embeddingPassageText,
@@ -62,16 +67,12 @@ export async function resolveAsOfContext(
 ): Promise<AsOfContext> {
   const commit = await store.commitAt(input.asOf);
   if (!commit) throw new Error("AS_OF_BEFORE_FIRST_REVISION");
-  const projections = await db.pool.query<{
-    vault_id: string;
-    lexical_revision: string | null;
-  }>(
-    `select vault_id,lexical_revision from vault_index_revisions
-      where space_id=$1 and vault_id=any($2::uuid[])`,
-    [input.spaceId, input.vaultIds],
-  );
+  const projections = await readVaultLexicalRevisions(db, {
+    spaceId: input.spaceId,
+    vaultIds: input.vaultIds,
+  });
   const projected = new Set(
-    projections.rows
+    projections
       .map((row) => MANAGED_REVISION.exec(row.lexical_revision ?? "")?.[1])
       .filter((value): value is string => Boolean(value)),
   );
@@ -93,22 +94,15 @@ export async function resolveAsOfContext(
 
   // A changed path belongs to the vault whose document row carries it,
   // tombstoned rows included (a document deleted since R existed at R).
-  const documents = await db.pool.query<{
-    id: string;
-    vault_id: string;
-    path: string;
-    external_id: string | null;
-    trust_tier: SearchHit["trust"];
-  }>(
-    `select id,vault_id,path,external_id,trust_tier from knowledge_documents
-      where space_id=$1 and vault_id=any($2::uuid[]) and path=any($3::text[])`,
-    [input.spaceId, input.vaultIds, [...changedPaths]],
-  );
-  const rows = documents.rows
+  const documents = await readKnowledgeDocumentsByPath(db, {
+    spaceId: input.spaceId,
+    vaultIds: input.vaultIds,
+    paths: [...changedPaths],
+  });
+  const rows = documents
     .filter((row) => input.authorize(row.path, row.vault_id))
     .slice(0, MAX_AS_OF_DOCUMENTS);
-  if (documents.rows.length > rows.length)
-    warnings.push("AS_OF_HISTORY_TRUNCATED");
+  if (documents.length > rows.length) warnings.push("AS_OF_HISTORY_TRUNCATED");
   const units: HistoricalUnit[] = [];
   for (const row of rows) {
     const raw = await readAt(store, commit.revision, row.path);
@@ -127,7 +121,7 @@ export async function resolveAsOfContext(
         externalId: row.external_id,
         title,
         type: typeof data.type === "string" ? data.type : "note",
-        trust: row.trust_tier,
+        trust: row.trust_tier as SearchHit["trust"],
         headingPath: [...unit.headingPath],
         body: unit.body,
         documentLead,
@@ -223,17 +217,12 @@ export async function historicalVectorOrder(
 ): Promise<Map<HistoricalUnit, number> | null> {
   if (!context.units.length) return null;
   const vaultIds = [...new Set(context.units.map((unit) => unit.vaultId))];
-  const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
-    `select id,space_id,vault_id,corpus_revision,provider,model,model_revision,
-            dimensions,normalization,input_strategy,configuration_version,
-            runtime,configuration_hash
-       from embedding_generations
-      where vault_id=any($1::uuid[]) and status='ACTIVE'
-      order by vault_id,activated_at desc nulls last`,
-    [vaultIds],
+  const generations = await readActiveEmbeddingGenerationsByActivation(
+    db,
+    vaultIds,
   );
   const byVault = new Map(
-    generations.rows.map((row) => [row.vault_id, activeDescriptor(row)]),
+    generations.map((row) => [row.vault_id, activeDescriptor(row)]),
   );
   const ranked: Array<{ unit: HistoricalUnit; similarity: number }> = [];
   for (const vaultId of vaultIds) {
