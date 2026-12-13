@@ -8,17 +8,14 @@
 import matter from "gray-matter";
 import { TrustTier, type SearchHit } from "@akp/contracts";
 import type { GitKnowledgeStore } from "@akp/git-store";
-import type { Postgres } from "@akp/postgres";
+import type { ActiveEmbeddingGenerationRow, Postgres } from "@akp/postgres";
 import {
   QueryEmbeddingService,
   embeddingPassageText,
   markdownDocumentTitle,
   parseKnowledgeUnits,
 } from "@akp/retrieval";
-import {
-  activeDescriptor,
-  type ActiveEmbeddingGenerationRow,
-} from "./index-readiness.js";
+import { activeDescriptor } from "./index-readiness.js";
 
 export interface AsOfContext {
   requested: string;

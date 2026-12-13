@@ -49,12 +49,15 @@ import {
   readRetrievedDocuments,
   readRetrievedUnits,
   readVaultIndexRevisions,
+  readActiveEmbeddingGenerations,
   recordRetrievalQueryTrace,
   searchBm25KnowledgeUnits,
   searchExactKnowledgeDocuments,
   searchLexicalKnowledgeDocuments,
+  searchVectorKnowledgeUnits,
   type KnowledgeRetrievalScope,
   type LexicalCandidateRow,
+  type VectorCandidateRow,
   type TruthSnapshot,
 } from "@akp/postgres";
 import type { CodeChannelCandidate } from "../project-code-retrieval.js";
@@ -65,7 +68,6 @@ import {
   channelsConsistentWithIndex,
   channelAllowedByMode,
   channelAllowedByCapabilities,
-  ActiveEmbeddingGenerationRow,
   activeDescriptor,
   activeCommunityIndexAvailable,
   RetrievalChannel,
@@ -316,14 +318,7 @@ export interface RetrievalExecutionOptions {
   truthConsistency?: TruthConsistencyMode;
   truthStateSink?: (state: RetrievalTruthState) => void;
 }
-export interface VectorSearchRow {
-  generation_id: string;
-  vault_id: string;
-  id: string;
-  unit_id: string;
-  unit_type: string;
-  document_revision: string;
-  score: number;
+export interface VectorSearchRow extends VectorCandidateRow {
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
@@ -1120,28 +1115,13 @@ export async function queryKnowledge(
       options.allowVectorForBenchmark) &&
     channels.has("vector")
   ) {
-    const generationStatus = options.allowVectorForBenchmark
-      ? "in ('ACTIVE','READY')"
-      : "='ACTIVE'";
-    const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
-      `
-      select distinct on (g.vault_id)
-             g.id,g.space_id,g.vault_id,g.corpus_revision,g.provider,g.model,
-             g.model_revision,g.dimensions,g.normalization,g.input_strategy,
-             g.configuration_version,g.runtime,g.configuration_hash
-        from embedding_generations g
-        join vault_index_revisions i
-          on i.space_id=g.space_id and i.vault_id=g.vault_id
-         and i.vector_revision=g.corpus_revision
-       where g.space_id=$1 and g.vault_id=any($2::uuid[])
-         and g.status ${generationStatus}
-       order by g.vault_id,(g.status='ACTIVE') desc,
-                g.activated_at desc nulls last,g.created_at desc
-      `,
-      [spaceId, vaultIds],
-    );
+    const generations = await readActiveEmbeddingGenerations(db, {
+      spaceId,
+      vaultIds,
+      includeReady: Boolean(options.allowVectorForBenchmark),
+    });
     const generationVaults = new Set(
-      generations.rows.map((row) => String(row.vault_id)),
+      generations.map((row) => String(row.vault_id)),
     );
     for (const vaultId of vaultIds) {
       if (!generationVaults.has(vaultId)) {
@@ -1150,7 +1130,7 @@ export async function queryKnowledge(
     }
     const embeddingService =
       options.queryEmbeddingService ?? new QueryEmbeddingService();
-    for (const generationRow of generations.rows) {
+    for (const generationRow of generations) {
       const generation = activeDescriptor(generationRow);
       vectorGenerationById.set(generation.generationId, generation);
       if (
@@ -1176,50 +1156,18 @@ export async function queryKnowledge(
         }
         try {
           const result = await observedRetrieval("vector", () =>
-            db.pool.query<VectorSearchRow>(
-              `
-              select $1::uuid generation_id,u.vault_id,
-                     u.document_id id,u.id unit_id,u.unit_type,
-                     u.document_revision,
-                     1 - (e.embedding::vector(${dimensions}) <=> $3::vector(${dimensions})) score
-                from unit_embeddings e
-                join embedding_generations g on g.id=e.generation_id
-                join knowledge_units u on u.id=e.unit_id
-                join knowledge_documents d on d.id=u.document_id
-               where e.generation_id=$1 and u.space_id=$2 and u.vault_id=$4
-                 and e.embedding_dimensions=${dimensions}
-                 and e.content_hash=u.content_hash
-                 and u.corpus_revision=g.corpus_revision
-                 and (not akp_embedding_strategy_is_contextual(g.input_strategy)
-                   or e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator))
-                 and u.embedding_eligible
-                 and u.lifecycle ${lifecycleClause}
-                 and ${trustClause("u.")}
-                 and d.lifecycle ${lifecycleClause}
-                 and ${trustClause("d.")}
-                 and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${documentScopeClause("d.", 7)}
-                 ${modeClause("d.")}
-                 ${rawAuthorizationClause("d.", 6)}
-               order by e.embedding::vector(${dimensions}) <=> $3::vector(${dimensions}),
-                        u.document_id,u.id
-               limit $5
-              `,
-              [
-                generation.generationId,
-                spaceId,
-                toPgVector(queryVector),
-                generation.vaultId,
-                unitChannelFetchLimit,
-                rawAuthorizationJson,
-                documentScopeJson,
-              ],
-            ),
+            searchVectorKnowledgeUnits(db, retrievalScope, {
+              generationId: generation.generationId,
+              vaultId: generation.vaultId,
+              dimensions,
+              queryVector: toPgVector(queryVector),
+              limit: unitChannelFetchLimit,
+            }),
           );
           options.availableChannelSink?.add("vector");
           vector.rows.push(
             ...capUnitsPerDocument(
-              result.rows,
+              result,
               maxUnitsPerDocument,
               internalCandidateLimit,
             ).map((row) =>

@@ -29,6 +29,7 @@ export * from "./source-classification.js";
 export type { KnowledgeRetrievalScope } from "./knowledge-retrieval-scope.js";
 export * from "./knowledge-retrieval-records.js";
 export * from "./knowledge-retrieval-lexical.js";
+export * from "./knowledge-retrieval-vector.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;
