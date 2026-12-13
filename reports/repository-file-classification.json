@@ -5772,6 +5772,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/document-classification-scoring.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document-classification-scoring.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "scripts/domain-quality-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

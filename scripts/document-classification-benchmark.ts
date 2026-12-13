@@ -19,6 +19,10 @@
  * worker sends for every document, so any model (local, hosted or a labelled
  * stand-in) can answer them; `score` parses those answers with the runtime
  * parser, which also verifies each label's evidence passage against the text.
+ * A fixture's `kinds` list its primary kind first; `score` reports "primary
+ * correct" (the predicted primary equals the gold primary) and "exact set"
+ * (the selected kinds equal the gold kinds) separately, by the rules in
+ * document-classification-scoring.mjs.
  * The non-model arms pick their "none fits" threshold on the DEV split only;
  * every metric is reported on HOLDOUT.
  */
@@ -39,6 +43,11 @@ import {
   parseClassification,
   type TaxonomyKind,
 } from "../apps/worker/src/source-classification.js";
+import {
+  isExactSet,
+  isPrimaryCorrect,
+  primaryKind,
+} from "./document-classification-scoring.mjs";
 
 interface Fixture {
   id: string;
@@ -170,7 +179,7 @@ function calibrate(
   let best = { threshold: candidates[0] ?? 0, correct: -1 };
   for (const threshold of candidates) {
     const correct = dev.filter((fixture) =>
-      isCorrect(
+      isPrimaryCorrect(
         fixture,
         thresholded(fixture.id, scores.get(fixture.id)!, threshold, 0),
       ),
@@ -178,14 +187,6 @@ function calibrate(
     if (correct > best.correct) best = { threshold, correct };
   }
   return best.threshold;
-}
-
-function isCorrect(fixture: Fixture, prediction: Prediction): boolean {
-  if (!fixture.kinds.length) return prediction.selected.length === 0;
-  const top = prediction.labels.find((label) =>
-    prediction.selected.includes(label.kind),
-  );
-  return !!top && fixture.kinds.includes(top.kind);
 }
 
 function score(fixtures: Fixture[], predictions: Prediction[]) {
@@ -196,20 +197,28 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
   const kinds = KINDS_WITHOUT_DESCRIPTIONS.map((item) => item.kind);
   const perClass: Record<string, { tp: number; fp: number; fn: number }> = {};
   for (const kind of kinds) perClass[kind] = { tp: 0, fp: 0, fn: 0 };
-  let correct = 0;
+  let primaryCorrect = 0;
+  let exactSet = 0;
   let falseAbstain = 0;
   let assignedOnNone = 0;
   let missing = 0;
   let selectedLabels = 0;
   let verifiedEvidence = 0;
-  const byLanguage: Record<string, { correct: number; total: number }> = {};
+  const byLanguage: Record<
+    string,
+    { primaryCorrect: number; exactSet: number; total: number }
+  > = {};
   const errors: string[] = [];
   /** Gold kind (or "none") -> top selected kind (or "none") -> documents. */
   const confusion: Record<string, Record<string, number>> = {};
   const adversarial: Record<string, string[]> = {};
   for (const fixture of holdout) {
     const prediction = byId.get(fixture.id);
-    const language = (byLanguage[fixture.lang] ??= { correct: 0, total: 0 });
+    const language = (byLanguage[fixture.lang] ??= {
+      primaryCorrect: 0,
+      exactSet: 0,
+      total: 0,
+    });
     language.total += 1;
     if (!prediction) {
       missing += 1;
@@ -217,18 +226,21 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
       continue;
     }
     const goldKey = fixture.kinds.join("|") || "none";
-    const top = prediction.labels.find((label) =>
-      prediction.selected.includes(label.kind),
-    );
+    const primary = primaryKind(prediction) ?? "none";
     const row = (confusion[goldKey] ??= {});
-    row[top?.kind ?? "none"] = (row[top?.kind ?? "none"] ?? 0) + 1;
+    row[primary] = (row[primary] ?? 0) + 1;
     if (fixture.id.startsWith("dc-adv-"))
       adversarial[fixture.id] = prediction.selected;
-    const ok = isCorrect(fixture, prediction);
-    if (ok) {
-      correct += 1;
-      language.correct += 1;
-    } else
+    const exact = isExactSet(fixture, prediction);
+    if (exact) {
+      exactSet += 1;
+      language.exactSet += 1;
+    }
+    if (isPrimaryCorrect(fixture, prediction)) {
+      primaryCorrect += 1;
+      language.primaryCorrect += 1;
+    }
+    if (!exact)
       errors.push(
         `${fixture.id}: gold [${fixture.kinds.join(",")}] got [${prediction.selected.join(",")}]`,
       );
@@ -262,12 +274,16 @@ function score(fixtures: Fixture[], predictions: Prediction[]) {
   });
   const timed = predictions.filter((p) => typeof p.ms === "number");
   return {
-    correct: `${correct}/${holdout.length}`,
+    primaryCorrect: `${primaryCorrect}/${holdout.length}`,
+    exactSet: `${exactSet}/${holdout.length}`,
     macroF1: Number((f1s.reduce((a, b) => a + b, 0) / f1s.length).toFixed(2)),
     byLanguage: Object.fromEntries(
       Object.entries(byLanguage).map(([key, value]) => [
         key,
-        `${value.correct}/${value.total}`,
+        {
+          primaryCorrect: `${value.primaryCorrect}/${value.total}`,
+          exactSet: `${value.exactSet}/${value.total}`,
+        },
       ]),
     ),
     falseAbstain,
