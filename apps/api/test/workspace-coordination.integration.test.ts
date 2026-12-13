@@ -686,6 +686,34 @@ describe("workspace coordination integration", () => {
       contextRevisionSetHash: createdSession.contextRevisionSetHash,
     });
     expect(inboxHandoff?.handoffEventId).toMatch(/^[1-9][0-9]*$/);
+    // The claim's fencing token goes only to the principal that holds it:
+    // this fresh agent of the same person does not hold the claim.
+    expect(
+      (inboxHandoff as unknown as { claim: unknown } | undefined)?.claim,
+    ).toBeNull();
+    const ownerInbox = await app.inject({
+      method: "GET",
+      url: `/v1/workspace/handoffs/inbox?spaceId=${spaceId}&vaultId=${vaultId}`,
+      headers: actorBHeaders,
+    });
+    expect(ownerInbox.statusCode).toBe(200);
+    const ownerHandoff = (
+      ownerInbox.json() as {
+        handoffs: Array<{
+          sourceSessionId: string;
+          workKey: string;
+          claim: { claimId: string; fencingToken: number } | null;
+        }>;
+      }
+    ).handoffs.find(
+      (entry) =>
+        entry.sourceSessionId === sessionId &&
+        entry.workKey === "profile:compiler-boundary",
+    );
+    expect(ownerHandoff?.claim).toMatchObject({
+      claimId: String(handedOff.json().id),
+      fencingToken: 2,
+    });
 
     // The queued handoff is durable state, not process memory: restart the
     // API and resume the receiver from a new instance.
