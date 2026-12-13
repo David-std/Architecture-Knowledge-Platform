@@ -4098,6 +4098,13 @@ paths:
       tags: [Governance]
       operationId: getOperatorHealth
       x-akp-permission: admin
+      description: >-
+        Service, index, outbox, assurance and connector health for the caller's
+        authorized scope. `providerActivation.api` counts optional provider
+        selections, failures and fallbacks in this API process (class,
+        provider name and outcome only); `providerActivation.extraction` counts
+        extractor attempts per media type and selected adapter from the job
+        history, or is null when it cannot be read.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }

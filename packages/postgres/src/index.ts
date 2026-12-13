@@ -36,6 +36,7 @@ export * from "./knowledge-retrieval-readiness.js";
 export * from "./knowledge-retrieval-as-of.js";
 export * from "./knowledge-retrieval-visual.js";
 export * from "./context-packets.js";
+export * from "./extraction-provider-activation.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

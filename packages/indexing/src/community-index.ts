@@ -16,7 +16,10 @@ import {
   DEFAULT_KNOWLEDGE_PROFILE_V1,
   KnowledgeProfileV1,
 } from "@akp/contracts/knowledge-profile";
-import { OpenTelemetryBridge } from "@akp/observability";
+import {
+  OpenTelemetryBridge,
+  recordProviderActivation,
+} from "@akp/observability";
 import {
   getActiveKnowledgeProfileRevision,
   type Postgres,
@@ -546,6 +549,16 @@ async function buildCommunitySummaries(
         role: COMMUNITY_SUMMARY_ROLE,
         residency: boundary.effectiveResidency,
       });
+      recordProviderActivation(
+        "model-route",
+        candidate.descriptor.provider,
+        "FAILED",
+      );
+      recordProviderActivation(
+        "model-route",
+        candidate.descriptor.provider,
+        "FALLBACK",
+      );
       continue;
     }
 
@@ -578,6 +591,11 @@ async function buildCommunitySummaries(
           status: "success",
           fallback_used: String(index > 0),
         };
+        recordProviderActivation(
+          "model-route",
+          candidate.descriptor.provider,
+          "SELECTED",
+        );
         communitySummaryTelemetry.counter(
           "model_provider_attempts_total",
           1,
@@ -599,6 +617,16 @@ async function buildCommunitySummaries(
           status: "failure",
           fallback_used: String(index > 0),
         };
+        recordProviderActivation(
+          "model-route",
+          candidate.descriptor.provider,
+          "SELECTED",
+        );
+        recordProviderActivation(
+          "model-route",
+          candidate.descriptor.provider,
+          "FAILED",
+        );
         communitySummaryTelemetry.counter(
           "model_provider_attempts_total",
           1,
@@ -628,6 +656,11 @@ async function buildCommunitySummaries(
       role: COMMUNITY_SUMMARY_ROLE,
       residency: boundary.effectiveResidency,
     });
+    recordProviderActivation(
+      "model-route",
+      candidate.descriptor.provider,
+      "FALLBACK",
+    );
   }
 
   const selected = decision.selected;

@@ -438,3 +438,5 @@ function activeTrace(span: Span): ActiveTrace {
     },
   };
 }
+
+export * from "./provider-activation.js";

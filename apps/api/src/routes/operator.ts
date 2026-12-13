@@ -1,6 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import { getOpenTelemetryStatus } from "@akp/observability";
 import {
+  getOpenTelemetryStatus,
+  providerActivationSnapshot,
+} from "@akp/observability";
+import {
+  readExtractionProviderActivation,
   resolveAuthorizedVaultScope,
   revokeAgentProcessPrincipalInVaultScope,
   type Postgres,
@@ -1115,6 +1119,7 @@ export function registerOperatorRoutes(
         assuranceRuns,
         assuranceFindings,
         connectorStates,
+        extractionActivation,
       ] = await Promise.all([
         db.health().catch(() => false),
         probeJson(`${rawEndpoint}/minio/health/live`),
@@ -1272,6 +1277,11 @@ export function registerOperatorRoutes(
             `,
           [scope.spaces, scope.vaultIds],
         ),
+        // Diagnostic counts must not take the health view down with them.
+        readExtractionProviderActivation(db, {
+          spaceIds: scope.spaces,
+          vaultIds: scope.vaultIds,
+        }).catch(() => null),
       ]);
       const telemetry = getOpenTelemetryStatus();
       const status =
@@ -1304,6 +1314,11 @@ export function registerOperatorRoutes(
           openFindings: assuranceFindings.rows,
         },
         connectors: connectorStates.rows,
+        // Counts only: provider class, provider name, outcome and media type.
+        providerActivation: {
+          api: providerActivationSnapshot(),
+          extraction: extractionActivation,
+        },
       });
     },
   );

@@ -1,4 +1,9 @@
-import { OpenTelemetryBridge, withSpan } from "@akp/observability";
+import {
+  OpenTelemetryBridge,
+  recordProviderActivation,
+  withSpan,
+  type ProviderCapability,
+} from "@akp/observability";
 import type {
   GraphPathNode,
   GraphPathProvenance,
@@ -27,6 +32,7 @@ import {
   resolvePersonalizedPageRankPolicy,
   rerankSearchHitsSafely,
   rerankBoundedHitsWithCrossEncoder,
+  BOUNDED_CROSS_ENCODER_RERANKER,
   rehydrateStructuralContext,
   reciprocalRankFusion,
   projectUnitAwareFusionCandidates,
@@ -113,17 +119,26 @@ export const RETRIEVAL_SPAN_NAMES: Record<RequiredRetrievalChannel, string> = {
   graph: "retrieve.graph",
   community: "retrieve.community",
 };
+/** Optional retrieval providers counted as provider activations. */
+const PROVIDER_CHANNELS: Partial<
+  Record<RequiredRetrievalChannel, ProviderCapability>
+> = { graph: "graph", community: "community" };
 export async function observedRetrieval<T>(
   channel: RequiredRetrievalChannel,
   operation: () => Promise<T>,
 ): Promise<T> {
   const started = performance.now();
+  const provider = PROVIDER_CHANNELS[channel];
+  if (provider) recordProviderActivation(provider, channel, "SELECTED");
   try {
     return await withSpan(
       RETRIEVAL_SPAN_NAMES[channel],
       { "akp.retrieval.channel": channel },
       operation,
     );
+  } catch (error) {
+    if (provider) recordProviderActivation(provider, channel, "FAILED");
+    throw error;
   } finally {
     telemetry.histogram(
       "retrieval_channel_latency",
@@ -321,6 +336,23 @@ export interface AssistedRetrievalQuery {
   variant?: QueryTransformationVariant;
   trace?: QueryTransformContributionTrace;
 }
+/**
+ * Counter labels for a query transformer: translation is its own provider
+ * class; the label drops the model and prompt version carried by the id.
+ */
+export function queryTransformActivation(transformerId: string): {
+  capability: ProviderCapability;
+  provider: string;
+} {
+  const provider = transformerId.split(/[:@]/u, 1)[0] ?? transformerId;
+  return {
+    capability:
+      provider === "openai-compatible-translation"
+        ? "translation"
+        : "query-transform",
+    provider,
+  };
+}
 export async function transformedRetrievalQueries(input: {
   db: Postgres;
   originalQuery: string;
@@ -338,6 +370,12 @@ export async function transformedRetrievalQueries(input: {
     return [{ query: input.originalQuery }];
   }
 
+  const activation = queryTransformActivation(transformer.id);
+  recordProviderActivation(
+    activation.capability,
+    activation.provider,
+    "SELECTED",
+  );
   try {
     const transformed = validateQueryTransformationResult(
       await transformer.transform({
@@ -375,6 +413,11 @@ export async function transformedRetrievalQueries(input: {
     });
     if (!traceId) {
       input.options.warningSink?.push("QUERY_TRANSFORM_TRACE_NOT_PERSISTED");
+      recordProviderActivation(
+        activation.capability,
+        activation.provider,
+        "FALLBACK",
+      );
       return [{ query: input.originalQuery }];
     }
 
@@ -396,6 +439,16 @@ export async function transformedRetrievalQueries(input: {
     const code =
       error instanceof Error ? error.message : "QUERY_TRANSFORM_FAILED";
     input.options.warningSink?.push(`QUERY_TRANSFORM_SKIPPED:${code}`);
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FAILED",
+    );
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FALLBACK",
+    );
     return [{ query: input.originalQuery }];
   }
 }
@@ -1576,6 +1629,7 @@ export async function queryKnowledge(
               options.pprPolicy?.allowedRelations ??
               graphPolicy.allowedRelationTypes,
           });
+          recordProviderActivation("ppr", "personalized-pagerank", "SELECTED");
           const pprResult = personalizedPageRank({
             nodes: [...pprNodeById.values()],
             edges: pprEdges,
@@ -2199,8 +2253,24 @@ export async function queryKnowledge(
         options.crossEncoderRerankMaxCandidates ?? 4,
       )
     : { hits: rerankResult.hits, evaluatedCandidates: 0 };
+  if (options.crossEncoderReranker)
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "SELECTED",
+    );
   if (boundedRerankResult.warning) {
     options.warningSink?.push(boundedRerankResult.warning);
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "FAILED",
+    );
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "FALLBACK",
+    );
   }
   const readyHits = boundedRerankResult.hits;
   options.answerabilityCandidateSink?.(readyHits);
@@ -2271,6 +2341,8 @@ export async function executeScopedKnowledgeRetrieval(
   options: RetrievalExecutionOptions,
 ): Promise<SearchHit[]> {
   assertAuthorizedRetrievalRequest(input, authority);
+  if (authority.vaultIds.length > 1)
+    recordProviderActivation("federation", "multi-vault", "SELECTED");
   return queryKnowledge(db, input, {
     ...options,
     // Last-write authority: no caller option can broaden these constraints.

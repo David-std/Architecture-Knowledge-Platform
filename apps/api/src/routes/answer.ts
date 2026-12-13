@@ -12,6 +12,7 @@
  * returns 409 and no answer text.
  */
 import { GitKnowledgeStore } from "@akp/git-store";
+import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "../retrieval/as-of.js";
 import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
@@ -612,6 +613,13 @@ export interface AnswerRouteDependencies {
   contextChars?: number;
 }
 
+/** Counter label of the Writer route: hosted Anthropic or the local pinned model. */
+export function answerWriterActivationLabel(writerId: string): string {
+  return writerId.includes("anthropic")
+    ? "anthropic-answer-writer"
+    : "local-answer-writer";
+}
+
 export function registerAnswerRoutes(
   app: FastifyInstance,
   db: Postgres,
@@ -910,7 +918,11 @@ export function registerAnswerRoutes(
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
       timings.writerCalls += 1;
-      const response = await writer.generate(frozen.requestBytes);
+      const response = await observeProviderCall(
+        "model-route",
+        answerWriterActivationLabel(writer.id),
+        () => writer.generate(frozen.requestBytes),
+      );
       return {
         citations,
         observation: observeAnswerWriter(

@@ -102,6 +102,26 @@ interface HealthResponse {
     uncertain_acl_objects: number;
     tombstones: number;
   }>;
+  providerActivation?: {
+    api: {
+      since: string;
+      counters: Array<{
+        capability: string;
+        provider: string;
+        outcome: string;
+        count: number;
+      }>;
+    };
+    extraction: null | Array<{
+      media_type: string | null;
+      provider: string | null;
+      attempts: number;
+      succeeded: number;
+      failed: number;
+      fallback: number;
+      ocr_requested: number;
+    }>;
+  };
 }
 
 function serviceBadge(ok?: boolean): string {
@@ -481,6 +501,69 @@ export default async function HealthPage() {
         </table>
       ) : (
         <p className="card">No hay source connectors registrados.</p>
+      )}
+
+      <h2>Activación de providers</h2>
+      <p>
+        Contadores sin contenido: clase, provider y resultado. La API cuenta
+        desde {health.providerActivation?.api.since ?? "—"}; la extracción se
+        lee del historial de jobs.
+      </p>
+      {health.providerActivation?.api.counters.length ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Clase</th>
+              <th>Provider</th>
+              <th>Resultado</th>
+              <th>Veces</th>
+            </tr>
+          </thead>
+          <tbody>
+            {health.providerActivation.api.counters.map((counter) => (
+              <tr
+                key={`${counter.capability}|${counter.provider}|${counter.outcome}`}
+              >
+                <td>{counter.capability}</td>
+                <td>{counter.provider}</td>
+                <td>{counter.outcome}</td>
+                <td>{counter.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="card">La API no ha activado providers opcionales.</p>
+      )}
+      {health.providerActivation?.extraction?.length ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Tipo de medio</th>
+              <th>Extractor</th>
+              <th>Intentos</th>
+              <th>Correctos</th>
+              <th>Fallidos</th>
+              <th>Fallback</th>
+              <th>OCR pedido</th>
+            </tr>
+          </thead>
+          <tbody>
+            {health.providerActivation.extraction.map((row) => (
+              <tr key={`${row.media_type ?? "-"}|${row.provider ?? "-"}`}>
+                <td>{row.media_type ?? "—"}</td>
+                <td>{row.provider ?? "—"}</td>
+                <td>{row.attempts}</td>
+                <td>{row.succeeded}</td>
+                <td>{row.failed}</td>
+                <td>{row.fallback}</td>
+                <td>{row.ocr_requested}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="card">No hay extracciones registradas en el scope.</p>
       )}
 
       <h2>Jobs atascados</h2>
