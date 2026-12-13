@@ -8,7 +8,10 @@ import {
   GitKnowledgeFileNotFoundError,
   type GitKnowledgeStore,
 } from "@akp/git-store";
-import { parseWikiLinks } from "@akp/vault-importer";
+import {
+  parseMarkdownDocumentLinks,
+  parseWikiLinks,
+} from "@akp/vault-importer";
 import {
   markdownDocumentTitle,
   parseKnowledgeUnits,
@@ -64,6 +67,8 @@ interface LinkableDocument {
   aliases: string[];
   raw_links: string[];
   frontmatter: Record<string, unknown>;
+  /** Where an ingested source came from; its links are relative to it. */
+  origin_uri: string | null;
 }
 
 interface IncrementalProjectionStats {
@@ -201,8 +206,25 @@ function candidateKeys(sourcePath: string, target: string): string[] {
       relative,
       `managed/${normalized}`,
       `managed/${relative}`,
+      // A link whose folders differ from the vault's layout still names its
+      // file; resolveTarget accepts it only when that name is unique.
+      path.posix.basename(normalized),
     ]),
   ].map(normalizedDocumentPath);
+}
+
+/**
+ * The original location of an ingested source as a path, so its relative
+ * links resolve against the folder it came from; null for a URL or none.
+ */
+function originPath(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  const value = uri.replace(/\\/g, "/");
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(value)) {
+    if (!value.toLowerCase().startsWith("file://")) return null;
+    return decodeURIComponent(value.replace(/^file:\/\//i, ""));
+  }
+  return value;
 }
 
 function resolveTarget(
@@ -417,7 +439,12 @@ async function synchronizeManagedPathsCore(
           String(data.knowledge_layer ?? "source"),
           contentHash,
           Math.ceil(raw.length / 4),
-          JSON.stringify(parseWikiLinks(parsed.content)),
+          JSON.stringify([
+            ...new Set([
+              ...parseWikiLinks(parsed.content),
+              ...parseMarkdownDocumentLinks(parsed.content),
+            ]),
+          ]),
         ],
       );
       const documentId = indexed.rows[0]?.id;
@@ -1268,10 +1295,13 @@ export async function rebuildManagedRelations(
   assertVaultScope(vaultId);
   const result = await db.pool.query<LinkableDocument>(
     `
-    select id,vault_id,path,external_id,aliases,raw_links,frontmatter
-      from knowledge_documents
-     where space_id=$1 and vault_id=$2
-       and lifecycle not in ('DELETED_TOMBSTONE','INVALID')
+    select d.id,d.vault_id,d.path,d.external_id,d.aliases,d.raw_links,
+           d.frontmatter,s.source_uri as origin_uri
+      from knowledge_documents d
+      left join sources s
+        on s.id::text=d.frontmatter->>'source_id' and s.vault_id=d.vault_id
+     where d.space_id=$1 and d.vault_id=$2
+       and d.lifecycle not in ('DELETED_TOMBSTONE','INVALID')
     `,
     [spaceId, vaultId],
   );
@@ -1286,6 +1316,11 @@ export async function rebuildManagedRelations(
     put(document.external_id, document);
     put(path.posix.basename(normalizedDocumentPath(document.path)), document);
     for (const alias of document.aliases ?? []) put(alias, document);
+    const origin = originPath(document.origin_uri);
+    if (origin) {
+      put(origin, document);
+      put(path.posix.basename(normalizedDocumentPath(origin)), document);
+    }
   }
   const client = await db.pool.connect();
   let count = 0;
@@ -1331,7 +1366,11 @@ export async function rebuildManagedRelations(
       }
       const seen = new Set<string>();
       for (const edge of edges) {
-        const target = resolveTarget(document.path, edge.target, byKey);
+        const target = resolveTarget(
+          originPath(document.origin_uri) ?? document.path,
+          edge.target,
+          byKey,
+        );
         if (
           !target ||
           target.id === document.id ||
