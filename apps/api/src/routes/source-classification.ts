@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   setClassificationDecision,
   sourceClassification,
+  sourceInScope,
   type Postgres,
 } from "@akp/postgres";
 import { actorOf, audit, requirePermission } from "../auth.js";
@@ -37,13 +38,11 @@ async function readableSource(
     true,
   );
   if (!scope.vaultIds.length) return null;
-  const source = await db.pool.query<{ space_id: string; vault_id: string }>(
-    `select space_id,vault_id from sources
-      where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])`,
-    [sourceId, scope.spaces, scope.vaultIds],
-  );
-  const row = source.rows[0];
-  return row ? { spaceId: row.space_id, vaultId: row.vault_id } : null;
+  return sourceInScope(db, {
+    sourceId,
+    spaceIds: scope.spaces,
+    vaultIds: scope.vaultIds,
+  });
 }
 
 export function registerSourceClassificationRoutes(

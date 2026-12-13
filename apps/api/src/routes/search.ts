@@ -30,7 +30,7 @@ import {
 } from "../agent-content-policy.js";
 import { notifyAdmissionObservation } from "../admission-observation.js";
 import type { FastifyInstance } from "fastify";
-import { type Postgres } from "@akp/postgres";
+import { readVaultIndexRevisions, type Postgres } from "@akp/postgres";
 import {
   SearchWithSourceCandidatesRequest,
   type SearchHit,
@@ -232,16 +232,11 @@ export function registerSearchRoutes(
             : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
         return reply.code(404).send({ code });
       }
-      const indexRows = await db.pool.query(
-        `select vault_id,corpus_revision,lexical_revision,vector_revision,
-                graph_revision,context_pack_revision,status,warnings,
-                retrieval_configuration_version
-           from vault_index_revisions
-          where space_id=$1 and vault_id=any($2::uuid[])
-          order by vault_id`,
-        [requestedSpace, vaultIds],
-      );
-      const index = combineVaultIndexRows(indexRows.rows);
+      const indexRows = await readVaultIndexRevisions(db, {
+        spaceId: requestedSpace,
+        vaultIds,
+      });
+      const index = combineVaultIndexRows(indexRows);
       const capabilities = plannerCapabilitiesForIndex(index, {
         vectorProviderAvailable: await activeVectorProviderAvailable(
           db,
@@ -251,7 +246,7 @@ export function registerSearchRoutes(
         communityAvailable: await activeCommunityIndexAvailable(
           db,
           requestedSpace,
-          indexRows.rows,
+          indexRows,
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
