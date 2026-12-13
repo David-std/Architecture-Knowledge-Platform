@@ -6,7 +6,7 @@ import {
   createEmbeddingProviderForGeneration,
   planQuery,
 } from "@akp/retrieval";
-import type { Postgres } from "@akp/postgres";
+import type { ActiveEmbeddingGenerationRow, Postgres } from "@akp/postgres";
 import { RetrievalExecutionOptions } from "./query-knowledge.js";
 import type {
   ContextRevisionSet,
@@ -14,21 +14,6 @@ import type {
 } from "@akp/contracts";
 import { createHash } from "crypto";
 
-export interface ActiveEmbeddingGenerationRow {
-  id: string;
-  space_id: string;
-  vault_id: string;
-  corpus_revision: string;
-  provider: string;
-  model: string;
-  model_revision: string;
-  dimensions: number;
-  normalization: string;
-  input_strategy: string;
-  configuration_version: string;
-  runtime: string;
-  configuration_hash: string;
-}
 export function activeDescriptor(
   row: ActiveEmbeddingGenerationRow,
 ): ActiveEmbeddingGenerationDescriptor {
