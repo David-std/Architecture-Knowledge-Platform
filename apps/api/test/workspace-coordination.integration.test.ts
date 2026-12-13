@@ -571,6 +571,7 @@ describe("workspace coordination integration", () => {
         blockers: [],
         changedResourceRefs: ["packages/compiler/**"],
         evidenceRefs: ["workspace:finding:compiler-boundary"],
+        testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
         questions: [
           "Does the promoted claim remain valid under the current pinned revision?",
         ],
@@ -654,6 +655,7 @@ describe("workspace coordination integration", () => {
         remaining: string[];
         changedResourceRefs: string[];
         evidenceRefs: string[];
+        testOutcomes: string[];
         questions: string[];
         contextRevisionSetHash: string;
       }>;
@@ -677,6 +679,7 @@ describe("workspace coordination integration", () => {
       ]),
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],
@@ -747,6 +750,7 @@ describe("workspace coordination integration", () => {
       blockers: [],
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],
@@ -866,6 +870,7 @@ describe("workspace coordination integration", () => {
       blockers: [],
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],

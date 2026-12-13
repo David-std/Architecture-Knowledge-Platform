@@ -1594,6 +1594,64 @@ describe("buildContextPacket", () => {
     expect(compact.continuations.length).toBeGreaterThan(0);
   });
 
+  it("does not let a higher-scored unsupported summary stand in for truncated primary evidence", () => {
+    const directId = "99999999-9999-4999-8999-999999999991";
+    const summaryId = "99999999-9999-4999-8999-999999999992";
+    const query = "bounded replay invariant";
+    const full = buildContextPacket({
+      request: requestFor(query),
+      intent: "CONCEPTUAL",
+      corpusRevision: "deadbeef",
+      maxTokens: 1_200,
+      candidates: [
+        {
+          // A short overview that scores higher but was not found to support
+          // the query: it fits the budget whole.
+          hit: {
+            ...baseHit,
+            documentId: summaryId,
+            title: "Replay overview",
+            score: 0.99,
+          },
+          content: "An overview of replay in general terms.",
+          kind: "concept",
+        },
+        {
+          // The query-supported primary evidence is too large to fit whole.
+          hit: {
+            ...baseHit,
+            documentId: directId,
+            title: "Direct replay guidance",
+            score: 0.5,
+          },
+          content:
+            `The ${query} is described here with its decisive procedure. ` +
+            "d".repeat(12_000),
+          kind: "concept",
+          retrievalRank: 1,
+        },
+      ],
+    });
+
+    // The overview fits and the primary evidence does not. The packet may
+    // keep the overview, but it must never present it as the answer: it is
+    // degraded, names the omitted query-supported material and offers the
+    // continuation that retrieves it.
+    const primary = full.sections.find(
+      (section) => section.documentId === directId,
+    );
+    if (!primary || !primary.content.includes(query)) {
+      expect(full.status).toBe("DEGRADED");
+      expect(full.gaps).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("Highest-ranked query-supported material"),
+        ]),
+      );
+      expect(full.continuations.length).toBeGreaterThan(0);
+    }
+    expect(full.budget.serializedTokens).toBeLessThanOrEqual(1_200);
+  });
+
   it("keeps a focused identifier projection supported when the bounded window retains the direct lookup", () => {
     const directId = "88888888-8888-4888-8888-888888888888";
     const query = "revision-marker-abc123";

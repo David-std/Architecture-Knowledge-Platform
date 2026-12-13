@@ -389,3 +389,27 @@ After the sealed run the same vault was re-ingested with generated image descrip
 | AKP + descriptions + original page on request | 29/29   | 0                | 92,301 (inflated, see below) |
 
 The descriptions close the diagram gap but are not reliable on arrow direction: the description of the ingestion-state diagram drew the decisive arrow backwards, and the answer was right only because the agent noticed the inconsistency. The arm that can open the original page read both diagrams correctly; its token count is inflated because a shared helper script made it repeat its first eight calls, so it measures accuracy, not cost. A sealed set over a larger mixed vault decides whether either variant beats manual search.
+
+### Fourth sealed set: text vault, and the fusion-weight candidate (2026-12-10)
+
+A separate author wrote 36 questions (10 English lookups, 9 Spanish over English text, 6 numeric, 5 two-fact, 6 unanswerable) whose answers lie only in the 38 documents no earlier question used, and sealed them (SHA-256 `1c1b0fdd…`). Three arms answered through measured tools; two judges graded every line with a specific reason.
+
+| Arm                                              | Correct (judge A / B) | Partial | Wrong | Unanswerable abstained | Calls | Characters read | Final context tokens |
+| ------------------------------------------------ | --------------------- | ------- | ----- | ---------------------- | ----- | --------------- | -------------------- |
+| Manual (grep and read files)                     | 29 / 27               | 1 / 3   | 0     | 6/6                    | 68    | 199,820         | 132,675              |
+| AKP default (E5-small, lexical 1.5 / vector 1.0) | 28 / 28               | 2 / 2   | 0     | 6/6                    | 58    | 109,237         | 99,732               |
+| AKP candidate (BGE-M3, lexical 1.0 / vector 1.5) | 25 / 25               | 5 / 5   | 0     | 6/6                    | 54    | 106,668         | 100,770              |
+
+AKP matches manual search on precision (no wrong answers, no false abstentions; the partials are omitted secondary facts, two of them shared by every arm) with 45% fewer characters read and 25% less final context. The development candidate that raised first-search coverage from 21/36 to 25/36 does not hold on held-out questions: it is no better, costs the same and takes twice the time on CPU. The default stays; BGE-M3 and the weights remain per-knowledge-base settings.
+
+### Fifth sealed set: a larger mixed-format vault (2026-12-12)
+
+A builder converted 64 product documents into 24 digital PDFs (17 with tables), 16 DOCX files, 4 image-only scanned PDFs, 8 scanned page images and 12 diagrams whose flows appear nowhere else in the vault. A separate author wrote 40 questions over 34 files (15 in Spanish, 9 diagram-only, 9 from scans, 5 unanswerable) and sealed them (SHA-256 `9777852e…`). The AKP vault was ingested with generated image descriptions (local 9B vision model) on; two judges graded every line.
+
+| Arm                                              | Correct (judge A / B) | Partial | Wrong | Unanswerable abstained | Final context tokens |
+| ------------------------------------------------ | --------------------- | ------- | ----- | ---------------------- | -------------------- |
+| Manual (opens PDFs and images, reads DOCX)       | 33 / 33               | 2 / 2   | 0     | 5/5                    | 153,848              |
+| AKP with image descriptions                      | 32 / 34               | 3 / 1   | 0     | 5/5                    | 116,164              |
+| AKP with descriptions and `akp_view_source_page` | 34 / 34               | 1 / 1   | 0     | 5/5                    | 121,819              |
+
+With the original page on request, AKP answered one more question fully than manual search, with no wrong answer, and used 21% less final context; its agent opened 10 page images in 75 calls. Descriptions alone match manual search at 24% less context, but one diagram answer cited a label that did not show the order it claimed. Partials on every arm are omitted secondary facts. This is the first sealed set on which AKP is both at least as accurate and cheaper than manual search across PDFs, DOCX, scans and diagrams; the margin (one question) is small, and the ingestion cost is real: describing 24 images took most of a 40-minute CPU ingestion.
