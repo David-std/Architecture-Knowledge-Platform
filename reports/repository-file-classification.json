@@ -717,6 +717,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/lexical-query-variant-merge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/lexical-ranking.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4652,6 +4657,36 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/knowledge-retrieval-document-channels.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-lexical.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-records.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-scope.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-vector.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/model-roles.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4743,6 +4778,11 @@
     },
     {
       "path": "packages/postgres/test/knowledge-profile-rollback.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/knowledge-retrieval.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
