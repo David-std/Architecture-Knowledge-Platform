@@ -6,8 +6,9 @@
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { DocumentArtifact, renderSourceArtifactSegments } from "@akp/contracts";
 import {
-  latestSourceMarkdown,
+  latestSourceRendering,
   setClassificationDecision,
   sourceClassification,
   sourceInScope,
@@ -49,24 +50,53 @@ async function readableSource(
 }
 
 /**
+ * The page boxes of the unit a passage lies in, when the Markdown is exactly
+ * the rendering of the stored artifact and the passage does not cross units.
+ */
+function passageBoxes(
+  segments: ReturnType<typeof renderSourceArtifactSegments> | null,
+  start: number,
+  end: number,
+): NonNullable<ClassificationLabel["evidence"]>["boxes"] {
+  const segment = segments?.find(
+    (candidate) => candidate.start <= start && end <= candidate.end,
+  );
+  const boxes = segment?.item.locator.page_boxes;
+  return boxes?.length ? boxes : undefined;
+}
+
+/**
  * Adds to each label's passage the page of the original it falls on, read
  * from the page markers of the extracted Markdown the passage was located
- * in. A passage whose offsets no longer select its quote in that text (the
- * source was extracted again) gets no page rather than a wrong one.
+ * in, and, when the extractor recorded where that unit sits on the page, its
+ * boxes for the viewer to highlight. A passage whose offsets no longer
+ * select its quote in that text (the source was extracted again) gets no
+ * page rather than a wrong one.
  */
 export function withEvidencePages(
   labels: ClassificationLabel[],
-  markdown: string | null,
+  rendering: { markdown: string; documentArtifact?: unknown } | null,
 ): ClassificationLabel[] {
+  const markdown = rendering?.markdown ?? null;
+  let segments: ReturnType<typeof renderSourceArtifactSegments> | null = null;
+  const artifact = DocumentArtifact.safeParse(rendering?.documentArtifact);
+  if (artifact.success) {
+    const rendered = renderSourceArtifactSegments(artifact.data);
+    if (rendered.map((segment) => segment.text).join("\n\n") === markdown)
+      segments = rendered;
+  }
   return labels.map((label) => {
     const evidence = label.evidence;
     if (!evidence || markdown === null) return label;
     if (markdown.slice(evidence.start, evidence.end) !== evidence.quote)
       return label;
     const page = sourcePageAt(markdown, evidence.start);
-    return page === undefined
-      ? label
-      : { ...label, evidence: { ...evidence, page } };
+    if (page === undefined) return label;
+    const boxes = passageBoxes(segments, evidence.start, evidence.end);
+    return {
+      ...label,
+      evidence: { ...evidence, page, ...(boxes ? { boxes } : {}) },
+    };
   });
 }
 
@@ -95,7 +125,7 @@ export function registerSourceClassificationRoutes(
       if (proposal?.labels.some((label) => label.evidence))
         proposal.labels = withEvidencePages(
           proposal.labels,
-          await latestSourceMarkdown(db, request.params.id),
+          await latestSourceRendering(db, request.params.id),
         );
       return {
         sourceId: request.params.id,

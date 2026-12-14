@@ -543,7 +543,9 @@ export default async function SearchPage({
                     ))}
                     {evidence?.locators.map((locator) => (
                       <li key={`evidence-${locator.id}`}>
-                        <Link href={`/sources/${locator.source_id}`}>
+                        <Link
+                          href={`/sources/${locator.source_id}?evidencia=${encodeURIComponent(locator.id)}#documento-original`}
+                        >
                           {locator.source_title ||
                             `evidencia ${locator.id.slice(0, 8)}`}
                         </Link>{" "}

@@ -137,9 +137,35 @@ function renderItem(item: DocumentArtifact["blocks"][number]): string {
   return text ? `${locator}${text}` : "";
 }
 
+/** One rendered unit and the UTF-16 range it occupies in the source Markdown. */
+export interface SourceArtifactSegment {
+  item: DocumentArtifact["blocks"][number];
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** The source Markdown unit by unit, so an offset in it can be traced to its unit. */
+export function renderSourceArtifactSegments(
+  artifact: DocumentArtifact,
+): SourceArtifactSegment[] {
+  const segments: SourceArtifactSegment[] = [];
+  let offset = 0;
+  for (const item of artifactItems(artifact)) {
+    const text = renderItem(item);
+    if (!text) continue;
+    if (segments.length) offset += 2;
+    segments.push({ item, text, start: offset, end: offset + text.length });
+    offset += text.length;
+  }
+  return segments;
+}
+
 /** Complete extraction material; presentation limits must never define indexed content. */
 export function renderSourceArtifactMarkdown(
   artifact: DocumentArtifact,
 ): string {
-  return artifactItems(artifact).map(renderItem).filter(Boolean).join("\n\n");
+  return renderSourceArtifactSegments(artifact)
+    .map((segment) => segment.text)
+    .join("\n\n");
 }

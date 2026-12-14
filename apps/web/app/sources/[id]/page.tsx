@@ -6,6 +6,11 @@ import {
 } from "./classification-panel";
 import { artifactFragments, formatBytes } from "../../../lib/ingest";
 import { SourceViewer } from "./source-viewer";
+import {
+  locatorHighlight,
+  pageBoxes,
+  type HighlightPassage,
+} from "../../../lib/source-geometry";
 
 interface ArtifactItem {
   id?: string;
@@ -114,15 +119,50 @@ export default async function SourcePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ result?: string }>;
+  searchParams: Promise<{
+    result?: string;
+    /** A passage or fragment key to highlight on arrival. */
+    resaltar?: string;
+    /** An evidence id, as linked from a search result's citation. */
+    evidencia?: string;
+  }>;
 }) {
   const { id } = await params;
-  const { result: actionResult } = await searchParams;
+  const { result: actionResult, resaltar, evidencia } = await searchParams;
   const result = await akp<SourceResponse>(`/v1/operator/sources/${id}`);
   const classification = await akpOptional<ClassificationView>(
     `/v1/sources/${encodeURIComponent(id)}/classification`,
   );
   const { source } = result;
+  // Label evidence and cited evidence the extractor located on a page.
+  const passages: HighlightPassage[] = [
+    ...(classification?.proposal?.labels ?? []).flatMap((label) => {
+      const evidence = label.evidence;
+      const boxes = pageBoxes(evidence?.boxes);
+      return evidence?.page && boxes.length
+        ? [
+            {
+              key: `clasificacion-${label.kind}`,
+              label: `Evidencia del tipo ${label.kind}`,
+              text: evidence.quote,
+              page: evidence.page,
+              boxes,
+            },
+          ]
+        : [];
+    }),
+    ...result.evidence.flatMap((row) => {
+      const passage = locatorHighlight(
+        `evidencia-${row.id}`,
+        "Evidencia citada",
+        row.excerpt,
+        row.locator,
+      );
+      return passage ? [passage] : [];
+    }),
+  ];
+  const initialHighlight =
+    resaltar ?? (evidencia ? `evidencia-${evidencia}` : undefined);
 
   return (
     <main id="main-content" className="source-page">
@@ -146,6 +186,8 @@ export default async function SourcePage({
         fragments={artifactFragments(
           result.artifacts[0]?.document_artifact ?? {},
         )}
+        passages={passages}
+        initialHighlight={initialHighlight}
       />
 
       {classification ? (

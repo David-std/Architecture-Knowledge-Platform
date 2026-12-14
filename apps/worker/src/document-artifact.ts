@@ -94,6 +94,7 @@ function safeLocator(
     ...(value.end_char == null ? {} : { end_char: value.end_char }),
     heading_path: value.heading_path,
     ...(value.region == null ? {} : { region: value.region }),
+    ...(value.page_boxes?.length ? { page_boxes: value.page_boxes } : {}),
     ...(value.timestamp_start == null
       ? {}
       : { timestamp_start: value.timestamp_start }),

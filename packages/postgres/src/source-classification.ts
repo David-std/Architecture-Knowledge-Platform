@@ -21,6 +21,12 @@ export interface ClassificationEvidence {
    * resolves it from the text's page markers when it serves the label.
    */
   page?: number;
+  /**
+   * Where the passage's unit sits on that page, as fractions of the page.
+   * Never stored: the API reads it from the extraction the passage was
+   * located in, and only when that unit has geometry.
+   */
+  boxes?: Array<{ x: number; y: number; width: number; height: number }>;
 }
 
 export interface ClassificationLabel {
@@ -365,16 +371,23 @@ export async function documentsWithDecidedSourceKinds(
  * non-empty rendered artifact, the same text `pendingClassificationSources`
  * hands the classifier. Evidence offsets point into this text.
  */
-export async function latestSourceMarkdown(
+/** The newest extraction of a source: its Markdown and the artifact it was rendered from. */
+export async function latestSourceRendering(
   db: Postgres,
   sourceId: string,
-): Promise<string | null> {
-  const result = await db.pool.query<{ source_markdown: string }>(
-    `select source_markdown from source_artifacts
+): Promise<{ markdown: string; documentArtifact: unknown } | null> {
+  const result = await db.pool.query<{
+    source_markdown: string;
+    document_artifact: unknown;
+  }>(
+    `select source_markdown, document_artifact from source_artifacts
       where source_id=$1 and source_markdown is not null
         and length(source_markdown)>0
       order by created_at desc limit 1`,
     [sourceId],
   );
-  return result.rows[0]?.source_markdown ?? null;
+  const row = result.rows[0];
+  return row
+    ? { markdown: row.source_markdown, documentArtifact: row.document_artifact }
+    : null;
 }

@@ -19,7 +19,14 @@ from typing import Any
 import httpx
 from PIL import Image, ImageFilter, ImageOps
 
-from ..models import ArtifactItem, BoundingBox, DocumentArtifact, PageArtifact, StructuralLocator
+from ..models import (
+    ArtifactItem,
+    BoundingBox,
+    DocumentArtifact,
+    PageArtifact,
+    PageBox,
+    StructuralLocator,
+)
 from ..ports import (
     AdapterAvailability,
     CapabilityNotConfigured,
@@ -190,7 +197,12 @@ def _line_bbox(words: list[_OcrWord]) -> BoundingBox:
 
 
 def _page_items(
-    words: list[_OcrWord], *, source_hash: str, source_ref: str, page: int
+    words: list[_OcrWord],
+    *,
+    source_hash: str,
+    source_ref: str,
+    page: int,
+    page_size: tuple[int, int],
 ) -> tuple[list[ArtifactItem], list[BoundingBox], list[float]]:
     grouped: dict[tuple[int, int, int], list[_OcrWord]] = defaultdict(list)
     for word in words:
@@ -215,6 +227,16 @@ def _page_items(
         confidence = (
             sum(valid_confidences) / len(valid_confidences) if valid_confidences else None
         )
+        # The line's word boxes are in the rasterized page's pixels; the
+        # normalized box places it on any rendering of the same page.
+        page_box = PageBox.from_edges(
+            box.x,
+            box.y,
+            box.x + box.width,
+            box.y + box.height,
+            page_width=page_size[0],
+            page_height=page_size[1],
+        )
         locator = StructuralLocator(
             kind="paragraph",
             source_hash=source_hash,
@@ -222,6 +244,7 @@ def _page_items(
             page=page,
             index=index,
             region=box,
+            page_boxes=[page_box] if page_box else [],
         )
         items.append(
             ArtifactItem(
@@ -357,6 +380,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                     source_hash=source_hash,
                     source_ref=source_ref,
                     page=page_number,
+                    page_size=(width, height),
                 )
                 paragraphs.extend(items)
                 ordered.extend(items)
