@@ -30,6 +30,7 @@ import {
   rehydrateStructuralContext,
   reciprocalRankFusion,
   propagateGraphRelevance,
+  applyDocumentLengthPrior,
   retrievalFusionIdentity,
   projectUnitAwareFusionCandidates,
   planQuery,
@@ -54,6 +55,7 @@ import {
   readVaultIndexRevisions,
   readActiveEmbeddingGenerations,
   readGraphPathDocuments,
+  readDocumentUnitCounts,
   recordRetrievalQueryTrace,
   searchBm25KnowledgeUnits,
   searchCommunityCandidates,
@@ -1864,8 +1866,8 @@ export async function queryKnowledge(
   // Answerability operates on a bounded internal pool independent from the
   // visual/API presentation limit. A small presentation request must not hide
   // a support-bearing semantic unit before passage verification runs.
-  const fusedRanked = await withSpan("retrieve.fuse", {}, async () =>
-    propagateGraphRelevance({
+  const fusedRanked = await withSpan("retrieve.fuse", {}, async () => {
+    const propagated = propagateGraphRelevance({
       fused: reciprocalRankFusion(rankedChannels),
       documentOf: (fusionId) => fusionTarget(fusionId).documentId,
       documentFusionId: (documentId) => retrievalFusionIdentity(documentId),
@@ -1894,8 +1896,23 @@ export async function queryKnowledge(
           ),
         },
       ],
-    }),
-  );
+    });
+    if (retrievalPolicy.documentLengthPrior <= 0) return propagated;
+    const documentOf = (fusionId: string) => fusionTarget(fusionId).documentId;
+    return applyDocumentLengthPrior({
+      fused: propagated,
+      documentOf,
+      unitCounts: await readDocumentUnitCounts(db, retrievalScope, [
+        ...new Set(
+          propagated
+            .map((item) => documentOf(item.id))
+            .filter((id) => UUID_PATTERN.test(id)),
+        ),
+      ]),
+      strength: retrievalPolicy.documentLengthPrior,
+    });
+  });
+
   const fusedPrimary = fusedRanked.slice(0, internalCandidateLimit);
   const fusedPrimaryIds = new Set(fusedPrimary.map((item) => item.id));
   const supplementalRecallFusionIds = new Set(
