@@ -94,6 +94,20 @@ A point read that fails (transport error, HTTP failure, identity mismatch) still
 
 CI exercises provider reads, pagination, provenance and the verification primitives with simulated responses. A claim of live Jira or Linear integration additionally requires a sandbox/account run with deployment credentials; simulated-provider coverage is not treated as that evidence.
 
+## Live sandbox evidence (2026-12-14)
+
+The read-only adapters were run against an owner-provided Jira Cloud project and a Linear team (sandbox workspaces with test issues; credentials referenced by environment-variable name, never logged), using the product's provider-pull sync on a disposable database. Each scenario was performed in the provider's own UI and observed through one sync:
+
+| Scenario                       | Jira Cloud                          | Linear                                         |
+| ------------------------------ | ----------------------------------- | ---------------------------------------------- |
+| First sync of existing issues  | 9 of 9 imported                     | 10 of 10 imported                              |
+| Title edit                     | one event, applied                  | one event, applied                             |
+| Issue deleted / moved to trash | `WITHHELD` (no longer served)       | `DELETED_TOMBSTONE`, title and content removed |
+| Issue restored from trash      | —                                   | back to `ACTIVE` with current content          |
+| Health and checkpoint          | `AVAILABLE`, advancing on every run | `AVAILABLE`, advancing on every run            |
+
+The live runs found three defects the simulated tests had not: the first Linear sync imported nothing (an `updatedAt > null` filter) and then advanced its checkpoint past every existing issue; a Jira JQL with its own `ORDER BY` was accepted at registration and failed every sync with HTTP 400; and deletions never propagated (a trashed Linear issue looked present, a deleted Jira issue kept being served and stalled the connector), and a Linear restore from trash keeps the issue's earlier `updatedAt`, so only a point read can see it. All four are fixed and covered by tests.
+
 ## Limitations
 
 The generic connector contract does not imply a first-party adapter for every vendor. Permission fidelity and deletion guarantees are limited by what a provider exposes.
