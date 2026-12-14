@@ -173,6 +173,49 @@ async function resolveAttribution(
       });
     }
   }
+
+  // 4. Without an event and without recorded units (a rebuild after the
+  //    derived projections were lost), the durable publication record
+  //    decides: the source of the last published review that changed only
+  //    this document, which is what its publication event carried.
+  const unrecorded = indexed
+    .filter((document) => !attribution.has(document.id))
+    .map((document) => document.id);
+  if (!input.eventSourceId && unrecorded.length > 0) {
+    const published = await client.query<{
+      document_id: string;
+      source_id: string;
+      artifact_id: string | null;
+    }>(
+      `
+      select distinct on (d.id) d.id document_id,s.id source_id,
+             (select a.id from source_artifacts a
+               where a.source_id=s.id
+               order by a.created_at desc limit 1) artifact_id
+        from knowledge_documents d
+        join reviews r
+          on r.space_id=d.space_id and r.vault_id=d.vault_id
+         and r.status='APPROVED' and r.merged_commit is not null
+         and jsonb_typeof(r.impact_manifest->'proposedChanges')='array'
+         and jsonb_array_length(r.impact_manifest->'proposedChanges')=1
+         and 'managed/'||regexp_replace(
+               r.impact_manifest->'proposedChanges'->0->>'path',
+               '^managed/','','i')=d.path
+        join sources s
+          on s.id::text=r.impact_manifest->>'sourceId'
+         and s.space_id=d.space_id and s.vault_id=d.vault_id
+       where d.space_id=$1 and d.vault_id=$2 and d.id=any($3::uuid[])
+       order by d.id,coalesce(r.decision_at,r.updated_at) desc,r.id desc
+      `,
+      [input.spaceId, input.vaultId, unrecorded],
+    );
+    for (const row of published.rows) {
+      attribution.set(row.document_id, {
+        sourceIds: [row.source_id],
+        artifactId: row.artifact_id,
+      });
+    }
+  }
   return attribution;
 }
 

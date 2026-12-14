@@ -5402,6 +5402,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/markdown-links.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/markdown-table-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5687,6 +5692,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/markdown-links.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/markdown-table-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5882,7 +5892,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/vault-importer/test/knowledge-unit-writer-parity.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/vault-importer/test/parser.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/vault-importer/test/projection-restore-rebuild.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

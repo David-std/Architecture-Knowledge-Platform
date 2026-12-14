@@ -373,6 +373,28 @@ after a real restore run `REBUILD_DERIVED_PROJECTIONS`, then use
 `pnpm akp-operator doctor --format human` to verify revision parity, index health,
 connectors, federation peers and backup recency before normal traffic resumes.
 
+### What a restore rebuilds, and from what
+
+A restore never needs a second writer kept alive for compatibility: every
+derived projection is rebuilt by the same code that maintains it day to day.
+
+| State                                                                                                                                                                                                            | Authority                            | After a restore                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Managed knowledge                                                                                                                                                                                                | Git bundle                           | Restored from the bundle; each managed document's `content_hash` must equal its file at the bundle's HEAD.                                                                                               |
+| Imported vault documents                                                                                                                                                                                         | The operator's read-only vault files | Re-import with `reimportVault: true` on `POST /v1/reindex` (or `akp-operator vault import`).                                                                                                             |
+| Work state: reviews, sources and artifacts, workspace sessions, claims and handoffs, connector registrations, events, objects and tombstones, checkpoints, classifications and screenings (including `WITHHELD`) | PostgreSQL dump                      | Restored as-is; the rebuild writes none of it.                                                                                                                                                           |
+| Raw source bytes                                                                                                                                                                                                 | MinIO archive                        | Restored as-is.                                                                                                                                                                                          |
+| Knowledge units (superseded editions, source attribution), relations, lexical and BM25 columns, the index marker, vector generations, communities, context packets                                               | Derived                              | `REBUILD_DERIVED_PROJECTIONS`. Source attribution comes from the frontmatter artifact, else from the published review that changed only that document, so it survives even when every unit row was lost. |
+
+A rebuild advances the vault's index revisions, so workspace sessions pinned
+before it must refresh their context before a handoff or promotion (the API
+answers `CONTEXT_REVISION_CHANGED` until they do).
+
+`packages/vault-importer/test/projection-restore-rebuild.integration.test.ts`
+seeds an imported and a managed vault with work state, deletes every derived
+projection, rebuilds as above and asserts the same units, relations, vectors,
+index marker and communities, and unchanged work state.
+
 ## Open an imported vault in Obsidian
 
 Choose **Open folder as vault** and select the same operator-provided
