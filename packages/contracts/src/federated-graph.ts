@@ -416,10 +416,6 @@ export interface GraphIncrementalUpdate<TArtifact> {
   next: TArtifact;
 }
 
-export interface GraphCatalogPort {
-  catalog(input: GraphCatalogQuery): Promise<GraphCatalogEntry[]>;
-}
-
 export interface GraphQueryPort {
   findNodes(input: GraphNodeLookupQuery): Promise<GraphNodeRef[]>;
   neighbors(input: GraphNeighborQuery): Promise<GraphPathResult[]>;

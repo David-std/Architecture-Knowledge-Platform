@@ -59,11 +59,6 @@ export interface CodeImpactPartitions {
   otherContext: GraphPathResult[];
 }
 
-export interface CodeImpactReport {
-  impact: GraphImpactResult;
-  partitions: CodeImpactPartitions;
-}
-
 function pathKey(value: GraphPathResult): string {
   return [
     value.seed.id,
