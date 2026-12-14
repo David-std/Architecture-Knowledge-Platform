@@ -133,18 +133,6 @@ export interface BuildContextPacketInput {
   selectionDiagnosticSink?: (diagnostic: ContextSelectionDiagnostic) => void;
 }
 
-export interface CompactPacketIdentity {
-  packetId: string;
-  query: string;
-  intent: string;
-  corpusRevision: string;
-  status: ContextPacket["status"];
-  mode: SearchRequest["mode"];
-  requestedContextLevel: ContextDisclosureLevel;
-  scope: ContextPacket["scope"];
-  indexRevisions: Record<string, string | null>;
-}
-
 export type CompactPacketSection = ContractCompactContextSection;
 export type CompactAgentPacket = ContractCompactAgentPacket;
 

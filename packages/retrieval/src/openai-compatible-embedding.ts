@@ -9,8 +9,6 @@ export type OpenAICompatibleInputStrategy =
   "none" | "e5-query-passage-prefix-v1";
 
 export type OpenAICompatibleEmbeddingRole = "query" | "passage";
-/** Short alias shared by provider integrations that call this a role. */
-export type OpenAICompatibleInputRole = OpenAICompatibleEmbeddingRole;
 
 /** A fetch implementation is injectable so providers can be tested without a network. */
 export type OpenAICompatibleFetch = (
@@ -83,14 +81,6 @@ export interface OpenAICompatibleEmbeddingData {
 export interface OpenAICompatibleEmbeddingUsage {
   prompt_tokens?: number;
   total_tokens?: number;
-  [key: string]: unknown;
-}
-
-export interface OpenAICompatibleEmbeddingResponse {
-  object?: string;
-  data: readonly OpenAICompatibleEmbeddingData[];
-  model?: string;
-  usage?: OpenAICompatibleEmbeddingUsage;
   [key: string]: unknown;
 }
 
@@ -884,14 +874,3 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
     return vectors as number[][];
   }
 }
-
-/** Provider-neutral factory for dependency-injection sites. */
-export function createOpenAICompatibleEmbeddingAdapter(
-  options: OpenAICompatibleEmbeddingOptions,
-): OpenAICompatibleEmbeddingAdapter {
-  return new OpenAICompatibleEmbeddingAdapter(options);
-}
-
-/** Alias for code that uses the provider role rather than the transport name. */
-export const OpenAICompatibleEmbeddingProvider =
-  OpenAICompatibleEmbeddingAdapter;
