@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profileId": "akp-repository-docs",
-  "version": "0.2.0-draft",
+  "version": "0.2.0",
   "displayName": "AKP repository documentation (draft with the owner taxonomy rules)",
   "knowledgeKinds": {
     "architecture-decision": {
