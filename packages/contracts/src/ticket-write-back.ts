@@ -44,7 +44,8 @@ export type TicketWriteMode = (typeof TICKET_WRITE_MODES)[number];
 export type TicketWriteProvider = "jira" | "linear";
 
 /** Provider-neutral status category a transition targets. */
-export type TicketStatusCategory = "TODO" | "IN_PROGRESS" | "DONE" | "UNKNOWN";
+export type TicketStatusCategory =
+  "NOT_STARTED" | "IN_PROGRESS" | "DONE" | "UNKNOWN";
 
 /** The category each state-changing action moves a ticket to. */
 export function ticketWriteTargetCategory(

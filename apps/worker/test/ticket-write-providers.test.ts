@@ -53,6 +53,8 @@ describe("Jira ticket write mapping", () => {
       return {
         status: 200,
         body: {
+          id: "10001",
+          key: "KAN-1",
           fields: {
             updated: "2026-12-14T10:00:00.000+0000",
             status: {
@@ -72,10 +74,11 @@ describe("Jira ticket write mapping", () => {
     });
     const snapshot = await port.readTicket("10001", "akp-intent:i-1");
     expect(snapshot).toEqual({
+      id: "10001",
       visible: true,
       updatedAt: "2026-12-14T10:00:00.000+0000",
       status: "To Do",
-      statusCategory: "TODO",
+      statusCategory: "NOT_STARTED",
       assigneeId: "acc-1",
       markerPresent: true,
     });
@@ -126,7 +129,7 @@ describe("Jira ticket write mapping", () => {
       visible: true,
       updatedAt: null,
       status: "To Do",
-      statusCategory: "TODO" as const,
+      statusCategory: "NOT_STARTED" as const,
       assigneeId: null,
       markerPresent: false,
     };
@@ -181,7 +184,7 @@ describe("Jira ticket write mapping", () => {
           visible: true,
           updatedAt: null,
           status: null,
-          statusCategory: "TODO",
+          statusCategory: "NOT_STARTED",
           assigneeId: null,
           markerPresent: false,
         },
@@ -214,7 +217,7 @@ describe("Jira ticket write mapping", () => {
         visible: true,
         updatedAt: null,
         status: null,
-        statusCategory: "TODO",
+        statusCategory: "NOT_STARTED",
         assigneeId: null,
         markerPresent: false,
       },
@@ -298,10 +301,11 @@ describe("Linear ticket write mapping", () => {
       fetchImpl,
     });
     expect(await port.readTicket("lin-1", "akp-intent:i-2")).toEqual({
+      id: "lin-1",
       visible: true,
       updatedAt: "2026-12-14T10:00:00.000Z",
       status: "Todo",
-      statusCategory: "TODO",
+      statusCategory: "NOT_STARTED",
       assigneeId: "u-1",
       markerPresent: true,
       teamId: "team-1",
@@ -360,7 +364,7 @@ describe("Linear ticket write mapping", () => {
       visible: true,
       updatedAt: null,
       status: "Todo",
-      statusCategory: "TODO" as const,
+      statusCategory: "NOT_STARTED" as const,
       assigneeId: null,
       markerPresent: false,
       teamId: "team-1",
@@ -419,7 +423,7 @@ describe("Linear ticket write mapping", () => {
         visible: true,
         updatedAt: null,
         status: null,
-        statusCategory: "TODO",
+        statusCategory: "NOT_STARTED",
         assigneeId: null,
         markerPresent: false,
         teamId: "team-1",

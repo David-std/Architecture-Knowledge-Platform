@@ -200,7 +200,7 @@ describe("ticket write conflict detection", () => {
     visible: true,
     updatedAt: "2026-12-14T10:00:00.000Z",
     status: "To Do",
-    statusCategory: "TODO",
+    statusCategory: "NOT_STARTED",
     assigneeId: "user-1",
     markerPresent: false,
   };

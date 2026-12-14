@@ -23,6 +23,8 @@ export interface TicketWriteIntentInput {
 }
 
 export interface ProviderTicketSnapshot extends TicketSnapshot {
+  /** The provider's canonical issue id (a key or identifier may be read). */
+  id?: string | null;
   /** Linear team id, needed to resolve workflow states. */
   teamId?: string | null;
 }
@@ -114,7 +116,7 @@ async function jsonBody(response: Response): Promise<Record<string, unknown>> {
 function jiraCategory(key: unknown): TicketStatusCategory {
   if (key === "indeterminate") return "IN_PROGRESS";
   if (key === "done") return "DONE";
-  if (key === "new") return "TODO";
+  if (key === "new") return "NOT_STARTED";
   return "UNKNOWN";
 }
 
@@ -188,6 +190,7 @@ export class JiraTicketWritePort implements TicketWritePort {
       markerPresent = JSON.stringify(await jsonBody(comments)).includes(marker);
     }
     return {
+      id: stringValue(issue.id),
       visible: true,
       updatedAt: stringValue(fields.updated),
       status: stringValue(status.name),
@@ -271,7 +274,7 @@ function linearCategory(type: unknown): TicketStatusCategory {
   if (type === "started") return "IN_PROGRESS";
   if (type === "completed" || type === "canceled") return "DONE";
   if (type === "unstarted" || type === "backlog" || type === "triage") {
-    return "TODO";
+    return "NOT_STARTED";
   }
   return "UNKNOWN";
 }
@@ -357,6 +360,7 @@ export class LinearTicketWritePort implements TicketWritePort {
       ),
     );
     return {
+      id: stringValue(issue.id),
       visible: true,
       updatedAt: stringValue(issue.updatedAt),
       status: stringValue(state.name),
