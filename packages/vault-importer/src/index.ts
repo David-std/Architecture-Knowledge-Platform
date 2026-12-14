@@ -2512,7 +2512,8 @@ export async function latestImportStatus(
   const result = await db.pool.query(
     `
     select r.id, r.status, r.revision, r.read_only, r.metrics, r.started_at,
-           r.completed_at, r.report_path, v.canonical_path, v.name
+           r.completed_at, r.report_path, v.id vault_id, v.space_id,
+           v.vault_key, v.canonical_path, v.name
       from vault_import_runs r
       join vaults v on v.id = r.vault_id
      where ($1::text is null or v.canonical_path = $1)

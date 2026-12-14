@@ -1002,6 +1002,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/vault-registration.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/visual-search.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1052,22 +1057,47 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/cli/src/doctor.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/cli/src/doctor.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/cli/src/main.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/cli/src/metrics.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/database-guard.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/doctor.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/import-report.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/main.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/reconciliation-input.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/token-provisioning.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/vault-registration.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1087,7 +1117,17 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/cli/test/doctor.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/cli/test/metrics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/operator-entry-point.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2977,6 +3017,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/public-surface-review.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/rag-capability-review.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -4842,6 +4887,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/schema-migrations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4968,6 +5018,11 @@
     },
     {
       "path": "packages/postgres/test/pool.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/schema-migrations.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6417,11 +6472,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/migrate.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "scripts/minio-query-string-interop.test.mjs",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -6448,11 +6498,6 @@
     },
     {
       "path": "scripts/provision-agent-ab-fixture.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/provision-local-token.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

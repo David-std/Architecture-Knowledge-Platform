@@ -67,7 +67,7 @@ For federated peers, PostgreSQL stores only a `credentialRef` naming an environm
 3. Apply migrations before starting writable services.
 4. Provision scoped credentials.
 5. Start API, worker and Web from the same product revision.
-6. Verify liveness/readiness and run `pnpm akp doctor --format human`.
+6. Verify liveness/readiness and run `pnpm akp-operator doctor --format human`.
 7. Import or register approved vaults and sources.
 8. Enable optional providers only after endpoint, trust and residency requirements are configured.
 9. Configure backup and restore verification before treating the node as shared operational state.
@@ -98,7 +98,7 @@ Federation peer failure is isolated by timeout, bounded response size and a dura
 
 Backups contain PostgreSQL, MinIO data, a managed Git bundle when configured, and non-secret configuration metadata. Restore validation checks hashes, migration inventory, durable state tables and a rebuildable lexical projection.
 
-Run `pnpm akp doctor --format human` after restart or restore. Rebuild derived projections when the restore manifest declares `REBUILD_DERIVED_PROJECTIONS`.
+Run `pnpm akp-operator doctor --format human` after restart or restore. Rebuild derived projections when the restore manifest declares `REBUILD_DERIVED_PROJECTIONS`.
 
 OpenTelemetry collector failure must not make core product functions unavailable. When a reliable collector health endpoint is configured, doctor reports it separately.
 

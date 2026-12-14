@@ -52,7 +52,7 @@ Assurance runs can resume from their durable cursor after worker interruption. A
 
 Connector registrations, checkpoints, inbox events and assurance findings are durable backup state. After restore, pending events retain their sequence/attempt state.
 
-Use `pnpm akp doctor --format human` to identify exhausted connector events and open critical findings. Restart workers only after fixing the underlying provider/data condition when retries are exhausted.
+Use `pnpm akp-operator doctor --format human` to identify exhausted connector events and open critical findings. Restart workers only after fixing the underlying provider/data condition when retries are exhausted.
 
 Revoking or disabling a connector prevents further trusted application of its events; retained tombstones/checkpoints preserve provenance.
 

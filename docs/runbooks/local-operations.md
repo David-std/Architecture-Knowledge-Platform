@@ -6,7 +6,7 @@
 Copy-Item .env.example .env
 pnpm install --frozen-lockfile --strict-peer-dependencies
 docker compose up -d --build --wait postgres minio extractor
-pnpm db:migrate
+pnpm akp-operator db migrate
 pnpm verify:runtime
 docker compose ps
 ```
@@ -33,12 +33,52 @@ pnpm --filter @akp/web dev
 `/health/liveness` confirms the API process. `/health/readiness` checks required
 runtime dependencies. Development infrastructure binds to loopback by default.
 
+## Operator entry point
+
+AKP has two command-line entry points with different authority:
+
+- `pnpm akp ...` is an API client. It uses `AKP_API_URL` and `AKP_API_TOKEN`,
+  never reads `DATABASE_URL`, and is subject to the same authentication,
+  membership and path scope as Web and MCP. `pnpm boundaries` fails if any
+  client module imports `@akp/postgres`, `@akp/vault-importer`,
+  `@akp/git-store` or `@akp/object-store` (`cli-client-must-use-api` in
+  `dependency-cruiser.cjs`).
+- `pnpm akp-operator ...` (`apps/cli/src/operator/`) is the node operator's
+  entry point for work that intentionally needs the node's own database or
+  filesystem. It acts with the database credential, below API authorization,
+  so run it on the node itself.
+
+`akp-operator` requires an explicit `DATABASE_URL` and refuses a database host
+other than loopback (`localhost`, `127.0.0.0/8`, `::1`) or a local socket with
+`OPERATOR_REMOTE_DATABASE_REFUSED`. Pass `--allow-remote-database` only when the
+target is deliberately the node's own database under another name, such as the
+`postgres` service inside the Team Node compose network.
+
+| Command                              | Why it needs the database or node filesystem                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------- |
+| `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.    |
+| `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.            |
+| `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.               |
+| `akp-operator vault status` / `diff` | Looks up import runs by the node's canonical vault path.                         |
+| `akp-operator vault grant-access`    | Bootstraps vault membership; an imported vault is otherwise reachable by no one. |
+| `akp-operator reconcile quarantine`  | Appends an audited terminal disposition for a quarantined outbox event.          |
+| `akp-operator reconcile ingest`      | Appends an audited terminal disposition for a failed ingest job.                 |
+| `akp-operator doctor`                | Reads revision parity, index, outbox, backup and process state across the node.  |
+
+Everything else uses the API. `akp vault register` calls `POST /v1/vaults`
+(admin, whole-space grant), which grants the registering principal ADMIN access
+and writes a `vault.register` audit event; `akp vaults` lists the vaults the
+credential can read. The historical source-Markdown recovery
+(`pnpm backfill:source-markdown`, below) still runs from `scripts/` because it
+reuses the worker's artifact rendering; it is the one remaining direct-database
+tool outside this entry point.
+
 ## Provision scoped credentials
 
 ```powershell
 $env:AKP_API_TOKEN = '<private-random-token-at-least-24-characters>'
 $env:AKP_API_TOKEN_SCOPES = '{"spaces":[{"spaceId":"00000000-0000-0000-0000-000000000003","pathPrefix":null,"permissions":["knowledge:read","source:read"]}]}'
-pnpm auth:provision
+pnpm akp-operator token provision
 ```
 
 `AKP_API_TOKEN_SCOPES` must contain explicit space entries. A `pathPrefix` may
@@ -59,12 +99,12 @@ a platform default.
 ```powershell
 $env:AKP_VAULT_PATH = 'D:\Knowledge\my-vault'
 
-pnpm akp vault import `
+pnpm akp-operator vault import `
   --vault-path $env:AKP_VAULT_PATH `
   --read-only `
   --report-dir reports\migration
 
-pnpm akp vault status `
+pnpm akp-operator vault status `
   --vault-path $env:AKP_VAULT_PATH
 ```
 
@@ -327,7 +367,7 @@ table, validates migration parity, restores the Git bundle into a new repository
 and proves that searchable derived state can be rebuilt. Vector, graph,
 community and context-packet projections are rebuildable rather than canonical;
 after a real restore run `REBUILD_DERIVED_PROJECTIONS`, then use
-`pnpm akp doctor --format human` to verify revision parity, index health,
+`pnpm akp-operator doctor --format human` to verify revision parity, index health,
 connectors, federation peers and backup recency before normal traffic resumes.
 
 ## Open an imported vault in Obsidian

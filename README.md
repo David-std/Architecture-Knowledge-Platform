@@ -113,7 +113,7 @@ The same governed application rules are exposed through several surfaces:
 
 - **Web** — workspace home, authoring, search, ingest/jobs, sources, reviews, decisions, work items, services, agent sessions, graph views, evaluations and administration.
 - **API** — Fastify HTTP API on port `8080` by default.
-- **CLI** — operational and vault commands through `pnpm akp ...`.
+- **CLI** — API client commands through `pnpm akp ...`; node operator commands that need the database itself (migrations, token bootstrap, vault import, doctor) through `pnpm akp-operator ...`.
 - **MCP** — stdio server for AI/coding agents, including the lower-entropy `akp_context` façade.
 - **Worker** — durable background processing for compilation, indexing and related jobs.
 
@@ -170,12 +170,12 @@ This starts:
 
 ```powershell
 pnpm install --frozen-lockfile --strict-peer-dependencies
-pnpm db:migrate
-pnpm auth:provision
+pnpm akp-operator db migrate
+pnpm akp-operator token provision
 pnpm verify:runtime
 ```
 
-Migrations create the local bootstrap organization, administrator and space. `auth:provision` stores the configured token hash and explicit scopes; it does not store the plaintext token.
+Migrations create the local bootstrap organization, administrator and space. `akp-operator token provision` stores the configured token hash and explicit scopes; it does not store the plaintext token.
 
 ### 4. Start AKP
 
@@ -207,23 +207,16 @@ A fresh install is intentionally sparse. AKP does not currently seed a product-d
 Vaults are registered/imported explicitly and the source remains read-only. The bootstrap development space is `00000000-0000-0000-0000-000000000003`.
 
 ```powershell
-pnpm akp vault import `
+pnpm akp-operator vault import `
   --vault-path <path-to-your-vault> `
   --space-id 00000000-0000-0000-0000-000000000003 `
   --read-only
 ```
 
-Inspect registered vaults and obtain the vault ID:
+The import output reports the registered `vaultId`; `pnpm akp-operator vault status --vault-path <path-to-your-vault>` shows it again later. Vault import and vault authorization are deliberately separate. Grant the local bootstrap administrator access to the imported vault:
 
 ```powershell
-pnpm akp vault list `
-  --space-id 00000000-0000-0000-0000-000000000003
-```
-
-Vault import and vault authorization are deliberately separate. Grant the local bootstrap administrator access to the imported vault:
-
-```powershell
-pnpm akp vault grant-access `
+pnpm akp-operator vault grant-access `
   --user-id 00000000-0000-0000-0000-000000000002 `
   --vault-id <imported-vault-uuid> `
   --role VIEWER

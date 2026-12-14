@@ -37,7 +37,7 @@ jobs:
           pnpm exec prettier scripts/contextual-persisted-generation-benchmark.ts > reports/ci/contextual-persisted-generation-benchmark.formatted.ts
       - run: pnpm build
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Warm pinned multilingual semantic model cache
         shell: bash
         run: |
