@@ -188,6 +188,18 @@ async function runProviderSyncIfDue(force = false): Promise<void> {
         })}\n`,
       );
     }
+    if (result.withheld > 0 || result.restored > 0) {
+      process.stderr.write(
+        `${JSON.stringify({
+          level: "info",
+          code: "PROVIDER_OBJECT_VISIBILITY_CHANGED",
+          connectorId: result.connectorId,
+          provider: result.provider,
+          withheld: result.withheld,
+          restored: result.restored,
+        })}\n`,
+      );
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 import type { Postgres, PostgresPoolClient } from "./index.js";
 import { workspaceContextRevisionState } from "./context-revision-set.js";
 import { appendOutboxEvent } from "./outbox.js";
+import { SERVABLE_EXTERNAL_REF_PREDICATE } from "./source-connectors.js";
 import { appendWorkspaceEventInTransaction } from "./workspace-coordination.js";
 
 export type ExternalObjectAuthority =
@@ -448,9 +449,10 @@ export async function listExternalObjectRefsForSession(
     await client.query("begin isolation level repeatable read read only");
     await requireSessionParticipant(client, sessionId, actorId);
     const result = await client.query<Record<string, unknown>>(
-      `select * from external_object_refs
-        where session_id=$1
-        order by provider,object_type,external_id`,
+      `select r.* from external_object_refs r
+        where r.session_id=$1
+          and ${SERVABLE_EXTERNAL_REF_PREDICATE}
+        order by r.provider,r.object_type,r.external_id`,
       [sessionId],
     );
     await client.query("commit");

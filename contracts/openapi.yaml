@@ -3617,7 +3617,11 @@ paths:
         - { $ref: "#/components/parameters/UuidId" }
       responses:
         "200":
-          description: External coordination references and provider-backed projections visible to the authorized session.
+          description: >
+            External coordination references and provider-backed projections
+            visible to the authorized session. A reference whose provider
+            projection is WITHHELD (no longer visible to the connector
+            credential) or DELETED_TOMBSTONE is not listed.
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
@@ -3691,7 +3695,8 @@ paths:
       x-akp-permission: knowledge:read
       description: >
         Lists active external objects synchronized into the session vault by
-        authenticated read-only provider adapters. Provider credentials and
+        authenticated read-only provider adapters. WITHHELD and
+        DELETED_TOMBSTONE projections are never listed. Provider credentials and
         connector configuration are never returned, and these projections are
         not approved AKP knowledge.
       parameters:
@@ -6278,9 +6283,13 @@ components:
             per question, from its form alone: identifier tokens, quoted
             phrases and numbers favour exact words, a long question without
             them favours meaning. It changes nothing under RRF.
+            documentLengthPrior (0-2, default 0.2) lowers documents split
+            into many more units than the other candidates, whose best unit
+            otherwise looks strong by chance alone; 0 turns it off.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
+            documentLengthPrior: { type: number, minimum: 0, maximum: 2 }
             weights:
               type: object
               additionalProperties: false
