@@ -2737,6 +2737,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/110_source_connector_visibility_restore.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3838,11 +3843,6 @@
     },
     {
       "path": "packages/domain/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/domain/tsconfig.tsbuildinfo",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4953,11 +4953,6 @@
     },
     {
       "path": "packages/postgres/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/postgres/tsconfig.tsbuildinfo",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

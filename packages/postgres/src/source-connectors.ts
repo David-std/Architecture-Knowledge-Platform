@@ -50,7 +50,14 @@ export interface SourceConnectorEventReceipt {
 export type ProviderSourceConnectorEventInput = Omit<
   SourceConnectorEventInput,
   "sequence"
->;
+> & {
+  /**
+   * Set only by the authenticated provider-pull sync when a point read proves
+   * a WITHHELD or DELETED_TOMBSTONE projection visible again: the projection
+   * sequence this restore supersedes. Never derived from provider payloads.
+   */
+  restoresSourceSequence?: number | null;
+};
 
 export interface AppliedSourceConnectorEvent {
   eventId: string;
@@ -119,20 +126,40 @@ export const SERVABLE_EXTERNAL_REF_PREDICATE = `not exists(
 /**
  * Whether a provider-pull event may replace the current projection.
  *
- * Provider versions only move forward, so an older or equal version normally
- * loses. Two observations of the same version are still later lifecycle
- * evidence and win: an explicit provider deletion tombstones a projection
- * observed at that version, and a visible point read restores a WITHHELD
- * projection without requiring the provider to edit the object first.
+ * Provider versions only move forward, so an older version loses and a newer
+ * one wins. At an equal version an explicit provider deletion still
+ * tombstones the projection observed at that version.
+ *
+ * A point-read restore is modelled separately, because a provider may make an
+ * object visible again without a newer version (Linear keeps `updatedAt` when
+ * an issue leaves the trash, so it is older than the archive timestamp the
+ * tombstone carries). A restore applies, whatever its version, only to the
+ * exact WITHHELD or DELETED_TOMBSTONE projection whose sequence it names; any
+ * later event in between fences it. An ordinary observation older than a
+ * tombstone never resurrects it.
  */
 export function providerProjectionShouldAdvance(
   connectorMode: unknown,
-  incoming: { operation: unknown; sourceVersion: unknown },
+  incoming: {
+    operation: unknown;
+    sourceVersion: unknown;
+    restoresSourceSequence?: number | null;
+  },
   current: {
     sourceVersion: string;
+    sourceSequence: number;
     lifecycle: SourceConnectorObjectLifecycle;
   } | null,
 ): boolean {
+  if (incoming.restoresSourceSequence != null) {
+    return (
+      String(connectorMode) === "PROVIDER_PULL" &&
+      String(incoming.operation) === "UPSERT" &&
+      current !== null &&
+      current.lifecycle !== "ACTIVE" &&
+      current.sourceSequence === Number(incoming.restoresSourceSequence)
+    );
+  }
   if (String(connectorMode) !== "PROVIDER_PULL" || !current) {
     return true;
   }
@@ -140,10 +167,10 @@ export function providerProjectionShouldAdvance(
   const currentMillis = providerSourceVersionMillis(current.sourceVersion);
   if (incomingMillis > currentMillis) return true;
   if (incomingMillis < currentMillis) return false;
-  if (String(incoming.operation) === "DELETE") {
-    return current.lifecycle !== "DELETED_TOMBSTONE";
-  }
-  return current.lifecycle === "WITHHELD";
+  return (
+    String(incoming.operation) === "DELETE" &&
+    current.lifecycle !== "DELETED_TOMBSTONE"
+  );
 }
 
 export async function registerSourceConnector(
@@ -351,6 +378,14 @@ export async function appendProviderSourceConnectorEvent(
   db: Postgres,
   input: ProviderSourceConnectorEventInput,
 ): Promise<SourceConnectorEventReceipt> {
+  if (
+    input.restoresSourceSequence != null &&
+    (!Number.isSafeInteger(input.restoresSourceSequence) ||
+      input.restoresSourceSequence < 1 ||
+      input.operation !== "UPSERT")
+  ) {
+    throw sourceConnectorError("SOURCE_CONNECTOR_RESTORE_INVALID", 400);
+  }
   if (!/^[a-f0-9]{64}$/u.test(input.payloadHash)) {
     throw sourceConnectorError("SOURCE_CONNECTOR_PAYLOAD_HASH_INVALID", 400);
   }
@@ -437,10 +472,10 @@ export async function appendProviderSourceConnectorEvent(
          connector_id,event_id,sequence,occurred_at,operation,object_id,
          object_type,source_version,title,content,content_type,
          permission_fidelity,permission_uncertain,acl_fingerprint,
-         metadata,payload_hash
+         metadata,payload_hash,restores_source_sequence
        ) values(
          $1,$2,$3,$4::timestamptz,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-         $15::jsonb,$16
+         $15::jsonb,$16,$17
        )
        returning id,status,sequence`,
       [
@@ -460,6 +495,7 @@ export async function appendProviderSourceConnectorEvent(
         input.aclFingerprint ?? null,
         JSON.stringify(input.metadata),
         input.payloadHash,
+        input.restoresSourceSequence ?? null,
       ],
     );
     const row = inserted.rows[0];
@@ -550,9 +586,10 @@ export async function applyNextSourceConnectorEvent(
         String(event.connector_mode) === "PROVIDER_PULL"
           ? await client.query<{
               source_version: string;
+              source_sequence: string | number;
               lifecycle: SourceConnectorObjectLifecycle;
             }>(
-              `select source_version,lifecycle
+              `select source_version,source_sequence,lifecycle
                  from source_connector_objects
                 where connector_id=$1 and object_id=$2
                 for update`,
@@ -562,10 +599,18 @@ export async function applyNextSourceConnectorEvent(
       const current = currentProjection?.rows[0];
       const projectionShouldAdvance = providerProjectionShouldAdvance(
         event.connector_mode,
-        { operation: event.operation, sourceVersion: event.source_version },
+        {
+          operation: event.operation,
+          sourceVersion: event.source_version,
+          restoresSourceSequence:
+            event.restores_source_sequence == null
+              ? null
+              : Number(event.restores_source_sequence),
+        },
         current
           ? {
               sourceVersion: current.source_version,
+              sourceSequence: Number(current.source_sequence),
               lifecycle: current.lifecycle,
             }
           : null,

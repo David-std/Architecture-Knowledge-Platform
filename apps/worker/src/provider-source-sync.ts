@@ -105,11 +105,17 @@ function providerPort(
 export const PROVIDER_RECHECK_BATCH_SIZE = 10;
 /** Minimum minutes between two point-read rechecks of one projection. */
 export const PROVIDER_RECHECK_SPACING_MINUTES = 15;
+/**
+ * Days a provider tombstone stays in the recheck rotation, so an object the
+ * provider restores (Linear keeps trashed issues restorable for 30 days)
+ * returns to ACTIVE even though its version did not advance.
+ */
+export const PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS = 30;
 
 /**
  * Idempotency key of a provider observation. `episode` separates a restore
  * observation from the original import of the same provider version: each
- * withholding episode may restore the projection exactly once.
+ * WITHHELD or tombstoned projection sequence may be restored exactly once.
  */
 function eventIdentity(
   provider: string,
@@ -157,8 +163,9 @@ function providerObservationEvent(
   provider: string,
   object: SourceConnectorObject,
   fallbackObservedAt: string,
-  episode?: string,
+  restoresSourceSequence?: number,
 ): ProviderSourceConnectorEventInput {
+  const restore = restoresSourceSequence !== undefined;
   const metadata = {
     ...object.metadata,
     _akpProviderObservation: {
@@ -178,11 +185,20 @@ function providerObservationEvent(
     content,
     permissions: object.permissions,
     metadata,
+    ...(restore ? { restoresSourceSequence } : {}),
   };
   return {
     connectorId,
-    eventId: eventIdentity(provider, object, episode),
-    occurredAt: observedAt(metadata, fallbackObservedAt),
+    eventId: eventIdentity(
+      provider,
+      object,
+      restore ? String(restoresSourceSequence) : undefined,
+    ),
+    // A restore is observed now: the provider version may predate the
+    // projection it supersedes.
+    occurredAt: restore
+      ? observedAt({}, fallbackObservedAt)
+      : observedAt(metadata, fallbackObservedAt),
     operation: object.operation,
     objectId: object.objectId,
     objectType: object.objectType,
@@ -195,6 +211,7 @@ function providerObservationEvent(
     aclFingerprint: object.permissions.aclFingerprint ?? null,
     metadata,
     payloadHash: payloadHash(serialized),
+    ...(restore ? { restoresSourceSequence } : {}),
   };
 }
 
@@ -249,7 +266,7 @@ export interface ProviderSyncResult {
   applied: number;
   /** ACTIVE projections withheld this sync because a point read missed them. */
   withheld: number;
-  /** Restore observations appended for WITHHELD projections visible again. */
+  /** Restores appended for WITHHELD or tombstoned projections visible again. */
   restored: number;
   checkpointAdvanced: boolean;
   health: ProviderHealthState;
@@ -369,7 +386,7 @@ export async function syncProviderSourceConnector(
     // enter the same sequenced inbox, so one apply order governs them.
     const appendObservation = async (
       object: SourceConnectorObject,
-      episode?: string,
+      restoresSourceSequence?: number,
     ): Promise<boolean> => {
       const receipt = await (
         dependencies.appendEvent ?? appendProviderSourceConnectorEvent
@@ -380,7 +397,7 @@ export async function syncProviderSourceConnector(
           provider,
           object,
           target.value,
-          episode,
+          restoresSourceSequence,
         ),
       );
       highestSequence = Math.max(highestSequence, receipt.sequence);
@@ -400,8 +417,7 @@ export async function syncProviderSourceConnector(
       await db.pool.query(
         `update source_connector_objects
             set provider_last_checked_at=now()
-          where connector_id=$1 and object_id=$2
-            and lifecycle in ('ACTIVE','WITHHELD')`,
+          where connector_id=$1 and object_id=$2`,
         [connectorId, objectId],
       );
     };
@@ -425,13 +441,17 @@ export async function syncProviderSourceConnector(
         object_id: string;
         lifecycle: SourceConnectorObjectLifecycle;
         source_sequence: string | number;
-        provider_withheld_at: Date | string | null;
       }>(
-        `select o.object_id,o.lifecycle,o.source_sequence,
-                o.provider_withheld_at
+        `select o.object_id,o.lifecycle,o.source_sequence
            from source_connector_objects o
           where o.connector_id=$1
-            and o.lifecycle in ('ACTIVE','WITHHELD')
+            and (
+              o.lifecycle in ('ACTIVE','WITHHELD')
+              or (
+                o.lifecycle='DELETED_TOMBSTONE'
+                and o.updated_at > now() - make_interval(days => $4)
+              )
+            )
             and (
               o.provider_last_checked_at is null
               or o.provider_last_checked_at < now() - make_interval(mins => $2)
@@ -450,6 +470,7 @@ export async function syncProviderSourceConnector(
           connectorId,
           PROVIDER_RECHECK_SPACING_MINUTES,
           PROVIDER_RECHECK_BATCH_SIZE,
+          PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS,
         ],
       );
 
@@ -483,14 +504,19 @@ export async function syncProviderSourceConnector(
             throw new Error("PROVIDER_OBJECT_IDENTITY_MISMATCH");
           } else if (current.operation === "DELETE") {
             await appendObservation(current);
-          } else if (
-            candidate.lifecycle === "WITHHELD" &&
-            candidate.provider_withheld_at
-          ) {
-            const episode = new Date(
-              candidate.provider_withheld_at,
-            ).toISOString();
-            if (await appendObservation(current, episode)) restored += 1;
+          } else if (candidate.lifecycle !== "ACTIVE") {
+            // A visible, non-deleted point read proves a WITHHELD or
+            // tombstoned projection is back. The restore names the projection
+            // sequence it supersedes, so it applies even when the provider
+            // version did not advance, and is fenced by any later event.
+            if (
+              await appendObservation(
+                current,
+                Number(candidate.source_sequence),
+              )
+            ) {
+              restored += 1;
+            }
           }
           await markChecked(candidate.object_id);
         } catch (error) {

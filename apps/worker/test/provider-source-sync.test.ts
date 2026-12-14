@@ -8,6 +8,7 @@ import {
 import {
   PROVIDER_RECHECK_BATCH_SIZE,
   PROVIDER_RECHECK_SPACING_MINUTES,
+  PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS,
   syncProviderSourceConnector,
 } from "../src/provider-source-sync.js";
 
@@ -43,6 +44,7 @@ function fakeDatabase(activeObjects: Array<Record<string, unknown>> = []) {
     }
     if (sql.includes("from source_connector_objects o")) {
       expect(sql).toContain("o.lifecycle in ('ACTIVE','WITHHELD')");
+      expect(sql).toContain("o.updated_at > now() - make_interval(days => $4)");
       expect(sql).toContain(
         "provider_last_checked_at < now() - make_interval(mins => $2)",
       );
@@ -51,6 +53,7 @@ function fakeDatabase(activeObjects: Array<Record<string, unknown>> = []) {
         "11111111-1111-4111-8111-111111111111",
         PROVIDER_RECHECK_SPACING_MINUTES,
         PROVIDER_RECHECK_BATCH_SIZE,
+        PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS,
       ]);
       return { rows: activeObjects };
     }
@@ -248,6 +251,7 @@ describe("provider source sync", () => {
   it("keeps the recheck rotation bounded to 10 objects every 15 minutes", () => {
     expect(PROVIDER_RECHECK_BATCH_SIZE).toBe(10);
     expect(PROVIDER_RECHECK_SPACING_MINUTES).toBe(15);
+    expect(PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS).toBe(30);
   });
 
   it("withholds an ambiguously absent projection and keeps the connector healthy", async () => {
@@ -257,7 +261,6 @@ describe("provider source sync", () => {
           object_id: "lin-missing",
           lifecycle: "ACTIVE",
           source_sequence: 4,
-          provider_withheld_at: null,
         },
       ]);
     const appendEvent = vi.fn();
@@ -330,7 +333,6 @@ describe("provider source sync", () => {
         object_id: "lin-trashed",
         lifecycle: "ACTIVE",
         source_sequence: 5,
-        provider_withheld_at: null,
       },
     ]);
     const appendEvent = vi.fn(async () => ({
@@ -411,7 +413,6 @@ describe("provider source sync", () => {
         object_id: "lin-back",
         lifecycle: "WITHHELD",
         source_sequence: 4,
-        provider_withheld_at: "2026-09-27T20:00:00.000Z",
       },
     ]);
     const appendEvent = vi.fn(async () => ({
@@ -465,6 +466,8 @@ describe("provider source sync", () => {
       operation: "UPSERT",
       objectId: "lin-back",
       sourceVersion: "2026-09-26T12:00:00.000Z",
+      restoresSourceSequence: 4,
+      occurredAt: "2026-09-28T00:00:00.000Z",
     });
 
     // The same provider version observed in a pull keeps its plain identity,
@@ -495,13 +498,94 @@ describe("provider source sync", () => {
     ).not.toBe(restore.eventId);
   });
 
+  it("restores a provider tombstone from a visible point read with an older version", async () => {
+    const { db } = fakeDatabase([
+      {
+        object_id: "lin-untrashed",
+        lifecycle: "DELETED_TOMBSTONE",
+        source_sequence: 6,
+      },
+    ]);
+    const appendEvent = vi.fn(async () => ({
+      id: "event-row",
+      status: "PENDING" as const,
+      duplicate: false,
+      sequence: 9,
+    }));
+    // Linear keeps updatedAt when an issue leaves the trash, so the visible
+    // version predates the archive timestamp the tombstone carries.
+    const visible = issueObject("lin-untrashed", "2026-09-27T07:26:58.666Z");
+    const port = providerPort({ fetchById: vi.fn(async () => visible) });
+    const result = await syncProviderSourceConnector(
+      db,
+      "11111111-1111-4111-8111-111111111111",
+      { LINEAR_TEST_TOKEN: "test-secret" },
+      {
+        providerPort: () => port,
+        appendEvent,
+        applyNextEvent: vi.fn().mockResolvedValue(null),
+        withholdObject: vi.fn(),
+      },
+    );
+    expect(result).toMatchObject({ appended: 1, restored: 1, withheld: 0 });
+    expect(appendEvent.mock.calls[0]?.[1]).toMatchObject({
+      operation: "UPSERT",
+      objectId: "lin-untrashed",
+      sourceVersion: "2026-09-27T07:26:58.666Z",
+      restoresSourceSequence: 6,
+    });
+  });
+
+  it("leaves a tombstone alone while the provider still reports it deleted or absent", async () => {
+    for (const pointRead of [
+      null,
+      {
+        ...issueObject("lin-gone", "2026-09-27T07:27:08.312Z"),
+        operation: "DELETE" as const,
+      },
+    ]) {
+      const { db } = fakeDatabase([
+        {
+          object_id: "lin-gone",
+          lifecycle: "DELETED_TOMBSTONE",
+          source_sequence: 6,
+        },
+      ]);
+      const appendEvent = vi.fn(async () => ({
+        id: "event-row",
+        status: "APPLIED" as const,
+        duplicate: true,
+        sequence: 6,
+      }));
+      const withholdObject = vi.fn();
+      const result = await syncProviderSourceConnector(
+        db,
+        "11111111-1111-4111-8111-111111111111",
+        { LINEAR_TEST_TOKEN: "test-secret" },
+        {
+          providerPort: () =>
+            providerPort({ fetchById: vi.fn(async () => pointRead) }),
+          appendEvent,
+          applyNextEvent: vi.fn().mockResolvedValue(null),
+          withholdObject,
+        },
+      );
+      expect(result).toMatchObject({ restored: 0, withheld: 0, appended: 0 });
+      expect(withholdObject).not.toHaveBeenCalled();
+      for (const call of appendEvent.mock.calls as unknown as Array<
+        [unknown, { restoresSourceSequence?: number }]
+      >) {
+        expect(call[1].restoresSourceSequence).toBeUndefined();
+      }
+    }
+  });
+
   it("degrades without withholding when a point read fails", async () => {
     const { db, checkpointUpdates } = fakeDatabase([
       {
         object_id: "lin-error",
         lifecycle: "ACTIVE",
         source_sequence: 4,
-        provider_withheld_at: null,
       },
     ]);
     const withholdObject = vi.fn();

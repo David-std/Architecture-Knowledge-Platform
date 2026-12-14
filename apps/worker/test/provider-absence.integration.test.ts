@@ -381,4 +381,89 @@ describeDb("provider-pull absence reconciliation", () => {
       ),
     ).rejects.toThrow(/source_connector_objects_withheld_at_check/u);
   });
+
+  it("never resurrects a tombstone from a stale pull but restores it from a visible point read", async () => {
+    expect((await projection("lin-b"))?.lifecycle).toBe("DELETED_TOMBSTONE");
+    pointReads.set(
+      "lin-a",
+      issue("lin-a", "2026-12-03T10:00:00.000Z", { title: "Issue lin-a v3" }),
+    );
+
+    // A delayed pull re-delivers B at a version older than its tombstone.
+    pulled = [issue("lin-b", "2026-12-01T11:00:00.000Z", { title: "Stale B" })];
+    pointReads.set(
+      "lin-b",
+      issue("lin-b", "2026-12-02T10:00:00.000Z", {
+        operation: "DELETE",
+        content: undefined,
+      }),
+    );
+    await makeRecheckDue();
+    expect(await sync()).toMatchObject({
+      appended: 1,
+      applied: 1,
+      restored: 0,
+      health: "AVAILABLE",
+    });
+    expect(await projection("lin-b")).toMatchObject({
+      lifecycle: "DELETED_TOMBSTONE",
+      content: null,
+      source_version: "2026-12-02T10:00:00.000Z",
+    });
+
+    // Outside the retention window a tombstone is no longer rechecked.
+    pulled = [];
+    pointReads.set(
+      "lin-b",
+      issue("lin-b", "2026-12-01T09:30:00.000Z", { title: "Restored B" }),
+    );
+    await db.pool.query(
+      `update source_connector_objects
+          set updated_at=now() - interval '31 days'
+        where connector_id=$1 and object_id='lin-b'`,
+      [connectorId],
+    );
+    await makeRecheckDue();
+    expect(await sync()).toMatchObject({ restored: 0, appended: 0 });
+    expect((await projection("lin-b"))?.lifecycle).toBe("DELETED_TOMBSTONE");
+
+    // Within the window, the provider restoring B from the trash without a
+    // newer version is proved by the visible point read and restores it.
+    await db.pool.query(
+      `update source_connector_objects
+          set updated_at=now() - interval '1 day'
+        where connector_id=$1 and object_id='lin-b'`,
+      [connectorId],
+    );
+    await makeRecheckDue();
+    expect(await sync()).toMatchObject({
+      appended: 1,
+      applied: 1,
+      restored: 1,
+      health: "AVAILABLE",
+    });
+    expect(await projection("lin-b")).toMatchObject({
+      lifecycle: "ACTIVE",
+      title: "Restored B",
+      content: "Body of lin-b",
+      source_version: "2026-12-01T09:30:00.000Z",
+    });
+    expect(await servedObjectIds()).toEqual(["lin-a", "lin-b"]);
+
+    // The restore is recorded once; a further recheck appends nothing.
+    await makeRecheckDue();
+    expect(await sync()).toMatchObject({ appended: 0, restored: 0 });
+
+    // The provider trashes B again: a newer deletion tombstones it again.
+    pointReads.set(
+      "lin-b",
+      issue("lin-b", "2026-12-04T10:00:00.000Z", {
+        operation: "DELETE",
+        content: undefined,
+      }),
+    );
+    await makeRecheckDue();
+    expect(await sync()).toMatchObject({ appended: 1, applied: 1 });
+    expect((await projection("lin-b"))?.lifecycle).toBe("DELETED_TOMBSTONE");
+  });
 });
