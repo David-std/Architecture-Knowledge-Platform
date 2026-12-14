@@ -308,6 +308,25 @@ export class JiraCloudSourceConnector implements SourceConnectorPort {
   }
 }
 
+const LINEAR_ISSUE_FIELDS = `
+  id identifier title updatedAt url trashed archivedAt
+  team{id key}
+  state{name}
+  assignee{id}
+`;
+
+/** The later of two provider timestamps, as an ISO string. */
+function laterTimestamp(first: string, second: string | undefined): string {
+  if (!second) return first;
+  const firstMs = Date.parse(first);
+  const secondMs = Date.parse(second);
+  if (!Number.isFinite(secondMs)) return first;
+  if (!Number.isFinite(firstMs) || secondMs > firstMs) {
+    return new Date(secondMs).toISOString();
+  }
+  return first;
+}
+
 function linearIssueToObject(
   issue: Record<string, unknown>,
 ): SourceConnectorObject {
@@ -316,6 +335,34 @@ function linearIssueToObject(
   const updatedAt = stringValue(issue.updatedAt);
   if (!id || !identifier || !updatedAt) {
     throw new Error("LINEAR_ISSUE_IDENTITY_INVALID");
+  }
+  const archivedAt = stringValue(issue.archivedAt);
+  if (issue.trashed === true || archivedAt) {
+    // Trashing or archiving is an explicit provider lifecycle signal: the
+    // projection becomes a tombstone. The version is the later of the edit
+    // and archive timestamps so it supersedes the last visible observation.
+    const sourceVersion = laterTimestamp(updatedAt, archivedAt);
+    return {
+      objectId: id,
+      objectType: "ISSUE",
+      sourceSystem: "linear",
+      sourceVersion,
+      operation: "DELETE",
+      contentTrust: "UNTRUSTED_EXTERNAL",
+      permissions: {
+        fidelity: "SOURCE_ACL_MAPPED",
+        uncertain: true,
+      },
+      attachments: [],
+      metadata: {
+        provider: "linear",
+        providerVerified: true,
+        identifier,
+        updatedAt: sourceVersion,
+        trashed: issue.trashed === true,
+        archivedAt: archivedAt ?? null,
+      },
+    };
   }
   const team = jsonObject(issue.team);
   const state = jsonObject(issue.state);
@@ -389,7 +436,7 @@ export class LinearSourceConnector implements SourceConnectorPort {
       attachments: { supported: false },
       rateLimit: { kind: "DECLARED" as const, requestsPerMinute: 40 },
       checkpointModel: "OPAQUE_CURSOR" as const,
-      deletionPropagation: "NONE" as const,
+      deletionPropagation: "TOMBSTONE" as const,
       sourceVersioning: true,
       freshnessSlaSeconds: this.options.freshnessSlaSeconds ?? 300,
       contentTrust: "UNTRUSTED_EXTERNAL" as const,
@@ -409,25 +456,27 @@ export class LinearSourceConnector implements SourceConnectorPort {
     const from = overlappedCheckpointValue(input.from?.value);
     do {
       const data = await this.graphql(
-        `query Issues($first:Int!,$after:String,$filter:IssueFilter){
+        `query Issues(
+          $first:Int!,$after:String,$filter:IssueFilter,$includeArchived:Boolean
+        ){
           issues(
             first:$first,
             after:$after,
             orderBy:updatedAt,
-            filter:$filter
+            filter:$filter,
+            includeArchived:$includeArchived
           ){
-            nodes{
-              id identifier title updatedAt url
-              team{id key}
-              state{name}
-              assignee{id}
-            }
+            nodes{${LINEAR_ISSUE_FIELDS}}
             pageInfo{hasNextPage endCursor}
           }
         }`,
         {
           first: boundedLimit(input.pageSize),
           after,
+          // Incremental pulls include archived and trashed issues so their
+          // deletion reaches the projection as a tombstone. The first pull
+          // reads only live issues: there is nothing to tombstone yet.
+          includeArchived: Boolean(from),
           // Without a checkpoint the first pull reads every issue up to the
           // target: Linear matches nothing for `gt: null`, and the
           // checkpoint would then skip every issue that already existed.
@@ -455,12 +504,7 @@ export class LinearSourceConnector implements SourceConnectorPort {
   ): Promise<SourceConnectorObject | null> {
     const data = await this.graphql(
       `query Issue($id:String!){
-        issue(id:$id){
-          id identifier title updatedAt url
-          team{id key}
-          state{name}
-          assignee{id}
-        }
+        issue(id:$id){${LINEAR_ISSUE_FIELDS}}
       }`,
       { id: input.objectId },
     );

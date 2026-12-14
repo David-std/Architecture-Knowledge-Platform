@@ -3557,7 +3557,11 @@ paths:
         - { $ref: "#/components/parameters/UuidId" }
       responses:
         "200":
-          description: External coordination references and provider-backed projections visible to the authorized session.
+          description: >
+            External coordination references and provider-backed projections
+            visible to the authorized session. A reference whose provider
+            projection is WITHHELD (no longer visible to the connector
+            credential) or DELETED_TOMBSTONE is not listed.
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
@@ -3631,7 +3635,8 @@ paths:
       x-akp-permission: knowledge:read
       description: >
         Lists active external objects synchronized into the session vault by
-        authenticated read-only provider adapters. Provider credentials and
+        authenticated read-only provider adapters. WITHHELD and
+        DELETED_TOMBSTONE projections are never listed. Provider credentials and
         connector configuration are never returned, and these projections are
         not approved AKP knowledge.
       parameters:

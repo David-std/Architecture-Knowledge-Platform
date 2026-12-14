@@ -2082,6 +2082,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/provider-absence.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/provider-source-sync.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2723,6 +2728,11 @@
     },
     {
       "path": "db/migrations/107_visual_page_embeddings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/109_source_connector_withheld_lifecycle.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -3832,6 +3842,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/domain/tsconfig.tsbuildinfo",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/evaluation/package.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4912,6 +4927,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/provider-projection-order.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/source-connectors.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4933,6 +4953,11 @@
     },
     {
       "path": "packages/postgres/tsconfig.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/tsconfig.tsbuildinfo",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

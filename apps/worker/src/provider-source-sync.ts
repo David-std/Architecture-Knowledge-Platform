@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import type {
   SourceConnectorCheckpoint,
+  SourceConnectorObject,
   SourceConnectorPort,
 } from "@akp/domain";
 import {
   appendProviderSourceConnectorEvent,
   applyNextSourceConnectorEvent,
+  withholdProviderSourceConnectorObject,
   type Postgres,
+  type ProviderSourceConnectorEventInput,
+  type SourceConnectorObjectLifecycle,
 } from "@akp/postgres";
 import {
   JiraCloudSourceConnector,
@@ -97,14 +101,34 @@ function providerPort(
   throw new Error("PROVIDER_CONNECTOR_UNSUPPORTED");
 }
 
+/** Most projections rechecked with an authenticated point read per sync. */
+export const PROVIDER_RECHECK_BATCH_SIZE = 10;
+/** Minimum minutes between two point-read rechecks of one projection. */
+export const PROVIDER_RECHECK_SPACING_MINUTES = 15;
+
+/**
+ * Idempotency key of a provider observation. `episode` separates a restore
+ * observation from the original import of the same provider version: each
+ * withholding episode may restore the projection exactly once.
+ */
 function eventIdentity(
   provider: string,
-  objectId: string,
-  sourceVersion: string,
-  operation: string,
+  object: Pick<
+    SourceConnectorObject,
+    "objectId" | "sourceVersion" | "operation"
+  >,
+  episode?: string,
 ): string {
   const digest = createHash("sha256")
-    .update([provider, objectId, sourceVersion, operation].join("\n"))
+    .update(
+      [
+        provider,
+        object.objectId,
+        object.sourceVersion,
+        object.operation,
+        ...(episode ? [`RESTORE:${episode}`] : []),
+      ].join("\n"),
+    )
     .digest("hex");
   return `${provider}:${digest}`;
 }
@@ -125,6 +149,53 @@ function observedAt(
     return new Date(fallback).toISOString();
   }
   return new Date().toISOString();
+}
+
+/** The sequenced inbox event that records one provider observation. */
+function providerObservationEvent(
+  connectorId: string,
+  provider: string,
+  object: SourceConnectorObject,
+  fallbackObservedAt: string,
+  episode?: string,
+): ProviderSourceConnectorEventInput {
+  const metadata = {
+    ...object.metadata,
+    _akpProviderObservation: {
+      providerVerified: true,
+      observedVia: "AUTHENTICATED_PROVIDER_ADAPTER",
+      sourceVersion: object.sourceVersion,
+    },
+  };
+  const content =
+    object.operation === "DELETE" ? null : (object.content ?? null);
+  const serialized = {
+    operation: object.operation,
+    objectId: object.objectId,
+    objectType: object.objectType,
+    sourceVersion: object.sourceVersion,
+    title: object.title ?? null,
+    content,
+    permissions: object.permissions,
+    metadata,
+  };
+  return {
+    connectorId,
+    eventId: eventIdentity(provider, object, episode),
+    occurredAt: observedAt(metadata, fallbackObservedAt),
+    operation: object.operation,
+    objectId: object.objectId,
+    objectType: object.objectType,
+    sourceVersion: object.sourceVersion,
+    title: object.title ?? null,
+    content,
+    contentType: object.contentType ?? null,
+    permissionFidelity: object.permissions.fidelity,
+    permissionUncertain: object.permissions.uncertain,
+    aclFingerprint: object.permissions.aclFingerprint ?? null,
+    metadata,
+    payloadHash: payloadHash(serialized),
+  };
 }
 
 async function updateLinkedProviderHealth(
@@ -176,6 +247,10 @@ export interface ProviderSyncResult {
   discovered: number;
   appended: number;
   applied: number;
+  /** ACTIVE projections withheld this sync because a point read missed them. */
+  withheld: number;
+  /** Restore observations appended for WITHHELD projections visible again. */
+  restored: number;
   checkpointAdvanced: boolean;
   health: ProviderHealthState;
   errorCode: string | null;
@@ -190,6 +265,7 @@ export interface ProviderSyncDependencies {
   };
   appendEvent?: typeof appendProviderSourceConnectorEvent;
   applyNextEvent?: typeof applyNextSourceConnectorEvent;
+  withholdObject?: typeof withholdProviderSourceConnectorObject;
 }
 
 export async function syncProviderSourceConnector(
@@ -214,6 +290,8 @@ export async function syncProviderSourceConnector(
         discovered: 0,
         appended: 0,
         applied: 0,
+        withheld: 0,
+        restored: 0,
         checkpointAdvanced: false,
         health: "DEGRADED",
         errorCode: "PROVIDER_SYNC_ALREADY_RUNNING",
@@ -248,6 +326,8 @@ export async function syncProviderSourceConnector(
         discovered: 0,
         appended: 0,
         applied: 0,
+        withheld: 0,
+        restored: 0,
         checkpointAdvanced: false,
         health: health.state,
         errorCode: health.reason
@@ -280,7 +360,51 @@ export async function syncProviderSourceConnector(
     );
     let discovered = 0;
     let appended = 0;
+    let applied = 0;
+    let withheld = 0;
+    let restored = 0;
     let highestSequence = Number(sequenceState.rows[0]?.sequence ?? 0);
+
+    // Pulled objects, explicit deletions and restores found by rechecks all
+    // enter the same sequenced inbox, so one apply order governs them.
+    const appendObservation = async (
+      object: SourceConnectorObject,
+      episode?: string,
+    ): Promise<boolean> => {
+      const receipt = await (
+        dependencies.appendEvent ?? appendProviderSourceConnectorEvent
+      )(
+        db,
+        providerObservationEvent(
+          connectorId,
+          provider,
+          object,
+          target.value,
+          episode,
+        ),
+      );
+      highestSequence = Math.max(highestSequence, receipt.sequence);
+      if (!receipt.duplicate) appended += 1;
+      return !receipt.duplicate;
+    };
+    const applyPending = async (): Promise<void> => {
+      for (;;) {
+        const result = await (
+          dependencies.applyNextEvent ?? applyNextSourceConnectorEvent
+        )(db, { connectorId });
+        if (!result) break;
+        applied += 1;
+      }
+    };
+    const markChecked = async (objectId: string): Promise<void> => {
+      await db.pool.query(
+        `update source_connector_objects
+            set provider_last_checked_at=now()
+          where connector_id=$1 and object_id=$2
+            and lifecycle in ('ACTIVE','WITHHELD')`,
+        [connectorId, objectId],
+      );
+    };
 
     for await (const object of port.pull({
       scope: { spaceId: row.space_id, vaultId: row.vault_id },
@@ -289,143 +413,93 @@ export async function syncProviderSourceConnector(
       pageSize: 50,
     })) {
       discovered += 1;
-      const eventId = eventIdentity(
-        provider,
-        object.objectId,
-        object.sourceVersion,
-        object.operation,
-      );
-      const metadata = {
-        ...object.metadata,
-        _akpProviderObservation: {
-          providerVerified: true,
-          observedVia: "AUTHENTICATED_PROVIDER_ADAPTER",
-          sourceVersion: object.sourceVersion,
-        },
-      };
-      const serialized = {
-        operation: object.operation,
-        objectId: object.objectId,
-        objectType: object.objectType,
-        sourceVersion: object.sourceVersion,
-        title: object.title ?? null,
-        content: object.content ?? null,
-        permissions: object.permissions,
-        metadata,
-      };
-      const receipt = await (
-        dependencies.appendEvent ?? appendProviderSourceConnectorEvent
-      )(db, {
-        connectorId,
-        eventId,
-        occurredAt: observedAt(metadata, target.value),
-        operation: object.operation,
-        objectId: object.objectId,
-        objectType: object.objectType,
-        sourceVersion: object.sourceVersion,
-        title: object.title ?? null,
-        content:
-          object.operation === "DELETE" ? null : (object.content ?? null),
-        contentType: object.contentType ?? null,
-        permissionFidelity: object.permissions.fidelity,
-        permissionUncertain: object.permissions.uncertain,
-        aclFingerprint: object.permissions.aclFingerprint ?? null,
-        metadata,
-        payloadHash: payloadHash(serialized),
-      });
-      highestSequence = Math.max(highestSequence, receipt.sequence);
-      if (!receipt.duplicate) appended += 1;
+      await appendObservation(object);
     }
+    await applyPending();
 
-    let applied = 0;
-    for (;;) {
-      const result = await (
-        dependencies.applyNextEvent ?? applyNextSourceConnectorEvent
-      )(db, { connectorId });
-      if (!result) break;
-      applied += 1;
-    }
-
-    let deletionHealth: ProviderHealthState = "AVAILABLE";
-    let deletionErrorCode: string | null = null;
+    let recheckHealth: ProviderHealthState = "AVAILABLE";
+    let recheckErrorCode: string | null = null;
     if (port.fetchById) {
-      const deletionCandidates = await db.pool.query<{
+      const appendedBeforeRecheck = appended;
+      const recheckCandidates = await db.pool.query<{
         object_id: string;
-        object_type: string;
-        source_version: string;
-        title: string | null;
-        permission_fidelity:
-          | "SOURCE_ACL_EXACT"
-          | "SOURCE_ACL_MAPPED"
-          | "WORKSPACE_WIDE"
-          | "NONE"
-          | "UNKNOWN";
-        permission_uncertain: boolean;
-        acl_fingerprint: string | null;
-        metadata: Record<string, unknown>;
+        lifecycle: SourceConnectorObjectLifecycle;
+        source_sequence: string | number;
+        provider_withheld_at: Date | string | null;
       }>(
-        `select o.object_id,o.object_type,o.source_version,o.title,
-                o.permission_fidelity,o.permission_uncertain,
-                o.acl_fingerprint,o.metadata
+        `select o.object_id,o.lifecycle,o.source_sequence,
+                o.provider_withheld_at
            from source_connector_objects o
           where o.connector_id=$1
-            and o.lifecycle='ACTIVE'
+            and o.lifecycle in ('ACTIVE','WITHHELD')
             and (
               o.provider_last_checked_at is null
-              or o.provider_last_checked_at < now() - interval '15 minutes'
+              or o.provider_last_checked_at < now() - make_interval(mins => $2)
             )
             and not exists(
               select 1
                 from source_connector_events e
                where e.connector_id=o.connector_id
                  and e.object_id=o.object_id
-                 and e.operation='DELETE'
-                 and e.status<>'APPLIED'
+                 and e.status='PENDING'
             )
           order by o.provider_last_checked_at asc nulls first,
                    o.updated_at,o.object_id
-          limit 10`,
-        [connectorId],
+          limit $3`,
+        [
+          connectorId,
+          PROVIDER_RECHECK_SPACING_MINUTES,
+          PROVIDER_RECHECK_BATCH_SIZE,
+        ],
       );
 
-      for (const candidate of deletionCandidates.rows) {
+      for (const candidate of recheckCandidates.rows) {
         try {
           const current = await port.fetchById({
             scope: { spaceId: row.space_id, vaultId: row.vault_id },
             objectId: candidate.object_id,
             checkpoint: target,
           });
-          if (current) {
-            await db.pool.query(
-              `update source_connector_objects
-                  set provider_last_checked_at=now()
-                where connector_id=$1 and object_id=$2
-                  and lifecycle='ACTIVE'`,
-              [connectorId, candidate.object_id],
-            );
-            continue;
+          if (!current) {
+            // Jira/Linear point reads are authorization-scoped: a missing
+            // object can mean deletion, archival or lost visibility. Without
+            // an explicit deletion signal the projection is withheld from
+            // every serving path, kept for later rechecks, and the connector
+            // stays healthy.
+            if (
+              candidate.lifecycle === "ACTIVE" &&
+              (await (
+                dependencies.withholdObject ??
+                withholdProviderSourceConnectorObject
+              )(db, {
+                connectorId,
+                objectId: candidate.object_id,
+                sourceSequence: Number(candidate.source_sequence),
+              }))
+            ) {
+              withheld += 1;
+            }
+          } else if (current.objectId !== candidate.object_id) {
+            throw new Error("PROVIDER_OBJECT_IDENTITY_MISMATCH");
+          } else if (current.operation === "DELETE") {
+            await appendObservation(current);
+          } else if (
+            candidate.lifecycle === "WITHHELD" &&
+            candidate.provider_withheld_at
+          ) {
+            const episode = new Date(
+              candidate.provider_withheld_at,
+            ).toISOString();
+            if (await appendObservation(current, episode)) restored += 1;
           }
-
-          // Jira/Linear point reads are authorization-scoped. A missing object
-          // can mean deletion, archival, or loss of visibility. Do not turn an
-          // ambiguous absence into a tombstone without an explicit provider
-          // deletion signal.
-          await db.pool.query(
-            `update source_connector_objects
-                set provider_last_checked_at=now()
-              where connector_id=$1 and object_id=$2
-                and lifecycle='ACTIVE'`,
-            [connectorId, candidate.object_id],
-          );
-          deletionHealth = "DEGRADED";
-          deletionErrorCode = "PROVIDER_OBJECT_ABSENCE_AMBIGUOUS";
-          break;
+          await markChecked(candidate.object_id);
         } catch (error) {
-          deletionHealth = "DEGRADED";
-          deletionErrorCode = safeErrorCode(error);
+          recheckHealth = "DEGRADED";
+          recheckErrorCode = safeErrorCode(error);
           break;
         }
       }
+      if (appended > appendedBeforeRecheck) await applyPending();
     }
 
     const unresolved = await db.pool.query<{ count: number }>(
@@ -437,13 +511,13 @@ export async function syncProviderSourceConnector(
     );
     const allEventsApplied = Number(unresolved.rows[0]?.count ?? 0) === 0;
     const checkpointAdvanced =
-      allEventsApplied && deletionHealth === "AVAILABLE";
+      allEventsApplied && recheckHealth === "AVAILABLE";
     const finalHealth: ProviderHealthState = checkpointAdvanced
       ? "AVAILABLE"
       : "DEGRADED";
     const finalErrorCode = !allEventsApplied
       ? "PROVIDER_EVENTS_UNAPPLIED"
-      : deletionErrorCode;
+      : recheckErrorCode;
 
     if (checkpointAdvanced) {
       await db.pool.query(
@@ -479,6 +553,8 @@ export async function syncProviderSourceConnector(
       discovered,
       appended,
       applied,
+      withheld,
+      restored,
       checkpointAdvanced,
       health: finalHealth,
       errorCode: finalErrorCode,
@@ -494,6 +570,8 @@ export async function syncProviderSourceConnector(
       discovered: 0,
       appended: 0,
       applied: 0,
+      withheld: 0,
+      restored: 0,
       checkpointAdvanced: false,
       health: "UNAVAILABLE",
       errorCode,

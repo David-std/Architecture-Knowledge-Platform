@@ -96,18 +96,54 @@ function providerSourceVersionMillis(value: unknown): number {
   return parsed;
 }
 
-function providerProjectionShouldAdvance(
+/** Lifecycle of a provider projection in `source_connector_objects`. */
+export type SourceConnectorObjectLifecycle =
+  "ACTIVE" | "WITHHELD" | "DELETED_TOMBSTONE";
+
+/**
+ * SQL predicate over an `external_object_refs r` row: a reference linked to an
+ * authenticated provider projection is served only while that projection is
+ * ACTIVE. A WITHHELD projection (lost visibility) is excluded exactly like a
+ * DELETED_TOMBSTONE; the reference row is kept so claims and decisions that
+ * already name it stay consistent, and it returns when the projection does.
+ */
+export const SERVABLE_EXTERNAL_REF_PREDICATE = `not exists(
+            select 1
+              from external_object_provider_links l
+              join source_connector_objects o
+                on o.connector_id=l.connector_id and o.object_id=l.object_id
+             where l.external_ref_id=r.id
+               and o.lifecycle<>'ACTIVE'
+          )`;
+
+/**
+ * Whether a provider-pull event may replace the current projection.
+ *
+ * Provider versions only move forward, so an older or equal version normally
+ * loses. Two observations of the same version are still later lifecycle
+ * evidence and win: an explicit provider deletion tombstones a projection
+ * observed at that version, and a visible point read restores a WITHHELD
+ * projection without requiring the provider to edit the object first.
+ */
+export function providerProjectionShouldAdvance(
   connectorMode: unknown,
-  incomingSourceVersion: unknown,
-  currentSourceVersion: string | null,
+  incoming: { operation: unknown; sourceVersion: unknown },
+  current: {
+    sourceVersion: string;
+    lifecycle: SourceConnectorObjectLifecycle;
+  } | null,
 ): boolean {
-  if (String(connectorMode) !== "PROVIDER_PULL" || !currentSourceVersion) {
+  if (String(connectorMode) !== "PROVIDER_PULL" || !current) {
     return true;
   }
-  return (
-    providerSourceVersionMillis(incomingSourceVersion) >
-    providerSourceVersionMillis(currentSourceVersion)
-  );
+  const incomingMillis = providerSourceVersionMillis(incoming.sourceVersion);
+  const currentMillis = providerSourceVersionMillis(current.sourceVersion);
+  if (incomingMillis > currentMillis) return true;
+  if (incomingMillis < currentMillis) return false;
+  if (String(incoming.operation) === "DELETE") {
+    return current.lifecycle !== "DELETED_TOMBSTONE";
+  }
+  return current.lifecycle === "WITHHELD";
 }
 
 export async function registerSourceConnector(
@@ -512,18 +548,27 @@ export async function applyNextSourceConnectorEvent(
         String(event.operation) === "DELETE" ? "DELETED_TOMBSTONE" : "ACTIVE";
       const currentProjection =
         String(event.connector_mode) === "PROVIDER_PULL"
-          ? await client.query<{ source_version: string }>(
-              `select source_version
+          ? await client.query<{
+              source_version: string;
+              lifecycle: SourceConnectorObjectLifecycle;
+            }>(
+              `select source_version,lifecycle
                  from source_connector_objects
                 where connector_id=$1 and object_id=$2
                 for update`,
               [event.connector_id, event.object_id],
             )
           : null;
+      const current = currentProjection?.rows[0];
       const projectionShouldAdvance = providerProjectionShouldAdvance(
         event.connector_mode,
-        event.source_version,
-        currentProjection?.rows[0]?.source_version ?? null,
+        { operation: event.operation, sourceVersion: event.source_version },
+        current
+          ? {
+              sourceVersion: current.source_version,
+              lifecycle: current.lifecycle,
+            }
+          : null,
       );
 
       if (projectionShouldAdvance) {
@@ -548,6 +593,7 @@ export async function applyNextSourceConnectorEvent(
                  metadata=excluded.metadata,
                  source_sequence=excluded.source_sequence,
                  observed_at=excluded.observed_at,
+                 provider_withheld_at=null,
                  updated_at=now()
            where source_connector_objects.source_sequence<excluded.source_sequence`,
           [
@@ -675,6 +721,66 @@ export async function applyNextSourceConnectorEvent(
       await client.query("commit");
       return null;
     }
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Withhold an ACTIVE provider projection whose authenticated point read no
+ * longer returns it. The content is retained for a later recheck, but every
+ * serving path treats WITHHELD like a tombstone. The transition is fenced on
+ * the projection sequence observed by the caller and skipped while an event
+ * for the object is still pending, so it never overrides newer inbox evidence.
+ */
+export async function withholdProviderSourceConnectorObject(
+  db: Postgres,
+  input: { connectorId: string; objectId: string; sourceSequence: number },
+): Promise<boolean> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const withheld = await client.query(
+      `update source_connector_objects o
+          set lifecycle='WITHHELD',
+              provider_withheld_at=now(),
+              provider_last_checked_at=now(),
+              updated_at=now()
+        where o.connector_id=$1 and o.object_id=$2
+          and o.lifecycle='ACTIVE'
+          and o.source_sequence=$3
+          and not exists(
+            select 1
+              from source_connector_events e
+             where e.connector_id=o.connector_id
+               and e.object_id=o.object_id
+               and e.status='PENDING'
+          )`,
+      [input.connectorId, input.objectId, input.sourceSequence],
+    );
+    if (withheld.rowCount !== 1) {
+      await client.query("rollback");
+      return false;
+    }
+    await client.query(
+      `update external_object_refs r
+          set metadata=r.metadata || jsonb_build_object(
+                '_akpProvenance',
+                coalesce(r.metadata->'_akpProvenance','{}'::jsonb) ||
+                jsonb_build_object('lifecycle','WITHHELD')
+              ),
+              updated_at=now()
+         from external_object_provider_links l
+        where l.external_ref_id=r.id
+          and l.connector_id=$1
+          and l.object_id=$2`,
+      [input.connectorId, input.objectId],
+    );
+    await client.query("commit");
+    return true;
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     throw error;
