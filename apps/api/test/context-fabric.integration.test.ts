@@ -497,6 +497,17 @@ describe("team context fabric integration", () => {
         },
       },
     });
+    // A reference to a non-ACTIVE provider projection is no longer served.
+    const refsAfterTombstone = await app.inject({
+      method: "GET",
+      url: `/v1/sessions/${sessionId}/external-refs`,
+      headers,
+    });
+    expect(
+      (refsAfterTombstone.json() as { refs: Array<{ id: string }> }).refs.map(
+        (ref) => ref.id,
+      ),
+    ).not.toContain(providerRefBody.id);
 
     const beforeDocuments = await db.pool.query<{ count: number }>(
       "select count(*)::int count from knowledge_documents where vault_id=$1",

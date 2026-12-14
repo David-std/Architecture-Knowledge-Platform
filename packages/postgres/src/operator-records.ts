@@ -1,4 +1,5 @@
 import type { Postgres } from "./index.js";
+import { SERVABLE_EXTERNAL_REF_PREDICATE } from "./source-connectors.js";
 
 type Row = Record<string, unknown>;
 
@@ -212,13 +213,14 @@ export async function readOperatorWorkspaceRecords(
       [scope.spaces, scope.vaultIds],
     ),
     db.pool.query<Row>(
-      `select id,space_id,vault_id,provider,object_type,external_id,title,
-                  authority,source_revision,work_object_class,metadata,
-                  observed_at,updated_at
-             from external_object_refs
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-              and work_object_class is not null
-            order by updated_at desc,id
+      `select r.id,r.space_id,r.vault_id,r.provider,r.object_type,
+                  r.external_id,r.title,r.authority,r.source_revision,
+                  r.work_object_class,r.metadata,r.observed_at,r.updated_at
+             from external_object_refs r
+            where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])
+              and r.work_object_class is not null
+              and ${SERVABLE_EXTERNAL_REF_PREDICATE}
+            order by r.updated_at desc,r.id
             limit 80`,
       [scope.spaces, scope.vaultIds],
     ),
@@ -810,7 +812,13 @@ export async function readOperatorHealthRecords(
                        from source_connector_objects o
                       where o.connector_id=r.id
                         and o.lifecycle='DELETED_TOMBSTONE'
-                   ) tombstones
+                   ) tombstones,
+                   (
+                     select count(*)::int
+                       from source_connector_objects o
+                      where o.connector_id=r.id
+                        and o.lifecycle='WITHHELD'
+                   ) withheld_objects
               from source_connector_registrations r
               join source_connector_checkpoints c on c.connector_id=r.id
              where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])

@@ -433,11 +433,15 @@ export const VaultRetrievalSettings = z
      * the vector weight per question, from its form alone: identifier
      * tokens, quoted phrases and numbers favour exact words, a long question
      * without them favours meaning. It changes nothing under `RRF`.
+     * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
+     * many more units than the other candidates, whose best unit otherwise
+     * looks strong by chance alone; 0 turns the correction off.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
         adaptiveAlpha: z.boolean().optional(),
+        documentLengthPrior: z.number().min(0).max(2).optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),
