@@ -448,3 +448,31 @@ export async function readGraphPathDocuments(
   );
   return result.rows;
 }
+
+/**
+ * Retrievable leaf units per document, for the document length prior. Units
+ * that only contain others are not retrievable on their own and do not count.
+ */
+export async function readDocumentUnitCounts(
+  db: Postgres,
+  scope: KnowledgeRetrievalScope,
+  documentIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (documentIds.length === 0) return new Map();
+  const result = await db.pool.query<{ document_id: string; units: number }>(
+    `
+          select u.document_id,count(*)::int units
+            from knowledge_units u
+           where u.document_id=any($1::uuid[])
+             and u.space_id=$2
+             and u.vault_id=any($3::uuid[])
+             and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+             and not coalesce(u.container_only,false)
+           group by u.document_id
+          `,
+    [documentIds, scope.spaceId, scope.vaultIds],
+  );
+  return new Map(
+    result.rows.map((row) => [String(row.document_id), Number(row.units)]),
+  );
+}
