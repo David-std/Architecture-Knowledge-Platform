@@ -45,12 +45,12 @@ export async function readVaultCorpusFingerprint(
 }
 
 /**
- * Reads the fingerprint, documents, optionally the relation usage, and the
+ * Reads the fingerprint, documents, relation usage and the
  * corpus revision of a vault from one read-only repeatable-read snapshot.
  */
 export async function readSchemaDryRunCorpus(
   db: Postgres,
-  input: { spaceId: string; vaultId: string; includeRelationUsage: boolean },
+  input: { spaceId: string; vaultId: string },
 ): Promise<SchemaDryRunCorpus> {
   const { spaceId, vaultId } = input;
   const client = await db.pool.connect();
@@ -67,10 +67,8 @@ export async function readSchemaDryRunCorpus(
           `,
       [spaceId, vaultId],
     );
-    let relationUsage: SchemaDryRunRelationUsageRow[] = [];
-    if (input.includeRelationUsage) {
-      const relations = await client.query<SchemaDryRunRelationUsageRow>(
-        `
+    const relations = await client.query<SchemaDryRunRelationUsageRow>(
+      `
             select r.relation_type,count(*) relation_count
               from knowledge_relations r
               join knowledge_documents source on source.id=r.from_document_id
@@ -81,10 +79,9 @@ export async function readSchemaDryRunCorpus(
              group by r.relation_type
              order by r.relation_type
             `,
-        [spaceId, vaultId],
-      );
-      relationUsage = relations.rows;
-    }
+      [spaceId, vaultId],
+    );
+    const relationUsage = relations.rows;
     const revision = await client.query<{ revision: string }>(
       `
           select coalesce(
@@ -109,49 +106,4 @@ export async function readSchemaDryRunCorpus(
   } finally {
     client.release();
   }
-}
-
-/** Records a schema dry run; returns its id and creation time. */
-export async function insertSchemaDryRun(
-  db: Postgres,
-  input: {
-    spaceId: string;
-    vaultId: string;
-    actorId: string;
-    candidateVersion: string | undefined;
-    candidateHash: string | null;
-    corpusRevision: string;
-    affectedDocumentCount: number;
-    compatibilityStatus: string;
-    compatibilityClass: string;
-    reportJson: string;
-    corpusFingerprintBefore: string;
-    corpusFingerprintAfter: string;
-  },
-): Promise<{ id: string; created_at: Date } | undefined> {
-  const inserted = await db.pool.query<{ id: string; created_at: Date }>(
-    `
-        insert into schema_dry_runs(
-          space_id,vault_id,actor_id,candidate_version,candidate_hash,corpus_revision,
-          affected_document_count,compatibility_status,compatibility_class,report,
-          corpus_fingerprint_before,corpus_fingerprint_after
-        ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)
-        returning id,created_at
-        `,
-    [
-      input.spaceId,
-      input.vaultId,
-      input.actorId,
-      input.candidateVersion,
-      input.candidateHash,
-      input.corpusRevision,
-      input.affectedDocumentCount,
-      input.compatibilityStatus,
-      input.compatibilityClass,
-      input.reportJson,
-      input.corpusFingerprintBefore,
-      input.corpusFingerprintAfter,
-    ],
-  );
-  return inserted.rows[0];
 }

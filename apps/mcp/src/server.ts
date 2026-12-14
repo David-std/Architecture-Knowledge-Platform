@@ -199,7 +199,7 @@ function resolveTokenPrincipalKind(): Promise<string | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.3.0",
+    version: "0.4.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.

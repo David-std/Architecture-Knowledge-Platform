@@ -322,11 +322,14 @@ safe.
 ## Schema, lint, Error Book and audit
 
 ```powershell
-pnpm akp schema dry-run --version 1.1 --require id type status
+pnpm akp schema dry-run --space-id <space-uuid> --vault-id <vault-uuid> --file candidate-profile.json
 pnpm akp lint run --trigger MANUAL
 ```
 
-Schema dry-run is read-only. Error Book entries can become regression evals;
+Schema dry-run checks a complete candidate KnowledgeProfile file against the
+vault corpus (`akp profile dry-run` is the same command). It records an
+inactive profile revision and its validation evidence and leaves the corpus
+unchanged; activation is a separate reviewed step. Error Book entries can become regression evals;
 audit views remain scope-controlled. Resolve recurring failures only after
 verification evidence exists.
 

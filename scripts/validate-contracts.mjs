@@ -562,23 +562,23 @@ if (!dryRun?.responses?.["409"]) {
     "contracts/openapi.yaml: schema dry-run must declare revision-conflict response",
   );
 }
-for (const field of ["spaceId", "vaultId"]) {
+for (const field of ["spaceId", "vaultId", "profile"]) {
   if (!dryRunRequired.has(field)) {
     failures.push(
       `contracts/openapi.yaml: schema dry-run missing required ${field}`,
     );
   }
 }
-const dryRunAlternatives = Array.isArray(dryRunSchema.anyOf)
-  ? dryRunSchema.anyOf.map(requiredSet)
-  : [];
-if (
-  !dryRunAlternatives.some((required) => required.has("candidateVersion")) ||
-  !dryRunAlternatives.some((required) => required.has("profile"))
-) {
-  failures.push(
-    "contracts/openapi.yaml: schema dry-run must accept legacy candidateVersion and KnowledgeProfile profile modes",
-  );
+for (const field of [
+  "candidateVersion",
+  "requiredFrontmatterFields",
+  "allowedTypes",
+]) {
+  if (dryRunSchema?.properties?.[field] !== undefined) {
+    failures.push(
+      `contracts/openapi.yaml: schema dry-run must not accept the removed candidate-schema field ${field}`,
+    );
+  }
 }
 if (
   dryRunSchema?.properties?.profile?.$ref !== "./knowledge-profile.schema.json"

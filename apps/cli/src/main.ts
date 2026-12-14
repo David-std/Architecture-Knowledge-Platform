@@ -299,37 +299,44 @@ profile
     },
   );
 
-profile
-  .command("dry-run")
-  .requiredOption("--space-id <uuid>", "Owning space UUID")
-  .requiredOption("--vault-id <uuid>", "Bound vault UUID")
-  .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
-  .option("--supersedes-revision-id <uuid>", "Revision explicitly superseded")
-  .action(
-    async (options: {
-      spaceId: string;
-      vaultId: string;
-      file: string;
-      supersedesRevisionId?: string;
-    }) => {
-      const profileValue = JSON.parse(
-        readFileSync(path.resolve(options.file), "utf8"),
-      ) as unknown;
-      printJson(
-        await api("/v1/schema/dry-run", {
-          method: "POST",
-          body: JSON.stringify({
-            spaceId: options.spaceId,
-            vaultId: options.vaultId,
-            profile: profileValue,
-            ...(options.supersedesRevisionId
-              ? { supersedesRevisionId: options.supersedesRevisionId }
-              : {}),
+/**
+ * Dry-runs a candidate KnowledgeProfile file against a vault's corpus. Both
+ * `akp profile dry-run` and `akp schema dry-run` run it.
+ */
+function profileDryRunCommand(command: Command): Command {
+  return command
+    .requiredOption("--space-id <uuid>", "Owning space UUID")
+    .requiredOption("--vault-id <uuid>", "Bound vault UUID")
+    .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
+    .option("--supersedes-revision-id <uuid>", "Revision explicitly superseded")
+    .action(
+      async (options: {
+        spaceId: string;
+        vaultId: string;
+        file: string;
+        supersedesRevisionId?: string;
+      }) => {
+        const profileValue = JSON.parse(
+          readFileSync(path.resolve(options.file), "utf8"),
+        ) as unknown;
+        printJson(
+          await api("/v1/schema/dry-run", {
+            method: "POST",
+            body: JSON.stringify({
+              spaceId: options.spaceId,
+              vaultId: options.vaultId,
+              profile: profileValue,
+              ...(options.supersedesRevisionId
+                ? { supersedesRevisionId: options.supersedesRevisionId }
+                : {}),
+            }),
           }),
-        }),
-      );
-    },
-  );
+        );
+      },
+    );
+}
+
+profileDryRunCommand(profile.command("dry-run"));
 
 profile
   .command("activate")
@@ -781,35 +788,13 @@ const schema = program
   .command("schema")
   .description("Knowledge-schema governance commands");
 
-schema
-  .command("dry-run")
-  .requiredOption("--version <version>", "Candidate schema version")
-  .option("--require <fields...>", "Required frontmatter fields")
-  .option("--allow-type <types...>", "Allowed knowledge document types")
-  .requiredOption("--space-id <uuid>", "Authorized space UUID")
-  .requiredOption("--vault-id <uuid>", "Target vault UUID")
-  .action(
-    async (options: {
-      version: string;
-      require?: string[];
-      allowType?: string[];
-      spaceId: string;
-      vaultId: string;
-    }) => {
-      printJson(
-        await api("/v1/schema/dry-run", {
-          method: "POST",
-          body: JSON.stringify({
-            candidateVersion: options.version,
-            requiredFrontmatterFields: options.require ?? [],
-            allowedTypes: options.allowType ?? [],
-            spaceId: options.spaceId,
-            vaultId: options.vaultId,
-          }),
-        }),
-      );
-    },
-  );
+profileDryRunCommand(
+  schema
+    .command("dry-run")
+    .description(
+      "Dry-run a candidate KnowledgeProfile file against the vault corpus",
+    ),
+);
 
 const lint = program
   .command("lint")

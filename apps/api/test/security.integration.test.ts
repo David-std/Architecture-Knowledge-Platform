@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_KNOWLEDGE_PROFILE_V1 } from "@akp/contracts/knowledge-profile";
 import { Postgres, claimNextIngestJob } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
 
@@ -2278,7 +2279,9 @@ describe("API security boundaries", () => {
     await db.pool.query("delete from web_sessions where id=$1", [sessionId]);
   });
 
-  it("dry-runs a candidate schema without mutating the canonical corpus", async () => {
+  it("dry-runs a candidate profile without mutating the canonical corpus", async () => {
+    const candidate = structuredClone(DEFAULT_KNOWLEDGE_PROFILE_V1);
+    candidate.version = `integration-${randomUUID()}`;
     const response = await app.inject({
       method: "POST",
       url: "/v1/schema/dry-run",
@@ -2286,13 +2289,11 @@ describe("API security boundaries", () => {
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
-        candidateVersion: `integration-${randomUUID()}`,
-        requiredFrontmatterFields: ["id", "integration_required_field"],
+        profile: candidate,
       },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json().compatibilityStatus).toBe("MIGRATION_REQUIRED");
-    expect(response.json().affectedDocumentCount).toBeGreaterThan(0);
+    expect(response.json().profileRevisionStatus).not.toBe("ACTIVE");
     expect(response.json().corpusUnchanged).toBe(true);
     expect(response.json().corpusFingerprintAfter).toBe(
       response.json().corpusFingerprintBefore,
@@ -2300,6 +2301,10 @@ describe("API security boundaries", () => {
     await db.pool.query("delete from schema_dry_runs where id=$1", [
       response.json().id,
     ]);
+    await db.pool.query(
+      "delete from knowledge_profile_revisions where id=$1 and status<>'ACTIVE'",
+      [response.json().profileRevisionId],
+    );
   });
 
   it("turns an Error Book entry into an active regression eval and resolves it", async () => {

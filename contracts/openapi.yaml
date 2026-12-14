@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.3.0
+  version: 0.4.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. POST /v1/auth/session is intentionally exempt because it creates a
@@ -2932,10 +2932,14 @@ paths:
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
       description: >
-        Validates either the legacy schema candidate or a complete
-        KnowledgeProfileV1 against the exact authorized vault corpus.
-        Full-profile dry-runs persist an immutable profile revision and
-        corpus-pinned validation evidence without activating it.
+        Validates a complete KnowledgeProfileV1 against the exact authorized
+        vault corpus. The dry-run persists an immutable profile revision and
+        corpus-pinned validation evidence without activating it. The
+        candidate-schema mode (`candidateVersion`,
+        `requiredFrontmatterFields`, `allowedTypes`) was removed in 0.4.0; a
+        request that still sends one of those fields is rejected with 400
+        `SCHEMA_CANDIDATE_MODE_UNSUPPORTED`, and a request without `profile`
+        with 400 `KNOWLEDGE_PROFILE_REQUIRED`.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -2945,22 +2949,15 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [spaceId, vaultId]
-              anyOf:
-                - required: [candidateVersion]
-                - required: [profile]
+              required: [spaceId, vaultId, profile]
               properties:
                 spaceId: { type: string, format: uuid }
                 vaultId: { type: string, format: uuid }
-                candidateVersion: { type: string, minLength: 1 }
-                requiredFrontmatterFields:
-                  { type: array, items: { type: string } }
-                allowedTypes: { type: array, items: { type: string } }
                 profile: { $ref: "./knowledge-profile.schema.json" }
                 supersedesRevisionId: { type: string, format: uuid }
       responses:
         "200":
-          description: Corpus-pinned compatibility report; full-profile mode also returns the durable profile revision.
+          description: Corpus-pinned compatibility report with the durable profile revision it created.
           content:
             application/json:
               schema:
@@ -2969,6 +2966,8 @@ paths:
                   [
                     id,
                     createdAt,
+                    profileRevisionId,
+                    profileRevisionStatus,
                     candidateHash,
                     corpusFingerprintBefore,
                     corpusFingerprintAfter,
