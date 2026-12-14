@@ -71,19 +71,6 @@ export interface OpenAICompatibleEmbeddingRequestOptions {
   role?: OpenAICompatibleEmbeddingRole;
 }
 
-export interface OpenAICompatibleEmbeddingData {
-  object?: string;
-  embedding: readonly number[];
-  index: number;
-  [key: string]: unknown;
-}
-
-export interface OpenAICompatibleEmbeddingUsage {
-  prompt_tokens?: number;
-  total_tokens?: number;
-  [key: string]: unknown;
-}
-
 export type OpenAICompatibleEmbeddingErrorCode =
   | "INVALID_CONFIGURATION"
   | "INVALID_INPUT"
