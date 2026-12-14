@@ -4522,6 +4522,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/knowledge-unit-writer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/source-e5-index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4598,6 +4603,11 @@
     },
     {
       "path": "packages/indexing/test/index.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/knowledge-unit-writer-parity.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
