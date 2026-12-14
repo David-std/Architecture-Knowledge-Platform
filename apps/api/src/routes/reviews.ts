@@ -2,6 +2,45 @@ import { managedRepositoryPath } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
+  acquireRepositoryPublicationLock,
+  advanceVaultCurrentRevision,
+  approvePublishingReview,
+  claimReviewRollback,
+  completePublishedReviewIngestJob,
+  completeReviewRollback,
+  decideReview,
+  ingestJobMatchesReviewScope,
+  ingestReviewSourceIsCurrent,
+  insertReviewComment,
+  listReviewComments,
+  listReviews,
+  persistPublicationCompensation,
+  persistRollbackRecovery,
+  readReview,
+  readReviewAffectedEvals,
+  readReviewAffectedTests,
+  readReviewAssuranceFindings,
+  readReviewCodeImpact,
+  readReviewEvidenceDetails,
+  readReviewGraphImpact,
+  readReviewInSpaces,
+  readReviewPublicationState,
+  readReviewTemporalFacts,
+  readReviewTemporalHead,
+  readRevisableReview,
+  readRollbackableReview,
+  readSubmittableReview,
+  recordReviewDecisionOnIngestJob,
+  recordReviewEscape,
+  releaseRepositoryPublicationLock,
+  renewRepositoryPublicationLock,
+  requirePublicationReconciliation,
+  requirePublicationRecovery,
+  requireRollbackRecovery,
+  returnConflictedPublicationToAuthor,
+  reviseReviewDraft,
+  submitReview,
+  withPostgresTransaction,
   finalizeDecisionCandidatePublicationInTransaction,
   pathMatchesVaultPrefix,
   resolveAuthorizedVaultScope,
@@ -61,16 +100,7 @@ async function renewPublicationLock(
   repositoryKey: string,
   owner: string,
 ): Promise<void> {
-  const renewed = await db.pool.query(
-    `
-    update repository_publication_locks
-       set expires_at=now()+interval '10 minutes',updated_at=now()
-     where repository_key=$1 and owner=$2 and expires_at > now()
-     returning repository_key
-    `,
-    [repositoryKey, owner],
-  );
-  if (!renewed.rowCount) {
+  if (!(await renewRepositoryPublicationLock(db, repositoryKey, owner))) {
     throw new Error("PUBLICATION_LOCK_LOST");
   }
 }
@@ -98,30 +128,7 @@ async function isLegacyWorkerSourceSummaryReview(
   const authorId =
     typeof review.author_id === "string" ? review.author_id : null;
   if (!jobId || !spaceId || !vaultId) return false;
-  const source = await db.pool.query(
-    `select 1
-       from ingest_jobs
-      where id::text=$1 and space_id=$2 and vault_id=$3
-        and created_by is not distinct from $4::uuid
-      limit 1`,
-    [jobId, spaceId, vaultId, authorId],
-  );
-  return Boolean(source.rowCount);
-}
-
-async function recordPublicationFailure(
-  db: Postgres,
-  spaceId: string,
-  rootCause: string,
-  metadata: Record<string, unknown>,
-): Promise<void> {
-  await db.pool.query(
-    `
-    insert into error_book(space_id,error_type,status,root_cause,metadata)
-    values($1,'REVIEW_ESCAPE','OPEN',$2,$3::jsonb)
-    `,
-    [spaceId, rootCause, JSON.stringify(metadata)],
-  );
+  return ingestJobMatchesReviewScope(db, { jobId, spaceId, vaultId, authorId });
 }
 
 /** Reconcile changed Git paths only for rollback compensation. Publication
@@ -249,24 +256,15 @@ async function appendPublicationLifecycle(
   }
 }
 
-async function ingestReviewSourceIsCurrent(
+/** A review drafted from an ingest job publishes only while that job's source
+ * and extracted artifact are still current. */
+async function reviewSourceIsCurrent(
   client: { query: PublicationClient["query"] },
   manifest: Record<string, unknown>,
 ): Promise<boolean> {
   const jobId = manifest.jobId;
   if (typeof jobId !== "string") return true;
-  const result = await client.query(
-    "select s.id from ingest_jobs j " +
-      "join sources s on s.id=(j.stage_outputs->>'sourceId')::uuid " +
-      "where j.id=$1 and s.status='ACTIVE' " +
-      "and s.sha256=j.stage_outputs->'raw'->>'sha256' " +
-      "and exists (select 1 from source_artifacts a " +
-      "where a.id=(j.stage_outputs->'extracted'->>'source_artifact_id')::uuid " +
-      "and a.source_id=s.id and a.source_hash=s.sha256) " +
-      "for share of s",
-    [jobId],
-  );
-  return Boolean(result.rowCount);
+  return ingestReviewSourceIsCurrent(client, jobId);
 }
 
 async function finalizePublicationTransaction(
@@ -275,20 +273,11 @@ async function finalizePublicationTransaction(
   revision: string,
 ): Promise<boolean> {
   const manifest = (review.impact_manifest ?? {}) as Record<string, unknown>;
-  if (!(await ingestReviewSourceIsCurrent(client, manifest))) {
+  if (!(await reviewSourceIsCurrent(client, manifest))) {
     throw new Error("SOURCE_REVISION_SUPERSEDED");
   }
-  const approved = await client.query(
-    `
-    update reviews
-       set status='APPROVED',decision_at=coalesce(decision_at,now()),
-           merged_commit=$2,updated_at=now()
-     where id=$1 and status='PUBLISHING'
-     returning id
-    `,
-    [review.id, revision],
-  );
-  if (!approved.rowCount) return false;
+  if (!(await approvePublishingReview(client, review.id as string, revision)))
+    return false;
   await finalizeDecisionCandidatePublicationInTransaction(client, {
     reviewId: String(review.id),
     revision,
@@ -296,19 +285,12 @@ async function finalizePublicationTransaction(
   });
   const jobId = manifest.jobId;
   if (typeof jobId === "string") {
-    await client.query(
-      `
-      update ingest_jobs set state='COMPLETED',updated_at=now(),
-             result=coalesce(result,'{}'::jsonb)||$2::jsonb
-       where id=$1 and space_id=$3 and vault_id=$4
-      `,
-      [
-        jobId,
-        JSON.stringify({ mergedCommit: revision }),
-        review.space_id,
-        review.vault_id,
-      ],
-    );
+    await completePublishedReviewIngestJob(client, {
+      jobId,
+      revision,
+      spaceId: review.space_id as string,
+      vaultId: review.vault_id as string,
+    });
   }
   await appendPublicationLifecycle(client, {
     reviewId: String(review.id),
@@ -342,10 +324,7 @@ export async function reconcilePublishingReview(
   db: Postgres,
   reviewId: string,
 ): Promise<PublicationReconciliationResult> {
-  const initial = await db.pool.query("select * from reviews where id=$1", [
-    reviewId,
-  ]);
-  const row = initial.rows[0] as Record<string, unknown> | undefined;
+  const row = await readReview(db, reviewId);
   if (!row) throw new Error("REVIEW_NOT_FOUND");
   if (String(row.status) === "APPROVED" && row.merged_commit) {
     return {
@@ -364,24 +343,11 @@ export async function reconcilePublishingReview(
 
   const publicationKey = repositoryPublicationKey(managedRepositoryPath());
   const lockOwner = `reconcile:${reviewId}:${randomUUID()}`;
-  const lock = await db.pool.query(
-    `
-    insert into repository_publication_locks(repository_key,owner,expires_at)
-    values($1,$2,now()+interval '10 minutes')
-    on conflict(repository_key) do update set
-      owner=excluded.owner,expires_at=excluded.expires_at,updated_at=now()
-    where repository_publication_locks.expires_at < now()
-    returning owner
-    `,
-    [publicationKey, lockOwner],
-  );
-  if (!lock.rowCount) throw new Error("PUBLICATION_LOCKED");
+  if (!(await acquireRepositoryPublicationLock(db, publicationKey, lockOwner)))
+    throw new Error("PUBLICATION_LOCKED");
   const store = new GitKnowledgeStore(managedRepositoryPath());
   try {
-    const refreshed = await db.pool.query("select * from reviews where id=$1", [
-      reviewId,
-    ]);
-    const review = refreshed.rows[0] as Record<string, unknown> | undefined;
+    const review = await readReview(db, reviewId);
     if (!review) throw new Error("REVIEW_NOT_FOUND");
     if (String(review.status) === "APPROVED" && review.merged_commit) {
       return {
@@ -413,15 +379,8 @@ export async function reconcilePublishingReview(
       const reason = draft
         ? "MAIN_REVISION_MISMATCH"
         : "DRAFT_REVISION_UNAVAILABLE";
-      await db.pool.query(
-        `update reviews
-            set status='PUBLICATION_RECOVERY_REQUIRED',
-                decision_reason='Publication reconciliation requires manual review.',
-                updated_at=now()
-          where id=$1 and status='PUBLISHING'`,
-        [reviewId],
-      );
-      await recordPublicationFailure(
+      await requirePublicationReconciliation(db, reviewId);
+      await recordReviewEscape(
         db,
         String(review.space_id),
         "Publication reconciliation could not attribute current main",
@@ -440,45 +399,39 @@ export async function reconcilePublishingReview(
       };
     }
 
-    const client = await db.pool.connect();
-    try {
-      await client.query("begin");
-      const finalized = await finalizePublicationTransaction(
-        client,
-        review,
-        current.revision,
-      );
-      if (!finalized) {
-        await client.query("rollback");
-        const latest = await db.pool.query(
-          "select status,merged_commit from reviews where id=$1",
-          [reviewId],
-        );
-        if (
-          latest.rows[0]?.status === "APPROVED" &&
-          latest.rows[0]?.merged_commit
-        ) {
-          return {
-            status: "ALREADY_COMMITTED",
-            reviewId,
-            revision: String(latest.rows[0].merged_commit),
-          };
-        }
+    const notFinalized = Symbol("notFinalized");
+    const finalized = await withPostgresTransaction(db, async (client) => {
+      if (
+        !(await finalizePublicationTransaction(
+          client,
+          review,
+          current.revision,
+        ))
+      ) {
+        throw notFinalized;
+      }
+      return true;
+    }).catch((error: unknown) => {
+      if (error === notFinalized) return false;
+      throw error;
+    });
+    if (!finalized) {
+      const latest = await readReviewPublicationState(db, reviewId);
+      if (latest?.status === "APPROVED" && latest?.merged_commit) {
         return {
-          status: "NOT_RECOVERABLE",
+          status: "ALREADY_COMMITTED",
           reviewId,
-          reviewStatus: String(latest.rows[0]?.status ?? "UNKNOWN"),
+          revision: String(latest.merged_commit),
         };
       }
-      await client.query("commit");
-    } catch (error) {
-      await client.query("rollback");
-      throw error;
-    } finally {
-      client.release();
+      return {
+        status: "NOT_RECOVERABLE",
+        reviewId,
+        reviewStatus: String(latest?.status ?? "UNKNOWN"),
+      };
     }
     await store.cleanupDraft(String(review.branch_name)).catch(async (error) =>
-      recordPublicationFailure(
+      recordReviewEscape(
         db,
         String(review.space_id),
         "Recovered publication draft cleanup failed",
@@ -490,10 +443,7 @@ export async function reconcilePublishingReview(
     );
     return { status: "RECOVERED", reviewId, revision: current.revision };
   } finally {
-    await db.pool.query(
-      "delete from repository_publication_locks where repository_key=$1 and owner=$2",
-      [publicationKey, lockOwner],
-    );
+    await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
   }
 }
 
@@ -700,11 +650,11 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         return reply.code(400).send({ code: "REVIEW_ID_REQUIRED" });
       }
       const actor = actorOf(request);
-      const found = await db.pool.query(
-        "select * from reviews where id=$1 and space_id=any($2::uuid[])",
-        [reviewId, spaceIdsForPermission(actor, "admin")],
+      const review = await readReviewInSpaces(
+        db,
+        reviewId,
+        spaceIdsForPermission(actor, "admin"),
       );
-      const review = found.rows[0] as Record<string, unknown> | undefined;
       if (!review) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       if (
         !hasUnrestrictedPathAccess(actor, String(review.space_id), "admin") ||
@@ -913,20 +863,13 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const status = String(
         (request.query as Record<string, unknown>).status ?? "",
       );
-      const result = await db.pool.query(
-        `
-        select r.*, u.display_name author_name,
-               v.name vault_name, v.vault_key
-         from reviews r
-         left join users u on u.id=r.author_id
-         left join vaults v on v.id=r.vault_id and v.space_id=r.space_id
-         where ($1='' or r.status=$1) and r.space_id=any($2::uuid[])
-         order by r.created_at desc limit 100
-        `,
-        [status, spaceIdsForPermission(actor, "knowledge:read")],
+      const result = await listReviews(
+        db,
+        status,
+        spaceIdsForPermission(actor, "knowledge:read"),
       );
       const visibleReviews = await Promise.all(
-        result.rows.map(async (review) =>
+        result.map(async (review) =>
           (await canAccessReview(db, actor, review, "knowledge:read"))
             ? review
             : null,
@@ -934,7 +877,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       );
       return {
         reviews: visibleReviews.filter(
-          (review): review is (typeof result.rows)[number] => review !== null,
+          (review): review is (typeof result)[number] => review !== null,
         ),
       };
     },
@@ -945,40 +888,25 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     { preHandler: requirePermission("knowledge:propose") },
     async (request, reply) => {
       const actor = actorOf(request);
-      const review = await db.pool.query(
-        `
-        select * from reviews
-         where id=$1 and author_id=$2 and space_id=any($3::uuid[])
-           and status in ('PENDING','CHANGES_REQUESTED')
-        `,
-        [
-          request.params.id,
-          actor?.id ?? null,
-          spaceIdsForPermission(actor, "knowledge:propose"),
-        ],
+      const review = await readSubmittableReview(
+        db,
+        request.params.id,
+        actor?.id ?? null,
+        spaceIdsForPermission(actor, "knowledge:propose"),
       );
-      if (!review.rowCount) {
+      if (!review) {
         return reply.code(409).send({ code: "REVIEW_NOT_SUBMITTABLE" });
       }
-      if (
-        !(await canAccessReview(db, actor, review.rows[0], "knowledge:propose"))
-      ) {
+      if (!(await canAccessReview(db, actor, review, "knowledge:propose"))) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query(
-        `
-        update reviews set status='PENDING',updated_at=now()
-         where id=$1 and author_id=$2 and space_id=any($3::uuid[])
-           and status in ('PENDING','CHANGES_REQUESTED')
-         returning id,status,space_id,vault_id
-        `,
-        [
-          request.params.id,
-          actor?.id ?? null,
-          spaceIdsForPermission(actor, "knowledge:propose"),
-        ],
+      const result = await submitReview(
+        db,
+        request.params.id,
+        actor?.id ?? null,
+        spaceIdsForPermission(actor, "knowledge:propose"),
       );
-      if (!result.rowCount) {
+      if (!result) {
         return reply.code(409).send({ code: "REVIEW_NOT_SUBMITTABLE" });
       }
       await audit(
@@ -987,10 +915,10 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         "review.submit",
         "review",
         request.params.id,
-        { vaultId: String(result.rows[0]?.vault_id) },
-        String(result.rows[0]?.space_id),
+        { vaultId: String(result.vault_id) },
+        String(result.space_id),
       );
-      return result.rows[0];
+      return result;
     },
   );
 
@@ -1034,20 +962,16 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             .send({ code: "MARKDOWN_ONLY", path: change.path });
         }
       }
-      const found = await db.pool.query(
-        `select * from reviews
-          where id=$1 and author_id=$2 and space_id=any($3::uuid[])
-            and status='CHANGES_REQUESTED'`,
-        [
-          request.params.id,
-          actor?.id ?? null,
-          spaceIdsForPermission(actor, "knowledge:propose"),
-        ],
+      const review = await readRevisableReview(
+        db,
+        request.params.id,
+        actor?.id ?? null,
+        spaceIdsForPermission(actor, "knowledge:propose"),
       );
-      if (!found.rowCount) {
+      if (!review) {
         return reply.code(409).send({ code: "REVIEW_NOT_REVISABLE" });
       }
-      const review = found.rows[0] as Record<string, unknown>;
+
       const reviewAccess = await reviewVaultAccess(
         db,
         actor,
@@ -1185,36 +1109,26 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
           process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
         );
-        const updated = await db.pool.query(
-          `update reviews
-              set branch_name=$2,head_commit=$3,
-                  impact_manifest=$4::jsonb,validation_report=$5::jsonb,
-                  decision_by=null,decision_at=null,decision_reason=null,
-                  base_commit=$9,updated_at=now()
-            where id=$1 and author_id=$6 and status='CHANGES_REQUESTED'
-              and head_commit=$7 and branch_name=$8
-            returning id,status,branch_name,head_commit`,
-          [
-            request.params.id,
-            branchName,
-            headCommit,
-            JSON.stringify({
-              ...previousManifest,
-              summary: request.body.summary ?? previousManifest.summary ?? "",
-              draftRevision,
-              proposedChanges,
-              reviewKinds: [...new Set(revisedReviewKinds as string[])],
-              reviewPolicy: revisedReviewPolicy.policy,
-              reviewPolicyPinned: revisedReviewPolicy.pinned,
-            }),
-            JSON.stringify({ issues, errors: 0 }),
-            actor?.id ?? null,
-            review.head_commit,
-            review.branch_name,
-            baseRevision,
-          ],
-        );
-        if (!updated.rowCount) {
+        const updated = await reviseReviewDraft(db, {
+          reviewId: request.params.id,
+          branchName,
+          headCommit,
+          impactManifest: JSON.stringify({
+            ...previousManifest,
+            summary: request.body.summary ?? previousManifest.summary ?? "",
+            draftRevision,
+            proposedChanges,
+            reviewKinds: [...new Set(revisedReviewKinds as string[])],
+            reviewPolicy: revisedReviewPolicy.policy,
+            reviewPolicyPinned: revisedReviewPolicy.pinned,
+          }),
+          validationReport: JSON.stringify({ issues, errors: 0 }),
+          authorId: actor?.id ?? null,
+          expectedHeadCommit: review.head_commit as string,
+          expectedBranchName: review.branch_name as string,
+          baseRevision,
+        });
+        if (!updated) {
           await store.cleanupDraft(branchName).catch(() => undefined);
           return reply.code(409).send({ code: "REVIEW_REVISION_CONFLICT" });
         }
@@ -1230,7 +1144,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         await new GitKnowledgeStore(managedRepositoryPath())
           .cleanupDraft(String(review.branch_name))
           .catch(async (cleanupError) =>
-            recordPublicationFailure(
+            recordReviewEscape(
               db,
               String(review.space_id),
               "Superseded review draft cleanup failed",
@@ -1244,7 +1158,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
               },
             ),
           );
-        return { ...updated.rows[0], draftRevision };
+        return { ...updated, draftRevision };
       } catch (error) {
         await store.cleanupDraft(branchName).catch(() => undefined);
         throw error;
@@ -1256,26 +1170,18 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     "/v1/reviews/:id",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
-      const result = await db.pool.query(
-        "select * from reviews where id=$1 and space_id=any($2::uuid[])",
-        [
-          request.params.id,
-          spaceIdsForPermission(actorOf(request), "knowledge:read"),
-        ],
+      const review = await readReviewInSpaces(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actorOf(request), "knowledge:read"),
       );
-      if (!result.rowCount)
-        return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
-      const review = result.rows[0];
+      if (!review) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       if (
-        !review ||
         !(await canAccessReview(db, actorOf(request), review, "knowledge:read"))
       ) {
         return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       }
-      const comments = await db.pool.query(
-        "select * from review_comments where review_id=$1 order by created_at",
-        [request.params.id],
-      );
+      const comments = await listReviewComments(db, request.params.id);
       const impactManifest =
         review.impact_manifest &&
         typeof review.impact_manifest === "object" &&
@@ -1360,9 +1266,8 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         ]),
       ];
 
-      const emptyRows = Promise.resolve({
-        rows: [] as Record<string, unknown>[],
-      });
+      const emptyRows = Promise.resolve([] as Record<string, unknown>[]);
+      const spaceId = review.space_id as string;
       const [
         evidenceDetails,
         assuranceFindings,
@@ -1374,160 +1279,37 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         affectedTests,
       ] = await Promise.all([
         vaultId && evidenceIds.length
-          ? db.pool.query(
-              `select e.id,e.source_id,s.title source_title,
-                      e.locator,e.excerpt,e.created_at
-                 from evidence e
-                 join sources s on s.id=e.source_id
-                where e.space_id=$1 and e.vault_id=$2
-                  and e.id=any($3::uuid[])
-                order by e.created_at,e.id
-                limit 100`,
-              [review.space_id, vaultId, evidenceIds],
-            )
+          ? readReviewEvidenceDetails(db, spaceId, vaultId, evidenceIds)
           : emptyRows,
         vaultId && relatedTargets.length
-          ? db.pool.query(
-              `select id,detector,detector_version,severity,category,scope_id,
-                      target_ids,evidence_refs evidence_ids,support_set_ids,
-                      code,summary,status,proposed_action,revision_set,
-                      first_seen_at,last_seen_at
-                 from assurance_findings
-                where space_id=$1 and vault_id=$2
-                  and status in ('OPEN','ACKNOWLEDGED')
-                  and target_ids ?| $3::text[]
-                order by
-                  case severity
-                    when 'CRITICAL' then 1
-                    when 'HIGH' then 2
-                    when 'MEDIUM' then 3
-                    when 'LOW' then 4
-                    else 5
-                  end,
-                  last_seen_at desc
-                limit 100`,
-              [review.space_id, vaultId, relatedTargets],
-            )
+          ? readReviewAssuranceFindings(db, spaceId, vaultId, relatedTargets)
           : emptyRows,
         vaultId && impactedDocumentIds.length
-          ? db.pool.query(
-              `select r.id,r.from_document_id "from",r.to_document_id "to",
-                      r.relation_type,r.weight,r.provenance,
-                      source.external_id from_external_id,
-                      source.path from_path,source.title from_title,
-                      target.external_id to_external_id,
-                      target.path to_path,target.title to_title
-                 from knowledge_relations r
-                 join knowledge_documents source on source.id=r.from_document_id
-                 join knowledge_documents target on target.id=r.to_document_id
-                where r.space_id=$1
-                  and source.vault_id=$2 and target.vault_id=$2
-                  and (
-                    r.from_document_id=any($3::uuid[])
-                    or r.to_document_id=any($3::uuid[])
-                  )
-                order by r.id
-                limit 200`,
-              [review.space_id, vaultId, impactedDocumentIds],
-            )
+          ? readReviewGraphImpact(db, spaceId, vaultId, impactedDocumentIds)
           : emptyRows,
         vaultId
-          ? db.pool.query(
-              `select id,project_id,document_id,review_id,relation_type,
-                      knowledge_revision,code_repository,code_commit_sha,
-                      code_node_identity,code_selector,created_at
-                 from code_knowledge_links
-                where space_id=$1 and vault_id=$2
-                  and (
-                    review_id=$3
-                    or document_id=any($4::uuid[])
-                  )
-                order by created_at desc
-                limit 100`,
-              [
-                review.space_id,
-                vaultId,
-                request.params.id,
-                impactedDocumentIds,
-              ],
+          ? readReviewCodeImpact(
+              db,
+              spaceId,
+              vaultId,
+              request.params.id,
+              impactedDocumentIds,
             )
           : emptyRows,
-        vaultId
-          ? db.pool.query(
-              `select revision_seq,revision_hash,updated_at
-                 from truth_revision_heads
-                where space_id=$1 and vault_id=$2
-                limit 1`,
-              [review.space_id, vaultId],
-            )
-          : emptyRows,
+        vaultId ? readReviewTemporalHead(db, spaceId, vaultId) : emptyRows,
         vaultId && evidenceIds.length
-          ? db.pool.query(
-              `select tf.id,tf.subject_ref,tf.predicate,tf.object,
-                      tf.valid_from,tf.valid_to,tf.recorded_at,tf.lifecycle,
-                      tf.truth_revision_hash,tf.truth_revision_seq,
-                      tf.support_set_id
-                 from temporal_facts tf
-                 join truth_support_sets support on support.id=tf.support_set_id
-                where tf.space_id=$1 and tf.vault_id=$2
-                  and support.evidence_ids && $3::uuid[]
-                order by tf.truth_revision_seq desc,tf.recorded_at desc
-                limit 100`,
-              [review.space_id, vaultId, evidenceIds],
-            )
+          ? readReviewTemporalFacts(db, spaceId, vaultId, evidenceIds)
           : emptyRows,
         vaultId
-          ? db.pool.query(
-              `select outbox.event_id,outbox.created_at requested_at,
-                      run.id run_id,run.eval_pack,run.corpus_revision,
-                      run.status,run.metrics,run.created_at run_created_at
-                 from event_outbox outbox
-                 left join eval_runs run on run.trigger_event_id=outbox.event_id
-                where outbox.space_id=$1 and outbox.vault_id=$2
-                  and outbox.resource_id=$3
-                  and outbox.event_type='ImpactedEvalRunRequested'
-                order by outbox.created_at desc
-                limit 50`,
-              [review.space_id, vaultId, request.params.id],
-            )
+          ? readReviewAffectedEvals(db, spaceId, vaultId, request.params.id)
           : emptyRows,
         vaultId
-          ? db.pool.query(
-              `select distinct
-                      link.id code_link_id,link.document_id,
-                      link.code_repository,link.code_commit_sha,
-                      test.id test_node_id,test.kind test_kind,
-                      test.canonical_key,test.payload test_payload,
-                      edge.derivation,edge.confidence,
-                      edge.provenance_revision,edge.source_ids,
-                      edge.evidence_ids,edge.locator_refs
-                 from code_knowledge_links link
-                 join federated_graph_nodes target
-                   on target.space_id=link.space_id
-                  and target.graph_domain='CODE'
-                  and target.scope_id=link.code_node_identity->>'scopeId'
-                  and target.kind=link.code_node_identity->>'kind'
-                  and target.canonical_key=
-                      link.code_node_identity->>'canonicalKey'
-                  and target.revision=link.code_node_identity->>'revision'
-                 join federated_graph_edges edge
-                   on edge.space_id=link.space_id
-                  and edge.to_node_id=target.id
-                  and edge.relation_type='TESTS'
-                 join federated_graph_nodes test on test.id=edge.from_node_id
-                where link.space_id=$1 and link.vault_id=$2
-                  and (
-                    link.review_id=$3
-                    or link.document_id=any($4::uuid[])
-                  )
-                order by test.canonical_key
-                limit 100`,
-              [
-                review.space_id,
-                vaultId,
-                request.params.id,
-                impactedDocumentIds,
-              ],
+          ? readReviewAffectedTests(
+              db,
+              spaceId,
+              vaultId,
+              request.params.id,
+              impactedDocumentIds,
             )
           : emptyRows,
       ]);
@@ -1539,7 +1321,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         .catch(() => "");
       return {
         ...review,
-        comments: comments.rows,
+        comments,
         diff,
         reviewPolicy: approvalStatus.policy,
         approvalProgress: {
@@ -1550,16 +1332,16 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           pinned: approvalStatus.pinned,
         },
         approvals: approvalStatus.approvals,
-        evidenceDetails: evidenceDetails.rows,
-        assuranceFindings: assuranceFindings.rows,
-        graphImpact: graphImpact.rows,
-        codeImpact: codeImpact.rows,
+        evidenceDetails,
+        assuranceFindings,
+        graphImpact,
+        codeImpact,
         temporalImpact: {
-          head: temporalHead.rows[0] ?? null,
-          facts: temporalFacts.rows,
+          head: temporalHead[0] ?? null,
+          facts: temporalFacts,
         },
-        affectedEvals: affectedEvals.rows,
-        affectedTests: affectedTests.rows,
+        affectedEvals,
+        affectedTests,
       };
     },
   );
@@ -1578,16 +1360,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       if (!request.body?.reason?.trim()) {
         return reply.code(400).send({ code: "REVIEW_REASON_REQUIRED" });
       }
-      const found = await db.pool.query(
-        "select * from reviews where id=$1 and space_id=any($2::uuid[])",
-        [
-          request.params.id,
-          spaceIdsForPermission(actorOf(request), "knowledge:review"),
-        ],
+      const review = await readReviewInSpaces(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actorOf(request), "knowledge:review"),
       );
-      if (!found.rowCount)
-        return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
-      const review = found.rows[0];
+      if (!review) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       if (
         !review ||
         !(await canAccessReview(
@@ -1618,7 +1396,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         if (!actor)
           return reply.code(401).send({ code: "AUTHENTICATION_REQUIRED" });
         if (
-          !(await ingestReviewSourceIsCurrent(
+          !(await reviewSourceIsCurrent(
             db.pool,
             (review.impact_manifest ?? {}) as Record<string, unknown>,
           ))
@@ -1673,18 +1451,13 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           managedRepositoryPath(),
         );
         const lockOwner = `approve:${request.params.id}:${request.id}`;
-        const lock = await db.pool.query(
-          `
-          insert into repository_publication_locks(repository_key,owner,expires_at)
-          values($1,$2,now()+interval '10 minutes')
-          on conflict(repository_key) do update set
-            owner=excluded.owner,expires_at=excluded.expires_at,updated_at=now()
-          where repository_publication_locks.expires_at < now()
-          returning owner
-          `,
-          [publicationKey, lockOwner],
-        );
-        if (!lock.rowCount) {
+        if (
+          !(await acquireRepositoryPublicationLock(
+            db,
+            publicationKey,
+            lockOwner,
+          ))
+        ) {
           return reply.code(409).send({ code: "PUBLICATION_LOCKED" });
         }
         let revision: string | null = null;
@@ -1720,22 +1493,14 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
               ),
           );
           await renewPublicationLock(db, publicationKey, lockOwner);
-          const publicationClient = await db.pool.connect();
-          try {
-            await publicationClient.query("begin");
+          await withPostgresTransaction(db, async (publicationClient) => {
             const finalized = await finalizePublicationTransaction(
               publicationClient,
               claimedReview,
-              revision,
+              revision as string,
             );
             if (!finalized) throw new Error("PUBLICATION_STATE_LOST");
-            await publicationClient.query("commit");
-          } catch (error) {
-            await publicationClient.query("rollback");
-            throw error;
-          } finally {
-            publicationClient.release();
-          }
+          });
           await audit(
             db,
             request,
@@ -1748,7 +1513,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           await store
             .cleanupDraft(String(review.branch_name))
             .catch(async (cleanupError) =>
-              recordPublicationFailure(
+              recordReviewEscape(
                 db,
                 String(review.space_id),
                 "Published review draft cleanup failed",
@@ -1790,16 +1555,10 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             !revision &&
             /OPTIMISTIC_BASE_CONFLICT|DRAFT_HEAD_CONFLICT/.test(String(error))
           ) {
-            await db.pool.query(
-              `update reviews
-                  set status='CHANGES_REQUESTED',merged_commit=null,
-                      decision_by=null,decision_at=null,decision_reason=$2,
-                      updated_at=now()
-                where id=$1 and status='PUBLISHING'`,
-              [
-                request.params.id,
-                "Canonical knowledge changed the same files after this draft; revise it against the current revision.",
-              ],
+            await returnConflictedPublicationToAuthor(
+              db,
+              request.params.id,
+              "Canonical knowledge changed the same files after this draft; revise it against the current revision.",
             );
             await audit(
               db,
@@ -1820,7 +1579,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
               compensatingRevision = await store.rollbackMain(revision);
               compensationSucceeded = true;
             } catch (compensationError) {
-              await recordPublicationFailure(
+              await recordReviewEscape(
                 db,
                 String(review.space_id),
                 "Publication compensation failed",
@@ -1849,42 +1608,19 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             if (!canonicalRevision) {
               throw new Error("PUBLICATION_COMPENSATION_REVISION_REQUIRED");
             }
-            const compensationClient = await db.pool.connect();
-            try {
-              await compensationClient.query("begin");
-              const compensated = await compensationClient.query(
-                `
-                update reviews
-                   set status='CHANGES_REQUESTED',merged_commit=null,
-                       base_commit=$2,
-                       decision_by=null,decision_at=null,
-                       decision_reason=$3,updated_at=now()
-                 where id=$1 and status='PUBLISHING'
-                 returning id
-                `,
-                [
-                  request.params.id,
-                  canonicalRevision,
+            const compensationStateError = await persistPublicationCompensation(
+              db,
+              {
+                reviewId: request.params.id,
+                canonicalRevision,
+                reason:
                   "Publication failed safely; retry from the compensated Git revision.",
-                ],
-              );
-              if (!compensated.rowCount) {
-                throw new Error("PUBLICATION_COMPENSATION_STATE_LOST");
-              }
-              const advanced = await compensationClient.query(
-                `update vaults
-                    set current_revision=$3
-                  where id=$1 and space_id=$2 and enabled
-                  returning id`,
-                [review.vault_id, review.space_id, canonicalRevision],
-              );
-              if (!advanced.rowCount) {
-                throw new Error("PUBLICATION_COMPENSATION_VAULT_UNAVAILABLE");
-              }
-              await compensationClient.query("commit");
-            } catch (compensationStateError) {
-              await compensationClient.query("rollback");
-              await recordPublicationFailure(
+                vaultId: review.vault_id as string,
+                spaceId: review.space_id as string,
+              },
+            );
+            if (compensationStateError) {
+              await recordReviewEscape(
                 db,
                 String(review.space_id),
                 "Publication compensation state persistence failed",
@@ -1897,34 +1633,20 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
                       : String(compensationStateError),
                 },
               );
-              await db.pool.query(
-                `update reviews
-                    set status='PUBLICATION_RECOVERY_REQUIRED',
-                        decision_reason=$2,updated_at=now()
-                  where id=$1 and status='PUBLISHING'`,
-                [
-                  request.params.id,
-                  "Canonical Git was compensated but revision authority requires manual reconciliation.",
-                ],
+              await requirePublicationRecovery(
+                db,
+                request.params.id,
+                "Canonical Git was compensated but revision authority requires manual reconciliation.",
               );
-            } finally {
-              compensationClient.release();
             }
           } else {
-            await db.pool.query(
-              `
-              update reviews
-                 set status='PUBLICATION_RECOVERY_REQUIRED',
-                     decision_reason=$2,updated_at=now()
-               where id=$1 and status='PUBLISHING'
-              `,
-              [
-                request.params.id,
-                "Publication state is ambiguous; manual reconciliation is required.",
-              ],
+            await requirePublicationRecovery(
+              db,
+              request.params.id,
+              "Publication state is ambiguous; manual reconciliation is required.",
             );
           }
-          await recordPublicationFailure(
+          await recordReviewEscape(
             db,
             String(review.space_id),
             error instanceof Error ? error.message : String(error),
@@ -1944,67 +1666,34 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             code: conflict ? "PUBLICATION_CONFLICT" : "PUBLICATION_FAILED",
           });
         } finally {
-          await db.pool.query(
-            "delete from repository_publication_locks where repository_key=$1 and owner=$2",
-            [publicationKey, lockOwner],
-          );
+          await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
         }
       }
       const reviewStatus =
         decision === "REJECT" ? "REJECTED" : "CHANGES_REQUESTED";
-      const transitioned = await db.pool.query(
-        `
-        with transitioned as (
-          update reviews
-             set status=$2,decision_by=$3,decision_at=now(),
-                 decision_reason=$4,
-                 review_round=case when $2='CHANGES_REQUESTED' then review_round+1 else review_round end,
-                 updated_at=now()
-           where id=$1 and space_id=$5 and status in ('PENDING','CHANGES_REQUESTED')
-           returning id,status
-        ),
-        rejected_decision as (
-          update workspace_decision_candidates
-             set status='REJECTED',version=version+1,updated_at=now()
-           where review_id in (select id from transitioned)
-             and $2='REJECTED'
-             and status='PENDING_REVIEW'
-           returning id
-        )
-        select id,status from transitioned
-        `,
-        [
-          request.params.id,
-          reviewStatus,
-          actor?.id ?? null,
-          request.body.reason ?? null,
-          review.space_id,
-        ],
-      );
-      if (!transitioned.rowCount) {
+      const transitioned = await decideReview(db, {
+        reviewId: request.params.id,
+        status: reviewStatus,
+        actorId: actor?.id ?? null,
+        reason: request.body.reason ?? null,
+        spaceId: review.space_id as string,
+      });
+      if (!transitioned) {
         return reply.code(409).send({ code: "REVIEW_ALREADY_DECIDED" });
       }
       const relatedJobId = (review.impact_manifest as Record<string, unknown>)
         ?.jobId;
       if (typeof relatedJobId === "string") {
-        await db.pool.query(
-          `
-          update ingest_jobs
-             set state=$2,updated_at=now(),
-                 result=coalesce(result,'{}'::jsonb)||$3::jsonb
-           where id=$1 and space_id=$4 and vault_id=$5
-          `,
-          [
-            relatedJobId,
-            decision === "REJECT" ? "CANCELLED" : "DRAFTED",
-            JSON.stringify({
-              reviewDecision: decision,
-              reason: request.body.reason ?? null,
-            }),
-            review.space_id,
-            review.vault_id,
-          ],
-        );
+        await recordReviewDecisionOnIngestJob(db, {
+          jobId: relatedJobId,
+          state: decision === "REJECT" ? "CANCELLED" : "DRAFTED",
+          result: {
+            reviewDecision: decision,
+            reason: request.body.reason ?? null,
+          },
+          spaceId: review.space_id as string,
+          vaultId: review.vault_id as string,
+        });
       }
       await audit(
         db,
@@ -2019,7 +1708,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         await new GitKnowledgeStore(managedRepositoryPath())
           .cleanupDraft(String(review.branch_name))
           .catch(async (cleanupError) => {
-            await recordPublicationFailure(
+            await recordReviewEscape(
               db,
               String(review.space_id),
               "Rejected review draft cleanup failed",
@@ -2044,17 +1733,14 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       if (!request.body?.reason?.trim()) {
         return reply.code(400).send({ code: "ROLLBACK_REASON_REQUIRED" });
       }
-      const found = await db.pool.query(
-        `
-        select * from reviews
-         where id=$1 and space_id=any($2::uuid[]) and status='APPROVED'
-        `,
-        [request.params.id, spaceIdsForPermission(actorOf(request), "admin")],
+      const review = await readRollbackableReview(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actorOf(request), "admin"),
       );
-      if (!found.rowCount || !found.rows[0]?.merged_commit) {
+      if (!review || !review.merged_commit) {
         return reply.code(409).send({ code: "REVIEW_NOT_ROLLBACKABLE" });
       }
-      const review = found.rows[0];
       if (
         !review ||
         !(await canAccessReview(db, actorOf(request), review, "admin")) ||
@@ -2069,31 +1755,20 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const store = new GitKnowledgeStore(managedRepositoryPath());
       const publicationKey = repositoryPublicationKey(managedRepositoryPath());
       const lockOwner = `rollback:${request.params.id}:${request.id}`;
-      const lock = await db.pool.query(
-        `
-        insert into repository_publication_locks(repository_key,owner,expires_at)
-        values($1,$2,now()+interval '10 minutes')
-        on conflict(repository_key) do update set
-          owner=excluded.owner,expires_at=excluded.expires_at,updated_at=now()
-        where repository_publication_locks.expires_at < now()
-        returning owner
-        `,
-        [publicationKey, lockOwner],
-      );
-      if (!lock.rowCount) {
+      if (
+        !(await acquireRepositoryPublicationLock(db, publicationKey, lockOwner))
+      ) {
         return reply.code(409).send({ code: "PUBLICATION_LOCKED" });
       }
       let revision: string | null = null;
       try {
-        const claimed = await db.pool.query(
-          `
-          update reviews set status='ROLLING_BACK',updated_at=now()
-           where id=$1 and space_id=$2 and status='APPROVED'
-           returning id
-          `,
-          [request.params.id, review.space_id],
-        );
-        if (!claimed.rowCount) {
+        if (
+          !(await claimReviewRollback(
+            db,
+            request.params.id,
+            review.space_id as string,
+          ))
+        ) {
           return reply.code(409).send({ code: "REVIEW_NOT_ROLLBACKABLE" });
         }
         await renewPublicationLock(db, publicationKey, lockOwner);
@@ -2109,28 +1784,25 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         >;
         const jobId = manifest.jobId;
         await renewPublicationLock(db, publicationKey, lockOwner);
-        const rollbackClient = await db.pool.connect();
-        try {
-          await rollbackClient.query("begin");
-          const completed = await rollbackClient.query(
-            `
-            update reviews set status='ROLLED_BACK',decision_reason=$2,updated_at=now()
-             where id=$1 and status='ROLLING_BACK'
-             returning id
-            `,
-            [request.params.id, request.body.reason.trim()],
-          );
-          if (!completed.rowCount) {
+        const rolledBackRevision = revision;
+        await withPostgresTransaction(db, async (rollbackClient) => {
+          if (
+            !(await completeReviewRollback(
+              rollbackClient,
+              request.params.id,
+              request.body.reason.trim(),
+            ))
+          ) {
             throw new Error("ROLLBACK_STATE_CONFLICT");
           }
-          const advanced = await rollbackClient.query(
-            `update vaults
-                set current_revision=$3
-              where id=$1 and space_id=$2 and enabled
-              returning id`,
-            [review.vault_id, review.space_id, revision],
-          );
-          if (!advanced.rowCount) {
+          if (
+            !(await advanceVaultCurrentRevision(
+              rollbackClient,
+              review.vault_id as string,
+              review.space_id as string,
+              rolledBackRevision,
+            ))
+          ) {
             throw new Error("ROLLBACK_VAULT_UNAVAILABLE");
           }
           await appendRollbackLifecycle(rollbackClient, {
@@ -2138,16 +1810,10 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             ...(typeof jobId === "string" ? { jobId } : {}),
             spaceId: String(review.space_id),
             vaultId: String(review.vault_id ?? ""),
-            revision,
+            revision: rolledBackRevision,
             manifest,
           });
-          await rollbackClient.query("commit");
-        } catch (error) {
-          await rollbackClient.query("rollback");
-          throw error;
-        } finally {
-          rollbackClient.release();
-        }
+        });
         await audit(
           db,
           request,
@@ -2184,7 +1850,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             await indexMergedChanges(db, review, recoveryRevision);
             recoverySucceeded = true;
           } catch (recoveryError) {
-            await recordPublicationFailure(
+            await recordReviewEscape(
               db,
               String(review.space_id),
               "Rollback compensation failed",
@@ -2205,39 +1871,17 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           if (!canonicalRevision) {
             recoverySucceeded = false;
           } else {
-            const recoveryClient = await db.pool.connect();
-            try {
-              await recoveryClient.query("begin");
-              const restored = await recoveryClient.query(
-                `
-                update reviews
-                   set status='APPROVED',decision_reason=$2,updated_at=now()
-                 where id=$1 and status='ROLLING_BACK'
-                 returning id
-                `,
-                [
-                  request.params.id,
-                  "Rollback failed and canonical Git was restored; inspect the Error Book.",
-                ],
-              );
-              if (!restored.rowCount) {
-                throw new Error("ROLLBACK_RECOVERY_STATE_LOST");
-              }
-              const advanced = await recoveryClient.query(
-                `update vaults
-                    set current_revision=$3
-                  where id=$1 and space_id=$2 and enabled
-                  returning id`,
-                [review.vault_id, review.space_id, canonicalRevision],
-              );
-              if (!advanced.rowCount) {
-                throw new Error("ROLLBACK_RECOVERY_VAULT_UNAVAILABLE");
-              }
-              await recoveryClient.query("commit");
-            } catch (recoveryStateError) {
-              await recoveryClient.query("rollback");
+            const recoveryStateError = await persistRollbackRecovery(db, {
+              reviewId: request.params.id,
+              reason:
+                "Rollback failed and canonical Git was restored; inspect the Error Book.",
+              vaultId: review.vault_id as string,
+              spaceId: review.space_id as string,
+              canonicalRevision,
+            });
+            if (recoveryStateError) {
               recoverySucceeded = false;
-              await recordPublicationFailure(
+              await recordReviewEscape(
                 db,
                 String(review.space_id),
                 "Rollback recovery state persistence failed",
@@ -2250,26 +1894,17 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
                       : String(recoveryStateError),
                 },
               );
-            } finally {
-              recoveryClient.release();
             }
           }
         }
         if (!recoverySucceeded) {
-          await db.pool.query(
-            `
-            update reviews
-               set status='ROLLBACK_RECOVERY_REQUIRED',
-                   decision_reason=$2,updated_at=now()
-             where id=$1 and status='ROLLING_BACK'
-            `,
-            [
-              request.params.id,
-              "Rollback recovery requires operator intervention; inspect the Error Book.",
-            ],
+          await requireRollbackRecovery(
+            db,
+            request.params.id,
+            "Rollback recovery requires operator intervention; inspect the Error Book.",
           );
         }
-        await recordPublicationFailure(
+        await recordReviewEscape(
           db,
           String(review.space_id),
           error instanceof Error ? error.message : String(error),
@@ -2282,10 +1917,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         );
         return reply.code(500).send({ code: "ROLLBACK_FAILED" });
       } finally {
-        await db.pool.query(
-          "delete from repository_publication_locks where repository_key=$1 and owner=$2",
-          [publicationKey, lockOwner],
-        );
+        await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
       }
     },
   );
@@ -2299,22 +1931,19 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     async (request, reply) => {
       if (!request.body?.body?.trim())
         return reply.code(400).send({ code: "COMMENT_REQUIRED" });
-      const review = await db.pool.query(
-        "select * from reviews where id=$1 and space_id=any($2::uuid[])",
-        [
-          request.params.id,
-          spaceIdsForPermission(actorOf(request), "knowledge:review"),
-        ],
+      const review = await readReviewInSpaces(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actorOf(request), "knowledge:review"),
       );
-      if (!review.rowCount) {
+      if (!review) {
         return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       }
       if (
-        !review.rows[0] ||
         !(await canAccessReview(
           db,
           actorOf(request),
-          review.rows[0],
+          review,
           "knowledge:review",
         ))
       ) {
@@ -2323,48 +1952,39 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const commentPath = request.body.path?.trim();
       if (
         commentPath &&
-        (!reviewPaths(review.rows[0]).includes(commentPath) ||
+        (!reviewPaths(review).includes(commentPath) ||
           !hasPathAccess(
             actorOf(request),
-            String(review.rows[0].space_id),
+            String(review.space_id),
             "knowledge:review",
             commentPath,
           ))
       ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query(
-        `
-        insert into review_comments(review_id,author_id,path,line,body)
-        select $1,$2,$3,$4,$5 from reviews r
-         where r.id=$1 and r.space_id=any($6::uuid[])
-        returning *
-        `,
-        [
-          request.params.id,
-          actorOf(request)?.id ?? null,
-          request.body.path ?? null,
-          request.body.line ?? null,
-          request.body.body.trim(),
-          spaceIdsForPermission(actorOf(request), "knowledge:review"),
-        ],
-      );
-      if (!result.rowCount)
-        return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
+      const comment = await insertReviewComment(db, {
+        reviewId: request.params.id,
+        authorId: actorOf(request)?.id ?? null,
+        path: request.body.path ?? null,
+        line: request.body.line ?? null,
+        body: request.body.body.trim(),
+        spaceIds: spaceIdsForPermission(actorOf(request), "knowledge:review"),
+      });
+      if (!comment) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       await audit(
         db,
         request,
         "review.comment.create",
         "review_comment",
-        String(result.rows[0]?.id ?? ""),
+        String(comment.id ?? ""),
         {
-          vaultId: String(review.rows[0]?.vault_id),
+          vaultId: String(review.vault_id),
           path: request.body.path ?? null,
           line: request.body.line ?? null,
         },
-        String(review.rows[0]?.space_id),
+        String(review.space_id),
       );
-      return reply.code(201).send(result.rows[0]);
+      return reply.code(201).send(comment);
     },
   );
 }

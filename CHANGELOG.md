@@ -19,6 +19,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Completed the v0.4 product documentation set and strengthened repository hygiene requirements.
 - Document-kind proposals (prompt `kind-proposal-v5`) ask for one primary kind first and a second kind only when the whole document also serves that kind or the profile's description allows it; on equal confidence the classifier's own order is kept, so the first label it gave stays the primary. The classification benchmark reports "primary correct" and "exact set" separately.
 - Search ranks the lexical hits of a question and its translated variants by each query's own order, so a translation that matches a long document in the other language no longer crowds out the original question's results.
+- The query router derives its intent from the query-shape classifier instead of a separate keyword list, so a plan's intent and shape no longer disagree. Routing accuracy on the generic routing packs rises from 43/84 to 49/84 (development) and 49/84 to 53/84 (new held-out pack); no plan drops the exact, lexical or vector channel. Runtime-supplied shape signals still add context but do not select the intent.
 - With a configured evidence Reader, an admitted quote is re-read on its own before admission by default (`AKP_EVIDENCE_READER_CONFIRM_QUOTE`, now `true`); set it to `false` to restore single-pass admission.
 
 ### Upgrade notes

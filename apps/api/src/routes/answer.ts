@@ -24,7 +24,13 @@ import {
   raiseTrust,
   stricterFlaggedSources,
 } from "../agent-content-policy.js";
-import { documentScreenings, type Postgres } from "@akp/postgres";
+import {
+  documentScreenings,
+  readKnowledgeDocumentBodies,
+  readKnowledgeDocumentRevisions,
+  type KnowledgeDocumentBodyRow,
+  type Postgres,
+} from "@akp/postgres";
 import {
   LexicalRanking,
   SearchWithSourceCandidatesRequest,
@@ -577,13 +583,6 @@ export function rankAnswerCandidates(
     });
 }
 
-interface DocumentRow {
-  id: string;
-  vault_id: string;
-  current_revision: string;
-  body_cache: string;
-}
-
 export interface AnswerRouteDependencies {
   /** Deployment Writer, used when the space has not chosen its own. */
   writer: AnswerWriterProvider;
@@ -755,14 +754,12 @@ export function registerAnswerRoutes(
 
     // Bind each passage to an exact span of its current approved revision.
     const documentIds = [...new Set(ranked.map((hit) => hit.documentId))];
-    const documents = documentIds.length
-      ? await db.pool.query<DocumentRow>(
-          `select id,vault_id,current_revision,body_cache
-             from knowledge_documents
-            where space_id=$1 and id=any($2::uuid[])`,
-          [input.spaceId, documentIds],
-        )
-      : { rows: [] as DocumentRow[] };
+    const documentRows: KnowledgeDocumentBodyRow[] = documentIds.length
+      ? await readKnowledgeDocumentBodies(db, {
+          spaceId: input.spaceId,
+          documentIds,
+        })
+      : [];
     const governance = new Map(
       ranked.map((hit) => [
         hit.documentId,
@@ -780,7 +777,7 @@ export function registerAnswerRoutes(
       : undefined;
     const bodies = new Map<string, string>();
     if (asOf && store)
-      for (const row of documents.rows) {
+      for (const row of documentRows) {
         const body = await documentBodyAt(
           store,
           asOf.revision,
@@ -789,7 +786,7 @@ export function registerAnswerRoutes(
         if (body !== null) bodies.set(row.id, body);
       }
     const contextDocuments = new Map<string, AnswerContextDocument>(
-      documents.rows
+      documentRows
         .filter((row) => !asOf || bodies.has(row.id))
         .map((row) => [
           row.id,
@@ -952,16 +949,12 @@ export function registerAnswerRoutes(
     try {
       const after = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
       const cited = [...citations.values()];
-      const current = await db.pool.query<{
-        id: string;
-        current_revision: string;
-      }>(
-        `select id,current_revision from knowledge_documents
-          where space_id=$1 and id=any($2::uuid[])`,
-        [input.spaceId, cited.map((c) => c.documentId)],
-      );
+      const current = await readKnowledgeDocumentRevisions(db, {
+        spaceId: input.spaceId,
+        documentIds: cited.map((c) => c.documentId),
+      });
       const revisionNow = new Map(
-        current.rows.map((row) => [row.id, row.current_revision]),
+        current.map((row) => [row.id, row.current_revision]),
       );
       const unchanged =
         searchPostInferenceAuthorityUnchanged(

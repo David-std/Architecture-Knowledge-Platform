@@ -4,6 +4,12 @@ import {
   ASSURANCE_DETECTORS,
   IMPLEMENTED_ASSURANCE_DETECTORS,
   cancelAssuranceRun,
+  listAssuranceFindings,
+  listAssuranceRunFindings,
+  listAssuranceRuns,
+  readAssuranceFindingScope,
+  readAssuranceRun,
+  readAssuranceRunScope,
   requestAssuranceFindingAction,
   resolveAuthorizedVaultScope,
   submitAssuranceRun,
@@ -202,18 +208,12 @@ export function registerAssuranceRoutes(
       ) {
         return;
       }
-      const runs = await db.pool.query(
-        `select id,space_id,vault_id,trigger,detectors,status,idempotency_key,
-                cursor,attempts,max_attempts,lease_owner,lease_expires_at,
-                cancel_requested_at,next_attempt_at,started_at,completed_at,
-                error,result_summary,created_at,updated_at
-           from assurance_runs
-          where space_id=$1 and vault_id=$2
-          order by created_at desc
-          limit $3`,
-        [parsed.data.spaceId, parsed.data.vaultId, parsed.data.limit],
-      );
-      return { runs: runs.rows };
+      const runs = await listAssuranceRuns(db, {
+        spaceId: parsed.data.spaceId,
+        vaultId: parsed.data.vaultId,
+        limit: parsed.data.limit,
+      });
+      return { runs };
     },
   );
 
@@ -224,16 +224,7 @@ export function registerAssuranceRoutes(
       if (!UUID.safeParse(request.params.id).success) {
         return reply.code(400).send({ code: "INVALID_ASSURANCE_RUN_ID" });
       }
-      const run = await db.pool.query(
-        `select id,space_id,vault_id,trigger,detectors,status,idempotency_key,
-                cursor,attempts,max_attempts,lease_owner,lease_expires_at,
-                cancel_requested_at,next_attempt_at,started_at,completed_at,
-                error,result_summary,created_at,updated_at
-           from assurance_runs
-          where id=$1`,
-        [request.params.id],
-      );
-      const row = run.rows[0];
+      const row = await readAssuranceRun(db, request.params.id);
       if (!row) {
         return reply.code(404).send({ code: "ASSURANCE_RUN_NOT_FOUND" });
       }
@@ -249,18 +240,8 @@ export function registerAssuranceRoutes(
       ) {
         return;
       }
-      const findings = await db.pool.query(
-        `select id,detector,detector_version,severity,category,scope_id,
-                target_ids,evidence_refs evidence_ids,support_set_ids,code,
-                summary,status,proposed_action,revision_set,metadata,
-                first_seen_at,last_seen_at,resolved_at
-           from assurance_findings
-          where run_id=$1
-          order by last_seen_at,id
-          limit 1000`,
-        [request.params.id],
-      );
-      return { run: row, findings: findings.rows };
+      const findings = await listAssuranceRunFindings(db, request.params.id);
+      return { run: row, findings };
     },
   );
 
@@ -287,38 +268,16 @@ export function registerAssuranceRoutes(
       ) {
         return;
       }
-      const findings = await db.pool.query(
-        `select id,run_id,detector,detector_version,severity,category,scope_id,
-                target_ids,evidence_refs evidence_ids,support_set_ids,code,
-                summary,status,proposed_action,revision_set,metadata,
-                first_seen_at,last_seen_at,resolved_at
-           from assurance_findings
-          where space_id=$1 and vault_id=$2
-            and ($3::text is null or status=$3)
-            and ($4::text is null or detector=$4)
-            and ($5::text is null or severity=$5)
-            and ($6::text is null or category=$6)
-          order by
-            case severity
-              when 'CRITICAL' then 1
-              when 'HIGH' then 2
-              when 'MEDIUM' then 3
-              when 'LOW' then 4
-              else 5
-            end,
-            last_seen_at desc,id
-          limit $7`,
-        [
-          parsed.data.spaceId,
-          parsed.data.vaultId,
-          parsed.data.status ?? null,
-          parsed.data.detector ?? null,
-          parsed.data.severity ?? null,
-          parsed.data.category ?? null,
-          parsed.data.limit,
-        ],
-      );
-      return { findings: findings.rows };
+      const findings = await listAssuranceFindings(db, {
+        spaceId: parsed.data.spaceId,
+        vaultId: parsed.data.vaultId,
+        status: parsed.data.status ?? null,
+        detector: parsed.data.detector ?? null,
+        severity: parsed.data.severity ?? null,
+        category: parsed.data.category ?? null,
+        limit: parsed.data.limit,
+      });
+      return { findings };
     },
   );
 
@@ -336,13 +295,7 @@ export function registerAssuranceRoutes(
           issues: parsed.error.issues,
         });
       }
-      const current = await db.pool.query<{
-        space_id: string;
-        vault_id: string;
-      }>("select space_id,vault_id from assurance_findings where id=$1", [
-        request.params.id,
-      ]);
-      const scope = current.rows[0];
+      const scope = await readAssuranceFindingScope(db, request.params.id);
       if (!scope) {
         return reply.code(404).send({ code: "ASSURANCE_FINDING_NOT_FOUND" });
       }
@@ -404,13 +357,7 @@ export function registerAssuranceRoutes(
           issues: parsed.error.issues,
         });
       }
-      const current = await db.pool.query<{
-        space_id: string;
-        vault_id: string;
-      }>("select space_id,vault_id from assurance_findings where id=$1", [
-        request.params.id,
-      ]);
-      const scope = current.rows[0];
+      const scope = await readAssuranceFindingScope(db, request.params.id);
       if (!scope) {
         return reply.code(404).send({ code: "ASSURANCE_FINDING_NOT_FOUND" });
       }
@@ -481,13 +428,7 @@ export function registerAssuranceRoutes(
       if (!UUID.safeParse(request.params.id).success) {
         return reply.code(400).send({ code: "INVALID_ASSURANCE_RUN_ID" });
       }
-      const run = await db.pool.query<{
-        space_id: string;
-        vault_id: string;
-      }>("select space_id,vault_id from assurance_runs where id=$1", [
-        request.params.id,
-      ]);
-      const row = run.rows[0];
+      const row = await readAssuranceRunScope(db, request.params.id);
       if (!row) {
         return reply.code(404).send({ code: "ASSURANCE_RUN_NOT_FOUND" });
       }

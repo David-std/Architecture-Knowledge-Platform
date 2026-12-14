@@ -49,6 +49,53 @@ describe("query planner", () => {
     });
   });
 
+  it("derives intent from the query shape so routing and shape agree", () => {
+    const cases = [
+      "What is the difference between a loan and a hold?",
+      "Haz una síntesis de las quejas recibidas.",
+      "Trace which documents rely on the old policy.",
+      "Which reports sit downstream of the nightly export?",
+      "verify the source of this claim",
+    ];
+    for (const query of cases) {
+      const plan = planQuery(query);
+      const shape = classifyQueryShape(query);
+      expect(plan.shape).toMatchObject(shape);
+    }
+    expect(planQuery(cases[0]!).intent).toBe("COMPARISON");
+    expect(planQuery(cases[1]!).intent).toBe("GLOBAL_SYNTHESIS");
+    expect(planQuery(cases[2]!).intent).toBe("IMPACT_ANALYSIS");
+    expect(planQuery(cases[3]!).intent).toBe("IMPACT_ANALYSIS");
+    expect(planQuery(cases[4]!).intent).toBe("SOURCE_VERIFICATION");
+  });
+
+  it("orders shape signals structurally: identifier, relation chain, comparison, corpus, code, source, process", () => {
+    // A literal identifier outranks every word-level cue.
+    expect(planQuery("verify the source of POL-07 impact").intent).toBe(
+      "EXACT_LOOKUP",
+    );
+    // A relation chain or comparison outranks code and source cue words.
+    expect(planQuery("trace the source of the file change").intent).toBe(
+      "IMPACT_ANALYSIS",
+    );
+    expect(planQuery("compare the source file versions").intent).toBe(
+      "COMPARISON",
+    );
+    // Source verification outranks a work-process cue.
+    expect(planQuery("verify the evidence for this task").intent).toBe(
+      "SOURCE_VERIFICATION",
+    );
+    expect(planQuery("who owns this workflow?").intent).toBe(
+      "WORKFLOW_EXECUTION",
+    );
+    // Runtime shape signals add context but do not select the intent.
+    expect(
+      planQuery("what are the opening hours?", {
+        queryShape: { multiHop: true, sourceVerification: true },
+      }).intent,
+    ).toBe("CONCEPTUAL");
+  });
+
   it("does not treat dependency vocabulary alone as impact analysis", () => {
     const policyRationale = planQuery(
       "Why do dependencies point inward toward domain policies?",

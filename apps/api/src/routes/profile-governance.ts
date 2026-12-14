@@ -9,6 +9,8 @@ import {
 import { classifyKnowledgeProfileCompatibility } from "@akp/contracts/knowledge-profile-compatibility";
 import {
   getKnowledgeProfileRevision,
+  listKnowledgeProfileRevisionsWithLatestDryRun,
+  readLatestKnowledgeProfileDryRun,
   resolveAuthorizedVaultScope,
   resolveKnowledgeProfileBinding,
   type Postgres,
@@ -149,31 +151,15 @@ export function registerProfileGovernanceRoutes(
       if (!(await authorizeProfileAdmin(db, actorOf(request), scope, reply))) {
         return;
       }
-      const revisions = await db.pool.query(
-        `
-        select p.id,p.profile_id,p.version,p.profile_hash,p.status,
-               p.compatibility_class,p.supersedes_revision_id,p.created_by,
-               p.validated_at,p.activated_at,p.superseded_at,p.retired_at,
-               p.created_at,p.updated_at,
-               d.id latest_dry_run_id,d.compatibility_class latest_compatibility_class,
-               d.affected_document_count,d.corpus_revision,d.created_at latest_dry_run_at
-          from knowledge_profile_revisions p
-          left join lateral (
-            select id,compatibility_class,affected_document_count,corpus_revision,created_at
-              from schema_dry_runs
-             where profile_revision_id=p.id and space_id=p.space_id and vault_id=p.vault_id
-             order by created_at desc limit 1
-          ) d on true
-         where p.space_id=$1 and p.vault_id=$2
-         order by p.created_at desc,p.id
-        `,
-        [scope.spaceId, scope.vaultId],
+      const revisions = await listKnowledgeProfileRevisionsWithLatestDryRun(
+        db,
+        { spaceId: scope.spaceId, vaultId: scope.vaultId },
       );
       return {
         spaceId: scope.spaceId,
         vaultId: scope.vaultId,
         active: await effectiveProfile(db, scope.spaceId, scope.vaultId),
-        revisions: revisions.rows,
+        revisions,
       };
     },
   );
@@ -200,19 +186,14 @@ export function registerProfileGovernanceRoutes(
           .code(404)
           .send({ code: "KNOWLEDGE_PROFILE_REVISION_NOT_FOUND" });
       }
-      const dryRun = await db.pool.query(
-        `
-        select id,compatibility_class,affected_document_count,corpus_revision,
-               compatibility_status,report,created_at
-          from schema_dry_runs
-         where space_id=$1 and vault_id=$2 and profile_revision_id=$3
-         order by created_at desc limit 1
-        `,
-        [scope.spaceId, scope.vaultId, revision.id],
-      );
+      const latestDryRun = await readLatestKnowledgeProfileDryRun(db, {
+        spaceId: scope.spaceId,
+        vaultId: scope.vaultId,
+        profileRevisionId: revision.id,
+      });
       return {
         ...revision,
-        latestDryRun: dryRun.rows[0] ?? null,
+        latestDryRun: latestDryRun ?? null,
         active:
           (await effectiveProfile(db, scope.spaceId, scope.vaultId))
             .revisionId === revision.id,
