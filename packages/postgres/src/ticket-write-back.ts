@@ -392,17 +392,6 @@ export async function configureTicketWriteBack(
   }
 }
 
-export async function readTicketWriteBackConfig(
-  db: Postgres,
-  connectorId: string,
-): Promise<TicketWriteBackConfig | null> {
-  const result = await db.pool.query<Record<string, unknown>>(
-    "select * from ticket_write_back_connectors where connector_id=$1",
-    [connectorId],
-  );
-  return result.rows[0] ? normalizeConfig(result.rows[0]) : null;
-}
-
 // --- Policy -----------------------------------------------------------------
 
 async function vaultPolicyRules(
@@ -1196,4 +1185,44 @@ export async function finishTicketWriteIntent(
   } finally {
     client.release();
   }
+}
+
+/** The scope and write-back state of one provider connector. */
+export async function readTicketWriteConnector(
+  db: Postgres,
+  connectorId: string,
+): Promise<{
+  id: string;
+  spaceId: string;
+  vaultId: string;
+  provider: string;
+  connectorMode: string;
+  state: string;
+  writeBack: string;
+  config: TicketWriteBackConfig | null;
+} | null> {
+  const result = await db.pool.query<Record<string, unknown>>(
+    `select r.id,r.space_id,r.vault_id,r.source_system,r.connector_mode,
+            r.state,r.descriptor->>'writeBack' write_back,
+            w.connector_id w_connector_id,w.enabled,w.mode,
+            w.write_credential_ref,w.authorization_scheme,w.updated_at
+       from source_connector_registrations r
+       left join ticket_write_back_connectors w on w.connector_id=r.id
+      where r.id=$1`,
+    [connectorId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    spaceId: String(row.space_id),
+    vaultId: String(row.vault_id),
+    provider: String(row.source_system),
+    connectorMode: String(row.connector_mode),
+    state: String(row.state),
+    writeBack: text(row.write_back) ?? "NONE",
+    config: row.w_connector_id
+      ? normalizeConfig({ ...row, connector_id: row.id })
+      : null,
+  };
 }

@@ -4444,7 +4444,9 @@ paths:
         operator-owned credential reference and non-secret provider
         configuration are persisted; provider secret bytes remain outside AKP
         durable state. Provider projections remain UNTRUSTED_EXTERNAL
-        references and write-back is disabled. Polling is always available.
+        references and write-back is disabled until an operator configures
+        it through /v1/source-connectors/{id}/write-back with a separate
+        write credential reference. Polling is always available.
         For Linear only, an optional webhookSecretRef enables authenticated
         provider webhook ingestion without persisting the signing secret.
         Native Jira Cloud webhooks remain polling-only in this direct mode.
@@ -4494,6 +4496,266 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/source-connectors/{id}/write-back:
+    get:
+      tags: [Sources]
+      operationId: getTicketWriteBack
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      description: >
+        Governed ticket write-back state of a Jira or Linear provider
+        connector: whether it is enabled, its DRY_RUN or LIVE mode, the write
+        credential reference name and the declared writeBack capability.
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+      responses:
+        "200":
+          description: Write-back configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteBackConfig" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Sources]
+      operationId: configureTicketWriteBack
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      description: >
+        Enable or disable bounded ticket write-back (comment, transition to the
+        in-progress category, close) for one provider connector. Off by
+        default. writeCredentialRef names an operator-owned secret and must
+        differ from the connector's read credentialRef; the read path stays
+        read-only. The connector's declared writeBack capability becomes
+        BOUNDED_ACTIONS only while enabled. mode defaults to DRY_RUN, which
+        records the exact provider request without sending it.
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled, writeCredentialRef]
+              properties:
+                enabled: { type: boolean }
+                writeCredentialRef:
+                  {
+                    type: string,
+                    pattern: "^[A-Z][A-Z0-9_]{1,127}$",
+                    description: "Environment/secret-store reference of the write credential, never the secret itself.",
+                  }
+                mode: { type: string, enum: [DRY_RUN, LIVE], default: DRY_RUN }
+                authorizationScheme:
+                  { type: string, enum: [RAW, BASIC, BEARER] }
+      responses:
+        "200":
+          description: Write-back configuration after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteBackConfig" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          {
+            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference.",
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Error" } },
+              },
+          }
+
+  /v1/ticket-write-back/policies:
+    get:
+      tags: [Sources]
+      operationId: listTicketWritePolicies
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      description: >
+        Ticket write policy of one vault: the stored per-vault and
+        per-principal rules and the vault defaults that apply to a principal
+        without its own rule. Without rules every action requires approval.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [Sources]
+      operationId: upsertTicketWritePolicy
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      description: >
+        Set ALLOW, REQUIRE_APPROVAL or DENY for one action type in a vault,
+        optionally for one agent principal (a principal rule wins over the
+        vault rule). CLOSE cannot be ALLOW: closing a ticket always needs a
+        human decision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, vaultId, actionType, decision]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                agentPrincipalId: { type: [string, "null"], format: uuid }
+                actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+                decision:
+                  { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          {
+            description: "TICKET_CLOSE_REQUIRES_APPROVAL: CLOSE cannot be allowed without approval.",
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Error" } },
+              },
+          }
+
+  /v1/ticket-write-back/intents:
+    get:
+      tags: [Sources]
+      operationId: listTicketWriteIntents
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      description: >
+        Durable ticket write intents of one vault, newest first, with their
+        policy decision, approval, conflict check, exact provider request
+        (without credentials) and outcome. Filter by status, e.g.
+        status=PENDING_APPROVAL for the approval queue.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: status,
+            in: query,
+            required: false,
+            description: "Comma-separated intent statuses.",
+            schema: { type: string },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+      responses:
+        "200":
+          description: Write intents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [intents]
+                properties:
+                  intents:
+                    type: array
+                    items: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/ticket-write-back/intents/{id}:
+    get:
+      tags: [Sources]
+      operationId: getTicketWriteIntent
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+      responses:
+        "200":
+          description: Write intent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/ticket-write-back/intents/{id}/decision:
+    post:
+      tags: [Sources]
+      operationId: decideTicketWriteIntent
+      x-akp-permission: admin
+      x-akp-requires-unrestricted-space: true
+      x-akp-requires-vault-scope: true
+      x-akp-requires-human-principal: true
+      description: >
+        Approve or reject a PENDING_APPROVAL write intent. Requires a human
+        principal with admin over the whole vault; agent principals are
+        refused. An approved intent is executed by the worker after a fresh
+        conflict check.
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                reason: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "200":
+          description: The decided intent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /hooks/source-connectors/{id}/provider-events:
     post:
@@ -5434,6 +5696,92 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    TicketWriteBackConfig:
+      type: object
+      required: [connectorId, provider, writeBack, enabled]
+      properties:
+        connectorId: { type: string, format: uuid }
+        provider: { type: string, enum: [jira, linear] }
+        writeBack: { type: string, enum: [NONE, BOUNDED_ACTIONS] }
+        enabled: { type: boolean }
+        mode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
+        writeCredentialRef: { type: [string, "null"] }
+        authorizationScheme:
+          { type: [string, "null"], enum: [RAW, BASIC, BEARER, null] }
+    TicketWriteIntent:
+      type: object
+      required:
+        [
+          id,
+          provider,
+          ticketKey,
+          actionType,
+          reason,
+          policyDecision,
+          status,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        spaceId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        connectorId: { type: string, format: uuid }
+        provider: { type: string, enum: [jira, linear] }
+        ticketKey: { type: string }
+        objectId: { type: string }
+        externalRefId: { type: [string, "null"], format: uuid }
+        actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+        targetCategory:
+          { type: [string, "null"], enum: [IN_PROGRESS, DONE, null] }
+        commentBody:
+          {
+            type: [string, "null"],
+            description: "Sanitized comment built only from AKP's structured handoff record.",
+          }
+        reason:
+          { type: string, enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION] }
+        sessionId: { type: [string, "null"], format: uuid }
+        claimId: { type: [string, "null"], format: uuid }
+        workspaceEventId: { type: [string, "null"] }
+        evidenceRefs: { type: array, items: {} }
+        agentPrincipalId: { type: [string, "null"], format: uuid }
+        policyDecision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+        status:
+          type: string
+          enum:
+            [
+              PENDING_APPROVAL,
+              READY,
+              EXECUTING,
+              SUCCEEDED,
+              SKIPPED,
+              CONFLICT,
+              FAILED,
+              DRY_RUN,
+              DENIED,
+              REJECTED,
+            ]
+        observed:
+          {
+            type: object,
+            description: "Ticket version, status and assignee AKP observed when it planned the write.",
+          }
+        executionMode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
+        attempts: { type: integer, minimum: 0 }
+        providerRequest:
+          {
+            type: [object, "null"],
+            description: "Exact provider request (method, url, body) without the authorization header.",
+          }
+        providerResponse: { type: [object, "null"] }
+        providerStatusCode: { type: [integer, "null"] }
+        outcomeCode: { type: [string, "null"] }
+        decidedByPrincipalId: { type: [string, "null"], format: uuid }
+        decisionReason: { type: [string, "null"] }
+        decidedAt: { type: [string, "null"], format: date-time }
+        executedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     SourcePassageCandidate:
       type: object
       additionalProperties: false

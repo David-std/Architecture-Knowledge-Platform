@@ -1302,6 +1302,67 @@ export function createMcpServer(): McpServer {
       ),
   );
 
+  server.registerTool(
+    "akp_list_ticket_write_intents",
+    {
+      description:
+        "List governed Jira/Linear ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue.",
+      inputSchema: {
+        spaceId: z.string().guid(),
+        vaultId: z.string().guid(),
+        status: z
+          .array(
+            z.enum([
+              "PENDING_APPROVAL",
+              "READY",
+              "EXECUTING",
+              "SUCCEEDED",
+              "SKIPPED",
+              "CONFLICT",
+              "FAILED",
+              "DRY_RUN",
+              "DENIED",
+              "REJECTED",
+            ]),
+          )
+          .max(10)
+          .optional(),
+        limit: z.number().int().min(1).max(200).default(50),
+      },
+    },
+    async ({ spaceId, vaultId, status, limit }) => {
+      const query = new URLSearchParams({
+        spaceId,
+        vaultId,
+        limit: String(limit),
+        ...(status?.length ? { status: status.join(",") } : {}),
+      });
+      return textResult(await api(`/v1/ticket-write-back/intents?${query}`));
+    },
+  );
+
+  server.registerTool(
+    "akp_decide_ticket_write_intent",
+    {
+      description:
+        "Approve or reject a pending ticket write intent. The API accepts only a human principal with admin over the whole vault; an agent cannot approve its own ticket write.",
+      inputSchema: {
+        intentId: z.string().guid(),
+        decision: z.enum(["APPROVE", "REJECT"]),
+        reason: z.string().trim().min(1).max(2000),
+        idempotencyKey: z.string().min(8).max(200),
+      },
+    },
+    async ({ intentId, decision, reason, idempotencyKey }) =>
+      textResult(
+        await writeApi(
+          `/v1/ticket-write-back/intents/${encodeURIComponent(intentId)}/decision`,
+          idempotencyKey,
+          { decision, reason },
+        ),
+      ),
+  );
+
   return server;
 }
 
