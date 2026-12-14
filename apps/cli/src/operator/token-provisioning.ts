@@ -1,29 +1,6 @@
-import "dotenv/config";
 import { createHash } from "node:crypto";
-import pg from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
-const token = process.env.AKP_API_TOKEN;
-const scopeJson = process.env.AKP_API_TOKEN_SCOPES;
-if (!databaseUrl) throw new Error("DATABASE_URL is required.");
-if (!token || token.length < 24 || token === "dev-admin-token") {
-  throw new Error(
-    "AKP_API_TOKEN must be a non-default secret of at least 24 characters.",
-  );
-}
-if (!scopeJson) {
-  throw new Error(
-    "AKP_API_TOKEN_SCOPES is required. Persist explicit least-privilege token scopes rather than inheriting all memberships.",
-  );
-}
-let scopes: unknown;
-try {
-  scopes = JSON.parse(scopeJson);
-} catch {
-  throw new Error("AKP_API_TOKEN_SCOPES must be valid JSON.");
-}
-
-const permissions = new Set([
+const PERMISSIONS = new Set([
   "knowledge:read",
   "source:read",
   "source:write",
@@ -32,11 +9,25 @@ const permissions = new Set([
   "eval:run",
   "admin",
 ]);
+
 // PostgreSQL's uuid type accepts the complete 128-bit UUID space. Disposable
 // bootstrap identities are deterministic non-versioned values; production
 // registrations may use versioned UUIDs. Validate the canonical shape here and
 // let membership lookup decide whether the identifier exists.
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface ConfiguredTokenScopes {
+  spaces: Array<{
+    spaceId: string;
+    pathPrefix: string | null;
+    permissions: string[];
+  }>;
+}
+
+export interface ConfiguredTokenProvisioning {
+  tokenHash: string;
+  scopes: ConfiguredTokenScopes;
+}
 
 function canonicalPathPrefix(value: unknown): string | null {
   if (value === null) return null;
@@ -60,13 +51,9 @@ function canonicalPathPrefix(value: unknown): string | null {
   return normalized;
 }
 
-function validateScopes(value: unknown): {
-  spaces: Array<{
-    spaceId: string;
-    pathPrefix: string | null;
-    permissions: string[];
-  }>;
-} {
+export function validateConfiguredTokenScopes(
+  value: unknown,
+): ConfiguredTokenScopes {
   if (
     !value ||
     typeof value !== "object" ||
@@ -81,7 +68,7 @@ function validateScopes(value: unknown): {
       throw new Error("Each token scope must be an object.");
     }
     const scope = candidate as Record<string, unknown>;
-    if (typeof scope.spaceId !== "string" || !uuid.test(scope.spaceId)) {
+    if (typeof scope.spaceId !== "string" || !UUID.test(scope.spaceId)) {
       throw new Error("Each token scope requires a valid UUID spaceId.");
     }
     if (!("pathPrefix" in scope)) {
@@ -93,7 +80,7 @@ function validateScopes(value: unknown): {
       !Array.isArray(scope.permissions) ||
       !scope.permissions.length ||
       !scope.permissions.every(
-        (item) => typeof item === "string" && permissions.has(item),
+        (item) => typeof item === "string" && PERMISSIONS.has(item),
       )
     ) {
       throw new Error(
@@ -111,27 +98,33 @@ function validateScopes(value: unknown): {
   return { spaces };
 }
 
-const validatedScopes = validateScopes(scopes);
-
-const hash = createHash("sha256").update(token).digest("hex");
-const client = new pg.Client({ connectionString: databaseUrl });
-await client.connect();
-try {
-  await client.query(
-    `
-    insert into api_tokens(user_id,token_hash,label,scopes)
-    values('00000000-0000-0000-0000-000000000002',$1,'configured local token',$2::jsonb)
-    on conflict(token_hash) do update set revoked_at=null,expires_at=null,scopes=excluded.scopes
-    `,
-    [hash, JSON.stringify(validatedScopes)],
-  );
-  console.log(
-    JSON.stringify({
-      status: "PROVISIONED",
-      tokenHashPrefix: hash.slice(0, 12),
-      scopes: validatedScopes,
-    }),
-  );
-} finally {
-  await client.end();
+/**
+ * Validates the configured bootstrap token and its explicit least-privilege
+ * scopes from the environment. Only the SHA-256 of the token leaves here.
+ */
+export function configuredTokenProvisioning(
+  environment: Record<string, string | undefined>,
+): ConfiguredTokenProvisioning {
+  const token = environment.AKP_API_TOKEN;
+  const scopeJson = environment.AKP_API_TOKEN_SCOPES;
+  if (!token || token.length < 24 || token === "dev-admin-token") {
+    throw new Error(
+      "AKP_API_TOKEN must be a non-default secret of at least 24 characters.",
+    );
+  }
+  if (!scopeJson) {
+    throw new Error(
+      "AKP_API_TOKEN_SCOPES is required. Persist explicit least-privilege token scopes rather than inheriting all memberships.",
+    );
+  }
+  let scopes: unknown;
+  try {
+    scopes = JSON.parse(scopeJson);
+  } catch {
+    throw new Error("AKP_API_TOKEN_SCOPES must be valid JSON.");
+  }
+  return {
+    tokenHash: createHash("sha256").update(token).digest("hex"),
+    scopes: validateConfiguredTokenScopes(scopes),
+  };
 }

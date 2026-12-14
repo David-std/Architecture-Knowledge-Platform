@@ -1364,7 +1364,6 @@ export function registerSessionRoutes(
       evidenceRefs?: string[];
       testOutcomes?: string[];
       questions?: string[];
-      note?: string;
     };
   }>(
     "/v1/sessions/:id/claims/handoff",
@@ -1403,9 +1402,13 @@ export function registerSessionRoutes(
       if (!leaseSeconds) {
         return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
-      const note = request.body.note?.trim();
-      if (note && Buffer.byteLength(note, "utf8") > 2048) {
-        return reply.code(413).send({ code: "HANDOFF_NOTE_TOO_LARGE" });
+      // The free-text `note` was removed in contract 0.3.0; a handoff carries
+      // its state in the structured fields. Reject it rather than drop text.
+      if (Object.hasOwn(request.body, "note")) {
+        return reply.code(400).send({
+          code: "HANDOFF_NOTE_UNSUPPORTED",
+          message: "Use the structured handoff fields, starting with summary.",
+        });
       }
       const structuredRequested = [
         request.body.summary,
@@ -1480,7 +1483,6 @@ export function registerSessionRoutes(
         leaseSeconds,
         actorPrincipalId: actor.principalId,
         ...(handoff ? { handoff } : {}),
-        ...(note ? { note } : {}),
       });
       await audit(
         db,

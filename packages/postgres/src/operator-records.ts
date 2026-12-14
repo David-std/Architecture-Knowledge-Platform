@@ -829,3 +829,21 @@ export async function readOperatorHealthRecords(
     connectorStates: connectorStates.rows,
   };
 }
+
+/**
+ * Stores the configured bootstrap token's hash and explicit scopes for the
+ * local administrator. Re-provisioning the same token restores it: revocation
+ * and expiry are cleared and the scopes replaced. The plaintext token is never
+ * stored.
+ */
+export async function provisionConfiguredApiToken(
+  db: Postgres,
+  input: { tokenHash: string; scopes: unknown },
+): Promise<void> {
+  await db.pool.query(
+    `insert into api_tokens(user_id,token_hash,label,scopes)
+     values('00000000-0000-0000-0000-000000000002',$1,'configured local token',$2::jsonb)
+     on conflict(token_hash) do update set revoked_at=null,expires_at=null,scopes=excluded.scopes`,
+    [input.tokenHash, JSON.stringify(input.scopes)],
+  );
+}

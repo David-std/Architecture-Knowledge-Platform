@@ -27,7 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: pnpm build
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Execute authenticated API and ingest-worker concurrency benchmark
         shell: bash
         run: |

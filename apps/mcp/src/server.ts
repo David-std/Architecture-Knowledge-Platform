@@ -199,7 +199,7 @@ function resolveTokenPrincipalKind(): Promise<string | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.2.0",
+    version: "0.3.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
@@ -562,7 +562,6 @@ export function createMcpServer(): McpServer {
         evidenceRefs: z.array(z.string().min(1).max(1000)).max(100).optional(),
         testOutcomes: z.array(z.string().min(1).max(2000)).max(50).optional(),
         questions: z.array(z.string().min(1).max(2000)).max(50).optional(),
-        note: z.string().max(2048).optional(),
         idempotencyKey: z.string().min(8).max(200),
       },
     },

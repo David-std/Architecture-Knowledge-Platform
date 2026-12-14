@@ -87,7 +87,7 @@ byte count and SHA-256 only. Raw content itself is not sanitized, so this
 capability must remain disabled unless the deployment explicitly accepts that
 egress.
 
-The CLI command is deliberately separate from the existing metadata command:
+The CLI command is deliberately separate from the sanitized audit export:
 
 ```text
 akp evidence export-raw --vault-id <uuid> --evidence-id <uuid> \
@@ -96,5 +96,6 @@ akp evidence export-raw --vault-id <uuid> --evidence-id <uuid> \
 
 It refuses missing selectors, traversal, symlink escape and overwrite. Without
 `--output`, it cancels the body and prints only the verified response digest
-and byte metadata. The existing `akp evidence export` command remains the
-sanitized locator-manifest operation.
+and byte metadata. Sanitized locator-filtered metadata comes from
+`akp audit export --vault-id <uuid> --locator <json> --confirm EXPORT_SANITIZED_AUDIT_BUNDLE`
+without `--output`.

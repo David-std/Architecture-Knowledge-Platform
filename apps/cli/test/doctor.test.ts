@@ -9,7 +9,7 @@ import {
   renderDoctorReport,
   syntheticFixtureResidueCheck,
   type DoctorReport,
-} from "./doctor.js";
+} from "../src/operator/doctor.js";
 
 describe("doctor rendering", () => {
   it("returns the worst bounded status for machine automation", () => {

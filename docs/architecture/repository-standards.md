@@ -20,7 +20,7 @@ AKP is a **modular monolith** with API, worker, extractor, Web and operational M
 | `apps/extractor`                                                    | file parsing/OCR and source locations               | approved claims, vector search                           |
 | `apps/mcp`, `apps/cli`, `apps/web`                                  | clients/operator interfaces                         | separate authorization/truth systems                     |
 
-**Existing exception to address:** CLI directly imports `@akp/postgres` and `@akp/vault-importer`, whereas the architecture overview calls it an API client. Identify CLI bootstrap/maintenance tasks before moving them to shared application use cases. This is debt, not justification for duplicate logic.
+**Operator entry point:** the `akp` client (`apps/cli/src`, outside `operator/`) reaches the node only through the authenticated API; the `cli-client-must-use-api` rule in `dependency-cruiser.cjs` fails `pnpm boundaries` if it imports `@akp/postgres`, `@akp/vault-importer`, `@akp/git-store` or `@akp/object-store`. Work that intentionally needs the node's own database or filesystem (migrations, bootstrap token, read-only vault import, membership bootstrap, terminal reconciliation, doctor) lives only in `akp-operator` (`apps/cli/src/operator/`), which accepts an explicit `DATABASE_URL` and refuses a non-loopback database host without `--allow-remote-database`. See [local operations](../runbooks/local-operations.md#operator-entry-point).
 
 ## Dependencies and enforceable gates
 

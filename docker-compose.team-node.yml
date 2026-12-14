@@ -27,7 +27,16 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
-    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    # The compose service name is the node's own database on its private
+    # network, so the operator entry point is told so explicitly.
+    command:
+      [
+        "node_modules/.bin/tsx",
+        "apps/cli/src/operator/main.ts",
+        "--allow-remote-database",
+        "db",
+        "migrate",
+      ]
     restart: "no"
 
   api:

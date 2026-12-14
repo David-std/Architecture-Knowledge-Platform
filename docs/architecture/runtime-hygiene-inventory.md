@@ -17,10 +17,10 @@ The reporter was re-run on this branch and, for the baseline, on a checkout of `
 
 | Indicator                               | S0 (`c2e1552e`) | Before the S2 sweep | After the S2 sweep | Now (2026-12-14) |
 | --------------------------------------- | --------------: | ------------------: | -----------------: | ---------------: |
-| Tracked JS/TS/Python files in apps/pkgs |             518 |                 696 |                672 |              795 |
-| Approximate source lines                |         197,522 |             266,921 |            244,474 |          268,056 |
+| Tracked JS/TS/Python files in apps/pkgs |             518 |                 696 |                672 |              805 |
+| Approximate source lines                |         197,522 |             266,921 |            244,474 |          269,100 |
 | Product files ≥ 650 lines               |              54 |                  57 |                 57 |               63 |
-| Identifier-only possible-unused exports |             566 |                 704 |                698 |              775 |
+| Identifier-only possible-unused exports |             566 |                 704 |                698 |              781 |
 | `apps/api/src/routes/search.ts` lines   |           5,546 |               6,406 |                415 |              683 |
 
 Line and file counts grew with S3 and S4 work, so they say little about coupling. The comparison below uses what each S0 concern depended on, measured with `git grep` and the package manifests.
@@ -35,19 +35,19 @@ Line and file counts grew with S3 and S4 work, so they say little about coupling
 | Marker and Chunkr adapters                        | 18 files in `apps/` and `packages/` named them at S0. None does now apart from extractor tests asserting that neither is a candidate.                                                                                                                                                                                                     |
 | Package graph                                     | 49 declared internal edges at S0, 44 now. `@akp/graph` and `@akp/policy` are gone; the edges `@akp/mcp` → `@akp/application`, `@akp/postgres` → `@akp/domain`, `@akp/git-store` → `@akp/domain` and `@akp/validation` → `@akp/contracts` were removed. `@akp/evaluation` now depends on `@akp/retrieval`, which owns the Writer contract. |
 | Duplicate path-scope rule in temporal truth reads | The temporal truth store compared prefixes with its own `startsWith`, which let `security/../finance/plan.md` match `security`. It now uses `pathMatchesVaultPrefix`, the rule of every other retrieval hop (`ead4df7c`).                                                                                                                 |
+| CLI is a database client                          | The `akp` client imports no database package (`e6b4d1d8`, S5.5). `@akp/postgres` and `@akp/vault-importer` are imported only by the three files of the separate `akp-operator` entry point in `apps/cli/src/operator/`.                                                                                                                   |
 
 ### Coupling that remains
 
-| Concern                                                        | Where                                                                                                                                                    | Owner          |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| CLI imports `@akp/postgres` and `@akp/vault-importer` directly | 3 files in `apps/cli/src`                                                                                                                                | S5.5           |
-| Vault importer parses, stores and projects                     | `packages/vault-importer/src/index.ts` (2,572 lines, 33 query call sites) writes documents and knowledge units; `@akp/indexing` imports its link parsers | S5.3 below     |
-| Two knowledge-unit projection writers with different rules     | `@akp/indexing`: the full rebuild and the incremental `rebuildChangedUnits` differ in source attribution and superseded documents                        | S5.3 below     |
-| Publication business flow in an HTTP route                     | `apps/api/src/routes/reviews.ts` (2,004 lines); its SQL is in `@akp/postgres/review-records.ts`, the flow is not in `@akp/application`                   | S5.3 below     |
-| Truth-state rules inside the persistence adapter               | `packages/postgres/src/temporal-truth.ts` (2,687 lines)                                                                                                  | S5.3 below     |
-| Retrieval engine wiring in the API app                         | `apps/api/src/retrieval/query-knowledge.ts` (2,442 lines)                                                                                                | S5.2 follow-up |
-| Worker issues SQL directly                                     | 46 call sites in 9 files of `apps/worker/src` (35 at S0)                                                                                                 | not assigned   |
-| Contract surface size                                          | `packages/contracts/src/index.ts` (1,371 to 1,736 lines)                                                                                                 | S5.6           |
+| Concern                                                    | Where                                                                                                                                                    | Owner          |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Vault importer parses, stores and projects                 | `packages/vault-importer/src/index.ts` (2,572 lines, 33 query call sites) writes documents and knowledge units; `@akp/indexing` imports its link parsers | S5.3 below     |
+| Two knowledge-unit projection writers with different rules | `@akp/indexing`: the full rebuild and the incremental `rebuildChangedUnits` differ in source attribution and superseded documents                        | S5.3 below     |
+| Publication business flow in an HTTP route                 | `apps/api/src/routes/reviews.ts` (2,004 lines); its SQL is in `@akp/postgres/review-records.ts`, the flow is not in `@akp/application`                   | S5.3 below     |
+| Truth-state rules inside the persistence adapter           | `packages/postgres/src/temporal-truth.ts` (2,687 lines)                                                                                                  | S5.3 below     |
+| Retrieval engine wiring in the API app                     | `apps/api/src/retrieval/query-knowledge.ts` (2,442 lines)                                                                                                | S5.2 follow-up |
+| Worker issues SQL directly                                 | 46 call sites in 9 files of `apps/worker/src` (35 at S0)                                                                                                 | not assigned   |
+| Contract surface size                                      | `packages/contracts/src/index.ts` (1,371 to 1,736 lines)                                                                                                 | S5.6           |
 
 ## 1. Names carrying evaluation or iteration labels
 

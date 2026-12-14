@@ -81,8 +81,8 @@ jobs:
           EOF
           git -C "$AKP_MANAGED_REPO" add --all
           git -C "$AKP_MANAGED_REPO" commit -m "test: initialize resilience repository"
-      - run: pnpm db:migrate
-      - run: pnpm auth:provision
+      - run: pnpm akp-operator db migrate
+      - run: pnpm akp-operator token provision
       - name: Validate durable leasing, fencing, retry and quarantine
         run: |
           pnpm --filter @akp/postgres exec vitest run test/outbox.integration.test.ts

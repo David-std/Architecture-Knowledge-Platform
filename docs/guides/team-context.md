@@ -114,7 +114,7 @@ Claim scopes are NFC-normalized, reject backslashes, duplicate separators and tr
 
 If a context authority changes mid-operation, strict workflows return `CONTEXT_REVISION_CHANGED` and the participant should bootstrap again.
 
-Use `pnpm akp doctor --format human` to inspect revision parity and operational state. Backup/recovery procedures are documented in the [Operations/Recovery Guide](operations-recovery.md).
+Use `pnpm akp-operator doctor --format human` to inspect revision parity and operational state. Backup/recovery procedures are documented in the [Operations/Recovery Guide](operations-recovery.md).
 
 ## Example
 

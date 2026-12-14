@@ -88,7 +88,7 @@ Community and PPR results are derived orientation/ranking signals. They do not c
 
 A failed graph build does not replace the active good revision. The revision lifecycle separates requested, built, active, stale and failed states.
 
-Graph projections are rebuildable from canonical/source state. The integration recovery fixture deletes projection rows, nodes, edges and relationship assertions, rebuilds the same deterministic source artifact, and requires normalized semantic graph equivalence; generated database UUIDs are not treated as graph meaning. Backup manifests classify graph nodes/edges and community projections as derived state; after restore, run the supported projection rebuild and verify graph-domain health with `pnpm akp doctor --format human`.
+Graph projections are rebuildable from canonical/source state. The integration recovery fixture deletes projection rows, nodes, edges and relationship assertions, rebuilds the same deterministic source artifact, and requires normalized semantic graph equivalence; generated database UUIDs are not treated as graph meaning. Backup manifests classify graph nodes/edges and community projections as derived state; after restore, run the supported projection rebuild and verify graph-domain health with `pnpm akp-operator doctor --format human`.
 
 ## Example
 
