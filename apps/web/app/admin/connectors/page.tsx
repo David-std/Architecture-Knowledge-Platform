@@ -44,6 +44,7 @@ type Connector = {
   active_objects: number;
   uncertain_acl_objects: number;
   tombstones: number;
+  withheld_objects?: number;
 };
 
 type HealthResponse = {
@@ -246,7 +247,8 @@ export default async function ConnectorsPage({
                     <br />
                     <small>
                       {connector.descriptor.deletionPropagation ?? "—"} ·
-                      borrados registrados {connector.tombstones}
+                      borrados registrados {connector.tombstones} · retenidos{" "}
+                      {connector.withheld_objects ?? 0}
                     </small>
                   </td>
                 </tr>

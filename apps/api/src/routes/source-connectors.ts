@@ -103,6 +103,17 @@ export const ProviderSourceConnectorRegistrationSchema = z
   })
   .strict()
   .superRefine((value, context) => {
+    // The connector orders the search itself (updated, key) so its checkpoint
+    // stays monotonic; a JQL with its own ORDER BY makes Jira reject the
+    // whole query at the first sync instead of at registration.
+    if (value.jql && /\border\s+by\b/iu.test(value.jql)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["jql"],
+        message:
+          "jql must be a filter without ORDER BY; the connector orders results itself.",
+      });
+    }
     if (value.provider === "jira" && !value.baseUrl) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -683,7 +694,10 @@ export function registerSourceConnectorRoutes(
             ? { kind: "DECLARED", requestsPerMinute: 40 }
             : { kind: "NONE" },
         checkpointModel: "OPAQUE_CURSOR",
-        deletionPropagation: "NONE",
+        // Linear exposes trashed/archived issues; Jira only an ambiguous
+        // missing point read, which withholds instead of tombstoning.
+        deletionPropagation:
+          parsed.data.provider === "linear" ? "TOMBSTONE" : "NONE",
         sourceVersioning: true,
         freshnessSlaSeconds: parsed.data.freshnessSlaSeconds,
         contentTrust: "UNTRUSTED_EXTERNAL",

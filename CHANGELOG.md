@@ -4,6 +4,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- Retrieval lowers documents split into many more units than the other candidates (`documentLengthPrior`, default 0.2, per knowledge base as `hybrid.documentLengthPrior`; 0 restores the previous ranking). On a sealed held-out set lookup R@1 rose from 17/32 to 20/32 and MRR from 0.669 to 0.727 with unchanged near-miss admissions.
 - Evolved AKP into a governed enterprise Context Workspace while preserving Git-backed approved Markdown as canonical knowledge.
 - Added versioned Knowledge Profiles and a first-party Software Delivery Workspace Profile.
 - Added Team Context with independent agent principals, revision pinning, work claims, lease/fencing, structured handoffs, offline snapshots and governed promotion.
@@ -20,6 +21,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Document-kind proposals (prompt `kind-proposal-v5`) ask for one primary kind first and a second kind only when the whole document also serves that kind or the profile's description allows it; on equal confidence the classifier's own order is kept, so the first label it gave stays the primary. The classification benchmark reports "primary correct" and "exact set" separately.
 - Search ranks the lexical hits of a question and its translated variants by each query's own order, so a translation that matches a long document in the other language no longer crowds out the original question's results.
 - The query router derives its intent from the query-shape classifier instead of a separate keyword list, so a plan's intent and shape no longer disagree. Routing accuracy on the generic routing packs rises from 43/84 to 49/84 (development) and 49/84 to 53/84 (new held-out pack); no plan drops the exact, lexical or vector channel. Runtime-supplied shape signals still add context but do not select the intent.
+- Provider-pull connectors detect objects restored at the provider. Tombstones stay in the bounded recheck rotation for 30 days (Linear's trash retention), and a visible point read restores a withheld or tombstoned projection to `ACTIVE` even when its version did not advance, as when a Linear issue leaves the trash (migration 110). Stale pulls still never resurrect a tombstone.
+- Provider-pull connectors withhold a Jira or Linear projection whose authenticated point read no longer returns it (new lifecycle `WITHHELD`, migration 109): it is excluded from every serving path like a tombstone, kept and rechecked, and restored to `ACTIVE` when the provider shows it again. Provider health stays `AVAILABLE` and the checkpoint advances instead of degrading and stalling. Linear trashed or archived issues now become tombstones (`deletionPropagation: TOMBSTONE`). Session and operator lists no longer show references whose provider projection is withheld or tombstoned.
 - With a configured evidence Reader, an admitted quote is re-read on its own before admission by default (`AKP_EVIDENCE_READER_CONFIRM_QUOTE`, now `true`); set it to `false` to restore single-pass admission.
 
 ### Upgrade notes

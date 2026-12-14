@@ -2097,6 +2097,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/provider-absence.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/provider-source-sync.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2748,6 +2753,16 @@
     },
     {
       "path": "db/migrations/107_visual_page_embeddings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/109_source_connector_withheld_lifecycle.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/110_source_connector_visibility_restore.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4967,6 +4982,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/provider-projection-order.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/source-connectors.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5262,6 +5282,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/document-length-prior.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/embedding-input.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5528,6 +5553,11 @@
     },
     {
       "path": "packages/retrieval/test/contextual-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/document-length-prior.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
