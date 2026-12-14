@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "architecture-knowledge-platform",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "transports": ["stdio", "streamable-http"],
   "definitions": {
     "ScopedSearch": {
@@ -1345,11 +1345,6 @@
               "minLength": 1,
               "maxLength": 2000
             }
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 2048,
-            "description": "Legacy compatibility note; prefer structured handoff fields."
           },
           "idempotencyKey": {
             "type": "string",

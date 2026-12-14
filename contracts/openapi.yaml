@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.2.0
+  version: 0.3.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. POST /v1/auth/session is intentionally exempt because it creates a
@@ -1368,10 +1368,6 @@ paths:
                   type: array
                   maxItems: 50
                   items: { type: string, minLength: 1, maxLength: 2000 }
-                note:
-                  type: string
-                  maxLength: 2048
-                  description: Legacy compatibility note; prefer structured handoff fields.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1379,8 +1375,6 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
-        "413":
-          description: Handoff note exceeds the bounded payload size.
         "422":
           description: Handoff target is not authorized for the full session vault.
 
