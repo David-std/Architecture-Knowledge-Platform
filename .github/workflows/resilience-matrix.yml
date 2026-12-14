@@ -131,8 +131,7 @@ jobs:
           test/publication-recovery.integration.test.ts
       - name: Validate semantic provider degradation preserves the active generation
         run: >-
-          pnpm --filter @akp/api exec vitest run
-          --config vitest.integration.config.ts
+          pnpm --filter @akp/indexing exec vitest run
           test/projection-vector-preservation.integration.test.ts
       - name: Validate unavailable document-intelligence provider fails closed
         working-directory: apps/extractor

@@ -12,7 +12,7 @@ import { config } from "dotenv";
 import { Client } from "minio";
 import { Postgres, grantVaultMembership, registerVault } from "@akp/postgres";
 import { BoundedQuestionCandidateTransformer } from "@akp/retrieval";
-import { repositoryPublicationKey } from "../src/projections.js";
+import { repositoryPublicationKey } from "../src/managed-repository.js";
 
 config({
   path: path.resolve(

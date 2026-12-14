@@ -9,7 +9,7 @@ import { GitKnowledgeStore } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
-import { repositoryPublicationKey } from "../src/projections.js";
+import { repositoryPublicationKey } from "../src/managed-repository.js";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 /**

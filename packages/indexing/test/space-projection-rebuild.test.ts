@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Postgres } from "@akp/postgres";
-import { rebuildSpaceProjections } from "../src/projections.js";
+import { rebuildSpaceProjections } from "../src/space-projection-rebuild.js";
 
 describe("vault-scoped structural projections", () => {
   it("persists containers and atomic units without selecting an implicit vector provider", async () => {

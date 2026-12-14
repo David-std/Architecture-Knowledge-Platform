@@ -2,7 +2,7 @@ import { createServer, type AddressInfo, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { Postgres } from "@akp/postgres";
-import { rebuildSpaceProjections } from "../src/projections.js";
+import { rebuildSpaceProjections } from "../src/space-projection-rebuild.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 

@@ -252,11 +252,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/projections.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/reasoning-runtime.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -793,16 +788,6 @@
     },
     {
       "path": "apps/api/test/project-code-isolation.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/projection-vector-preservation.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/projections.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4502,7 +4487,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/space-projection-rebuild.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/vault-embedding-provider.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/indexing/src/vault-index-revision.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4567,12 +4562,22 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/indexing/test/projection-vector-preservation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/indexing/test/source-e5-index.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/indexing/test/source-span-provenance.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/space-projection-rebuild.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

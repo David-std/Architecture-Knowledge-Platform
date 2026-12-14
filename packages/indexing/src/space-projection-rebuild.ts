@@ -1,33 +1,16 @@
-import { createHash } from "node:crypto";
 import { documentArtifactGeneratedSections } from "@akp/contracts";
-import { realpathSync } from "node:fs";
-import path from "node:path";
 import type { Postgres } from "@akp/postgres";
-import type {
-  ManagedChange as IncrementalManagedChange,
-  SynchronizeManagedPathsOptions,
-} from "@akp/indexing";
 import {
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
+import { rebuildCommunityIndex } from "./community-index.js";
+import { buildEmbeddingIndex } from "./embedding-index.js";
+import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import {
-  buildEmbeddingIndex,
-  rebuildCommunityIndex,
-  vaultEmbeddingProvider,
+  assertVaultScope,
   vaultIndexRevisionStatus,
-} from "@akp/indexing";
-import type { GitKnowledgeStore } from "@akp/git-store";
-
-export type ManagedChange = IncrementalManagedChange;
-
-type SharedIndexingModule = typeof import("@akp/indexing");
-let sharedIndexingPromise: Promise<SharedIndexingModule> | undefined;
-
-function sharedIndexing(): Promise<SharedIndexingModule> {
-  sharedIndexingPromise ??= import("@akp/indexing");
-  return sharedIndexingPromise;
-}
+} from "./vault-index-revision.js";
 
 interface IndexedDocument {
   id: string;
@@ -43,56 +26,7 @@ interface IndexedDocument {
   document_artifact_schema_version: string | null;
 }
 
-function assertVaultScope(vaultId: string): void {
-  if (!vaultId.trim()) throw new Error("VAULT_SCOPE_REQUIRED");
-}
-
-export function repositoryPublicationKey(repositoryPath: string): string {
-  const resolved = canonicalLocalPath(repositoryPath);
-  return createHash("sha256").update(resolved).digest("hex");
-}
-
-function canonicalLocalPath(candidate: string): string {
-  let resolved: string;
-  try {
-    resolved = realpathSync.native(candidate);
-  } catch {
-    resolved = path.resolve(candidate);
-  }
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
-}
-
-function pathsOverlap(left: string, right: string): boolean {
-  const relativeLeft = path.relative(left, right);
-  const relativeRight = path.relative(right, left);
-  return (
-    relativeLeft === "" ||
-    relativeRight === "" ||
-    (!relativeLeft.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relativeLeft)) ||
-    (!relativeRight.startsWith(`..${path.sep}`) &&
-      !path.isAbsolute(relativeRight))
-  );
-}
-
-/** The managed publication repository must be separate from the read-only
- * canonical vault. Resolve existing symlinks before checking so aliases cannot
- * silently turn a Git publication into a vault write. */
-export function assertManagedRepositoryBoundary(
-  repositoryPath: string,
-  vaultPath = process.env.AKP_VAULT_PATH,
-): void {
-  if (!vaultPath) return;
-  const repository = canonicalLocalPath(repositoryPath);
-  const vault = canonicalLocalPath(vaultPath);
-  if (pathsOverlap(repository, vault)) {
-    throw new Error(
-      "MANAGED_REPOSITORY_OVERLAPS_READ_ONLY_VAULT: configure AKP_MANAGED_REPO outside AKP_VAULT_PATH.",
-    );
-  }
-}
-
-export async function compositeRevision(
+async function compositeRevision(
   db: Postgres,
   spaceId: string,
   vaultId: string,
@@ -367,32 +301,5 @@ export async function rebuildSpaceProjections(
     communities: communityIndex.communities,
     unitCount,
     documentCount: documents.rowCount ?? documents.rows.length,
-  };
-}
-
-/** Recreates managed-document edges from canonical Git Markdown/frontmatter. */
-export async function rebuildManagedRelations(
-  db: Postgres,
-  spaceId: string,
-  vaultId: string,
-): Promise<number> {
-  const { rebuildManagedRelations: rebuild } = await sharedIndexing();
-  return rebuild(db, spaceId, vaultId);
-}
-
-/**
- * Reconciles managed Git changes through the shared incremental indexer.  API
- * callers and workers use the same relation/revision-aware operation.
- */
-export async function synchronizeManagedPaths(
-  db: Postgres,
-  store: GitKnowledgeStore,
-  options: SynchronizeManagedPathsOptions,
-): Promise<{ indexedPaths: string[]; tombstonedPaths: string[] }> {
-  const { incrementalIndex } = await sharedIndexing();
-  const result = await incrementalIndex(db, store, options);
-  return {
-    indexedPaths: result.indexedPaths,
-    tombstonedPaths: result.tombstonedPaths,
   };
 }

@@ -1,4 +1,7 @@
-import { managedRepositoryPath } from "../managed-repository.js";
+import {
+  managedRepositoryPath,
+  repositoryPublicationKey,
+} from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -55,11 +58,7 @@ import {
   validateMarkdownDocument,
 } from "@akp/validation";
 import { withSpan } from "@akp/observability";
-import {
-  repositoryPublicationKey,
-  synchronizeManagedPaths,
-  type ManagedChange,
-} from "../projections.js";
+import { synchronizeManagedPaths, type ManagedChange } from "@akp/indexing";
 import {
   actorOf,
   audit,
