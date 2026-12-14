@@ -533,10 +533,7 @@ export function unrestrictedSpaceIdsForPermission(
   );
 }
 
-function hasPrincipalAction(
-  actor: Actor | null,
-  action: string,
-): boolean {
+function hasPrincipalAction(actor: Actor | null, action: string): boolean {
   return Boolean(
     actor &&
     (actor.principalAllowedActions.includes("*") ||

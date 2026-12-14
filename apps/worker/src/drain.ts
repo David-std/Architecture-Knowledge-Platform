@@ -147,9 +147,7 @@ async function summarizeAssuranceRuns(
   };
 }
 
-async function summarizeIngestJobs(
-  db: Postgres,
-): Promise<IngestDrainSummary> {
+async function summarizeIngestJobs(db: Postgres): Promise<IngestDrainSummary> {
   const result = await db.pool.query(
     `
     select
