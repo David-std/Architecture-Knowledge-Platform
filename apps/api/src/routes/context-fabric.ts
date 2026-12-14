@@ -23,7 +23,11 @@ import {
   getWorkspaceSessionForParticipant,
   getActiveKnowledgeProfileRevision,
   getContextFabricPeerRuntime,
+  listActiveProviderPullObjects,
   listContextFabricPeers,
+  readContextFabricVaultSpaceId,
+  readSpaceOrganizationId,
+  readVaultIndexCorpusRevisions,
   markContextFabricPeerQueryFailure,
   markContextFabricPeerQuerySuccess,
   listExternalObjectRefsForSession,
@@ -482,24 +486,13 @@ export function registerContextFabricRoutes(
       const limit = Number.isFinite(parsedLimit)
         ? Math.max(1, Math.min(100, Math.trunc(parsedLimit)))
         : 50;
-      const result = await db.pool.query<Record<string, unknown>>(
-        `select r.id connector_id,r.source_system provider,
-                o.object_id,o.object_type,o.source_version,o.lifecycle,o.title,
-                o.metadata,o.observed_at,c.provider_health,
-                c.provider_last_error_code
-           from source_connector_registrations r
-           join source_connector_objects o on o.connector_id=r.id
-           join source_connector_checkpoints c on c.connector_id=r.id
-          where r.space_id=$1 and r.vault_id=$2
-            and r.connector_mode='PROVIDER_PULL'
-            and r.state='ACTIVE'
-            and o.lifecycle='ACTIVE'
-          order by o.observed_at desc,r.source_system,o.object_id
-          limit $3`,
-        [session.spaceId, session.vaultId, limit],
-      );
+      const objects = await listActiveProviderPullObjects(db, {
+        spaceId: session.spaceId,
+        vaultId: session.vaultId,
+        limit,
+      });
       return {
-        objects: result.rows.map((row) => {
+        objects: objects.map((row) => {
           const metadata = boundedObject(row.metadata ?? {}) ?? {};
           const externalId =
             (typeof metadata.key === "string" && metadata.key.trim()) ||
@@ -1144,17 +1137,12 @@ export function registerContextFabricRoutes(
       }
 
       if (parsed.data.revisionPreferences.length) {
-        const revisions = await db.pool.query<{
-          vault_id: string;
-          corpus_revision: string;
-        }>(
-          `select vault_id,corpus_revision
-             from vault_index_revisions
-            where space_id=$1 and vault_id=any($2::uuid[])`,
-          [parsed.data.scope.spaceId, parsed.data.scope.vaultIds],
-        );
+        const revisions = await readVaultIndexCorpusRevisions(db, {
+          spaceId: parsed.data.scope.spaceId,
+          vaultIds: parsed.data.scope.vaultIds,
+        });
         const byVault = new Map(
-          revisions.rows.map((row) => [row.vault_id, row.corpus_revision]),
+          revisions.map((row) => [row.vault_id, row.corpus_revision]),
         );
         const mismatch = parsed.data.revisionPreferences.some(
           (preference) =>
@@ -1684,11 +1672,7 @@ export function registerContextFabricRoutes(
       if (!spaces.length) {
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
-      const organization = await db.pool.query<{ organization_id: string }>(
-        "select organization_id from spaces where id=$1",
-        [spaces[0]],
-      );
-      const organizationId = organization.rows[0]?.organization_id;
+      const organizationId = await readSpaceOrganizationId(db, spaces[0]!);
       if (!organizationId) {
         return reply.code(404).send({ code: "ORGANIZATION_NOT_FOUND" });
       }
@@ -1706,11 +1690,7 @@ export function registerContextFabricRoutes(
         if (!UUID_PATTERN.test(vaultId)) {
           return reply.code(400).send({ code: "INVALID_VAULT_ID" });
         }
-        const vault = await db.pool.query<{ space_id: string }>(
-          "select space_id from vaults where id=$1 and enabled=true",
-          [vaultId],
-        );
-        const vaultSpaceId = vault.rows[0]?.space_id;
+        const vaultSpaceId = await readContextFabricVaultSpaceId(db, vaultId);
         if (!vaultSpaceId || !spaces.includes(vaultSpaceId)) {
           return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
         }
@@ -1825,11 +1805,7 @@ export function registerContextFabricRoutes(
       ) {
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
-      const organization = await db.pool.query<{ organization_id: string }>(
-        "select organization_id from spaces where id=$1",
-        [spaceId],
-      );
-      const organizationId = organization.rows[0]?.organization_id;
+      const organizationId = await readSpaceOrganizationId(db, spaceId);
       if (!organizationId) {
         return reply.code(404).send({ code: "ORGANIZATION_NOT_FOUND" });
       }

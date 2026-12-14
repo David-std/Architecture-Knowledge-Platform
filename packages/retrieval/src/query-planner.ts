@@ -265,6 +265,12 @@ export function classifyQueryShape(
       intent === "IMPACT_ANALYSIS" ||
       /\b(multi[- ]?hop|trace|traverse|dependency path|dependency chain|impact|impacto|afecta|dependenc|cadena|recorrido)\b/u.test(
         normalized,
+      ) ||
+      /\b(impact|impacto|affect|affects|affected|afecta|afectan|afectado|afectada|afectados|afectadas|blast radius|downstream|upstream|dependent|dependents|dependiente|dependientes)\b/u.test(
+        normalized,
+      ) ||
+      /\b(change|modify|cambiar|modificar|cambio)\b[^\n]{0,80}\b(dependency|dependencies|dependencia|dependencias)\b/u.test(
+        normalized,
       ),
     corpusGlobalSynthesis:
       intent === "GLOBAL_SYNTHESIS" ||
@@ -292,6 +298,27 @@ export function classifyQueryShape(
         normalized,
       ),
   };
+}
+
+/**
+ * Derive a retrieval intent from the text-inferred query shape.
+ *
+ * Intent has no vocabulary of its own: it is a structural precedence over the
+ * shape signals, so routing and shape cannot disagree. A literal identifier is
+ * the strongest signal; a relation chain, an explicit comparison and a
+ * corpus-wide request outrank the code, source and work-process signals,
+ * whose cue words also occur in ordinary lookups. Runtime-supplied shape
+ * signals add context to a plan but do not select its intent.
+ */
+function intentFromShape(shape: QueryShape): QueryIntent {
+  if (shape.exactIdentifier) return "EXACT_LOOKUP";
+  if (shape.multiHop) return "IMPACT_ANALYSIS";
+  if (shape.comparison) return "COMPARISON";
+  if (shape.corpusGlobalSynthesis) return "GLOBAL_SYNTHESIS";
+  if (shape.codeSymbolOrPath) return "PROJECT_CODE";
+  if (shape.sourceVerification) return "SOURCE_VERIFICATION";
+  if (shape.ticketWorkProcess) return "WORKFLOW_EXECUTION";
+  return "CONCEPTUAL";
 }
 
 function addRuntimeShapeSignals(
@@ -359,37 +386,11 @@ export function planQuery(
       ? (requestedIntentOrOptions.capabilities ?? {})
       : {}),
   });
-  const normalized = query.toLowerCase();
   const explicitIntent = requestedIntent?.trim().toUpperCase();
-  let intent: QueryIntent;
-  if (explicitIntent && QUERY_INTENTS.has(explicitIntent as QueryIntent)) {
-    intent = explicitIntent as QueryIntent;
-  } else if (
-    /\b(impact|impacto|affect|affects|affected|afecta|afectan|afectado|afectada|afectados|afectadas|blast radius|downstream|upstream|dependent|dependents|dependiente|dependientes)\b/u.test(
-      normalized,
-    ) ||
-    /\b(change|modify|cambiar|modificar|cambio)\b[^\n]{0,80}\b(dependency|dependencies|dependencia|dependencias)\b/u.test(
-      normalized,
-    )
-  )
-    intent = "IMPACT_ANALYSIS";
-  else if (
-    /\b(source|fuente|evidencia|verify|verifica|citation|cita)\b/.test(
-      normalized,
-    )
-  )
-    intent = "SOURCE_VERIFICATION";
-  else if (exactPattern.test(query)) intent = "EXACT_LOOKUP";
-  else if (looksLikeProjectCodeRequest(query)) intent = "PROJECT_CODE";
-  else if (
-    /\b(compare|comparison|comparar|versus| vs |diferencia)\b/.test(normalized)
-  )
-    intent = "COMPARISON";
-  else if (/\b(workflow|flujo|pasos|proceso|ejecuta)\b/.test(normalized))
-    intent = "WORKFLOW_EXECUTION";
-  else if (/\b(global|sintesis|panorama|todo el corpus)\b/.test(normalized))
-    intent = "GLOBAL_SYNTHESIS";
-  else intent = "CONCEPTUAL";
+  const intent: QueryIntent =
+    explicitIntent && QUERY_INTENTS.has(explicitIntent as QueryIntent)
+      ? (explicitIntent as QueryIntent)
+      : intentFromShape(classifyQueryShape(query));
 
   const inferredShape = classifyQueryShape(query, intent);
   const suppliedShape =

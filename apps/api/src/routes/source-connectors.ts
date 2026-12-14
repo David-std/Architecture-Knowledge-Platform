@@ -11,6 +11,8 @@ import { z } from "zod";
 import {
   appendProviderSourceConnectorEvent,
   appendSourceConnectorEvent,
+  readSourceConnectorProvider,
+  readSourceConnectorWebhookKey,
   registerSourceConnector,
   resolveAuthorizedVaultScope,
   type Postgres,
@@ -759,20 +761,7 @@ export function registerSourceConnectorRoutes(
       if (!rawBody) {
         return reply.code(400).send({ code: "PROVIDER_WEBHOOK_BODY_REQUIRED" });
       }
-      const connector = await db.pool.query<{
-        id: string;
-        source_system: string;
-        connector_mode: string;
-        credential_ref: string | null;
-        provider_config: Record<string, unknown>;
-        state: string;
-      }>(
-        `select id,source_system,connector_mode,credential_ref,provider_config,state
-           from source_connector_registrations
-          where id=$1`,
-        [request.params.id],
-      );
-      const row = connector.rows[0];
+      const row = await readSourceConnectorProvider(db, request.params.id);
       if (
         !row ||
         row.state !== "ACTIVE" ||
@@ -862,17 +851,7 @@ export function registerSourceConnectorRoutes(
           .code(413)
           .send({ code: "SOURCE_CONNECTOR_EVENT_TOO_LARGE" });
       }
-      const connector = await db.pool.query<{
-        id: string;
-        public_key_pem: string;
-        state: string;
-      }>(
-        `select id,public_key_pem,state
-           from source_connector_registrations
-          where id=$1`,
-        [request.params.id],
-      );
-      const row = connector.rows[0];
+      const row = await readSourceConnectorWebhookKey(db, request.params.id);
       if (!row || row.state !== "ACTIVE") {
         return reply.code(404).send({ code: "SOURCE_CONNECTOR_NOT_FOUND" });
       }

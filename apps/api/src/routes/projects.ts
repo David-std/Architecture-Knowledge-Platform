@@ -5,8 +5,12 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   appendOutboxEvent,
+  listProjects,
   pathMatchesVaultPrefix,
   resolveAuthorizedVaultScope,
+  upsertProject,
+  upsertProjectEvidenceDocument,
+  withPostgresTransaction,
   type Postgres,
 } from "@akp/postgres";
 import {
@@ -146,12 +150,12 @@ export function registerProjectRoutes(
         }
       }
       if (!vaultIds.length) return { projects: [] };
-      const result = await db.pool.query(
-        "select * from projects where space_id=any($1::uuid[]) and vault_id=any($2::uuid[]) order by created_at desc",
-        [spaces, [...new Set(vaultIds)]],
-      );
+      const projects = await listProjects(db, {
+        spaceIds: spaces,
+        vaultIds: [...new Set(vaultIds)],
+      });
       return {
-        projects: result.rows.filter(
+        projects: projects.filter(
           (project) =>
             hasPathAccess(
               actor,
@@ -291,24 +295,15 @@ export function registerProjectRoutes(
             ? ("REQUESTED" as const)
             : ("DISABLED" as const),
       };
-      const client = await db.pool.connect();
-      let projectRow: Record<string, unknown> | null = null;
-      try {
-        await client.query("begin");
-        const result = await client.query(
-          `
-          insert into projects(space_id,vault_id,slug,root_path,metadata)
-          values($1,$2,$3,$4,$5::jsonb)
-          on conflict(vault_id,slug) where vault_id is not null do update
-            set root_path=excluded.root_path,metadata=excluded.metadata
-          returning *
-          `,
-          [
+      const projectRow = await withPostgresTransaction(
+        db,
+        async (client) => {
+          const row = (await upsertProject(client, {
             spaceId,
             vaultId,
             slug,
             rootPath,
-            JSON.stringify({
+            metadataJson: JSON.stringify({
               commit,
               snapshot: safeSnapshot,
               scannedAt: new Date().toISOString(),
@@ -316,31 +311,16 @@ export function registerProjectRoutes(
               limitation:
                 "Static inventories and explicit imports are evidence signals; runtime behavior and architectural intent still require stronger proof.",
             }),
-          ],
-        );
-        projectRow = result.rows[0] as Record<string, unknown>;
-        await client.query(
-          `
-          insert into knowledge_documents(
-            space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,current_revision,
-            body_cache,frontmatter,aliases,layer,content_hash,token_estimate,raw_links
-          ) values($1,$2,$3,$4,$5,'project-evidence','ACTIVE','MACHINE_SUPPORTED',$6,
-                   $7,$8::jsonb,$9,'project',$10,$11,'[]'::jsonb)
-          on conflict(vault_id,path) where vault_id is not null do update set
-            external_id=excluded.external_id,title=excluded.title,current_revision=excluded.current_revision,
-            body_cache=excluded.body_cache,frontmatter=excluded.frontmatter,aliases=excluded.aliases,
-            content_hash=excluded.content_hash,token_estimate=excluded.token_estimate,
-            lifecycle='ACTIVE',trust_tier='MACHINE_SUPPORTED',refresh_status='CURRENT',updated_at=now()
-          `,
-          [
+          })) as Record<string, unknown>;
+          await upsertProjectEvidenceDocument(client, {
             spaceId,
             vaultId,
-            `projects/${slug}/snapshot.md`,
-            `PROJECT-${slug.toUpperCase()}`,
-            `Project evidence: ${slug}`,
-            snapshot.commit,
+            path: `projects/${slug}/snapshot.md`,
+            externalId: `PROJECT-${slug.toUpperCase()}`,
+            title: `Project evidence: ${slug}`,
+            revision: snapshot.commit,
             body,
-            JSON.stringify({
+            frontmatterJson: JSON.stringify({
               repository_fingerprint: createHash("sha256")
                 .update(snapshot.repository)
                 .digest("hex")
@@ -349,37 +329,33 @@ export function registerProjectRoutes(
               snapshot_mode: snapshot.snapshotMode,
               code_evidence_tier: "NO_SIGNAL",
             }),
-            [slug],
-            createHash("sha256").update(body).digest("hex"),
-            Math.ceil(body.length / 4),
-          ],
-        );
-        if (codeGraph.status === "REQUESTED") {
-          const projectId = String(projectRow.id ?? "");
-          if (!projectId) throw new Error("PROJECT_ID_REQUIRED");
-          await appendOutboxEvent(client, {
-            eventType: "CodeGraphRefreshRequested",
-            resourceId: projectId,
-            spaceId,
-            vaultId,
-            correlationId: request.id,
-            payload: {
-              projectId,
-              slug,
-              commit: snapshot.commit,
-              repository: graphIdentity.repository,
-              scopeId: graphIdentity.scopeId,
-              authorizationPathPrefix: graphIdentity.authorizationPathPrefix,
-            },
+            aliases: [slug],
+            contentHash: createHash("sha256").update(body).digest("hex"),
+            tokenEstimate: Math.ceil(body.length / 4),
           });
-        }
-        await client.query("commit");
-      } catch (error) {
-        await client.query("rollback").catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
+          if (codeGraph.status === "REQUESTED") {
+            const projectId = String(row.id ?? "");
+            if (!projectId) throw new Error("PROJECT_ID_REQUIRED");
+            await appendOutboxEvent(client, {
+              eventType: "CodeGraphRefreshRequested",
+              resourceId: projectId,
+              spaceId,
+              vaultId,
+              correlationId: request.id,
+              payload: {
+                projectId,
+                slug,
+                commit: snapshot.commit,
+                repository: graphIdentity.repository,
+                scopeId: graphIdentity.scopeId,
+                authorizationPathPrefix: graphIdentity.authorizationPathPrefix,
+              },
+            });
+          }
+          return row;
+        },
+        { ignoreRollbackFailure: true },
+      );
       if (!projectRow) throw new Error("PROJECT_PERSISTENCE_FAILED");
       const projection = await rebuildSpaceProjections(db, spaceId, vaultId);
       await audit(

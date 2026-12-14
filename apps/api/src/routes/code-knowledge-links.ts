@@ -9,8 +9,14 @@ import {
 import {
   PostgresFederatedGraphStore,
   appendOutboxEvent,
+  insertCodeKnowledgeLink,
   pathMatchesVaultPrefix,
+  readCodeKnowledgeLinkByMappingHash,
+  readCodeLinkDocument,
+  readCodeLinkProject,
+  readCodeLinkReview,
   resolveAuthorizedVaultScope,
+  withPostgresTransaction,
   type Postgres,
 } from "@akp/postgres";
 import {
@@ -45,34 +51,6 @@ const LinkRequest = z
       ),
   })
   .strict();
-
-interface ProjectRow {
-  id: string;
-  space_id: string;
-  vault_id: string | null;
-  slug: string;
-  metadata: Record<string, unknown>;
-}
-
-interface DocumentRow {
-  id: string;
-  space_id: string;
-  vault_id: string | null;
-  path: string;
-  external_id: string | null;
-  title: string;
-  lifecycle: string;
-  current_revision: string;
-}
-
-interface ReviewRow {
-  id: string;
-  space_id: string;
-  vault_id: string | null;
-  status: string;
-  merged_commit: string | null;
-  impact_manifest: Record<string, unknown>;
-}
 
 function approvedPath(manifest: Record<string, unknown>, documentPath: string) {
   const changes = Array.isArray(manifest.proposedChanges)
@@ -151,14 +129,7 @@ export function registerCodeKnowledgeLinkRoutes(
           .send({ code: "CODE_KNOWLEDGE_LINK_HUMAN_REVIEW_REQUIRED" });
       }
 
-      const projectResult = await db.pool.query<ProjectRow>(
-        `select id,space_id,vault_id,slug,metadata
-           from projects
-          where id=$1
-          limit 1`,
-        [parsed.data.projectId],
-      );
-      const project = projectResult.rows[0];
+      const project = await readCodeLinkProject(db, parsed.data.projectId);
       if (!project?.vault_id) {
         return reply.code(404).send({ code: "PROJECT_NOT_FOUND" });
       }
@@ -184,24 +155,18 @@ export function registerCodeKnowledgeLinkRoutes(
       const access = vaultScope.accessByVault[vaultId];
       if (!access) return reply.code(404).send({ code: "PROJECT_NOT_FOUND" });
 
-      const [documentResult, reviewResult] = await Promise.all([
-        db.pool.query<DocumentRow>(
-          `select id,space_id,vault_id,path,external_id,title,lifecycle,current_revision
-             from knowledge_documents
-            where id=$1 and space_id=$2 and vault_id=$3
-            limit 1`,
-          [parsed.data.documentId, spaceId, vaultId],
-        ),
-        db.pool.query<ReviewRow>(
-          `select id,space_id,vault_id,status,merged_commit,impact_manifest
-             from reviews
-            where id=$1 and space_id=$2 and vault_id=$3
-            limit 1`,
-          [parsed.data.reviewId, spaceId, vaultId],
-        ),
+      const [document, review] = await Promise.all([
+        readCodeLinkDocument(db, {
+          documentId: parsed.data.documentId,
+          spaceId,
+          vaultId,
+        }),
+        readCodeLinkReview(db, {
+          reviewId: parsed.data.reviewId,
+          spaceId,
+          vaultId,
+        }),
       ]);
-      const document = documentResult.rows[0];
-      const review = reviewResult.rows[0];
       if (
         !document ||
         !["ACTIVE", "DISPUTED"].includes(document.lifecycle) ||
@@ -284,74 +249,54 @@ export function registerCodeKnowledgeLinkRoutes(
         codeIdentity: codeNode.identity,
       });
 
-      const client = await db.pool.connect();
-      let link: Record<string, unknown> | undefined;
       let inserted = false;
-      try {
-        await client.query("begin");
-        const created = await client.query(
-          `insert into code_knowledge_links(
-             space_id,vault_id,project_id,document_id,review_id,relation_type,
-             knowledge_revision,code_repository,code_commit_sha,
-             code_node_identity,code_selector,mapping_hash,
-             approved_by_user_id,approved_by_principal_id
-           ) values(
-             $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13,$14
-           )
-           on conflict(vault_id,mapping_hash) do nothing
-           returning *`,
-          [
+      const link = await withPostgresTransaction(
+        db,
+        async (client) => {
+          let row = await insertCodeKnowledgeLink(client, {
             spaceId,
             vaultId,
-            project.id,
-            document.id,
-            review.id,
-            parsed.data.relationType,
-            document.current_revision,
-            identity.repository,
-            commit,
-            JSON.stringify(codeNode.identity),
-            JSON.stringify(selector),
-            hash,
-            actor.id,
-            actor.principalId,
-          ],
-        );
-        link = created.rows[0] as Record<string, unknown> | undefined;
-        inserted = Boolean(link);
-        if (!link) {
-          const existing = await client.query(
-            `select * from code_knowledge_links
-              where vault_id=$1 and mapping_hash=$2
-              limit 1`,
-            [vaultId, hash],
-          );
-          link = existing.rows[0] as Record<string, unknown> | undefined;
-        }
-        if (!link) throw new Error("CODE_KNOWLEDGE_LINK_PERSISTENCE_FAILED");
-        if (inserted) {
-          await appendOutboxEvent(client, {
-            eventType: "CodeKnowledgeLinkApproved",
-            resourceId: String(link.id),
-            spaceId,
-            vaultId,
-            correlationId: request.id,
-            payload: {
-              mappingId: String(link.id),
-              projectId: project.id,
-              documentId: document.id,
-              reviewId: review.id,
-              relationType: parsed.data.relationType,
-            },
+            projectId: project.id,
+            documentId: document.id,
+            reviewId: review.id,
+            relationType: parsed.data.relationType,
+            knowledgeRevision: document.current_revision,
+            codeRepository: identity.repository,
+            codeCommitSha: commit,
+            codeNodeIdentityJson: JSON.stringify(codeNode.identity),
+            codeSelectorJson: JSON.stringify(selector),
+            mappingHash: hash,
+            approvedByUserId: actor.id,
+            approvedByPrincipalId: actor.principalId,
           });
-        }
-        await client.query("commit");
-      } catch (error) {
-        await client.query("rollback").catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
+          inserted = Boolean(row);
+          if (!row) {
+            row = await readCodeKnowledgeLinkByMappingHash(client, {
+              vaultId,
+              mappingHash: hash,
+            });
+          }
+          if (!row) throw new Error("CODE_KNOWLEDGE_LINK_PERSISTENCE_FAILED");
+          if (inserted) {
+            await appendOutboxEvent(client, {
+              eventType: "CodeKnowledgeLinkApproved",
+              resourceId: String(row.id),
+              spaceId,
+              vaultId,
+              correlationId: request.id,
+              payload: {
+                mappingId: String(row.id),
+                projectId: project.id,
+                documentId: document.id,
+                reviewId: review.id,
+                relationType: parsed.data.relationType,
+              },
+            });
+          }
+          return row;
+        },
+        { ignoreRollbackFailure: true },
+      );
 
       await audit(
         db,
