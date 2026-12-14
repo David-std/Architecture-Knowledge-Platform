@@ -3,7 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import {
+  insertEvalRun,
   intersectVaultPathPrefixes,
+  listActiveEvalCases,
+  listEvalRuns,
+  readEvalDocumentIdentities,
+  readLatestImportedVaultRevision,
+  readVaultEvalPackRows,
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
@@ -57,16 +63,12 @@ async function validateEvaluationTarget(
   db: Postgres,
   target: z.infer<typeof EvaluationTarget>,
 ): Promise<boolean> {
-  const result = await db.pool.query(
-    `select eval_pack from vaults
-      where id=$1 and space_id=$2 and enabled=true`,
-    [target.vaultId, target.spaceId],
-  );
-  if (result.rows.length !== 1) return false;
-  const registered = (result.rows[0]?.eval_pack ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const rows = await readVaultEvalPackRows(db, {
+    vaultId: target.vaultId,
+    spaceId: target.spaceId,
+  });
+  if (rows.length !== 1) return false;
+  const registered = (rows[0]?.eval_pack ?? {}) as Record<string, unknown>;
   return (
     target.evalPack === "generic" ||
     String(registered.name ?? "") === target.evalPack
@@ -270,14 +272,8 @@ export async function runEvaluation(
     "../../../..",
   );
   const checkedInCases = await loadEvaluationPack(root, packName);
-  const persisted = await db.pool.query(
-    `select id,category,query,expected,critical from eval_cases
-      where active=true and (space_id is null or space_id=$1)
-        and ($2::uuid is null or vault_id is null or vault_id=$2)
-      order by id`,
-    [spaceId, vaultId],
-  );
-  const persistedCases = persisted.rows.map((row) => {
+  const persisted = await listActiveEvalCases(db, { spaceId, vaultId });
+  const persistedCases = persisted.map((row) => {
     const expected = (row.expected ?? {}) as Record<string, unknown>;
     return {
       id: String(row.id),
@@ -316,13 +312,14 @@ export async function runEvaluation(
     const latencyMs = performance.now() - started;
     const rows =
       hits.length === 0
-        ? { rows: [] }
-        : await db.pool.query(
-            "select id,external_id,path from knowledge_documents where id=any($1::uuid[]) and space_id=$2 and vault_id=$3",
-            [hits.map((hit) => hit.documentId), spaceId, vaultId],
-          );
+        ? []
+        : await readEvalDocumentIdentities(db, {
+            documentIds: hits.map((hit) => hit.documentId),
+            spaceId,
+            vaultId,
+          });
     const identityById = new Map(
-      rows.rows.map((row) => {
+      rows.map((row) => {
         const stem = path.posix.basename(String(row.path), ".md");
         const externalId = String(row.external_id);
         const preferred = testCase.gold_documents.includes(stem)
@@ -512,41 +509,33 @@ export async function runEvaluation(
     faithfulnessCoverage: 0,
     noAnswerAccuracy: metrics.noAnswerAccuracy,
   };
-  const revision = await db.pool.query(
-    `select current_revision from vaults where space_id=$1
-      and ($2::uuid is null or id=$2)
-      order by last_imported_at desc nulls last limit 1`,
-    [spaceId, vaultId],
-  );
+  const corpusRevision = await readLatestImportedVaultRevision(db, {
+    spaceId,
+    vaultId,
+  });
   const runId = randomUUID();
-  await db.pool.query(
-    `
-    insert into eval_runs(id,space_id,vault_id,eval_pack,corpus_revision,retrieval_config,metrics,status)
-    values($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8)
-    `,
-    [
-      runId,
-      spaceId,
-      vaultId,
-      packName,
-      String(revision.rows[0]?.current_revision ?? "unknown"),
-      JSON.stringify({
-        name: configuration.name ?? "default",
-        channels: configuration.channels ?? [
-          "context-pack",
-          "exact",
-          "lexical",
-          "graph",
-        ],
-        vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
-        deterministicRerank: Boolean(configuration.deterministicRerank),
-        associativePpr: Boolean(configuration.associativePpr),
-        k: 10,
-      }),
-      JSON.stringify({ ...metrics, diagnosticMetrics, results }),
-      metrics.criticalFailures === 0 ? "PASSED" : "FAILED",
-    ],
-  );
+  await insertEvalRun(db, {
+    runId,
+    spaceId,
+    vaultId,
+    evalPack: packName,
+    corpusRevision: String(corpusRevision ?? "unknown"),
+    retrievalConfigJson: JSON.stringify({
+      name: configuration.name ?? "default",
+      channels: configuration.channels ?? [
+        "context-pack",
+        "exact",
+        "lexical",
+        "graph",
+      ],
+      vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
+      deterministicRerank: Boolean(configuration.deterministicRerank),
+      associativePpr: Boolean(configuration.associativePpr),
+      k: 10,
+    }),
+    metricsJson: JSON.stringify({ ...metrics, diagnosticMetrics, results }),
+    status: metrics.criticalFailures === 0 ? "PASSED" : "FAILED",
+  });
   return {
     runId,
     evalPack: packName,
@@ -772,15 +761,11 @@ export function registerEvaluationRoutes(
         }
       }
       if (authorizedVaultIds.length === 0) return { runs: [] };
-      const result = await db.pool.query(
-        `select id,space_id,vault_id,eval_pack,corpus_revision,metrics,status,created_at
-           from eval_runs
-          where space_id=any($1::uuid[])
-            and vault_id=any($2::uuid[])
-          order by created_at desc limit 50`,
-        [spaces, [...new Set(authorizedVaultIds)]],
-      );
-      return { runs: result.rows };
+      const runs = await listEvalRuns(db, {
+        spaceIds: spaces,
+        vaultIds: [...new Set(authorizedVaultIds)],
+      });
+      return { runs };
     },
   );
   app.post(

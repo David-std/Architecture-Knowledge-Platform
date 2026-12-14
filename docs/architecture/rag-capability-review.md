@@ -174,6 +174,22 @@ Next measurements: Writer comparison (`qwen3.5:9b`, a hosted model) on the same 
 
 Overall 43/84. Misroutes come from single words with a second meaning ("affect", "file", "cita", "fuente", "pasos") and from comparison, global and multi-hop wording the intent rules do not list. The router no longer drops a base channel: `IMPACT_ANALYSIS` lost lexical and `GLOBAL_SYNTHESIS` lost exact, so the 11 plans above (and any misrouted lookup) fell back to fewer retrievers. Accuracy is unchanged: adding vocabulary to the router is barred by the generality policy, and a misroute now costs extra channels rather than recall. The intent rules and the shape classifier disagree (the shape classifier already accepts "síntesis", "trace", "difference"); deriving intent from shape is the next routing change to measure.
 
+**Intent derived from shape (2026-12-13).** `planQuery` no longer has intent keywords of its own. It classifies the text's `QueryShape` and takes the first signal in a fixed structural order: literal identifier → `EXACT_LOOKUP`, relation chain (`multiHop`) → `IMPACT_ANALYSIS`, `comparison`, `corpusGlobalSynthesis`, code symbol or path → `PROJECT_CODE`, `sourceVerification`, work process → `WORKFLOW_EXECUTION`, otherwise `CONCEPTUAL`. Code, source and work-process cues come last because their words ("file", "source", "cita", "proceso") also occur in ordinary lookups. Runtime-supplied shape signals still add context to a plan but do not select its intent. The four intent-only patterns were deleted from the generality baseline; the two impact patterns were moved, unchanged, into the `multiHop` signal so there is one vocabulary. No word was added.
+
+Development on `development.json` chose between pure shape derivation (47/84; multi-hop fell to 4/14 because the shape signal lacked "affected", "downstream", "dependen") and the variant with the impact patterns moved into `multiHop` (49/84). The second was selected on development only, then run once on `evals/generic/query-routing/holdout.json`: 84 new questions, 7 English and 7 Spanish per class, in domains absent from the development pack (swimming pool, veterinary clinic, hotel, recycling centre, community garden, museum, bicycle workshop), committed before the new router was run on them and not used for tuning.
+
+| Class            | Development before | Development after | Held-out before | Held-out after |
+| ---------------- | -----------------: | ----------------: | --------------: | -------------: |
+| lookup           |               7/14 |              8/14 |           14/14 |          13/14 |
+| paraphrased      |              14/14 |             14/14 |           14/14 |          14/14 |
+| identifier-heavy |               8/14 |              8/14 |            8/14 |           8/14 |
+| comparison       |               5/14 |              6/14 |            5/14 |           6/14 |
+| global-synthesis |               4/14 |              6/14 |            3/14 |           5/14 |
+| multi-hop        |               5/14 |              7/14 |            5/14 |           7/14 |
+| **Overall**      |          **43/84** |         **49/84** |       **49/84** |      **53/84** |
+
+Plans missing a base channel (exact, lexical, vector): 0 in every column. The one held-out regression is a lookup about a bicycle chain that "cadena" (already a `multiHop` cue) sends to `IMPACT_ANALYSIS`; it keeps every base channel and gains the graph. Accuracy stays limited by vocabulary the policy does not allow adding: identifier questions whose identifiers are lowercase, dotted or quoted, comparisons phrased as "or"/"stricter", global requests phrased as "overview"/"summarize"/"across all", and multi-hop questions phrased as a nested relative clause. These need a structural signal (for example a learned or parse-based classifier measured on both packs), not more words. A routing-accuracy gain is a planning measure; it is not an answer-quality result until a retrieval run shows it.
+
 **Raw-file pack.** `evals/generic/raw-file-qa/development.json` (24 files, 60 questions, 54 answerable), ingested once with E5 vectors and vision off; Search only through `scripts/raw-file-qa-evaluation.ts`, no rerank, recorded-writer mode. "Forced" arms send an explicit intent to Search, which is what a misroute does; they and "router off" (every question as `CONCEPTUAL`) skip Answer, so their gold-in-context is not measured. Development split, one run each; no held-out result.
 
 | Arm                                           |   R@1 |  R@10 | MRR@10 | Admitted | Gold in context |

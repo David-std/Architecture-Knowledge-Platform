@@ -1,4 +1,5 @@
 export * from "./rrf.js";
+export * from "./graph-propagation.js";
 export * from "./context-packet.js";
 export * from "./query-planner.js";
 export * from "./query-alpha.js";

@@ -37,6 +37,24 @@ export * from "./knowledge-retrieval-as-of.js";
 export * from "./knowledge-retrieval-visual.js";
 export * from "./context-packets.js";
 export * from "./extraction-provider-activation.js";
+export * from "./transactions.js";
+export * from "./audit-events.js";
+export * from "./source-objects.js";
+export * from "./projects.js";
+export * from "./web-sessions.js";
+export * from "./knowledge-documents.js";
+export * from "./vault-retrieval-settings.js";
+export * from "./knowledge-export.js";
+export * from "./error-book.js";
+export * from "./evaluation-runs.js";
+export * from "./code-knowledge-links.js";
+export * from "./schema-dry-runs.js";
+export * from "./ingest-jobs.js";
+export * from "./audit-export-records.js";
+export * from "./knowledge-governance.js";
+export * from "./knowledge-records.js";
+export * from "./operator-records.js";
+export * from "./review-records.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

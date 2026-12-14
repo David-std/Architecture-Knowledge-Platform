@@ -6,7 +6,7 @@
  * API origin. The stored hash is re-checked against the response length.
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Postgres } from "@akp/postgres";
+import { readSourceOriginalObject, type Postgres } from "@akp/postgres";
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
 import { actorOf, requirePermission } from "../auth.js";
 import { authorizedVaultIds } from "./knowledge.js";
@@ -49,18 +49,11 @@ async function readableStoredSource(
     true,
   );
   if (!scope.vaultIds.length) return { status: 404, code: "SOURCE_NOT_FOUND" };
-  const source = await db.pool.query<{
-    title: string | null;
-    media_type: string | null;
-    sha256: string;
-    object_key: string;
-  }>(
-    `select title,media_type,sha256,object_key
-       from sources
-      where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])`,
-    [request.params.id, scope.spaces, scope.vaultIds],
-  );
-  const row = source.rows[0];
+  const row = await readSourceOriginalObject(db, {
+    sourceId: request.params.id,
+    spaceIds: scope.spaces,
+    vaultIds: scope.vaultIds,
+  });
   if (!row) return { status: 404, code: "SOURCE_NOT_FOUND" };
   if (!rawStore) return { status: 503, code: "RAW_STORE_UNAVAILABLE" };
   const stored = await rawStore.exists(row.sha256);

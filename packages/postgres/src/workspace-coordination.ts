@@ -1764,3 +1764,46 @@ export async function workspaceSessionSnapshot(
     client.release();
   }
 }
+
+/** Locks the author's pending review of a promotion; false when it is not pending. */
+export async function lockPendingPromotionReview(
+  client: PostgresPoolClient,
+  input: { reviewId: string; authorId: string },
+): Promise<boolean> {
+  const lockedReview = await client.query(
+    "select id from reviews where id=$1 and author_id=$2 and status='PENDING' for update",
+    [input.reviewId, input.authorId],
+  );
+  return lockedReview.rowCount === 1;
+}
+
+/** Merges promotion provenance into a pending review's impact manifest. */
+export async function attachPromotionProvenance(
+  client: PostgresPoolClient,
+  input: { reviewId: string; manifestJson: string; authorId: string },
+): Promise<boolean> {
+  const provenanceUpdate = await client.query(
+    `update reviews
+              set impact_manifest =
+                impact_manifest || $2::jsonb,
+                  updated_at=now()
+            where id=$1 and author_id=$3 and status='PENDING'`,
+    [input.reviewId, input.manifestJson, input.authorId],
+  );
+  return provenanceUpdate.rowCount === 1;
+}
+
+/** Rejects a pending promotion review whose provenance could not be attached. */
+export async function rejectUnattachedPromotionReview(
+  db: Postgres,
+  reviewId: string,
+): Promise<void> {
+  await db.pool.query(
+    `update reviews
+              set status='REJECTED',
+                  last_error='PROMOTION_PROVENANCE_ATTACH_FAILED',
+                  updated_at=now()
+            where id=$1 and status='PENDING'`,
+    [reviewId],
+  );
+}

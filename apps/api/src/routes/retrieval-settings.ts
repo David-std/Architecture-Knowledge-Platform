@@ -9,7 +9,13 @@ import { createOllamaEmbeddingProvider } from "@akp/retrieval";
 import { verifyModelRole } from "../model-roles.js";
 import type { FastifyInstance } from "fastify";
 import { VaultRetrievalSettings } from "@akp/contracts";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  readEnabledVaultSpaceId,
+  readVaultRetrievalSettings,
+  resolveAuthorizedVaultScope,
+  writeVaultRetrievalSettings,
+  type Postgres,
+} from "@akp/postgres";
 import {
   queryHybridAlpha,
   resolveRetrievalPolicy,
@@ -195,22 +201,10 @@ export async function loadVaultRetrievalSettings(
   db: Postgres,
   vaultId: string,
 ): Promise<VaultRetrievalSettings> {
-  const result = await db.pool.query<{ settings: unknown }>(
-    "select retrieval_config->'settings' settings from vaults where id=$1",
-    [vaultId],
-  );
   const parsed = VaultRetrievalSettings.safeParse(
-    result.rows[0]?.settings ?? {},
+    (await readVaultRetrievalSettings(db, vaultId)) ?? {},
   );
   return parsed.success ? parsed.data : {};
-}
-
-async function vaultSpace(db: Postgres, vaultId: string) {
-  const result = await db.pool.query<{ space_id: string }>(
-    "select space_id from vaults where id=$1 and enabled",
-    [vaultId],
-  );
-  return result.rows[0]?.space_id ?? null;
 }
 
 async function canAccess(
@@ -249,7 +243,7 @@ export function registerRetrievalSettingsRoutes(
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
       const actor = actorOf(request)!;
-      const spaceId = await vaultSpace(db, request.params.vaultId);
+      const spaceId = await readEnabledVaultSpaceId(db, request.params.vaultId);
       if (
         !spaceId ||
         !(await canAccess(
@@ -277,7 +271,7 @@ export function registerRetrievalSettingsRoutes(
         return reply.code(400).send({ code: "INVALID_RETRIEVAL_SETTINGS" });
       const actor = actorOf(request)!;
       const vaultId = request.params.vaultId;
-      const spaceId = await vaultSpace(db, vaultId);
+      const spaceId = await readEnabledVaultSpaceId(db, vaultId);
       if (
         !spaceId ||
         !(await canAccess(db, actor.id, spaceId, vaultId, "admin"))
@@ -310,13 +304,10 @@ export function registerRetrievalSettingsRoutes(
             .send({ code: "EMBEDDING_MODEL_DIMENSIONS_MISMATCH" });
         }
       }
-      await db.pool.query(
-        `update vaults
-            set retrieval_config=jsonb_set(coalesce(retrieval_config,'{}'::jsonb),
-                                           '{settings}',$2::jsonb)
-          where id=$1`,
-        [vaultId, JSON.stringify(parsed.data)],
-      );
+      await writeVaultRetrievalSettings(db, {
+        vaultId,
+        settingsJson: JSON.stringify(parsed.data),
+      });
       await audit(
         db,
         request,
