@@ -141,6 +141,22 @@ describe("source connector webhook signatures", () => {
     ).toBe(true);
   });
 
+  it("rejects a Jira filter that orders results itself", () => {
+    const registration = (jql: string) =>
+      ProviderSourceConnectorRegistrationSchema.safeParse({
+        spaceId: "11111111-1111-4111-8111-111111111111",
+        vaultId: "22222222-2222-4222-8222-222222222222",
+        connectorKey: "jira-main",
+        provider: "jira",
+        credentialRef: "AKP_JIRA_CREDENTIAL",
+        baseUrl: "https://architecture-team.atlassian.net",
+        jql,
+      }).success;
+    expect(registration("project = KAN")).toBe(true);
+    expect(registration("project = KAN ORDER BY updated ASC")).toBe(false);
+    expect(registration("project = KAN order  by key")).toBe(false);
+  });
+
   it("accepts only allowlisted Jira Cloud and Linear provider endpoints", () => {
     expect(
       ProviderSourceConnectorRegistrationSchema.safeParse({

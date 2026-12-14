@@ -144,14 +144,52 @@ describe("external work source connectors", () => {
     });
   });
 
+  it("reads every existing Linear issue on the first pull, without a checkpoint", async () => {
+    const filters: unknown[] = [];
+    const fetchImpl = vi.fn(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        filters.push(JSON.parse(String(init?.body)).variables.filter);
+        return jsonResponse({
+          data: {
+            issues: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      },
+    );
+    const connector = new LinearSourceConnector({
+      authorizationHeader: "test-only-key",
+      endpoint: "https://linear.invalid/graphql",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    await collect(
+      connector.pull({
+        scope: {},
+        target: { kind: "OPAQUE_CURSOR", value: "2026-09-28T06:00:00.000Z" },
+        pageSize: 50,
+      }),
+    );
+    expect(filters).toEqual([
+      { updatedAt: { lte: "2026-09-28T06:00:00.000Z" } },
+    ]);
+  });
+
   it("maps Linear GraphQL issues and advances cursor pagination without write-back", async () => {
     const fetchImpl = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body)) as {
-          variables: { after: string | null; from: string | null };
+          variables: {
+            after: string | null;
+            filter: { updatedAt: { gt?: string; lte: string } };
+          };
         };
         if (body.variables.after === null) {
-          expect(body.variables.from).toBe("2026-09-26T23:55:00.000Z");
+          expect(body.variables.filter.updatedAt).toEqual({
+            gt: "2026-09-26T23:55:00.000Z",
+            lte: "2026-09-28T06:00:00.000Z",
+          });
           return jsonResponse({
             data: {
               issues: {

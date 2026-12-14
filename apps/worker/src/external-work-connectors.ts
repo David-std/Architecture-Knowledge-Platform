@@ -409,12 +409,12 @@ export class LinearSourceConnector implements SourceConnectorPort {
     const from = overlappedCheckpointValue(input.from?.value);
     do {
       const data = await this.graphql(
-        `query Issues($first:Int!,$after:String,$from:DateTimeOrDuration,$target:DateTimeOrDuration){
+        `query Issues($first:Int!,$after:String,$filter:IssueFilter){
           issues(
             first:$first,
             after:$after,
             orderBy:updatedAt,
-            filter:{updatedAt:{gt:$from,lte:$target}}
+            filter:$filter
           ){
             nodes{
               id identifier title updatedAt url
@@ -428,8 +428,15 @@ export class LinearSourceConnector implements SourceConnectorPort {
         {
           first: boundedLimit(input.pageSize),
           after,
-          from: from ?? null,
-          target: input.target.value,
+          // Without a checkpoint the first pull reads every issue up to the
+          // target: Linear matches nothing for `gt: null`, and the
+          // checkpoint would then skip every issue that already existed.
+          filter: {
+            updatedAt: {
+              ...(from ? { gt: from } : {}),
+              lte: input.target.value,
+            },
+          },
         },
       );
       const issues = jsonObject(data.issues);
