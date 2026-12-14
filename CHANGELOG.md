@@ -23,6 +23,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - With a configured evidence Reader, an admitted quote is re-read on its own before admission by default (`AKP_EVIDENCE_READER_CONFIRM_QUOTE`, now `true`); set it to `false` to restore single-pass admission.
 - Provider activation is counted: selections, failures and fallbacks per provider class (extraction, OCR, NLI/QA, Reader, translation, reranker, graph, community, PPR, federation, code graph, model routes) with short provider names only, never text, paths, URLs, keys or identities. `GET /v1/operator/health` returns them as `providerActivation`, with extraction attempts per media type from the job history, and the Web health page shows them. `pnpm providers:usage` (`scripts/report-deployment-provider-usage.mjs`) writes a deployment's provider usage record to `reports/local/`; see `docs/architecture/provider-activation.md`.
 - Search and Context no longer read a project's code graph for document questions: with a `projectId`, the code graph's nodes and paths are read only when the plan runs the `code` channel, instead of for every project-scoped request.
+- Temporal truth evidence for a document is checked against the caller's path grant with the same rule as every other retrieval step, so a document path that leaves the granted folder through `..` is refused instead of matching the folder by its prefix.
+- The index rebuild and project scan rebuild their projections through `@akp/indexing`, the package that owns projection maintenance, instead of SQL in the API; the rebuilt rows are unchanged.
 
 ### Upgrade notes
 

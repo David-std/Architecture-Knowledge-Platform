@@ -4982,6 +4982,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/temporal-truth-path-scope.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/temporal-truth.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
