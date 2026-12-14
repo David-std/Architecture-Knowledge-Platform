@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Postgres } from "@akp/postgres";
 import { projectCodeGraphIdentity } from "@akp/project-adapter";
 import type { SearchInput } from "@akp/contracts";
-import { resolveProjectCodeRetrieval } from "../src/project-code-retrieval.js";
+import {
+  ProjectCodeRetrievalError,
+  resolveProjectCodeRetrieval,
+} from "../src/project-code-retrieval.js";
 import { planAuthorizedKnowledgeQuery } from "../src/retrieval/index-readiness.js";
 import { readCodeChannelRows } from "../src/retrieval/query-knowledge.js";
 
@@ -161,5 +164,28 @@ describe("Code Graph isolation from document questions", () => {
     expect(rows[0]?.code_citations).toEqual([
       `code:${identity.repository}@${commit}:src/totals.ts:3#computeTotals`,
     ]);
+  });
+
+  it("keeps the 404 response when the deferred code graph lookup fails", async () => {
+    const { graph, resolved } = await resolveFor(
+      "Which function computeTotals calls in src/totals.ts?",
+    );
+    graph.findNodes.mockRejectedValueOnce(
+      new Error("CODE_GRAPH_STORE_UNAVAILABLE"),
+    );
+    const failure = await resolved.loadCandidates().catch((error) => error);
+    expect(failure).toBeInstanceOf(ProjectCodeRetrievalError);
+    expect(failure).toMatchObject({
+      statusCode: 404,
+      code: "CODE_GRAPH_STORE_UNAVAILABLE",
+    });
+    const unsafe = await resolveFor("computeTotals");
+    unsafe.graph.findNodes.mockRejectedValueOnce(
+      new Error("connection to 10.0.0.5 refused"),
+    );
+    await expect(unsafe.resolved.loadCandidates()).rejects.toMatchObject({
+      statusCode: 404,
+      code: "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED",
+    });
   });
 });

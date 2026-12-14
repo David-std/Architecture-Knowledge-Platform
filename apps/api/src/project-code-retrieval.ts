@@ -180,6 +180,26 @@ function renderCodePath(path: GraphPathResult): string | null {
     : `${nodeLabel(step.from)} <--${relation}-- ${nodeLabel(step.to)}`;
 }
 
+/**
+ * A failed deferred Code Graph lookup keeps the response the eager lookup
+ * gave: 404 with the failure's code. The server error handler reads
+ * `statusCode` and `code`.
+ */
+export class ProjectCodeRetrievalError extends Error {
+  readonly statusCode = 404;
+  readonly code: string;
+
+  constructor(cause: unknown) {
+    const code =
+      cause instanceof Error && /^[A-Z][A-Z0-9_:-]{1,80}$/.test(cause.message)
+        ? cause.message
+        : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
+    super(code, { cause });
+    this.name = "ProjectCodeRetrievalError";
+    this.code = code;
+  }
+}
+
 type ProjectCodeGraphReader = Pick<
   PostgresFederatedGraphStore,
   "catalog" | "findNodes" | "neighbors"
@@ -405,7 +425,9 @@ export async function resolveProjectCodeRetrieval(
         "code-graph",
         "project-code-graph",
         lookupCandidates,
-      )),
+      ).catch((error: unknown) => {
+        throw new ProjectCodeRetrievalError(error);
+      })),
     revision: entry.activeRevision,
     sourceRevision,
     warnings: catalogWarnings,

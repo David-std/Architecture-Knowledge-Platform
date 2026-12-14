@@ -430,6 +430,66 @@ describe("project scan Code Graph request", () => {
     ).toBe(true);
   });
 
+  it("answers an unknown projectId with 404 for document and code questions", async () => {
+    const unknownProjectId = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a";
+    const requests = [
+      {
+        url: "/v1/search",
+        payload: {
+          query: "What is the retention period for audit records?",
+          projectId: unknownProjectId,
+          spaceId,
+          vaultId,
+        },
+      },
+      {
+        url: "/v1/search",
+        payload: {
+          query: "What does projectEntry call?",
+          intent: "PROJECT_CODE",
+          mode: "PROJECT_CODE",
+          projectId: unknownProjectId,
+          spaceId,
+          vaultId,
+        },
+      },
+      {
+        url: "/v1/context",
+        payload: {
+          query: "What is the retention period for audit records?",
+          projectId: unknownProjectId,
+          spaceId,
+          vaultId,
+          maxTokens: 2048,
+        },
+      },
+      {
+        url: "/v1/context",
+        payload: {
+          query: "What does projectEntry call?",
+          intent: "PROJECT_CODE",
+          mode: "PROJECT_CODE",
+          projectId: unknownProjectId,
+          spaceId,
+          vaultId,
+          maxTokens: 2048,
+        },
+      },
+    ];
+    for (const request of requests) {
+      const response = await app.inject({
+        method: "POST",
+        url: request.url,
+        headers: { authorization: headers.authorization },
+        payload: request.payload,
+      });
+      expect(response.statusCode, `${request.url} ${response.body}`).toBe(404);
+      expect(response.json()).toMatchObject({
+        code: "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED",
+      });
+    }
+  });
+
   it("keeps dependency rationale conceptual when intent and PROJECT_CODE mode are not requested", async () => {
     expect(projectId).not.toBe("");
 
