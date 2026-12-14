@@ -230,12 +230,13 @@ export async function executeDueTicketWriteIntents(
       }
     };
     try {
-      if (
-        !leased.writeBack?.enabled ||
-        leased.connector.state !== "ACTIVE" ||
-        (intent.actionType === "CLOSE" && !intent.decidedByPrincipalId)
-      ) {
+      if (!leased.writeBack?.enabled || leased.connector.state !== "ACTIVE") {
         await finish({ status: "SKIPPED", outcomeCode: "WRITE_BACK_DISABLED" });
+        continue;
+      }
+      // Defence in depth: the database already refuses an undecided close.
+      if (intent.actionType === "CLOSE" && !intent.decidedByPrincipalId) {
+        await finish({ status: "FAILED", outcomeCode: "APPROVAL_MISSING" });
         continue;
       }
       const port = portFor(leased, environment);
