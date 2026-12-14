@@ -1,10 +1,10 @@
-import type {
-  QueryConditionedEvidenceSpan,
-  QueryConditionedEvidenceVerification,
-  QueryConditionedEvidenceVerifier,
-  QueryConditionedEvidenceVerifierInput,
-} from "./answerability.js";
-import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
+import {
+  resolveLocalSemanticCacheDir,
+  type QueryConditionedEvidenceSpan,
+  type QueryConditionedEvidenceVerification,
+  type QueryConditionedEvidenceVerifier,
+  type QueryConditionedEvidenceVerifierInput,
+} from "@akp/retrieval";
 
 /**
  * Pinned source revision containing the ONNX export and tokenizer.

@@ -68,7 +68,7 @@ const summarize = (x: number[]) => ({
   upper95: q(x, 0.975),
   replicatesWithDefinedMetric: x.length,
 });
-export function s2ClusterStratifiedPairedBootstrap(
+export function clusterStratifiedPairedBootstrap(
   cases: readonly PairedAdjudicatedCase[],
   options: { replicates?: number } = {},
 ) {

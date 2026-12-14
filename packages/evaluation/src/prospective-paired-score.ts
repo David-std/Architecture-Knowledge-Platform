@@ -1,5 +1,5 @@
-import { s2WilsonLower } from "./source-span.js";
-import { s2ClusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
+import { wilsonLower } from "./source-span.js";
+import { clusterStratifiedPairedBootstrap } from "./family-stratified-bootstrap.js";
 const fail = (x: string): never => {
   throw Error("PAIRED_SCORE_" + x);
 };
@@ -90,7 +90,7 @@ const summarize = (
     supportedSourceExactPassages: supported,
     unsupportedOrNonexactPassages: incorrectClaims,
     evidencePrecision: rate(supported, admits),
-    evidencePrecisionWilson95Lower: s2WilsonLower(supported, admits),
+    evidencePrecisionWilson95Lower: wilsonLower(supported, admits),
     negativeFalseAdmissionQuestions: falseAdmissions,
     negativeFalseAdmissionRate: rate(falseAdmissions, negative),
     fullyCorrectOrJustifiedAnswers: correct,
@@ -235,7 +235,7 @@ export function scorePairedSemanticArms(
     byLanguage,
     byFamily,
     leaveOneFamilyOutSensitivity: leaveOneFamilyOut,
-    exploratoryClusterBootstrap: s2ClusterStratifiedPairedBootstrap(cases),
+    exploratoryClusterBootstrap: clusterStratifiedPairedBootstrap(cases),
     candidateNotWorseOnNegativeFAR:
       candidate.negativeFalseAdmissionRate !== null &&
       baseline.negativeFalseAdmissionRate !== null &&

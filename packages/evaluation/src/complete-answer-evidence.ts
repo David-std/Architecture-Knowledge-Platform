@@ -106,7 +106,7 @@ const digest = (text: string) =>
  * an explicit qualifier. False positives can only withhold a proposal, never
  * authorize a claim. No topic, entity, vault or benchmark vocabulary is used.
  */
-export function s2ExplicitQualifierReviewHints(
+export function explicitQualifierReviewHints(
   claim: string,
   exactQuote: string,
 ): readonly RelationFacet[] {
@@ -211,7 +211,7 @@ export function inspectSourceBoundRelationFacets(
       return "SOURCE_OR_REVIEW_BINDING_INVALID";
     const facets = new Set<string>();
     const qualifierHints = new Set(
-      s2ExplicitQualifierReviewHints(claim.claimText, claim.evidenceQuote),
+      explicitQualifierReviewHints(claim.claimText, claim.evidenceQuote),
     );
     let claimApplicableCount = 0;
     for (const v of review.facets) {

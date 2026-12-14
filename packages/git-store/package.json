@@ -11,8 +11,6 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },
-  "dependencies": {
-    "@akp/domain": "*"
-  },
+  "dependencies": {},
   "devDependencies": {}
 }

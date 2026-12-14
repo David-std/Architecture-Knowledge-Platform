@@ -12,7 +12,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@akp/retrieval": "*"
+    "@akp/retrieval": "*",
+    "@huggingface/transformers": "4.2.0"
   },
   "devDependencies": {}
 }
