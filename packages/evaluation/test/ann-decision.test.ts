@@ -49,7 +49,9 @@ describe("registered ANN decision", () => {
     const decision = JSON.parse(
       repositoryFile("evals/registered/ann-decision.json"),
     ) as AnnDecision;
-    const search = repositoryFile("packages/postgres/src/knowledge-retrieval-vector.ts");
+    const search = repositoryFile(
+      "packages/postgres/src/knowledge-retrieval-vector.ts",
+    );
     const migration = repositoryFile(
       "db/migrations/019_semantic_embedding_generations.sql",
     );
