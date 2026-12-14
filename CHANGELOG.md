@@ -4,6 +4,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- Retrieval lowers documents split into many more units than the other candidates (`documentLengthPrior`, default 0.2, per knowledge base as `hybrid.documentLengthPrior`; 0 restores the previous ranking). On a sealed held-out set lookup R@1 rose from 17/32 to 20/32 and MRR from 0.669 to 0.727 with unchanged near-miss admissions.
 - Evolved AKP into a governed enterprise Context Workspace while preserving Git-backed approved Markdown as canonical knowledge.
 - Added versioned Knowledge Profiles and a first-party Software Delivery Workspace Profile.
 - Added Team Context with independent agent principals, revision pinning, work claims, lease/fencing, structured handoffs, offline snapshots and governed promotion.

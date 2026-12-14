@@ -6260,9 +6260,13 @@ components:
             per question, from its form alone: identifier tokens, quoted
             phrases and numbers favour exact words, a long question without
             them favours meaning. It changes nothing under RRF.
+            documentLengthPrior (0-2, default 0.2) lowers documents split
+            into many more units than the other candidates, whose best unit
+            otherwise looks strong by chance alone; 0 turns it off.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
+            documentLengthPrior: { type: number, minimum: 0, maximum: 2 }
             weights:
               type: object
               additionalProperties: false

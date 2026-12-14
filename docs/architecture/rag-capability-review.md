@@ -465,3 +465,18 @@ A separate author then wrote 48 questions over the same vault (20 lookups, 10 tw
 - **The document graph does not help retrieval on this vault.** Direct retrieval already reaches the answer document of 9 of the 10 two-document questions, and expanding to linked documents lowers lookup MRR and adds latency.
 - **Communities change nothing** in any of three designs (ranked list, ranked list over the populated graph, propagation) or with extracted relations.
 - **Why:** every graph mode here starts from documents lexical and vector retrieval already found; it has no entry point of its own, so it can only reorder their neighbours. The next measurement is an entity graph with its own entry point (query entities linked to extracted entities, personalized PageRank over entity–passage edges) on a public multi-hop set whose bridging entity never appears in the question. Retiring the document communities, PPR and GLOBAL/DRIFT depends on that result.
+
+### Eighth sealed set: the document length prior (2026-12-14)
+
+**One long document took rank 1 from unrelated questions.** A candidate document is ranked by its best unit, and the best of many units looks strong by chance alone. In the 80-document repository vault one experiment ledger has 1,886 units against a median of 46; it was the wrong first document in 11 of the 24 development misses and in 8 of the 14 misses of the seventh sealed set. The retrieval policy's `documentLengthPrior` keeps `1 / (1 + strength × ln(units / m))` of a document's fused score, where `m` is the median unit count of the candidate documents; documents at or below the median are unchanged. A knowledge base sets it as `hybrid.documentLengthPrior` (0 turns it off).
+
+Development (66 questions, and the spent seventh sealed set as development data): strength 0.2 moved development R@5 from 57 to 63 and R@10 from 62 to 64 (R@1 42 → 41; 14 better, 6 worse), and the spent set's lookups from R@1 6/20 to 10/20 (MRR 0.489 → 0.624). Strength 0.4 was similar with more development regressions (9), so 0.2 was chosen before the held-out run, with a written rule: adopt it if lookup MRR rises, R@1 does not fall and near-miss admissions do not rise.
+
+A separate author wrote 40 new questions over the same vault (32 lookups over 30 distinct gold documents, at most two of them on the long ledger; 8 near-miss; English and Spanish) and sealed them (SHA-256 `b46cefaa…`):
+
+| Arm       | Lookup R@1 | R@10  | MRR   | Near-miss admitted | Better / worse |
+| --------- | ---------- | ----- | ----- | ------------------ | -------------- |
+| No prior  | 17/32      | 28/32 | 0.669 | 1/8                | —              |
+| Prior 0.2 | 20/32      | 28/32 | 0.727 | 1/8                | 9 / 4          |
+
+It met the rule in both languages (English R@1 8 → 9, Spanish 9 → 11), so the default is 0.2. The extra cost is one grouped count over the candidate documents' units per query.

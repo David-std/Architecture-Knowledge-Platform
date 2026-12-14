@@ -5207,6 +5207,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/document-length-prior.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/embedding-input.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5473,6 +5478,11 @@
     },
     {
       "path": "packages/retrieval/test/contextual-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/document-length-prior.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

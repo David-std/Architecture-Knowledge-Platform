@@ -103,7 +103,9 @@ export const DEFAULT_RETRIEVAL_POLICY: RetrievalPolicy = {
   // Compatibility default for the current bounded full-context assembler.
   // Progressive L0-L3 assembly semantics are governed by the context assembly policy.
   contextLevel: "L2",
-  documentLengthPrior: 0,
+  // Held-out: lookup R@1 17 -> 20 of 32, MRR 0.669 -> 0.727, near-miss
+  // admissions unchanged (rag-capability-review.md, eighth sealed set).
+  documentLengthPrior: 0.2,
 };
 
 const RUNTIME_TO_CANDIDATE: Record<
