@@ -242,6 +242,41 @@ describe("ticket write conflict detection", () => {
     ).toEqual({ kind: "CONFLICT", code: "ALREADY_DONE" });
   });
 
+  it("does not comment on a ticket someone else closed, but may annotate AKP's own close", () => {
+    const closed = {
+      ...unchanged,
+      status: "Done",
+      statusCategory: "DONE" as const,
+      updatedAt: "2026-12-14T11:00:00.000Z",
+    };
+    expect(
+      evaluateTicketWriteConflict({
+        action: "COMMENT",
+        observed,
+        current: closed,
+      }),
+    ).toEqual({ kind: "CONFLICT", code: "ALREADY_DONE" });
+    expect(
+      evaluateTicketWriteConflict({
+        action: "COMMENT",
+        observed,
+        current: closed,
+        akpResultingStatuses: ["Done"],
+      }),
+    ).toEqual({ kind: "PROCEED" });
+    expect(
+      evaluateTicketWriteConflict({
+        action: "COMMENT",
+        observed,
+        current: {
+          ...unchanged,
+          status: "In Review",
+          statusCategory: "IN_PROGRESS",
+        },
+      }),
+    ).toEqual({ kind: "PROCEED" });
+  });
+
   it("skips a state change the ticket already has", () => {
     expect(
       evaluateTicketWriteConflict({
@@ -311,15 +346,15 @@ describe("ticket write conflict detection", () => {
     ).toEqual({ kind: "PROCEED" });
   });
 
-  it("comments regardless of status, once", () => {
+  it("comments on a reassigned or moved open ticket, once", () => {
     expect(
       evaluateTicketWriteConflict({
         action: "COMMENT",
         observed,
         current: {
           ...unchanged,
-          status: "Done",
-          statusCategory: "DONE",
+          status: "In Review",
+          statusCategory: "IN_PROGRESS",
           assigneeId: "user-9",
           updatedAt: "2026-12-15T00:00:00.000Z",
         },

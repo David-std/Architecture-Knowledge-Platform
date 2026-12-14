@@ -306,8 +306,8 @@ export type TicketWriteCheck =
  *
  * - A ticket the write credential cannot see is a conflict.
  * - A comment whose marker is already present was posted by an earlier
- *   attempt and is skipped; a comment does not conflict with status or
- *   assignee changes.
+ *   attempt and is skipped; a comment conflicts only with a ticket that
+ *   someone other than AKP closed, not with other status or assignee changes.
  * - A transition to in progress is skipped when the ticket is already in
  *   progress and is a conflict when it is already done.
  * - A close is skipped when the ticket is already done.
@@ -325,8 +325,15 @@ export function evaluateTicketWriteConflict(input: {
   const { action, observed, current } = input;
   if (!current.visible) return { kind: "CONFLICT", code: "TICKET_NOT_VISIBLE" };
   if (action === "COMMENT") {
-    return current.markerPresent
-      ? { kind: "SKIP", code: "ALREADY_APPLIED" }
+    if (current.markerPresent) return { kind: "SKIP", code: "ALREADY_APPLIED" };
+    // A handoff note on a ticket someone else closed no longer describes
+    // live work; one AKP closed itself may still be annotated.
+    const akpClosed =
+      current.status !== undefined &&
+      current.status !== null &&
+      (input.akpResultingStatuses ?? []).includes(current.status);
+    return current.statusCategory === "DONE" && !akpClosed
+      ? { kind: "CONFLICT", code: "ALREADY_DONE" }
       : { kind: "PROCEED" };
   }
   if (action === "TRANSITION") {
