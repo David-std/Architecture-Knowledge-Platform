@@ -1,30 +1,15 @@
-import { documentArtifactGeneratedSections } from "@akp/contracts";
 import type { Postgres } from "@akp/postgres";
-import {
-  parseKnowledgeUnits,
-  tableRowLexicalContextByUnitKey,
-} from "@akp/retrieval";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
 import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import {
   assertVaultScope,
   vaultIndexRevisionStatus,
 } from "./vault-index-revision.js";
-
-interface IndexedDocument {
-  id: string;
-  path: string;
-  vault_id: string;
-  external_id: string;
-  title: string;
-  lifecycle: string;
-  trust_tier: string;
-  body_cache: string;
-  content_hash: string;
-  permissions: Record<string, unknown>;
-  document_artifact_schema_version: string | null;
-}
 
 async function compositeRevision(
   db: Postgres,
@@ -88,119 +73,57 @@ export async function rebuildSpaceProjections(
     vaultId,
     managedRevision,
   );
-  const documents = await db.pool.query<IndexedDocument>(
+  // Every document of the vault: the shared unit writer decides which ones
+  // get units (superseded editions do) and moves the units of the others to
+  // their document's lifecycle.
+  const documents = await db.pool.query<KnowledgeUnitDocument>(
     `
-    select id,path,vault_id,external_id,title,lifecycle,trust_tier,body_cache,
-           content_hash,coalesce(frontmatter->'permissions','{}'::jsonb) permissions,
-           frontmatter->'document_artifact_schema_version' document_artifact_schema_version
+    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+           coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2
-       and lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','SUPERSEDED','INVALID')
      order by path
     `,
     [spaceId, vaultId],
   );
   const client = await db.pool.connect();
   let unitCount = 0;
+  let documentCount = 0;
   try {
     await client.query("begin");
-    // Knowledge units are revisioned projection snapshots. Keep the previous
-    // snapshot in place while the next embedding generation is built: its
-    // unit rows are the FK targets for the currently ACTIVE vectors. Search
-    // selects only the lexical revision advertised by vault_index_revisions,
-    // so retaining older snapshots does not mix them into current results.
-    for (const document of documents.rows) {
-      const units = parseKnowledgeUnits(document.title, document.body_cache, {
-        generatedSections: documentArtifactGeneratedSections({
-          document_artifact_schema_version:
-            document.document_artifact_schema_version ?? undefined,
-        }),
-      });
-      const lexicalContextByUnitKey = tableRowLexicalContextByUnitKey(
-        document.title,
-        document.body_cache,
-      );
-      const unitIds = new Map<string, string>();
-      for (const unit of units) {
-        if (!unit) continue;
-        const inserted = await client.query<{ id: string }>(
-          `
-          insert into knowledge_units(
-            document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
-            content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
-            token_estimate,parent_unit_id,document_revision,permissions,locator,
-            structural_order,container_only,embedding_eligible,lexical_context
-          ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'{}',$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18,$19,$20)
-          on conflict(document_id,unit_key,corpus_revision) do update set
-            space_id=excluded.space_id,vault_id=excluded.vault_id,
-            unit_type=excluded.unit_type,heading_path=excluded.heading_path,
-            body=excluded.body,content_hash=excluded.content_hash,
-            lifecycle=excluded.lifecycle,trust_tier=excluded.trust_tier,
-            source_ids=excluded.source_ids,token_estimate=excluded.token_estimate,
-            parent_unit_id=excluded.parent_unit_id,
-            document_revision=excluded.document_revision,
-            permissions=excluded.permissions,locator=excluded.locator,
-            structural_order=excluded.structural_order,
-            container_only=excluded.container_only,
-            embedding_eligible=excluded.embedding_eligible,
-            lexical_context=excluded.lexical_context,updated_at=now()
-          returning id
-          `,
-          [
-            document.id,
-            spaceId,
-            vaultId,
-            unit.unitKey,
-            unit.unitType,
-            unit.headingPath,
-            unit.body,
-            unit.contentHash,
-            corpusRevision,
-            document.lifecycle,
-            document.trust_tier,
-            unit.tokenEstimate,
-            unit.parentUnitKey
-              ? (unitIds.get(unit.parentUnitKey) ?? null)
-              : null,
-            corpusRevision,
-            JSON.stringify(document.permissions ?? {}),
-            JSON.stringify(unit.locator),
-            unit.structuralOrder,
-            unit.containerOnly,
-            unit.embeddingEligible,
-            lexicalContextByUnitKey.get(unit.unitKey) ?? "",
-          ],
-        );
-        const unitId = inserted.rows[0]?.id;
-        if (!unitId) throw new Error(`Could not index unit ${unit.unitKey}.`);
-        unitIds.set(unit.unitKey, unitId);
-        unitCount += 1;
-      }
-    }
-    await client.query(
-      `update knowledge_units u
-          set lifecycle=d.lifecycle,updated_at=now()
-         from knowledge_documents d
-        where u.document_id=d.id and d.space_id=$1 and d.vault_id=$2
-          and d.lifecycle in ('ARCHIVED','DELETED_TOMBSTONE','SUPERSEDED','INVALID')`,
-      [spaceId, vaultId],
-    );
-    await client.query(
-      "delete from context_packets where space_id=$1 and vault_id=$2",
-      [spaceId, vaultId],
-    );
-    // Serialize marker replacement with vector activation. Once this row is
-    // locked, read the actually ACTIVE generation so a rebuild can advertise
-    // the previous vectors as stale-but-queryable until its replacement is
-    // complete. This also closes the window where a just-finished older build
-    // could be lost from the new marker.
-    await client.query(
-      `select corpus_revision
+    // Serialize with incremental passes and vector activation before writing.
+    const marker = await client.query<{ lexical_revision: string | null }>(
+      `select lexical_revision
          from vault_index_revisions
         where space_id=$1 and vault_id=$2
         for update`,
       [spaceId, vaultId],
     );
+    // Knowledge units are revisioned projection snapshots. Keep the previous
+    // snapshot in place while the next embedding generation is built: its
+    // unit rows are the FK targets for the currently ACTIVE vectors. Search
+    // selects only the lexical revision advertised by vault_index_revisions,
+    // so retaining older snapshots does not mix them into current results.
+    // A rebuild has no publication event, so documents keep the source
+    // attribution recorded at the advertised lexical revision unless their
+    // frontmatter names an artifact.
+    const written = await writeKnowledgeUnits(client, {
+      spaceId,
+      vaultId,
+      corpusRevision,
+      documents: documents.rows,
+      attributionRevision: marker.rows[0]?.lexical_revision ?? null,
+    });
+    unitCount = written.unitsWritten;
+    documentCount = written.documentsIndexed;
+    await client.query(
+      "delete from context_packets where space_id=$1 and vault_id=$2",
+      [spaceId, vaultId],
+    );
+    // The marker row is locked above, so the actually ACTIVE generation read
+    // here is advertised as stale-but-queryable until its replacement is
+    // complete, and a just-finished older build cannot be lost from the new
+    // marker.
     const activeGeneration = await client.query<{ corpus_revision: string }>(
       `select corpus_revision
          from embedding_generations
@@ -300,6 +223,6 @@ export async function rebuildSpaceProjections(
     communityRevision: communityIndex.communityRevision,
     communities: communityIndex.communities,
     unitCount,
-    documentCount: documents.rowCount ?? documents.rows.length,
+    documentCount,
   };
 }
