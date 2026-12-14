@@ -309,6 +309,7 @@ const UploadQuery = z
     fileName: z.string().min(1).max(255),
     title: z.string().trim().min(1).max(300).optional(),
     modelResidency: ModelResidency.optional(),
+    costPolicy: z.enum(["NO_PAID", "STANDARD", "QUALITY"]).optional(),
   })
   .strict();
 
@@ -366,6 +367,11 @@ export function registerIngestRoutes(
           mediaType: media.mediaType,
           ...(query.data.modelResidency
             ? { modelResidency: query.data.modelResidency }
+            : {}),
+          // NO_PAID binds every later model stage of this source, not only
+          // extraction (see source-model-residency in the worker).
+          ...(query.data.costPolicy
+            ? { documentIntelligence: { costPolicy: query.data.costPolicy } }
             : {}),
         });
         const jobId = await enqueueIngestJob(db, request, ingest, sourceUri, {

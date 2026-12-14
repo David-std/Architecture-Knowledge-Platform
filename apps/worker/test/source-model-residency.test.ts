@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveSourceModelResidency } from "../src/source-model-residency.js";
+import {
+  resolveSourceModelCostPolicy,
+  resolveSourceModelResidency,
+} from "../src/source-model-residency.js";
 
 describe("resolveSourceModelResidency", () => {
   it("preserves legacy behavior when no durable boundary is requested", () => {
@@ -38,5 +41,21 @@ describe("resolveSourceModelResidency", () => {
     expect(() =>
       resolveSourceModelResidency({ modelResidency: "ANYWHERE" }),
     ).toThrow("INVALID_MODEL_RESIDENCY");
+  });
+});
+
+describe("resolveSourceModelCostPolicy", () => {
+  it("binds later model stages to an ingestion NO_PAID request", () => {
+    expect(resolveSourceModelCostPolicy({})).toBe("PAID_ALLOWED");
+    expect(
+      resolveSourceModelCostPolicy({
+        documentIntelligence: { costPolicy: "QUALITY" },
+      }),
+    ).toBe("PAID_ALLOWED");
+    expect(
+      resolveSourceModelCostPolicy({
+        documentIntelligence: { costPolicy: "NO_PAID" },
+      }),
+    ).toBe("NO_PAID");
   });
 });

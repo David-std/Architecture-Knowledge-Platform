@@ -40,7 +40,16 @@ export interface PendingScreeningDocument {
   contentHash: string;
   path: string;
   body: string;
+  /**
+   * The strictest boundary of the sources the document's evidence comes
+   * from; a document with no source evidence has none of its own.
+   */
+  modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED";
+  modelCostPolicy: "NO_PAID" | "PAID_ALLOWED";
 }
+
+export type ScreeningWithheldReason =
+  "SOURCE_LOCAL_ONLY" | "SOURCE_ORG_APPROVED" | "SOURCE_NO_PAID";
 
 /**
  * Documents of the space whose current revision has no result from this
@@ -55,9 +64,19 @@ export async function pendingScreeningDocuments(
     content_hash: string;
     path: string;
     body_cache: string;
+    model_residency: PendingScreeningDocument["modelResidency"];
+    model_cost_policy: PendingScreeningDocument["modelCostPolicy"];
   }>(
-    `select d.id,d.content_hash,d.path,d.body_cache
+    `select d.id,d.content_hash,d.path,d.body_cache,
+            case when bool_or(src.model_residency='LOCAL_ONLY') then 'LOCAL_ONLY'
+                 when bool_or(src.model_residency='ORG_APPROVED') then 'ORG_APPROVED'
+                 else 'EXTERNAL_ALLOWED' end model_residency,
+            case when bool_or(src.model_cost_policy='NO_PAID') then 'NO_PAID'
+                 else 'PAID_ALLOWED' end model_cost_policy
        from knowledge_documents d
+       left join document_evidence de on de.document_id=d.id
+       left join evidence e on e.id=de.evidence_id
+       left join sources src on src.id=e.source_id
       where d.space_id=$1 and d.content_hash is not null
         and d.body_cache is not null
         and not exists (
@@ -65,6 +84,7 @@ export async function pendingScreeningDocuments(
            where s.document_id=d.id and s.content_hash=d.content_hash
              and s.screener_key=$2
              and (s.outcome<>'FAILED' or s.screened_at>now()-interval '1 hour'))
+      group by d.id
       order by d.updated_at desc nulls last, d.id
       limit $3`,
     [input.spaceId, input.screenerKey, input.limit],
@@ -74,6 +94,8 @@ export async function pendingScreeningDocuments(
     contentHash: row.content_hash,
     path: row.path,
     body: row.body_cache,
+    modelResidency: row.model_residency,
+    modelCostPolicy: row.model_cost_policy,
   }));
 }
 
@@ -84,17 +106,19 @@ export async function recordSourceScreening(
     contentHash: string;
     spaceId: string;
     screener: ScreenerIdentity;
-    outcome: "CLEAR" | "FLAGGED" | "FAILED";
+    outcome: "CLEAR" | "FLAGGED" | "FAILED" | "WITHHELD";
     findings: ScreeningFinding[];
+    withheldReason?: ScreeningWithheldReason;
   },
 ): Promise<void> {
   await db.pool.query(
     `insert into source_screenings(document_id,content_hash,screener_key,space_id,
-                                   provider_kind,model,prompt_version,outcome,findings)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+                                   provider_kind,model,prompt_version,outcome,findings,
+                                   withheld_reason)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
      on conflict (document_id,content_hash,screener_key) do update
        set outcome=excluded.outcome, findings=excluded.findings,
-           screened_at=now()`,
+           withheld_reason=excluded.withheld_reason, screened_at=now()`,
     [
       input.documentId,
       input.contentHash,
@@ -105,6 +129,7 @@ export async function recordSourceScreening(
       input.screener.promptVersion,
       input.outcome,
       JSON.stringify(input.findings),
+      input.withheldReason ?? null,
     ],
   );
 }
@@ -147,7 +172,7 @@ export async function documentScreenings(
        left join lateral (
          select outcome,findings,model,screened_at from source_screenings
           where document_id=d.id and content_hash=d.content_hash
-            and outcome<>'FAILED'
+            and outcome in ('CLEAR','FLAGGED')
           order by screened_at desc limit 1) s on true
       where d.id=any($1::uuid[])`,
     [documentIds],

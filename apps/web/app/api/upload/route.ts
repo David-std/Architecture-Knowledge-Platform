@@ -27,6 +27,11 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   const query = new URLSearchParams({ spaceId, vaultId, fileName });
+  // Optional data boundary for this source; the API validates the values.
+  for (const name of ["modelResidency", "costPolicy"]) {
+    const value = url.searchParams.get(name);
+    if (value) query.set(name, value);
+  }
   const body = await request.arrayBuffer();
   const upstream = await akpRaw(`/v1/ingest/upload?${query}`, {
     method: "POST",

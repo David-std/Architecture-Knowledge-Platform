@@ -90,6 +90,61 @@ describe("knowledge compiler provider registry", () => {
     ]);
   });
 
+  it("admits only local endpoints for a no-paid source", () => {
+    const candidates = createKnowledgeCompilerRouteCandidates({
+      AKP_MODEL_ROLE_POLICIES_JSON: JSON.stringify([
+        {
+          role: "KNOWLEDGE_COMPILE",
+          provider: "openai-compatible",
+          model: "external-primary",
+          endpointRef: "external",
+          timeoutMs: 30_000,
+          maxRetries: 1,
+          concurrency: 2,
+          structuredOutputRequired: false,
+          dataResidency: "EXTERNAL_ALLOWED",
+          fallbackRolesOrModels: ["local-fallback"],
+        },
+        {
+          role: "KNOWLEDGE_COMPILE_LOCAL",
+          provider: "openai-compatible",
+          model: "local-fallback",
+          endpointRef: "local",
+          timeoutMs: 30_000,
+          maxRetries: 1,
+          concurrency: 1,
+          structuredOutputRequired: false,
+          dataResidency: "LOCAL_ONLY",
+        },
+      ]),
+      AKP_MODEL_ENDPOINTS_JSON: JSON.stringify({
+        external: {
+          baseUrl: "https://models.example.test/v1",
+          dataResidency: "EXTERNAL_ALLOWED",
+        },
+        local: {
+          baseUrl: "http://127.0.0.1:11434/v1",
+          dataResidency: "LOCAL_ONLY",
+        },
+      }),
+    });
+    const open = routeKnowledgeCompilerCandidates(candidates, {
+      dataResidency: "EXTERNAL_ALLOWED",
+    });
+    expect(open.selected?.descriptor.model).toBe("external-primary");
+    const noPaid = routeKnowledgeCompilerCandidates(candidates, {
+      dataResidency: "EXTERNAL_ALLOWED",
+      costPolicy: "NO_PAID",
+    });
+    expect(noPaid.selected?.descriptor.model).toBe("local-fallback");
+    expect(noPaid.rejected).toEqual([
+      {
+        candidate: expect.objectContaining({ model: "external-primary" }),
+        reason: "COST_POLICY_NO_PAID",
+      },
+    ]);
+  });
+
   it("fails visibly for malformed enabled configuration", () => {
     expect(() =>
       createConfiguredKnowledgeCompiler({

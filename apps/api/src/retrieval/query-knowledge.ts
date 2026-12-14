@@ -46,6 +46,7 @@ import {
   sourceLocationFromUnitLocator,
 } from "@akp/retrieval";
 import {
+  documentsWithDecidedSourceKinds,
   PostgresTemporalTruthStore,
   pathMatchesVaultPrefix,
   Postgres,
@@ -250,6 +251,13 @@ export interface RetrievalExecutionOptions {
   queryEmbeddingService?: QueryEmbeddingService;
   /** Safe capability warnings accumulated without changing the legacy hit return type. */
   warningSink?: string[];
+  /**
+   * Search facet: keep only candidates whose document has evidence from a
+   * source whose reviewer-decided kinds (current revision) include one of
+   * these. Machine proposals never count. Applied to the already authorized
+   * channel candidates before fusion, so it can only narrow the scope.
+   */
+  decidedSourceKinds?: readonly string[];
   /** Channels that reached their provider/index successfully for this request. */
   availableChannelSink?: Set<RetrievalChannel>;
   /**
@@ -1649,7 +1657,7 @@ export async function queryKnowledge(
     }
   }
 
-  const retrievalCandidates: RetrievalCandidate[] = [
+  const channelCandidates: RetrievalCandidate[] = [
     ...exact.rows.map((row, index) => ({
       candidateId: String(row.id),
       channel: "EXACT" as const,
@@ -1822,6 +1830,16 @@ export async function queryKnowledge(
     })),
     ...pprCandidates,
   ];
+  const retrievalCandidates = options.decidedSourceKinds?.length
+    ? restrictCandidatesToDocuments(
+        channelCandidates,
+        await documentsWithDecidedSourceKinds(db, {
+          spaceId,
+          documentIds: channelCandidates.map(candidateDocumentId),
+          kinds: options.decidedSourceKinds,
+        }),
+      )
+    : channelCandidates;
   const fusionProjection =
     projectUnitAwareFusionCandidates(retrievalCandidates);
   // The graph does not vote as an independent ranked list: under RRF any
@@ -2319,6 +2337,20 @@ export async function queryKnowledge(
   }
   return finalResults;
 }
+function candidateDocumentId(candidate: RetrievalCandidate): string {
+  return candidate.documentId ?? candidate.candidateId;
+}
+
+/** Keeps the channel candidates whose document is in `documentIds`. */
+export function restrictCandidatesToDocuments(
+  candidates: readonly RetrievalCandidate[],
+  documentIds: ReadonlySet<string>,
+): RetrievalCandidate[] {
+  return candidates.filter((candidate) =>
+    documentIds.has(candidateDocumentId(candidate)),
+  );
+}
+
 /** The one typed, scoped query invocation for both HTTP search and context. */
 
 export async function executeScopedKnowledgeRetrieval(
