@@ -2120,6 +2120,77 @@
         "method": "GET",
         "path": "/v1/audit/export/{vaultId}/metadata"
       }
+    },
+    {
+      "name": "akp_find_graph_nodes",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "description": "Find entity and concept nodes of one vault's entity graph by name. The graph is a derived index for navigation; it is not evidence.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId", "query"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/entity-graph/nodes"
+      }
+    },
+    {
+      "name": "akp_get_graph_node",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "description": "Read one entity or concept node: its kind, a definition quote located in a source passage, neighbours by relation and the passages that mention it, within the caller's vault and path scope. Cite the source passage, never the node.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId", "nodeId"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nodeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "neighbours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "passages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/entity-graph/nodes/{nodeId}"
+      }
     }
   ]
 }

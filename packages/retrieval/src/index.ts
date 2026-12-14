@@ -5,6 +5,7 @@ export * from "./query-planner.js";
 export * from "./query-alpha.js";
 export * from "./candidate-policy.js";
 export * from "./ppr.js";
+export * from "./entity-graph.js";
 export * from "./chunking.js";
 export * from "./source-location.js";
 export * from "./embeddings.js";

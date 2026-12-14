@@ -100,19 +100,25 @@ import {
   sanitizeEvidenceLocator,
 } from "./evidence-locator.js";
 import {
+  entityGraphChannelPolicy,
+  retrieveEntityGraphCandidates,
+  withEntityGraphDeploymentDefault,
+} from "./entity-graph-channel.js";
+import {
   AuthorizedRetrievalScope,
   assertAuthorizedRetrievalRequest,
 } from "./authorized-scope.js";
 
 export const telemetry = new OpenTelemetryBridge();
 export type RequiredRetrievalChannel =
-  "exact" | "lexical" | "vector" | "graph" | "community";
+  "exact" | "lexical" | "vector" | "graph" | "community" | "entity-graph";
 export const RETRIEVAL_SPAN_NAMES: Record<RequiredRetrievalChannel, string> = {
   exact: "retrieve.exact",
   lexical: "retrieve.lexical",
   vector: "retrieve.vector",
   graph: "retrieve.graph",
   community: "retrieve.community",
+  "entity-graph": "retrieve.entity_graph",
 };
 export async function observedRetrieval<T>(
   channel: RequiredRetrievalChannel,
@@ -781,7 +787,7 @@ export async function queryKnowledge(
   );
   const effectiveStrategy = options.retrievalPolicy?.graphMode ?? plan.strategy;
   const retrievalPolicy = resolveRetrievalPolicy({
-    ...(options.retrievalPolicy ?? {}),
+    ...(withEntityGraphDeploymentDefault(options.retrievalPolicy) ?? {}),
     graphMode: effectiveStrategy,
     truthValidation: truthConsistency,
   });
@@ -1647,6 +1653,58 @@ export async function queryKnowledge(
     }
   }
 
+  // Entity graph retrieval has its own entry point (query-to-entity linking)
+  // and enters fusion as an independent ranked list. A failure degrades to
+  // the other channels with a warning.
+  const entityGraphCandidates: RetrievalCandidate[] = [];
+  if (
+    retrievalPolicy.channels.ENTITY_GRAPH.enabled &&
+    (channels.has("lexical") || channels.has("vector"))
+  ) {
+    try {
+      const singleVault = vaultIds.length === 1 ? vaultIds[0] : undefined;
+      const passageSeeds = [
+        ...vector.rows.map((row) => ({
+          documentId: String(row.id),
+          unitId: String(row.unit_id),
+          vaultId: String(row.vault_id),
+        })),
+        ...(singleVault
+          ? lexical.rows.flatMap((row) =>
+              row.unit_id
+                ? [
+                    {
+                      documentId: String(row.id),
+                      unitId: String(row.unit_id),
+                      vaultId: singleVault,
+                    },
+                  ]
+                : [],
+            )
+          : []),
+      ].slice(0, 10);
+      entityGraphCandidates.push(
+        ...(await observedRetrieval("entity-graph", () =>
+          retrieveEntityGraphCandidates({
+            db,
+            scope: retrievalScope,
+            query: input.query,
+            policy: entityGraphChannelPolicy(),
+            passageSeeds,
+            ...(options.warningSink
+              ? { warningSink: options.warningSink }
+              : {}),
+          }),
+        )),
+      );
+      recordRetrievalCandidates("entity-graph", entityGraphCandidates.length);
+    } catch (error) {
+      const code =
+        error instanceof Error ? error.message : "ENTITY_GRAPH_FAILED";
+      options.warningSink?.push(`ENTITY_GRAPH_UNAVAILABLE:${code}`);
+    }
+  }
+
   const retrievalCandidates: RetrievalCandidate[] = [
     ...exact.rows.map((row, index) => ({
       candidateId: String(row.id),
@@ -1819,6 +1877,7 @@ export async function queryKnowledge(
       selectionReason: "graph:bounded-path",
     })),
     ...pprCandidates,
+    ...entityGraphCandidates,
   ];
   const fusionProjection =
     projectUnitAwareFusionCandidates(retrievalCandidates);
@@ -1989,7 +2048,9 @@ export async function queryKnowledge(
     const generation =
       channel === "lexical"
         ? { kind: "LEXICAL" as const, id: revision?.lexical_revision }
-        : channel === "graph" || channel === "graph-ppr"
+        : channel === "graph" ||
+            channel === "graph-ppr" ||
+            channel === "entity-graph"
           ? { kind: "GRAPH" as const, id: revision?.graph_revision }
           : channel === "context-pack"
             ? {

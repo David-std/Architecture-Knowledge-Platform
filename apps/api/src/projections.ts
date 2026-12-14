@@ -14,6 +14,7 @@ import {
 import {
   buildEmbeddingIndex,
   rebuildCommunityIndex,
+  rebuildEntityGraph,
   vaultEmbeddingProvider,
   vaultIndexRevisionStatus,
 } from "@akp/indexing";
@@ -316,6 +317,11 @@ export async function rebuildSpaceProjections(
     client.release();
   }
   const communityIndex = await rebuildCommunityIndex(db, {
+    spaceId,
+    vaultId,
+    graphRevision: corpusRevision,
+  });
+  await rebuildEntityGraph(db, {
     spaceId,
     vaultId,
     graphRevision: corpusRevision,

@@ -9,6 +9,7 @@ export type RetrievalCandidateChannel =
   | "LATE_INTERACTION"
   | "GRAPH_TYPED"
   | "GRAPH_PPR"
+  | "ENTITY_GRAPH"
   | "COMMUNITY"
   | "CODE"
   | "TEMPORAL"
@@ -63,6 +64,7 @@ export const RETRIEVAL_CANDIDATE_CHANNELS: readonly RetrievalCandidateChannel[] 
     "LATE_INTERACTION",
     "GRAPH_TYPED",
     "GRAPH_PPR",
+    "ENTITY_GRAPH",
     "COMMUNITY",
     "CODE",
     "TEMPORAL",
@@ -81,6 +83,10 @@ const DEFAULT_CHANNELS: Record<
   LATE_INTERACTION: { enabled: false, weight: 1 },
   GRAPH_TYPED: { enabled: true, weight: 1.4 },
   GRAPH_PPR: { enabled: false, weight: 1 },
+  // Entity graph retrieval enters fusion as its own ranked list. Off until a
+  // held-out measurement shows a benefit; enabled per knowledge base or by
+  // AKP_ENTITY_GRAPH_ENABLED for benchmarks.
+  ENTITY_GRAPH: { enabled: false, weight: 1 },
   COMMUNITY: { enabled: false, weight: 1 },
   CODE: { enabled: true, weight: 1.2 },
   TEMPORAL: { enabled: false, weight: 1 },
@@ -121,6 +127,7 @@ const CANDIDATE_TO_RRF_CHANNEL: Record<RetrievalCandidateChannel, string> = {
   LATE_INTERACTION: "late-interaction",
   GRAPH_TYPED: "graph",
   GRAPH_PPR: "graph-ppr",
+  ENTITY_GRAPH: "entity-graph",
   COMMUNITY: "community",
   CODE: "code",
   TEMPORAL: "temporal",

@@ -1872,6 +1872,85 @@ paths:
         "400": { description: Invalid settings }
         "403": { description: No admin permission }
         "404": { description: Vault not found or not administrable as a whole }
+  /v1/vaults/{vaultId}/entity-graph/nodes:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: findEntityGraphNodes
+      summary: Find entity and concept nodes of the knowledge base's entity graph by name
+      description: >-
+        Links the query to nodes by the share of each name's tokens it
+        contains. Only nodes visible through an authorized fact or mention
+        are returned. The graph is a derived index for navigation, never
+        evidence.
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 500 },
+          }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 50, default: 20 },
+          }
+      responses:
+        "200":
+          description: Matching nodes, best linked first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityGraphNodeList" }
+        "400": { description: Invalid query }
+        "404": { description: Vault not found or not readable }
+  /v1/vaults/{vaultId}/entity-graph/nodes/{nodeId}:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: nodeId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: getEntityGraphNode
+      summary: One entity or concept node with its definition quote, neighbours and source passages
+      description: >-
+        Every part is read through the caller's vault and path scope and an
+        agent's trust and screening floor. The definition is a sentence
+        copied verbatim from a document and is citable only through its
+        source passage.
+      parameters:
+        - {
+            name: neighbours,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+        - {
+            name: passages,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        "200":
+          description: The node
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityGraphNodeDetail" }
+        "400": { description: Invalid node id or limits }
+        "404": { description: Vault or node not found or not readable }
   /v1/vaults/{vaultId}/documents:
     get:
       tags: [Knowledge]
@@ -6259,10 +6338,14 @@ components:
             moves the exact and lexical weights against the vector weight
             per question, from its form alone: identifier tokens, quoted
             phrases and numbers favour exact words, a long question without
-            them favours meaning. It changes nothing under RRF.
+            them favours meaning. It changes nothing under RRF. entityGraph
+            (opt-in, unmeasured) adds entity graph retrieval as its own fused
+            list: the question is linked to entity and concept nodes by name
+            and passages are ranked by Personalized PageRank from them.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
+            entityGraph: { type: boolean }
             weights:
               type: object
               additionalProperties: false
@@ -6271,6 +6354,91 @@ components:
                 lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
                 vector: { $ref: "#/components/schemas/HybridChannelWeight" }
                 graph: { $ref: "#/components/schemas/HybridChannelWeight" }
+                entityGraph:
+                  { $ref: "#/components/schemas/HybridChannelWeight" }
+    EntityGraphNodeKind:
+      type: string
+      enum: [ENTITY, CONCEPT]
+      description: ENTITY is a named thing; CONCEPT a defined idea, method, theory or principle.
+    EntityGraphPassageSource:
+      type: object
+      required: [documentId, unitId, path, title, headingPath]
+      properties:
+        documentId: { type: string, format: uuid }
+        unitId: { type: string, format: uuid }
+        path: { type: string }
+        title: { type: string }
+        headingPath: { type: array, items: { type: string } }
+        locator: { type: [object, "null"] }
+    EntityGraphNodeList:
+      type: object
+      required: [nodes, derivedIndex]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, mentionCount, coverage]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+              mentionCount: { type: integer }
+              coverage: { type: number, minimum: 0, maximum: 1 }
+        derivedIndex: { type: boolean, const: true }
+    EntityGraphNodeDetail:
+      type: object
+      required: [node, definition, neighbours, passages, derivedIndex]
+      properties:
+        node:
+          type: object
+          required:
+            [id, vaultId, name, aliases, kind, mentionCount, graphRevision]
+          properties:
+            id: { type: string, format: uuid }
+            vaultId: { type: string, format: uuid }
+            name: { type: string }
+            aliases: { type: array, items: { type: string } }
+            kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+            mentionCount: { type: integer }
+            graphRevision: { type: string }
+        definition:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [quote, source]
+              properties:
+                quote: { type: string }
+                source:
+                  { $ref: "#/components/schemas/EntityGraphPassageSource" }
+        neighbours:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, relation, direction, source]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+              relation: { type: string }
+              direction: { type: string, enum: [OUTGOING, INCOMING] }
+              source:
+                type: object
+                required: [documentId, path]
+                properties:
+                  documentId: { type: string, format: uuid }
+                  path: { type: string }
+        passages:
+          type: array
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/EntityGraphPassageSource" }
+              - type: object
+                required: [excerpt, statesFact]
+                properties:
+                  excerpt: { type: string }
+                  statesFact: { type: boolean }
+        derivedIndex: { type: boolean, const: true }
     HybridChannelWeight:
       type: number
       exclusiveMinimum: 0

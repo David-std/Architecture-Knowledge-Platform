@@ -76,6 +76,16 @@ export function hybridRetrievalPolicy(
     const weight = hybrid.weights?.[name as keyof typeof HYBRID_CHANNELS];
     if (weight !== undefined) channels[channel] = { weight };
   }
+  if (hybrid.entityGraph !== undefined || hybrid.weights?.entityGraph) {
+    channels.ENTITY_GRAPH = {
+      ...(hybrid.entityGraph !== undefined
+        ? { enabled: hybrid.entityGraph }
+        : {}),
+      ...(hybrid.weights?.entityGraph !== undefined
+        ? { weight: hybrid.weights.entityGraph }
+        : {}),
+    };
+  }
   const alpha = adaptiveHybridAlpha(settings, query);
   if (alpha) {
     const base = resolveRetrievalPolicy({ channels }).channels;

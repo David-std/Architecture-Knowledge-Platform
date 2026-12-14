@@ -433,17 +433,22 @@ export const VaultRetrievalSettings = z
      * the vector weight per question, from its form alone: identifier
      * tokens, quoted phrases and numbers favour exact words, a long question
      * without them favours meaning. It changes nothing under `RRF`.
+     * `entityGraph` (opt-in, unmeasured) adds entity graph retrieval as its
+     * own fused list: the question is linked to entity and concept nodes by
+     * name and passages are ranked by Personalized PageRank from them.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
         adaptiveAlpha: z.boolean().optional(),
+        entityGraph: z.boolean().optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),
             lexical: HybridChannelWeight.optional(),
             vector: HybridChannelWeight.optional(),
             graph: HybridChannelWeight.optional(),
+            entityGraph: HybridChannelWeight.optional(),
           })
           .strict()
           .optional(),
