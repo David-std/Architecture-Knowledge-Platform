@@ -8,10 +8,10 @@ import {
   type GitKnowledgeStore,
 } from "@akp/git-store";
 import {
+  markdownDocumentTitle,
   parseMarkdownDocumentLinks,
   parseWikiLinks,
-} from "@akp/vault-importer";
-import { markdownDocumentTitle } from "@akp/retrieval";
+} from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
@@ -31,6 +31,10 @@ export * from "./entity-relations.js";
 export * from "./community-index.js";
 export * from "./source-projection-units.js";
 export * from "./space-projection-rebuild.js";
+export {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
 export { vaultIndexRevisionStatus } from "./vault-index-revision.js";
 
 export interface ManagedChange {
@@ -552,14 +556,14 @@ async function rebuildChangedUnits(
   const documents = await db.pool.query<KnowledgeUnitDocument>(
     fullSnapshot
       ? `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2
      order by path
     `
       : `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2 and path = any($3::text[])

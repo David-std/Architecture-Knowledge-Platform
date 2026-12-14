@@ -18,7 +18,6 @@
     "@akp/observability": "*",
     "@akp/postgres": "*",
     "@akp/retrieval": "*",
-    "@akp/vault-importer": "*",
     "gray-matter": "^4.0.3"
   },
   "devDependencies": {

@@ -78,7 +78,7 @@ export async function rebuildSpaceProjections(
   // their document's lifecycle.
   const documents = await db.pool.query<KnowledgeUnitDocument>(
     `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2

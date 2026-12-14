@@ -335,9 +335,6 @@ importers:
       "@akp/retrieval":
         specifier: "*"
         version: link:../retrieval
-      "@akp/vault-importer":
-        specifier: "*"
-        version: link:../vault-importer
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -436,6 +433,9 @@ importers:
 
   packages/vault-importer:
     dependencies:
+      "@akp/indexing":
+        specifier: "*"
+        version: link:../indexing
       "@akp/postgres":
         specifier: "*"
         version: link:../postgres
