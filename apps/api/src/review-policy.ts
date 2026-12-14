@@ -33,7 +33,7 @@ function canonicalPolicyValue(policy: EffectiveReviewPolicyType) {
   };
 }
 
-export function reviewPolicyFingerprint(
+function reviewPolicyFingerprint(
   policy: EffectiveReviewPolicyType,
 ): string {
   return createHash("sha256")

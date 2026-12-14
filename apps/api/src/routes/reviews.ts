@@ -319,7 +319,7 @@ export type PublicationReconciliationResult =
  * finalized automatically. The PUBLISHING -> APPROVED conditional update is
  * the idempotency fence: only its winner may append the publication outbox.
  */
-export async function reconcilePublishingReview(
+async function reconcilePublishingReview(
   db: Postgres,
   reviewId: string,
 ): Promise<PublicationReconciliationResult> {

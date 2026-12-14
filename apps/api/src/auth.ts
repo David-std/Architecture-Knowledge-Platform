@@ -533,7 +533,7 @@ export function unrestrictedSpaceIdsForPermission(
   );
 }
 
-export function hasPrincipalAction(
+function hasPrincipalAction(
   actor: Actor | null,
   action: string,
 ): boolean {
