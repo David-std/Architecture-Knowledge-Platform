@@ -285,6 +285,7 @@ All steps succeed with independent principals; wrong principal cannot release/he
 - [ ] S4.6 Retire unused Marker/Chunkr or other providers only after tracing CLI/API schema, registry routing, Docker profiles, tests, docs, configs and deployed consumers. In one cutover delete the adapter/runtime module, dependency extra, registry option, public flags, docs and invalid tests. Include upgrade notes if contracts changed.
 - [ ] S4.7 Require explicit real-sandbox evidence for live Jira/Linear promises. Simulated CI validates semantics only; keep read-only contract and provider-owned ticket lifecycle until authorized write-back has a concrete user journey.
 - [ ] S4.8 Evaluate `Community/PPR/GLOBAL/DRIFT` and federation on real relevant questions. If no measured incremental benefit over hybrid base, retire product surfacing instead of preserving permanently mounted “optional” complexity.
+  - Measured 2026-12-13 ([seventh sealed set](rag-capability-review.md#seventh-sealed-set-the-document-graph-and-communities-s48-2026-12-13)): the document graph, once populated, and communities give no retrieval benefit on development or sealed questions. Open until the entity-graph experiment decides whether these modes are replaced or retired; federation not yet measured.
 - [ ] S4.9 Graphify remains an isolated CODE feature if used for impact; do not route ordinary document questions through code graphs and do not mislabel Graphify “knowledge graph retrieval”.
 
 ### S4 gate
