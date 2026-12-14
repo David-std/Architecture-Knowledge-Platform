@@ -8,7 +8,6 @@ import { SourcePassageSearchRequest } from "@akp/contracts";
 import {
   sourceStructuredIdentityValid,
   sourceMarkdownIntegrityValid,
-  type SourceStructuredIntegrityRow,
 } from "../source-artifact-integrity.js";
 import {
   runAuthorizedSourceDiscovery,
@@ -35,8 +34,30 @@ import {
   renderSourceArtifactMarkdown,
 } from "@akp/contracts";
 import {
+  countMatchingSourceProjectionUnits,
+  countSourceProjectionUnits,
+  findContextPackDocuments,
+  findEvidenceDocuments,
+  findImpactSeedDocuments,
+  findKnowledgeDocuments,
   intersectVaultPathPrefixes,
+  listRecentSources,
+  listVaultDocuments,
+  listVaultsWithLatestImport,
   pathMatchesVaultPrefix,
+  readDocumentEvidenceLocators,
+  readDocumentEvidenceRelations,
+  readDocumentRelations,
+  readDocumentUnitWindowRows,
+  readDownstreamImpact,
+  readGraphSummary,
+  readKnowledgeStatusCounts,
+  readLatestSourceDocumentArtifact,
+  readScopedSource,
+  readSourceArtifacts,
+  readSourceEvidence,
+  readSourceProjectionUnits,
+  readSourceUnitArtifact,
   registerVault,
   resolveAuthorizedVaultScope,
   type Postgres,
@@ -226,54 +247,7 @@ export function registerKnowledgeRoutes(
       }
       if (!scope.vaultIds.length)
         return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
-      const [
-        documents,
-        units,
-        relations,
-        sources,
-        jobs,
-        reviews,
-        vault,
-        indexes,
-      ] = await Promise.all([
-        db.pool.query(
-          "select count(*)::int count from knowledge_documents where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])",
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select count(*)::int count
-             from knowledge_units u
-             join vault_index_revisions i
-               on i.space_id=u.space_id and i.vault_id=u.vault_id
-              and i.lexical_revision=u.corpus_revision
-            where u.space_id=any($1::uuid[]) and u.vault_id=any($2::uuid[])`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          "select count(*)::int count from knowledge_relations r join knowledge_documents f on f.id=r.from_document_id and f.space_id=r.space_id join knowledge_documents t on t.id=r.to_document_id and t.space_id=r.space_id and t.vault_id=f.vault_id where r.space_id=any($1::uuid[]) and f.vault_id=any($2::uuid[])",
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          "select count(*)::int count from sources where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])",
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          "select state, count(*)::int count from ingest_jobs where space_id=any($1::uuid[]) and vault_id=any($2::uuid[]) group by state order by state",
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          "select status, count(*)::int count from reviews where space_id=any($1::uuid[]) and vault_id=any($2::uuid[]) group by status order by status",
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          "select id,vault_key,name,read_only,current_revision,last_imported_at from vaults where id=any($1::uuid[]) order by vault_key",
-          [scope.vaultIds],
-        ),
-        db.pool.query(
-          "select * from vault_index_revisions where vault_id=any($1::uuid[]) order by vault_id",
-          [scope.vaultIds],
-        ),
-      ]);
+      const counts = await readKnowledgeStatusCounts(db, scope);
       return {
         status: "UP",
         capabilities: {
@@ -295,15 +269,15 @@ export function registerKnowledgeRoutes(
           audioVideoCapabilityDetection: true,
         },
         corpus: {
-          documents: documents.rows[0]?.count ?? 0,
-          units: units.rows[0]?.count ?? 0,
-          relations: relations.rows[0]?.count ?? 0,
-          sources: sources.rows[0]?.count ?? 0,
-          vaults: sanitizeSourceRows(vault.rows),
+          documents: counts.documents,
+          units: counts.units,
+          relations: counts.relations,
+          sources: counts.sources,
+          vaults: sanitizeSourceRows(counts.vaults),
         },
-        jobs: jobs.rows,
-        reviews: reviews.rows,
-        indexes: indexes.rows,
+        jobs: counts.jobs,
+        reviews: counts.reviews,
+        indexes: counts.indexes,
       };
     },
   );
@@ -322,20 +296,12 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(404).send({ code: "CONTEXT_PACK_NOT_FOUND" });
       }
-      const result = await db.pool.query(
-        `
-        select id,space_id,vault_id,external_id,path,title,current_revision,body_cache body,frontmatter,aliases
-          from knowledge_documents
-         where space_id=any($2::uuid[])
-           and vault_id=any($3::uuid[])
-           and (layer='context-pack' or type='context-pack')
-           and (id::text=$1 or external_id=$1 or lower(title)=lower($1)
-                or exists(select 1 from unnest(aliases) a where lower(a)=lower($1)))
-         order by updated_at desc limit 1
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const accessible = result.rows.filter((row) =>
+      const packs = await findContextPackDocuments(db, {
+        id: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      const accessible = packs.filter((row) =>
         readableDocument(actor, row, "knowledge:read", scope.accessByVault),
       );
       if (!accessible.length)
@@ -361,20 +327,12 @@ export function registerKnowledgeRoutes(
         "knowledge:read",
         false,
       );
-      const result = await db.pool.query(
-        `
-        select id, space_id, vault_id, external_id, path, title, type, lifecycle, trust_tier, layer,
-               current_revision, body_cache body, frontmatter, aliases, content_hash,
-               token_estimate, updated_at
-          from knowledge_documents
-         where (id::text = $1 or external_id = $1)
-           and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])
-         order by updated_at desc
-         limit 2
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const accessible = result.rows.filter((row) =>
+      const candidates = await findKnowledgeDocuments(db, {
+        id: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      const accessible = candidates.filter((row) =>
         readableDocument(actor, row, "knowledge:read", scope.accessByVault),
       );
       if (!accessible.length)
@@ -388,7 +346,7 @@ export function registerKnowledgeRoutes(
           })),
         });
       }
-      const document = accessible[0];
+      const document = accessible[0]!;
       // A managed document as it stood at an earlier revision (ADR 0007):
       // its text from Git, under today's access check. Relations are current.
       if (
@@ -411,24 +369,14 @@ export function registerKnowledgeRoutes(
           relations: [],
         };
       }
-      const relations = await db.pool.query(
-        `
-        select r.relation_type, r.provenance,
-               case when r.from_document_id = $1 then 'outgoing' else 'incoming' end direction,
-               other.id, other.external_id, other.path, other.title, other.type
-         from knowledge_relations r
-          join knowledge_documents other
-            on other.id = case when r.from_document_id = $1 then r.to_document_id else r.from_document_id end
-         where (r.from_document_id = $1 or r.to_document_id = $1)
-           and r.space_id=$2 and other.space_id=$2
-           and other.vault_id=$3
-         order by r.relation_type, other.path
-        `,
-        [document.id, document.space_id, document.vault_id],
-      );
+      const relations = await readDocumentRelations(db, {
+        documentId: document.id,
+        spaceId: document.space_id,
+        vaultId: document.vault_id,
+      });
       return {
         ...document,
-        relations: relations.rows.filter(
+        relations: relations.filter(
           (row) =>
             hasPathAccess(
               actor,
@@ -469,24 +417,13 @@ export function registerKnowledgeRoutes(
         "knowledge:read",
         false,
       );
-      const result = await db.pool.query(
-        `
-        select d.id, d.space_id, d.vault_id, d.path, d.title, d.lifecycle,
-               d.trust_tier, d.body_cache body, u.id unit_id, u.heading_path,
-               u.locator
-          from knowledge_documents d
-          join knowledge_units u on u.document_id=d.id and u.id::text=$2
-         where d.id::text=$1
-           and d.space_id=any($3::uuid[]) and d.vault_id=any($4::uuid[])
-        `,
-        [
-          request.params.id,
-          request.params.unitId,
-          scope.spaces,
-          scope.vaultIds,
-        ],
-      );
-      const row = result.rows.find((candidate) =>
+      const windowRows = await readDocumentUnitWindowRows(db, {
+        documentId: request.params.id,
+        unitId: request.params.unitId,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      const row = windowRows.find((candidate) =>
         readableDocument(
           actor,
           candidate,
@@ -532,11 +469,12 @@ export function registerKnowledgeRoutes(
     async (request, reply) => {
       const actor = actorOf(request);
       const scope = await authorizedVaultIds(db, actor, "source:read", true);
-      const document = await db.pool.query(
-        "select id, space_id, vault_id, external_id, path from knowledge_documents where (id::text = $1 or external_id = $1) and space_id=any($2::uuid[]) and vault_id=any($3::uuid[]) limit 2",
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const accessible = document.rows.filter((row) =>
+      const document = await findEvidenceDocuments(db, {
+        id: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      const accessible = document.filter((row) =>
         readableDocument(actor, row, "source:read", scope.accessByVault),
       );
       if (!accessible.length)
@@ -544,62 +482,45 @@ export function registerKnowledgeRoutes(
       if (
         !hasUnrestrictedPathAccess(
           actor,
-          String(accessible[0].space_id),
+          String(accessible[0]!.space_id),
           "source:read",
         )
       ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query(
-        `
-        select r.relation_type, r.provenance, d.id, d.external_id, d.path, d.title,
-               d.type, d.trust_tier, d.current_revision
-          from knowledge_relations r
-          join knowledge_documents d on d.id = r.to_document_id
-         where r.from_document_id = $1
-           and r.space_id=$2 and d.space_id=$2 and d.vault_id=$3
-           and (d.layer in ('source','resource') or d.type like '%evidence%')
-         order by d.path
-        `,
-        [accessible[0].id, accessible[0].space_id, accessible[0].vault_id],
-      );
-      const locators = await db.pool.query(
-        `
-        select e.id,e.locator,e.content_hash,e.excerpt,e.review_status,
-               s.id source_id,s.title source_title,s.sha256 source_sha256
-          from document_evidence de
-          join evidence e on e.id=de.evidence_id
-          join sources s on s.id=e.source_id
-         where de.document_id=$1
-           and e.space_id=$3 and e.vault_id=$2
-           and s.space_id=$3 and s.vault_id=$2
-         order by e.created_at
-        `,
-        [accessible[0].id, accessible[0].vault_id, accessible[0].space_id],
-      );
+      const evidenceRelations = await readDocumentEvidenceRelations(db, {
+        documentId: accessible[0]!.id,
+        spaceId: accessible[0]!.space_id,
+        vaultId: accessible[0]!.vault_id,
+      });
+      const locators = await readDocumentEvidenceLocators(db, {
+        documentId: accessible[0]!.id,
+        vaultId: accessible[0]!.vault_id,
+        spaceId: accessible[0]!.space_id,
+      });
       return {
         document: accessible[0],
-        evidence: result.rows.filter(
+        evidence: evidenceRelations.filter(
           (row) =>
             hasPathAccess(
               actor,
-              String(accessible[0].space_id),
+              String(accessible[0]!.space_id),
               "source:read",
               String(row.path),
             ) &&
             pathMatchesVaultPrefix(
               String(row.path),
-              scope.accessByVault[String(accessible[0].vault_id)]?.pathPrefix,
+              scope.accessByVault[String(accessible[0]!.vault_id)]?.pathPrefix,
             ),
         ),
-        locators: locators.rows
+        locators: locators
           .filter((locator) =>
             readableLocator(
               locator.locator,
               actor,
-              String(accessible[0].space_id),
+              String(accessible[0]!.space_id),
               "source:read",
-              scope.accessByVault[String(accessible[0].vault_id)]?.pathPrefix,
+              scope.accessByVault[String(accessible[0]!.vault_id)]?.pathPrefix,
             ),
           )
           .map((locator) => ({
@@ -607,7 +528,7 @@ export function registerKnowledgeRoutes(
             locator: sanitizeLocatorForResponse(locator.locator),
           })),
         gaps:
-          result.rowCount === 0 && locators.rowCount === 0
+          evidenceRelations.length === 0 && locators.length === 0
             ? [
                 "No explicit source/evidence relation is indexed for this document.",
               ]
@@ -628,21 +549,22 @@ export function registerKnowledgeRoutes(
         false,
       );
       const depth = Math.max(1, Math.min(Number(request.query.depth ?? 2), 5));
-      const seed = await db.pool.query(
-        "select id, space_id, vault_id, external_id, path, title from knowledge_documents where (id::text = $1 or external_id = $1) and space_id=any($2::uuid[]) and vault_id=any($3::uuid[]) limit 1",
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const accessibleSeeds = seed.rows.filter((row) =>
+      const seed = await findImpactSeedDocuments(db, {
+        id: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      const accessibleSeeds = seed.filter((row) =>
         readableDocument(actor, row, "knowledge:read", scope.accessByVault),
       );
       if (!accessibleSeeds.length)
         return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });
       const vaultPathPrefix =
-        scope.accessByVault[String(accessibleSeeds[0].vault_id)]?.pathPrefix ??
+        scope.accessByVault[String(accessibleSeeds[0]!.vault_id)]?.pathPrefix ??
         null;
       const effectivePathPrefixes = pathPrefixesForPermission(
         actor,
-        String(accessibleSeeds[0].space_id),
+        String(accessibleSeeds[0]!.space_id),
         "knowledge:read",
       ).flatMap((actorPathPrefix) => {
         const intersection = intersectVaultPathPrefixes(
@@ -654,103 +576,27 @@ export function registerKnowledgeRoutes(
       if (effectivePathPrefixes.length === 0) {
         return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });
       }
-      const result = await db.pool.query(
-        `
-        with recursive impact(depth, from_id, to_id, relation_type, trail) as (
-          select 1, r.from_document_id, r.to_document_id, r.relation_type,
-                 array[r.from_document_id, r.to_document_id]
-            from knowledge_relations r
-           where r.from_document_id = $1
-             and r.space_id=$3
-             and exists (
-               select 1 from knowledge_documents edge_from
-                where edge_from.id=r.from_document_id
-                   and edge_from.space_id=$3 and edge_from.vault_id=$4
-                   and edge_from.lifecycle in ('ACTIVE','DISPUTED')
-                   and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                   and exists (
-                     select 1 from unnest($5::text[]) allowed(path_prefix)
-                      where allowed.path_prefix=''
-                         or edge_from.path=allowed.path_prefix
-                         or starts_with(edge_from.path,allowed.path_prefix || '/')
-                   )
-             )
-             and exists (
-               select 1 from knowledge_documents edge_to
-                where edge_to.id=r.to_document_id
-                   and edge_to.space_id=$3 and edge_to.vault_id=$4
-                   and edge_to.lifecycle in ('ACTIVE','DISPUTED')
-                   and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                   and exists (
-                     select 1 from unnest($5::text[]) allowed(path_prefix)
-                      where allowed.path_prefix=''
-                         or edge_to.path=allowed.path_prefix
-                         or starts_with(edge_to.path,allowed.path_prefix || '/')
-                   )
-             )
-          union all
-          select i.depth + 1, r.from_document_id, r.to_document_id, r.relation_type,
-                 i.trail || r.to_document_id
-            from impact i
-            join knowledge_relations r on r.from_document_id = i.to_id
-           where r.space_id=$3 and i.depth < $2
-             and not r.to_document_id = any(i.trail)
-             and exists (
-               select 1 from knowledge_documents edge_from
-                where edge_from.id=r.from_document_id
-                   and edge_from.space_id=$3 and edge_from.vault_id=$4
-                   and edge_from.lifecycle in ('ACTIVE','DISPUTED')
-                   and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                   and exists (
-                     select 1 from unnest($5::text[]) allowed(path_prefix)
-                      where allowed.path_prefix=''
-                         or edge_from.path=allowed.path_prefix
-                         or starts_with(edge_from.path,allowed.path_prefix || '/')
-                   )
-             )
-             and exists (
-               select 1 from knowledge_documents edge_to
-                where edge_to.id=r.to_document_id
-                   and edge_to.space_id=$3 and edge_to.vault_id=$4
-                   and edge_to.lifecycle in ('ACTIVE','DISPUTED')
-                   and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                   and exists (
-                     select 1 from unnest($5::text[]) allowed(path_prefix)
-                      where allowed.path_prefix=''
-                         or edge_to.path=allowed.path_prefix
-                         or starts_with(edge_to.path,allowed.path_prefix || '/')
-                   )
-             )
-        )
-        select distinct i.depth, i.relation_type, d.id, d.external_id, d.path, d.title, d.type
-          from impact i
-          join knowledge_documents d on d.id = i.to_id
-         where d.space_id=$3 and d.vault_id=$4
-         order by i.depth, d.path
-         limit 500
-        `,
-        [
-          accessibleSeeds[0].id,
-          depth,
-          accessibleSeeds[0].space_id,
-          accessibleSeeds[0].vault_id,
-          effectivePathPrefixes,
-        ],
-      );
+      const impacted = await readDownstreamImpact(db, {
+        seedDocumentId: accessibleSeeds[0]!.id,
+        depth,
+        spaceId: accessibleSeeds[0]!.space_id,
+        vaultId: accessibleSeeds[0]!.vault_id,
+        pathPrefixes: effectivePathPrefixes,
+      });
       return {
         seed: accessibleSeeds[0],
         depth,
-        impacted: result.rows.filter(
+        impacted: impacted.filter(
           (row) =>
             hasPathAccess(
               actor,
-              String(accessibleSeeds[0].space_id),
+              String(accessibleSeeds[0]!.space_id),
               "knowledge:read",
               String(row.path),
             ) &&
             pathMatchesVaultPrefix(
               String(row.path),
-              scope.accessByVault[String(accessibleSeeds[0].vault_id)]
+              scope.accessByVault[String(accessibleSeeds[0]!.vault_id)]
                 ?.pathPrefix,
             ),
         ),
@@ -770,25 +616,8 @@ export function registerKnowledgeRoutes(
       );
       if (!scope.vaultIds.length)
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
-      const result = await db.pool.query(
-        `
-        select v.id, v.space_id, v.vault_key, v.name, v.visibility,
-               v.git_repository, v.default_branch,
-               v.local_path, v.content_roots, v.source_roots, v.schema_profile,
-               v.eval_pack, v.retrieval_config, v.permissions, v.enabled,
-               v.read_only, v.current_revision, v.last_imported_at,
-               r.status import_status, r.metrics
-          from vaults v
-          left join lateral (
-            select status, metrics from vault_import_runs
-             where vault_id = v.id order by started_at desc limit 1
-          ) r on true
-         where v.space_id=any($1::uuid[]) and v.id=any($2::uuid[])
-         order by v.created_at
-        `,
-        [scope.spaces, scope.vaultIds],
-      );
-      return { vaults: sanitizeSourceRows(result.rows) };
+      const vaults = await listVaultsWithLatestImport(db, scope);
+      return { vaults: sanitizeSourceRows(vaults) };
     },
   );
 
@@ -867,20 +696,12 @@ export function registerKnowledgeRoutes(
         0,
       );
       const filter = (request.query.q ?? "").trim().slice(0, 200);
-      const result = await db.pool.query(
-        `
-        select id,space_id,vault_id,path,title,type,lifecycle,trust_tier,
-               current_revision,token_estimate,updated_at
-          from knowledge_documents
-         where space_id=any($1::uuid[]) and vault_id=$2
-           and ($3='' or position(lower($3) in lower(path))>0
-                or position(lower($3) in lower(title))>0)
-         order by path
-         limit 5000
-        `,
-        [scope.spaces, vaultId, filter],
-      );
-      const readable = result.rows.filter((row) =>
+      const documents = await listVaultDocuments(db, {
+        spaces: scope.spaces,
+        vaultId,
+        filter,
+      });
+      const readable = documents.filter((row) =>
         readableDocument(actor, row, "knowledge:read", scope.accessByVault),
       );
       return {
@@ -905,52 +726,7 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query(
-        `
-        select r.relation_type, count(*)::int edges
-          from knowledge_relations r
-          join knowledge_documents d on d.id=r.from_document_id
-         where r.space_id=any($1::uuid[])
-           and d.space_id=any($1::uuid[])
-           and d.vault_id=any($2::uuid[])
-           and exists (
-             select 1 from knowledge_documents target
-              where target.id=r.to_document_id
-                and target.space_id=r.space_id
-                and target.vault_id=d.vault_id
-           )
-         group by r.relation_type order by edges desc
-        `,
-        [scope.spaces, scope.vaultIds],
-      );
-      const orphans = await db.pool.query(
-        `
-        select count(*)::int count from knowledge_documents d
-         where d.space_id=any($1::uuid[]) and d.vault_id=any($2::uuid[])
-           and not exists (
-           select 1 from knowledge_relations r
-            where r.space_id=d.space_id
-              and exists (
-                select 1 from knowledge_documents from_doc
-                 where from_doc.id=r.from_document_id
-                   and from_doc.space_id=d.space_id
-                   and from_doc.vault_id=d.vault_id
-              )
-              and exists (
-                select 1 from knowledge_documents to_doc
-                 where to_doc.id=r.to_document_id
-                   and to_doc.space_id=d.space_id
-                   and to_doc.vault_id=d.vault_id
-              )
-              and (r.from_document_id = d.id or r.to_document_id = d.id)
-         )
-        `,
-        [scope.spaces, scope.vaultIds],
-      );
-      return {
-        byRelationType: result.rows,
-        orphanDocuments: orphans.rows[0]?.count ?? 0,
-      };
+      return readGraphSummary(db, scope);
     },
   );
 
@@ -1061,15 +837,8 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query(
-        `
-        select id,space_id,vault_id,title,media_type,sha256,byte_size,status,metadata,created_at
-          from sources where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-         order by created_at desc limit 100
-        `,
-        [scope.spaces, scope.vaultIds],
-      );
-      return { sources: sanitizeSourceRows(result.rows) };
+      const sources = await listRecentSources(db, scope);
+      return { sources: sanitizeSourceRows(sources) };
     },
   );
 
@@ -1095,33 +864,12 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const result = await db.pool.query<
-        SourceStructuredIntegrityRow & {
-          artifact_id: string;
-          source_markdown: string | null;
-          source_markdown_hash: string | null;
-          source_markdown_renderer_version: string | null;
-        }
-      >(
-        `
-        select s.id source_id,s.sha256 source_sha256,
-               s.media_type source_media_type,
-               a.id artifact_id,a.source_hash artifact_source_hash,
-               a.extractor,a.extractor_version,a.configuration_hash,
-               a.structured_content_hash,a.document_artifact,a.source_markdown,
-               a.source_markdown_hash,a.source_markdown_renderer_version
-          from sources s join source_artifacts a on a.source_id=s.id
-          join vaults v on v.id=s.vault_id and v.enabled
-         where s.id=$1 and a.id=$2 and a.kind='document-artifact'
-           and s.status='ACTIVE'
-           and a.id=(select recent.id from source_artifacts recent
-                     where recent.source_id=s.id and recent.kind='document-artifact'
-                     order by recent.created_at desc,recent.id desc limit 1)
-           and s.space_id=any($3::uuid[]) and s.vault_id=any($4::uuid[])
-        `,
-        [id, artifactId, scope.spaces, scope.vaultIds],
-      );
-      const row = result.rows[0];
+      const row = await readLatestSourceDocumentArtifact(db, {
+        sourceId: id,
+        artifactId,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
       if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
       if (!sourceStructuredIdentityValid(row)) {
         return reply
@@ -1238,30 +986,12 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const current = await db.pool.query<
-        SourceStructuredIntegrityRow & {
-          source_markdown: string | null;
-          source_markdown_hash: string | null;
-          source_markdown_renderer_version: string | null;
-        }
-      >(
-        "select s.id source_id,s.sha256 source_sha256," +
-          "s.media_type source_media_type,a.source_hash artifact_source_hash," +
-          "a.extractor,a.extractor_version,a.configuration_hash," +
-          "a.structured_content_hash,a.document_artifact," +
-          "a.source_markdown,a.source_markdown_hash," +
-          "a.source_markdown_renderer_version " +
-          "from sources s join source_artifacts a on a.source_id=s.id " +
-          "join vaults v on v.id=s.vault_id and v.enabled " +
-          "where s.id=$1 and a.id=$2 and a.kind='document-artifact' " +
-          "and s.status='ACTIVE' " +
-          "and a.id=(select recent.id from source_artifacts recent " +
-          "where recent.source_id=s.id and recent.kind='document-artifact' " +
-          "order by recent.created_at desc,recent.id desc limit 1) " +
-          "and s.space_id=any($3::uuid[]) and s.vault_id=any($4::uuid[])",
-        [id, artifactId, scope.spaces, scope.vaultIds],
-      );
-      const row = current.rows[0];
+      const row = await readSourceUnitArtifact(db, {
+        sourceId: id,
+        artifactId,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
       if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
       if (!sourceMarkdownIntegrityValid(row)) {
         return reply.code(409).send({ code: "SOURCE_UNIT_PROJECTION_INVALID" });
@@ -1272,43 +1002,16 @@ export function registerKnowledgeRoutes(
       ) {
         return reply.code(409).send({ code: "SOURCE_UNIT_REVISION_CHANGED" });
       }
-      const result = await db.pool.query<{
-        unit_key: string;
-        parent_unit_key: string | null;
-        unit_type: string;
-        heading_path: string[];
-        body: string;
-        body_sha256: string;
-        source_span_sha256: string;
-        locator: Record<string, unknown>;
-        structural_order: number;
-      }>(
-        "select u.unit_key,u.parent_unit_key,u.unit_type,u.heading_path," +
-          "u.body,u.body_sha256,u.source_span_sha256,u.locator,u.structural_order " +
-          "from source_projection_units u " +
-          "join source_artifacts a on a.id=u.source_artifact_id " +
-          "join sources s on s.id=a.source_id " +
-          "where u.source_artifact_id=$1 and u.source_id=$2 " +
-          "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
-          "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
-          "and s.sha256=$3 and s.status='ACTIVE' " +
-          "and ($7::text is null or " +
-          "to_tsvector('simple',u.body) @@ to_tsquery('simple',$7)) " +
-          "order by " +
-          "case when $7::text is null then 0 else " +
-          "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$7)) end desc," +
-          "u.structural_order,u.unit_key limit $5 offset $6",
-        [
-          artifactId,
-          id,
-          sourceSha256,
-          markdownSha256,
-          Number(limit),
-          Number(offset),
-          sourceQueryTerms,
-        ],
-      );
-      for (const unit of result.rows) {
+      const units = await readSourceProjectionUnits(db, {
+        artifactId,
+        sourceId: id,
+        sourceSha256,
+        markdownSha256,
+        limit: Number(limit),
+        offset: Number(offset),
+        queryTerms: sourceQueryTerms,
+      });
+      for (const unit of units) {
         const start = unit.locator.startChar;
         const end = unit.locator.endChar;
         if (
@@ -1328,44 +1031,25 @@ export function registerKnowledgeRoutes(
           return reply.code(409).send({ code: "SOURCE_UNIT_INTEGRITY_FAILED" });
         }
       }
-      const count = await db.pool.query<{ total: number }>(
-        "select count(*)::int total from source_projection_units u " +
-          "join source_artifacts a on a.id=u.source_artifact_id " +
-          "join sources s on s.id=a.source_id " +
-          "where u.source_artifact_id=$1 and u.source_id=$2 " +
-          "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
-          "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
-          "and s.sha256=$3 and s.status='ACTIVE'",
-        [artifactId, id, sourceSha256, markdownSha256],
-      );
-      const total = count.rows[0]?.total ?? 0;
+      const total = await countSourceProjectionUnits(db, {
+        artifactId,
+        sourceId: id,
+        sourceSha256,
+        markdownSha256,
+      });
       if (!total) {
         return reply.code(409).send({ code: "SOURCE_UNITS_NOT_INDEXED" });
       }
       const matchedTotal =
         sourceQueryTerms === null
           ? total
-          : Number(
-              (
-                await db.pool.query<{ total: number }>(
-                  "select count(*)::int total from source_projection_units u " +
-                    "join source_artifacts a on a.id=u.source_artifact_id " +
-                    "join sources s on s.id=a.source_id " +
-                    "where u.source_artifact_id=$1 and u.source_id=$2 " +
-                    "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
-                    "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
-                    "and s.sha256=$3 and s.status='ACTIVE' " +
-                    "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$5)",
-                  [
-                    artifactId,
-                    id,
-                    sourceSha256,
-                    markdownSha256,
-                    sourceQueryTerms,
-                  ],
-                )
-              ).rows[0]?.total ?? 0,
-            );
+          : await countMatchingSourceProjectionUnits(db, {
+              artifactId,
+              sourceId: id,
+              sourceSha256,
+              markdownSha256,
+              queryTerms: sourceQueryTerms,
+            });
       reply.header("Cache-Control", "no-store");
       reply.header("X-Content-Type-Options", "nosniff");
       return {
@@ -1385,7 +1069,7 @@ export function registerKnowledgeRoutes(
               candidateOnly: true,
             }
           : {}),
-        units: result.rows.map((unit) => ({
+        units: units.map((unit) => ({
           unitKey: unit.unit_key,
           parentUnitKey: unit.parent_unit_key,
           unitType: unit.unit_type,
@@ -1413,33 +1097,30 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const source = await db.pool.query(
-        `
-        select id,space_id,vault_id,title,media_type,sha256,byte_size,status,
-               metadata,created_at
-          from sources
-         where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      if (!source.rowCount)
-        return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      const artifacts = await db.pool.query(
-        "select a.id,a.kind,a.source_hash,a.extractor,a.extractor_version,a.quality,a.metadata,a.created_at from source_artifacts a join sources s on s.id=a.source_id and s.space_id=$2 and s.vault_id=$3 where a.source_id=$1",
-        [request.params.id, source.rows[0].space_id, source.rows[0].vault_id],
-      );
-      const evidence = await db.pool.query(
-        "select e.id,e.locator,e.content_hash,e.excerpt,e.review_status,e.created_at from evidence e join sources s on s.id=e.source_id and s.space_id=$2 and s.vault_id=$3 where e.source_id=$1 and e.space_id=$2 and e.vault_id=$3",
-        [request.params.id, source.rows[0].space_id, source.rows[0].vault_id],
-      );
-      const sourceRow = sanitizeRawSourceFields(source.rows[0]) as Record<
+      const source = await readScopedSource(db, {
+        sourceId: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      if (!source) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
+      const artifacts = await readSourceArtifacts(db, {
+        sourceId: request.params.id,
+        spaceId: source.space_id,
+        vaultId: source.vault_id,
+      });
+      const evidence = await readSourceEvidence(db, {
+        sourceId: request.params.id,
+        spaceId: source.space_id,
+        vaultId: source.vault_id,
+      });
+      const sourceRow = sanitizeRawSourceFields(source) as Record<
         string,
         unknown
       >;
       return {
         ...sourceRow,
-        artifacts: sanitizeSourceRows(artifacts.rows),
-        evidence: evidence.rows.map((row) => ({
+        artifacts: sanitizeSourceRows(artifacts),
+        evidence: evidence.map((row) => ({
           ...(sanitizeRawSourceFields(row) as Record<string, unknown>),
           locator: sanitizeLocatorForResponse(row.locator),
         })),

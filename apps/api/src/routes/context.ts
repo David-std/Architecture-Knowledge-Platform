@@ -26,9 +26,20 @@ import type { FastifyInstance } from "fastify";
 import {
   PostgresAuthorizationPort,
   PostgresTemporalTruthStore,
+  contextObjectRefExists,
+  insertContextPacket,
+  insertContextPacketContinuation,
+  insertReasoningExecutionTrace,
+  markReasoningTraceRevisionVerified,
+  readConflictCounterpartDocuments,
+  readContextDocumentDetails,
+  readContextSessionScope,
+  readMaterialConflicts,
+  readPrincipalPolicyState,
   readStoredContextContinuation,
   readStoredContextPacket,
   readVaultIndexRevisionsWithCommunity,
+  withPostgresTransaction,
   type CurrentContextDocumentRow,
   type Postgres,
 } from "@akp/postgres";
@@ -301,21 +312,10 @@ export function registerContextRoutes(
         ) {
           return reply.code(404).send({ code: "SESSION_NOT_FOUND" });
         }
-        const sessionScope = await db.pool.query<{
-          space_id: string;
-          vault_id: string;
-        }>(
-          `select s.space_id,s.vault_id
-             from agent_sessions s
-             join workspace_session_participants p
-               on p.session_id=s.id
-              and p.user_id=$2
-              and p.left_at is null
-            where s.id=$1
-            limit 1`,
-          [contextSessionId, actor.id],
-        );
-        const sessionRow = sessionScope.rows[0];
+        const sessionRow = await readContextSessionScope(db, {
+          sessionId: contextSessionId,
+          userId: actor.id,
+        });
         if (
           !sessionRow ||
           sessionRow.space_id !== requestedSpace ||
@@ -327,14 +327,13 @@ export function registerContextRoutes(
           return reply.code(404).send({ code: "SESSION_NOT_FOUND" });
         }
         if (contextObjectRefId) {
-          const objectRef = await db.pool.query<{ id: string }>(
-            `select id
-               from external_object_refs
-              where id=$1 and session_id=$2 and vault_id=$3
-              limit 1`,
-            [contextObjectRefId, contextSessionId, sessionRow.vault_id],
-          );
-          if (!objectRef.rowCount) {
+          if (
+            !(await contextObjectRefExists(db, {
+              objectRefId: contextObjectRefId,
+              sessionId: contextSessionId,
+              vaultId: sessionRow.vault_id,
+            }))
+          ) {
             return reply
               .code(404)
               .send({ code: "EXTERNAL_OBJECT_REF_NOT_FOUND" });
@@ -681,22 +680,10 @@ export function registerContextRoutes(
             );
             const reasoningRevisionGuard = async () => {
               try {
-                const principalState = await db.pool.query<{
-                  policy_revision: number;
-                  state: string;
-                  parent_state: string | null;
-                }>(
-                  `
-                  select p.policy_revision,p.state,parent.state parent_state
-                    from principals p
-                    left join principals parent
-                      on parent.id=p.parent_principal_id
-                   where p.id=$1
-                   limit 1
-                  `,
-                  [actor.principalId],
+                const currentPrincipal = await readPrincipalPolicyState(
+                  db,
+                  actor.principalId,
                 );
-                const currentPrincipal = principalState.rows[0];
                 if (
                   !currentPrincipal ||
                   currentPrincipal.state !== "ACTIVE" ||
@@ -836,34 +823,23 @@ export function registerContextRoutes(
               revisionGuard: reasoningRevisionGuard,
               traceSink: {
                 persist: async (trace) => {
-                  await db.pool.query(
-                    `insert into reasoning_execution_traces(
-                       space_id,actor_id,principal_id,request_id,vault_ids,
-                       plan_id,schema_version,intent,revision_set_hash,
-                       started_at,completed_at,status,steps,warnings,budget
-                     ) values(
-                       $1,$2,$3,$4,$5::uuid[],$6,$7,$8,$9,
-                       $10::timestamptz,$11::timestamptz,$12,
-                       $13::jsonb,$14::jsonb,$15::jsonb
-                     )`,
-                    [
-                      requestedSpace,
-                      actor.id,
-                      actor.principalId,
-                      request.id,
-                      vaultIds,
-                      trace.planId,
-                      trace.schemaVersion,
-                      trace.intent,
-                      trace.revisionSetHash,
-                      trace.startedAt,
-                      trace.completedAt,
-                      trace.status,
-                      JSON.stringify(trace.steps),
-                      JSON.stringify(trace.warnings),
-                      JSON.stringify(trace.budget),
-                    ],
-                  );
+                  await insertReasoningExecutionTrace(db, {
+                    spaceId: requestedSpace,
+                    actorId: actor.id,
+                    principalId: actor.principalId,
+                    requestId: request.id,
+                    vaultIds,
+                    planId: trace.planId,
+                    schemaVersion: trace.schemaVersion,
+                    intent: trace.intent,
+                    revisionSetHash: trace.revisionSetHash,
+                    startedAt: trace.startedAt,
+                    completedAt: trace.completedAt,
+                    status: trace.status,
+                    stepsJson: JSON.stringify(trace.steps),
+                    warningsJson: JSON.stringify(trace.warnings),
+                    budgetJson: JSON.stringify(trace.budget),
+                  });
                 },
               },
               ...(dependencies.contextTokenizer
@@ -902,14 +878,13 @@ export function registerContextRoutes(
             if (!(await reasoningRevisionGuard())) {
               throw new Error("CONTEXT_REVISION_CHANGED");
             }
-            const verifiedTrace = await db.pool.query(
-              `update reasoning_execution_traces
-                  set revision_verified=true
-                where space_id=$1 and request_id=$2 and plan_id=$3
-                  and revision_verified=false`,
-              [requestedSpace, request.id, reasoned.reasoningTrace.planId],
-            );
-            if (verifiedTrace.rowCount !== 1) {
+            if (
+              !(await markReasoningTraceRevisionVerified(db, {
+                spaceId: requestedSpace,
+                requestId: request.id,
+                planId: reasoned.reasoningTrace.planId,
+              }))
+            ) {
               throw new Error("REASONING_TRACE_VERIFY_FAILED");
             }
 
@@ -1021,38 +996,18 @@ export function registerContextRoutes(
       }
       if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
 
-      type MaterialConflictRow = {
-        id: string;
-        topic: string;
-        status: string;
-        resolution: string | null;
-        members: string[];
-      };
       const conflicts =
         hits.length === 0
-          ? { rows: [] as MaterialConflictRow[] }
-          : await db.pool.query<MaterialConflictRow>(
-              `
-              select c.id,c.topic,c.status,c.resolution,
-                     array_agg(distinct all_members.document_id)::uuid[] members
-                from contradiction_clusters c
-                join contradiction_members matched
-                  on matched.cluster_id=c.id
-                join contradiction_members all_members
-                  on all_members.cluster_id=c.id
-               where matched.document_id=any($1::uuid[])
-                 and c.space_id=$2
-                 and c.vault_id=any($3::uuid[])
-                 and c.status <> 'RESOLVED'
-               group by c.id,c.topic,c.status,c.resolution
-               order by c.id
-              `,
-              [hits.map((hit) => hit.documentId), requestedSpace, vaultIds],
-            );
+          ? []
+          : await readMaterialConflicts(db, {
+              documentIds: hits.map((hit) => hit.documentId),
+              spaceId: requestedSpace,
+              vaultIds,
+            });
       const hitIds = new Set(hits.map((hit) => hit.documentId));
       const missingConflictMemberIds = [
         ...new Set(
-          conflicts.rows.flatMap((conflict) =>
+          conflicts.flatMap((conflict) =>
             (conflict.members ?? []).filter(
               (documentId) => !hitIds.has(documentId),
             ),
@@ -1061,56 +1016,19 @@ export function registerContextRoutes(
       ];
       const counterpartRows =
         missingConflictMemberIds.length === 0
-          ? { rows: [] as Array<Record<string, unknown>> }
-          : await db.pool.query(
-              `
-              select d.id,d.space_id,d.vault_id,d.external_id,d.current_revision,
-                     d.path,d.title,d.type,d.layer,d.trust_tier,d.lifecycle,
-                     d.body_cache,d.refresh_status,
-                     coalesce(
-                       jsonb_agg(distinct jsonb_build_object(
-                         'id',cited.id,'spaceId',cited.space_id,
-                         'vaultId',cited.vault_id,'path',cited.path,
-                         'revision',cited.current_revision
-                       )) filter (where cited.id is not null),
-                       '[]'::jsonb
-                     ) citations,
-                     coalesce(
-                       jsonb_agg(distinct e.locator)
-                         filter (where e.id is not null),
-                       '[]'::jsonb
-                     ) evidence_locators
-                from knowledge_documents d
-                left join knowledge_relations r
-                  on r.from_document_id=d.id
-                 and r.space_id=d.space_id
-                 and r.relation_type in ('supports','derives_from','related_to')
-                left join knowledge_documents cited
-                  on cited.id=r.to_document_id
-                 and cited.space_id=d.space_id
-                 and cited.vault_id is not distinct from d.vault_id
-                 and cited.lifecycle in ('ACTIVE','DISPUTED')
-                 and cited.refresh_status not in ('STALE_BLOCKED','INVALID')
-                left join document_evidence de on de.document_id=d.id
-                left join evidence e
-                  on e.id=de.evidence_id
-                 and e.space_id=d.space_id
-                 and e.vault_id is not distinct from d.vault_id
-               where d.id=any($1::uuid[])
-                 and d.space_id=$2
-                 and d.vault_id=any($3::uuid[])
-                 and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-               group by d.id
-              `,
-              [missingConflictMemberIds, requestedSpace, vaultIds],
-            );
+          ? []
+          : await readConflictCounterpartDocuments(db, {
+              documentIds: missingConflictMemberIds,
+              spaceId: requestedSpace,
+              vaultIds,
+            });
       const allowedContextLifecycles = new Set(
         scopedRequest.mode === "DRAFT_INCLUDED"
           ? ["ACTIVE", "DISPUTED", "DRAFT"]
           : ["ACTIVE", "DISPUTED"],
       );
       const contextMinimumTrust = TRUST_RANK[scopedRequest.minimumTrust] ?? 1;
-      const conflictCounterparts: SearchHit[] = counterpartRows.rows
+      const conflictCounterparts: SearchHit[] = counterpartRows
         .filter((row) => {
           const current = row as unknown as CurrentContextDocumentRow;
           return (
@@ -1227,13 +1145,13 @@ export function registerContextRoutes(
           ),
       );
       const contextHitIds = new Set(contextHits.map((hit) => hit.documentId));
-      const materialConflicts = conflicts.rows.map((conflict) => ({
+      const materialConflicts = conflicts.map((conflict) => ({
         id: String(conflict.id),
         documentIds: (conflict.members ?? []).filter((documentId) =>
           contextHitIds.has(documentId),
         ),
       }));
-      const conflictCoverageGaps = conflicts.rows
+      const conflictCoverageGaps = conflicts
         .filter((conflict) =>
           (conflict.members ?? []).some(
             (documentId) => !contextHitIds.has(documentId),
@@ -1246,18 +1164,13 @@ export function registerContextRoutes(
 
       const details =
         contextHits.length === 0
-          ? { rows: [] }
-          : await db.pool.query(
-              `select id, layer, type, body_cache from knowledge_documents where id = any($1::uuid[]) and space_id=$2 and vault_id=any($3::uuid[])`,
-              [
-                contextHits.map((hit) => hit.documentId),
-                requestedSpace,
-                vaultIds,
-              ],
-            );
-      const detailById = new Map(
-        details.rows.map((row) => [String(row.id), row]),
-      );
+          ? []
+          : await readContextDocumentDetails(db, {
+              documentIds: contextHits.map((hit) => hit.documentId),
+              spaceId: requestedSpace,
+              vaultIds,
+            });
+      const detailById = new Map(details.map((row) => [String(row.id), row]));
       const channelState = channelsConsistentWithIndex(
         plan.channels,
         indexRow,
@@ -1402,9 +1315,7 @@ export function registerContextRoutes(
               : []),
             ...conflictCoverageGaps,
           ],
-          conflicts: conflicts.rows.map(
-            (row) => `${row.topic} (${row.status})`,
-          ),
+          conflicts: conflicts.map((row) => `${row.topic} (${row.status})`),
           materialConflicts,
           continuationSink: (payload: ContextContinuationPayload) => {
             const existing = continuationPayloads.get(
@@ -1503,39 +1414,25 @@ export function registerContextRoutes(
         }
       }
 
-      const client = await db.pool.connect();
-      try {
-        await client.query("begin");
-        await client.query(
-          `
-          insert into context_packets(
-            id,space_id,vault_id,actor_id,session_id,object_ref_id,
-            corpus_revision,query_hash,packet_hash,request,packet,scope
-          )
-          values (
-            $1,$2,$3,$4,$5,$6,$7,encode(digest($8,'sha256'),'hex'),
-            $9,$10::jsonb,$11::jsonb,$12::jsonb
-          )
-          `,
-          [
-            packet.packetId,
-            requestedSpace,
-            vaultIds.length === 1 ? vaultIds[0] : null,
-            actor.id,
-            contextSessionId,
-            contextObjectRefId,
-            packet.corpusRevision,
-            parsed.data.query,
-            packet.packetHash,
-            JSON.stringify(scopedRequest),
-            JSON.stringify(packet),
-            JSON.stringify({
-              spaceId: requestedSpace,
-              vaultIds,
-              federated: parsed.data.federated,
-            }),
-          ],
-        );
+      await withPostgresTransaction(db, async (client) => {
+        await insertContextPacket(client, {
+          packetId: packet.packetId,
+          spaceId: requestedSpace,
+          vaultId: vaultIds.length === 1 ? vaultIds[0] : null,
+          actorId: actor.id,
+          sessionId: contextSessionId,
+          objectRefId: contextObjectRefId,
+          corpusRevision: packet.corpusRevision,
+          query: parsed.data.query,
+          packetHash: packet.packetHash,
+          requestJson: JSON.stringify(scopedRequest),
+          packetJson: JSON.stringify(packet),
+          scopeJson: JSON.stringify({
+            spaceId: requestedSpace,
+            vaultIds,
+            federated: parsed.data.federated,
+          }),
+        });
         for (const payload of continuationPayloads.values()) {
           const validated = ContextContinuationResponse.safeParse({
             packetId: packet.packetId,
@@ -1548,28 +1445,15 @@ export function registerContextRoutes(
           if (!validated.success || payload.packetId !== packet.packetId) {
             throw new Error("INVALID_CONTEXT_CONTINUATION_PAYLOAD");
           }
-          await client.query(
-            `
-            insert into context_packet_continuations(
-              packet_id,handle,reason,remaining_tokens,sections
-            ) values($1,$2,$3,$4,$5::jsonb)
-            `,
-            [
-              packet.packetId,
-              payload.continuation.handle,
-              payload.continuation.reason,
-              payload.continuation.remainingTokens,
-              JSON.stringify(payload.sections),
-            ],
-          );
+          await insertContextPacketContinuation(client, {
+            packetId: packet.packetId,
+            handle: payload.continuation.handle,
+            reason: payload.continuation.reason,
+            remainingTokens: payload.continuation.remainingTokens,
+            sectionsJson: JSON.stringify(payload.sections),
+          });
         }
-        await client.query("commit");
-      } catch (error) {
-        await client.query("rollback");
-        throw error;
-      } finally {
-        client.release();
-      }
+      });
       return responsePacket;
     },
   );

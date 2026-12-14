@@ -697,6 +697,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/graph-seed-ranks.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/health.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3372,6 +3377,11 @@
       "reason": "corpus-agnostic product evaluation"
     },
     {
+      "path": "evals/generic/query-routing/holdout.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
       "path": "evals/generic/raw-file-qa/development.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
@@ -4637,7 +4647,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/audit-events.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/audit-export-records.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/authorization-port.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/code-knowledge-links.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4672,6 +4697,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/error-book.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/evaluation-runs.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/federated-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4682,12 +4717,37 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/ingest-jobs.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-documents.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-export.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-governance.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/knowledge-profile-governance.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "packages/postgres/src/knowledge-profile-registry.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-records.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4747,6 +4807,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/operator-records.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/outbox.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4757,12 +4822,32 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/projects.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/review-records.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/schema-dry-runs.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/source-classification.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "packages/postgres/src/source-connectors.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/source-objects.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4782,7 +4867,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/transactions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/vault-registry.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/vault-retrieval-settings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/web-sessions.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5187,6 +5287,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/graph-propagation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5473,6 +5578,11 @@
     },
     {
       "path": "packages/retrieval/test/generated-sections.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/graph-propagation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

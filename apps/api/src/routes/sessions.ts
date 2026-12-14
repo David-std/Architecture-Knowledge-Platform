@@ -26,14 +26,19 @@ import {
   updateWorkspaceWorkContext,
   getActiveKnowledgeProfileRevision,
   assertWorkspaceContextRevisionCurrent,
+  attachPromotionProvenance,
   isWorkspaceWorkKey,
   listWorkspaceHandoffsForRecipient,
   listWorkspaceOfflineDrafts,
   listWorkspaceSessionsForParticipant,
   linkDecisionCandidateReviewInTransaction,
+  lockPendingPromotionReview,
   PostgresAuthorizationPort,
+  rejectUnattachedPromotionReview,
   resolveAuthorizedVaultScope,
   revokeAgentProcessPrincipal,
+  vaultProjectExists,
+  withPostgresTransaction,
   workspaceSessionSnapshot,
   workspacePromotionEvidence,
   validateDecisionPromotionCandidate,
@@ -388,12 +393,13 @@ export function registerSessionRoutes(
         });
       }
       if (request.body.projectId) {
-        const project = await db.pool.query(
-          `select id from projects
-             where id=$1 and space_id=$2 and vault_id=$3`,
-          [request.body.projectId, spaceId, vaultId],
-        );
-        if (!project.rowCount) {
+        if (
+          !(await vaultProjectExists(db, {
+            projectId: request.body.projectId,
+            spaceId,
+            vaultId,
+          }))
+        ) {
           return reply.code(404).send({ code: "PROJECT_NOT_FOUND" });
         }
       }
@@ -934,93 +940,82 @@ export function registerSessionRoutes(
           })),
         },
       };
-      const promotionClient = await db.pool.connect();
       let promotionEvent: Record<string, unknown>;
       try {
-        await promotionClient.query("begin");
-        const lockedReview = await promotionClient.query(
-          "select id from reviews where id=$1 and author_id=$2 and status='PENDING' for update",
-          [created.reviewId, actor.id],
-        );
-        if (lockedReview.rowCount !== 1) {
-          throw new Error("PROMOTION_REVIEW_NOT_PENDING");
-        }
-        if (decisionCandidate && decisionCapturedEventId) {
-          await linkDecisionCandidateReviewInTransaction(promotionClient, {
-            candidateId: decisionCandidate.id,
-            sessionId: session.id,
-            capturedEventId: decisionCapturedEventId,
-            reviewId: created.reviewId,
-          });
-        }
-        const insertedEvent = await appendWorkspaceEventInTransaction(
-          promotionClient,
-          {
-            sessionId: session.id,
-            actorId: actor.id,
-            actorPrincipalId: actor.principalId,
-            eventType: "PROMOTION_REQUESTED",
-            payload: {
-              reviewId: created.reviewId,
-              evidenceEventIds,
-              evidenceVersions,
-              revisionSetHash: session.contextRevisionSetHash,
-              requestedPaths: changes.map((change) => change.path),
-              ...promotionSemantics,
-            },
+        promotionEvent = await withPostgresTransaction(
+          db,
+          async (promotionClient) => {
+            if (
+              !(await lockPendingPromotionReview(promotionClient, {
+                reviewId: created.reviewId,
+                authorId: actor.id,
+              }))
+            ) {
+              throw new Error("PROMOTION_REVIEW_NOT_PENDING");
+            }
+            if (decisionCandidate && decisionCapturedEventId) {
+              await linkDecisionCandidateReviewInTransaction(promotionClient, {
+                candidateId: decisionCandidate.id,
+                sessionId: session.id,
+                capturedEventId: decisionCapturedEventId,
+                reviewId: created.reviewId,
+              });
+            }
+            const insertedEvent = await appendWorkspaceEventInTransaction(
+              promotionClient,
+              {
+                sessionId: session.id,
+                actorId: actor.id,
+                actorPrincipalId: actor.principalId,
+                eventType: "PROMOTION_REQUESTED",
+                payload: {
+                  reviewId: created.reviewId,
+                  evidenceEventIds,
+                  evidenceVersions,
+                  revisionSetHash: session.contextRevisionSetHash,
+                  requestedPaths: changes.map((change) => change.path),
+                  ...promotionSemantics,
+                },
+              },
+            );
+            const provenanceAttached = await attachPromotionProvenance(
+              promotionClient,
+              {
+                reviewId: created.reviewId,
+                manifestJson: JSON.stringify({
+                  promotionRequest: {
+                    sessionId: session.id,
+                    promotionEventId: String(insertedEvent.id),
+                    evidenceEventIds,
+                    evidenceVersions,
+                    revisionSetHash: session.contextRevisionSetHash,
+                    ...promotionSemantics,
+                  },
+                  ...(decisionCandidate && decisionCapturedEventId
+                    ? {
+                        decisionWorkflow: {
+                          candidateId: decisionCandidate.id,
+                          capturedEventId: decisionCapturedEventId,
+                          decisionAuthorityPrincipalId:
+                            decisionCandidate.decisionAuthorityPrincipalId,
+                        },
+                      }
+                    : {}),
+                }),
+                authorId: actor.id,
+              },
+            );
+            if (!provenanceAttached) {
+              throw new Error("PROMOTION_PROVENANCE_ATTACH_FAILED");
+            }
+            return insertedEvent;
           },
         );
-        const provenanceUpdate = await promotionClient.query(
-          `update reviews
-              set impact_manifest =
-                impact_manifest || $2::jsonb,
-                  updated_at=now()
-            where id=$1 and author_id=$3 and status='PENDING'`,
-          [
-            created.reviewId,
-            JSON.stringify({
-              promotionRequest: {
-                sessionId: session.id,
-                promotionEventId: String(insertedEvent.id),
-                evidenceEventIds,
-                evidenceVersions,
-                revisionSetHash: session.contextRevisionSetHash,
-                ...promotionSemantics,
-              },
-              ...(decisionCandidate && decisionCapturedEventId
-                ? {
-                    decisionWorkflow: {
-                      candidateId: decisionCandidate.id,
-                      capturedEventId: decisionCapturedEventId,
-                      decisionAuthorityPrincipalId:
-                        decisionCandidate.decisionAuthorityPrincipalId,
-                    },
-                  }
-                : {}),
-            }),
-            actor.id,
-          ],
-        );
-        if (provenanceUpdate.rowCount !== 1) {
-          throw new Error("PROMOTION_PROVENANCE_ATTACH_FAILED");
-        }
-        await promotionClient.query("commit");
-        promotionEvent = insertedEvent;
       } catch {
-        await promotionClient.query("rollback");
-        await db.pool.query(
-          `update reviews
-              set status='REJECTED',
-                  last_error='PROMOTION_PROVENANCE_ATTACH_FAILED',
-                  updated_at=now()
-            where id=$1 and status='PENDING'`,
-          [created.reviewId],
-        );
+        await rejectUnattachedPromotionReview(db, created.reviewId);
         return reply
           .code(409)
           .send({ code: "PROMOTION_PROVENANCE_ATTACH_FAILED" });
-      } finally {
-        promotionClient.release();
       }
       workspaceTelemetry.counter("akp.workspace.promotions_total", 1, {
         outcome: "PENDING_REVIEW",

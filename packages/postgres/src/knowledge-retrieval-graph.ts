@@ -12,6 +12,8 @@ export interface CommunityCandidateRow {
   community_key: string;
   community_revision: string;
   orientation_score: number;
+  /** Retrieved seed documents in the same community (DRIFT); null for GLOBAL. */
+  seed_document_ids: string[] | null;
 }
 
 /** One bounded typed path from a seed document to a candidate. */
@@ -99,9 +101,11 @@ export async function searchCommunityCandidates(
                and c.citable=false
           ),
           drift_community as (
-            select distinct m.revision_id,m.community_key
+            select m.revision_id,m.community_key,
+                   array_agg(distinct m.document_id) seed_document_ids
               from community_index_memberships m
              where m.document_id in (select id from scoped_seeds)
+             group by m.revision_id,m.community_key
           ),
           oriented as (
             select ac.*,
@@ -110,7 +114,8 @@ export async function searchCommunityCandidates(
                      query.terms
                    ) text_score,
                    case when dc.community_key is not null then 1 else 0 end
-                     seed_match
+                     seed_match,
+                   dc.seed_document_ids
               from active_community ac
               cross join query
               left join drift_community dc
@@ -120,7 +125,7 @@ export async function searchCommunityCandidates(
                 or dc.community_key is not null
           )
           select d.id,d.vault_id,d.current_revision document_revision,
-                 o.community_key,o.community_revision,
+                 o.community_key,o.community_revision,o.seed_document_ids,
                  (
                    100 * o.seed_match +
                    10 * o.text_score +

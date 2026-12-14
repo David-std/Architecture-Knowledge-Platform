@@ -1321,3 +1321,68 @@ export async function listWorkActivityForSession(
     client.release();
   }
 }
+
+/** The active objects observed by a vault's active provider-pull connectors. */
+export async function listActiveProviderPullObjects(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string; limit: number },
+): Promise<Record<string, unknown>[]> {
+  const result = await db.pool.query<Record<string, unknown>>(
+    `select r.id connector_id,r.source_system provider,
+                o.object_id,o.object_type,o.source_version,o.lifecycle,o.title,
+                o.metadata,o.observed_at,c.provider_health,
+                c.provider_last_error_code
+           from source_connector_registrations r
+           join source_connector_objects o on o.connector_id=r.id
+           join source_connector_checkpoints c on c.connector_id=r.id
+          where r.space_id=$1 and r.vault_id=$2
+            and r.connector_mode='PROVIDER_PULL'
+            and r.state='ACTIVE'
+            and o.lifecycle='ACTIVE'
+          order by o.observed_at desc,r.source_system,o.object_id
+          limit $3`,
+    [input.spaceId, input.vaultId, input.limit],
+  );
+  return result.rows;
+}
+
+/** The indexed corpus revision of each of the space's given vaults. */
+export async function readVaultIndexCorpusRevisions(
+  db: Postgres,
+  input: { spaceId: string; vaultIds: readonly string[] },
+): Promise<Array<{ vault_id: string; corpus_revision: string }>> {
+  const revisions = await db.pool.query<{
+    vault_id: string;
+    corpus_revision: string;
+  }>(
+    `select vault_id,corpus_revision
+             from vault_index_revisions
+            where space_id=$1 and vault_id=any($2::uuid[])`,
+    [input.spaceId, input.vaultIds],
+  );
+  return revisions.rows;
+}
+
+/** The organization a space belongs to. */
+export async function readSpaceOrganizationId(
+  db: Postgres,
+  spaceId: string,
+): Promise<string | undefined> {
+  const organization = await db.pool.query<{ organization_id: string }>(
+    "select organization_id from spaces where id=$1",
+    [spaceId],
+  );
+  return organization.rows[0]?.organization_id;
+}
+
+/** The space of an enabled vault, for a Context Fabric policy read. */
+export async function readContextFabricVaultSpaceId(
+  db: Postgres,
+  vaultId: string,
+): Promise<string | undefined> {
+  const vault = await db.pool.query<{ space_id: string }>(
+    "select space_id from vaults where id=$1 and enabled=true",
+    [vaultId],
+  );
+  return vault.rows[0]?.space_id;
+}
