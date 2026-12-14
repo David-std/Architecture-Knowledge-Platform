@@ -64,6 +64,15 @@ describe("knowledge base hybrid settings", () => {
     expect(channels.map((channel) => channel.channelWeight)).toEqual([1, 1]);
   });
 
+  it("applies a knowledge base's document length prior, default 0.2", () => {
+    expect(resolveRetrievalPolicy({}).documentLengthPrior).toBe(0.2);
+    expect(
+      resolveRetrievalPolicy(
+        hybridRetrievalPolicy({ hybrid: { documentLengthPrior: 0 } }) ?? {},
+      ).documentLengthPrior,
+    ).toBe(0);
+  });
+
   it("returns no policy when the knowledge base sets nothing", () => {
     expect(hybridRetrievalPolicy({})).toBeUndefined();
     expect(effectiveHybridFusion(undefined)).toEqual({

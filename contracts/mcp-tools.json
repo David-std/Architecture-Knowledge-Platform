@@ -899,7 +899,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge.",
+      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge. References whose provider projection is withheld or tombstoned are not listed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
