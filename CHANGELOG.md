@@ -18,6 +18,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - Added same-revision capability acceptance, domain-quality, federation, scale/concurrency, agent and release-assurance workflows with explicit limitation reporting.
 - Completed the v0.4 product documentation set and strengthened repository hygiene requirements.
 - Search ranks the lexical hits of a question and its translated variants by each query's own order, so a translation that matches a long document in the other language no longer crowds out the original question's results.
+- The query router derives its intent from the query-shape classifier instead of a separate keyword list, so a plan's intent and shape no longer disagree. Routing accuracy on the generic routing packs rises from 43/84 to 49/84 (development) and 49/84 to 53/84 (new held-out pack); no plan drops the exact, lexical or vector channel. Runtime-supplied shape signals still add context but do not select the intent.
 - With a configured evidence Reader, an admitted quote is re-read on its own before admission by default (`AKP_EVIDENCE_READER_CONFIRM_QUOTE`, now `true`); set it to `false` to restore single-pass admission.
 
 ### Upgrade notes

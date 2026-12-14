@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   inspectVault,
+  parseMarkdownDocumentLinks,
   parseWikiLinks,
   type VaultImportProfile,
 } from "../src/index.js";
@@ -637,5 +638,25 @@ describe("frontmatter trust ceiling", () => {
     );
     expect(trust["policies/payment.md"]).toBe("HUMAN_REVIEWED");
     expect(trust["policies/attested.md"]).toBe("HUMAN_REVIEWED");
+  });
+});
+
+describe("parseMarkdownDocumentLinks", () => {
+  it("keeps local document targets and skips web links, anchors and images", () => {
+    expect(
+      parseMarkdownDocumentLinks(
+        [
+          "See [the decision](../adr/0007-storage.md#context) and",
+          '[guide](<guides/set up.md> "Setup"), [plan](plan.pdf?page=2),',
+          "[web](https://example.com/a.md), [mail](mailto:a@b.c), [top](#intro),",
+          "![diagram](images/flow.png) and [encoded](notes/caf%C3%A9.md).",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "../adr/0007-storage",
+      "guides/set up",
+      "plan.pdf",
+      "notes/café",
+    ]);
   });
 });
