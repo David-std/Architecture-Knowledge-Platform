@@ -33,7 +33,6 @@ import {
   type CommunityPartition,
 } from "@akp/retrieval";
 
-const DERIVED_INDEX_LIFECYCLE = "DERIVED_INDEX";
 const DETERMINISTIC_SUMMARY_VERSION = "akp-derived-community-summary-v1";
 const COMMUNITY_SUMMARY_ROLE = "COMMUNITY_SUMMARY";
 const MAX_MODEL_SUMMARY_MEMBERS = 12;
@@ -1077,5 +1076,3 @@ export async function rebuildCommunityIndex(
     client.release();
   }
 }
-
-export const communitySummaryLifecycle = DERIVED_INDEX_LIFECYCLE;
