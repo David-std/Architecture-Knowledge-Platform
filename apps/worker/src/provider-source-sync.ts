@@ -49,7 +49,8 @@ function safeErrorCode(error: unknown): string {
   return normalized || "PROVIDER_SYNC_FAILED";
 }
 
-function authorizationHeader(
+/** The Authorization header for a provider credential and scheme. */
+export function providerAuthorizationHeader(
   secret: string,
   scheme: unknown,
   provider: string,
@@ -74,7 +75,7 @@ function providerPort(
   const secret = environment[row.credential_ref]?.trim();
   if (!secret) throw new Error("PROVIDER_CREDENTIAL_UNAVAILABLE");
   const config = objectRecord(row.provider_config);
-  const authorization = authorizationHeader(
+  const authorization = providerAuthorizationHeader(
     secret,
     config.authorizationScheme,
     row.source_system,
