@@ -16,8 +16,6 @@ export const PROMOTABLE_WORKSPACE_EVENT_TYPES = [
   "ARTIFACT",
   "DECISION_CANDIDATE",
 ] as const;
-export type PromotableWorkspaceEventType =
-  (typeof PROMOTABLE_WORKSPACE_EVENT_TYPES)[number];
 export type WorkspaceEventType =
   | "SESSION_CREATED"
   | "WORK_CONTEXT_UPDATED"

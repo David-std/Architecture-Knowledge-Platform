@@ -525,12 +525,3 @@ export async function executePreparedGroundedKnowledgeCompilation(
     provider: configured.descriptor,
   };
 }
-
-export async function compileGroundedKnowledgeProposal(
-  db: Postgres,
-  configured: ConfiguredKnowledgeCompiler,
-  request: GroundedCompilationRequest,
-): Promise<GroundedCompilationResult> {
-  const prepared = await prepareGroundedKnowledgeCompilation(db, request);
-  return executePreparedGroundedKnowledgeCompilation(configured, prepared);
-}
