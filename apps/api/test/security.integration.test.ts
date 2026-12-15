@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_KNOWLEDGE_PROFILE_V1 } from "@akp/contracts/knowledge-profile";
 import { Postgres, claimNextIngestJob } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const defaultSpace = "00000000-0000-0000-0000-000000000003";
 const secondSpace = "00000000-0000-0000-0000-000000000099";
@@ -403,7 +404,7 @@ describe("API security boundaries", () => {
       const pathScopedReindex = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,
@@ -443,7 +444,7 @@ describe("API security boundaries", () => {
       const reviewerWithoutGrant = await app.inject({
         method: "POST",
         url: `/v1/reviews/${reviewId}/decision`,
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { decision: "APPROVE", reason: "must be denied" },
       });
       expect(reviewerWithoutGrant.statusCode).toBe(403);
@@ -1313,7 +1314,7 @@ describe("API security boundaries", () => {
     const outside = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
@@ -1326,7 +1327,7 @@ describe("API security boundaries", () => {
     const remote = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
@@ -1352,13 +1353,13 @@ describe("API security boundaries", () => {
     const first = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload,
     });
     const second = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload,
     });
     expect(first.statusCode).toBe(202);
@@ -2043,7 +2044,7 @@ describe("API security boundaries", () => {
       const missingVault = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { spaceId: defaultSpace },
       });
       expect(missingVault.statusCode).toBe(400);
@@ -2054,7 +2055,7 @@ describe("API security boundaries", () => {
       const missingConfirmation = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { spaceId: defaultSpace, vaultId },
       });
       expect(missingConfirmation.statusCode).toBe(409);
@@ -2065,7 +2066,7 @@ describe("API security boundaries", () => {
       const rebuilt = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,
@@ -2900,17 +2901,36 @@ describe("API security boundaries", () => {
         ],
       );
     };
-    const call = () =>
+    const runWith = (headers: Record<string, string>) =>
       app.inject({
         method: "POST",
         url: "/v1/evals/run",
-        headers: evalHeaders,
+        headers,
         payload: {
           spaceId: defaultSpace,
           vaultId: defaultVaultId,
           evalPack: "generic",
         },
       });
+    // A person runs evaluations in a Web session opened with the token as it
+    // stands now; the token itself never runs them.
+    const call = async () => {
+      const session = await app.inject({
+        method: "POST",
+        url: "/v1/auth/session",
+        headers: evalHeaders,
+        payload: {},
+      });
+      if (session.statusCode !== 201) return session;
+      const cookie = ([] as string[])
+        .concat(session.headers["set-cookie"] ?? [])
+        .map((value) => /^akp_session=([^;]+)/u.exec(value)?.[1])
+        .find(Boolean);
+      return runWith({
+        authorization: `Bearer ${decodeURIComponent(String(cookie))}`,
+        "x-csrf-token": String(session.json().csrfToken),
+      });
+    };
     await db.pool.query(
       "insert into api_tokens(user_id,token_hash,label,scopes) values($1,$2,'benchmark-only',$3::jsonb)",
       [
@@ -2928,6 +2948,12 @@ describe("API security boundaries", () => {
       ],
     );
     try {
+      const personToken = await runWith(evalHeaders);
+      expect(personToken.statusCode).toBe(403);
+      expect(personToken.json()).toMatchObject({
+        code: "PERSON_TOKEN_GOVERNANCE_DENIED",
+        action: "eval:run",
+      });
       const noEvalPermission = await call();
       expect(noEvalPermission.statusCode).toBe(403);
       await grant("shared", ["eval:run"]);

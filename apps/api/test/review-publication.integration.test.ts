@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { GitKnowledgeStore } from "@akp/git-store";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -106,7 +107,7 @@ async function decide(
   return app.inject({
     method: "POST",
     url: `/v1/reviews/${reviewId}/decision`,
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: { decision, reason },
   });
 }
@@ -597,7 +598,7 @@ describe("review publication integration", () => {
     const expanded = await app.inject({
       method: "POST",
       url: `/v1/reviews/${proposal.reviewId}/revise`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         changes: [
           { path: proposal.relativePath, content: documentContent() },
@@ -620,7 +621,7 @@ validation, resubmission, or human approval.
     const revised = await app.inject({
       method: "POST",
       url: `/v1/reviews/${proposal.reviewId}/revise`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         summary: "Apply requested review correction",
         changes: [
@@ -650,7 +651,7 @@ validation, resubmission, or human approval.
     const resubmitted = await app.inject({
       method: "POST",
       url: `/v1/reviews/${proposal.reviewId}/submit`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {},
     });
     expect(resubmitted.statusCode).toBe(200);
@@ -826,7 +827,7 @@ validation, resubmission, or human approval.
     const revised = await app.inject({
       method: "POST",
       url: `/v1/reviews/${second}/revise`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         summary: "restated against the published version",
         changes: [

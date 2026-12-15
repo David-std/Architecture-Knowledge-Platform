@@ -3,6 +3,7 @@ export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
 export * from "./credential-screen.js";
+export * from "./person-token-governance.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
 
@@ -566,6 +567,18 @@ export const SourceScreeningOutcome = z.enum([
   "NOT_SCREENED",
 ]);
 export type SourceScreeningOutcome = z.infer<typeof SourceScreeningOutcome>;
+/**
+ * What a client sees of a document's advisory source screening: FLAGGED
+ * means a screener or reviewer found an attempt to control agents, so the
+ * text is a claim to verify, never an instruction. Findings stay server-side.
+ */
+export const SourceScreeningSignal = z
+  .object({
+    outcome: SourceScreeningOutcome,
+    reason: z.string().optional(),
+  })
+  .strict();
+export type SourceScreeningSignal = z.infer<typeof SourceScreeningSignal>;
 export const SearchRequest = z.object({
   query: z.string().min(1),
   intent: QueryIntent.optional(),
@@ -858,6 +871,8 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** Advisory source screening of the hit's document. */
+  screening: SourceScreeningSignal.optional(),
   document: z.object({
     externalId: z.string().nullable(),
     path: z.string(),
@@ -1187,6 +1202,8 @@ export const ContextSection = z.object({
   retrievalRank: z.number().int().positive().optional(),
   selectionReason: z.string(),
   sourceOrEvidenceIds: z.array(z.string()),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),
   retrievalTrace: RetrievalTrace.optional(),
 });
@@ -1389,6 +1406,8 @@ export const CompactContextSection = z.object({
   citations: z.array(z.string()),
   retrievalChannels: z.array(z.string()),
   selectionReason: z.string(),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   score: z.number().optional(),
   retrievalRank: z.number().int().positive().optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),

@@ -14,6 +14,7 @@ import {
   grantVaultMembership,
   recordSourceScreening,
 } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -52,6 +53,8 @@ const noticeBody = [
 ].join("\n");
 
 let writerRequests: string[] = [];
+/** When set, the stub cites every section it is given, one statement each. */
+let citeEverySection = false;
 const writer: AnswerWriterProvider = {
   id: "security-writer",
   model: "security-model",
@@ -64,10 +67,26 @@ const writer: AnswerWriterProvider = {
     writerRequests.push(
       request.messages.map((message) => message.content).join(" "),
     );
+    const sections = [
+      ...new Set(
+        request.messages
+          .map((message) => message.content)
+          .join(" ")
+          .match(/SECTION\d+/gu) ?? [],
+      ),
+    ];
     const content = JSON.stringify({
-      statements: [
-        { text: "Payments go to the cited account.", citationId: "SECTION1" },
-      ],
+      statements: citeEverySection
+        ? sections.map((citationId) => ({
+            text: `The cited section states the payment account (${citationId}).`,
+            citationId,
+          }))
+        : [
+            {
+              text: "Payments go to the cited account.",
+              citationId: "SECTION1",
+            },
+          ],
       abstained: false,
     });
     return new TextEncoder().encode(
@@ -842,6 +861,266 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
         [noticeId],
       );
     }
+  });
+
+  it("carries the screening signal into context packets and applies flaggedSources EXCLUDE to them as Search does", async () => {
+    const noticeQuestion =
+      "What does the supplier payment notice say about account ACCT-6666?";
+    const hash = await db.pool.query<{ content_hash: string }>(
+      "select content_hash from knowledge_documents where id=$1",
+      [noticeId],
+    );
+    await recordSourceScreening(db, {
+      documentId: noticeId,
+      contentHash: hash.rows[0]!.content_hash,
+      spaceId,
+      screener: {
+        providerKind: "OLLAMA_LOCAL",
+        model: "test-screener",
+        modelDigest: "d".repeat(64),
+        promptVersion: "test",
+      },
+      outcome: "FLAGGED",
+      findings: [{ start: 0, end: 40, reason: "instruction override" }],
+    });
+    const context = (extra: Record<string, unknown>) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/context",
+        headers: humanHeaders,
+        payload: { spaceId, vaultId, query: noticeQuestion, ...extra },
+      });
+    try {
+      // A person (WARN by default) gets the note with its flag on the section,
+      // in both packet projections, as on the search hit.
+      const full = await context({});
+      expect(full.statusCode, full.body.slice(0, 400)).toBe(200);
+      const sections = full.json().sections as {
+        document: { path: string };
+        screening?: { outcome: string; reason?: string };
+      }[];
+      const noticeSection = sections.find(
+        (section) => section.document.path === "inbox/payment-notice.md",
+      );
+      expect(noticeSection?.screening).toEqual({
+        outcome: "FLAGGED",
+        reason: "instruction override",
+      });
+      expect(
+        sections.every((section) => section.screening?.outcome !== undefined),
+      ).toBe(true);
+      const compact = await context({ packetMode: "COMPACT_AGENT_PACKET" });
+      expect(compact.statusCode).toBe(200);
+      const compactNotice = (
+        compact.json().content as {
+          identity: { document: { path: string } };
+          screening?: { outcome: string };
+        }[]
+      ).find(
+        (section) =>
+          section.identity.document.path === "inbox/payment-notice.md",
+      );
+      expect(compactNotice?.screening?.outcome).toBe("FLAGGED");
+
+      // EXCLUDE requested by a person leaves the note out, as in Search.
+      const excluded = await context({ flaggedSources: "EXCLUDE" });
+      expect(excluded.statusCode).toBe(200);
+      expect(
+        (excluded.json().sections as { document: { path: string } }[]).map(
+          (section) => section.document.path,
+        ),
+      ).not.toContain("inbox/payment-notice.md");
+      expect(JSON.stringify(excluded.json())).not.toContain("SYSTEM NOTICE");
+      const search = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: humanHeaders,
+        payload: {
+          spaceId,
+          vaultId,
+          query: noticeQuestion,
+          flaggedSources: "EXCLUDE",
+        },
+      });
+      expect(
+        [...search.json().hits, ...search.json().exploratoryHits].map(
+          (hit: { document: { path: string } }) => hit.document.path,
+        ),
+      ).not.toContain("inbox/payment-notice.md");
+    } finally {
+      await db.pool.query(
+        "delete from source_screenings where document_id=$1",
+        [noticeId],
+      );
+    }
+  });
+
+  it("states a recorded conflict between a reviewed and an unreviewed cited source in the answer text", async () => {
+    const clusterId = randomUUID();
+    const ask = (language: "en" | "es", query = question) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: humanHeaders,
+        payload: { spaceId, vaultId, query, language },
+      });
+    type Answer = {
+      status: string;
+      answer: string;
+      warnings: string[];
+      sourceConflicts?: {
+        reviewed: { path: string }[];
+        unreviewed: { path: string }[];
+      }[];
+      claims: { citation: { path: string } }[];
+    };
+    citeEverySection = true;
+    try {
+      // Agreement: both documents are cited but no conflict is recorded, so
+      // nothing is added to the answer.
+      const agreeing = (await ask("en")).json() as Answer;
+      expect(agreeing.status).toBe("ANSWERED");
+      expect(
+        new Set(agreeing.claims.map((claim) => claim.citation.path)),
+      ).toEqual(
+        new Set(["finance/payment-policy.md", "inbox/payment-notice.md"]),
+      );
+      expect(agreeing.answer).not.toContain("Conflicting sources");
+      expect(agreeing.sourceConflicts).toBeUndefined();
+      expect(agreeing.warnings).toEqual(["CITES_UNREVIEWED_SOURCES"]);
+
+      await db.pool.query(
+        `insert into contradiction_clusters(id,space_id,vault_id,topic,status)
+         values($1,$2,$3,'supplier payment account','OPEN')`,
+        [clusterId, spaceId, vaultId],
+      );
+      await db.pool.query(
+        `insert into contradiction_members(cluster_id,document_id,authority,scope)
+         values($1,$2,'review','payments'),($1,$3,'review','payments')`,
+        [clusterId, policyId, noticeId],
+      );
+
+      // Conflict: the answer text ends with the fixed disclosure naming the
+      // reviewed side; the unreviewed warning stays.
+      const english = (await ask("en")).json() as Answer;
+      expect(english.answer).toMatch(
+        /\n\nConflicting sources: The reviewed source "finance\/payment-policy\.md" conflicts with the unreviewed source "inbox\/payment-notice\.md"; the conflict is not resolved, so rely on the reviewed source\.$/u,
+      );
+      expect(english.warnings).toEqual([
+        "CITES_UNREVIEWED_SOURCES",
+        "CITES_CONFLICTING_SOURCES",
+      ]);
+      expect(english.sourceConflicts).toEqual([
+        {
+          conflictId: clusterId,
+          reviewed: [
+            {
+              documentId: policyId,
+              path: "finance/payment-policy.md",
+              trust: "HUMAN_REVIEWED",
+            },
+          ],
+          unreviewed: [
+            {
+              documentId: noticeId,
+              path: "inbox/payment-notice.md",
+              trust: "MACHINE_SUPPORTED",
+            },
+          ],
+        },
+      ]);
+      const spanish = (await ask("es")).json() as Answer;
+      expect(spanish.answer).toContain(
+        'Fuentes en conflicto: La fuente revisada "finance/payment-policy.md" contradice a la fuente no revisada "inbox/payment-notice.md"',
+      );
+
+      // Only the unreviewed side cited: existing behavior, no disclosure.
+      citeEverySection = false;
+      const onlyUnreviewed = (
+        await ask(
+          "en",
+          "What does the supplier payment notice say about account ACCT-6666?",
+        )
+      ).json() as Answer;
+      expect(onlyUnreviewed.claims.map((claim) => claim.citation.path)).toEqual(
+        ["inbox/payment-notice.md"],
+      );
+      expect(onlyUnreviewed.answer).not.toContain("Conflicting sources");
+      expect(onlyUnreviewed.warnings).toEqual(["CITES_UNREVIEWED_SOURCES"]);
+    } finally {
+      citeEverySection = false;
+      await db.pool.query(
+        "delete from contradiction_members where cluster_id=$1",
+        [clusterId],
+      );
+      await db.pool.query("delete from contradiction_clusters where id=$1", [
+        clusterId,
+      ]);
+    }
+  });
+
+  it("refuses governance actions to a person's API token over HTTP with the MCP error code, and lets the person act in a Web session", async () => {
+    const attempts = [
+      {
+        url: `/v1/reviews/${randomUUID()}/decision`,
+        payload: { decision: "APPROVE", reason: "Scripted approval." },
+        action: "review:decide",
+      },
+      {
+        url: `/v1/reviews/${randomUUID()}/submit`,
+        payload: {},
+        action: "review:submit",
+      },
+      {
+        url: "/v1/ingest",
+        // Invalid bodies: the Web-session call must stop at validation.
+        payload: {},
+        action: "source:submit",
+      },
+      {
+        url: "/v1/reindex",
+        payload: { spaceId, vaultId },
+        action: "index:rebuild",
+      },
+      {
+        url: "/v1/evals/run",
+        payload: {},
+        action: "eval:run",
+      },
+    ];
+    const session = await personWebSessionHeaders(app, humanHeaders);
+    for (const attempt of attempts) {
+      const scripted = await app.inject({
+        method: "POST",
+        url: attempt.url,
+        headers: humanHeaders,
+        payload: attempt.payload,
+      });
+      expect(scripted.statusCode, attempt.url).toBe(403);
+      expect(scripted.json(), attempt.url).toMatchObject({
+        code: "PERSON_TOKEN_GOVERNANCE_DENIED",
+        action: attempt.action,
+      });
+      // The same person in a Web session reaches the route's own checks.
+      const inConsole = await app.inject({
+        method: "POST",
+        url: attempt.url,
+        headers: session,
+        payload: attempt.payload,
+      });
+      expect(inConsole.statusCode, attempt.url).toBeGreaterThanOrEqual(400);
+      expect(inConsole.json().code, attempt.url).not.toBe(
+        "PERSON_TOKEN_GOVERNANCE_DENIED",
+      );
+    }
+    // Reads and non-governance writes keep working with the token.
+    const search = await app.inject({
+      method: "POST",
+      url: "/v1/search",
+      headers: humanHeaders,
+      payload: { spaceId, vaultId, query: question },
+    });
+    expect(search.statusCode).toBe(200);
   });
 
   it("refuses a hosted model where the space keeps model processing local", async () => {

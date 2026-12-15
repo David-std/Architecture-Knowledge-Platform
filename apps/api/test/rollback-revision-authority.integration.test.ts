@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const defaultSpace = "00000000-0000-0000-0000-000000000003";
 const admin = "00000000-0000-0000-0000-000000000002";
@@ -67,7 +68,7 @@ async function approve(reviewId: string) {
   return app.inject({
     method: "POST",
     url: `/v1/reviews/${reviewId}/decision`,
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: {
       decision: "APPROVE",
       reason: "prove canonical revision authority",

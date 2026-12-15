@@ -336,6 +336,26 @@ async function main(): Promise<void> {
   const { buildServer } = await import("../apps/api/src/server.js");
   const app: FastifyInstance = buildServer({});
   await app.ready();
+  // Submitting sources is a governance action that a person's API token may
+  // not run; act as the person in a Web session, as the console does.
+  const login = await app.inject({
+    method: "POST",
+    url: "/v1/auth/session",
+    headers,
+    payload: {},
+  });
+  if (login.statusCode !== 201)
+    throw new Error(`web session not opened: ${login.statusCode}`);
+  const sessionToken = ([] as string[])
+    .concat(login.headers["set-cookie"] ?? [])
+    .map((value) => /^akp_session=([^;]+)/u.exec(value)?.[1])
+    .find(Boolean);
+  const sessionHeaders = {
+    authorization: `Bearer ${decodeURIComponent(String(sessionToken))}`,
+    "x-csrf-token": String(
+      (safeJson(login.body) as { csrfToken?: string }).csrfToken,
+    ),
+  };
   const call = async (
     method: "GET" | "POST",
     url: string,
@@ -344,7 +364,7 @@ async function main(): Promise<void> {
     const response = await app.inject({
       method,
       url,
-      headers,
+      headers: sessionHeaders,
       ...(payload === undefined ? {} : { payload: payload as object }),
     });
     return { status: response.statusCode, body: safeJson(response.body) };

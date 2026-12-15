@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const actorAId = randomUUID();
@@ -598,7 +599,7 @@ describe("governed product flow", () => {
     const humanApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${promotionBody.reviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason: "Human reviewer accepts the evidence-preserving promotion.",
@@ -1110,7 +1111,7 @@ describe("governed product flow", () => {
     const firstApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${firstPromotionBody.reviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason:
@@ -1290,7 +1291,7 @@ describe("governed product flow", () => {
     const rejectedReview = await app.inject({
       method: "POST",
       url: `/v1/reviews/${rejectedReviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "REJECT",
         reason:
@@ -1451,7 +1452,7 @@ describe("governed product flow", () => {
     const replacementApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${replacementReviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason:

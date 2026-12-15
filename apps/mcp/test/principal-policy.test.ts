@@ -1,33 +1,52 @@
 import { describe, expect, it } from "vitest";
+import { PERSON_TOKEN_GOVERNANCE_DENIED } from "@akp/contracts";
 import {
   GOVERNANCE_TOOLS,
   GovernanceToolDeniedError,
   assertGovernanceToolAllowed,
-  loadPersonTokenGovernance,
+  assertNoPersonTokenGovernanceOverride,
 } from "../src/principal-policy.js";
 
+const personToken = { principalKind: "HUMAN", authenticationKind: "API_TOKEN" };
+
 describe("MCP person-token governance policy", () => {
-  it("denies governance tools to a person's token by default", () => {
+  it("denies governance tools to a person's API token", () => {
     for (const tool of GOVERNANCE_TOOLS) {
-      expect(() => assertGovernanceToolAllowed(tool, "HUMAN", "deny")).toThrow(
+      expect(() => assertGovernanceToolAllowed(tool, personToken)).toThrow(
         GovernanceToolDeniedError,
       );
     }
   });
 
-  it("denies when the principal kind cannot be determined", () => {
+  it("returns the same error code as the API", () => {
+    try {
+      assertGovernanceToolAllowed("akp_reindex", personToken);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as GovernanceToolDeniedError).code).toBe(
+        PERSON_TOKEN_GOVERNANCE_DENIED,
+      );
+    }
+  });
+
+  it("denies when the credential cannot be determined", () => {
     expect(() =>
-      assertGovernanceToolAllowed("akp_approve_review", null, "deny"),
-    ).toThrow("MCP_PERSON_TOKEN_GOVERNANCE_DENIED");
+      assertGovernanceToolAllowed("akp_approve_review", null),
+    ).toThrow(PERSON_TOKEN_GOVERNANCE_DENIED);
+    expect(() =>
+      assertGovernanceToolAllowed("akp_approve_review", {
+        principalKind: null,
+        authenticationKind: null,
+      }),
+    ).toThrow(PERSON_TOKEN_GOVERNANCE_DENIED);
   });
 
   it("leaves agent principals to the API's route allowlist", () => {
     expect(() =>
-      assertGovernanceToolAllowed(
-        "akp_approve_review",
-        "AGENT_PROCESS",
-        "deny",
-      ),
+      assertGovernanceToolAllowed("akp_approve_review", {
+        principalKind: "AGENT_PROCESS",
+        authenticationKind: "PRINCIPAL_TOKEN",
+      }),
     ).not.toThrow();
   });
 
@@ -38,21 +57,22 @@ describe("MCP person-token governance policy", () => {
       "akp_claim_workspace_work",
     ]) {
       expect(() =>
-        assertGovernanceToolAllowed(tool, "HUMAN", "deny"),
+        assertGovernanceToolAllowed(tool, personToken),
       ).not.toThrow();
     }
   });
 
-  it("allows a person's token only when the operator says so", () => {
+  it("refuses the removed allow override instead of ignoring it", () => {
+    expect(() => assertNoPersonTokenGovernanceOverride({})).not.toThrow();
     expect(() =>
-      assertGovernanceToolAllowed("akp_reindex", "HUMAN", "allow"),
+      assertNoPersonTokenGovernanceOverride({
+        AKP_MCP_PERSON_TOKEN_GOVERNANCE: "deny",
+      }),
     ).not.toThrow();
-    expect(loadPersonTokenGovernance({})).toBe("deny");
-    expect(
-      loadPersonTokenGovernance({ AKP_MCP_PERSON_TOKEN_GOVERNANCE: "allow" }),
-    ).toBe("allow");
     expect(() =>
-      loadPersonTokenGovernance({ AKP_MCP_PERSON_TOKEN_GOVERNANCE: "yes" }),
-    ).toThrow("AKP_MCP_PERSON_TOKEN_GOVERNANCE");
+      assertNoPersonTokenGovernanceOverride({
+        AKP_MCP_PERSON_TOKEN_GOVERNANCE: "allow",
+      }),
+    ).toThrow("no longer supported");
   });
 });
