@@ -24,7 +24,7 @@ function fixture() {
     "AMBIGUOUS",
   ];
   const maker = (reviewerAssignment: "A" | "B", labels: string[]) => ({
-    schemaVersion: "akp.s2.section-blind-review-submission.v1",
+    schemaVersion: "akp.section-blind-review-submission.v2",
     reviewerAssignment,
     packetSha256: h("1"),
     cases: keys.map((key, i) => entry(key, labels[i]!)),

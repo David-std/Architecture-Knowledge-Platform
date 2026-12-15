@@ -44,7 +44,7 @@ export interface AtomicWindowChoice {
 }
 
 export interface AtomicWindowPlan {
-  readonly schemaVersion: "akp.s2.atomic-original-window-selection.v1";
+  readonly schemaVersion: "akp.atomic-original-window-selection.v2";
   readonly status: "CANDIDATES" | "NO_BOUND_WINDOWS";
   readonly selectorReason: string;
   readonly examined: number;
@@ -178,7 +178,7 @@ export async function freezeAtomicOriginalWindowPlan(
     });
   }
   return {
-    schemaVersion: "akp.s2.atomic-original-window-selection.v1",
+    schemaVersion: "akp.atomic-original-window-selection.v2",
     status: options.length ? "CANDIDATES" : "NO_BOUND_WINDOWS",
     selectorReason: selected.reason,
     examined: selected.examined,
@@ -282,7 +282,7 @@ export async function assessAtomicOriginalWindowChoice(
  * the rest of the document or any exploratory HTTP hit.
  */
 export interface HttpAtomicWindowPlan {
-  readonly schemaVersion: "akp.s2.http-admitted-atomic-original-window.v1";
+  readonly schemaVersion: "akp.http-admitted-atomic-original-window.v2";
   readonly http: HttpFrozenReaderPlan;
   readonly atomic: AtomicWindowPlan;
   readonly sourceAuthorityIndependentlyVerified: false;
@@ -326,7 +326,7 @@ export async function freezeHttpAdmittedAtomicWindowPlan(
     selector,
   );
   return {
-    schemaVersion: "akp.s2.http-admitted-atomic-original-window.v1",
+    schemaVersion: "akp.http-admitted-atomic-original-window.v2",
     http,
     atomic,
     sourceAuthorityIndependentlyVerified: false,

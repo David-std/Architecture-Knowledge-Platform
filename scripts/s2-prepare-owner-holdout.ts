@@ -122,7 +122,7 @@ for (const [i, assignment] of (["X", "Y"] as const).entries()) {
   await write(
     `s2-owner-reviewer-${assignment.toLowerCase()}-empty.json`,
     json({
-      schemaVersion: "akp.s2.owner-reviewer-submission.v1",
+      schemaVersion: "akp.owner-reviewer-submission.v2",
       reviewerAssignment: assignment,
       packetSha256: receiptHash,
       cases: packet.cases.map((c) => ({
@@ -140,7 +140,7 @@ for (const [i, assignment] of (["X", "Y"] as const).entries()) {
 await write(
   "s2-owner-review-packet-receipt.json",
   json({
-    schemaVersion: "akp.s2.owner-review-packets-receipt.v1",
+    schemaVersion: "akp.owner-review-packets-receipt.v2",
     sourceManifestSha256: prepared.sourceManifestSha256,
     caseManifestSha256: prepared.caseManifestSha256,
     packets: receipts,

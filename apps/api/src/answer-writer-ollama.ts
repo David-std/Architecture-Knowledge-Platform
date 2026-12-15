@@ -12,7 +12,7 @@ export interface AnswerWriterProvider {
 }
 /** Private DEV timing only. Never carries prompts, responses, URLs, identities or hashes. */
 export interface OllamaWriterPhaseTiming {
-  schema: "akp.s2.local-writer-phase-timing.v1";
+  schema: "akp.local-writer-phase-timing.v2";
   phase: "PRECHECK" | "PIN" | "CHAT" | "DONE";
   pinMs: number | null;
   chatMs: number | null;
@@ -53,7 +53,7 @@ async function capped(resp: Response, limit: number): Promise<Uint8Array> {
   return merged;
 }
 export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
-  readonly id = "s2:local-ollama-atomic-writer-v1";
+  readonly id = "local-ollama-answer-writer-v2";
   readonly model: string;
   readonly modelDigestSha256: string;
   readonly codeCommitSha: string;
@@ -177,7 +177,7 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
       // Counts elapsed time for the interrupted stage as well as successes.
       // No SOURCE bytes or provider error details are retained.
       this.lastPhaseTiming = Object.freeze({
-        schema: "akp.s2.local-writer-phase-timing.v1",
+        schema: "akp.local-writer-phase-timing.v2",
         phase,
         pinMs:
           pinMs ??

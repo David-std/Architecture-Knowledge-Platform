@@ -11,7 +11,7 @@ const sample = (
 ) => {
   const answer = abstained ? "" : "Mara approved release R-41.";
   return {
-    schemaVersion: "akp.s2.private-shadow-review-sample.v1",
+    schemaVersion: "akp.private-shadow-review-sample.v2",
     caseSha256: sha(language + "\0" + question),
     packetSha256: sha("private-packet:" + question),
     language,

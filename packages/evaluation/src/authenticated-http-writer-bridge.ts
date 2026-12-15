@@ -22,7 +22,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
  * In particular, exploratoryHits MUST NEVER become model evidence.
  */
 export interface AuthenticatedSearchBridgeResult {
-  schemaVersion: "akp.s2.authenticated-http-search-writer.v1";
+  schemaVersion: "akp.authenticated-http-search-writer.v2";
   status: "HTTP_ADMITTED_WRITER_READY" | "HTTP_NO_ADMITTED_EVIDENCE";
   requestSha256: string;
   responseSha256: string;
@@ -176,7 +176,7 @@ export function freezeWriterFromAuthenticatedSearchResponse(input: {
   const outcome = response.retrievalOutcome as
     "SUPPORTED" | "EXPLORATORY_ONLY" | "NO_CANDIDATES";
   return {
-    schemaVersion: "akp.s2.authenticated-http-search-writer.v1",
+    schemaVersion: "akp.authenticated-http-search-writer.v2",
     status: isReady
       ? "HTTP_ADMITTED_WRITER_READY"
       : "HTTP_NO_ADMITTED_EVIDENCE",

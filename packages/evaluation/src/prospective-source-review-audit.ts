@@ -112,7 +112,7 @@ function validatePacket(raw: unknown, who: "X" | "Y") {
   if (
     !obj(raw) ||
     !keys(raw, packetFields) ||
-    raw.schemaVersion !== "akp.s2.preinference-original-source-review.v1" ||
+    raw.schemaVersion !== "akp.preinference-original-source-review.v2" ||
     raw.reviewer !== who ||
     typeof raw.frozenIntakeSha256 !== "string" ||
     !digest.test(raw.frozenIntakeSha256) ||
@@ -229,7 +229,7 @@ function validateSubmission(
   if (
     !obj(raw) ||
     !keys(raw, submissionFields) ||
-    raw.schemaVersion !== "akp.s2.preinference-review-submission.v1" ||
+    raw.schemaVersion !== "akp.preinference-review-submission.v2" ||
     raw.reviewer !== who ||
     raw.packetSha256 !== packetSha ||
     !Array.isArray(raw.cases) ||
@@ -400,7 +400,7 @@ export function auditProspectiveSourceReview(input: {
     disagreements.map((id) => packetX.cases.get(id)!.sourceKeySha256),
   );
   const zPacket = {
-    schemaVersion: "akp.s2.preinference-source-adjudication-z.v1" as const,
+    schemaVersion: "akp.preinference-source-adjudication-z.v2" as const,
     frozenIntakeSha256: packetX.intakePin,
     originalPacketsSha256: { X: input.packetXSha256, Y: input.packetYSha256 },
     sourceDocs: [...sourceForZ].sort().map((id) => packetX.sources.get(id)!),
@@ -421,7 +421,7 @@ export function auditProspectiveSourceReview(input: {
     releaseGateAccepted: false as const,
   };
   return {
-    schemaVersion: "akp.s2.preinference-source-review-audit.v1" as const,
+    schemaVersion: "akp.preinference-source-review-audit.v2" as const,
     status:
       "TWO_REVIEW_SUBMISSIONS_STRUCTURALLY_VERIFIED_NOT_ADJUDICATED" as const,
     caseCount: packetX.cases.size,

@@ -22,7 +22,7 @@ export interface DualAxisCase {
   strictFourWayAgreement: boolean;
 }
 export interface DualAxisReport {
-  schemaVersion: "akp.s2.section-dual-axis-dev.v1";
+  schemaVersion: "akp.section-dual-axis-dev.v2";
   status: "PROVISIONAL_ANNOTATION_ONLY";
   aSubmissionSha256: string;
   bSubmissionSha256: string;
@@ -74,7 +74,7 @@ function parse(bytes: Uint8Array, assignment: "A" | "B") {
   if (
     Object.keys(result).sort().join(",") !==
       "cases,packetSha256,reviewerAssignment,schemaVersion" ||
-    result.schemaVersion !== "akp.s2.section-blind-review-submission.v1" ||
+    result.schemaVersion !== "akp.section-blind-review-submission.v2" ||
     result.reviewerAssignment !== assignment ||
     typeof result.packetSha256 !== "string" ||
     !/^[a-f0-9]{64}$/u.test(result.packetSha256) ||
@@ -152,7 +152,7 @@ export function summarizeDualAxisReviews(input: {
     };
   });
   return {
-    schemaVersion: "akp.s2.section-dual-axis-dev.v1",
+    schemaVersion: "akp.section-dual-axis-dev.v2",
     status: "PROVISIONAL_ANNOTATION_ONLY",
     aSubmissionSha256: sha(input.submissionABytes),
     bSubmissionSha256: sha(input.submissionBBytes),

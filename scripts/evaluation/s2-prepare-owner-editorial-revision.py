@@ -43,7 +43,7 @@ def validate(original_bytes, expected_sha, role):
         packet = json.loads(original_bytes.decode("utf-8-sig"))
     except (ValueError, UnicodeDecodeError):
         abort("PACKET_ENCODING_INVALID_" + role)
-    if (packet.get("schemaVersion") != "akp.s2.preinference-original-source-review.v1"
+    if (packet.get("schemaVersion") != "akp.preinference-original-source-review.v2"
         or packet.get("reviewer") != role or packet.get("releaseGateAccepted") is not False
         or packet.get("independentGoldAdjudicated") is not False
         or len(packet.get("cases", [])) != 240 or len(packet.get("sourceDocs", [])) != 12):

@@ -13,7 +13,7 @@ const obj = (x: unknown): x is Record<string, unknown> =>
 const keys = (v: Record<string, unknown>, fields: string[]) =>
   Object.keys(v).sort().join(",") === fields.sort().join(",");
 export interface HoldoutCustodianFreeze {
-  schemaVersion: "akp.s2.holdout-custodian-freeze.v1";
+  schemaVersion: "akp.holdout-custodian-freeze.v2";
   experiment: "SECTION_SOURCE_BACKED_SHADOW";
   caseManifestSha256: string;
   caseCount: number;
@@ -31,7 +31,7 @@ export interface HoldoutCustodianFreeze {
   frozenBeforeProviderExecution: boolean;
 }
 export interface HoldoutFreezeReport {
-  schemaVersion: "akp.s2.holdout-freeze-audit.v1";
+  schemaVersion: "akp.holdout-freeze-audit.v2";
   status: "SIGNED_FAMILY_DISJOINT_FREEZE_STRUCTURALLY_VERIFIED";
   rawManifestSha256: string;
   signatureVerified: true;
@@ -83,7 +83,7 @@ export function verifyPrecommittedHoldoutFreeze(input: {
   if (fingerprint !== input.expectedKeyFingerprintSha256)
     fail("KEY_NOT_MATCHING_EXTERNAL_TRUST_ANCHOR");
   const domain = Buffer.concat([
-    Buffer.from("AKP:S2:INDEPENDENT_HOLDOUT_FREEZE:V1\0", "utf8"),
+    Buffer.from("AKP:INDEPENDENT_HOLDOUT_FREEZE:V2\0", "utf8"),
     Buffer.from(input.manifestBytes),
   ]);
   if (
@@ -115,7 +115,7 @@ export function verifyPrecommittedHoldoutFreeze(input: {
       "sourceFilesNotProvidedToImplementersBeforeFreeze",
       "frozenBeforeProviderExecution",
     ]) ||
-    manifest.schemaVersion !== "akp.s2.holdout-custodian-freeze.v1" ||
+    manifest.schemaVersion !== "akp.holdout-custodian-freeze.v2" ||
     manifest.experiment !== "SECTION_SOURCE_BACKED_SHADOW" ||
     !hex.test(String(manifest.caseManifestSha256)) ||
     !hex.test(String(manifest.independentReviewerAssignmentsSha256)) ||
@@ -188,7 +188,7 @@ export function verifyPrecommittedHoldoutFreeze(input: {
   }
   const languageCounts = manifest.languages as { en: number; es: number };
   return {
-    schemaVersion: "akp.s2.holdout-freeze-audit.v1",
+    schemaVersion: "akp.holdout-freeze-audit.v2",
     status: "SIGNED_FAMILY_DISJOINT_FREEZE_STRUCTURALLY_VERIFIED",
     rawManifestSha256: input.precommittedManifestSha256,
     signatureVerified: true,

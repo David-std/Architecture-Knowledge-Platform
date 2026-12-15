@@ -48,7 +48,7 @@ const answerFaithfulness = new Set([
 ]);
 const abstentionStatus = new Set(["JUSTIFIED", "UNNECESSARY", "UNDECIDABLE"]);
 export interface WriterSemanticAuditReport {
-  schemaVersion: "akp.s2.writer-semantic-audit.v1";
+  schemaVersion: "akp.writer-semantic-audit.v2";
   status:
     | "PACKETS_VERIFIED_UNREVIEWED"
     | "TWO_SEMANTIC_SUBMISSIONS_STRUCTURALLY_VERIFIED";
@@ -90,8 +90,7 @@ export function auditWriterSemanticReviewPackets(input: {
       "independentReviewCompleted",
       "gateAccepted",
     ]) ||
-    receipt.schemaVersion !==
-      "akp.s2.writer-semantic-review-packet-receipt.v1" ||
+    receipt.schemaVersion !== "akp.writer-semantic-review-packet-receipt.v2" ||
     receipt.sourceManifestPin !== input.sourceManifestSha256 ||
     receipt.questionPacketPin !== input.caseManifestSha256 ||
     !hex(receipt.writerRunSha256) ||
@@ -132,7 +131,7 @@ export function auditWriterSemanticReviewPackets(input: {
     const parsed = parse(bytes);
     if (
       !object(parsed) ||
-      parsed.schemaVersion !== "akp.s2.writer-semantic-blind-packet.v1" ||
+      parsed.schemaVersion !== "akp.writer-semantic-blind-packet.v2" ||
       parsed.reviewerAssignment !== label ||
       parsed.caseManifestSha256 !== input.caseManifestSha256 ||
       parsed.sourceManifestSha256 !== input.sourceManifestSha256 ||
@@ -228,7 +227,7 @@ export function auditWriterSemanticReviewPackets(input: {
   )
     fail("CROSS_PACKET_SCOPE_MISMATCH");
   const base = {
-    schemaVersion: "akp.s2.writer-semantic-audit.v1" as const,
+    schemaVersion: "akp.writer-semantic-audit.v2" as const,
     caseCount: questionSet.size,
     sourceCount: sources.size,
     sourceManifestSha256: input.sourceManifestSha256,
@@ -262,7 +261,7 @@ export function auditWriterSemanticReviewPackets(input: {
     if (
       !object(data) ||
       !equalKeys(data, submissionKeys) ||
-      data.schemaVersion !== "akp.s2.writer-semantic-review-submission.v1" ||
+      data.schemaVersion !== "akp.writer-semantic-review-submission.v2" ||
       data.reviewerAssignment !== label ||
       data.packetSha256 !== expected.sha ||
       data.answersFilled !== true ||

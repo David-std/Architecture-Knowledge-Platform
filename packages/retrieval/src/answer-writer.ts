@@ -32,7 +32,7 @@ export interface AnswerWriterStatement {
   citationId: string;
 }
 export interface AnswerWriterFreeze {
-  schemaVersion: "akp.s2.atomic-native-writer-freeze.v1";
+  schemaVersion: "akp.atomic-native-writer-freeze.v2";
   status: "EVALUATION_ONLY_NO_PRODUCTION_ADMISSION";
   exactRequestSha256: string;
   modelDigestSha256: string;
@@ -54,7 +54,7 @@ export interface AnswerWriterFreeze {
   releaseGateAccepted: false;
 }
 export interface AnswerWriterObservation {
-  schemaVersion: "akp.s2.atomic-native-writer-observation.v1";
+  schemaVersion: "akp.atomic-native-writer-observation.v2";
   status: "STRUCTURALLY_VALID" | "REJECTED";
   reason: string;
   /** Closed vocabulary; never includes model output or source content. */
@@ -228,7 +228,7 @@ export function freezeAnswerWriter(input: {
   return {
     requestBytes: bytes,
     freeze: {
-      schemaVersion: "akp.s2.atomic-native-writer-freeze.v1",
+      schemaVersion: "akp.atomic-native-writer-freeze.v2",
       status: "EVALUATION_ONLY_NO_PRODUCTION_ADMISSION",
       exactRequestSha256: sha(bytes),
       modelDigestSha256: input.case.modelDigestSha256,
@@ -258,7 +258,7 @@ export function observeAnswerWriter(
   if (responseBytes.length === 0 || responseBytes.length > 262144)
     fail("RESPONSE_SIZE_INVALID");
   const common = {
-    schemaVersion: "akp.s2.atomic-native-writer-observation.v1" as const,
+    schemaVersion: "akp.atomic-native-writer-observation.v2" as const,
     requestSha256: freeze.exactRequestSha256,
     responseSha256: sha(responseBytes),
     allClaimsSemanticallyVerified: false as const,

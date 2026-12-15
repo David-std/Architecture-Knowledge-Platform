@@ -7,7 +7,7 @@ import type { NativeWriterObservation } from "../src/native-structured-writer.js
 import type { SemanticEvidenceAssessment } from "../src/semantic-evidence.js";
 
 const writer: NativeWriterObservation = {
-  schemaVersion: "akp.s2.local-native-writer-observation.v1",
+  schemaVersion: "akp.local-native-writer-observation.v2",
   status: "STRUCTURALLY_VALID",
   reason: "EXACT_SCHEMA_AND_IDS_ONLY",
   requestSha256: "1".repeat(64),

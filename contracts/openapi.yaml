@@ -716,7 +716,12 @@ paths:
                   writer:
                     type: object
                     properties:
-                      id: { type: string }
+                      id:
+                        type: string
+                        description: >-
+                          Writer implementation and version, for example
+                          local-ollama-answer-writer-v2 or
+                          anthropic-messages-answer-writer-v1.
                       model: { type: string }
                       modelDigestSha256: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }

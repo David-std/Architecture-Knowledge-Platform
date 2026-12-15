@@ -93,7 +93,7 @@ const normalized = observations.observations.map((observation, index) => {
     key(observation.querySha256, observation.scopeSha256),
   );
   requireCondition(
-    observation.schemaVersion === "akp.s2.admission-shadow.v1" &&
+    observation.schemaVersion === "akp.admission-shadow.v2" &&
       observation.surface === "search" &&
       observation.admissionMode === "LAYERED" &&
       snapshot &&

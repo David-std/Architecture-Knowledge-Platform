@@ -65,7 +65,7 @@ export type WriterProbeInput = {
   passages: WriterPassage[];
 };
 export type AnswerWriterFrozenRequest = {
-  schemaVersion: "akp.s2.writer-exact-request.v1";
+  schemaVersion: "akp.writer-exact-request.v2";
   status: "PRIVATE_DEVELOPMENT_PRE_PROVIDER";
   caseKeySha256: string;
   caseManifestSha256: string;
@@ -229,7 +229,7 @@ export function freezeExactWriterRequest(
   return {
     requestBodyBytes,
     frozen: {
-      schemaVersion: "akp.s2.writer-exact-request.v1",
+      schemaVersion: "akp.writer-exact-request.v2",
       status: "PRIVATE_DEVELOPMENT_PRE_PROVIDER",
       caseKeySha256: input.caseKeySha256,
       caseManifestSha256: input.caseManifestSha256,
@@ -255,7 +255,7 @@ export function validateExactWriterRequest(
   sent: Uint8Array,
 ) {
   if (
-    frozen.schemaVersion !== "akp.s2.writer-exact-request.v1" ||
+    frozen.schemaVersion !== "akp.writer-exact-request.v2" ||
     hash(sent) !== frozen.requestBodySha256 ||
     Buffer.from(sent).toString("base64") !== frozen.requestBodyUtf8Base64
   )
@@ -296,7 +296,7 @@ export function sealExactWriterResponse(
   )
     fail("INVALID_PROVIDER_RESPONSE");
   return {
-    schemaVersion: "akp.s2.writer-exact-response-receipt.v1" as const,
+    schemaVersion: "akp.writer-exact-response-receipt.v2" as const,
     status: "PRIVATE_DEVELOPMENT_RECORDED" as const,
     requestBodySha256: frozen.requestBodySha256,
     rawResponseSha256: hash(rawResponseBytes),

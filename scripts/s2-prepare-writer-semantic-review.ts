@@ -148,7 +148,7 @@ const receipt: {
   independentReviewCompleted: false;
   gateAccepted: false;
 } = {
-  schemaVersion: "akp.s2.writer-semantic-review-packet-receipt.v1",
+  schemaVersion: "akp.writer-semantic-review-packet-receipt.v2",
   packets: [],
   questionPacketPin: casePin,
   sourceManifestPin: sourcePin,
@@ -170,7 +170,7 @@ for (const [i, label] of ["X", "Y"].entries()) {
     responseCount: packet.cases.length,
   });
   const skeleton = {
-    schemaVersion: "akp.s2.writer-semantic-review-submission.v1",
+    schemaVersion: "akp.writer-semantic-review-submission.v2",
     reviewerAssignment: label,
     packetSha256: sha(buf),
     cases: packet.cases.map((q) => ({

@@ -32,7 +32,7 @@ export interface FrozenReaderChoiceInput {
 }
 
 export interface FrozenReaderChoicePlan {
-  readonly schemaVersion: "akp.s2.frozen-reader-source-bridge.v1";
+  readonly schemaVersion: "akp.frozen-reader-source-bridge.v2";
   readonly originalQuestionSha256: string;
   readonly proposedClaimSha256: string;
   readonly quoteSha256: string;
@@ -105,7 +105,7 @@ export function freezeFrozenReaderChoicePlan(
   }
   const frozen = freezeQuoteEvidenceOptions(quote, maxChunkUtf16);
   return {
-    schemaVersion: "akp.s2.frozen-reader-source-bridge.v1",
+    schemaVersion: "akp.frozen-reader-source-bridge.v2",
     originalQuestionSha256: hash(input.originalQuestion),
     proposedClaimSha256: hash(input.proposedClaim),
     quoteSha256: hash(quote),
