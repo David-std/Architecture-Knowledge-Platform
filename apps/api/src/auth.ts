@@ -2,6 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Postgres } from "@akp/postgres";
 import {
+  PERSON_TOKEN_GOVERNANCE_DENIED,
+  governanceRouteAction,
+  mayRunGovernanceActions,
+  personTokenGovernanceDetail,
+} from "@akp/contracts";
+import {
   AGENT_WRITE_CREDENTIAL_BLOCKED,
   findCredentials,
   isWriteAction,
@@ -945,6 +951,24 @@ export function registerAuthentication(
     ) {
       await reply.code(403).send({
         code: "MAINTENANCE_PRINCIPAL_MUTATION_DENIED",
+      });
+      return;
+    }
+    // Owner decision 2026-12-14: a person's API token (HTTP or CLI) never
+    // runs a governance action; the shared rule is the one the MCP server
+    // applies. A person runs these in a Web session, an agent with its own
+    // principal (limited above by its route allowlist).
+    const governanceAction = governanceRouteAction(
+      request.method,
+      request.url.split("?")[0] ?? request.url,
+    );
+    if (governanceAction && !mayRunGovernanceActions(actor)) {
+      await reply.code(403).send({
+        code: PERSON_TOKEN_GOVERNANCE_DENIED,
+        action: governanceAction,
+        detail: personTokenGovernanceDetail(
+          `${request.method} ${request.url.split("?")[0] ?? request.url}`,
+        ),
       });
       return;
     }

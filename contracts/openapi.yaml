@@ -679,7 +679,10 @@ paths:
                       that is not HUMAN_REVIEWED or ATTESTED;
                       CITES_FLAGGED_SOURCES when a claim cites a document the
                       source screening flagged; FLAGGED_SOURCES_EXCLUDED when
-                      flagged candidates were kept from the Writer.
+                      flagged candidates were kept from the Writer;
+                      CITES_CONFLICTING_SOURCES when claims cite a reviewed and
+                      an unreviewed document recorded as contradicting each
+                      other (see sourceConflicts).
                     items:
                       type: string
                       enum:
@@ -687,7 +690,32 @@ paths:
                           CITES_UNREVIEWED_SOURCES,
                           CITES_FLAGGED_SOURCES,
                           FLAGGED_SOURCES_EXCLUDED,
+                          CITES_CONFLICTING_SOURCES,
+                          AGENT_TRUST_FLOOR_APPLIED,
                         ]
+                  sourceConflicts:
+                    type: array
+                    description: >-
+                      Unresolved contradictions, recorded by review or
+                      assurance, between a reviewed (HUMAN_REVIEWED or
+                      ATTESTED) and an unreviewed document that the claims
+                      cite. The answer text then ends with a fixed sentence in
+                      the request language that names both sides and which
+                      one is reviewed; it is added by the application, not by
+                      the Writer. Absent when there is no such conflict.
+                    items:
+                      type: object
+                      required: [conflictId, reviewed, unreviewed]
+                      properties:
+                        conflictId: { type: string }
+                        reviewed:
+                          type: array
+                          items:
+                            { $ref: "#/components/schemas/AnswerConflictSide" }
+                        unreviewed:
+                          type: array
+                          items:
+                            { $ref: "#/components/schemas/AnswerConflictSide" }
                   evidence:
                     type: array
                     items: { $ref: "#/components/schemas/AnswerCitation" }
@@ -2129,6 +2157,7 @@ paths:
       tags: [Ingestion]
       operationId: submitIngest
       x-akp-permission: source:write
+      x-akp-governance-action: source:submit
       requestBody:
         required: true
         content:
@@ -2148,12 +2177,13 @@ paths:
                   state: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
   /v1/ingest/upload:
     post:
       tags: [Ingestion]
       operationId: uploadSource
       x-akp-permission: source:write
+      x-akp-governance-action: source:submit
       summary: Upload a file as a new source; it enters the governed ingest pipeline
       description: >-
         The request body is the file itself. The API checks that the content
@@ -2215,7 +2245,10 @@ paths:
                   bytes: { type: integer, minimum: 1 }
                   mediaType: { type: string }
         "400": { description: Invalid request or empty file }
-        "403": { description: No source:write on the whole vault }
+        "403":
+          description: >-
+            No source:write on the whole vault, or a person's API token
+            (PERSON_TOKEN_GOVERNANCE_DENIED: a person uploads in a Web session).
         "413":
           { description: Larger than AKP_UPLOAD_MAX_BYTES (default 50 MiB) }
         "415":
@@ -2579,18 +2612,20 @@ paths:
       tags: [Reviews]
       operationId: submitReview
       x-akp-permission: knowledge:propose
+      x-akp-governance-action: review:submit
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/reviews/{id}/revise:
     post:
       tags: [Reviews]
       operationId: reviseReview
       x-akp-permission: knowledge:propose
+      x-akp-governance-action: review:revise
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -2617,7 +2652,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422":
           description: Revised draft validation failed
@@ -2629,6 +2664,7 @@ paths:
       tags: [Reviews]
       operationId: decideReview
       x-akp-permission: knowledge:review
+      x-akp-governance-action: review:decide
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -2647,7 +2683,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/ServerError" }
@@ -3369,6 +3405,7 @@ paths:
       tags: [Governance]
       operationId: reindexCanonicalCorpus
       x-akp-permission: admin
+      x-akp-governance-action: index:rebuild
       x-akp-requires-unrestricted-space: true
       description: >
         Rebuilds derived relations, projections and lint for one explicitly
@@ -3412,6 +3449,7 @@ paths:
       tags: [Evaluation]
       operationId: runEvaluation
       x-akp-permission: eval:run
+      x-akp-governance-action: eval:run
       requestBody:
         required: true
         content:
@@ -3420,12 +3458,13 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
   /v1/evals/benchmark:
     post:
       tags: [Evaluation]
       operationId: benchmarkRetrieval
       x-akp-permission: eval:run
+      x-akp-governance-action: eval:benchmark
       requestBody:
         required: true
         content:
@@ -3434,7 +3473,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
 
   /v1/context-fabric/capabilities:
     get:
@@ -5391,6 +5430,17 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    GovernanceForbidden:
+      description: >-
+        Permission, space or path scope denied. A governance action (marked
+        x-akp-governance-action) is also refused with
+        PERSON_TOKEN_GOVERNANCE_DENIED when the credential is a person's API
+        token: a person runs it in a Web session and an agent with its own
+        principal (POST /v1/sessions/{id}/agent-processes), whose route
+        allowlist still applies.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     NotFound:
       description: Resource not found in the authorized scope
       content:
@@ -5434,7 +5484,10 @@ components:
                   ]
             additionalProperties: true
     ReindexForbidden:
-      description: Admin whole-space access is required for the target space.
+      description: >-
+        Admin whole-space access is required for the target space; a person's
+        API token is refused with PERSON_TOKEN_GOVERNANCE_DENIED (a person
+        re-indexes in a Web session).
       content:
         application/json:
           schema:
@@ -6064,6 +6117,13 @@ components:
           type: array
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 512 }
+    AnswerConflictSide:
+      type: object
+      required: [documentId, path, trust]
+      properties:
+        documentId: { type: string, format: uuid }
+        path: { type: string }
+        trust: { $ref: "#/components/schemas/TrustTier" }
     AnswerCitation:
       type: object
       required:

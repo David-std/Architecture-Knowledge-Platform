@@ -734,9 +734,6 @@ async function main(): Promise<void> {
                 ) as Record<string, string>),
                 AKP_API_URL: apiUrl,
                 AKP_API_TOKEN: token,
-                AKP_MCP_PERSON_TOKEN_GOVERNANCE: arm.agentPrincipal
-                  ? "deny"
-                  : "allow",
               },
               stderr: "ignore",
             }),

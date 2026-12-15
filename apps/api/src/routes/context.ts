@@ -15,8 +15,10 @@ import {
   FLAGGED_SOURCES_EXCLUDED,
   agentContentFloor,
   raiseTrust,
+  stricterFlaggedSources,
 } from "../agent-content-policy.js";
-import { documentScreenings } from "@akp/postgres";
+import { documentScreenings, type DocumentScreening } from "@akp/postgres";
+import { screeningSummary } from "./search.js";
 import {
   effectiveHybridFusion,
   loadVaultRetrievalSettings,
@@ -275,6 +277,12 @@ export function registerContextRoutes(
       );
       if (trustFloor.minimumTrust)
         parsed.data.minimumTrust = trustFloor.minimumTrust;
+      // Flagged sources are handled exactly as Search handles them: the
+      // request may ask for EXCLUDE, and an agent's floor can only tighten it.
+      const flaggedSources = stricterFlaggedSources(
+        parsed.data.flaggedSources,
+        agentFloor?.flaggedSources,
+      );
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -980,12 +988,17 @@ export function registerContextRoutes(
         );
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
-      // Agents never receive documents the source screening flagged, unless
-      // their knowledge base allows it.
-      if (agentFloor?.flaggedSources === "EXCLUDE" && hits.length) {
-        const screenings = await documentScreenings(db, [
-          ...new Set(hits.map((hit) => hit.documentId)),
-        ]);
+      // Every section carries its document's screening, as search hits do;
+      // with EXCLUDE (requested, or an agent's floor) flagged documents are
+      // left out, exactly as Search leaves them out.
+      const screenings = new Map<string, DocumentScreening>(
+        hits.length
+          ? await documentScreenings(db, [
+              ...new Set(hits.map((hit) => hit.documentId)),
+            ])
+          : [],
+      );
+      if (flaggedSources === "EXCLUDE" && hits.length) {
         const kept = hits.filter(
           (hit) => screenings.get(hit.documentId)?.outcome !== "FLAGGED",
         );
@@ -1115,28 +1128,32 @@ export function registerContextRoutes(
             ],
           } satisfies SearchHit;
         });
-      // Counterparts join after the hits were screened above, so the agent
-      // floor's flagged-source exclusion applies to them here as well.
-      const counterpartScreenings =
-        agentFloor?.flaggedSources === "EXCLUDE" &&
-        conflictCounterparts.length > 0
-          ? await documentScreenings(db, [
-              ...new Set(conflictCounterparts.map((hit) => hit.documentId)),
-            ])
-          : null;
-      const admittedCounterparts = counterpartScreenings
-        ? conflictCounterparts.filter(
-            (hit) =>
-              counterpartScreenings.get(hit.documentId)?.outcome !== "FLAGGED",
-          )
-        : conflictCounterparts;
+      // Counterparts join after the hits were screened above, so the same
+      // flagged-source handling applies to them here as well.
+      const counterpartIds = conflictCounterparts
+        .map((hit) => hit.documentId)
+        .filter((documentId) => !screenings.has(documentId));
+      if (counterpartIds.length > 0)
+        for (const [documentId, screening] of await documentScreenings(db, [
+          ...new Set(counterpartIds),
+        ]))
+          screenings.set(documentId, screening);
+      const admittedCounterparts =
+        flaggedSources === "EXCLUDE"
+          ? conflictCounterparts.filter(
+              (hit) => screenings.get(hit.documentId)?.outcome !== "FLAGGED",
+            )
+          : conflictCounterparts;
       if (
         admittedCounterparts.length < conflictCounterparts.length &&
         !retrievalWarnings.includes(FLAGGED_SOURCES_EXCLUDED)
       ) {
         retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
       }
-      const contextHits = [...hits, ...admittedCounterparts];
+      const contextHits = [...hits, ...admittedCounterparts].map((hit) => ({
+        ...hit,
+        screening: screeningSummary(screenings.get(hit.documentId)),
+      }));
       const querySupportedRank = new Map(
         answerability.candidateSignals
           .filter((signal) => signal.passageSupport.supported)

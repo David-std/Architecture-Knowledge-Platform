@@ -177,6 +177,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/answer-conflict-disclosure.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -523,6 +528,11 @@
     },
     {
       "path": "apps/api/test/agent-write-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/answer-conflict-disclosure.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -953,6 +963,11 @@
     },
     {
       "path": "apps/api/test/source-upload.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/support/person-web-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3872,6 +3887,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/person-token-governance.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/source-markdown-renderer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3938,6 +3958,11 @@
     },
     {
       "path": "packages/contracts/test/model-role-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/person-token-governance.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

@@ -187,6 +187,51 @@ describe("buildContextPacket", () => {
     expect(compact.content[0]?.contextLevel).toBe("L1");
   });
 
+  it("carries each document's source screening into full and compact sections", () => {
+    const flagged = {
+      ...baseHit,
+      screening: {
+        outcome: "FLAGGED" as const,
+        reason: "instruction override",
+      },
+    };
+    const clear = {
+      ...baseHit,
+      documentId: "22222222-2222-4222-8222-222222222222",
+      document: { ...baseHit.document, path: "docs/clear.md" },
+      screening: { outcome: "CLEAR" as const },
+    };
+    const pair = buildContextPacketPair({
+      request: requestFor(),
+      intent: "CONCEPTUAL",
+      corpusRevision: "deadbeef",
+      maxTokens: 4_000,
+      candidates: [
+        { hit: flagged, content: "CQRS", kind: "concept" },
+        { hit: clear, content: "CQRS clear", kind: "concept" },
+      ],
+    });
+    expect(ContextPacket.safeParse(pair.full).success).toBe(true);
+    const fullByDocument = new Map(
+      pair.full.sections.map((section) => [section.documentId, section]),
+    );
+    expect(fullByDocument.get(flagged.documentId)?.screening).toEqual(
+      flagged.screening,
+    );
+    expect(fullByDocument.get(clear.documentId)?.screening).toEqual({
+      outcome: "CLEAR",
+    });
+    const compactByDocument = new Map(
+      pair.compact.content.map((section) => [
+        section.identity.documentId,
+        section,
+      ]),
+    );
+    expect(compactByDocument.get(flagged.documentId)?.screening).toEqual(
+      flagged.screening,
+    );
+  });
+
   it("preserves the first-class retrieval trace in full and compact context sections", () => {
     const tracedHit = {
       ...baseHit,

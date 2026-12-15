@@ -165,6 +165,11 @@
           ],
           "default": "SOURCE_BACKED"
         },
+        "flaggedSources": {
+          "type": "string",
+          "enum": ["WARN", "EXCLUDE"],
+          "description": "Documents the source screening flagged: WARN keeps them with their screening on each section, EXCLUDE leaves them out, as in search. An agent principal always gets at least its knowledge base's floor (EXCLUDE unless the knowledge base allows them)."
+        },
         "asOf": {
           "type": "string",
           "maxLength": 64

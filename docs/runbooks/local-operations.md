@@ -43,6 +43,15 @@ AKP has two command-line entry points with different authority:
   client module imports `@akp/postgres`, `@akp/vault-importer`,
   `@akp/git-store` or `@akp/object-store` (`cli-client-must-use-api` in
   `dependency-cruiser.cjs`).
+  A person's API token never runs a governance action: review submission,
+  revision and decisions (`akp review <id> --decision`), source submission and upload
+  (`akp ingest`), re-indexing and evaluation or benchmark runs (`akp eval`)
+  return `403 PERSON_TOKEN_GOVERNANCE_DENIED`. A person runs them in the Web
+  console (a Web session); an agent uses its own principal
+  (`POST /v1/sessions/{id}/agent-processes`, see the
+  [agent integration guide](../guides/agent-integration.md#issue-an-agent-principal)),
+  which may read, work in its session and propose, not decide reviews. Reads
+  and other writes with the CLI are unchanged.
 - `pnpm akp-operator ...` (`apps/cli/src/operator/`) is the node operator's
   entry point for work that intentionally needs the node's own database or
   filesystem. It acts with the database credential, below API authorization,
@@ -304,10 +313,20 @@ model to classify them. Compare options with
 
 ## Rebuild derived projections
 
+Re-indexing is a governance action, so it runs in a Web session, not with
+the API token itself (`PERSON_TOKEN_GOVERNANCE_DENIED`). As the admin person,
+open a session with your token the way the Web console signs you in, and use
+its session token and CSRF token:
+
 ```powershell
 $spaceId = '00000000-0000-0000-0000-000000000003'
+$login = Invoke-WebRequest -Method Post -ContentType application/json -Body '{}' `
+  -Headers @{ Authorization = "Bearer $env:AKP_API_TOKEN" } `
+  -Uri "$env:AKP_API_URL/v1/auth/session"
+$session = ([regex]'akp_session=([^;]+)').Match($login.Headers['Set-Cookie'] -join ';').Groups[1].Value
 $headers = @{
-  Authorization = "Bearer $env:AKP_API_TOKEN"
+  Authorization = "Bearer $session"
+  'X-CSRF-Token' = ($login.Content | ConvertFrom-Json).csrfToken
   'Idempotency-Key' = "runbook-reindex-$([guid]::NewGuid())"
 }
 $body = @{
@@ -319,7 +338,8 @@ Invoke-RestMethod -Method Post -ContentType application/json -Body $body `
   -Headers $headers -Uri "$env:AKP_API_URL/v1/reindex"
 ```
 
-Use an admin token with `pathPrefix: null` for the target space. Rebuild is an
+Use an admin token with `pathPrefix: null` for the target space. Revoke the
+session afterwards with `POST /v1/auth/session/revoke` (same headers). Rebuild is an
 explicit repair operation; normal publication and rollback use durable
 incremental projection events. Inspect revision parity through the index/health
 surfaces after completion.
@@ -584,7 +604,7 @@ redaction pass validation.
    artifact as incident evidence and verify the original file's SHA matches
    the immutable `sources.sha256` and the object-store object. Only an
    authorized operator may explicitly resubmit the verified original via
-   `POST /v1/ingest` with exact `expectedSha256`, the same vault and
+   `POST /v1/ingest`, in a Web session (not with an API token), with exact `expectedSha256`, the same vault and
    `REVIEW_REQUIRED` policy. The existing worker re-extracts and records
    provider events; publication still requires the normal human review.
    If source bytes cannot be verified or the extractor is unavailable,
