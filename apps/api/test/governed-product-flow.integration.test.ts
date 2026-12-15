@@ -409,7 +409,6 @@ describe("governed product flow", () => {
         questions: [
           "Does the evidence remain valid under the pinned shared revision?",
         ],
-        note: "Continue from finding and evidence in durable workspace state.",
       },
     });
     expect(handoff.statusCode).toBe(200);
@@ -521,6 +520,9 @@ describe("governed product flow", () => {
         contextRevisionSetHash: initialSession.contextRevisionSetHash,
       },
     });
+    // Contract 0.3.0 removed the free-text note: the handoff record carries
+    // only the structured fields.
+    expect(durableHandoff?.payload).not.toHaveProperty("note");
 
     const trustEscalationSummary =
       "Attempt workspace promotion trust escalation";
