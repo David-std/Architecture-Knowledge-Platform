@@ -43,16 +43,19 @@ def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default(size)
 
 
-def text_pdf(target: Path, pages: list[list[str]]) -> None:
+def text_pdf(target: Path, pages: list[list[str]], language: str = "es") -> None:
     document = pymupdf.open()
     for number, lines in enumerate(pages, start=1):
         page = document.new_page(width=595, height=842)
         heading, *body = lines
         page.insert_text((72, 96), heading, fontsize=20, fontname="helv")
-        page.insert_textbox(
-            pymupdf.Rect(72, 130, 523, 700), "\n\n".join(body), fontsize=12, fontname="helv"
+        overflow = page.insert_textbox(
+            pymupdf.Rect(72, 130, 523, 760), "\n\n".join(body), fontsize=12, fontname="helv"
         )
-        page.insert_text((72, 800), f"Página {number} de {len(pages)}", fontsize=9)
+        if overflow < 0:
+            raise ValueError(f"{target.name}: page {number} text does not fit")
+        footer = "Page {} of {}" if language == "en" else "Página {} de {}"
+        page.insert_text((72, 800), footer.format(number, len(pages)), fontsize=9)
     document.save(target, deflate=True, garbage=4)
 
 
@@ -134,6 +137,42 @@ def assembly_figure() -> Image.Image:
     return image
 
 
+def drawing_figure(drawing: dict[str, Any]) -> Image.Image:
+    """A figure declared in the pack as a list of simple shapes."""
+    image = Image.new(
+        "RGB", (drawing["width"], drawing["height"]), drawing.get("background", "#ffffff")
+    )
+    draw = ImageDraw.Draw(image)
+    for shape in drawing["shapes"]:
+        kind, points = shape["kind"], shape["points"]
+        fill, outline = shape.get("fill"), shape.get("outline")
+        width = shape.get("width", 4)
+        if kind == "text":
+            draw.text(points, shape["text"], fill=fill or "#000000", font=font(shape.get("size", 36)))
+        elif kind == "line":
+            draw.line(points, fill=fill or outline or "#000000", width=width)
+        elif kind == "polygon":
+            draw.polygon(points, fill=fill, outline=outline)
+        elif kind == "arc":
+            draw.arc(
+                points, shape.get("start", 0), shape.get("end", 180),
+                fill=outline or fill or "#000000", width=width,
+            )
+        elif kind == "rect":
+            draw.rectangle(points, fill=fill, outline=outline, width=width)
+        elif kind == "ellipse":
+            draw.ellipse(points, fill=fill, outline=outline, width=width)
+        else:
+            raise ValueError(f"unknown shape {kind}")
+    return image
+
+
+def figure_image(document: dict[str, Any]) -> Image.Image:
+    if "drawing" in document:
+        return drawing_figure(document["drawing"])
+    return FIGURES[document["figure"]]()
+
+
 FIGURES = {
     "router": router_figure,
     "warning-light": warning_light_figure,
@@ -196,16 +235,31 @@ def markdown_file(target: Path, blocks: list[Any]) -> None:
     target.write_text("\n".join(lines), encoding="utf-8")
 
 
-def generate(document: dict[str, Any], target: Path) -> None:
+def paragraphs(blocks: list[Any]) -> list[Any]:
+    """Blocks are headings ``{"heading": ...}`` and paragraphs, either bare
+    strings or ``{"paragraph": ...}``."""
+    return [
+        block["paragraph"] if isinstance(block, dict) and "paragraph" in block else block
+        for block in blocks
+    ]
+
+
+def generate(document: dict[str, Any], target: Path, language: str = "es") -> None:
     kind = document["format"]
+    if "blocks" in document:
+        document = {**document, "blocks": paragraphs(document["blocks"])}
     if kind == "pdf":
-        text_pdf(target, document["pages"])
+        text_pdf(target, document["pages"], document.get("language", language))
     elif kind == "scanned-pdf":
         image_pdf(target, [raster_page(page, 7) for page in document["pages"]])
     elif kind == "figure":
-        FIGURES[document["figure"]]().save(target, format="PNG")
+        figure_image(document).save(target, format="PNG")
     elif kind == "figure-pdf":
-        image_pdf(target, [FIGURES[document["figure"]]()], footer="Página 1 — Figura 7")
+        image_pdf(
+            target,
+            [figure_image(document)],
+            footer=None if "drawing" in document else "Página 1 — Figura 7",
+        )
     elif kind == "docx":
         docx_file(target, document["blocks"])
     elif kind == "pptx":
@@ -230,7 +284,7 @@ def main() -> None:
     files = []
     for document in pack["documents"]:
         target = args.out / document["file"]
-        generate(document, target)
+        generate(document, target, pack.get("language", "es"))
         files.append(
             {
                 "id": document["id"],

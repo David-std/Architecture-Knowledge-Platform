@@ -251,6 +251,23 @@ describe("isolated draft worktrees", () => {
     await store.cleanupDraft(second);
   });
 
+  it("recreates a draft whose earlier attempt left its branch behind", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-retry-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    // A failed attempt: the worktree is gone but its branch remains.
+    await execFileAsync("git", ["-C", root, "branch", "draft/retry", base]);
+    const branch = await store.createDraftBranch("retry", base);
+    await store.writeDraftFile("retry.md", "# retry");
+    const head = await store.commitAll("retry draft", ...author);
+    expect(await gitOutput(root, ["rev-parse", branch])).toBe(head);
+    await store.cleanupDraft(branch);
+  });
+
   it("still rejects a stale review that changes a path main changed meanwhile", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-overlap-"));
     const author = [

@@ -6,6 +6,8 @@
  * of the vault, inline only for PDF and images.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
@@ -311,6 +313,104 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       headers: { authorization: `Bearer ${outsiderToken}` },
     });
     expect(outsider.statusCode).toBe(404);
+  });
+
+  it("renders one page of a readable PDF or image through the extractor", async () => {
+    const received: { page: string; mediaType: string; sha: string }[] = [];
+    const png = Buffer.from("89504e470d0a1a0a", "hex");
+    const extractor = createServer((request, response) => {
+      void (async () => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const form = await new Response(Buffer.concat(chunks), {
+          headers: { "content-type": String(request.headers["content-type"]) },
+        }).formData();
+        const page = String(form.get("page"));
+        received.push({
+          page,
+          mediaType: String(form.get("media_type")),
+          sha: String(form.get("expected_sha256")),
+        });
+        if (
+          request.url !== "/v1/page-image" ||
+          request.headers["x-akp-extractor-token"] === undefined
+        ) {
+          response.writeHead(400).end();
+        } else if (page === "9") {
+          response.writeHead(404).end();
+        } else {
+          response
+            .writeHead(200, {
+              "content-type": "image/png",
+              "x-akp-page-count": "2",
+            })
+            .end(png);
+        }
+      })();
+    });
+    await new Promise<void>((resolve) =>
+      extractor.listen(0, "127.0.0.1", resolve),
+    );
+    const previous = process.env.AKP_EXTRACTOR_URL;
+    process.env.AKP_EXTRACTOR_URL = `http://127.0.0.1:${(extractor.address() as AddressInfo).port}`;
+    try {
+      const sourceId = randomUUID();
+      const htmlId = randomUUID();
+      const html = Buffer.from("<p>page notes</p>");
+      const paged = Buffer.concat([pdf, Buffer.from(`%${sourceId}`)]);
+      await store.putImmutable({ stream: Readable.from(paged) });
+      await store.putImmutable({ stream: Readable.from(html) });
+      for (const [id, body, mediaType] of [
+        [sourceId, paged, "application/pdf"],
+        [htmlId, html, "text/html"],
+      ] as const)
+        await db.pool.query(
+          `insert into sources(id,space_id,vault_id,title,source_uri,media_type,sha256,
+                               byte_size,object_key,metadata,model_residency,status)
+           values($1,$2,$3,'Paged',$4,$5,$6,$7,$8,'{}'::jsonb,'EXTERNAL_ALLOWED','STAGED')`,
+          [
+            id,
+            spaceId,
+            vaultId,
+            `akp-upload:${sha(body)}:${id}`,
+            mediaType,
+            sha(body),
+            body.length,
+            `sha256/${sha(body).slice(0, 2)}/${sha(body)}`,
+          ],
+        );
+      const get = (id: string, page: string, token = readerToken) =>
+        app.inject({
+          method: "GET",
+          url: `/v1/sources/${id}/pages/${page}/image`,
+          headers: { authorization: `Bearer ${token}` },
+        });
+
+      const image = await get(sourceId, "2");
+      expect(image.statusCode).toBe(200);
+      expect(image.headers["content-type"]).toBe("image/png");
+      expect(image.headers["x-akp-page-count"]).toBe("2");
+      expect(String(image.headers["content-security-policy"])).toContain(
+        "sandbox",
+      );
+      expect(image.rawPayload.equals(png)).toBe(true);
+      expect(received.at(-1)).toEqual({
+        page: "2",
+        mediaType: "application/pdf",
+        sha: sha(paged),
+      });
+
+      expect((await get(sourceId, "9")).statusCode).toBe(404);
+      expect((await get(sourceId, "0")).statusCode).toBe(400);
+      expect((await get(htmlId, "1")).statusCode).toBe(415);
+      const calls = received.length;
+      expect((await get(sourceId, "1", outsiderToken)).statusCode).toBe(404);
+      expect(received.length).toBe(calls);
+    } finally {
+      if (previous === undefined) delete process.env.AKP_EXTRACTOR_URL;
+      else process.env.AKP_EXTRACTOR_URL = previous;
+      await new Promise((resolve) => extractor.close(resolve));
+    }
   });
 
   it("shows proposed kinds to readers and lets only reviewers decide, within the profile", async () => {

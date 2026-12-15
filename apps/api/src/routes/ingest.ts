@@ -4,7 +4,18 @@ import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Postgres, AppendOutboxEventInput } from "@akp/postgres";
+import {
+  cancelIngestJob,
+  insertIngestJobSubmittedEvent,
+  insertReceivedIngestJob,
+  listIngestJobEvents,
+  listIngestJobs,
+  readIngestJob,
+  retryIngestJob,
+  withPostgresTransaction,
+  type AppendOutboxEventInput,
+  type Postgres,
+} from "@akp/postgres";
 import {
   IngestRequest,
   ModelResidency,
@@ -226,34 +237,23 @@ async function enqueueIngestJob(
     ...extraPayload,
   };
   const actorId = actorOf(request)?.id;
-  const client = await db.pool.connect();
-  try {
-    await client.query("begin");
-    await client.query(
-      `
-      insert into ingest_jobs(id, space_id, vault_id, source_uri, state, payload, created_by)
-      values ($1, $2, $3, $4, 'RECEIVED', $5::jsonb, $6)
-      `,
-      [
-        id,
-        ingest.spaceId,
-        ingest.vaultId,
-        sourceUri,
-        JSON.stringify(payload),
-        actorId ?? null,
-      ],
-    );
-    await client.query(
-      "insert into ingest_job_events(job_id,state,event_type,payload) values ($1,'RECEIVED','SUBMITTED',$2::jsonb)",
-      [
-        id,
-        JSON.stringify({
-          sourceUri: sourceUri,
-          documentIntelligence: ingest.documentIntelligence ?? null,
-          modelResidency: effectiveModelResidency,
-        }),
-      ],
-    );
+  await withPostgresTransaction(db, async (client) => {
+    await insertReceivedIngestJob(client, {
+      id,
+      spaceId: ingest.spaceId,
+      vaultId: ingest.vaultId,
+      sourceUri,
+      payloadJson: JSON.stringify(payload),
+      createdBy: actorId ?? null,
+    });
+    await insertIngestJobSubmittedEvent(client, {
+      jobId: id,
+      payloadJson: JSON.stringify({
+        sourceUri: sourceUri,
+        documentIntelligence: ingest.documentIntelligence ?? null,
+        modelResidency: effectiveModelResidency,
+      }),
+    });
     const registered = await appendEvent(client, {
       eventType: "SourceRegistered",
       resourceId: id,
@@ -283,13 +283,7 @@ async function enqueueIngestJob(
         modelResidency: effectiveModelResidency,
       },
     });
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
   await audit(
     db,
     request,
@@ -433,28 +427,17 @@ export function registerIngestRoutes(
         actorOf(request),
         "source:read",
       );
-      const result = await db.pool.query(
-        `
-      select id, space_id, state, result, error, attempts, max_attempts, stage_outputs,
-             lease_owner, lease_expires_at, heartbeat_at, cancelled_at, created_at, updated_at
-        from ingest_jobs
-       where id = $1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])
-      `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      if (!result.rowCount)
-        return reply.code(404).send({ code: "JOB_NOT_FOUND" });
-      const events = await db.pool.query(
-        "select state,event_type,payload,created_at from ingest_job_events where job_id=$1 order by id",
-        [request.params.id],
-      );
-      const job = sanitizeOperationalPayload(result.rows[0]) as Record<
-        string,
-        unknown
-      >;
+      const row = await readIngestJob(db, {
+        jobId: request.params.id,
+        spaceIds: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      if (!row) return reply.code(404).send({ code: "JOB_NOT_FOUND" });
+      const events = await listIngestJobEvents(db, request.params.id);
+      const job = sanitizeOperationalPayload(row) as Record<string, unknown>;
       return {
         ...job,
-        events: sanitizeOperationalPayload(events.rows),
+        events: sanitizeOperationalPayload(events),
       };
     },
   );
@@ -468,16 +451,11 @@ export function registerIngestRoutes(
         actorOf(request),
         "source:read",
       );
-      const result = await db.pool.query(
-        `
-        select id, state, attempts, max_attempts, created_at, updated_at
-          from ingest_jobs
-         where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-         order by created_at desc limit 100
-        `,
-        [scope.spaces, scope.vaultIds],
-      );
-      return { jobs: sanitizeOperationalPayload(result.rows) };
+      const jobs = await listIngestJobs(db, {
+        spaceIds: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      return { jobs: sanitizeOperationalPayload(jobs) };
     },
   );
 
@@ -490,18 +468,12 @@ export function registerIngestRoutes(
         actorOf(request),
         "source:write",
       );
-      const result = await db.pool.query(
-        `
-        update ingest_jobs set state='CANCELLED', cancelled_at=now(), lease_owner=null,
-               lease_expires_at=null, updated_at=now()
-         where id=$1 and space_id=any($2::uuid[])
-           and vault_id=any($3::uuid[])
-           and state not in ('COMPLETED','CANCELLED','MERGED')
-         returning id,state,space_id,vault_id
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      if (!result.rowCount)
+      const cancelled = await cancelIngestJob(db, {
+        jobId: request.params.id,
+        spaceIds: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      if (!cancelled)
         return reply.code(409).send({ code: "JOB_NOT_CANCELLABLE" });
       await audit(
         db,
@@ -509,10 +481,10 @@ export function registerIngestRoutes(
         "ingest.cancel",
         "ingest_job",
         request.params.id,
-        { vaultId: String(result.rows[0]?.vault_id) },
-        String(result.rows[0]?.space_id),
+        { vaultId: String(cancelled.vault_id) },
+        String(cancelled.space_id),
       );
-      return result.rows[0];
+      return cancelled;
     },
   );
 
@@ -525,29 +497,22 @@ export function registerIngestRoutes(
         actorOf(request),
         "source:write",
       );
-      const result = await db.pool.query(
-        `
-        update ingest_jobs set state='RECEIVED', error=null, next_attempt_at=now(),
-               cancelled_at=null, lease_owner=null, lease_expires_at=null, updated_at=now()
-         where id=$1 and space_id=any($2::uuid[])
-           and vault_id=any($3::uuid[])
-           and state in ('FAILED','QUARANTINED','CANCELLED')
-         returning id,state,space_id,vault_id
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      if (!result.rowCount)
-        return reply.code(409).send({ code: "JOB_NOT_RETRYABLE" });
+      const retried = await retryIngestJob(db, {
+        jobId: request.params.id,
+        spaceIds: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      if (!retried) return reply.code(409).send({ code: "JOB_NOT_RETRYABLE" });
       await audit(
         db,
         request,
         "ingest.retry",
         "ingest_job",
         request.params.id,
-        { vaultId: String(result.rows[0]?.vault_id) },
-        String(result.rows[0]?.space_id),
+        { vaultId: String(retried.vault_id) },
+        String(retried.space_id),
       );
-      return result.rows[0];
+      return retried;
     },
   );
 }

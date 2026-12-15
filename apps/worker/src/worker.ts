@@ -1,3 +1,8 @@
+import {
+  VISUAL_MEDIA_TYPES,
+  embedVisualPages,
+  visualEmbeddingEnabled,
+} from "./visual-pages.js";
 import { config } from "dotenv";
 import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -180,6 +185,18 @@ async function runProviderSyncIfDue(force = false): Promise<void> {
         })}\n`,
       );
     }
+    if (result.withheld > 0 || result.restored > 0) {
+      process.stderr.write(
+        `${JSON.stringify({
+          level: "info",
+          code: "PROVIDER_OBJECT_VISIBILITY_CHANGED",
+          connectorId: result.connectorId,
+          provider: result.provider,
+          withheld: result.withheld,
+          restored: result.restored,
+        })}\n`,
+      );
+    }
   }
 }
 
@@ -327,7 +344,11 @@ async function activateExtractedSourceRevision(
 }
 
 type ProviderTaskEvent =
-  "PROVIDER_TASK_STARTED" | "PROVIDER_TASK_SUCCEEDED" | "PROVIDER_TASK_FAILED";
+  | "PROVIDER_TASK_STARTED"
+  | "PROVIDER_TASK_SUCCEEDED"
+  | "PROVIDER_TASK_FAILED"
+  | "VISUAL_PAGES_EMBEDDED"
+  | "VISUAL_PAGES_FAILED";
 
 async function recordProviderTaskEvent(
   jobId: string,
@@ -593,6 +614,31 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
         warnings: canonical.warnings,
       });
 
+      if (visualEmbeddingEnabled() && VISUAL_MEDIA_TYPES.has(mediaType)) {
+        // Best effort: the source stays searchable by its text if this fails.
+        try {
+          const visual = await embedVisualPages(db, objects, {
+            extractorUrl,
+            extractorToken:
+              process.env.AKP_EXTRACTOR_TOKEN ??
+              "local-extractor-development-token",
+            sourceId: String(outputs.sourceId),
+            sourceSha256: raw.sha256,
+            mediaType,
+            file: await openAsBlob(immutablePath, { type: mediaType }),
+            fileName: String(outputs.originalName ?? basename(sourceUri)),
+          });
+          await recordProviderTaskEvent(id, state, "VISUAL_PAGES_EMBEDDED", {
+            attempt,
+            pages: visual.pages,
+          });
+        } catch (error) {
+          await recordProviderTaskEvent(id, state, "VISUAL_PAGES_FAILED", {
+            attempt,
+            ...operationalErrorRecord(error),
+          });
+        }
+      }
       const sourceMarkdown = buildFaithfulSourceMarkdown(canonical.artifact);
       const preview = renderDocumentArtifactPreview(canonical.artifact, 4_000);
       const evidenceFragment = selectEvidenceFragment(

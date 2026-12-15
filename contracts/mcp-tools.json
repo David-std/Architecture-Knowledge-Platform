@@ -74,6 +74,10 @@
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"],
           "description": "Lexical ranking: BM25 for partial word overlap, ALL_TERMS for whole-query matches. Omitted: deployment default."
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -149,6 +153,10 @@
             "PROJECT_CODE"
           ],
           "default": "SOURCE_BACKED"
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -516,6 +524,10 @@
         "lexicalRanking": {
           "type": "string",
           "enum": ["BM25", "ALL_TERMS"]
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     }
@@ -876,7 +888,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge.",
+      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge. References whose provider projection is withheld or tombstoned are not listed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -979,7 +991,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
+      "description": "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1008,7 +1020,7 @@
       "permission": "knowledge:propose",
       "mutates": true,
       "requiresIdempotencyKey": true,
-      "description": "Link an authenticated Jira/Linear provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
+      "description": "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1081,6 +1093,11 @@
             "type": "string",
             "default": "COMPACT_AGENT_PACKET",
             "enum": ["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"]
+          },
+          "view": {
+            "type": "string",
+            "default": "BRIEF",
+            "enum": ["FULL", "BRIEF"]
           }
         }
       },
@@ -1300,6 +1317,15 @@
               "maxLength": 1000
             }
           },
+          "testOutcomes": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
           "questions": {
             "type": "array",
             "maxItems": 50,
@@ -1499,6 +1525,16 @@
       }
     },
     {
+      "name": "akp_read_passage",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/documents/{id}/units/{unitId}/window"
+      }
+    },
+    {
       "name": "akp_get_source_evidence",
       "version": "1.0.0",
       "permission": "source:read",
@@ -1506,6 +1542,16 @@
       "http": {
         "method": "GET",
         "path": "/v1/documents/{id}/evidence"
+      }
+    },
+    {
+      "name": "akp_view_source_page",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/sources/{id}/pages/{page}/image"
       }
     },
     {

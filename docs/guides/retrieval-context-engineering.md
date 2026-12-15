@@ -70,7 +70,10 @@ a connector is on, or the shape and colour of a symbol. When an administrator
 sets `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible chat
 completions endpoint that accepts images), each image and OCR-routed page also
 receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` per
-document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The
+document (default 20) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). A
+reasoning model can spend its whole reply budget thinking and return nothing;
+`AKP_VISION_REASONING_EFFORT` (`none`, `minimal`, `low`, `medium` or `high`)
+is then sent as `reasoning_effort`, and is omitted when unset. The
 description is a figure item with `derivation=generated-description`, rendered
 as `> Generated image description:` with the page locator, so a reviewer sees
 model output separately from source text and can remove it before approval.
@@ -78,6 +81,32 @@ model output separately from source text and can remove it before approval.
 host; a remote provider is never used for a `LOCAL_ONLY` or `NO_PAID` request.
 A failed description adds the warning `VISION_DESCRIPTION_FAILED` and keeps
 the OCR result. The capability is off when the variables are unset.
+
+A generated description can still get a figure wrong; in measured diagrams a
+local model sometimes drew an arrow backwards. An agent that can see images
+checks the original instead: `akp_view_source_page` (MCP) returns one page of
+the PDF, scan or image a document was extracted from as a PNG of at most 2000
+pixels, through `GET /v1/sources/{id}/pages/{page}/image`, with the same
+`source:read` access as the original. The extractor renders PDF pages with
+`pdftoppm`. A search hit's `sourceLocation.page` names the page; an image page
+costs more context than its text, so use it when the text does not settle the
+answer.
+
+A separate visual channel (ADR 0008) finds a page by what it shows. When the
+extractor has the `visual` extra and `AKP_VISUAL_PROVIDER=siglip`, and the
+worker and API run with `AKP_VISUAL_ENABLED=true`, every PDF page (rendered at
+150 DPI) and image source is embedded with a SigLIP-family encoder
+(`AKP_VISUAL_MODEL`, default `google/siglip2-base-patch16-224`, pinned by
+`AKP_VISUAL_MODEL_REVISION`); page images go to the object store and vectors
+to `visual_page_embeddings`. Search embeds the query with the same model's
+text tower, ranks pages by image similarity and returns each match as a hit
+on the document extracted from that source, with that page's extracted text,
+fused with the other channels by rank. Hits carry
+`VISUAL_PAGE_MATCH:<source>:<page>`; the channel is skipped for as-of
+requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails. A
+failure while embedding at ingestion records `VISUAL_PAGES_FAILED` and leaves
+the source searchable by its text. Off by default until the evaluation in
+ADR 0008 shows a gain.
 
 Fusion preserves each document/unit pair as a separate identity. Document-only
 signals attach to a leaf only when the observed leaf channels agree on exactly
@@ -109,6 +138,26 @@ publication returns the document and its units to `ACTIVE` without
 re-indexing them. A relation that names a draft is inert until that draft is
 published.
 
+## Entity relations from ingested sources
+
+A space can assign a model to the `RELATION_EXTRACTOR` role (Settings → models).
+Without an assignment the stage is off. During compilation the model lists the
+relations each source states between the things it names, using a small
+domain-neutral set of relation types. A relation is kept only when both of its
+ends occur verbatim in the first 12,000 characters of the source text, and the
+model never names a document. Failures and a missing model leave the draft
+unchanged; the job records the outcome in `compilation.relationExtraction`. A
+hosted model is not used when the source, space or organization requires local
+processing.
+
+The relations are added to the source's review draft as `entity_relations`
+frontmatter (`"subject | relation | object"`), so the reviewer can remove wrong
+ones. After approval, the relation index links two managed documents with a
+`related_to` edge when they name the same entity (as a subject in at least one
+of them) or state the same relation to the same object. A shared bare value such
+as "20%" does not link them, and a name found in more than eight documents is
+ignored. Removing a relation in a later publication removes its edge.
+
 ## When to use it
 
 Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.
@@ -130,6 +179,24 @@ and read-only vault import use the same recipe. Vector rows retain the canonical
 body hash and a separate SHA-256 of the exact prepared input. Metadata changes
 invalidate contextual cache reuse and stale contextual vectors cannot appear in
 search. No source or approved Markdown is rewritten to add this context.
+
+The explicit experimental option `document-context-v1` is meant for documents
+extracted from raw files, whose passages often lack a heading that names the
+party, product or site they are about. Each passage is prefixed with up to four
+lines, each omitted when empty:
+
+```text
+Document: <title, first 160 code points>
+About: <first embeddable paragraph of the document, whitespace folded, first 200 code points>
+Location: <page N | slide N | sheet NAME, table N, row N, from the unit locator>
+Section: <heading path without a leading copy of the title, last 240 code points>
+```
+
+The unit that supplies the `About` line does not repeat it. The recipe is
+deterministic: no model writes it. `akp_embedding_unit_input_text` (migration 103) computes the same text in PostgreSQL, so vector rows, cache reuse and
+query-time filtering are bound to the exact title, lead paragraph, locator,
+heading path and body. Editing a document's first paragraph re-embeds every
+passage of that document. The lexical channel is unchanged.
 
 Run `pnpm benchmark:embedding-context` to compare both recipes with fresh E5
 inference on the synthetic domain-disjoint pack. The option remains off by default;

@@ -1,5 +1,6 @@
 import type { Postgres } from "@akp/postgres";
 import {
+  embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
   type EmbeddingProvider,
@@ -18,6 +19,8 @@ interface EmbeddableUnitRow {
   body: string;
   title: string;
   heading_path: string[];
+  locator: unknown;
+  document_lead: string;
 }
 
 interface PreparedEmbeddingUnit extends EmbeddableUnitRow {
@@ -94,8 +97,8 @@ async function generationCoverage(
           join knowledge_documents d on d.id=u.document_id
          where u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) expected,
       (
@@ -109,10 +112,10 @@ async function generationCoverage(
          where e.generation_id=$1 and u.space_id=$2 and u.vault_id=$3
            and u.corpus_revision=$4
            and e.embedding_dimensions=g.dimensions
-           and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
+           and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) matching,
       (
@@ -143,10 +146,10 @@ async function deleteInvalidGenerationEmbeddings(
           where g.id=e.generation_id
             and u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
             and e.embedding_dimensions=g.dimensions
-            and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
+            and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
             and u.embedding_eligible=true
-            and u.lifecycle in ('ACTIVE','DISPUTED')
-            and d.lifecycle in ('ACTIVE','DISPUTED')
+            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
        )
     `,
@@ -246,17 +249,24 @@ export async function buildEmbeddingIndex(
 
   const rawUnits = await db.pool.query<EmbeddableUnitRow>(
     `
-    select u.id,u.content_hash,u.body,u.heading_path,d.title
+    select u.id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
+           case when $4 then akp_embedding_document_lead(u.id) else '' end document_lead
       from knowledge_units u
       join knowledge_documents d on d.id=u.document_id
      where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
        and u.embedding_eligible=true
-       and u.lifecycle in ('ACTIVE','DISPUTED')
-       and d.lifecycle in ('ACTIVE','DISPUTED')
+       and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+       and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
      order by u.document_id,u.structural_order,u.id
     `,
-    [options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      embeddingPassageContext(descriptor.inputStrategy) ===
+        "document-context-v1",
+    ],
   );
 
   const units = {
@@ -265,6 +275,8 @@ export async function buildEmbeddingIndex(
         body: unit.body,
         title: unit.title,
         headingPath: unit.heading_path,
+        locator: unit.locator,
+        documentLead: unit.document_lead,
       };
       return {
         ...unit,
@@ -361,7 +373,7 @@ export async function buildEmbeddingIndex(
         join embedding_generations g on g.id=e.generation_id
        where e.generation_id=$1
          and u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
-         and e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body)
+         and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
       `,
       [
         generation.generationId,

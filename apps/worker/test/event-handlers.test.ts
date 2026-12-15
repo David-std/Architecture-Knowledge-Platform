@@ -248,6 +248,76 @@ describe("published projection catch-up", () => {
     ]);
   });
 
+  it("passes a file published under the managed directory to the indexer once", async () => {
+    const changedPathsBetween = vi.fn(async () => [
+      { path: "managed/notes/new.md", operation: "CREATE" as const },
+      { path: "notes/old.md", operation: "UPDATE" as const },
+    ]);
+    const merged = await withPublishedCatchUp(
+      markerDb(`composite+managed:${projected}`),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [{ path: "notes/new.md", operation: "CREATE" }],
+    );
+    expect(merged).toEqual([
+      { path: "notes/new.md", operation: "CREATE" },
+      { path: "notes/old.md", operation: "UPDATE" },
+    ]);
+  });
+
+  function ownedDb(
+    owners: Array<{ path: string; vault_id: string }>,
+  ): Postgres {
+    return {
+      pool: {
+        query: vi.fn(async (sql: string) => ({
+          rows: /from reviews/.test(sql)
+            ? owners
+            : [{ lexical_revision: `managed:${projected}` }],
+          rowCount: 1,
+        })),
+      },
+    } as unknown as Postgres;
+  }
+
+  it("never projects another vault's published files into this vault", async () => {
+    const changedPathsBetween = vi.fn(async () => [
+      { path: "knowledge/ours.md", operation: "CREATE" as const },
+      { path: "managed/knowledge/theirs.md", operation: "CREATE" as const },
+      { path: "knowledge/unowned.md", operation: "CREATE" as const },
+    ]);
+    const merged = await withPublishedCatchUp(
+      ownedDb([
+        { path: "knowledge/ours.md", vault_id: "v" },
+        { path: "knowledge/theirs.md", vault_id: "other" },
+      ]),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [],
+    );
+    // A file no review wrote is not this vault's once another vault publishes.
+    expect(merged).toEqual([
+      { path: "knowledge/ours.md", operation: "CREATE" },
+    ]);
+  });
+
+  it("keeps files no review wrote while this vault is the only publisher", async () => {
+    const changedPathsBetween = vi.fn(async () => [
+      { path: "knowledge/ours.md", operation: "CREATE" as const },
+      { path: "knowledge/seeded.md", operation: "CREATE" as const },
+    ]);
+    const merged = await withPublishedCatchUp(
+      ownedDb([{ path: "knowledge/ours.md", vault_id: "v" }]),
+      { changedPathsBetween, isAncestor: async () => true },
+      scope,
+      [],
+    );
+    expect(merged.map((change) => change.path)).toEqual([
+      "knowledge/ours.md",
+      "knowledge/seeded.md",
+    ]);
+  });
+
   it("catches up from the initial commit when the vault was never projected", async () => {
     const changedPathsBetween = vi.fn(async () => [{ path: "a.md" }]);
     await withPublishedCatchUp(

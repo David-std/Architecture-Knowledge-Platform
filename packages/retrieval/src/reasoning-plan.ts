@@ -8,14 +8,9 @@ import {
 } from "@akp/contracts";
 
 export type ReasoningOutputKind =
-  | "DOCUMENT_SET"
-  | "COMPARISON"
-  | "AGGREGATE"
-  | "RAW_CONTENT"
-  | "CONTEXT_PACKET";
+  "DOCUMENT_SET" | "COMPARISON" | "RAW_CONTENT" | "CONTEXT_PACKET";
 
-export type ReasoningGraphDomain =
-  "EPISTEMIC" | "CODE" | "TEMPORAL" | "COMMUNITY" | "WORK";
+export type ReasoningGraphDomain = "EPISTEMIC" | "CODE";
 
 export type ReasoningSourceDomain = "AUTHORIZED_SOURCE_ARTIFACT";
 export type ReasoningOperatorCapability = "RAW_READ";
@@ -125,86 +120,9 @@ export const REASONING_OPERATOR_CONTRACTS = {
     timeoutMs: 15_000,
     maxResults: 500,
   }),
-  PPR_EXPAND: operatorContract("PPR_EXPAND", {
-    inputKinds: ["DOCUMENT_SET"],
-    outputKind: "DOCUMENT_SET",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: ["EPISTEMIC"],
-    allowedSourceDomains: [],
-    estimatedCost: 0.35,
-    timeoutMs: 15_000,
-    maxResults: 500,
-  }),
-  COMMUNITY_SEARCH: operatorContract("COMMUNITY_SEARCH", {
-    inputKinds: null,
-    outputKind: "DOCUMENT_SET",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: ["COMMUNITY", "EPISTEMIC"],
-    allowedSourceDomains: [],
-    estimatedCost: 0.25,
-    timeoutMs: 15_000,
-    maxResults: 100,
-  }),
-  TEMPORAL_AT: operatorContract("TEMPORAL_AT", {
-    inputKinds: ["DOCUMENT_SET"],
-    outputKind: "DOCUMENT_SET",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: ["TEMPORAL"],
-    allowedSourceDomains: [],
-    estimatedCost: 0.2,
-    timeoutMs: 10_000,
-    maxResults: 500,
-  }),
-  FILTER_SCOPE: operatorContract("FILTER_SCOPE", {
-    inputKinds: ["DOCUMENT_SET"],
-    outputKind: "DOCUMENT_SET",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: [],
-    allowedSourceDomains: [],
-    estimatedCost: 0.05,
-    timeoutMs: 5_000,
-    maxResults: 500,
-  }),
-  JOIN_EVIDENCE: operatorContract("JOIN_EVIDENCE", {
-    inputKinds: ["DOCUMENT_SET"],
-    outputKind: "DOCUMENT_SET",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: [],
-    allowedSourceDomains: [],
-    estimatedCost: 0.05,
-    timeoutMs: 5_000,
-    maxResults: 500,
-  }),
   COMPARE: operatorContract("COMPARE", {
-    inputKinds: ["DOCUMENT_SET", "AGGREGATE", "COMPARISON"],
-    outputKind: "COMPARISON",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: [],
-    allowedSourceDomains: [],
-    estimatedCost: 0.05,
-    timeoutMs: 5_000,
-    maxResults: 1_000,
-  }),
-  AGGREGATE: operatorContract("AGGREGATE", {
     inputKinds: ["DOCUMENT_SET", "COMPARISON"],
-    outputKind: "AGGREGATE",
-    outputReferenceSchema: "STRING_ARRAY",
-    requiredCapability: null,
-    allowedGraphDomains: [],
-    allowedSourceDomains: [],
-    estimatedCost: 0.05,
-    timeoutMs: 5_000,
-    maxResults: 1_000,
-  }),
-  CALCULATE: operatorContract("CALCULATE", {
-    inputKinds: ["DOCUMENT_SET", "AGGREGATE"],
-    outputKind: "AGGREGATE",
+    outputKind: "COMPARISON",
     outputReferenceSchema: "STRING_ARRAY",
     requiredCapability: null,
     allowedGraphDomains: [],
@@ -236,7 +154,7 @@ export const REASONING_OPERATOR_CONTRACTS = {
     maxResults: 100,
   }),
   BUILD_CONTEXT: operatorContract("BUILD_CONTEXT", {
-    inputKinds: ["DOCUMENT_SET", "COMPARISON", "AGGREGATE", "RAW_CONTENT"],
+    inputKinds: ["DOCUMENT_SET", "COMPARISON", "RAW_CONTENT"],
     outputKind: "CONTEXT_PACKET",
     outputReferenceSchema: "STRING_ARRAY",
     requiredCapability: null,
@@ -310,17 +228,10 @@ export function reasoningReferencedStepIds(step: ReasoningStep): string[] {
   switch (step.operator) {
     case "TRAVERSE_TYPED":
       return [step.args.seedStepId];
-    case "PPR_EXPAND":
-      return [...step.args.seedStepIds];
-    case "TEMPORAL_AT":
-    case "FILTER_SCOPE":
-    case "JOIN_EVIDENCE":
-    case "AGGREGATE":
     case "VERIFY_SUPPORT":
       return [step.args.inputStepId];
     case "COMPARE":
       return [step.args.leftStepId, step.args.rightStepId];
-    case "CALCULATE":
     case "BUILD_CONTEXT":
       return [...step.args.inputStepIds];
     case "LOAD_RAW":
@@ -330,7 +241,6 @@ export function reasoningReferencedStepIds(step: ReasoningStep): string[] {
     case "SEARCH_LEXICAL":
     case "SEARCH_VECTOR":
     case "SEARCH_CODE":
-    case "COMMUNITY_SEARCH":
       return [];
   }
 }
@@ -669,36 +579,6 @@ export function validateReasoningPlan(
         `${stepPath}.args.projectId`,
         "project is outside the authorized scope",
       );
-    }
-    if (step.operator === "FILTER_SCOPE") {
-      for (const vaultId of step.args.vaultIds) {
-        if (!allowedVaults.has(vaultId)) {
-          issue(
-            issues,
-            "REASONING_PLAN_FILTER_SCOPE_DENIED",
-            `${stepPath}.args.vaultIds`,
-            "filter scope contains an unauthorized vault",
-          );
-        }
-      }
-      if (policy.pathAuthorizer) {
-        const scopeVaults =
-          step.args.vaultIds.length > 0
-            ? step.args.vaultIds
-            : plan.revisionSet.vaults.map((vault) => vault.vaultId);
-        for (const vaultId of scopeVaults) {
-          for (const prefix of step.args.pathPrefixes) {
-            if (!policy.pathAuthorizer(vaultId, prefix)) {
-              issue(
-                issues,
-                "REASONING_PLAN_PATH_SCOPE_DENIED",
-                `${stepPath}.args.pathPrefixes`,
-                "filter path prefix is outside the authorized scope",
-              );
-            }
-          }
-        }
-      }
     }
     if (
       step.operator === "BUILD_CONTEXT" &&

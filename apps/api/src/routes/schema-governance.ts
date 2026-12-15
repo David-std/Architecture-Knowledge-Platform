@@ -12,9 +12,14 @@ import {
 } from "@akp/contracts/knowledge-profile-compatibility";
 import {
   createKnowledgeProfileDraft,
+  insertSchemaDryRun,
+  readSchemaDryRunCorpus,
+  readVaultCorpusFingerprint,
   recordKnowledgeProfileDryRun,
   resolveAuthorizedVaultScope,
   resolveKnowledgeProfileBinding,
+  type SchemaDryRunDocumentRow,
+  type SchemaDryRunRelationUsageRow,
   type Postgres,
 } from "@akp/postgres";
 import {
@@ -23,21 +28,6 @@ import {
   hasUnrestrictedPathAccess,
   requirePermission,
 } from "../auth.js";
-
-interface CorpusDocument extends Record<string, unknown> {
-  id: string;
-  external_id: string | null;
-  path: string;
-  type: string;
-  lifecycle: string;
-  frontmatter: Record<string, unknown>;
-  current_revision: string;
-}
-
-interface RelationUsageRow {
-  relation_type: string;
-  relation_count: string | number;
-}
 
 interface EffectiveKnowledgeProfile {
   source: "DURABLE_REVISION" | "V03_DEFAULT";
@@ -99,30 +89,9 @@ async function resolveEffectiveKnowledgeProfile(
   };
 }
 
-async function corpusFingerprint(
-  query: (
-    text: string,
-    values?: unknown[],
-  ) => Promise<{ rows: Array<Record<string, unknown>> }>,
-  spaceId: string,
-  vaultId: string,
-): Promise<string> {
-  const result = await query(
-    `
-    select encode(digest(coalesce(string_agg(
-      id::text||':'||coalesce(content_hash,'')||':'||current_revision,
-      '|' order by id
-    ),''),'sha256'),'hex') fingerprint
-      from knowledge_documents where space_id=$1 and vault_id=$2
-    `,
-    [spaceId, vaultId],
-  );
-  return String(result.rows[0]?.fingerprint ?? "");
-}
-
 function buildProfileCorpusUsage(
-  documents: CorpusDocument[],
-  relationRows: RelationUsageRow[],
+  documents: SchemaDryRunDocumentRow[],
+  relationRows: SchemaDryRunRelationUsageRow[],
   currentProfile: KnowledgeProfileV1,
 ): KnowledgeProfileCorpusUsage {
   const kindCounts: Record<string, number> = {};
@@ -142,7 +111,7 @@ function buildProfileCorpusUsage(
 }
 
 function profileAffectedDocumentCount(
-  documents: CorpusDocument[],
+  documents: SchemaDryRunDocumentRow[],
   currentProfile: KnowledgeProfileV1,
   issues: KnowledgeProfileCompatibilityIssue[],
 ): number {
@@ -292,70 +261,21 @@ export function registerSchemaGovernanceRoutes(
             .digest("hex")
         : null;
 
-      const client = await db.pool.connect();
-      let before = "";
-      let documents: CorpusDocument[] = [];
-      let relationRows: RelationUsageRow[] = [];
-      let corpusRevision = "unknown";
-      try {
-        await client.query("begin isolation level repeatable read read only");
-        before = await corpusFingerprint(
-          client.query.bind(client),
-          spaceId,
-          vaultId,
-        );
-        const result = await client.query<CorpusDocument>(
-          `
-          select id,external_id,path,type,lifecycle,frontmatter,current_revision
-            from knowledge_documents where space_id=$1 and vault_id=$2 order by path
-          `,
-          [spaceId, vaultId],
-        );
-        documents = result.rows;
-        if (fullProfileRequested) {
-          const relations = await client.query<RelationUsageRow>(
-            `
-            select r.relation_type,count(*) relation_count
-              from knowledge_relations r
-              join knowledge_documents source on source.id=r.from_document_id
-              join knowledge_documents target on target.id=r.to_document_id
-             where r.space_id=$1
-               and source.space_id=$1 and source.vault_id=$2
-               and target.space_id=$1 and target.vault_id=$2
-             group by r.relation_type
-             order by r.relation_type
-            `,
-            [spaceId, vaultId],
-          );
-          relationRows = relations.rows;
-        }
-        const revision = await client.query<{ revision: string }>(
-          `
-          select coalesce(
-            (select corpus_revision from vault_index_revisions where space_id=$1 and vault_id=$2),
-            (select current_revision from vaults where space_id=$1 and id=$2),
-            'unknown'
-          ) revision
-          `,
-          [spaceId, vaultId],
-        );
-        corpusRevision = String(revision.rows[0]?.revision ?? "unknown");
-        await client.query("rollback");
-      } catch (error) {
-        await client.query("rollback").catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-
-      const after = await corpusFingerprint(
-        async (text, values) => {
-          const result = await db.pool.query(text, values);
-          return { rows: result.rows as Array<Record<string, unknown>> };
-        },
+      const {
+        fingerprint: before,
+        documents,
+        relationUsage: relationRows,
+        corpusRevision,
+      } = await readSchemaDryRunCorpus(db, {
         spaceId,
         vaultId,
-      );
+        includeRelationUsage: fullProfileRequested,
+      });
+
+      const after = await readVaultCorpusFingerprint(db.pool, {
+        spaceId,
+        vaultId,
+      });
 
       if (
         fullProfileRequested &&
@@ -522,36 +442,26 @@ export function registerSchemaGovernanceRoutes(
         rollbackPlan:
           "Retain the prior schema version and reverse the reviewed migration commit.",
       };
-      const inserted = await db.pool.query(
-        `
-        insert into schema_dry_runs(
-          space_id,vault_id,actor_id,candidate_version,candidate_hash,corpus_revision,
-          affected_document_count,compatibility_status,compatibility_class,report,
-          corpus_fingerprint_before,corpus_fingerprint_after
-        ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)
-        returning id,created_at
-        `,
-        [
-          spaceId,
-          vaultId,
-          actor.id,
-          candidateVersion,
-          legacyCandidateHash,
-          corpusRevision,
-          affected.length,
-          compatibilityStatus,
-          compatibilityClass,
-          JSON.stringify(report),
-          before,
-          after,
-        ],
-      );
+      const inserted = await insertSchemaDryRun(db, {
+        spaceId,
+        vaultId,
+        actorId: actor.id,
+        candidateVersion,
+        candidateHash: legacyCandidateHash,
+        corpusRevision,
+        affectedDocumentCount: affected.length,
+        compatibilityStatus,
+        compatibilityClass,
+        reportJson: JSON.stringify(report),
+        corpusFingerprintBefore: before,
+        corpusFingerprintAfter: after,
+      });
       await audit(
         db,
         request,
         "schema.dry_run",
         "schema_dry_run",
-        String(inserted.rows[0]?.id),
+        String(inserted?.id),
         {
           vaultId,
           candidateHash: legacyCandidateHash,
@@ -560,8 +470,8 @@ export function registerSchemaGovernanceRoutes(
         spaceId,
       );
       return {
-        id: inserted.rows[0]?.id,
-        createdAt: inserted.rows[0]?.created_at,
+        id: inserted?.id,
+        createdAt: inserted?.created_at,
         candidateHash: legacyCandidateHash,
         corpusFingerprintBefore: before,
         corpusFingerprintAfter: after,

@@ -77,6 +77,26 @@ source-mapping correction adds no question synonyms, domain concepts or global
 threshold changes. Coordinate selection remains experimental until source-level
 and semantic held-out measurements justify promotion.
 
+### Per-query hybrid alpha (opt-in)
+
+`packages/retrieval/src/query-alpha.ts` is a monitored module. It derives a
+per-question weight between the exact/lexical and vector channels only from
+character shapes: identifier tokens (letters with digits, a symbol joiner,
+two or more capitals or a camelCase hump), spans in double quotes,
+guillemets or backticks, number tokens and token count. Its baseline holds
+eight format literals: NFC, the Unicode token and quote patterns, and the
+letter, digit, capital and joiner classes. No word of any language, corpus
+noun or question text is permitted. A weight moves by at most a factor of
+two, so the setting reorders authorized candidates and never admits,
+supports or authorizes one. It is off unless a knowledge base sets
+`hybrid.adaptiveAlpha`; the raw-file development measurement is in
+`docs/architecture/rag-capability-review.md`, and it has no held-out result.
+
+The query router follows the same rule as before: intent may add graph, raw,
+code or context-pack channels, but every retrieval intent keeps exact,
+lexical and an available vector channel. `evals/generic/query-routing`
+labels routing classes for `scripts/query-routing-evaluation.ts`.
+
 ### Bounded indexed-unit recall grammar (experimental, §80)
 
 The S2 pre-ranking regression showed that the existing mandatory-term

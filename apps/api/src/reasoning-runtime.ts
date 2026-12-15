@@ -33,9 +33,6 @@ export type ReasoningRetrievalKind =
   | "SEARCH_VECTOR"
   | "SEARCH_CODE"
   | "TRAVERSE_TYPED"
-  | "PPR_EXPAND"
-  | "COMMUNITY_SEARCH"
-  | "TEMPORAL_AT"
   | "LOAD_RAW";
 
 export interface ReasoningRetrievalInvocation {
@@ -46,12 +43,19 @@ export interface ReasoningRetrievalInvocation {
   relationTypes?: GraphRelationType[];
   direction?: "outgoing" | "incoming" | "both";
   maxHops?: number;
-  damping?: number;
-  maxIterations?: number;
-  strategy?: "GLOBAL" | "DRIFT";
-  asOf?: string;
   sourceIds?: string[];
   maxBytes?: number;
+}
+
+/**
+ * Retrieval a plan may name but the HTTP retrieval delegate cannot honour yet
+ * fails closed: a raw-source filter never widens to every source.
+ */
+export function assertReasoningRetrievalSupported(
+  invocation: ReasoningRetrievalInvocation,
+): void {
+  if (invocation.kind === "LOAD_RAW" && (invocation.sourceIds?.length ?? 0) > 0)
+    throw new Error("REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED");
 }
 
 export type ReasoningRetrievalDelegate = (
@@ -149,45 +153,6 @@ function candidateKind(
   if (value.includes("evidence")) return "evidence";
   if (value.includes("source") || value.includes("resource")) return "source";
   return "concept";
-}
-
-function numericField(value: unknown, field: string | undefined): number[] {
-  const candidates = Array.isArray(value) ? value : [value];
-  return candidates
-    .map((entry) => {
-      if (!field) return typeof entry === "number" ? entry : Number.NaN;
-      if (!entry || typeof entry !== "object") return Number.NaN;
-      const raw = (entry as Record<string, unknown>)[field];
-      return typeof raw === "number" ? raw : Number(raw);
-    })
-    .filter((entry) => Number.isFinite(entry));
-}
-
-function aggregateValues(
-  operation: "COUNT" | "DISTINCT_COUNT" | "SUM" | "AVERAGE" | "MIN" | "MAX",
-  payload: unknown,
-  field?: string,
-): unknown {
-  const items = Array.isArray(payload) ? payload : [payload];
-  if (operation === "COUNT") return items.length;
-  if (operation === "DISTINCT_COUNT") {
-    const values = field
-      ? items.map((item) =>
-          item && typeof item === "object"
-            ? (item as Record<string, unknown>)[field]
-            : undefined,
-        )
-      : items;
-    return new Set(values.map((value) => JSON.stringify(value))).size;
-  }
-  const values = numericField(payload, field);
-  if (values.length === 0) return null;
-  if (operation === "SUM") return values.reduce((sum, value) => sum + value, 0);
-  if (operation === "AVERAGE") {
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
-  }
-  if (operation === "MIN") return Math.min(...values);
-  return Math.max(...values);
 }
 
 function refsFromHits(hits: readonly SearchHit[]): string[] {
@@ -295,92 +260,6 @@ export function createApplicationReasoningPorts(
       );
     },
 
-    PPR_EXPAND: async ({ step, inputs, signal }) => {
-      if (step.operator !== "PPR_EXPAND") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const seeds = uniqueHits(
-        step.args.seedStepIds.flatMap((stepId) =>
-          hitsFromValue(inputs.get(stepId)),
-        ),
-      );
-      return retrieve(
-        {
-          kind: "PPR_EXPAND",
-          query:
-            seeds[0]?.document.externalId ??
-            seeds[0]?.document.title ??
-            input.request.query,
-          limit: step.args.limit,
-          seedHits: seeds,
-          damping: step.args.damping,
-          maxIterations: step.args.maxIterations,
-        },
-        signal,
-      );
-    },
-
-    COMMUNITY_SEARCH: async ({ step, signal }) => {
-      if (step.operator !== "COMMUNITY_SEARCH") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      return retrieve(
-        {
-          kind: "COMMUNITY_SEARCH",
-          query: step.args.query,
-          limit: step.args.limit,
-          strategy: step.args.strategy,
-        },
-        signal,
-      );
-    },
-
-    TEMPORAL_AT: async ({ step, inputs, signal }) => {
-      if (step.operator !== "TEMPORAL_AT") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const seeds = hitsFromValue(inputs.get(step.args.inputStepId));
-      return retrieve(
-        {
-          kind: "TEMPORAL_AT",
-          query: input.request.query,
-          limit: input.request.limit,
-          seedHits: seeds,
-          asOf: step.args.asOf,
-        },
-        signal,
-      );
-    },
-
-    FILTER_SCOPE: async ({ step, inputs }) => {
-      if (step.operator !== "FILTER_SCOPE") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const allowedVaults = new Set(step.args.vaultIds);
-      const prefixes = step.args.pathPrefixes;
-      const hits = hitsFromValue(inputs.get(step.args.inputStepId)).filter(
-        (hit) =>
-          (allowedVaults.size === 0 || allowedVaults.has(hit.vaultId)) &&
-          (prefixes.length === 0 ||
-            prefixes.some(
-              (prefix) =>
-                hit.document.path === prefix ||
-                hit.document.path.startsWith(`${prefix}/`),
-            )),
-      );
-      return documentValue(hits, "FILTER_SCOPE");
-    },
-
-    JOIN_EVIDENCE: async ({ step, inputs }) => {
-      if (step.operator !== "JOIN_EVIDENCE") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const hits = hitsFromValue(inputs.get(step.args.inputStepId)).filter(
-        (hit) => hit.citations.length >= step.args.minimumSupport,
-      );
-      return documentValue(hits, "JOIN_EVIDENCE");
-    },
-
     VERIFY_SUPPORT: async ({ step, inputs }) => {
       if (step.operator !== "VERIFY_SUPPORT") {
         throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
@@ -409,75 +288,6 @@ export function createApplicationReasoningPorts(
           fields: step.args.fields,
         },
         channel: "COMPARE",
-      };
-    },
-
-    AGGREGATE: async ({ step, inputs }) => {
-      if (step.operator !== "AGGREGATE") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const value = inputs.get(step.args.inputStepId);
-      const payload = value?.payload ?? [];
-      const result = aggregateValues(
-        step.args.operation,
-        payload,
-        step.args.field,
-      );
-      return {
-        kind: "AGGREGATE",
-        refs: value?.refs ?? [],
-        payload: {
-          operation: step.args.operation,
-          field: step.args.field ?? null,
-          groupBy: step.args.groupBy ?? null,
-          value: result,
-        },
-        channel: "AGGREGATE",
-      };
-    },
-
-    CALCULATE: async ({ step, inputs }) => {
-      if (step.operator !== "CALCULATE") {
-        throw new Error("REASONING_OPERATOR_STEP_MISMATCH");
-      }
-      const values = step.args.inputStepIds.map(
-        (stepId) => inputs.get(stepId)?.payload,
-      );
-      const flattened = values.flatMap((value) =>
-        Array.isArray(value) ? value : [value],
-      );
-      let result: unknown;
-      if (step.args.operation === "RATIO") {
-        const numerator = numericField(flattened, step.args.numeratorField);
-        const denominator = numericField(flattened, step.args.denominatorField);
-        const numeratorValue = numerator.reduce((sum, value) => sum + value, 0);
-        const denominatorValue = denominator.reduce(
-          (sum, value) => sum + value,
-          0,
-        );
-        result =
-          denominatorValue === 0 ? null : numeratorValue / denominatorValue;
-      } else {
-        result = aggregateValues(
-          step.args.operation,
-          flattened,
-          step.args.field,
-        );
-      }
-      return {
-        kind: "AGGREGATE",
-        refs: [
-          ...new Set(
-            step.args.inputStepIds.flatMap(
-              (stepId) => inputs.get(stepId)?.refs ?? [],
-            ),
-          ),
-        ],
-        payload: {
-          operation: step.args.operation,
-          value: result,
-        },
-        channel: "CALCULATE",
       };
     },
 

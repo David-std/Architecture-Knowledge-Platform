@@ -7,6 +7,7 @@ import type {
   SearchRequest,
 } from "@akp/contracts";
 import {
+  assertReasoningRetrievalSupported,
   executeApplicationReasoning,
   type ReasoningRetrievalInvocation,
 } from "../src/reasoning-runtime.js";
@@ -284,5 +285,24 @@ describe("reasoning application runtime", () => {
         },
       }),
     ).rejects.toThrow("REASONING_PLAN_EXECUTION_FAILED");
+  });
+});
+
+describe("reasoning retrieval kinds the HTTP delegate cannot honour", () => {
+  const base = { query: "q", limit: 5 } as const;
+  it("fails a filtered raw-source load closed and allows the unfiltered one", () => {
+    expect(() =>
+      assertReasoningRetrievalSupported({
+        ...base,
+        kind: "LOAD_RAW",
+        sourceIds: ["s1"],
+      }),
+    ).toThrow("REASONING_RAW_SOURCE_FILTER_NOT_INTEGRATED");
+    expect(() =>
+      assertReasoningRetrievalSupported({ ...base, kind: "LOAD_RAW" }),
+    ).not.toThrow();
+    expect(() =>
+      assertReasoningRetrievalSupported({ ...base, kind: "SEARCH_LEXICAL" }),
+    ).not.toThrow();
   });
 });

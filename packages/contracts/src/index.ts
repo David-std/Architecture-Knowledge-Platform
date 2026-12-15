@@ -145,14 +145,7 @@ export const ReasoningOperator = z.enum([
   "SEARCH_VECTOR",
   "SEARCH_CODE",
   "TRAVERSE_TYPED",
-  "PPR_EXPAND",
-  "COMMUNITY_SEARCH",
-  "TEMPORAL_AT",
-  "FILTER_SCOPE",
-  "JOIN_EVIDENCE",
   "COMPARE",
-  "AGGREGATE",
-  "CALCULATE",
   "VERIFY_SUPPORT",
   "LOAD_RAW",
   "BUILD_CONTEXT",
@@ -267,117 +260,12 @@ export const ReasoningStep = z.discriminatedUnion("operator", [
   z
     .object({
       ...ReasoningStepBase,
-      operator: z.literal("PPR_EXPAND"),
-      args: z
-        .object({
-          seedStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          damping: z.number().gt(0).lt(1).default(0.85),
-          maxIterations: z.number().int().min(1).max(500).default(100),
-          limit: z.number().int().min(1).max(500).default(100),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("COMMUNITY_SEARCH"),
-      args: QueryArgs.extend({
-        strategy: z.enum(["GLOBAL", "DRIFT"]).default("GLOBAL"),
-      }).strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("TEMPORAL_AT"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          asOf: z.string().datetime(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("FILTER_SCOPE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          vaultIds: z.array(z.string().guid()).max(20).default([]),
-          pathPrefixes: z
-            .array(z.string().min(1).max(2048))
-            .max(64)
-            .default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("JOIN_EVIDENCE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          minimumSupport: z.number().int().min(1).max(20).default(1),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
       operator: z.literal("COMPARE"),
       args: z
         .object({
           leftStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           rightStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           fields: z.array(z.string().min(1).max(160)).max(32).default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("AGGREGATE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          operation: z.enum([
-            "COUNT",
-            "DISTINCT_COUNT",
-            "SUM",
-            "AVERAGE",
-            "MIN",
-            "MAX",
-          ]),
-          field: z.string().min(1).max(160).optional(),
-          groupBy: z.string().min(1).max(160).optional(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("CALCULATE"),
-      args: z
-        .object({
-          operation: z.enum(["COUNT", "SUM", "AVERAGE", "MIN", "MAX", "RATIO"]),
-          inputStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          field: z.string().min(1).max(160).optional(),
-          numeratorField: z.string().min(1).max(160).optional(),
-          denominatorField: z.string().min(1).max(160).optional(),
         })
         .strict(),
     })
@@ -461,8 +349,32 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
 /** One channel's weight in weighted reciprocal-rank fusion. */
 export const HybridChannelWeight = z.number().gt(0).max(10);
 
+/**
+ * The embedding model a knowledge base indexes and searches with (like a
+ * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
+ * the server's configured provider; OLLAMA_LOCAL is a loopback Ollama model
+ * pinned by digest. Changing it requires re-indexing the knowledge base: the
+ * new vector index is built beside the current one and activated when whole.
+ */
+export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
+  z.object({ providerKind: z.literal("DEPLOYMENT_DEFAULT") }).strict(),
+  z
+    .object({
+      providerKind: z.literal("OLLAMA_LOCAL"),
+      model: z.string().regex(/^[a-z0-9][a-z0-9._:/-]{0,127}$/u),
+      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+      baseUrl: z
+        .enum(["http://127.0.0.1:11434", "http://127.0.0.1:11439"])
+        .default("http://127.0.0.1:11434"),
+      dimensions: z.number().int().min(1).max(2000),
+    })
+    .strict(),
+]);
+export type VaultEmbeddingModel = z.infer<typeof VaultEmbeddingModel>;
+
 export const VaultRetrievalSettings = z
   .object({
+    embedding: VaultEmbeddingModel.optional(),
     lexicalRanking: LexicalRanking.optional(),
     rerank: z
       .object({
@@ -517,10 +429,19 @@ export const VaultRetrievalSettings = z
      * its weight, so raising `lexical` against `vector` favours exact words
      * over meaning, like the alpha of a vector database's hybrid search.
      * `RRF` ignores weights. Unset weights keep the deployment defaults.
+     * `adaptiveAlpha` (opt-in) moves the exact and lexical weights against
+     * the vector weight per question, from its form alone: identifier
+     * tokens, quoted phrases and numbers favour exact words, a long question
+     * without them favours meaning. It changes nothing under `RRF`.
+     * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
+     * many more units than the other candidates, whose best unit otherwise
+     * looks strong by chance alone; 0 turns the correction off.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
+        adaptiveAlpha: z.boolean().optional(),
+        documentLengthPrior: z.number().min(0).max(2).optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),
@@ -540,12 +461,14 @@ export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
 /**
  * Model-backed jobs a team space can assign to a provider: writing cited
  * answers, screening ingested sources for attempts to control agents, and
- * proposing the knowledge kinds of ingested documents.
+ * proposing the knowledge kinds of ingested documents and the relations
+ * between the entities they name.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -696,6 +619,26 @@ export type SourcePassageSearchRequest = z.infer<
 /** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
+  /**
+   * Search the approved knowledge as it stood at this time (ISO 8601) or
+   * managed Git commit (40 hex characters): the last managed commit at or
+   * before it. Permissions are checked as they are now (ADR 0007).
+   */
+  asOf: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:[0-9a-f]{40}|\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)?)$/u,
+    )
+    .optional(),
+  /**
+   * FULL returns every field, including ranking traces. BRIEF returns per hit
+   * only its identity, title, section, trust, lifecycle, source screening and
+   * a query-focused excerpt of about 480 characters, with the search outcome
+   * and warnings: what an agent needs to decide what to read next.
+   * Exploratory hits only fill what supported hits leave of the limit.
+   */
+  view: z.enum(["FULL", "BRIEF"]).default("FULL"),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest
@@ -870,6 +813,25 @@ export const SourceLocation = z
   })
   .strict();
 export type SourceLocation = z.infer<typeof SourceLocation>;
+
+export const DocumentUnitWindow = z
+  .object({
+    documentId: z.string().guid(),
+    unitId: z.string().guid(),
+    title: z.string(),
+    path: z.string(),
+    trust: TrustTier,
+    lifecycle: Lifecycle,
+    headingPath: z.array(z.string()),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    documentLength: z.number().int().nonnegative(),
+    truncatedBefore: z.boolean(),
+    truncatedAfter: z.boolean(),
+    text: z.string(),
+  })
+  .strict();
+export type DocumentUnitWindow = z.infer<typeof DocumentUnitWindow>;
 
 export const SearchHit = z.object({
   documentId: z.string().guid(),
@@ -1231,6 +1193,11 @@ export const ContextRequest = SearchRequest.extend({
   reasoningMode: z.enum(["DIRECT", "PLAN"]).default("DIRECT"),
   sessionId: z.string().guid().optional(),
   objectRefId: z.string().guid().optional(),
+  /**
+   * Build the packet from the approved knowledge as it stood at this time or
+   * managed commit (ADR 0007). Not with a session or a reasoning plan.
+   */
+  asOf: SearchWithSourceCandidatesRequest.shape.asOf,
 });
 export type ContextRequest = z.infer<typeof ContextRequest>;
 
@@ -1755,3 +1722,4 @@ export function canonicalSourceArtifactJson(value: unknown): string {
 
 export * from "./federated-graph.js";
 export * from "./source-markdown-renderer.js";
+export * from "./document-artifact-sections.js";

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { documentArtifactGeneratedSections } from "@akp/contracts";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { Postgres } from "@akp/postgres";
@@ -7,13 +8,13 @@ import type {
   SynchronizeManagedPathsOptions,
 } from "@akp/indexing";
 import {
-  createConfiguredEmbeddingProvider,
   parseKnowledgeUnits,
   tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
 import {
   buildEmbeddingIndex,
   rebuildCommunityIndex,
+  vaultEmbeddingProvider,
   vaultIndexRevisionStatus,
 } from "@akp/indexing";
 import type { GitKnowledgeStore } from "@akp/git-store";
@@ -39,6 +40,7 @@ interface IndexedDocument {
   body_cache: string;
   content_hash: string;
   permissions: Record<string, unknown>;
+  document_artifact_schema_version: string | null;
 }
 
 function assertVaultScope(vaultId: string): void {
@@ -155,7 +157,8 @@ export async function rebuildSpaceProjections(
   const documents = await db.pool.query<IndexedDocument>(
     `
     select id,path,vault_id,external_id,title,lifecycle,trust_tier,body_cache,
-           content_hash,coalesce(frontmatter->'permissions','{}'::jsonb) permissions
+           content_hash,coalesce(frontmatter->'permissions','{}'::jsonb) permissions,
+           frontmatter->'document_artifact_schema_version' document_artifact_schema_version
       from knowledge_documents
      where space_id=$1 and vault_id=$2
        and lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','SUPERSEDED','INVALID')
@@ -173,7 +176,12 @@ export async function rebuildSpaceProjections(
     // selects only the lexical revision advertised by vault_index_revisions,
     // so retaining older snapshots does not mix them into current results.
     for (const document of documents.rows) {
-      const units = parseKnowledgeUnits(document.title, document.body_cache);
+      const units = parseKnowledgeUnits(document.title, document.body_cache, {
+        generatedSections: documentArtifactGeneratedSections({
+          document_artifact_schema_version:
+            document.document_artifact_schema_version ?? undefined,
+        }),
+      });
       const lexicalContextByUnitKey = tableRowLexicalContextByUnitKey(
         document.title,
         document.body_cache,
@@ -313,9 +321,9 @@ export async function rebuildSpaceProjections(
     graphRevision: corpusRevision,
   });
 
-  let provider: ReturnType<typeof createConfiguredEmbeddingProvider> = null;
+  let provider: Awaited<ReturnType<typeof vaultEmbeddingProvider>> = null;
   try {
-    provider = createConfiguredEmbeddingProvider();
+    provider = await vaultEmbeddingProvider(db, vaultId);
   } catch {
     await db.pool.query(
       `update vault_index_revisions

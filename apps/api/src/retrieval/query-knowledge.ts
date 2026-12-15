@@ -29,6 +29,9 @@ import {
   rerankBoundedHitsWithCrossEncoder,
   rehydrateStructuralContext,
   reciprocalRankFusion,
+  propagateGraphRelevance,
+  applyDocumentLengthPrior,
+  retrievalFusionIdentity,
   projectUnitAwareFusionCandidates,
   planQuery,
   personalizedPageRank,
@@ -46,6 +49,27 @@ import {
   PostgresTemporalTruthStore,
   pathMatchesVaultPrefix,
   Postgres,
+  readRetrievedDocuments,
+  readRetrievedUnits,
+  readVaultIndexRevisions,
+  readActiveEmbeddingGenerations,
+  readGraphPathDocuments,
+  readDocumentUnitCounts,
+  recordRetrievalQueryTrace,
+  searchBm25KnowledgeUnits,
+  searchCommunityCandidates,
+  searchContextPackDocuments,
+  searchExactKnowledgeDocuments,
+  searchLexicalKnowledgeDocuments,
+  searchProjectCodeDocuments,
+  searchRawSourceDocuments,
+  searchVectorKnowledgeUnits,
+  traverseKnowledgeGraph,
+  type CommunityCandidateRow,
+  type DocumentChannelRow,
+  type KnowledgeRetrievalScope,
+  type LexicalCandidateRow,
+  type VectorCandidateRow,
   type TruthSnapshot,
 } from "@akp/postgres";
 import type { CodeChannelCandidate } from "../project-code-retrieval.js";
@@ -56,7 +80,6 @@ import {
   channelsConsistentWithIndex,
   channelAllowedByMode,
   channelAllowedByCapabilities,
-  ActiveEmbeddingGenerationRow,
   activeDescriptor,
   activeCommunityIndexAvailable,
   RetrievalChannel,
@@ -124,37 +147,11 @@ export const TRUST_RANK: Record<string, number> = {
   HUMAN_REVIEWED: 2,
   ATTESTED: 3,
 };
-export interface GraphTraversalRow {
-  seed_document_id: string;
-  seed_vault_id: string;
-  target_document_id: string;
-  hops: number;
-  graph_score: number;
-  path_document_ids: string[];
-  path_relation_types: string[];
-  path_directions: string[];
-}
 export interface GraphCandidateRow {
   id: string;
   weight: number;
   candidateRevision: string;
   provenance: GraphPathProvenance[];
-}
-export interface GraphDocumentRow {
-  id: string;
-  space_id: string;
-  vault_id: string;
-  external_id: string | null;
-  path: string;
-  current_revision: string;
-  lifecycle: string;
-  refresh_status: string;
-  trust_tier: string;
-}
-export interface ExactSearchRow {
-  id: string;
-  document_revision: string;
-  match_reason: string;
 }
 export interface QueryTransformContributionTrace {
   transformerId: string;
@@ -163,27 +160,10 @@ export interface QueryTransformContributionTrace {
   ordinal: number;
   reason: string;
 }
-export interface LexicalSearchRow {
-  id: string;
-  unit_id: string | null;
-  unit_type: string | null;
-  document_revision: string;
-  score: number;
-  match_reason: string;
+export interface LexicalSearchRow extends LexicalCandidateRow {
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
-}
-export interface DocumentChannelRow {
-  id: string;
-  document_revision: string;
-  vault_id?: string;
-}
-export interface CommunityCandidateRow extends DocumentChannelRow {
-  vault_id: string;
-  community_key: string;
-  community_revision: string;
-  orientation_score: number;
 }
 export interface CodeChannelRow extends DocumentChannelRow {
   match_reason?: string;
@@ -302,6 +282,13 @@ export interface RetrievalExecutionOptions {
   lexicalBm25?: boolean;
   /** Diagnostic-only 1/2/4 sibling depth; not accepted without the opt-in. */
   experimentalBoundedUnitPerDocumentLimit?: 1 | 2 | 4;
+  /**
+   * At most this many units of one document enter each unit-level channel
+   * (vector and BM25) candidate list, so one very long document cannot fill
+   * the list. Off by default; `AKP_RETRIEVAL_MAX_UNITS_PER_DOCUMENT` (1-16)
+   * sets a deployment value.
+   */
+  maxUnitsPerDocument?: number;
   vaultIds?: string[];
   /** Exact, authorized Code Graph candidates resolved by the HTTP boundary. */
   codeCandidates?: CodeChannelCandidate[];
@@ -311,14 +298,7 @@ export interface RetrievalExecutionOptions {
   truthConsistency?: TruthConsistencyMode;
   truthStateSink?: (state: RetrievalTruthState) => void;
 }
-export interface VectorSearchRow {
-  generation_id: string;
-  vault_id: string;
-  id: string;
-  unit_id: string;
-  unit_type: string;
-  document_revision: string;
-  score: number;
+export interface VectorSearchRow extends VectorCandidateRow {
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
@@ -367,45 +347,33 @@ export async function transformedRetrievalQueries(input: {
       input.options.queryTransformMaxVariants,
     );
 
-    const persisted = await input.db.pool.query<{ id: string }>(
-      `
-      insert into retrieval_query_traces(
-        space_id,actor_id,trace_id,original_query,original_query_hash,
-        intent,strategy,transformer_id,transform_kind,variants,variant_count,
-        assisted_channels,vault_ids,scope,truth_snapshot
-      ) values(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::text[],$13::uuid[],
-        $14::jsonb,$15::jsonb
-      )
-      returning id
-      `,
-      [
-        input.spaceId,
-        input.options.queryTransformActorId ?? null,
-        input.options.queryTransformTraceId ?? null,
-        transformed.originalQuery,
-        createHash("sha256").update(transformed.originalQuery).digest("hex"),
-        input.intent,
-        input.strategy,
-        transformed.transformerId,
-        transformed.kind,
-        JSON.stringify(transformed.variants),
-        transformed.variants.length,
-        input.assistedChannels,
-        input.vaultIds,
-        JSON.stringify({
-          vaultIds: input.vaultIds,
-          graphScopes: input.graphScopes,
-        }),
-        JSON.stringify(input.truthSnapshot),
-      ],
-    );
-    if (!persisted.rows[0]?.id) {
+    const traceId = await recordRetrievalQueryTrace(input.db, {
+      spaceId: input.spaceId,
+      actorId: input.options.queryTransformActorId ?? null,
+      traceId: input.options.queryTransformTraceId ?? null,
+      originalQuery: transformed.originalQuery,
+      originalQueryHash: createHash("sha256")
+        .update(transformed.originalQuery)
+        .digest("hex"),
+      intent: input.intent,
+      strategy: input.strategy,
+      transformerId: transformed.transformerId,
+      transformKind: transformed.kind,
+      variantsJson: JSON.stringify(transformed.variants),
+      variantCount: transformed.variants.length,
+      assistedChannels: input.assistedChannels,
+      vaultIds: input.vaultIds,
+      scopeJson: JSON.stringify({
+        vaultIds: input.vaultIds,
+        graphScopes: input.graphScopes,
+      }),
+      truthSnapshotJson: JSON.stringify(input.truthSnapshot),
+    });
+    if (!traceId) {
       input.options.warningSink?.push("QUERY_TRANSFORM_TRACE_NOT_PERSISTED");
       return [{ query: input.originalQuery }];
     }
 
-    const traceId = persisted.rows[0].id;
     return [
       { query: input.originalQuery },
       ...transformed.variants.map((variant) => ({
@@ -430,29 +398,88 @@ export async function transformedRetrievalQueries(input: {
 export function lexicalRowKey(row: LexicalSearchRow): string {
   return `${row.id}:${row.unit_id ?? ""}`;
 }
+/**
+ * Merges lexical rows of the original query and its transformed variants.
+ * Lexical scores of different query texts are not comparable (a translated
+ * query can outscore the original only because it matches a longer document
+ * in the other language), so rows are merged by their rank within their own
+ * query: the variants interleave, the original query wins ties, and a unit
+ * found by several queries keeps its best rank. With one query this is the
+ * plain score order.
+ */
+/**
+ * Orders graph seeds by their best per-channel document rank (ties keep the
+ * channel order), and numbers them 1..n for reciprocal-rank seed weights.
+ */
+export function graphSeedRanks(
+  channels: readonly (readonly string[])[],
+): Array<{ id: string; rank: number }> {
+  const best = new Map<string, { rank: number; channel: number }>();
+  channels.forEach((ids, channel) => {
+    let rank = 0;
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      rank += 1;
+      const current = best.get(id);
+      if (!current || rank < current.rank) best.set(id, { rank, channel });
+    }
+  });
+  return [...best.entries()]
+    .sort(
+      ([leftId, left], [rightId, right]) =>
+        left.rank - right.rank ||
+        left.channel - right.channel ||
+        leftId.localeCompare(rightId),
+    )
+    .map(([id], index) => ({ id, rank: index + 1 }));
+}
+
 export function mergeLexicalRows(
   rows: readonly LexicalSearchRow[],
 ): LexicalSearchRow[] {
-  const best = new Map<string, LexicalSearchRow>();
+  const byQuery = new Map<number, LexicalSearchRow[]>();
   for (const row of rows) {
-    const key = lexicalRowKey(row);
-    const current = best.get(key);
-    if (
-      !current ||
-      Number(row.score) > Number(current.score) ||
-      (Number(row.score) === Number(current.score) &&
-        current.query_variant_kind !== undefined &&
-        row.query_variant_kind === undefined)
-    ) {
-      best.set(key, row);
+    const query = row.query_variant_ordinal ?? -1;
+    const list = byQuery.get(query);
+    if (list) list.push(row);
+    else byQuery.set(query, [row]);
+  }
+  const byScore = (left: LexicalSearchRow, right: LexicalSearchRow) =>
+    Number(right.score) - Number(left.score) ||
+    String(left.id).localeCompare(String(right.id)) ||
+    String(left.unit_id ?? "").localeCompare(String(right.unit_id ?? ""));
+  const best = new Map<
+    string,
+    { row: LexicalSearchRow; rank: number; query: number }
+  >();
+  for (const [query, list] of byQuery) {
+    const seen = new Set<string>();
+    let rank = 0;
+    for (const row of [...list].sort(byScore)) {
+      const key = lexicalRowKey(row);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rank += 1;
+      const current = best.get(key);
+      if (
+        !current ||
+        rank < current.rank ||
+        (rank === current.rank && query < current.query)
+      ) {
+        best.set(key, { row, rank, query });
+      }
     }
   }
-  return [...best.values()].sort(
-    (left, right) =>
-      Number(right.score) - Number(left.score) ||
-      String(left.id).localeCompare(String(right.id)) ||
-      String(left.unit_id ?? "").localeCompare(String(right.unit_id ?? "")),
-  );
+  return [...best.values()]
+    .sort(
+      (left, right) =>
+        left.rank - right.rank ||
+        left.query - right.query ||
+        byScore(left.row, right.row),
+    )
+    .map((entry) => entry.row);
 }
 export function vectorRowKey(row: VectorSearchRow): string {
   return `${row.generation_id}:${row.unit_id}`;
@@ -481,6 +508,42 @@ export function mergeVectorRows(
       String(left.unit_id).localeCompare(String(right.unit_id)),
   );
 }
+/**
+ * Keeps rows in their order, dropping a document's rows past the first
+ * `cap`, until `limit` rows are kept.
+ */
+export function capUnitsPerDocument<T extends { id: string }>(
+  rows: readonly T[],
+  cap: number | undefined,
+  limit: number,
+): T[] {
+  if (cap === undefined) return rows.slice(0, limit);
+  const perDocument = new Map<string, number>();
+  const kept: T[] = [];
+  for (const row of rows) {
+    if (kept.length >= limit) break;
+    const count = perDocument.get(row.id) ?? 0;
+    if (count >= cap) continue;
+    perDocument.set(row.id, count + 1);
+    kept.push(row);
+  }
+  return kept;
+}
+
+/** A per-document unit cap from an option or the deployment variable. */
+export function resolveMaxUnitsPerDocument(
+  option: number | undefined,
+  env: string | undefined = process.env.AKP_RETRIEVAL_MAX_UNITS_PER_DOCUMENT,
+): number | undefined {
+  const value = option ?? (env ? Number(env) : undefined);
+  return value !== undefined &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 16
+    ? value
+    : undefined;
+}
+
 export function internalAnswerabilityCandidateLimit(
   presentationLimit: number,
 ): number {
@@ -534,6 +597,15 @@ export async function queryKnowledge(
   const internalCandidateLimit =
     benchmarkCandidatePoolLimit ??
     internalAnswerabilityCandidateLimit(input.limit);
+  const maxUnitsPerDocument = resolveMaxUnitsPerDocument(
+    options.maxUnitsPerDocument,
+  );
+  // With a per-document cap, unit channels read deeper so the capped list
+  // can still fill with other documents.
+  const unitChannelFetchLimit =
+    maxUnitsPerDocument === undefined
+      ? internalCandidateLimit
+      : Math.min(internalCandidateLimit * 8, 1600);
   telemetry.histogram(
     "retrieval_answerability_internal_candidate_limit",
     internalCandidateLimit,
@@ -562,12 +634,6 @@ export async function queryKnowledge(
   ) {
     throw new Error("INVALID_VAULT_ID");
   }
-  const vaultFilter = (alias = "") =>
-    vaultIds.length === 0
-      ? ""
-      : `and ${alias}vault_id=any(array[${vaultIds
-          .map((id) => `'${id}'::uuid`)
-          .join(",")}])`;
   const truthConsistency: TruthConsistencyMode =
     options.truthConsistency ??
     input.truthConsistency ??
@@ -670,18 +736,10 @@ export async function queryKnowledge(
     }
     return state;
   };
-  const indexRows = await db.pool.query(
-    `select vault_id,corpus_revision,lexical_revision,vector_revision,
-            graph_revision,context_pack_revision,status,warnings,
-            retrieval_configuration_version
-       from vault_index_revisions
-      where space_id=$1 and vault_id=any($2::uuid[])
-      order by vault_id`,
-    [spaceId, vaultIds],
-  );
-  const index = combineVaultIndexRows(indexRows.rows);
+  const indexRows = await readVaultIndexRevisions(db, { spaceId, vaultIds });
+  const index = combineVaultIndexRows(indexRows);
   const indexRevisionByVault = new Map(
-    indexRows.rows.map((row) => [String(row.vault_id ?? ""), row]),
+    indexRows.map((row) => [String(row.vault_id ?? ""), row]),
   );
   const inferredCapabilities = plannerCapabilitiesForIndex(index, {
     vectorProviderAvailable:
@@ -690,7 +748,7 @@ export async function queryKnowledge(
     communityAvailable: await activeCommunityIndexAvailable(
       db,
       spaceId,
-      indexRows.rows,
+      indexRows,
     ),
     // Direct library callers do not carry an actor. Raw retrieval therefore
     // fails closed unless they explicitly request RAW_ONLY or inject policy.
@@ -753,18 +811,6 @@ export async function queryKnowledge(
       path_prefix: scope.pathPrefix,
     })),
   );
-  const documentScopeClause = (alias: string, parameter: number) => `
-    and exists (
-      select 1
-        from jsonb_to_recordset($${parameter}::jsonb)
-          as permitted(vault_id uuid,path_prefix text)
-       where permitted.vault_id=${alias}vault_id
-         and (
-           permitted.path_prefix is null
-           or ${alias}path=permitted.path_prefix
-           or starts_with(${alias}path,permitted.path_prefix || '/')
-         )
-    )`;
   const rawScopes = normalizeRawScopes(
     vaultIds,
     options.rawScopes,
@@ -779,25 +825,6 @@ export async function queryKnowledge(
           })),
         )
       : null;
-  const rawAuthorizationClause = (alias: string, parameter: number) => {
-    const parameterRef = "$" + String(parameter);
-    return `and (
-      ${parameterRef}::jsonb is null
-      or not (${alias}layer='resource' or ${alias}type='raw-resource')
-      or exists(
-        select 1
-          from jsonb_to_recordset(
-            coalesce(${parameterRef}::jsonb,'[]'::jsonb)
-          ) as raw_scope(vault_id uuid,path_prefix text)
-         where raw_scope.vault_id=${alias}vault_id
-           and (
-             raw_scope.path_prefix is null
-             or ${alias}path=raw_scope.path_prefix
-             or starts_with(${alias}path,raw_scope.path_prefix || '/')
-           )
-      )
-    )`;
-  };
   const requestedByPolicy = options.channels ?? plan.channels;
   const requestedChannels = requestedByPolicy.filter(
     (channel) =>
@@ -828,31 +855,22 @@ export async function queryKnowledge(
     options.warningSink?.push(warning);
   }
   const channels = new Set(consistency.channels);
-  const modeClause = (alias = "") =>
-    input.mode === "RAW_ONLY"
-      ? `and (${alias}layer='resource' or ${alias}type='raw-resource')`
-      : input.mode === "COMPILED_ONLY"
-        ? `and ${alias}layer not in ('resource','source') and ${alias}type<>'raw-resource'`
-        : input.mode === "SOURCE_BACKED"
-          ? `and not (${alias}layer='resource' or ${alias}type='raw-resource')`
-          : "";
-  const lifecycleClause =
-    input.mode === "DRAFT_INCLUDED"
-      ? "in ('ACTIVE','DISPUTED','DRAFT')"
-      : "in ('ACTIVE','DISPUTED')";
+  // The lifecycles the SQL scope admits; graph path documents are checked
+  // against them again after traversal.
   const allowedLifecycles = new Set(
     input.mode === "DRAFT_INCLUDED"
-      ? ["ACTIVE", "DISPUTED", "DRAFT"]
-      : ["ACTIVE", "DISPUTED"],
+      ? ["ACTIVE", "DISPUTED", "SUPERSEDED", "DRAFT"]
+      : ["ACTIVE", "DISPUTED", "SUPERSEDED"],
   );
   const minimumTrust = TRUST_RANK[input.minimumTrust] ?? 1;
-  const trustClause = (alias = "") =>
-    `(case ${alias}trust_tier ` +
-    "when 'UNVERIFIED' then 0 " +
-    "when 'MACHINE_SUPPORTED' then 1 " +
-    "when 'HUMAN_REVIEWED' then 2 " +
-    "when 'ATTESTED' then 3 else -1 end) " +
-    `>= ${minimumTrust}`;
+  const retrievalScope: KnowledgeRetrievalScope = {
+    spaceId,
+    vaultIds,
+    mode: input.mode,
+    minimumTrustRank: minimumTrust,
+    documentScopeJson,
+    rawAuthorizationJson,
+  };
 
   const assistedChannels = [
     ...(channels.has("lexical") || channels.has("graph") ? ["LEXICAL"] : []),
@@ -884,92 +902,26 @@ export async function queryKnowledge(
           3,
         )
       : [];
-  const exactQuery = channels.has("exact")
+  const exactRows = channels.has("exact")
     ? await observedRetrieval("exact", () =>
-        db.pool.query<ExactSearchRow>(
-          `
-        select d.id,d.current_revision document_revision,
-               case
-                 when lower(d.external_id)=lower($2) then 'exact:external-id'
-                 when exists (
-                   select 1 from unnest(d.aliases) alias
-                    where lower(alias)=lower($2)
-                 ) then 'exact:alias'
-                 when lower(d.title)=lower($2) then 'exact:title'
-                 when exists (
-                   select 1 from unnest($5::text[]) acronym
-                    where lower(d.external_id) like '%-' || lower(acronym)
-                       or exists (
-                         select 1 from unnest(d.aliases) alias
-                          where lower(alias)=lower(acronym)
-                       )
-                 ) then 'exact:query-acronym'
-                 else 'exact:path'
-               end match_reason
-          from knowledge_documents d
-         where d.space_id=$1
-           ${vaultFilter("d.")}
-           and d.lifecycle ${lifecycleClause}
-           and ${trustClause("d.")}
-           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-           ${documentScopeClause("d.", 6)}
-           and (
-             lower(d.external_id)=lower($2)
-             or exists (
-               select 1 from unnest(d.aliases) alias
-                where lower(alias)=lower($2)
-             )
-             or lower(d.title)=lower($2)
-             or lower(d.path)=lower($2)
-             or exists (
-               select 1 from unnest($5::text[]) acronym
-                where lower(d.external_id) like '%-' || lower(acronym)
-                   or exists (
-                     select 1 from unnest(d.aliases) alias
-                      where lower(alias)=lower(acronym)
-                   )
-             )
-           )
-           ${modeClause("d.")}
-           ${rawAuthorizationClause("d.", 4)}
-         order by
-           case
-             when lower(d.external_id)=lower($2) then 0
-             when exists (
-               select 1 from unnest(d.aliases) alias
-                where lower(alias)=lower($2)
-             ) then 1
-             when lower(d.title)=lower($2) then 2
-             when lower(d.path)=lower($2) then 3
-             else 4
-           end,
-           d.id
-         limit $3
-        `,
-          [
-            spaceId,
-            input.query,
-            internalCandidateLimit,
-            rawAuthorizationJson,
-            queryAcronyms,
-            documentScopeJson,
-          ],
-        ),
+        searchExactKnowledgeDocuments(db, retrievalScope, {
+          query: input.query,
+          acronyms: queryAcronyms,
+          limit: internalCandidateLimit,
+        }),
       )
-    : { rows: [] as ExactSearchRow[] };
+    : [];
   // An acronym embedded in a question is only an exact locator when it
   // identifies one scoped document. A broad acronym such as CQRS otherwise
   // gives arbitrary matching IDs exact-channel rank ahead of question terms.
-  const acronymMatches = exactQuery.rows.filter(
+  const acronymMatches = exactRows.filter(
     (row) => row.match_reason === "exact:query-acronym",
   );
   const exact = {
     rows:
       acronymMatches.length > 1
-        ? exactQuery.rows.filter(
-            (row) => row.match_reason !== "exact:query-acronym",
-          )
-        : exactQuery.rows,
+        ? exactRows.filter((row) => row.match_reason !== "exact:query-acronym")
+        : exactRows,
   };
   recordRetrievalCandidates("exact", exact.rows.length);
   if (channels.has("exact")) options.availableChannelSink?.add("exact");
@@ -981,288 +933,35 @@ export async function queryKnowledge(
     (input.lexicalRanking
       ? input.lexicalRanking === "BM25"
       : process.env.AKP_LEXICAL_BM25_ENABLED !== "false");
-  // Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units.
-  // Question words are OR-ed, so a unit needs only some of them. Alphabetic
-  // words longer than five characters match by their five-character prefix,
-  // a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
-  // deployment). Document frequency, unit count and average length come from
-  // the same authorized scope, so ranking never depends on unauthorized text.
-  // A term found in more than half of the scoped units still scores, but
-  // does not select candidates: its weight is at most ln 2, while unpacking
-  // every unit it matches makes the query grow with the corpus. With no
-  // selective term, every term selects, as before. Unit lengths come from a
-  // stored column and document frequency and selection from the GIN index,
-  // so only the selected units' vectors are read.
-  const queryBm25Units = (query: string) =>
-    db.pool.query<LexicalSearchRow>(
-      `
-      with query_lexemes as (
-        select distinct
-               case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
-                    then left(lexeme,5) else lexeme end term,
-               length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
-          from unnest(to_tsvector(
-                 'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
-      ), query_terms as (
-        select term,prefix,
-               to_tsquery('simple', quote_literal(term) ||
-                          case when prefix then ':*' else '' end) tsq
-          from query_lexemes
-      ), scoped_units as (
-        select u.id unit_id,u.unit_type,u.document_id,
-               d.current_revision document_revision,
-               u.lexical_bm25_length unit_length
-          from knowledge_documents d
-          join vault_index_revisions i
-            on i.space_id=d.space_id and i.vault_id=d.vault_id
-           and i.lexical_revision=i.corpus_revision
-          join knowledge_units u
-            on u.document_id=d.id and u.space_id=d.space_id
-           and u.vault_id=d.vault_id and u.corpus_revision=i.lexical_revision
-         where d.space_id=$1
-           ${vaultFilter("d.")}
-           and d.lifecycle ${lifecycleClause}
-           and ${trustClause("d.")}
-           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-           ${documentScopeClause("d.", 5)}
-           ${modeClause("d.")}
-           ${rawAuthorizationClause("d.", 4)}
-           and u.lifecycle ${lifecycleClause}
-           and ${trustClause("u.")}
-      ), corpus as (
-        select count(*)::float8 n,
-               greatest(avg(unit_length),1)::float8 average_length
-          from scoped_units
-      ), document_frequency as (
-        select t.term,
-               (select count(*)
-                  from knowledge_units u
-                  join scoped_units s on s.unit_id=u.id
-                 where u.lexical_bm25_vector @@ t.tsq)::float8 df
-          from query_terms t
-      ), selective_terms as (
-        select f.term
-          from document_frequency f cross join corpus c
-         where f.df > 0 and f.df <= c.n * 0.5
-      ), query_tsquery as (
-        select to_tsquery('simple', string_agg(
-                 quote_literal(t.term) || case when t.prefix then ':*' else '' end,
-                 ' | ')) terms
-          from query_terms t
-         where not exists (select 1 from selective_terms)
-            or t.term in (select term from selective_terms)
-        having count(*) > 0
-      ), matching as (
-        select s.unit_id,s.unit_type,s.document_id,s.document_revision,
-               s.unit_length::float8 unit_length,u.lexical_bm25_vector v
-          from knowledge_units u
-          join scoped_units s on s.unit_id=u.id
-          cross join query_tsquery q
-         where u.lexical_bm25_vector @@ q.terms
-      ), term_frequency as (
-        -- Each matched unit's columns travel with its term counts, so scoring
-        -- never joins the matched set back to itself: planner estimates for
-        -- these CTEs are poor, and a nested-loop self join grew quadratically.
-        select m.unit_id,m.document_id,m.unit_type,m.document_revision,
-               m.unit_length,t.term,
-               sum(coalesce(array_length(entry.positions,1),1))::float8 tf
-          from matching m
-          cross join lateral unnest(m.v) entry
-          join query_terms t
-            on case when t.prefix then starts_with(entry.lexeme,t.term)
-                    else entry.lexeme=t.term end
-         group by m.unit_id,m.document_id,m.unit_type,m.document_revision,
-                  m.unit_length,t.term
-      ), scored as (
-        select f.unit_id,f.document_id,f.unit_type,f.document_revision,
-               sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
-                   (f.tf + 1.2*(0.25 + 0.75*f.unit_length/c.average_length))) score
-          from term_frequency f
-          join document_frequency df using (term)
-          cross join corpus c
-         group by f.unit_id,f.document_id,f.unit_type,f.document_revision
-      )
-      select s.document_id id,s.unit_id,s.unit_type,s.document_revision,
-             s.score,'lexical:bm25-unit-terms' match_reason
-        from scored s
-       order by s.score desc,s.document_id,s.unit_id
-       limit $3
-      `,
-      [
-        spaceId,
-        query,
-        internalCandidateLimit,
-        rawAuthorizationJson,
-        documentScopeJson,
-      ],
-    );
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
-  const unitLexicalSearchVector = (alias: string) =>
-    structuredRowLexicalContext
-      ? `${alias}.lexical_augmented_search_vector`
-      : `${alias}.lexical_search_vector`;
-  const structuredRowContextScoreSql = structuredRowLexicalContext
-    ? " + ts_rank_cd(u.lexical_context_vector,d.terms)"
-    : "";
-  const structuredRowContextMatchSql = structuredRowLexicalContext
-    ? "u.lexical_context_vector @@ d.terms"
-    : "false";
   if (channels.has("lexical") || channels.has("graph")) {
     for (const assisted of assistedQueries) {
       const queryLexical = (orTerms: string | null, unitOnly = false) =>
         observedRetrieval("lexical", () =>
-          db.pool.query<LexicalSearchRow>(
-            `
-          with query as (
-            select case when $6::text is null
-                        then plainto_tsquery('simple', $2)
-                        else to_tsquery('simple', $6)
-                   end terms,
-                   plainto_tsquery(
-                     'simple',
-                     akp_lexical_symbol_text($2)
-                   ) symbol_terms
-          ), eligible_documents as (
-            select d.id,d.current_revision,d.lexical_external_id_vector,
-                   d.lexical_alias_vector,d.lexical_title_vector,
-                   d.lexical_path_vector,d.lexical_body_vector,
-                   d.lexical_search_vector,d.lexical_symbol_vector,
-                   i.lexical_revision index_revision,
-                   query.terms,query.symbol_terms
-              from knowledge_documents d
-              join vault_index_revisions i
-                on i.space_id=d.space_id and i.vault_id=d.vault_id
-               and i.lexical_revision=i.corpus_revision
-              cross join query
-             where d.space_id=$1
-               ${vaultFilter("d.")}
-               and d.lifecycle ${lifecycleClause}
-               and ${trustClause("d.")}
-               and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-               and ($6::text is null or $7::boolean or d.type in ('claim','rule','decision-rule'))
-               ${documentScopeClause("d.", 5)}
-               ${modeClause("d.")}
-               ${rawAuthorizationClause("d.", 4)}
-               and (
-                 d.lexical_search_vector @@ query.terms
-                 or d.lexical_symbol_vector @@ query.symbol_terms
-                 or exists (
-                   select 1
-                     from knowledge_units matching_unit
-                    where matching_unit.document_id=d.id
-                      and matching_unit.space_id=d.space_id
-                      and matching_unit.vault_id=d.vault_id
-                      and matching_unit.corpus_revision=i.lexical_revision
-                      and matching_unit.lifecycle ${lifecycleClause}
-                      and ${trustClause("matching_unit.")}
-                      and (
-                        ${unitLexicalSearchVector("matching_unit")} @@ query.terms
-                        or matching_unit.lexical_symbol_vector @@ query.symbol_terms
-                      )
-                 )
-               )
-          ), scored as (
-            select d.id,best_unit.unit_id,best_unit.unit_type,
-                   d.current_revision document_revision,
-                   32 * ts_rank_cd(d.lexical_external_id_vector,d.terms) +
-                   28 * ts_rank_cd(d.lexical_alias_vector,d.terms) +
-                   20 * ts_rank_cd(d.lexical_title_vector,d.terms) +
-                   24 * ts_rank_cd(d.lexical_path_vector,d.terms) +
-                    2 * ts_rank_cd(d.lexical_body_vector,d.terms) +
-                   case
-                     when not (d.lexical_search_vector @@ d.terms)
-                      and d.lexical_symbol_vector @@ d.symbol_terms
-                     then 26 * ts_rank_cd(
-                       d.lexical_symbol_vector,
-                       d.symbol_terms
-                     )
-                     else 0
-                   end +
-                   coalesce(best_unit.unit_score,0) score,
-                   case
-                     when d.lexical_external_id_vector @@ d.terms
-                       then 'lexical:external-id-terms'
-                     when d.lexical_alias_vector @@ d.terms
-                       then 'lexical:alias-terms'
-                     when d.lexical_path_vector @@ d.terms
-                       then 'lexical:path-terms'
-                     when d.lexical_title_vector @@ d.terms
-                       then 'lexical:title-terms'
-                     when d.lexical_symbol_vector @@ d.symbol_terms
-                      and not (d.lexical_search_vector @@ d.terms)
-                       then 'lexical:symbol-terms'
-                     when best_unit.heading_match
-                       then 'lexical:heading-terms'
-                     when best_unit.unit_match
-                       then 'lexical:unit-terms'
-                     when best_unit.context_match
-                       then 'lexical:structured-context-terms'
-                     when best_unit.symbol_match
-                       then 'lexical:symbol-terms'
-                     else 'lexical:body-terms'
-                   end match_reason
-              from eligible_documents d
-              left join lateral (
-                select u.id unit_id,u.unit_type,
-                       12 * ts_rank_cd(u.lexical_heading_vector,d.terms) +
-                        8 * ts_rank_cd(u.lexical_unit_vector,d.terms) +
-                            ts_rank_cd(u.lexical_body_vector,d.terms)${structuredRowContextScoreSql} +
-                       case
-                         when not (${unitLexicalSearchVector("u")} @@ d.terms)
-                          and u.lexical_symbol_vector @@ d.symbol_terms
-                         then 10 * ts_rank_cd(
-                           u.lexical_symbol_vector,
-                           d.symbol_terms
-                         )
-                         else 0
-                       end unit_score,
-                       u.lexical_heading_vector @@ d.terms heading_match,
-                       u.lexical_unit_vector @@ d.terms unit_match,
-                       ${structuredRowContextMatchSql} context_match,
-                       u.lexical_symbol_vector @@ d.symbol_terms symbol_match
-                  from knowledge_units u
-                 where u.document_id=d.id
-                   and u.corpus_revision=d.index_revision
-                   and u.lifecycle ${lifecycleClause}
-                   and ${trustClause("u.")}
-                   and (
-                     not $7::boolean
-                     or ${unitLexicalSearchVector("u")} @@ d.terms
-                   )
-                  order by u.container_only,unit_score desc,u.structural_order,u.id
-                 -- Strict and claim-only lexical retrieval keep their original
-                 -- one-unit/document behavior. Only the opt-in 2-of-N unit
-                 -- recall may expose a second, distinct unit from the same
-                 -- authorized SOURCE document for downstream admission.
-                 limit case when $7::boolean then $8::integer else 1 end
-              ) best_unit on true
-             where not $7::boolean or best_unit.unit_id is not null
-          )
-          select id,unit_id,unit_type,document_revision,score,match_reason
-            from scored
-           order by score desc,id,unit_id nulls last
-           limit $3
-          `,
-            [
-              spaceId,
-              assisted.query,
-              internalCandidateLimit,
-              rawAuthorizationJson,
-              documentScopeJson,
-              orTerms,
-              unitOnly,
-              boundedUnitDepth,
-            ],
-          ),
+          searchLexicalKnowledgeDocuments(db, retrievalScope, {
+            query: assisted.query,
+            limit: internalCandidateLimit,
+            orTerms,
+            unitOnly,
+            unitsPerDocument: boundedUnitDepth,
+            structuredRowContext: structuredRowLexicalContext,
+          }),
         );
       const strict = await queryLexical(null);
       if (lexicalBm25) {
         const ranked = await observedRetrieval("lexical", () =>
-          queryBm25Units(assisted.query),
+          searchBm25KnowledgeUnits(db, retrievalScope, {
+            query: assisted.query,
+            limit: unitChannelFetchLimit,
+          }),
         );
         bm25Rows.push(
-          ...ranked.rows.map((row) =>
+          ...capUnitsPerDocument(
+            ranked,
+            maxUnitsPerDocument,
+            internalCandidateLimit,
+          ).map((row) =>
             assisted.variant
               ? {
                   ...row,
@@ -1278,7 +977,7 @@ export async function queryKnowledge(
         );
       }
       lexicalRows.push(
-        ...strict.rows.map((row) =>
+        ...strict.map((row) =>
           assisted.variant
             ? {
                 ...row,
@@ -1299,7 +998,7 @@ export async function queryKnowledge(
       if (assertionTerms) {
         const assertionRecall = await queryLexical(assertionTerms);
         assertionRecallRows.push(
-          ...assertionRecall.rows.map((row) => {
+          ...assertionRecall.map((row) => {
             const tagged = {
               ...row,
               match_reason: assertionRecallSelectionReason(row.match_reason),
@@ -1328,7 +1027,7 @@ export async function queryKnowledge(
       if (unitTerms) {
         const supplemental = await queryLexical(unitTerms, true);
         boundedUnitRecallRows.push(
-          ...supplemental.rows.map((row) => ({
+          ...supplemental.map((row) => ({
             ...row,
             match_reason: assisted.variant
               ? `lexical:transformed:${assisted.variant.kind}:${BOUNDED_UNIT_RECALL_SELECTION_MARKER}${row.match_reason}`
@@ -1397,28 +1096,13 @@ export async function queryKnowledge(
       options.allowVectorForBenchmark) &&
     channels.has("vector")
   ) {
-    const generationStatus = options.allowVectorForBenchmark
-      ? "in ('ACTIVE','READY')"
-      : "='ACTIVE'";
-    const generations = await db.pool.query<ActiveEmbeddingGenerationRow>(
-      `
-      select distinct on (g.vault_id)
-             g.id,g.space_id,g.vault_id,g.corpus_revision,g.provider,g.model,
-             g.model_revision,g.dimensions,g.normalization,g.input_strategy,
-             g.configuration_version,g.runtime,g.configuration_hash
-        from embedding_generations g
-        join vault_index_revisions i
-          on i.space_id=g.space_id and i.vault_id=g.vault_id
-         and i.vector_revision=g.corpus_revision
-       where g.space_id=$1 and g.vault_id=any($2::uuid[])
-         and g.status ${generationStatus}
-       order by g.vault_id,(g.status='ACTIVE') desc,
-                g.activated_at desc nulls last,g.created_at desc
-      `,
-      [spaceId, vaultIds],
-    );
+    const generations = await readActiveEmbeddingGenerations(db, {
+      spaceId,
+      vaultIds,
+      includeReady: Boolean(options.allowVectorForBenchmark),
+    });
     const generationVaults = new Set(
-      generations.rows.map((row) => String(row.vault_id)),
+      generations.map((row) => String(row.vault_id)),
     );
     for (const vaultId of vaultIds) {
       if (!generationVaults.has(vaultId)) {
@@ -1427,7 +1111,7 @@ export async function queryKnowledge(
     }
     const embeddingService =
       options.queryEmbeddingService ?? new QueryEmbeddingService();
-    for (const generationRow of generations.rows) {
+    for (const generationRow of generations) {
       const generation = activeDescriptor(generationRow);
       vectorGenerationById.set(generation.generationId, generation);
       if (
@@ -1453,49 +1137,21 @@ export async function queryKnowledge(
         }
         try {
           const result = await observedRetrieval("vector", () =>
-            db.pool.query<VectorSearchRow>(
-              `
-              select $1::uuid generation_id,u.vault_id,
-                     u.document_id id,u.id unit_id,u.unit_type,
-                     u.document_revision,
-                     1 - (e.embedding::vector(${dimensions}) <=> $3::vector(${dimensions})) score
-                from unit_embeddings e
-                join embedding_generations g on g.id=e.generation_id
-                join knowledge_units u on u.id=e.unit_id
-                join knowledge_documents d on d.id=u.document_id
-               where e.generation_id=$1 and u.space_id=$2 and u.vault_id=$4
-                 and e.embedding_dimensions=${dimensions}
-                 and e.content_hash=u.content_hash
-                 and u.corpus_revision=g.corpus_revision
-                 and (right(g.input_strategy,length('+title-heading-v1'))<>'+title-heading-v1'
-                   or e.input_hash=akp_embedding_passage_input_hash(g.input_strategy,d.title,u.heading_path,u.body))
-                 and u.embedding_eligible
-                 and u.lifecycle ${lifecycleClause}
-                 and ${trustClause("u.")}
-                 and d.lifecycle ${lifecycleClause}
-                 and ${trustClause("d.")}
-                 and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${documentScopeClause("d.", 7)}
-                 ${modeClause("d.")}
-                 ${rawAuthorizationClause("d.", 6)}
-               order by e.embedding::vector(${dimensions}) <=> $3::vector(${dimensions}),
-                        u.document_id,u.id
-               limit $5
-              `,
-              [
-                generation.generationId,
-                spaceId,
-                toPgVector(queryVector),
-                generation.vaultId,
-                internalCandidateLimit,
-                rawAuthorizationJson,
-                documentScopeJson,
-              ],
-            ),
+            searchVectorKnowledgeUnits(db, retrievalScope, {
+              generationId: generation.generationId,
+              vaultId: generation.vaultId,
+              dimensions,
+              queryVector: toPgVector(queryVector),
+              limit: unitChannelFetchLimit,
+            }),
           );
           options.availableChannelSink?.add("vector");
           vector.rows.push(
-            ...result.rows.map((row) =>
+            ...capUnitsPerDocument(
+              result,
+              maxUnitsPerDocument,
+              internalCandidateLimit,
+            ).map((row) =>
               assisted.variant
                 ? {
                     ...row,
@@ -1537,17 +1193,17 @@ export async function queryKnowledge(
   }
   recordRetrievalCandidates("vector", vector.rows.length);
 
-  const seedIds = [
-    ...new Set(
-      [
-        ...exact.rows,
-        ...lexical.rows.filter(
-          (row) => !isAssertionRecallSelectionReason(row.match_reason),
-        ),
-        ...vector.rows,
-      ].map((row) => String(row.id)),
-    ),
-  ];
+  // Seeds in order of their best rank in any channel, so the graph starts
+  // from the strongest matches of every channel, not from all lexical rows
+  // before the first vector row.
+  const seedRanks = graphSeedRanks([
+    exact.rows.map((row) => String(row.id)),
+    lexical.rows
+      .filter((row) => !isAssertionRecallSelectionReason(row.match_reason))
+      .map((row) => String(row.id)),
+    vector.rows.map((row) => String(row.id)),
+  ]);
+  const seedIds = seedRanks.map((seed) => seed.id);
   const communityCandidates: CommunityCandidateRow[] = [];
   if (
     (retrievalPolicy.graphMode === "GLOBAL" ||
@@ -1556,116 +1212,24 @@ export async function queryKnowledge(
     effectiveCapabilities.communityAvailable
   ) {
     const driftSeeds = seedIds.filter((id) => UUID_PATTERN.test(id));
+    const communityMode = retrievalPolicy.graphMode;
     try {
       const routed = await observedRetrieval("community", () =>
-        db.pool.query<CommunityCandidateRow>(
-          `
-          with graph_scopes as (
-            select scope.vault_id,scope.path_prefix
-              from jsonb_to_recordset($8::jsonb)
-                as scope(vault_id uuid,path_prefix text)
-          ), scoped_seeds as (
-            select d.id
-              from knowledge_documents d
-              join graph_scopes scope on scope.vault_id=d.vault_id
-             where d.id=any($4::uuid[])
-               and d.space_id=$1
-               and (
-                 scope.path_prefix is null
-                 or d.path=scope.path_prefix
-                 or starts_with(d.path,scope.path_prefix || '/')
-               )
-          ), query as (
-            select plainto_tsquery('simple',$2) terms
+        searchCommunityCandidates(db, retrievalScope, {
+          query: input.query,
+          seedDocumentIds: driftSeeds,
+          graphMode: communityMode,
+          limit: Math.max(input.limit * 4, 40),
+          graphScopesJson: JSON.stringify(
+            graphScopes.map((scope) => ({
+              vault_id: scope.vaultId,
+              path_prefix: scope.pathPrefix,
+            })),
           ),
-          active_community as (
-            select r.id revision_id,r.vault_id,r.community_revision,
-                   c.community_key,c.member_count,c.summary
-              from community_index_revisions r
-              join vault_index_revisions vi
-                on vi.space_id=r.space_id and vi.vault_id=r.vault_id
-               and vi.graph_revision=vi.corpus_revision
-               and r.graph_revision=vi.graph_revision
-              join community_index_communities c on c.revision_id=r.id
-             where r.space_id=$1
-               and r.vault_id=any($3::uuid[])
-               and r.status='ACTIVE' and r.stale=false
-               and c.summary_lifecycle='DERIVED_INDEX'
-               and c.citable=false
-          ),
-          drift_community as (
-            select distinct m.revision_id,m.community_key
-              from community_index_memberships m
-             where m.document_id in (select id from scoped_seeds)
-          ),
-          oriented as (
-            select ac.*,
-                   ts_rank_cd(
-                     to_tsvector('simple',coalesce(ac.summary,'')),
-                     query.terms
-                   ) text_score,
-                   case when dc.community_key is not null then 1 else 0 end
-                     seed_match
-              from active_community ac
-              cross join query
-              left join drift_community dc
-                on dc.revision_id=ac.revision_id
-               and dc.community_key=ac.community_key
-             where $5::text='GLOBAL'
-                or dc.community_key is not null
-          )
-          select d.id,d.vault_id,d.current_revision document_revision,
-                 o.community_key,o.community_revision,
-                 (
-                   100 * o.seed_match +
-                   10 * o.text_score +
-                   ln(greatest(o.member_count,1) + 1)
-                 )::double precision orientation_score
-            from oriented o
-            join community_index_memberships m
-              on m.revision_id=o.revision_id
-             and m.community_key=o.community_key
-            join knowledge_documents d on d.id=m.document_id
-            join graph_scopes scope on scope.vault_id=d.vault_id
-           where d.space_id=$1
-             and (
-               scope.path_prefix is null
-               or d.path=scope.path_prefix
-               or starts_with(d.path,scope.path_prefix || '/')
-             )
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${modeClause("d.")}
-             ${rawAuthorizationClause("d.", 7)}
-             and not (
-               $5::text='DRIFT'
-               and exists(select 1 from scoped_seeds)
-               and d.id in (select id from scoped_seeds)
-             )
-           order by orientation_score desc,o.community_key,d.id
-           limit $6
-          `,
-          [
-            spaceId,
-            input.query,
-            vaultIds,
-            driftSeeds,
-            retrievalPolicy.graphMode,
-            Math.max(input.limit * 4, 40),
-            rawAuthorizationJson,
-            JSON.stringify(
-              graphScopes.map((scope) => ({
-                vault_id: scope.vaultId,
-                path_prefix: scope.pathPrefix,
-              })),
-            ),
-          ],
-        ),
+        }),
       );
       communityCandidates.push(
-        ...(await filterDerivedTruth(routed.rows, {
+        ...(await filterDerivedTruth(routed, {
           derivedStoreKind: "COMMUNITY_REPORT",
           ref: communityTruthRef,
           warningKind: "COMMUNITY",
@@ -1681,28 +1245,14 @@ export async function queryKnowledge(
   }
   recordRetrievalCandidates("community", communityCandidates.length);
 
-  const contextPack = channels.has("context-pack")
-    ? await db.pool.query<DocumentChannelRow>(
-        `
-          with query as (select plainto_tsquery('simple',$2) terms)
-          select d.id,d.vault_id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 4)}
-             and (d.layer='context-pack' or d.type='context-pack')
-             and d.lexical_search_vector @@ query.terms
-           order by ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.path,d.id
-           limit $3
-          `,
-        [spaceId, input.query, Math.max(input.limit, 10), documentScopeJson],
-      )
-    : { rows: [] as DocumentChannelRow[] };
+  const contextPack = {
+    rows: channels.has("context-pack")
+      ? await searchContextPackDocuments(db, retrievalScope, {
+          query: input.query,
+          limit: Math.max(input.limit, 10),
+        })
+      : [],
+  };
   if (contextPack.rows.length > 0) {
     contextPack.rows.splice(
       0,
@@ -1720,57 +1270,21 @@ export async function queryKnowledge(
     options.availableChannelSink?.add("context-pack");
   }
 
-  const rawFallback =
-    channels.has("raw") && rawScopes.length > 0
-      ? await db.pool.query<DocumentChannelRow>(
-          `
-          with query as (select plainto_tsquery('simple',$2) terms),
-          raw_scopes as (
-            select scope.vault_id,scope.path_prefix
-              from jsonb_to_recordset($4::jsonb)
-                as scope(vault_id uuid,path_prefix text)
-          )
-          select d.id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 5)}
-             and (d.layer in ('source','resource') or d.type='raw-resource')
-             ${modeClause("d.")}
-             and exists(
-               select 1
-                 from raw_scopes scope
-                where scope.vault_id=d.vault_id
-                  and (
-                    scope.path_prefix is null
-                    or d.path=scope.path_prefix
-                    or starts_with(d.path,scope.path_prefix || '/')
-                  )
-             )
-             and d.lexical_search_vector @@ query.terms
-           order by d.trust_tier desc,
-                    ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.path,d.id
-           limit $3
-          `,
-          [
-            spaceId,
-            input.query,
-            Math.max(input.limit, 10),
-            JSON.stringify(
+  const rawFallback = {
+    rows:
+      channels.has("raw") && rawScopes.length > 0
+        ? await searchRawSourceDocuments(db, retrievalScope, {
+            query: input.query,
+            limit: Math.max(input.limit, 10),
+            rawScopesJson: JSON.stringify(
               rawScopes.map((scope) => ({
                 vault_id: scope.vaultId,
                 path_prefix: scope.pathPrefix,
               })),
             ),
-            documentScopeJson,
-          ],
-        )
-      : { rows: [] as DocumentChannelRow[] };
+          })
+        : [],
+  };
   if (channels.has("raw")) options.availableChannelSink?.add("raw");
 
   const codeFallback: { rows: CodeChannelRow[] } = channels.has("code")
@@ -1786,27 +1300,12 @@ export async function queryKnowledge(
             code_citations: candidate.citations,
           })),
         }
-      : await db.pool.query<CodeChannelRow>(
-          `
-          with query as (select plainto_tsquery('simple',$2) terms)
-          select d.id,d.current_revision document_revision
-            from knowledge_documents d
-            cross join query
-           where d.space_id=$1
-             ${vaultFilter("d.")}
-             and d.lifecycle ${lifecycleClause}
-             and ${trustClause("d.")}
-             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-             ${documentScopeClause("d.", 4)}
-             and d.layer='project'
-             and d.lexical_search_vector @@ query.terms
-           order by d.updated_at desc,
-                    ts_rank_cd(d.lexical_search_vector,query.terms) desc,
-                    d.id
-           limit $3
-          `,
-          [spaceId, input.query, Math.max(input.limit, 10), documentScopeJson],
-        )
+      : {
+          rows: await searchProjectCodeDocuments(db, retrievalScope, {
+            query: input.query,
+            limit: Math.max(input.limit, 10),
+          }),
+        }
     : { rows: [] };
   if (channels.has("code")) options.availableChannelSink?.add("code");
   const codeCitationsByCandidate = new Map(
@@ -1827,245 +1326,25 @@ export async function queryKnowledge(
     graphPolicy.maxHops === 0 ||
     graphScopes.length === 0
       ? []
-      : (
-          await observedRetrieval("graph", () =>
-            db.pool.query<GraphTraversalRow>(
-              `
-            with recursive
-            graph_scopes as (
-              select scope.vault_id,scope.path_prefix
-                from jsonb_to_recordset($8::jsonb)
-                  as scope(vault_id uuid,path_prefix text)
+      : await observedRetrieval("graph", () =>
+          traverseKnowledgeGraph(db, retrievalScope, {
+            seedDocumentIds: candidateSeedIds,
+            maxHops: graphPolicy.maxHops,
+            relationTypes: graphPolicy.allowedRelationTypes,
+            relationWeightsJson: JSON.stringify(graphPolicy.relationWeights),
+            decay: graphPolicy.decay,
+            direction: graphPolicy.directionPolicy,
+            graphScopesJson: JSON.stringify(
+              graphScopes.map((scope) => ({
+                vault_id: scope.vaultId,
+                path_prefix: scope.pathPrefix,
+              })),
             ),
-            scoped_documents as (
-              select d.id,d.space_id,d.vault_id,d.external_id,d.path,
-                     d.lifecycle,d.refresh_status
-                from knowledge_documents d
-                join graph_scopes scope on scope.vault_id=d.vault_id
-               where d.id=any($2::uuid[])
-                 and d.space_id=$1
-                 and d.lifecycle ${lifecycleClause}
-                 and ${trustClause("d.")}
-                 and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("d.")}
-                 ${rawAuthorizationClause("d.", 12)}
-                 and (
-                   scope.path_prefix is null
-                   or d.path=scope.path_prefix
-                   or starts_with(d.path,scope.path_prefix || '/')
-                 )
-               order by array_position($2::uuid[],d.id)
-               limit $10::integer
-            ),
-            oriented_edges as (
-              select distinct r.id,r.relation_type,
-                     r.from_document_id current_document_id,
-                     r.to_document_id next_document_id,
-                     'outgoing' direction,
-                     r.weight::double precision weight,
-                     edge_from.vault_id
-                from knowledge_relations r
-                join knowledge_documents edge_from
-                  on edge_from.id=r.from_document_id
-                 and edge_from.space_id=$1
-                join knowledge_documents edge_to
-                  on edge_to.id=r.to_document_id
-                 and edge_to.space_id=$1
-                 and edge_to.vault_id=edge_from.vault_id
-                join graph_scopes scope on scope.vault_id=edge_from.vault_id
-               where r.space_id=$1
-                 and r.relation_type=any($4::text[])
-                 and r.weight is not null
-                 and r.weight >= 0
-                 and r.weight <= 1000000
-                 and edge_from.lifecycle ${lifecycleClause}
-                 and edge_to.lifecycle ${lifecycleClause}
-                 and ${trustClause("edge_from.")}
-                 and ${trustClause("edge_to.")}
-                 and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("edge_from.")}
-                 ${modeClause("edge_to.")}
-                 ${rawAuthorizationClause("edge_from.", 12)}
-                 ${rawAuthorizationClause("edge_to.", 12)}
-                 and $7::text in ('outgoing','both')
-                 and (
-                   scope.path_prefix is null
-                   or (
-                     (
-                       edge_from.path=scope.path_prefix
-                       or starts_with(edge_from.path,scope.path_prefix || '/')
-                     )
-                     and (
-                       edge_to.path=scope.path_prefix
-                       or starts_with(edge_to.path,scope.path_prefix || '/')
-                     )
-                   )
-                 )
-              union all
-              select distinct r.id,r.relation_type,
-                     r.to_document_id current_document_id,
-                     r.from_document_id next_document_id,
-                     'incoming' direction,
-                     r.weight::double precision weight,
-                     edge_to.vault_id
-                from knowledge_relations r
-                join knowledge_documents edge_from
-                  on edge_from.id=r.from_document_id
-                 and edge_from.space_id=$1
-                join knowledge_documents edge_to
-                  on edge_to.id=r.to_document_id
-                 and edge_to.space_id=$1
-                 and edge_to.vault_id=edge_from.vault_id
-                join graph_scopes scope on scope.vault_id=edge_to.vault_id
-               where r.space_id=$1
-                 and r.relation_type=any($4::text[])
-                 and r.weight is not null
-                 and r.weight >= 0
-                 and r.weight <= 1000000
-                 and edge_from.lifecycle ${lifecycleClause}
-                 and edge_to.lifecycle ${lifecycleClause}
-                 and ${trustClause("edge_from.")}
-                 and ${trustClause("edge_to.")}
-                 and edge_from.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 and edge_to.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("edge_from.")}
-                 ${modeClause("edge_to.")}
-                 ${rawAuthorizationClause("edge_from.", 12)}
-                 ${rawAuthorizationClause("edge_to.", 12)}
-                 and $7::text in ('incoming','both')
-                 and (
-                   scope.path_prefix is null
-                   or (
-                     (
-                       edge_from.path=scope.path_prefix
-                       or starts_with(edge_from.path,scope.path_prefix || '/')
-                     )
-                     and (
-                       edge_to.path=scope.path_prefix
-                       or starts_with(edge_to.path,scope.path_prefix || '/')
-                     )
-                   )
-                 )
-            ),
-            graph_paths(
-              seed_document_id,seed_vault_id,current_document_id,hops,
-              graph_score,visited_document_ids,path_document_ids,
-              path_relation_types,path_directions
-            ) as (
-              select d.id,d.vault_id,d.id,0,1::double precision,
-                     array[d.id]::uuid[],array[d.id]::uuid[],
-                     array[]::text[],array[]::text[]
-                from scoped_documents d
-              union all
-              select gp.seed_document_id,gp.seed_vault_id,next_doc.id,
-                     gp.hops+1,
-                     gp.graph_score
-                       * coalesce(
-                           ($5::jsonb ->> edge.relation_type)::double precision,
-                           1::double precision
-                         )
-                       * edge.weight
-                        * $6::double precision,
-                     array_append(gp.visited_document_ids,next_doc.id),
-                     array_append(gp.path_document_ids,next_doc.id),
-                     array_append(gp.path_relation_types,edge.relation_type),
-                     array_append(gp.path_directions,edge.direction)
-                from graph_paths gp
-                join lateral (
-                  select candidate_edge.*
-                   from oriented_edges candidate_edge
-                   where candidate_edge.current_document_id=gp.current_document_id
-                     and candidate_edge.vault_id=gp.seed_vault_id
-                   order by candidate_edge.weight
-                              * coalesce(
-                                  ($5::jsonb ->> candidate_edge.relation_type)::double precision,
-                                  1::double precision
-                                ) desc,
-                            candidate_edge.relation_type,candidate_edge.id
-                   limit $11::integer
-                ) edge on true
-                join knowledge_documents next_doc
-                  on next_doc.id=edge.next_document_id
-                 and next_doc.space_id=$1
-                 and next_doc.vault_id=gp.seed_vault_id
-                 and next_doc.lifecycle ${lifecycleClause}
-                 and ${trustClause("next_doc.")}
-                 and next_doc.refresh_status not in ('STALE_BLOCKED','INVALID')
-                 ${modeClause("next_doc.")}
-                 ${rawAuthorizationClause("next_doc.", 12)}
-               where gp.hops < $3::integer
-                 and not (next_doc.id=any(gp.visited_document_ids))
-            ),
-            unique_paths as (
-              select distinct on (
-                       gp.seed_document_id,gp.current_document_id,
-                       gp.path_document_ids,gp.path_relation_types,
-                       gp.path_directions
-                     ) gp.*
-                from graph_paths gp
-               where gp.hops>0
-               order by gp.seed_document_id,gp.current_document_id,
-                        gp.path_document_ids,gp.path_relation_types,
-                        gp.path_directions,gp.graph_score desc
-            ),
-            ranked_paths as (
-              select path.*,
-                     row_number() over (
-                       partition by path.current_document_id
-                       order by path.graph_score desc,path.hops,
-                                path.seed_document_id,path.path_document_ids,
-                                path.path_relation_types,path.path_directions
-                     ) as path_rank
-                from unique_paths path
-            ),
-            candidate_scores as (
-              select current_document_id target_document_id,
-                     sum(graph_score) graph_score
-                from ranked_paths
-               where path_rank <= $9::integer
-               group by current_document_id
-            ),
-            ranked_candidates as (
-              select target_document_id,
-                     row_number() over (
-                       order by graph_score desc,target_document_id
-                     ) as candidate_rank
-                from candidate_scores
-            )
-            select rp.seed_document_id,rp.seed_vault_id,
-                   rp.current_document_id target_document_id,
-                   rp.hops,rp.graph_score,rp.path_document_ids,
-                   rp.path_relation_types,rp.path_directions
-              from ranked_paths rp
-              join ranked_candidates rc
-                on rc.target_document_id=rp.current_document_id
-             where rp.path_rank <= $9::integer
-               and rc.candidate_rank <= $10::integer
-             order by rc.candidate_rank,rp.path_rank
-            `,
-              [
-                spaceId,
-                candidateSeedIds,
-                graphPolicy.maxHops,
-                graphPolicy.allowedRelationTypes,
-                JSON.stringify(graphPolicy.relationWeights),
-                graphPolicy.decay,
-                graphPolicy.directionPolicy,
-                JSON.stringify(
-                  graphScopes.map((scope) => ({
-                    vault_id: scope.vaultId,
-                    path_prefix: scope.pathPrefix,
-                  })),
-                ),
-                graphPolicy.maxPathsPerCandidate,
-                graphPolicy.maxCandidates,
-                GRAPH_HARD_MAX_FANOUT,
-                rawAuthorizationJson,
-              ],
-            ),
-          )
-        ).rows;
+            maxPathsPerCandidate: graphPolicy.maxPathsPerCandidate,
+            maxCandidates: graphPolicy.maxCandidates,
+            maxFanout: GRAPH_HARD_MAX_FANOUT,
+          }),
+        );
 
   const graphNodeIds = [
     ...new Set(
@@ -2078,20 +1357,10 @@ export async function queryKnowledge(
   ].filter((id) => UUID_PATTERN.test(id));
   const graphNodeDetails =
     graphNodeIds.length === 0
-      ? { rows: [] as GraphDocumentRow[] }
-      : await db.pool.query<GraphDocumentRow>(
-          `
-          select id,space_id,vault_id,external_id,path,current_revision,
-                 lifecycle,refresh_status,trust_tier
-            from knowledge_documents
-           where id=any($1::uuid[])
-             and space_id=$2
-             and vault_id=any($3::uuid[])
-          `,
-          [graphNodeIds, spaceId, vaultIds],
-        );
+      ? []
+      : await readGraphPathDocuments(db, retrievalScope, graphNodeIds);
   const graphNodeById = new Map(
-    graphNodeDetails.rows.map((row) => [String(row.id), row]),
+    graphNodeDetails.map((row) => [String(row.id), row]),
   );
   const graphPathsByCandidate = new Map<string, GraphPathProvenance[]>();
   for (const row of graphRows) {
@@ -2555,9 +1824,21 @@ export async function queryKnowledge(
   ];
   const fusionProjection =
     projectUnitAwareFusionCandidates(retrievalCandidates);
+  // The graph does not vote as an independent ranked list: under RRF any
+  // second vote outweighs a first place in one channel, so every neighbor of
+  // a weak match would outrank a strong direct match. Graph relevance is
+  // propagated from the fused direct score of each path's seed instead, and
+  // so are DRIFT communities, whose members are one hop from each retrieved
+  // member. GLOBAL communities have no seed and still form a ranked list.
   const rankedChannels = retrievalCandidatesToRankedChannels(
     fusionProjection.candidates,
     retrievalPolicy,
+  ).filter(
+    (channel) =>
+      channel.channel !== "graph" &&
+      !(
+        channel.channel === "community" && retrievalPolicy.graphMode === "DRIFT"
+      ),
   );
   const fusionTarget = (fusionId: string) => {
     const target = fusionProjection.targetsByFusionId.get(fusionId);
@@ -2567,9 +1848,53 @@ export async function queryKnowledge(
   // Answerability operates on a bounded internal pool independent from the
   // visual/API presentation limit. A small presentation request must not hide
   // a support-bearing semantic unit before passage verification runs.
-  const fusedRanked = await withSpan("retrieve.fuse", {}, async () =>
-    reciprocalRankFusion(rankedChannels),
-  );
+  const fusedRanked = await withSpan("retrieve.fuse", {}, async () => {
+    const propagated = propagateGraphRelevance({
+      fused: reciprocalRankFusion(rankedChannels),
+      documentOf: (fusionId) => fusionTarget(fusionId).documentId,
+      documentFusionId: (documentId) => retrievalFusionIdentity(documentId),
+      channels: [
+        {
+          channel: "graph",
+          weight: retrievalPolicy.channels.GRAPH_TYPED.enabled
+            ? (retrievalPolicy.channels.GRAPH_TYPED.weight ?? 1)
+            : 0,
+          reason: "graph:bounded-path",
+          paths: graph.rows.flatMap((row) => row.provenance),
+        },
+        {
+          // A community co-member is one hop from each retrieved member.
+          channel: "community",
+          weight: retrievalPolicy.channels.COMMUNITY.enabled
+            ? (retrievalPolicy.channels.COMMUNITY.weight ?? 1)
+            : 0,
+          reason: "community:drift-routing",
+          paths: communityCandidates.flatMap((row) =>
+            (row.seed_document_ids ?? []).map((seed) => ({
+              seedDocumentId: String(seed),
+              targetDocumentId: String(row.id),
+              graphScore: graphPolicy.decay,
+            })),
+          ),
+        },
+      ],
+    });
+    if (retrievalPolicy.documentLengthPrior <= 0) return propagated;
+    const documentOf = (fusionId: string) => fusionTarget(fusionId).documentId;
+    return applyDocumentLengthPrior({
+      fused: propagated,
+      documentOf,
+      unitCounts: await readDocumentUnitCounts(db, retrievalScope, [
+        ...new Set(
+          propagated
+            .map((item) => documentOf(item.id))
+            .filter((id) => UUID_PATTERN.test(id)),
+        ),
+      ]),
+      strength: retrievalPolicy.documentLengthPrior,
+    });
+  });
+
   const fusedPrimary = fusedRanked.slice(0, internalCandidateLimit);
   const fusedPrimaryIds = new Set(fusedPrimary.map((item) => item.id));
   const supplementalRecallFusionIds = new Set(
@@ -2606,55 +1931,14 @@ export async function queryKnowledge(
     return [];
   }
 
-  const details = await db.pool.query(
-    `
-    select d.id, d.space_id, d.vault_id, d.external_id, d.current_revision, d.path, d.title, d.aliases, d.type, d.layer,
-           d.trust_tier, d.lifecycle, d.body_cache,
-           d.refresh_status,
-           coalesce(
-             jsonb_agg(distinct jsonb_build_object(
-               'id',cited.id,'spaceId',cited.space_id,'vaultId',cited.vault_id,
-               'path',cited.path,'revision',cited.current_revision
-             ))
-               filter (where cited.id is not null),
-             '[]'::jsonb
-           ) citations,
-           coalesce(jsonb_agg(distinct e.locator) filter (where e.id is not null),'[]'::jsonb)
-             evidence_locators
-      from knowledge_documents d
-      left join knowledge_relations r
-        on r.from_document_id = d.id
-       and r.space_id = d.space_id
-       and r.relation_type in ('supports', 'derives_from', 'related_to')
-      left join knowledge_documents cited
-        on cited.id = r.to_document_id
-       and (cited.layer in ('source', 'resource', 'evidence') or cited.type like '%evidence%')
-       and cited.space_id = d.space_id
-       and cited.vault_id is not distinct from d.vault_id
-       and cited.lifecycle in ('ACTIVE','DISPUTED')
-       and cited.refresh_status not in ('STALE_BLOCKED','INVALID')
-      left join document_evidence de on de.document_id=d.id
-      left join evidence e on e.id=de.evidence_id
-       and e.space_id = d.space_id
-       and e.vault_id is not distinct from d.vault_id
-     where d.id = any($1::uuid[])
-       and d.space_id = $2
-       ${vaultFilter("d.")}
-       and ${trustClause("d.")}
-     group by d.id
-    `,
-    [
-      [
-        ...new Set(
-          (options.stageDiagnosticSink ? fusedRanked : fused).map(
-            (item) => fusionTarget(item.id).documentId,
-          ),
-        ),
-      ],
-      spaceId,
-    ],
-  );
-  const byId = new Map(details.rows.map((row) => [String(row.id), row]));
+  const details = await readRetrievedDocuments(db, retrievalScope, [
+    ...new Set(
+      (options.stageDiagnosticSink ? fusedRanked : fused).map(
+        (item) => fusionTarget(item.id).documentId,
+      ),
+    ),
+  ]);
+  const byId = new Map(details.map((row) => [String(row.id), row]));
   const fusionItems = options.stageDiagnosticSink ? fusedRanked : fused;
   const selectedUnitIds = [
     ...new Set(
@@ -2666,26 +1950,10 @@ export async function queryKnowledge(
   ];
   const selectedUnits =
     selectedUnitIds.length === 0
-      ? { rows: [] }
-      : await db.pool.query(
-          `
-          select u.id, u.document_id, u.unit_type, u.heading_path,
-                 u.structural_order, u.body, u.parent_unit_id, u.locator,
-                 p.unit_type parent_unit_type, p.body parent_body
-            from knowledge_units u
-            left join knowledge_units p
-              on p.id=u.parent_unit_id
-             and p.document_id=u.document_id
-             and p.space_id=u.space_id
-             and p.vault_id=u.vault_id
-           where u.id=any($1::uuid[])
-             and u.space_id=$2
-             and u.vault_id=any($3::uuid[])
-          `,
-          [selectedUnitIds, spaceId, vaultIds],
-        );
+      ? []
+      : await readRetrievedUnits(db, retrievalScope, selectedUnitIds);
   const structuralContextByUnit = new Map(
-    selectedUnits.rows.map((row) => {
+    selectedUnits.map((row) => {
       const unit = {
         body: String(row.body),
         unitType: String(row.unit_type),

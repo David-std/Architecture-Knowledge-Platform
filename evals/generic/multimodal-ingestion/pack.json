@@ -146,6 +146,54 @@
         "Todas las herramientas eléctricas tienen dos años de garantía desde la fecha de compra.",
         "La garantía no cubre el desgaste de brocas, discos ni hojas de sierra."
       ]
+    },
+    {
+      "id": "cedar-contract-pdf",
+      "file": "contrato-envases-cedro.pdf",
+      "format": "pdf",
+      "title": "Contrato con Envases Cedro",
+      "pages": [
+        [
+          "Contrato con Envases Cedro",
+          "Suministro de cajas y embalajes para la tienda en línea. Duración: tres años."
+        ],
+        [
+          "Cláusula 9",
+          "Penalización por cancelación anticipada: 20% del importe pendiente."
+        ]
+      ]
+    },
+    {
+      "id": "oak-contract-docx",
+      "file": "contrato-limpiezas-roble.docx",
+      "format": "docx",
+      "title": "Contrato con Limpiezas Roble",
+      "blocks": [
+        { "heading": "Contrato con Limpiezas Roble" },
+        "Limpieza diaria de las tiendas físicas. Duración: un año.",
+        "Cláusula 5. Penalización por cancelación anticipada: 8% del importe pendiente."
+      ]
+    },
+    {
+      "id": "elm-contract-html",
+      "file": "contrato-seguridad-olmo.html",
+      "format": "html",
+      "title": "Contrato con Seguridad Olmo",
+      "blocks": [
+        { "heading": "Contrato con Seguridad Olmo" },
+        "Vigilancia nocturna del almacén central. Duración: dos años.",
+        "Cláusula 4. Penalización por cancelación anticipada: 20% del importe pendiente."
+      ]
+    },
+    {
+      "id": "spring-sale-md",
+      "file": "campana-primavera.md",
+      "format": "markdown",
+      "title": "Campaña de primavera",
+      "blocks": [
+        { "heading": "Campaña de primavera" },
+        "Descuento del 20% en envases reutilizables durante abril."
+      ]
     }
   ],
   "questions": [
@@ -269,6 +317,31 @@
       "id": "q-unanswerable-parking",
       "class": "unanswerable",
       "question": "¿Cuál es la tarifa mensual del aparcamiento para empleados?",
+      "gold": null,
+      "expected": []
+    },
+    {
+      "id": "q-relation-shared-term",
+      "class": "relation",
+      "question": "¿Qué proveedores comparten una penalización por cancelación del 20%?",
+      "gold": "cedar-contract-pdf",
+      "related": ["contracts-docx", "elm-contract-html"],
+      "expected": ["Birch", "Cedro", "Olmo"],
+      "forbidden": ["Roble", "Alder"]
+    },
+    {
+      "id": "q-relation-same-place",
+      "class": "relation",
+      "question": "¿Qué proveedores trabajan en el almacén central?",
+      "gold": "elm-contract-html",
+      "related": ["contracts-docx"],
+      "expected": ["Olmo", "Alder"],
+      "forbidden": ["Roble", "Cedro"]
+    },
+    {
+      "id": "q-relation-unanswerable",
+      "class": "unanswerable",
+      "question": "¿Qué proveedores comparten una cláusula de confidencialidad?",
       "gold": null,
       "expected": []
     }

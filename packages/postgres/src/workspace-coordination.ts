@@ -109,6 +109,7 @@ export interface StructuredWorkspaceHandoff {
   blockers: string[];
   changedResourceRefs: string[];
   evidenceRefs: string[];
+  testOutcomes: string[];
   questions: string[];
 }
 
@@ -127,7 +128,11 @@ export interface WorkspaceHandoffInboxItem {
   blockers: string[];
   changedResourceRefs: string[];
   evidenceRefs: string[];
+  testOutcomes: string[];
   questions: string[];
+  /** The handed-off claim, while it is still active and held by the
+   * principal reading the inbox: what that principal needs to continue. */
+  claim: { claimId: string; fencingToken: number; leaseExpiresAt: Date } | null;
   contextRevision: ContextRevisionSet | null;
   contextRevisionSetHash: string | null;
   createdAt: Date;
@@ -1193,6 +1198,7 @@ export async function handoffWorkspaceWork(
               contextRevision: pinnedContext.revisionSet,
               contextRevisionSetHash: pinnedContext.revisionSetHash,
               evidenceRefs: input.handoff.evidenceRefs,
+              testOutcomes: input.handoff.testOutcomes,
               questions: input.handoff.questions,
             }
           : {}),
@@ -1213,6 +1219,8 @@ export async function listWorkspaceHandoffsForRecipient(
   db: Postgres,
   input: {
     actorId: string;
+    /** The reading principal; only a claim it holds is returned. */
+    principalId?: string | null;
     spaceId: string;
     vaultId: string;
     limit?: number;
@@ -1221,16 +1229,30 @@ export async function listWorkspaceHandoffsForRecipient(
   const limit = Math.max(1, Math.min(input.limit ?? 100, 200));
   const result = await db.pool.query<Record<string, unknown>>(
     `select e.id::text handoff_event_id,e.session_id source_session_id,
-            e.payload,e.created_at,s.space_id,s.vault_id,s.purpose
+            e.payload,e.created_at,s.space_id,s.vault_id,s.purpose,
+            c.id claim_id,c.fencing_token,c.lease_expires_at
        from workspace_events e
        join agent_sessions s on s.id=e.session_id
+       left join workspace_claims c
+         on c.session_id=e.session_id
+        and c.work_key=e.payload->>'workKey'
+        and c.status='ACTIVE'
+        and c.owner_id::text=$1
+        and $5::text is not null
+        and c.owner_principal_id::text=$5::text
       where e.event_type='CLAIM_HANDOFF'
         and e.payload->>'toUserId'=$1
         and s.space_id=$2
         and s.vault_id=$3
       order by e.created_at desc,e.id desc
       limit $4`,
-    [input.actorId, input.spaceId, input.vaultId, limit],
+    [
+      input.actorId,
+      input.spaceId,
+      input.vaultId,
+      limit,
+      input.principalId ?? null,
+    ],
   );
   return result.rows.map((row) => {
     const payload = recordPayload(row.payload);
@@ -1255,7 +1277,15 @@ export async function listWorkspaceHandoffsForRecipient(
       blockers: stringList(payload.blockers),
       changedResourceRefs: stringList(payload.changedResourceRefs),
       evidenceRefs: stringList(payload.evidenceRefs),
+      testOutcomes: stringList(payload.testOutcomes),
       questions: stringList(payload.questions),
+      claim: row.claim_id
+        ? {
+            claimId: String(row.claim_id),
+            fencingToken: Number(row.fencing_token),
+            leaseExpiresAt: row.lease_expires_at as Date,
+          }
+        : null,
       contextRevision:
         payload.contextRevision &&
         typeof payload.contextRevision === "object" &&
@@ -1382,6 +1412,7 @@ export async function importWorkspaceHandoffToSession(
         blockers: stringList(sourcePayload.blockers),
         changedResourceRefs: stringList(sourcePayload.changedResourceRefs),
         evidenceRefs: stringList(sourcePayload.evidenceRefs),
+        testOutcomes: stringList(sourcePayload.testOutcomes),
         questions: stringList(sourcePayload.questions),
         sourceContextRevision:
           sourcePayload.contextRevision &&
@@ -1732,4 +1763,47 @@ export async function workspaceSessionSnapshot(
   } finally {
     client.release();
   }
+}
+
+/** Locks the author's pending review of a promotion; false when it is not pending. */
+export async function lockPendingPromotionReview(
+  client: PostgresPoolClient,
+  input: { reviewId: string; authorId: string },
+): Promise<boolean> {
+  const lockedReview = await client.query(
+    "select id from reviews where id=$1 and author_id=$2 and status='PENDING' for update",
+    [input.reviewId, input.authorId],
+  );
+  return lockedReview.rowCount === 1;
+}
+
+/** Merges promotion provenance into a pending review's impact manifest. */
+export async function attachPromotionProvenance(
+  client: PostgresPoolClient,
+  input: { reviewId: string; manifestJson: string; authorId: string },
+): Promise<boolean> {
+  const provenanceUpdate = await client.query(
+    `update reviews
+              set impact_manifest =
+                impact_manifest || $2::jsonb,
+                  updated_at=now()
+            where id=$1 and author_id=$3 and status='PENDING'`,
+    [input.reviewId, input.manifestJson, input.authorId],
+  );
+  return provenanceUpdate.rowCount === 1;
+}
+
+/** Rejects a pending promotion review whose provenance could not be attached. */
+export async function rejectUnattachedPromotionReview(
+  db: Postgres,
+  reviewId: string,
+): Promise<void> {
+  await db.pool.query(
+    `update reviews
+              set status='REJECTED',
+                  last_error='PROMOTION_PROVENANCE_ATTACH_FAILED',
+                  updated_at=now()
+            where id=$1 and status='PENDING'`,
+    [reviewId],
+  );
 }

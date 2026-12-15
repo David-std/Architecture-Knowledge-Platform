@@ -1,6 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { Postgres } from "@akp/postgres";
+import {
+  createWebSession,
+  revokeWebSession,
+  type Postgres,
+} from "@akp/postgres";
 import { actorOf, audit, serializeEffectiveScopes } from "../auth.js";
 
 function hash(value: string): string {
@@ -51,23 +55,15 @@ export function registerWebAuthRoutes(
       const sessionToken = randomBytes(32).toString("base64url");
       const csrfToken = randomBytes(32).toString("base64url");
       const scopes = serializeEffectiveScopes(actor);
-      const result = await db.pool.query(
-        `
-      insert into web_sessions(
-        user_id,token_hash,csrf_hash,expires_at,user_agent,remote_address,scopes
-      ) values($1,$2,$3,now()+make_interval(mins => $4),$5,$6,$7::jsonb)
-      returning id,expires_at,created_at
-      `,
-        [
-          actor.id,
-          hash(sessionToken),
-          hash(csrfToken),
-          durationMinutes,
-          request.headers["user-agent"] ?? null,
-          request.ip,
-          JSON.stringify(scopes),
-        ],
-      );
+      const session = await createWebSession(db, {
+        userId: actor.id,
+        tokenHash: hash(sessionToken),
+        csrfHash: hash(csrfToken),
+        durationMinutes,
+        userAgent: request.headers["user-agent"] ?? null,
+        remoteAddress: request.ip,
+        scopesJson: JSON.stringify(scopes),
+      });
       const maxAge = durationMinutes * 60;
       reply.header("set-cookie", [
         cookie("akp_session", sessionToken, maxAge, true),
@@ -78,11 +74,11 @@ export function registerWebAuthRoutes(
         request,
         "web_session.create",
         "web_session",
-        String(result.rows[0]?.id),
+        String(session?.id),
       );
       return reply.code(201).send({
-        id: result.rows[0]?.id,
-        expiresAt: result.rows[0]?.expires_at,
+        id: session?.id,
+        expiresAt: session?.expires_at,
         csrfToken,
         authenticationKind: "WEB_SESSION",
       });
@@ -117,10 +113,7 @@ export function registerWebAuthRoutes(
     if (!actor?.sessionId) {
       return reply.code(409).send({ code: "WEB_SESSION_REQUIRED" });
     }
-    await db.pool.query(
-      "update web_sessions set revoked_at=now() where id=$1",
-      [actor.sessionId],
-    );
+    await revokeWebSession(db, actor.sessionId);
     reply.header("set-cookie", [
       cookie("akp_session", "", 0, true),
       cookie("akp_csrf", "", 0, false),

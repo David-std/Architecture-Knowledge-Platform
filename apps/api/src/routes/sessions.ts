@@ -1,3 +1,4 @@
+import { briefBootstrap } from "../bootstrap-brief.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OpenTelemetryBridge } from "@akp/observability";
@@ -25,14 +26,19 @@ import {
   updateWorkspaceWorkContext,
   getActiveKnowledgeProfileRevision,
   assertWorkspaceContextRevisionCurrent,
+  attachPromotionProvenance,
   isWorkspaceWorkKey,
   listWorkspaceHandoffsForRecipient,
   listWorkspaceOfflineDrafts,
   listWorkspaceSessionsForParticipant,
   linkDecisionCandidateReviewInTransaction,
+  lockPendingPromotionReview,
   PostgresAuthorizationPort,
+  rejectUnattachedPromotionReview,
   resolveAuthorizedVaultScope,
   revokeAgentProcessPrincipal,
+  vaultProjectExists,
+  withPostgresTransaction,
   workspaceSessionSnapshot,
   workspacePromotionEvidence,
   validateDecisionPromotionCandidate,
@@ -69,9 +75,23 @@ const USER_EVENT_TYPES = new Set([
   "NOTE",
 ]);
 
+const MIN_LEASE_SECONDS = 15;
+const MAX_LEASE_SECONDS = 900;
+/** States the accepted lease range so a client can correct its request. */
+const INVALID_CLAIM_LEASE = {
+  code: "INVALID_CLAIM_LEASE",
+  message: `leaseSeconds must be an integer from ${MIN_LEASE_SECONDS} to ${MAX_LEASE_SECONDS}.`,
+  minSeconds: MIN_LEASE_SECONDS,
+  maxSeconds: MAX_LEASE_SECONDS,
+} as const;
+
 function boundedLeaseSeconds(value: unknown): number | null {
   const candidate = Number(value ?? 120);
-  if (!Number.isInteger(candidate) || candidate < 15 || candidate > 900) {
+  if (
+    !Number.isInteger(candidate) ||
+    candidate < MIN_LEASE_SECONDS ||
+    candidate > MAX_LEASE_SECONDS
+  ) {
     return null;
   }
   return candidate;
@@ -245,7 +265,7 @@ export function registerSessionRoutes(
   );
 
   app.get<{
-    Querystring: { spaceId?: string; vaultId?: string };
+    Querystring: { spaceId?: string; vaultId?: string; view?: string };
   }>(
     "/v1/workspace/handoffs/inbox",
     {
@@ -261,6 +281,10 @@ export function registerSessionRoutes(
       const vaultId = request.query.vaultId?.trim();
       if (!spaceId || !vaultId) {
         return reply.code(400).send({ code: "VAULT_SCOPE_REQUIRED" });
+      }
+      const view = request.query.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_HANDOFF_VIEW" });
       }
       if (
         !unrestrictedSpaceIdsForPermission(actor, "knowledge:read").includes(
@@ -294,12 +318,21 @@ export function registerSessionRoutes(
           .code(code === "VAULT_SCOPE_NOT_FOUND" ? 404 : 403)
           .send({ code });
       }
+      const handoffs = await listWorkspaceHandoffsForRecipient(db, {
+        actorId: actor.id,
+        principalId: actor.principalId,
+        spaceId,
+        vaultId,
+      });
+      // BRIEF leaves out the full revision set each handoff was written
+      // against; its hash stays, and importing a handoff reads the stored set.
       return {
-        handoffs: await listWorkspaceHandoffsForRecipient(db, {
-          actorId: actor.id,
-          spaceId,
-          vaultId,
-        }),
+        handoffs:
+          view === "BRIEF"
+            ? handoffs.map(
+                ({ contextRevision: _revision, ...handoff }) => handoff,
+              )
+            : handoffs,
       };
     },
   );
@@ -360,12 +393,13 @@ export function registerSessionRoutes(
         });
       }
       if (request.body.projectId) {
-        const project = await db.pool.query(
-          `select id from projects
-             where id=$1 and space_id=$2 and vault_id=$3`,
-          [request.body.projectId, spaceId, vaultId],
-        );
-        if (!project.rowCount) {
+        if (
+          !(await vaultProjectExists(db, {
+            projectId: request.body.projectId,
+            spaceId,
+            vaultId,
+          }))
+        ) {
           return reply.code(404).send({ code: "PROJECT_NOT_FOUND" });
         }
       }
@@ -457,6 +491,7 @@ export function registerSessionRoutes(
       intent?: string;
       packetMode?: "COMPACT_AGENT_PACKET" | "FULL_CONTEXT_PACKET";
       objectRefId?: string;
+      view?: "FULL" | "BRIEF";
     };
   }>(
     "/v1/sessions/:id/bootstrap",
@@ -488,6 +523,10 @@ export function registerSessionRoutes(
         !["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"].includes(packetMode)
       ) {
         return reply.code(400).send({ code: "INVALID_BOOTSTRAP_PACKET_MODE" });
+      }
+      const view = request.body?.view ?? "FULL";
+      if (view !== "FULL" && view !== "BRIEF") {
+        return reply.code(400).send({ code: "INVALID_BOOTSTRAP_VIEW" });
       }
       const query = request.body?.query?.trim();
       if (query && Buffer.byteLength(query, "utf8") > 4096) {
@@ -697,12 +736,15 @@ export function registerSessionRoutes(
           `${session.contextRevisionSetHash}:${effectiveAuthorizationRevision}`,
         )
         .digest("hex");
-      return {
+      const full = {
         ...result,
         sharedRevisionSetHash: result.revisionSetHash,
         effectiveRevisionSetHash,
         contextRevisionSet: effectiveContextRevisionSet,
       };
+      return view === "BRIEF"
+        ? briefBootstrap(full as unknown as Record<string, unknown>)
+        : full;
     },
   );
 
@@ -898,93 +940,82 @@ export function registerSessionRoutes(
           })),
         },
       };
-      const promotionClient = await db.pool.connect();
       let promotionEvent: Record<string, unknown>;
       try {
-        await promotionClient.query("begin");
-        const lockedReview = await promotionClient.query(
-          "select id from reviews where id=$1 and author_id=$2 and status='PENDING' for update",
-          [created.reviewId, actor.id],
-        );
-        if (lockedReview.rowCount !== 1) {
-          throw new Error("PROMOTION_REVIEW_NOT_PENDING");
-        }
-        if (decisionCandidate && decisionCapturedEventId) {
-          await linkDecisionCandidateReviewInTransaction(promotionClient, {
-            candidateId: decisionCandidate.id,
-            sessionId: session.id,
-            capturedEventId: decisionCapturedEventId,
-            reviewId: created.reviewId,
-          });
-        }
-        const insertedEvent = await appendWorkspaceEventInTransaction(
-          promotionClient,
-          {
-            sessionId: session.id,
-            actorId: actor.id,
-            actorPrincipalId: actor.principalId,
-            eventType: "PROMOTION_REQUESTED",
-            payload: {
-              reviewId: created.reviewId,
-              evidenceEventIds,
-              evidenceVersions,
-              revisionSetHash: session.contextRevisionSetHash,
-              requestedPaths: changes.map((change) => change.path),
-              ...promotionSemantics,
-            },
+        promotionEvent = await withPostgresTransaction(
+          db,
+          async (promotionClient) => {
+            if (
+              !(await lockPendingPromotionReview(promotionClient, {
+                reviewId: created.reviewId,
+                authorId: actor.id,
+              }))
+            ) {
+              throw new Error("PROMOTION_REVIEW_NOT_PENDING");
+            }
+            if (decisionCandidate && decisionCapturedEventId) {
+              await linkDecisionCandidateReviewInTransaction(promotionClient, {
+                candidateId: decisionCandidate.id,
+                sessionId: session.id,
+                capturedEventId: decisionCapturedEventId,
+                reviewId: created.reviewId,
+              });
+            }
+            const insertedEvent = await appendWorkspaceEventInTransaction(
+              promotionClient,
+              {
+                sessionId: session.id,
+                actorId: actor.id,
+                actorPrincipalId: actor.principalId,
+                eventType: "PROMOTION_REQUESTED",
+                payload: {
+                  reviewId: created.reviewId,
+                  evidenceEventIds,
+                  evidenceVersions,
+                  revisionSetHash: session.contextRevisionSetHash,
+                  requestedPaths: changes.map((change) => change.path),
+                  ...promotionSemantics,
+                },
+              },
+            );
+            const provenanceAttached = await attachPromotionProvenance(
+              promotionClient,
+              {
+                reviewId: created.reviewId,
+                manifestJson: JSON.stringify({
+                  promotionRequest: {
+                    sessionId: session.id,
+                    promotionEventId: String(insertedEvent.id),
+                    evidenceEventIds,
+                    evidenceVersions,
+                    revisionSetHash: session.contextRevisionSetHash,
+                    ...promotionSemantics,
+                  },
+                  ...(decisionCandidate && decisionCapturedEventId
+                    ? {
+                        decisionWorkflow: {
+                          candidateId: decisionCandidate.id,
+                          capturedEventId: decisionCapturedEventId,
+                          decisionAuthorityPrincipalId:
+                            decisionCandidate.decisionAuthorityPrincipalId,
+                        },
+                      }
+                    : {}),
+                }),
+                authorId: actor.id,
+              },
+            );
+            if (!provenanceAttached) {
+              throw new Error("PROMOTION_PROVENANCE_ATTACH_FAILED");
+            }
+            return insertedEvent;
           },
         );
-        const provenanceUpdate = await promotionClient.query(
-          `update reviews
-              set impact_manifest =
-                impact_manifest || $2::jsonb,
-                  updated_at=now()
-            where id=$1 and author_id=$3 and status='PENDING'`,
-          [
-            created.reviewId,
-            JSON.stringify({
-              promotionRequest: {
-                sessionId: session.id,
-                promotionEventId: String(insertedEvent.id),
-                evidenceEventIds,
-                evidenceVersions,
-                revisionSetHash: session.contextRevisionSetHash,
-                ...promotionSemantics,
-              },
-              ...(decisionCandidate && decisionCapturedEventId
-                ? {
-                    decisionWorkflow: {
-                      candidateId: decisionCandidate.id,
-                      capturedEventId: decisionCapturedEventId,
-                      decisionAuthorityPrincipalId:
-                        decisionCandidate.decisionAuthorityPrincipalId,
-                    },
-                  }
-                : {}),
-            }),
-            actor.id,
-          ],
-        );
-        if (provenanceUpdate.rowCount !== 1) {
-          throw new Error("PROMOTION_PROVENANCE_ATTACH_FAILED");
-        }
-        await promotionClient.query("commit");
-        promotionEvent = insertedEvent;
       } catch {
-        await promotionClient.query("rollback");
-        await db.pool.query(
-          `update reviews
-              set status='REJECTED',
-                  last_error='PROMOTION_PROVENANCE_ATTACH_FAILED',
-                  updated_at=now()
-            where id=$1 and status='PENDING'`,
-          [created.reviewId],
-        );
+        await rejectUnattachedPromotionReview(db, created.reviewId);
         return reply
           .code(409)
           .send({ code: "PROMOTION_PROVENANCE_ATTACH_FAILED" });
-      } finally {
-        promotionClient.release();
       }
       workspaceTelemetry.counter("akp.workspace.promotions_total", 1, {
         outcome: "PENDING_REVIEW",
@@ -1171,7 +1202,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const claim = await claimWorkspaceWork(db, {
         sessionId: session.id,
@@ -1235,7 +1266,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const claim = await heartbeatWorkspaceWork(db, {
         sessionId: session.id,
@@ -1331,6 +1362,7 @@ export function registerSessionRoutes(
       blockers?: string[];
       changedResourceRefs?: string[];
       evidenceRefs?: string[];
+      testOutcomes?: string[];
       questions?: string[];
       note?: string;
     };
@@ -1369,7 +1401,7 @@ export function registerSessionRoutes(
       }
       const leaseSeconds = boundedLeaseSeconds(request.body.leaseSeconds);
       if (!leaseSeconds) {
-        return reply.code(400).send({ code: "INVALID_CLAIM_LEASE" });
+        return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
       const note = request.body.note?.trim();
       if (note && Buffer.byteLength(note, "utf8") > 2048) {
@@ -1382,6 +1414,7 @@ export function registerSessionRoutes(
         request.body.blockers,
         request.body.changedResourceRefs,
         request.body.evidenceRefs,
+        request.body.testOutcomes,
         request.body.questions,
       ].some((value) => value !== undefined);
       const summary = structuredRequested
@@ -1400,6 +1433,11 @@ export function registerSessionRoutes(
         100,
         1_000,
       );
+      const testOutcomes = boundedHandoffList(
+        request.body.testOutcomes,
+        50,
+        2_000,
+      );
       const questions = boundedHandoffList(request.body.questions, 50, 2_000);
       const handoff =
         structuredRequested &&
@@ -1409,6 +1447,7 @@ export function registerSessionRoutes(
         blockers &&
         changedResourceRefs &&
         evidenceRefs &&
+        testOutcomes &&
         questions
           ? {
               summary,
@@ -1417,6 +1456,7 @@ export function registerSessionRoutes(
               blockers,
               changedResourceRefs,
               evidenceRefs,
+              testOutcomes,
               questions,
             }
           : null;

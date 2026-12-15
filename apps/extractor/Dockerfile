@@ -17,6 +17,7 @@ RUN apt-get update \
        ffmpeg \
        poppler-utils \
        tesseract-ocr \
+       tesseract-ocr-spa \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml uv.lock ./

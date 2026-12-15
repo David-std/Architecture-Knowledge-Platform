@@ -52,6 +52,7 @@ describe("retrievalSettingsFromForm", () => {
           agentMinimumTrust: "HUMAN_REVIEWED",
           agentFlaggedSources: "EXCLUDE",
           hybridFusion: "WEIGHTED_RRF",
+          adaptiveAlpha: "on",
           weight_lexical: "2,5",
           weight_vector: "0.5",
           weight_exact: "",
@@ -62,6 +63,7 @@ describe("retrievalSettingsFromForm", () => {
       agents: { minimumTrust: "HUMAN_REVIEWED", flaggedSources: "EXCLUDE" },
       hybrid: {
         fusion: "WEIGHTED_RRF",
+        adaptiveAlpha: true,
         weights: { lexical: 2.5, vector: 0.5 },
       },
     });

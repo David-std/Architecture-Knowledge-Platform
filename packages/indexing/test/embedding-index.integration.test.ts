@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Postgres } from "@akp/postgres";
 import {
   embeddingPassageInputHash,
+  embeddingPassageText,
   withEmbeddingPassageContext,
 } from "@akp/retrieval";
 import type {
@@ -332,6 +333,121 @@ describe("buildEmbeddingIndex PostgreSQL integration", () => {
   );
 
   it.skipIf(!databaseUrl)(
+    "builds document-context inputs that the database recomputes exactly",
+    async () => {
+      const fixture = await createFixture(databaseUrl!);
+      const base = stubProvider({ descriptor: descriptor() });
+      const contextual = withEmbeddingPassageContext(
+        base,
+        "document-context-v1",
+      );
+      const strategy = contextual.descriptor.inputStrategy;
+      const revision1 = "embedding-index-revision-1";
+      const options = {
+        spaceId: fixture.spaceId,
+        vaultId: fixture.vaultId,
+        corpusRevision: revision1,
+        provider: contextual,
+      };
+      const leadBody =
+        "Supply agreement between\tNorthwind  Clinic\r\nand Example Supplies é\u{1F680}.";
+      try {
+        await prepareRevision(fixture, revision1);
+        await fixture.db.pool.query(
+          "update knowledge_units set body=$1 where id=$2",
+          [leadBody, fixture.unitIds[0]],
+        );
+        await fixture.db.pool.query(
+          "update knowledge_units set heading_path=$1,locator=$2 where id=$3",
+          [
+            ["Embedding index fixture", "Machine extract"],
+            JSON.stringify({ page: 7, sheet: "Rates", table: 2.0, row: "4" }),
+            fixture.unitIds[1],
+          ],
+        );
+        const first = await buildEmbeddingIndex(fixture.db, {
+          ...options,
+          activate: true,
+        });
+        expect(first.embeddingsCreated).toBe(2);
+        expect(first.activated).toBe(true);
+        expect(base.inputs.flat()).toEqual([
+          `Document: Embedding index fixture\n\n${leadBody}`,
+          [
+            "Document: Embedding index fixture",
+            "About: Supply agreement between Northwind Clinic and Example Supplies é\u{1F680}.",
+            "Location: page 7, sheet Rates, table 2",
+            "Section: Machine extract",
+            "",
+            "A unit about enrolment rules.",
+          ].join("\n"),
+        ]);
+        const rows = await fixture.db.pool.query<{
+          sql_text: string;
+          body: string;
+          title: string;
+          heading_path: string[];
+          locator: unknown;
+          lead: string;
+        }>(
+          `select akp_embedding_unit_input_text($1,u.id,d.title,u.heading_path,u.body,u.locator) sql_text,u.body,d.title,
+                  u.heading_path,u.locator,akp_embedding_document_lead(u.id) lead
+             from knowledge_units u join knowledge_documents d on d.id=u.document_id
+            where u.document_id=$2 and u.corpus_revision=$3`,
+          [strategy, fixture.documentId, revision1],
+        );
+        expect(rows.rows).toHaveLength(2);
+        for (const row of rows.rows)
+          expect(row.sql_text).toBe(
+            embeddingPassageText(
+              {
+                body: row.body,
+                title: row.title,
+                headingPath: row.heading_path,
+                locator: row.locator,
+                documentLead: row.lead,
+              },
+              strategy,
+            ),
+          );
+        // Body-only and title-heading inputs of the same units are unchanged.
+        const legacy = await fixture.db.pool.query<{ same: boolean }>(
+          `select bool_and(
+                    akp_embedding_unit_input_text('passage-prefix-v1',u.id,d.title,u.heading_path,u.body,u.locator)=u.body
+                and akp_embedding_unit_input_text($2,u.id,d.title,u.heading_path,u.body,u.locator)=
+                    akp_embedding_passage_input_text($2,d.title,u.heading_path,u.body)
+                  ) same
+             from knowledge_units u join knowledge_documents d on d.id=u.document_id
+            where u.document_id=$1`,
+          [fixture.documentId, "passage-prefix-v1+title-heading-v1"],
+        );
+        expect(legacy.rows[0]?.same).toBe(true);
+
+        // Changing only the lead paragraph invalidates every passage quoting it.
+        const revision2 = "embedding-index-revision-2";
+        await prepareRevision(fixture, revision2);
+        await fixture.db.pool.query(
+          "update knowledge_units set body='Supply agreement with Other Supplies.' where document_id=$1 and corpus_revision=$2 and unit_key='paragraph-1'",
+          [fixture.documentId, revision2],
+        );
+        const next = await buildEmbeddingIndex(fixture.db, {
+          ...options,
+          corpusRevision: revision2,
+          activate: true,
+        });
+        expect(next.embeddingsCreated).toBe(2);
+        expect(next.embeddingsReused).toBe(0);
+        expect(base.inputs.flat().at(-1)).toContain(
+          "About: Supply agreement with Other Supplies.",
+        );
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(!databaseUrl)(
     "binds contextual generations and reuse to exact metadata/body inputs",
     async () => {
       const fixture = await createFixture(databaseUrl!);
@@ -456,6 +572,40 @@ describe("buildEmbeddingIndex PostgreSQL integration", () => {
             embedding: vector(4, 0.2),
           }),
         ).rejects.toThrow(/EMBEDDING_INPUT_HASH_MISMATCH/);
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(!databaseUrl)(
+    "embeds a superseded edition so it stays reachable by meaning",
+    async () => {
+      if (!databaseUrl) return;
+      const fixture = await createFixture(databaseUrl);
+      const provider = stubProvider({ descriptor: descriptor() });
+      const revision = "embedding-index-revision-1";
+      try {
+        await prepareRevision(fixture, revision);
+        await fixture.db.pool.query(
+          `update knowledge_documents set lifecycle='SUPERSEDED' where id=$1`,
+          [fixture.documentId],
+        );
+        await fixture.db.pool.query(
+          `update knowledge_units set lifecycle='SUPERSEDED' where document_id=$1`,
+          [fixture.documentId],
+        );
+        const built = await buildEmbeddingIndex(fixture.db, {
+          spaceId: fixture.spaceId,
+          vaultId: fixture.vaultId,
+          corpusRevision: revision,
+          provider,
+          activate: false,
+        });
+        expect(built.generation.status).toBe("READY");
+        expect(built.unitCount).toBe(2);
+        expect(built.embeddingsCreated).toBe(2);
       } finally {
         await cleanupFixture(fixture);
       }

@@ -209,3 +209,89 @@ def test_transcription_request_cannot_override_configured_endpoint(
 
     assert artifact.paragraphs
     assert _TranscriptionHandler.request_path == "/v1/audio/transcriptions"
+
+
+def _word(text: str, confidence: float, index: int) -> dict[str, Any]:
+    return {
+        "text": text,
+        "confidence": confidence,
+        "left": 10 * index,
+        "top": 10,
+        "width": 8,
+        "height": 8,
+        "block_num": index,
+        "par_num": 1,
+        "line_num": 1,
+        "word_num": 1,
+    }
+
+
+def test_layout_pass_replaces_a_page_only_when_it_reads_more_confident_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.adapters import ocr_local
+
+    source = tmp_path / "figure.png"
+    Image.new("RGB", (200, 100), "white").save(source)
+    calls: list[tuple[str, int]] = []
+
+    def fake_tsv(path: Path, *, language: str | None, psm: int) -> list[Any]:
+        calls.append((path.name, psm))
+        if path.name.startswith("layout-"):
+            return [_word(label, 91, i) for i, label in enumerate(["Reception", "Pharmacy"])]
+        return [_word("Floor", 88, 0)]
+
+    monkeypatch.setattr(ocr_local, "_tool", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(ocr_local, "_tesseract_tsv", fake_tsv)
+    monkeypatch.setattr(ocr_local, "_installed_tesseract_languages", lambda: {"eng"})
+
+    artifact = TesseractOcrAdapter().extract(_request(source, "image/png"))
+    assert "Pharmacy" in artifact.text_content()
+    assert "Floor" not in artifact.text_content()
+    assert artifact.pages[0].metadata["ocr_pass"] == "layout"
+    assert calls == [("figure.png", 6), ("layout-figure.png", 3)]
+
+    calls.clear()
+    plain = TesseractOcrAdapter().extract(
+        _request(source, "image/png", ocr_layout_pass=False)
+    )
+    assert "Floor" in plain.text_content()
+    assert calls == [("figure.png", 6)]
+
+
+def test_ocr_language_follows_the_document_language_when_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.adapters import ocr_local
+
+    monkeypatch.setattr(ocr_local, "_installed_tesseract_languages", lambda: {"eng", "spa"})
+    assert ocr_local._ocr_language(None, "es") == "spa+eng"
+    assert ocr_local._ocr_language(None, "en") == "eng"
+    assert ocr_local._ocr_language("deu", "es") == "deu"
+    assert ocr_local._ocr_language(None, None) is None
+    monkeypatch.setattr(ocr_local, "_installed_tesseract_languages", lambda: {"eng"})
+    # A missing model falls back to Tesseract's default rather than failing.
+    assert ocr_local._ocr_language(None, "es") is None
+
+
+def test_layout_pass_reads_labels_enclosed_in_boxes(tmp_path: Path) -> None:
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract system binary is not installed in this environment")
+
+    source = tmp_path / "plan.png"
+    image = Image.new("RGB", (1200, 800), "white")
+    draw = ImageDraw.Draw(image)
+    draw.text((40, 40), "Ground floor plan", fill="black", font=_font(36))
+    for (x, y), fill, label in [
+        ((60, 120), "#bfdbfe", "Reception"),
+        ((400, 120), "#fecaca", "Theatre"),
+        ((60, 420), "#e5e7eb", "Waiting"),
+        ((400, 420), "#fde68a", "Pharmacy"),
+    ]:
+        draw.rectangle((x, y, x + 340, y + 300), fill=fill, outline="#1e3a8a", width=5)
+        draw.text((x + 50, y + 130), label, fill="black", font=_font(36))
+    image.save(source)
+
+    text = TesseractOcrAdapter().extract(_request(source, "image/png")).text_content()
+    for label in ("Reception", "Theatre", "Waiting", "Pharmacy"):
+        assert label in text

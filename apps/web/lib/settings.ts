@@ -19,6 +19,7 @@ export interface RetrievalSettings {
   };
   hybrid?: {
     fusion?: "RRF" | "WEIGHTED_RRF";
+    adaptiveAlpha?: boolean;
     weights?: Partial<Record<HybridChannel, number>>;
   };
 }
@@ -118,6 +119,9 @@ export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
   const hybrid: NonNullable<RetrievalSettings["hybrid"]> = {};
   const fusion = text(form, "hybridFusion");
   if (fusion === "RRF" || fusion === "WEIGHTED_RRF") hybrid.fusion = fusion;
+  const adaptiveAlpha = text(form, "adaptiveAlpha");
+  if (adaptiveAlpha === "on" || adaptiveAlpha === "off")
+    hybrid.adaptiveAlpha = adaptiveAlpha === "on";
   const weights: Partial<Record<HybridChannel, number>> = {};
   for (const channel of HYBRID_CHANNELS) {
     const weight = decimal(form, `weight_${channel}`);
@@ -164,6 +168,11 @@ export const MODEL_ROLE_INFO: Record<
     label: "Clasificador de documentos",
     description:
       "Propone los tipos de conocimiento de cada documento ingerido según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
+  },
+  RELATION_EXTRACTOR: {
+    label: "Extractor de relaciones",
+    description:
+      "Propone en el borrador de cada documento ingerido las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
   },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",

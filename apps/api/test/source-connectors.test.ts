@@ -141,6 +141,22 @@ describe("source connector webhook signatures", () => {
     ).toBe(true);
   });
 
+  it("rejects a Jira filter that orders results itself", () => {
+    const registration = (jql: string) =>
+      ProviderSourceConnectorRegistrationSchema.safeParse({
+        spaceId: "11111111-1111-4111-8111-111111111111",
+        vaultId: "22222222-2222-4222-8222-222222222222",
+        connectorKey: "jira-main",
+        provider: "jira",
+        credentialRef: "AKP_JIRA_CREDENTIAL",
+        baseUrl: "https://architecture-team.atlassian.net",
+        jql,
+      }).success;
+    expect(registration("project = KAN")).toBe(true);
+    expect(registration("project = KAN ORDER BY updated ASC")).toBe(false);
+    expect(registration("project = KAN order  by key")).toBe(false);
+  });
+
   it("accepts only allowlisted Jira Cloud and Linear provider endpoints", () => {
     expect(
       ProviderSourceConnectorRegistrationSchema.safeParse({
@@ -197,6 +213,65 @@ describe("source connector webhook signatures", () => {
         }).success,
       ).toBe(false);
     }
+  });
+
+  it("accepts GitHub repository lists only against the single allowlisted API origin", () => {
+    const github = (overrides: Record<string, unknown>) =>
+      ProviderSourceConnectorRegistrationSchema.safeParse({
+        spaceId: "11111111-1111-4111-8111-111111111111",
+        vaultId: "22222222-2222-4222-8222-222222222222",
+        connectorKey: "github-main",
+        provider: "github",
+        credentialRef: "AKP_GITHUB_CREDENTIAL",
+        repositories: ["acme/sandbox", "Acme/other.repo"],
+        ...overrides,
+      }).success;
+    expect(github({})).toBe(true);
+    expect(github({ authorizationScheme: "BEARER" })).toBe(true);
+    expect(github({ baseUrl: "https://api.github.com" })).toBe(true);
+    expect(github({ baseUrl: "https://api.github.com/" })).toBe(true);
+    for (const baseUrl of [
+      "https://github.example.com/api/v3",
+      "http://api.github.com",
+      "https://api.github.com.evil.example",
+      "https://user:pw@api.github.com",
+      "https://api.github.com/graphql",
+      "https://api.github.com:8443",
+    ]) {
+      expect(github({ baseUrl })).toBe(false);
+    }
+    expect(github({ repositories: undefined })).toBe(false);
+    expect(github({ repositories: [] })).toBe(false);
+    for (const repository of [
+      "acme",
+      "acme/sandbox/issues",
+      "-acme/sandbox",
+      "acme/..",
+      "acme/sand box",
+      "https://github.com/acme/sandbox",
+    ]) {
+      expect(github({ repositories: [repository] })).toBe(false);
+    }
+    expect(github({ repositories: ["acme/sandbox", "ACME/Sandbox"] })).toBe(
+      false,
+    );
+    expect(github({ authorizationScheme: "BASIC" })).toBe(false);
+    expect(github({ authorizationScheme: "RAW" })).toBe(false);
+    expect(github({ jql: "project = KAN" })).toBe(false);
+    // GitHub deliveries carry no signed timestamp: polling only.
+    expect(github({ webhookSecretRef: "AKP_GITHUB_WEBHOOK_SECRET" })).toBe(
+      false,
+    );
+    expect(
+      ProviderSourceConnectorRegistrationSchema.safeParse({
+        spaceId: "11111111-1111-4111-8111-111111111111",
+        vaultId: "22222222-2222-4222-8222-222222222222",
+        connectorKey: "linear-main",
+        provider: "linear",
+        credentialRef: "AKP_LINEAR_CREDENTIAL",
+        repositories: ["acme/sandbox"],
+      }).success,
+    ).toBe(false);
   });
 
   it("stores credential references rather than provider secret values in the provider schema", () => {

@@ -15,8 +15,9 @@ import {
 
 import {
   baseEmbeddingInputStrategy,
+  EMBEDDING_PASSAGE_CONTEXTS,
   embeddingPassageContext,
-  TITLE_HEADING_INPUT_SUFFIX,
+  embeddingPassageContextSuffix,
   type EmbeddingPassageContext,
 } from "./embedding-input.js";
 
@@ -142,8 +143,12 @@ export function withEmbeddingPassageContext(
   context: EmbeddingPassageContext,
 ): EmbeddingProvider {
   if (context === "body-v1") return provider;
-  if (embeddingPassageContext(provider.descriptor.inputStrategy) === context)
-    return provider;
+  const current = embeddingPassageContext(provider.descriptor.inputStrategy);
+  if (current === context) return provider;
+  if (current !== "body-v1")
+    throw new EmbeddingProviderUnavailableError(
+      "The embedding provider already applies a different passage context",
+    );
   const configurationHash = createHash("sha256")
     .update(
       JSON.stringify([
@@ -155,7 +160,7 @@ export function withEmbeddingPassageContext(
   return {
     descriptor: {
       ...provider.descriptor,
-      inputStrategy: `${provider.descriptor.inputStrategy}${TITLE_HEADING_INPUT_SUFFIX}`,
+      inputStrategy: `${provider.descriptor.inputStrategy}${embeddingPassageContextSuffix(context)}`,
       configurationHash,
     },
     embed: (texts, request) => provider.embed(texts, request),
@@ -166,12 +171,12 @@ function configuredPassageContext(
   env: EmbeddingProviderEnvironment,
 ): EmbeddingPassageContext {
   const value = env.AKP_EMBEDDING_PASSAGE_CONTEXT?.trim() || "body-v1";
-  if (value !== "body-v1" && value !== "title-heading-v1") {
+  if (!(EMBEDDING_PASSAGE_CONTEXTS as readonly string[]).includes(value)) {
     throw new EmbeddingProviderUnavailableError(
       "AKP_EMBEDDING_PASSAGE_CONTEXT is unsupported",
     );
   }
-  return value;
+  return value as EmbeddingPassageContext;
 }
 
 function descriptorDifference(
@@ -311,6 +316,61 @@ function configuredOpenAIProvider(
   });
 }
 
+/** Loopback Ollama endpoints a knowledge base may choose for embeddings. */
+export const LOCAL_EMBEDDING_BASE_URLS = [
+  "http://127.0.0.1:11434",
+  "http://127.0.0.1:11439",
+] as const;
+const OLLAMA_CONFIGURATION_PREFIX = "ollama-local-v1@";
+
+export interface VaultOllamaEmbeddingChoice {
+  model: string;
+  modelDigest: string;
+  baseUrl: string;
+  dimensions: number;
+}
+
+/**
+ * A knowledge base's chosen local Ollama embedding model. The endpoint is
+ * part of the generation's configuration version, so the index records which
+ * server and model produced its vectors and queries can reach the same one.
+ */
+export function createOllamaEmbeddingProvider(
+  choice: VaultOllamaEmbeddingChoice,
+  env: EmbeddingProviderEnvironment = process.env,
+): OpenAICompatibleEmbeddingAdapter {
+  if (
+    !(LOCAL_EMBEDDING_BASE_URLS as readonly string[]).includes(choice.baseUrl)
+  )
+    throw new EmbeddingProviderUnavailableError(
+      "Ollama embedding models must be served on a loopback endpoint",
+    );
+  return new OpenAICompatibleEmbeddingAdapter({
+    baseUrl: choice.baseUrl,
+    model: choice.model,
+    modelRevision: choice.modelDigest,
+    dimensions: choice.dimensions,
+    normalization: "l2",
+    inputStrategy: "none",
+    configurationVersion: `${OLLAMA_CONFIGURATION_PREFIX}${choice.baseUrl}`,
+    timeoutMs: positiveInteger(
+      env.AKP_EMBEDDING_TIMEOUT_MS,
+      "AKP_EMBEDDING_TIMEOUT_MS",
+      30_000,
+    ),
+    maxBatchSize: positiveInteger(
+      env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+      "AKP_EMBEDDING_MAX_BATCH_SIZE",
+      64,
+    ),
+    maxRetries: nonNegativeInteger(
+      env.AKP_EMBEDDING_MAX_RETRIES,
+      "AKP_EMBEDDING_MAX_RETRIES",
+      2,
+    ),
+  });
+}
+
 /**
  * Resolve the explicitly selected indexing provider. There is deliberately no
  * production default: an unset provider means that vector generation is not
@@ -377,6 +437,22 @@ export function createEmbeddingProviderForGeneration(
         16,
       ),
     });
+  } else if (
+    generation.provider === "openai-compatible-http" &&
+    generation.configurationVersion.startsWith(OLLAMA_CONFIGURATION_PREFIX)
+  ) {
+    // A knowledge base's own Ollama choice: the index names its endpoint.
+    provider = createOllamaEmbeddingProvider(
+      {
+        model: generation.model,
+        modelDigest: generation.modelRevision,
+        baseUrl: generation.configurationVersion.slice(
+          OLLAMA_CONFIGURATION_PREFIX.length,
+        ),
+        dimensions: generation.dimensions,
+      },
+      env,
+    );
   } else if (generation.provider === "openai-compatible-http") {
     provider = configuredOpenAIProvider(env, {
       ...generation,
@@ -486,5 +562,34 @@ export class QueryEmbeddingService {
       }
     }
     return vector;
+  }
+
+  /**
+   * Passage vectors for text that is not in the index (for example a
+   * document's text at an earlier revision), from the same provider and with
+   * the same checks as a query vector.
+   */
+  async embedPassages(
+    passages: readonly string[],
+    generation: ActiveEmbeddingGenerationDescriptor,
+    signal?: AbortSignal,
+  ): Promise<number[][]> {
+    if (!passages.length) return [];
+    const provider = await this.resolveProvider(generation);
+    assertEmbeddingDescriptorCompatible(generation, provider.descriptor);
+    const vectors = await provider.embed(passages, {
+      role: "passage",
+      ...(signal ? { signal } : {}),
+    });
+    if (
+      vectors.length !== passages.length ||
+      vectors.some(
+        (vector) =>
+          vector.length !== generation.dimensions ||
+          vector.some((value) => !Number.isFinite(value)),
+      )
+    )
+      throw new Error("EMBEDDING_PASSAGE_VECTOR_INVALID");
+    return vectors;
   }
 }

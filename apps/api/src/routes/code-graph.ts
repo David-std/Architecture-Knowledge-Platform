@@ -5,6 +5,8 @@ import { z } from "zod";
 import {
   PostgresAuthorizationPort,
   PostgresFederatedGraphStore,
+  readProjectMetadata,
+  readProjectRootAndMetadata,
   type Postgres,
 } from "@akp/postgres";
 import {
@@ -302,17 +304,11 @@ async function projectMetadataRow(
   ) {
     throw new Error("CODE_PROJECT_NOT_FOUND_OR_UNAUTHORIZED");
   }
-  const result = await db.pool.query<{
-    root_path: string;
-    metadata: Record<string, unknown>;
-  }>(
-    `select root_path,metadata
-       from projects
-      where space_id=$1 and vault_id=$2 and slug=$3
-      limit 1`,
-    [context.authorization.spaceId, parsed.vaultId, parsed.slug],
-  );
-  const row = result.rows[0];
+  const row = await readProjectRootAndMetadata(db, {
+    spaceId: context.authorization.spaceId,
+    vaultId: parsed.vaultId,
+    slug: parsed.slug,
+  });
   if (!row) throw new Error("CODE_PROJECT_NOT_FOUND_OR_UNAUTHORIZED");
   return {
     rootPath: row.root_path,
@@ -469,14 +465,11 @@ async function projectFencedCommit(
     throw new Error("CODE_PROJECT_NOT_FOUND_OR_UNAUTHORIZED");
   }
 
-  const result = await db.pool.query<{ metadata: Record<string, unknown> }>(
-    `select metadata
-       from projects
-      where space_id=$1 and vault_id=$2 and slug=$3
-      limit 1`,
-    [context.authorization.spaceId, parsed.vaultId, parsed.slug],
-  );
-  const metadata = result.rows[0]?.metadata;
+  const metadata = await readProjectMetadata(db, {
+    spaceId: context.authorization.spaceId,
+    vaultId: parsed.vaultId,
+    slug: parsed.slug,
+  });
   const projectCommit =
     metadata &&
     typeof metadata.commit === "string" &&

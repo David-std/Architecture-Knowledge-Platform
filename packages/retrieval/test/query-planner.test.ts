@@ -49,6 +49,53 @@ describe("query planner", () => {
     });
   });
 
+  it("derives intent from the query shape so routing and shape agree", () => {
+    const cases = [
+      "What is the difference between a loan and a hold?",
+      "Haz una síntesis de las quejas recibidas.",
+      "Trace which documents rely on the old policy.",
+      "Which reports sit downstream of the nightly export?",
+      "verify the source of this claim",
+    ];
+    for (const query of cases) {
+      const plan = planQuery(query);
+      const shape = classifyQueryShape(query);
+      expect(plan.shape).toMatchObject(shape);
+    }
+    expect(planQuery(cases[0]!).intent).toBe("COMPARISON");
+    expect(planQuery(cases[1]!).intent).toBe("GLOBAL_SYNTHESIS");
+    expect(planQuery(cases[2]!).intent).toBe("IMPACT_ANALYSIS");
+    expect(planQuery(cases[3]!).intent).toBe("IMPACT_ANALYSIS");
+    expect(planQuery(cases[4]!).intent).toBe("SOURCE_VERIFICATION");
+  });
+
+  it("orders shape signals structurally: identifier, relation chain, comparison, corpus, code, source, process", () => {
+    // A literal identifier outranks every word-level cue.
+    expect(planQuery("verify the source of POL-07 impact").intent).toBe(
+      "EXACT_LOOKUP",
+    );
+    // A relation chain or comparison outranks code and source cue words.
+    expect(planQuery("trace the source of the file change").intent).toBe(
+      "IMPACT_ANALYSIS",
+    );
+    expect(planQuery("compare the source file versions").intent).toBe(
+      "COMPARISON",
+    );
+    // Source verification outranks a work-process cue.
+    expect(planQuery("verify the evidence for this task").intent).toBe(
+      "SOURCE_VERIFICATION",
+    );
+    expect(planQuery("who owns this workflow?").intent).toBe(
+      "WORKFLOW_EXECUTION",
+    );
+    // Runtime shape signals add context but do not select the intent.
+    expect(
+      planQuery("what are the opening hours?", {
+        queryShape: { multiHop: true, sourceVerification: true },
+      }).intent,
+    ).toBe("CONCEPTUAL");
+  });
+
   it("does not treat dependency vocabulary alone as impact analysis", () => {
     const policyRationale = planQuery(
       "Why do dependencies point inward toward domain policies?",
@@ -174,6 +221,46 @@ describe("query planner", () => {
     ).toEqual([]);
   });
 
+  it("only adds channels to the base retrievers, whatever the intent", () => {
+    const capabilities = {
+      vectorAvailable: true,
+      graphConsistent: true,
+      communityAvailable: true,
+      rawAllowed: true,
+      codeAdapterAvailable: true,
+      contextPackAvailable: true,
+    };
+    for (const intent of [
+      "EXACT_LOOKUP",
+      "CONCEPTUAL",
+      "COMPARISON",
+      "WORKFLOW_EXECUTION",
+      "SOURCE_VERIFICATION",
+      "PROJECT_CODE",
+      "GLOBAL_SYNTHESIS",
+      "IMPACT_ANALYSIS",
+    ] as const) {
+      for (const available of [capabilities, {}]) {
+        const plan = planQuery("requested information", intent, available);
+        expect(plan.channels).toEqual(
+          expect.arrayContaining(
+            available === capabilities
+              ? ["exact", "lexical", "vector"]
+              : ["exact", "lexical"],
+          ),
+        );
+      }
+    }
+    // A lookup that merely mentions an effect is misrouted to impact
+    // analysis; it keeps lexical recall and only gains the graph.
+    const misrouted = planQuery(
+      "How does heavy rain affect the garbage collection schedule?",
+      { capabilities },
+    );
+    expect(misrouted.intent).toBe("IMPACT_ANALYSIS");
+    expect(misrouted.channels).toEqual(["exact", "lexical", "graph", "vector"]);
+  });
+
   it("classifies Deep Spec query-shape signals independently from intent", () => {
     expect(
       classifyQueryShape(
@@ -264,7 +351,7 @@ describe("query planner", () => {
     });
 
     expect(plan.intent).toBe("IMPACT_ANALYSIS");
-    expect(plan.channels).toEqual(["exact"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.omittedChannels).toEqual(["graph"]);
     expect(plan.maxGraphHops).toBe(0);
   });
@@ -275,7 +362,7 @@ describe("query planner", () => {
       graphConsistent: false,
     });
 
-    expect(plan.channels).toEqual(["lexical"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.maxGraphHops).toBe(0);
     expect(plan.omittedChannels).toEqual(["vector", "graph"]);
   });
@@ -286,7 +373,7 @@ describe("query planner", () => {
       graphConsistent: false,
     });
 
-    expect(plan.channels).toEqual(["lexical"]);
+    expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.capabilities.vectorAvailable).toBe(false);
   });
 
@@ -321,7 +408,7 @@ describe("query planner", () => {
 
     expect(first).toEqual(second);
     expect(first.capabilities).toEqual(DEFAULT_QUERY_PLANNER_CAPABILITIES);
-    expect(first.channels).toEqual(["lexical"]);
+    expect(first.channels).toEqual(["exact", "lexical"]);
     expect(first.omittedChannels).toEqual(["vector", "graph"]);
   });
 });

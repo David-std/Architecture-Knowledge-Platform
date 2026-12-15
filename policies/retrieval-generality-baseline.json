@@ -439,11 +439,9 @@
       "/\\b(as[_ -]?of|historical|history|historico|histórico|historica|histórica|en fecha|at version|at revision)\\b/u",
       "/\\b(change|modify|cambiar|modificar|cambio)\\b[^\\n]{0,80}\\b(dependency|dependencies|dependencia|dependencias)\\b/u",
       "/\\b(code|codigo|código)\\b/u",
-      "/\\b(compare|comparison|comparar|versus| vs |diferencia)\\b/",
       "/\\b(compare|comparison|comparar|versus|diferencia|difference)\\b/u",
       "/\\b(current|currently|latest|active|effective|today|now|vigente|actual|actualmente|ultimo|último|ultima|última|activo|activa|efectivo|efectiva|hoy|ahora)\\b/u",
       "/\\b(explain|what|why|how|concept|define|describe|explica|que|qué|por que|por qué|como|cómo|concepto)\\b/u",
-      "/\\b(global|sintesis|panorama|todo el corpus)\\b/",
       "/\\b(global|synthesis|sintesis|síntesis|panorama|whole corpus|todo el corpus|corpus-wide)\\b/u",
       "/\\b(impact|impacto|affect|affects|affected|afecta|afectan|afectado|afectada|afectados|afectadas|blast radius|downstream|upstream|dependent|dependents|dependiente|dependientes)\\b/u",
       "/\\b(multi[- ]?hop|trace|traverse|dependency path|dependency chain|impact|impacto|afecta|dependenc|cadena|recorrido)\\b/u",
@@ -451,9 +449,7 @@
       "/\\b(repository|repositorio|class|clase|symbol|simbolo|símbolo|function|funcion|función|method|metodo|método|file|archivo|path|ruta|commit)\\b/u",
       "/\\b(show|find|locate|inspect|open|read|trace|implementation|implement|implemented|implements|call|calls|called|reference|references|referenced|where|line|lines|source file|source code|mostrar|buscar|ubicar|inspeccionar|abrir|leer|trazar|implementacion|implementación|implementa|llama|llamadas|referencia|referencias|donde|dónde|linea|línea|lineas|líneas)\\b/u",
       "/\\b(source|fuente|evidence|evidencia|verify|verification|verifica|citation|cita)\\b/u",
-      "/\\b(source|fuente|evidencia|verify|verifica|citation|cita)\\b/",
-      "/\\b(ticket|issue|jira|linear|work item|workitem|workflow|process|task|handoff|claim|incident|incidente|tarea|flujo|proceso)\\b/u",
-      "/\\b(workflow|flujo|pasos|proceso|ejecuta)\\b/"
+      "/\\b(ticket|issue|jira|linear|work item|workitem|workflow|process|task|handoff|claim|incident|incidente|tarea|flujo|proceso)\\b/u"
     ],
     "packages/retrieval/src/assertion-recall.ts": [
       "\" | \"",
@@ -466,6 +462,16 @@
       "`(${",
       "} & ${",
       "})`"
+    ],
+    "packages/retrieval/src/query-alpha.ts": [
+      "\"NFC\"",
+      "/[\"“«`][^\"“”«»`]+[\"”»`]/gu",
+      "/[\\p{L}\\p{N}]+(?:[-_./\\\\:][\\p{L}\\p{N}]+)*/gu",
+      "/[_./\\\\:]/u",
+      "/\\p{Ll}\\p{Lu}/u",
+      "/\\p{Lu}/gu",
+      "/\\p{L}/u",
+      "/\\p{N}/u"
     ]
   }
 }

@@ -54,6 +54,7 @@ Every optional provider still has runtime consumers, so none was removed:
 | Tesseract OCR                      | `adapters/ocr_local.py`, `registry.py`; extractor Dockerfile                                                           | Installed in the image; deterministic fallback for scans         |
 | Remote transcription (Whisper API) | `adapters/transcription.py`                                                                                            | `AKP_TRANSCRIPTION_ENDPOINT` / `_API_KEY`                        |
 | Image descriptions (vision model)  | `adapters/vision.py`, `ocr_local.py`; `source-markdown-renderer.ts` labels output                                      | `AKP_VISION_ENDPOINT` / `_MODEL` (default off)                   |
+| Visual page channel (SigLIP)       | `app/visual.py`; worker `visual-pages.ts`; API `retrieval/visual.ts`; table `visual_page_embeddings`                   | `AKP_VISUAL_PROVIDER` / `AKP_VISUAL_ENABLED` (default off)       |
 | Graphify                           | `packages/project-adapter/src/graphify*.ts`, `apps/worker/src/code-graph-refresh.ts`                                   | CODE graph only                                                  |
 | Local BGE reranker                 | `packages/retrieval/src/local-bge-reranker.ts`, `bounded-cross-encoder-rerank.ts`, `server.ts`                         | `AKP_BGE_RERANK_ENABLED` (default off)                           |
 | Local E5 embeddings                | `local-semantic-embedding.ts`, `embedding-provider-registry.ts`                                                        | Embedding generation configuration                               |
@@ -85,4 +86,63 @@ Done in the proposed order, one behaviour-preserving step per commit. The moves 
 | `POST /v1/search` adapter                                        | `apps/api/src/routes/search.ts` (415 lines)          |
 | `POST /v1/context` and generated packet reads                    | `apps/api/src/routes/context.ts`                     |
 
-**Not done: moving each channel's SQL into `@akp/postgres`.** The channel queries in `query-knowledge.ts` (exact, BM25, vector, graph, community, code) still build their SQL inline, mixed with authorization and truth filtering. Moving them is not a mechanical move: each channel needs its own behaviour freeze over the lexical-ranking, semantic, graph and temporal-truth integration suites, plus a decision on which policy stays in the API. This is the next S5.2 slice, and it is left for the owner.
+### Channel SQL in `@akp/postgres`
+
+Every query the retrieval engine issued now lives in `@akp/postgres`, behind typed functions that take one `KnowledgeRetrievalScope` (space, vaults, permitted paths, raw-source grants, search mode, trust floor). The engine keeps planning, query variants, truth filtering, graph path validation, PPR, fusion and admission wiring, and issues no SQL. It went from 3,136 to 2,221 lines.
+
+| Queries                                                           | Module now                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Scope predicates shared by every channel                          | `packages/postgres/src/knowledge-retrieval-scope.ts`             |
+| Index revisions, query-variant trace, document and unit hydration | `packages/postgres/src/knowledge-retrieval-records.ts`           |
+| Exact, lexical and BM25 channels                                  | `packages/postgres/src/knowledge-retrieval-lexical.ts`           |
+| Embedding generations and the vector channel                      | `packages/postgres/src/knowledge-retrieval-vector.ts`            |
+| Context-pack, raw-source and project-code channels                | `packages/postgres/src/knowledge-retrieval-document-channels.ts` |
+| Typed graph traversal, path documents and community routing       | `packages/postgres/src/knowledge-retrieval-graph.ts`             |
+
+The move was one channel group per commit. The SQL text is unchanged: a check compares every moved query with the one it replaced, and a capture of every query the engine sent during 19 Search, Context and retrieval integration suites (1,854 queries, 47 distinct texts) is identical before and after, with the same parameters apart from the random fixture names each run generates. The scope predicates now refuse a non-UUID vault id and the vector query a non-integer dimension, because both are inlined into SQL; the engine already rejected both earlier.
+
+The rest of the retrieval layer followed the same way, and `apps/api/src/retrieval/` now issues no SQL:
+
+| Queries                                                                                  | Module now                                               |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Warm-up configurations, community availability, vector generation readiness              | `packages/postgres/src/knowledge-retrieval-readiness.ts` |
+| As-of lexical revisions, documents by path, historical embedding generations             | `packages/postgres/src/knowledge-retrieval-as-of.ts`     |
+| Visual page match and page units                                                         | `packages/postgres/src/knowledge-retrieval-visual.ts`    |
+| Stored ContextPacket and continuation reads, current documents for packet revalidation   | `packages/postgres/src/context-packets.ts`               |
+| Index revisions with the active community revision (one function for three route copies) | `packages/postgres/src/knowledge-retrieval-records.ts`   |
+
+Every moved query is byte-identical to the one it replaced, except the `search.ts` index read, which now calls the existing `readVaultIndexRevisions`, and two of the three `context.ts` index-with-community reads; those differ only in whitespace. The visual query now refuses a non-integer dimension or page limit, which are inlined into SQL. A capture of every query sent during 25 integration suites (6,642 queries, 2,505 of them from Search, Context and the retrieval modules) has the same texts and counts before and after once whitespace is collapsed, and the same parameters once random fixture ids, timestamps, timings and one token count over random fixture text are masked.
+
+### Route SQL still in the API
+
+`apps/api/src/routes/` issues SQL in one file only: `provider-tasks.ts` (13 `.query(` call sites and one pool connection), which leases ingest jobs and writes their events and is being replaced separately. The other 23 route files issued 267 call sites; they now call typed repository functions in `@akp/postgres`, one module per domain:
+
+| Route files                                                     | Module now (`packages/postgres/src/`)                                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `reviews.ts`                                                    | `review-records.ts`: review reads and transitions, publication locks, compensation and rollback recovery |
+| `operator.ts`                                                   | `operator-records.ts`                                                                                    |
+| `knowledge.ts`                                                  | `knowledge-records.ts`, `knowledge-documents.ts`                                                         |
+| `governance.ts`                                                 | `knowledge-governance.ts`                                                                                |
+| `audit-export.ts`                                               | `audit-export-records.ts`                                                                                |
+| `context.ts`                                                    | `context-packets.ts`                                                                                     |
+| `ingest.ts`                                                     | `ingest-jobs.ts`                                                                                         |
+| `schema-governance.ts`                                          | `schema-dry-runs.ts`                                                                                     |
+| `code-knowledge-links.ts`                                       | `code-knowledge-links.ts`                                                                                |
+| `sessions.ts`                                                   | `workspace-coordination.ts`                                                                              |
+| `assurance.ts`, `source-connectors.ts`, `profile-governance.ts` | the existing `assurance.ts`, `source-connectors.ts`, `knowledge-profile-governance.ts`                   |
+| `projects.ts`, `code-graph.ts`                                  | `projects.ts`                                                                                            |
+| `evaluation.ts`                                                 | `evaluation-runs.ts`                                                                                     |
+| `error-book.ts`                                                 | `error-book.ts`                                                                                          |
+| `context-fabric.ts`                                             | `team-context-fabric.ts`                                                                                 |
+| `interoperability.ts`                                           | `knowledge-export.ts`                                                                                    |
+| `retrieval-settings.ts`                                         | `vault-retrieval-settings.ts`                                                                            |
+| `web-auth.ts`                                                   | `web-sessions.ts`                                                                                        |
+| `answer.ts`                                                     | `knowledge-documents.ts`                                                                                 |
+| `source-original.ts`                                            | `source-objects.ts`                                                                                      |
+| `audit.ts`                                                      | `audit-events.ts`                                                                                        |
+
+Transactions keep their boundaries: a route either passes the transaction client to the repository function or the whole transaction moved into one function. The shared `withPostgresTransaction` in `transactions.ts` runs begin, commit, rollback and release; validation that ran inside a transaction (ContextPacket continuation, publication finalization, rollback lifecycle events) still runs inside it. Query text is byte-identical to the route copy it replaced, except where several route copies of one statement became one function (the publication lock insert, the vault revision advance and the publication-recovery update in `reviews.ts`); those differ only in whitespace.
+
+A capture of every query sent during 54 API integration suites (all except `product-lifecycle` and `document-intelligence`, which need the extractor and object store) has 14,271 queries before and 14,271 after. Per suite, the same statements are sent the same number of times once whitespace is collapsed and the random fixture vault ids that retrieval inlines into SQL are masked. The parameters also match once random fixture ids, names, keys, temporary paths, timestamps and timings are masked. The remaining parameter differences come from the fixtures: community keys and ordinals derived from random ids, and the order of fixtures with random names. One Answer test sends two document ids to the post-inference revision check instead of three, because its citation set differs. That difference follows the checkout and not the code: the old route code gives two ids in this checkout, and the new code gives three in the baseline checkout.
+
+Two error paths changed. A session promotion whose transaction cannot connect or roll back now rejects the unattached review and answers 409 instead of 500. A reconciliation whose finalization finds the review no longer PUBLISHING releases its connection before it reads the latest review state; the statements and their order are unchanged.
