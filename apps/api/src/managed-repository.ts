@@ -1,7 +1,13 @@
-import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+  canonicalRepositoryPath,
+  repositoryPublicationKey,
+} from "@akp/git-store";
+import { type Postgres, withManagedRepositoryDraftLock } from "@akp/postgres";
+
+/** How long an API draft operation waits for running repository maintenance. */
+const DRAFT_LOCK_WAIT_MS = 30_000;
 
 /**
  * The managed Git repository that holds approved knowledge, checked to lie
@@ -15,19 +21,21 @@ export function managedRepositoryPath(): string {
   return managed;
 }
 
-export function repositoryPublicationKey(repositoryPath: string): string {
-  const resolved = canonicalLocalPath(repositoryPath);
-  return createHash("sha256").update(resolved).digest("hex");
-}
-
-function canonicalLocalPath(candidate: string): string {
-  let resolved: string;
-  try {
-    resolved = realpathSync.native(candidate);
-  } catch {
-    resolved = path.resolve(candidate);
-  }
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+/**
+ * Run an operation that creates, writes or removes draft branches of a
+ * managed repository. It never overlaps repository maintenance.
+ */
+export function withManagedRepositoryDraft<T>(
+  db: Postgres,
+  repositoryPath: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  return withManagedRepositoryDraftLock(
+    db,
+    repositoryPublicationKey(repositoryPath),
+    operation,
+    { waitMs: DRAFT_LOCK_WAIT_MS },
+  );
 }
 
 function pathsOverlap(left: string, right: string): boolean {
@@ -51,8 +59,8 @@ export function assertManagedRepositoryBoundary(
   vaultPath = process.env.AKP_VAULT_PATH,
 ): void {
   if (!vaultPath) return;
-  const repository = canonicalLocalPath(repositoryPath);
-  const vault = canonicalLocalPath(vaultPath);
+  const repository = canonicalRepositoryPath(repositoryPath);
+  const vault = canonicalRepositoryPath(vaultPath);
   if (pathsOverlap(repository, vault)) {
     throw new Error(
       "MANAGED_REPOSITORY_OVERLAPS_READ_ONLY_VAULT: configure AKP_MANAGED_REPO outside AKP_VAULT_PATH.",

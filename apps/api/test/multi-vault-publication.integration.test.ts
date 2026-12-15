@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { GitKnowledgeStore } from "@akp/git-store";
+import { GitKnowledgeStore, repositoryPublicationKey } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
-import { repositoryPublicationKey } from "../src/managed-repository.js";
 
 /**
  * Every vault publishes into the one managed repository. When two vaults

@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { hostname } from "node:os";
 import { promisify } from "node:util";
 import {
   lstat,
@@ -6,11 +9,244 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 
 const exec = promisify(execFile);
+
+/**
+ * Configuration every Git command AKP runs carries on its command line.
+ * Automatic gc and background maintenance must never start inside an
+ * operation: with thousands of draft branches and linked worktrees an
+ * automatic gc can run for a long time, hold Git's locks and, interrupted,
+ * leave the repository without its refs directory. Housekeeping runs only
+ * through the explicit, locked `runMaintenance` operation.
+ */
+const NO_AUTOMATIC_HOUSEKEEPING = [
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
+] as const;
+
+/** Repository configuration AKP writes when it creates or opens the repository. */
+const MANAGED_REPOSITORY_CONFIG: ReadonlyArray<readonly [string, string]> = [
+  ["gc.auto", "0"],
+  ["maintenance.auto", "false"],
+];
+
+export const DEFAULT_GIT_COMMAND_TIMEOUT_MS = 120_000;
+export const DEFAULT_GIT_MAINTENANCE_TIMEOUT_MS = 30 * 60_000;
+/** Git itself treats a gc.pid older than this as abandoned. */
+const GC_PID_STALE_AFTER_MS = 12 * 60 * 60_000;
+
+/** A Git child process that exceeded its timeout or was aborted and was killed. */
+export class GitCommandTimeoutError extends Error {
+  readonly code: "GIT_COMMAND_TIMEOUT" | "GIT_COMMAND_ABORTED";
+
+  constructor(code: "GIT_COMMAND_TIMEOUT" | "GIT_COMMAND_ABORTED") {
+    super(code);
+    this.name = "GitCommandTimeoutError";
+    this.code = code;
+  }
+}
+
+export type ManagedRepositoryProblem =
+  | "GIT_DIRECTORY_MISSING"
+  | "HEAD_MISSING"
+  | "OBJECTS_DIRECTORY_MISSING"
+  | "REFS_DIRECTORY_MISSING"
+  | "REFS_HEADS_DIRECTORY_MISSING"
+  | "REFS_TAGS_DIRECTORY_MISSING"
+  | "STALE_GC_PID"
+  | "GC_IN_PROGRESS";
+
+export interface ManagedRepositoryHealth {
+  status: "ABSENT" | "HEALTHY" | "DAMAGED" | "BUSY";
+  /** The directory holding HEAD, objects and refs (the common Git directory). */
+  gitDirectory: string | null;
+  problems: ManagedRepositoryProblem[];
+}
+
+/**
+ * The managed repository is structurally damaged (for example its refs
+ * directory is missing after an interrupted gc) or a gc is running in it.
+ * Operations refuse to continue instead of failing every job or hanging; the
+ * repair is documented in the local operations runbook.
+ */
+export class ManagedRepositoryUnavailableError extends Error {
+  readonly code: "MANAGED_REPOSITORY_DAMAGED" | "MANAGED_REPOSITORY_BUSY";
+  readonly problems: ManagedRepositoryProblem[];
+
+  constructor(health: ManagedRepositoryHealth) {
+    const code =
+      health.status === "BUSY"
+        ? "MANAGED_REPOSITORY_BUSY"
+        : "MANAGED_REPOSITORY_DAMAGED";
+    super(`${code}: ${health.problems.join(",")}`);
+    this.name = "ManagedRepositoryUnavailableError";
+    this.code = code;
+    this.problems = [...health.problems];
+  }
+}
+
+async function entryKind(
+  target: string,
+): Promise<"file" | "directory" | "other" | null> {
+  try {
+    const info = await lstat(target);
+    if (info.isDirectory()) return "directory";
+    if (info.isFile()) return "file";
+    return "other";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** Resolve the common Git directory of a work tree (main or linked). */
+async function commonGitDirectory(
+  workingTree: string,
+): Promise<string | null | "INVALID"> {
+  const marker = path.join(workingTree, ".git");
+  const kind = await entryKind(marker);
+  if (kind === null) return null;
+  if (kind === "directory") return marker;
+  if (kind !== "file") return "INVALID";
+  const pointer = /^gitdir:\s*(.+)\s*$/mu.exec(await readFile(marker, "utf8"));
+  if (!pointer?.[1]) return "INVALID";
+  const worktreeGitDirectory = path.resolve(workingTree, pointer[1].trim());
+  try {
+    const common = (
+      await readFile(path.join(worktreeGitDirectory, "commondir"), "utf8")
+    ).trim();
+    return path.resolve(worktreeGitDirectory, common);
+  } catch {
+    return worktreeGitDirectory;
+  }
+}
+
+function gcProcessAlive(content: string, modifiedAtMs: number): boolean {
+  if (Date.now() - modifiedAtMs > GC_PID_STALE_AFTER_MS) return false;
+  const [pidText, owner] = content.trim().split(/\s+/u);
+  const pid = Number(pidText);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  // A gc started on another host cannot be checked from here; Git's own
+  // twelve-hour rule applies to it.
+  if (owner && owner !== hostname()) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Inspect the managed repository's structure on disk without running Git,
+ * which cannot even recognise a repository whose refs directory is gone.
+ */
+export async function inspectManagedRepositoryHealth(
+  repositoryPath: string,
+): Promise<ManagedRepositoryHealth> {
+  const workingTree = path.resolve(repositoryPath);
+  const gitDirectory = await commonGitDirectory(workingTree);
+  if (gitDirectory === null) {
+    return { status: "ABSENT", gitDirectory: null, problems: [] };
+  }
+  if (gitDirectory === "INVALID") {
+    return {
+      status: "DAMAGED",
+      gitDirectory: null,
+      problems: ["GIT_DIRECTORY_MISSING"],
+    };
+  }
+  const problems: ManagedRepositoryProblem[] = [];
+  if ((await entryKind(gitDirectory)) !== "directory") {
+    problems.push("GIT_DIRECTORY_MISSING");
+  } else {
+    if ((await entryKind(path.join(gitDirectory, "HEAD"))) !== "file")
+      problems.push("HEAD_MISSING");
+    if ((await entryKind(path.join(gitDirectory, "objects"))) !== "directory")
+      problems.push("OBJECTS_DIRECTORY_MISSING");
+    if ((await entryKind(path.join(gitDirectory, "refs"))) !== "directory") {
+      problems.push("REFS_DIRECTORY_MISSING");
+    } else {
+      if (
+        (await entryKind(path.join(gitDirectory, "refs", "heads"))) !==
+        "directory"
+      )
+        problems.push("REFS_HEADS_DIRECTORY_MISSING");
+      if (
+        (await entryKind(path.join(gitDirectory, "refs", "tags"))) !==
+        "directory"
+      )
+        problems.push("REFS_TAGS_DIRECTORY_MISSING");
+    }
+    const gcPid = path.join(gitDirectory, "gc.pid");
+    if ((await entryKind(gcPid)) === "file") {
+      const [content, info] = await Promise.all([
+        readFile(gcPid, "utf8").catch(() => ""),
+        stat(gcPid),
+      ]);
+      problems.push(
+        gcProcessAlive(content, info.mtimeMs)
+          ? "GC_IN_PROGRESS"
+          : "STALE_GC_PID",
+      );
+    }
+  }
+  const damaged = problems.some((problem) => problem !== "GC_IN_PROGRESS");
+  return {
+    status: damaged ? "DAMAGED" : problems.length ? "BUSY" : "HEALTHY",
+    gitDirectory: gitDirectory,
+    problems,
+  };
+}
+
+/** A local path with symlinks resolved, lower-cased on Windows. */
+export function canonicalRepositoryPath(candidate: string): string {
+  let resolved: string;
+  try {
+    resolved = realpathSync.native(candidate);
+  } catch {
+    resolved = path.resolve(candidate);
+  }
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * The key that serializes publication, backup and maintenance of one managed
+ * repository across processes: one repository can serve several spaces.
+ */
+export function repositoryPublicationKey(repositoryPath: string): string {
+  return createHash("sha256")
+    .update(canonicalRepositoryPath(repositoryPath))
+    .digest("hex");
+}
+
+export interface GitKnowledgeStoreOptions {
+  /** Every Git child process is killed after this long. */
+  commandTimeoutMs?: number;
+  /** Aborting kills the running Git child process. */
+  signal?: AbortSignal;
+}
+
+export interface DraftPruneResult {
+  removed: string[];
+  retained: number;
+  /** Removable drafts left for a later run because of the limit. */
+  remaining: number;
+}
+
+export interface MaintenanceResult {
+  draftsPruned: DraftPruneResult;
+  gc: "COMPLETED";
+  health: ManagedRepositoryHealth;
+}
+
 export class GitKnowledgeFileNotFoundError extends Error {
   constructor(revision: string, relativePath: string) {
     super(
@@ -33,8 +269,37 @@ export class GitKnowledgeStore {
 
   private repositoryPath: string;
 
-  constructor(repositoryPath: string) {
+  private readonly commandTimeoutMs: number;
+
+  private readonly signal: AbortSignal | undefined;
+
+  private housekeepingConfigured = false;
+
+  constructor(repositoryPath: string, options: GitKnowledgeStoreOptions = {}) {
     this.repositoryPath = path.resolve(repositoryPath);
+    const timeout = options.commandTimeoutMs ?? DEFAULT_GIT_COMMAND_TIMEOUT_MS;
+    if (!Number.isSafeInteger(timeout) || timeout < 1) {
+      throw new Error("GIT_COMMAND_TIMEOUT_INVALID");
+    }
+    this.commandTimeoutMs = timeout;
+    this.signal = options.signal;
+  }
+
+  /** Inspect the managed repository on disk; see inspectManagedRepositoryHealth. */
+  health(): Promise<ManagedRepositoryHealth> {
+    return inspectManagedRepositoryHealth(this.repositoryPath);
+  }
+
+  /**
+   * Refuse to operate on a damaged repository or one in which a gc runs.
+   * An absent repository is acceptable: ensureRepository creates it.
+   */
+  async assertHealthy(): Promise<ManagedRepositoryHealth> {
+    const health = await this.health();
+    if (health.status === "DAMAGED" || health.status === "BUSY") {
+      throw new ManagedRepositoryUnavailableError(health);
+    }
+    return health;
   }
 
   private gitEnvironment(): NodeJS.ProcessEnv {
@@ -48,15 +313,65 @@ export class GitKnowledgeStore {
     delete environment.GIT_INDEX_FILE;
     delete environment.GIT_OBJECT_DIRECTORY;
     delete environment.GIT_ALTERNATE_OBJECT_DIRECTORIES;
+    // A Git child must never wait for a credential prompt.
+    environment.GIT_TERMINAL_PROMPT = "0";
     return environment;
   }
 
-  private execGit(args: string[]) {
-    return exec("git", args, {
-      env: this.gitEnvironment(),
-      windowsHide: true,
-      maxBuffer: 10 * 1024 * 1024,
-    });
+  private async execGit(args: string[], timeoutMs = this.commandTimeoutMs) {
+    if (this.signal?.aborted) {
+      throw new GitCommandTimeoutError("GIT_COMMAND_ABORTED");
+    }
+    try {
+      return await exec("git", [...NO_AUTOMATIC_HOUSEKEEPING, ...args], {
+        env: this.gitEnvironment(),
+        windowsHide: true,
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: timeoutMs,
+        killSignal: "SIGKILL",
+        ...(this.signal ? { signal: this.signal } : {}),
+      });
+    } catch (error) {
+      const failure = error as NodeJS.ErrnoException & {
+        killed?: boolean;
+        signal?: string | null;
+      };
+      if (failure.name === "AbortError" || this.signal?.aborted) {
+        throw new GitCommandTimeoutError("GIT_COMMAND_ABORTED");
+      }
+      if (failure.killed && failure.signal) {
+        throw new GitCommandTimeoutError("GIT_COMMAND_TIMEOUT");
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Write the no-automatic-housekeeping configuration into the repository
+   * once per store, so Git commands run outside AKP (an operator's shell, a
+   * backup script) do not start an automatic gc either.
+   */
+  private async configureHousekeeping(): Promise<void> {
+    if (this.housekeepingConfigured) return;
+    // One read for every key: `--get-regexp` exits 1 when none is set.
+    const listed = await this.git([
+      "config",
+      "--local",
+      "--get-regexp",
+      "^(gc\\.auto|maintenance\\.auto)$",
+    ]).catch(() => "");
+    const current = new Map(
+      listed
+        .split(/\r?\n/u)
+        .map((line) => line.trim().split(/\s+/u))
+        .map(([key = "", value = ""]) => [key.toLowerCase(), value] as const),
+    );
+    for (const [key, value] of MANAGED_REPOSITORY_CONFIG) {
+      if (current.get(key.toLowerCase()) !== value) {
+        await this.git(["config", "--local", key, value]);
+      }
+    }
+    this.housekeepingConfigured = true;
   }
 
   private async gitRootFor(directory: string): Promise<string | null> {
@@ -69,6 +384,7 @@ export class GitKnowledgeStore {
         "--show-toplevel",
       ]);
     } catch (error) {
+      if (error instanceof GitCommandTimeoutError) throw error;
       const failure = error as NodeJS.ErrnoException & { stderr?: string };
       const detail = `${failure.message ?? ""}\n${failure.stderr ?? ""}`;
       if (
@@ -175,7 +491,16 @@ export class GitKnowledgeStore {
     const hasMetadata = await this.hasGitMetadata(probe);
     const discoveredRoot = await this.gitRootFor(probe);
     if (!discoveredRoot) {
-      if (hasMetadata) throw new Error("GIT_REPOSITORY_ROOT_INVALID");
+      if (hasMetadata) {
+        // Git no longer recognises a directory that carries Git metadata.
+        // Name a damaged managed repository precisely instead of reporting
+        // a generic root error for every later operation.
+        const health = await inspectManagedRepositoryHealth(probe);
+        if (health.status === "DAMAGED" || health.status === "BUSY") {
+          throw new ManagedRepositoryUnavailableError(health);
+        }
+        throw new Error("GIT_REPOSITORY_ROOT_INVALID");
+      }
       return { kind: "independent" };
     }
 
@@ -322,9 +647,11 @@ export class GitKnowledgeStore {
     authorName: string,
     authorEmail: string,
   ): Promise<string> {
+    await this.assertHealthy();
     const before = await this.inspectGitPath(this.repositoryPath);
     if (before.kind === "repository") {
       this.repositoryPath = before.root;
+      await this.configureHousekeeping();
       // An existing repository is never reinitialized after a checkout or
       // revision failure. In particular, this preserves linked worktrees,
       // whose main branch may be checked out elsewhere.
@@ -340,12 +667,14 @@ export class GitKnowledgeStore {
     const after = await this.inspectGitPath(this.repositoryPath);
     if (after.kind === "repository") {
       this.repositoryPath = after.root;
+      await this.configureHousekeeping();
       await this.git(["checkout", "main"]);
       return await this.revision();
     }
 
     await this.execGit(["init", "-b", "main", this.repositoryPath]);
     await this.assertGitWorktreeRoot(this.repositoryPath);
+    await this.configureHousekeeping();
     await this.git(["config", "user.name", authorName]);
     await this.git(["config", "user.email", authorEmail]);
     await writeFile(
@@ -514,7 +843,8 @@ export class GitKnowledgeStore {
     try {
       await this.gitRaw(["merge-base", "--is-ancestor", ancestor, descendant]);
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof GitCommandTimeoutError) throw error;
       return false;
     }
   }
@@ -656,8 +986,106 @@ export class GitKnowledgeStore {
     }
   }
 
-  async cleanupDraftBranch(branchName: string): Promise<void> {
-    return this.cleanupDraft(branchName);
+  /** Every `draft/*` branch in the repository, sorted. */
+  async listDraftBranches(): Promise<string[]> {
+    const output = await this.git([
+      "for-each-ref",
+      "--format=%(refname:short)",
+      "refs/heads/draft/",
+    ]);
+    return output
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("draft/"))
+      .sort();
+  }
+
+  /**
+   * Remove at most `limit` draft branches, with their linked worktrees, that
+   * are not in `retain`. Callers pass the drafts a pending review or an
+   * in-flight ingest job still needs; everything else is residue of a
+   * published, rejected, superseded or abandoned draft.
+   */
+  async pruneDraftBranches(input: {
+    retain: ReadonlySet<string>;
+    limit: number;
+  }): Promise<DraftPruneResult> {
+    if (!Number.isSafeInteger(input.limit) || input.limit < 0) {
+      throw new Error("DRAFT_PRUNE_LIMIT_INVALID");
+    }
+    const branches = await this.listDraftBranches();
+    const removable = branches.filter((branch) => !input.retain.has(branch));
+    const removed: string[] = [];
+    for (const branch of removable.slice(0, input.limit)) {
+      await this.cleanupDraft(branch);
+      removed.push(branch);
+    }
+    await this.git(["worktree", "prune"]);
+    return {
+      removed,
+      retained: branches.length - removable.length,
+      remaining: removable.length - removed.length,
+    };
+  }
+
+  /**
+   * Explicit repository housekeeping: prune draft residue, then gc in the
+   * foreground. Callers must hold the managed repository's maintenance lock
+   * so no publication or draft operation runs meanwhile. The repository is
+   * checked before and after; a gc that leaves it damaged is reported, not
+   * hidden.
+   */
+  async runMaintenance(input: {
+    retain: ReadonlySet<string>;
+    pruneLimit: number;
+    gcTimeoutMs?: number;
+  }): Promise<MaintenanceResult> {
+    await this.assertHealthy();
+    await this.assertGitWorktreeRoot(this.repositoryPath);
+    await this.configureHousekeeping();
+    const draftsPruned = await this.pruneDraftBranches({
+      retain: input.retain,
+      limit: input.pruneLimit,
+    });
+    await this.execGit(
+      ["-C", this.repositoryPath, "-c", "gc.autoDetach=false", "gc", "--quiet"],
+      input.gcTimeoutMs ?? DEFAULT_GIT_MAINTENANCE_TIMEOUT_MS,
+    );
+    const health = await this.assertHealthy();
+    return { draftsPruned, gc: "COMPLETED", health };
+  }
+
+  /**
+   * Repair the damage an interrupted gc leaves: recreate empty refs
+   * directories and remove a gc.pid whose process is gone. Any other problem
+   * (missing HEAD or objects) is refused: it needs a restore from backup.
+   * Packed refs are untouched, so every branch keeps its commit.
+   */
+  async repairInterruptedGc(): Promise<ManagedRepositoryHealth> {
+    const health = await this.health();
+    if (health.status === "ABSENT") return health;
+    const repairable = new Set<ManagedRepositoryProblem>([
+      "REFS_DIRECTORY_MISSING",
+      "REFS_HEADS_DIRECTORY_MISSING",
+      "REFS_TAGS_DIRECTORY_MISSING",
+      "STALE_GC_PID",
+    ]);
+    const unrepairable = health.problems.filter(
+      (problem) => !repairable.has(problem),
+    );
+    if (unrepairable.length || !health.gitDirectory) {
+      throw new ManagedRepositoryUnavailableError(health);
+    }
+    const gitDirectory = health.gitDirectory;
+    await mkdir(path.join(gitDirectory, "refs", "heads"), { recursive: true });
+    await mkdir(path.join(gitDirectory, "refs", "tags"), { recursive: true });
+    if (health.problems.includes("STALE_GC_PID")) {
+      await rm(path.join(gitDirectory, "gc.pid"), { force: true });
+    }
+    const repaired = await this.assertHealthy();
+    await this.git(["rev-parse", "--verify", "main^{commit}"]);
+    await this.configureHousekeeping();
+    return repaired;
   }
 
   async rollbackMain(commit: string): Promise<string> {

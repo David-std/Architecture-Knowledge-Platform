@@ -56,6 +56,7 @@ export * from "./knowledge-records.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";
 export * from "./review-records.js";
+export * from "./managed-repository-locks.js";
 
 export interface PostgresOptions {
   onIdleClientError?: (error: Error) => void;

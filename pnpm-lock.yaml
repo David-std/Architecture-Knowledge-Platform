@@ -152,6 +152,9 @@ importers:
 
   apps/cli:
     dependencies:
+      "@akp/git-store":
+        specifier: "*"
+        version: link:../../packages/git-store
       "@akp/postgres":
         specifier: "*"
         version: link:../../packages/postgres

@@ -1077,6 +1077,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/src/operator/repository-maintenance.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/operator/token-provisioning.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1877,6 +1882,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/claimed-job-runner.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/code-graph-refresh.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2038,6 +2048,16 @@
     },
     {
       "path": "apps/worker/test/assurance-worker.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/claimed-job-runner.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/claimed-job-runner.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4507,6 +4527,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/git-store/test/managed-repository-liveness.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/git-store/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4878,6 +4903,11 @@
     },
     {
       "path": "packages/postgres/src/knowledge-retrieval-visual.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/managed-repository-locks.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

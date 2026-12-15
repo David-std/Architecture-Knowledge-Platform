@@ -29,12 +29,19 @@ import {
   parseEvidenceObject,
 } from "./reconciliation-input.js";
 import { configuredTokenProvisioning } from "./token-provisioning.js";
+import {
+  DEFAULT_DRAFT_PRUNE_LIMIT,
+  checkManagedRepository,
+  configuredManagedRepository,
+  maintainManagedRepository,
+  repairManagedRepository,
+} from "./repository-maintenance.js";
 
 /**
  * `akp-operator` is the node operator's entry point for work that needs the
  * node's own database or filesystem: schema migration, bootstrap token
  * provisioning, read-only vault import, membership bootstrap, terminal
- * reconciliation and doctor diagnostics. Everything else goes through the
+ * reconciliation, managed repository maintenance and doctor diagnostics. Everything else goes through the
  * authenticated HTTP API with the `akp` client.
  */
 const program = new Command()
@@ -367,6 +374,82 @@ reconcile
       );
     },
   );
+
+function positiveInteger(name: string, value: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} must be a non-negative integer`);
+  }
+  return parsed;
+}
+
+const repository = program
+  .command("repository")
+  .description(
+    "Managed Git repository health, maintenance (draft pruning and gc) and repair",
+  )
+  .option(
+    "--repository <path>",
+    "Managed repository path (default: AKP_MANAGED_REPO)",
+  );
+
+function repositoryPath(): string {
+  const selected = repository.opts<{ repository?: string }>().repository;
+  return selected ? path.resolve(selected) : configuredManagedRepository();
+}
+
+repository
+  .command("check")
+  .description(
+    "Inspect the repository on disk: refs, objects, HEAD and gc.pid. Exits 1 when damaged or busy",
+  )
+  .action(async () => {
+    const health = await checkManagedRepository(repositoryPath());
+    printJson(health);
+    if (health.status === "DAMAGED" || health.status === "BUSY") {
+      process.exitCode = 1;
+    }
+  });
+
+repository
+  .command("maintain")
+  .description(
+    "Remove draft branches and worktrees no review or ingest job needs, then gc, while no draft or publication runs",
+  )
+  .option(
+    "--prune-limit <count>",
+    "Most draft branches removed in this run",
+    String(DEFAULT_DRAFT_PRUNE_LIMIT),
+  )
+  .option("--gc-timeout-ms <ms>", "Kill gc after this long", "1800000")
+  .action(async (options: { pruneLimit: string; gcTimeoutMs: string }) => {
+    const result = await withDatabase((db) =>
+      maintainManagedRepository(db, repositoryPath(), {
+        pruneLimit: positiveInteger("--prune-limit", options.pruneLimit),
+        gcTimeoutMs: positiveInteger("--gc-timeout-ms", options.gcTimeoutMs),
+      }),
+    );
+    printJson({
+      status: "MAINTAINED",
+      draftsRemoved: result.draftsPruned.removed.length,
+      draftsRetained: result.draftsPruned.retained,
+      draftsRemaining: result.draftsPruned.remaining,
+      gc: result.gc,
+      health: result.health,
+    });
+  });
+
+repository
+  .command("repair")
+  .description(
+    "Recreate missing refs directories and remove a stale gc.pid left by an interrupted gc",
+  )
+  .action(async () => {
+    const health = await withDatabase((db) =>
+      repairManagedRepository(db, repositoryPath()),
+    );
+    printJson({ status: "REPAIRED", health });
+  });
 
 program
   .command("doctor")
