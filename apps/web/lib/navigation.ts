@@ -7,6 +7,7 @@ export const navigation = [
       { href: "/getting-started", label: "Primeros pasos" },
       { href: "/reviews", label: "Revisiones" },
       { href: "/decisions", label: "Decisiones" },
+      { href: "/agents", label: "Mis agentes" },
     ],
   },
   {
@@ -57,7 +58,7 @@ export function areaForPath(pathname: string): NavigationArea | null {
   if (pathname === "/login") return null;
   if (pathname === "/") return "work";
   if (
-    /^\/(getting-started|reviews|decisions|work|services|sessions)(\/|$)/.test(
+    /^\/(getting-started|reviews|decisions|agents|work|services|sessions)(\/|$)/.test(
       pathname,
     )
   )

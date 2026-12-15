@@ -230,6 +230,7 @@ try {
     sessionId: session.id,
     displayName: "REGISTERED revoked agent",
     allowedActions: ["workspace:read", "workspace:event:append"],
+    issuerPermissions: ["knowledge:read"],
     tokenHash: createHash("sha256").update(processToken).digest("hex"),
     scopes: {
       spaces: [

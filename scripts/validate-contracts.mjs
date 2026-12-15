@@ -142,6 +142,7 @@ const workspaceCoordinationPaths = {
   "/v1/sessions/{id}/claims/handoff": { post: "workspace:handoff" },
   "/v1/sessions/{id}/events": { post: "workspace:event:append" },
   "/v1/sessions/{id}/agent-processes": { post: "workspace:manage-agents" },
+  "/v1/agent-processes": { get: "workspace:manage-agents" },
   "/v1/agent-processes/{id}/revoke": { post: "workspace:manage-agents" },
 };
 for (const [route, methods] of Object.entries(workspaceCoordinationPaths)) {

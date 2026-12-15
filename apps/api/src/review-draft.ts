@@ -16,6 +16,8 @@ export async function createReviewDraft(
     spaceId: string;
     vaultId: string;
     authorId: string | null;
+    /** The principal that wrote the proposal: a person or their agent. */
+    authorPrincipalId: string | null;
     summary: string;
     changes: readonly ReviewDraftChange[];
     impactManifest: Record<string, unknown>;
@@ -62,8 +64,8 @@ export async function createReviewDraft(
       await db.pool.query(
         `
         insert into reviews(id,space_id,vault_id,branch_name,base_commit,head_commit,status,author_id,
-                            impact_manifest,validation_report)
-        values($1,$2,$3,$4,$5,$6,'PENDING',$7,$8::jsonb,$9::jsonb)
+                            author_principal_id,impact_manifest,validation_report)
+        values($1,$2,$3,$4,$5,$6,'PENDING',$7,$8,$9::jsonb,$10::jsonb)
         `,
         [
           reviewId,
@@ -73,6 +75,7 @@ export async function createReviewDraft(
           baseRevision,
           headCommit,
           input.authorId,
+          input.authorPrincipalId,
           JSON.stringify({ ...input.impactManifest, proposedChanges }),
           JSON.stringify(input.validationReport),
         ],

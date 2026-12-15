@@ -1596,7 +1596,13 @@ paths:
         cannot issue a child under another user or parent principal. The raw
         bearer token is returned exactly once; only its SHA-256 hash is
         persisted, so this operation is deliberately not replayed through the
-        idempotency journal and is not exposed as an MCP tool.
+        idempotency journal and is not exposed as an MCP tool. The issuing
+        member owns the agent (principal.userId). Every requested action must
+        be covered by the owner's current whole-vault permissions, intersected
+        with the issuing credential's own scopes (each workspace action and
+        knowledge:read need knowledge:read; knowledge:propose needs
+        knowledge:propose); otherwise the request fails with 403
+        AGENT_ACTION_EXCEEDS_OWNER and lists the refused actions.
       requestBody:
         content:
           application/json:
@@ -1637,6 +1643,84 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/agent-processes:
+    get:
+      tags: [Sessions, Authentication]
+      operationId: listOwnedAgentProcesses
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: workspace:manage-agents
+      description: >
+        The AGENT_PROCESS principals the signed-in member owns (active and
+        revoked, newest first) and the workspace sessions they take part in,
+        from which they may issue more. Only the owner sees their agents here;
+        an administrator sees every member's agents in GET /v1/operator/team.
+        Agent principals are refused (403 AGENT_PROCESS_ISSUER_DENIED).
+      responses:
+        "200":
+          description: The member's agents and issuable sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    ownerUserId,
+                    agents,
+                    sessions,
+                    allowedActions,
+                    defaultActions,
+                  ]
+                properties:
+                  ownerUserId: { type: string, format: uuid }
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          displayName,
+                          state,
+                          allowedActions,
+                          sessionId,
+                          vaultId,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        state: { type: string, enum: [ACTIVE, REVOKED] }
+                        allowedActions:
+                          type: array
+                          items: { type: string }
+                        sessionId: { type: string, format: uuid }
+                        sessionPurpose: { type: [string, "null"] }
+                        spaceId: { type: string, format: uuid }
+                        vaultId: { type: string, format: uuid }
+                        vaultName: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        revokedAt: { type: [string, "null"], format: date-time }
+                        expiresAt: { type: [string, "null"], format: date-time }
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, spaceId, vaultId]
+                      properties:
+                        id: { type: string, format: uuid }
+                        purpose: { type: [string, "null"] }
+                        spaceId: { type: string, format: uuid }
+                        vaultId: { type: string, format: uuid }
+                        vaultName: { type: string }
+                        updatedAt: { type: string, format: date-time }
+                  allowedActions:
+                    type: array
+                    items: { type: string }
+                  defaultActions:
+                    type: array
+                    items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /v1/agent-processes/{id}/revoke:
     post:
       tags: [Sessions, Authentication]
@@ -1649,6 +1733,9 @@ paths:
       description: >
         Revoke an AGENT_PROCESS principal owned by the current human principal.
         Existing process credentials stop authenticating after revocation.
+        Another member's agent answers 404 AGENT_PROCESS_NOT_FOUND, as an
+        absent one does; an administrator revokes any agent of the vaults they
+        administer through POST /v1/operator/team/credentials/{id}/revoke.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4132,10 +4219,12 @@ paths:
       operationId: getTeamAdminProjection
       x-akp-permission: admin
       description: >
-        Scoped Team Admin inventory. Returns memberships, principals and
-        credential metadata only inside unrestricted admin spaces/vaults.
-        Raw tokens and token hashes are never returned; cross-scope credentials
-        are clipped and marked non-revocable.
+        Scoped Team Admin inventory. Returns memberships, vault memberships,
+        principals and credential metadata only inside unrestricted admin
+        spaces/vaults. Each principal credential names its owning member
+        (ownerUserId, ownerEmail, ownerDisplayName), so agents can be grouped
+        by the member who issued them. Raw tokens and token hashes are never
+        returned; cross-scope credentials are clipped and marked non-revocable.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4164,6 +4253,66 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/operator/team/vaults/{vaultId}/members/{userId}/access:
+    post:
+      tags: [Governance]
+      operationId: setTeamVaultMemberAccess
+      x-akp-permission: admin
+      parameters:
+        - { $ref: "#/components/parameters/VaultIdPath" }
+        - { $ref: "#/components/parameters/UserIdPath" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: >
+        Set a space member's access to a whole vault the caller administers to
+        exactly one role, replacing earlier grants on that vault. The member's
+        agents follow at once: every request re-checks the owner's current
+        permissions, so a narrower role narrows them, and a role without
+        knowledge:read revokes them (PrincipalRevoked with authority
+        OWNER_ACCESS_REMOVED). An administrator cannot change their own access
+        (409 VAULT_MEMBER_SELF_CHANGE_DENIED).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum:
+                    [VIEWER, CONTRIBUTOR, CURATOR, REVIEWER, ARCHITECT, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/VaultMemberAccessChange" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/operator/team/vaults/{vaultId}/members/{userId}/remove:
+    post:
+      tags: [Governance]
+      operationId: removeTeamVaultMember
+      x-akp-permission: admin
+      parameters:
+        - { $ref: "#/components/parameters/VaultIdPath" }
+        - { $ref: "#/components/parameters/UserIdPath" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: >
+        Remove a member from a vault the caller administers: their grants are
+        replaced by one disabled grant (a TEAM or CENTRAL vault does not fall
+        back to the space role) and every agent principal they own on the
+        vault is revoked in the same transaction. An administrator cannot
+        remove themselves (409 VAULT_MEMBER_SELF_CHANGE_DENIED).
+      responses:
+        "200": { $ref: "#/components/responses/VaultMemberAccessChange" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -5493,6 +5642,16 @@ components:
       required: true
       description: Database UUID, stable external ID, alias or title where supported.
       schema: { type: string, minLength: 1 }
+    VaultIdPath:
+      in: path
+      name: vaultId
+      required: true
+      schema: { type: string, format: uuid }
+    UserIdPath:
+      in: path
+      name: userId
+      required: true
+      schema: { type: string, format: uuid }
   responses:
     ObjectResponse:
       description: Runtime response object
@@ -5501,6 +5660,35 @@ components:
           schema:
             type: object
             additionalProperties: true
+    VaultMemberAccessChange:
+      description: >
+        The member's access to the vault after the change, and the agent
+        principals they own on it that the change revoked.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              [userId, vaultId, role, enabled, permissions, revokedAgents]
+            properties:
+              userId: { type: string, format: uuid }
+              vaultId: { type: string, format: uuid }
+              role: { type: [string, "null"] }
+              enabled: { type: boolean }
+              permissions:
+                type: array
+                items: { type: string }
+              revokedAgents:
+                type: array
+                items:
+                  type: object
+                  required: [id, displayName, state]
+                  properties:
+                    id: { type: string, format: uuid }
+                    displayName: { type: string }
+                    state: { type: string, enum: [ACTIVE, REVOKED] }
+                    revokedAt: { type: [string, "null"], format: date-time }
     BadRequest:
       description: Invalid request
       content:

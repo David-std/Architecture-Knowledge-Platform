@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { akp, akpOptional } from "../../../lib/api";
+import { agentsByOwner } from "../../../lib/agent-owners";
 
 type Scope = {
   spaceId: string;
@@ -35,6 +36,17 @@ type TeamResponse = {
     space_id: string;
     role: string;
     path_prefix: string | null;
+    email: string;
+    display_name: string;
+  }>;
+  vaultMemberships: Array<{
+    id: string;
+    user_id: string;
+    vault_id: string;
+    role: string;
+    path_prefix: string | null;
+    permissions: string[];
+    enabled: boolean;
     email: string;
     display_name: string;
   }>;
@@ -73,6 +85,9 @@ type TeamResponse = {
     principalKind: string;
     principalName: string;
     principalState: string;
+    ownerUserId: string | null;
+    ownerEmail: string | null;
+    ownerDisplayName: string | null;
     vaultId: string;
     sessionId: string | null;
     label: string;
@@ -174,6 +189,15 @@ function short(value: string | null | undefined): string {
   return value ? value.slice(0, 12) : "—";
 }
 
+const VAULT_ROLES = [
+  "VIEWER",
+  "CONTRIBUTOR",
+  "CURATOR",
+  "REVIEWER",
+  "ARCHITECT",
+  "ADMIN",
+] as const;
+
 function scopeLabel(scopes: Scope[]): string {
   if (!scopes.length) return "—";
   return scopes
@@ -240,6 +264,32 @@ export default async function TeamAdminPage({
     );
     revalidatePath("/admin/team");
   }
+
+  async function changeVaultMemberAccess(formData: FormData) {
+    "use server";
+    const vaultId = String(formData.get("vaultId") ?? "");
+    const userId = String(formData.get("userId") ?? "");
+    const action = String(formData.get("action") ?? "");
+    const role = String(formData.get("role") ?? "");
+    if (!vaultId || !userId || !["access", "remove"].includes(action)) {
+      throw new Error("TEAM_VAULT_MEMBER_REQUIRED");
+    }
+    await akp(
+      `/v1/operator/team/vaults/${encodeURIComponent(vaultId)}/members/${encodeURIComponent(userId)}/${action}`,
+      {
+        method: "POST",
+        headers: { "idempotency-key": `web-team-member-${randomUUID()}` },
+        body: JSON.stringify(action === "access" ? { role } : {}),
+      },
+    );
+    revalidatePath("/admin/team");
+  }
+
+  const ownerGroups = agentsByOwner(team.principalCredentials);
+  const vaultMembers =
+    team.vaultMemberships?.filter(
+      (membership) => membership.vault_id === selected?.id,
+    ) ?? [];
 
   const pendingReviews =
     home?.pendingReviews.filter((review) => review.vault_id === selected?.id) ??
@@ -400,6 +450,187 @@ export default async function TeamAdminPage({
           </tbody>
         </table>
       </section>
+
+      <h2>Agentes por miembro</h2>
+      <section className="card">
+        <p className="muted">
+          Cada agente pertenece al miembro que lo emitió y nunca puede hacer más
+          que su propietario en el vault. Si el propietario pierde el acceso al
+          vault, sus agentes quedan revocados.
+        </p>
+        {ownerGroups.length ? (
+          ownerGroups.map((group) => (
+            <div key={group.ownerUserId} className="agent-owner-group">
+              <h3>
+                {group.ownerName}{" "}
+                <small className="muted">
+                  {group.ownerEmail ?? short(group.ownerUserId)} ·{" "}
+                  {group.agents.length}{" "}
+                  {group.agents.length === 1 ? "agente" : "agentes"}
+                </small>
+              </h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Agente</th>
+                    <th>Vault / sesión</th>
+                    <th>Acciones</th>
+                    <th>Estado</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.agents.map((agent) => (
+                    <tr key={agent.id}>
+                      <td>
+                        {agent.principalName}
+                        <br />
+                        <code>{short(agent.principalId)}</code>
+                      </td>
+                      <td>
+                        vault <code>{short(agent.vaultId)}</code>
+                        <br />
+                        sesión <code>{short(agent.sessionId)}</code>
+                      </td>
+                      <td>
+                        <small>{agent.allowedActions.join(" · ") || "—"}</small>
+                      </td>
+                      <td>
+                        <span className="badge">
+                          {agent.principalState === "ACTIVE" && !agent.revokedAt
+                            ? "ACTIVO"
+                            : "REVOCADO"}
+                        </span>
+                        <br />
+                        <small>expira {agent.expiresAt}</small>
+                      </td>
+                      <td>
+                        {!agent.revokedAt && agent.revocable ? (
+                          <form action={revokeCredential}>
+                            <input
+                              type="hidden"
+                              name="credentialId"
+                              value={agent.id}
+                            />
+                            <input
+                              type="hidden"
+                              name="kind"
+                              value={agent.kind}
+                            />
+                            <button type="submit">Revocar agente</button>
+                          </form>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))
+        ) : (
+          <p className="muted">Ningún miembro ha emitido agentes todavía.</p>
+        )}
+      </section>
+
+      {selected ? (
+        <>
+          <h2>Acceso al vault · {selected.name}</h2>
+          <section className="card">
+            <p className="muted">
+              Reducir el rol de un miembro reduce a sus agentes en la siguiente
+              petición; quitarle el acceso revoca sus agentes en este vault.
+            </p>
+            {vaultMembers.length ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Miembro</th>
+                    <th>Rol</th>
+                    <th>Permisos</th>
+                    <th>Cambiar acceso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vaultMembers.map((membership) => (
+                    <tr key={membership.id}>
+                      <td>
+                        {membership.display_name}
+                        <br />
+                        <small>{membership.email}</small>
+                      </td>
+                      <td>
+                        {membership.enabled ? membership.role : "SIN ACCESO"}
+                        {membership.path_prefix ? (
+                          <>
+                            <br />
+                            <code>{membership.path_prefix}</code>
+                          </>
+                        ) : null}
+                      </td>
+                      <td>
+                        <small>
+                          {membership.enabled
+                            ? membership.permissions.join(" · ") || "—"
+                            : "—"}
+                        </small>
+                      </td>
+                      <td>
+                        <form action={changeVaultMemberAccess}>
+                          <input
+                            type="hidden"
+                            name="vaultId"
+                            value={selected.id}
+                          />
+                          <input
+                            type="hidden"
+                            name="userId"
+                            value={membership.user_id}
+                          />
+                          <input type="hidden" name="action" value="access" />
+                          <select
+                            name="role"
+                            defaultValue={membership.role}
+                            aria-label={`Rol de ${membership.display_name}`}
+                          >
+                            {VAULT_ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {role}
+                              </option>
+                            ))}
+                          </select>{" "}
+                          <button type="submit">Aplicar rol</button>
+                        </form>
+                        {membership.enabled ? (
+                          <form action={changeVaultMemberAccess}>
+                            <input
+                              type="hidden"
+                              name="vaultId"
+                              value={selected.id}
+                            />
+                            <input
+                              type="hidden"
+                              name="userId"
+                              value={membership.user_id}
+                            />
+                            <input type="hidden" name="action" value="remove" />
+                            <button type="submit">Quitar del vault</button>
+                          </form>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="muted">
+                Ningún miembro tiene una concesión explícita en este vault.
+              </p>
+            )}
+          </section>
+        </>
+      ) : null}
 
       <h2>Credenciales y revocación</h2>
       <div className="card">
