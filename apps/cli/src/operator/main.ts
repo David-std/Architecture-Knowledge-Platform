@@ -414,7 +414,7 @@ repository
 repository
   .command("maintain")
   .description(
-    "Remove draft branches and worktrees no review or ingest job needs, then gc, while no draft or publication runs",
+    "Remove committed legacy draft worktrees and draft branches no review or ingest job needs, then gc, while no draft or publication runs",
   )
   .option(
     "--prune-limit <count>",
@@ -431,6 +431,9 @@ repository
     );
     printJson({
       status: "MAINTAINED",
+      legacyWorktreesDetached: result.legacyWorktrees.detached.length,
+      legacyWorktreesKept: result.legacyWorktrees.kept,
+      legacyWorktreesRemaining: result.legacyWorktrees.remaining,
       draftsRemoved: result.draftsPruned.removed.length,
       draftsRetained: result.draftsPruned.retained,
       draftsRemaining: result.draftsPruned.remaining,

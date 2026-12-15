@@ -337,11 +337,22 @@ safe.
 
 ## Managed repository maintenance and repair
 
-Each draft is a `draft/<id>` branch with a linked worktree under
-`<AKP_MANAGED_REPO>-drafts/`. Publishing, rejecting or revising a review removes
-its draft, and so does a job that fails for good after drafting. Drafts of
-pending reviews stay until they are decided, so a large ingestion still holds one
-branch and worktree per pending review.
+Each draft is only a `draft/<id>` branch. Its commits are written with Git
+plumbing (a private temporary index, blobs written into the object store and a
+compare-and-swap ref update), so a pending draft keeps no worktree and the cost
+of drafting and publishing stays flat however many reviews are pending
+(`pnpm benchmark:draft-scale -- --drafts 2000` measures it). Publishing,
+rejecting or revising a review removes its branch, and so does a job that fails
+for good after drafting.
+
+Earlier versions kept one linked worktree per draft under
+`<AKP_MANAGED_REPO>-drafts/`, which made every Git operation slower as pending
+drafts accumulated. Those drafts keep working (publication reads the branch),
+and `repository maintain` migrates them: it removes a legacy draft worktree only
+when its branch is exactly its HEAD and `git status` shows nothing uncommitted
+or untracked, keeps the branch, and reports any worktree it kept
+(`legacyWorktreesKept`, with the reason such as `UNCOMMITTED_CHANGES`). Run it
+once after upgrading, repeating while `legacyWorktreesRemaining` is above zero.
 
 AKP never lets Git run gc or maintenance automatically in the managed
 repository: it writes `gc.auto=0` and `maintenance.auto=false` into the
@@ -362,8 +373,9 @@ pnpm akp-operator repository maintain --prune-limit 500
 with `REPOSITORY_BUSY_PUBLICATION` while a publication, rollback or backup holds
 the publication lock. While it runs, workers defer drafts without spending an
 attempt, API proposals wait up to 30 seconds, and approvals return
-`PUBLICATION_LOCKED`. It removes at most `--prune-limit` draft branches (with
-their worktrees) that no pending, changes-requested or publishing review and no
+`PUBLICATION_LOCKED`. It first migrates at most `--prune-limit` legacy draft
+worktrees as described above, then removes at most `--prune-limit` draft
+branches that no pending, changes-requested or publishing review and no
 in-flight ingest job still needs, then runs `git gc` in the foreground (killed
 after `--gc-timeout-ms`, default 30 minutes) and checks the repository again.
 

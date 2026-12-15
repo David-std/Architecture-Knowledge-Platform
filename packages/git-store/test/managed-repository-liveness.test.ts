@@ -163,17 +163,14 @@ describe("draft residue cleanup", () => {
     expect(second).toMatchObject({ retained: 1, remaining: 0 });
 
     expect(await store.listDraftBranches()).toEqual(["draft/pending"]);
-    const drafts = `${repository}-drafts`;
-    for (const removed of ["published", "rejected", "abandoned"]) {
-      expect(await exists(path.join(drafts, removed))).toBe(false);
-    }
-    expect(await exists(path.join(drafts, "pending"))).toBe(true);
+    // Drafts are refs only: no linked worktree was ever created.
+    expect(await exists(`${repository}-drafts`)).toBe(false);
     const worktrees = await git(repository, [
       "worktree",
       "list",
       "--porcelain",
     ]);
-    expect(worktrees.match(/^worktree /gmu)).toHaveLength(2);
+    expect(worktrees.match(/^worktree /gmu)).toHaveLength(1);
   });
 
   it("prunes and gcs in the foreground and leaves a healthy repository", async () => {

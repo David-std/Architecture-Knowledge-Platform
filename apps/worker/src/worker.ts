@@ -1004,7 +1004,7 @@ async function processJob(
       workerId,
     });
     // A store per stage: its Git children die with the stage's signal, and
-    // an abandoned stage cannot share an active worktree with the next job.
+    // an abandoned stage cannot share an active draft with the next job.
     // The draft lock keeps the stage out of repository maintenance.
     const draftStore = new GitKnowledgeStore(managedRepository, {
       commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
@@ -1150,7 +1150,7 @@ let sourceE5Adapter:
 
 /**
  * A job that failed for good after drafting, before its review existed,
- * leaves a draft branch and worktree nobody will publish or reject.
+ * leaves a draft branch nobody will publish or reject.
  */
 async function removeAbandonedDraft(
   job: Record<string, unknown>,

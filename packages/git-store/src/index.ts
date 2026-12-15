@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { hostname } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { promisify } from "node:util";
 import {
   lstat,
   mkdir,
+  mkdtemp,
   readFile,
   realpath,
   rm,
@@ -227,6 +228,13 @@ export function repositoryPublicationKey(repositoryPath: string): string {
     .digest("hex");
 }
 
+interface GitExecOptions {
+  timeoutMs?: number;
+  /** Written to the child's stdin, which is then closed. */
+  input?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
 export interface GitKnowledgeStoreOptions {
   /** Every Git child process is killed after this long. */
   commandTimeoutMs?: number;
@@ -241,7 +249,24 @@ export interface DraftPruneResult {
   remaining: number;
 }
 
+export interface LegacyDraftWorktreeResult {
+  /** Branches whose linked worktree was removed; the branch is kept. */
+  detached: string[];
+  kept: Array<{
+    branch: string | null;
+    reason:
+      | "UNCOMMITTED_CHANGES"
+      | "DETACHED_HEAD"
+      | "HEAD_NOT_ON_BRANCH"
+      | "UNREADABLE"
+      | "REMOVE_REFUSED";
+  }>;
+  /** Legacy draft worktrees left for a later run because of the limit. */
+  remaining: number;
+}
+
 export interface MaintenanceResult {
+  legacyWorktrees: LegacyDraftWorktreeResult;
   draftsPruned: DraftPruneResult;
   gc: "COMPLETED";
   health: ManagedRepositoryHealth;
@@ -265,7 +290,13 @@ function isMissingGitPathError(error: unknown): boolean {
 }
 
 export class GitKnowledgeStore {
-  private activeWorktree: string | null = null;
+  /** The draft this store writes to: its ref, last commit and unwritten files. */
+  private activeDraft: {
+    branch: string;
+    head: string;
+    /** File content to write, or null to remove the path. */
+    pending: Map<string, string | null>;
+  } | null = null;
 
   private repositoryPath: string;
 
@@ -318,19 +349,21 @@ export class GitKnowledgeStore {
     return environment;
   }
 
-  private async execGit(args: string[], timeoutMs = this.commandTimeoutMs) {
+  private async execGit(args: string[], options: GitExecOptions = {}) {
     if (this.signal?.aborted) {
       throw new GitCommandTimeoutError("GIT_COMMAND_ABORTED");
     }
     try {
-      return await exec("git", [...NO_AUTOMATIC_HOUSEKEEPING, ...args], {
-        env: this.gitEnvironment(),
+      const pending = exec("git", [...NO_AUTOMATIC_HOUSEKEEPING, ...args], {
+        env: { ...this.gitEnvironment(), ...(options.env ?? {}) },
         windowsHide: true,
         maxBuffer: 10 * 1024 * 1024,
-        timeout: timeoutMs,
+        timeout: options.timeoutMs ?? this.commandTimeoutMs,
         killSignal: "SIGKILL",
         ...(this.signal ? { signal: this.signal } : {}),
       });
+      if (options.input !== undefined) pending.child.stdin?.end(options.input);
+      return await pending;
     } catch (error) {
       const failure = error as NodeJS.ErrnoException & {
         killed?: boolean;
@@ -546,17 +579,34 @@ export class GitKnowledgeStore {
   private async gitRaw(
     args: string[],
     workingTree = this.repositoryPath,
+    options: GitExecOptions = {},
   ): Promise<string> {
     await this.assertGitWorktreeRoot(workingTree);
-    const result = await this.execGit(["-C", workingTree, ...args]);
+    const result = await this.execGit(["-C", workingTree, ...args], options);
     return result.stdout;
   }
 
   private async git(
     args: string[],
     workingTree = this.repositoryPath,
+    options: GitExecOptions = {},
   ): Promise<string> {
-    return (await this.gitRaw(args, workingTree)).trim();
+    return (await this.gitRaw(args, workingTree, options)).trim();
+  }
+
+  /**
+   * Run Git in the managed repository whose root the calling operation has
+   * already asserted, so a multi-command operation checks it once.
+   */
+  private async gitInRepository(
+    args: string[],
+    options: GitExecOptions = {},
+  ): Promise<string> {
+    const result = await this.execGit(
+      ["-C", this.repositoryPath, ...args],
+      options,
+    );
+    return result.stdout.trim();
   }
 
   revision(): Promise<string> {
@@ -695,61 +745,135 @@ export class GitKnowledgeStore {
     return this.revision();
   }
 
+  /**
+   * Start a draft: the branch `draft/<reviewId>` pointing at `baseRevision`.
+   * A draft is only a ref and its commits; no worktree is created, so the
+   * cost of drafting and publishing does not grow with the number of
+   * pending drafts. A branch left by an earlier failed attempt is reset.
+   */
   async createDraftBranch(
     reviewId: string,
     baseRevision: string,
   ): Promise<string> {
     await this.assertGitWorktreeRoot(this.repositoryPath);
     const branch = `draft/${reviewId}`;
-    const { draftsRoot, worktree } = this.draftLocation(branch);
-    await mkdir(draftsRoot, { recursive: true });
-    await this.removeExistingWorktreePath(worktree);
-    await this.git(["worktree", "prune"]);
-    // The branch name belongs to this review alone. A branch left by an
-    // earlier attempt that failed before its draft was recorded is discarded,
-    // so a retry does not fail forever on "branch already exists".
-    if ((await this.git(["branch", "--list", branch])).trim())
-      await this.git(["branch", "-D", branch]);
-    await this.git(["worktree", "add", "-b", branch, worktree, baseRevision]);
-    this.activeWorktree = worktree;
+    this.assertDraftBranchName(branch);
+    await this.removeLegacyDraftWorktree(branch);
+    const base = await this.gitInRepository([
+      "rev-parse",
+      "--verify",
+      `${baseRevision}^{commit}`,
+    ]);
+    await this.gitInRepository(["update-ref", `refs/heads/${branch}`, base]);
+    this.activeDraft = { branch, head: base, pending: new Map() };
     return branch;
   }
 
+  /** Stage a file for the active draft's next commit. Nothing touches disk. */
   async writeDraftFile(relativePath: string, content: string): Promise<void> {
     const normalized = this.safePath(relativePath);
-    if (!this.activeWorktree)
-      throw new Error("No isolated draft worktree is active.");
-    await this.assertGitWorktreeRoot(this.activeWorktree);
-    const destination = await this.safeDraftPath(
-      this.activeWorktree,
-      normalized,
-      true,
-    );
-    await writeFile(destination, content, "utf8");
+    if (!this.activeDraft) throw new Error("No draft is active.");
+    this.activeDraft.pending.set(normalized, content);
   }
 
+  /** Stage the removal of a file from the active draft's next commit. */
+  async removeDraftFile(relativePath: string): Promise<void> {
+    const normalized = this.safePath(relativePath);
+    if (!this.activeDraft) throw new Error("No draft is active.");
+    this.activeDraft.pending.set(normalized, null);
+  }
+
+  /**
+   * Commit the staged files onto the active draft's ref with Git plumbing:
+   * a private temporary index built from the draft head, blobs written
+   * straight into the object store, and a compare-and-swap ref update that
+   * fails if anything else moved the draft meanwhile.
+   */
   async commitAll(
     message: string,
     authorName: string,
     authorEmail: string,
   ): Promise<string> {
-    if (!this.activeWorktree)
-      throw new Error("No isolated draft worktree is active.");
-    await this.git(["add", "--all"], this.activeWorktree);
-    await this.git(
-      [
-        "-c",
-        `user.name=${authorName}`,
-        "-c",
-        `user.email=${authorEmail}`,
-        "commit",
-        "--allow-empty",
-        "-m",
-        message,
-      ],
-      this.activeWorktree,
-    );
-    return this.git(["rev-parse", "HEAD"], this.activeWorktree);
+    const draft = this.activeDraft;
+    if (!draft) throw new Error("No draft is active.");
+    await this.assertGitWorktreeRoot(this.repositoryPath);
+    const staging = await mkdtemp(path.join(tmpdir(), "akp-draft-"));
+    const index = { GIT_INDEX_FILE: path.join(staging, "index") };
+    try {
+      await this.gitInRepository(["read-tree", draft.head], {
+        env: index,
+      });
+      const writes = [...draft.pending.entries()].filter(
+        (entry): entry is [string, string] => entry[1] !== null,
+      );
+      const removals = [...draft.pending.entries()]
+        .filter(([, content]) => content === null)
+        .map(([file]) => file);
+      let blobs: string[] = [];
+      if (writes.length) {
+        const contentPaths = await Promise.all(
+          writes.map(async ([file, content], position) => {
+            // Keep the extension so the repository's input filters (as
+            // `git add` applied them, e.g. core.autocrlf) see the same kind.
+            const contentPath = path.join(
+              staging,
+              `blob-${position}${path.posix.extname(file)}`,
+            );
+            await writeFile(contentPath, content, "utf8");
+            return contentPath;
+          }),
+        );
+        blobs = (
+          await this.gitInRepository(["hash-object", "-w", "--stdin-paths"], {
+            input: `${contentPaths.join("\n")}\n`,
+          })
+        )
+          .split(/\r?\n/u)
+          .map((line) => line.trim())
+          .filter(Boolean);
+        if (blobs.length !== writes.length) {
+          throw new Error("GIT_DRAFT_BLOB_WRITE_FAILED");
+        }
+      }
+      if (writes.length || removals.length) {
+        // Mode 0 removes a path from the index.
+        const records = [
+          ...removals.map((file) => `0 ${"0".repeat(40)}\t${file}\0`),
+          ...writes.map(
+            ([file], position) => `100644 ${blobs[position]}\t${file}\0`,
+          ),
+        ];
+        await this.gitInRepository(["update-index", "-z", "--index-info"], {
+          env: index,
+          input: records.join(""),
+        });
+      }
+      const tree = await this.gitInRepository(["write-tree"], {
+        env: index,
+      });
+      const commit = await this.gitInRepository(
+        ["commit-tree", tree, "-p", draft.head, "-m", message],
+        {
+          env: {
+            GIT_AUTHOR_NAME: authorName,
+            GIT_AUTHOR_EMAIL: authorEmail,
+            GIT_COMMITTER_NAME: authorName,
+            GIT_COMMITTER_EMAIL: authorEmail,
+          },
+        },
+      );
+      await this.gitInRepository([
+        "update-ref",
+        `refs/heads/${draft.branch}`,
+        commit,
+        draft.head,
+      ]);
+      draft.head = commit;
+      draft.pending.clear();
+      return commit;
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
   }
 
   async showFile(revision: string, relativePath: string): Promise<string> {
@@ -784,14 +908,6 @@ export class GitKnowledgeStore {
       }
       throw error;
     }
-  }
-
-  async readWorkingFile(relativePath: string): Promise<string> {
-    const normalized = this.safePath(relativePath);
-    const root = this.activeWorktree ?? this.repositoryPath;
-    await this.assertGitWorktreeRoot(root);
-    const destination = await this.safeDraftPath(root, normalized, false);
-    return readFile(destination, "utf8");
   }
 
   /**
@@ -968,22 +1084,116 @@ export class GitKnowledgeStore {
   }
 
   /**
-   * Remove a draft worktree and its branch.  This is intentionally explicit;
-   * mergeDraft leaves both resources available to callers for recovery and
-   * audit until publication has completed successfully.
+   * Remove a draft's branch (and the linked worktree an earlier version of
+   * AKP kept for it). This is intentionally explicit; mergeDraft leaves the
+   * branch for recovery and audit until publication has completed.
    */
   async cleanupDraft(branchName: string): Promise<void> {
     await this.assertGitWorktreeRoot(this.repositoryPath);
-    const { worktree } = this.draftLocation(branchName);
-    await this.removeExistingWorktreePath(worktree);
-    await this.git(["worktree", "prune"]);
-    const branch = await this.git(["branch", "--list", branchName]);
-    if (branch.trim()) {
-      await this.git(["branch", "-D", branchName]);
+    this.assertDraftBranchName(branchName);
+    await this.removeLegacyDraftWorktree(branchName);
+    const exists = await this.git([
+      "for-each-ref",
+      "--format=%(refname)",
+      `refs/heads/${branchName}`,
+    ]);
+    if (exists)
+      await this.git(["update-ref", "-d", `refs/heads/${branchName}`]);
+    if (this.activeDraft?.branch === branchName) this.activeDraft = null;
+  }
+
+  /**
+   * One-time migration of drafts made by earlier versions, which kept one
+   * linked worktree per pending draft. A worktree is removed only when its
+   * checked-out branch is exactly its HEAD and `git status` shows nothing
+   * uncommitted or untracked; Git's own `worktree remove` (without --force)
+   * checks again. Anything else is kept and reported. Branches stay.
+   */
+  async detachLegacyDraftWorktrees(input: {
+    limit: number;
+  }): Promise<LegacyDraftWorktreeResult> {
+    if (!Number.isSafeInteger(input.limit) || input.limit < 0) {
+      throw new Error("DRAFT_PRUNE_LIMIT_INVALID");
     }
-    if (this.activeWorktree === worktree) {
-      this.activeWorktree = null;
+    await this.assertGitWorktreeRoot(this.repositoryPath);
+    const draftsRoot = path.resolve(`${this.repositoryPath}-drafts`);
+    const listing = await this.git(["worktree", "list", "--porcelain"]);
+    const entries = listing
+      .split(/\r?\n\r?\n/u)
+      .map((block) => {
+        const field = (name: string) =>
+          block
+            .split(/\r?\n/u)
+            .find((line) => line.startsWith(`${name} `))
+            ?.slice(name.length + 1) ?? null;
+        return {
+          path: field("worktree"),
+          head: field("HEAD"),
+          branch: field("branch"),
+        };
+      })
+      .filter(
+        (
+          entry,
+        ): entry is {
+          path: string;
+          head: string | null;
+          branch: string | null;
+        } => {
+          if (!entry.path) return false;
+          const relative = path.relative(draftsRoot, path.resolve(entry.path));
+          return (
+            relative !== "" &&
+            !relative.startsWith("..") &&
+            !path.isAbsolute(relative)
+          );
+        },
+      );
+    const detached: string[] = [];
+    const kept: LegacyDraftWorktreeResult["kept"] = [];
+    let examined = 0;
+    for (const entry of entries) {
+      if (examined >= input.limit) break;
+      examined += 1;
+      const branch = entry.branch?.startsWith("refs/heads/")
+        ? entry.branch.slice("refs/heads/".length)
+        : null;
+      if (!branch || !entry.head) {
+        kept.push({ branch, reason: "DETACHED_HEAD" });
+        continue;
+      }
+      let dirty: string;
+      try {
+        dirty = await this.git(
+          ["status", "--porcelain", "--untracked-files=all"],
+          path.resolve(entry.path),
+        );
+      } catch {
+        kept.push({ branch, reason: "UNREADABLE" });
+        continue;
+      }
+      if (dirty) {
+        kept.push({ branch, reason: "UNCOMMITTED_CHANGES" });
+        continue;
+      }
+      const branchHead = await this.git([
+        "rev-parse",
+        "--verify",
+        `refs/heads/${branch}^{commit}`,
+      ]).catch(() => null);
+      if (branchHead !== entry.head) {
+        kept.push({ branch, reason: "HEAD_NOT_ON_BRANCH" });
+        continue;
+      }
+      try {
+        await this.git(["worktree", "remove", path.resolve(entry.path)]);
+        detached.push(branch);
+      } catch {
+        kept.push({ branch, reason: "REMOVE_REFUSED" });
+      }
     }
+    if (detached.length) await this.git(["worktree", "prune"]);
+    return { detached, kept, remaining: entries.length - examined };
   }
 
   /** Every `draft/*` branch in the repository, sorted. */
@@ -1020,7 +1230,6 @@ export class GitKnowledgeStore {
       await this.cleanupDraft(branch);
       removed.push(branch);
     }
-    await this.git(["worktree", "prune"]);
     return {
       removed,
       retained: branches.length - removable.length,
@@ -1043,16 +1252,24 @@ export class GitKnowledgeStore {
     await this.assertHealthy();
     await this.assertGitWorktreeRoot(this.repositoryPath);
     await this.configureHousekeeping();
+    const legacyWorktrees = await this.detachLegacyDraftWorktrees({
+      limit: input.pruneLimit,
+    });
+    // A legacy worktree kept for uncommitted content keeps its branch too.
+    const retain = new Set(input.retain);
+    for (const kept of legacyWorktrees.kept) {
+      if (kept.branch) retain.add(kept.branch);
+    }
     const draftsPruned = await this.pruneDraftBranches({
-      retain: input.retain,
+      retain,
       limit: input.pruneLimit,
     });
     await this.execGit(
       ["-C", this.repositoryPath, "-c", "gc.autoDetach=false", "gc", "--quiet"],
-      input.gcTimeoutMs ?? DEFAULT_GIT_MAINTENANCE_TIMEOUT_MS,
+      { timeoutMs: input.gcTimeoutMs ?? DEFAULT_GIT_MAINTENANCE_TIMEOUT_MS },
     );
     const health = await this.assertHealthy();
-    return { draftsPruned, gc: "COMPLETED", health };
+    return { legacyWorktrees, draftsPruned, gc: "COMPLETED", health };
   }
 
   /**
@@ -1094,97 +1311,17 @@ export class GitKnowledgeStore {
     return this.revision();
   }
 
-  private async safeDraftPath(
-    root: string,
-    normalized: string,
-    createParent: boolean,
-  ): Promise<string> {
-    const rootPath = path.resolve(root);
-    await this.assertDirectory(rootPath);
-    const destination = path.resolve(rootPath, ...normalized.split("/"));
-    const relative = path.relative(rootPath, destination);
-    if (
-      relative === "" ||
-      relative === ".." ||
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative)
-    ) {
-      throw new Error("Unsafe knowledge path");
+  /** Remove the linked worktree an earlier version kept for a draft. */
+  private async removeLegacyDraftWorktree(branchName: string): Promise<void> {
+    const { worktree } = this.draftLocation(branchName);
+    try {
+      await lstat(worktree);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
     }
-
-    const parent = path.dirname(destination);
-    if (createParent) {
-      await this.ensureDirectoryChain(rootPath, parent);
-    } else {
-      await this.assertNoSymlinkChain(rootPath, parent);
-    }
-    await this.assertNoSymlinkChain(rootPath, destination);
-    return destination;
-  }
-
-  private async assertDirectory(directory: string): Promise<void> {
-    const info = await lstat(directory);
-    if (info.isSymbolicLink() || !info.isDirectory()) {
-      throw new Error("Unsafe draft worktree path");
-    }
-  }
-
-  private async ensureDirectoryChain(
-    root: string,
-    directory: string,
-  ): Promise<void> {
-    const relative = path.relative(root, directory);
-    if (
-      relative === ".." ||
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative)
-    ) {
-      throw new Error("Unsafe knowledge path");
-    }
-    let current = root;
-    for (const segment of relative ? relative.split(path.sep) : []) {
-      current = path.join(current, segment);
-      try {
-        const info = await lstat(current);
-        if (info.isSymbolicLink() || !info.isDirectory()) {
-          throw new Error("Unsafe draft path");
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
-        }
-        await mkdir(current);
-      }
-    }
-  }
-
-  private async assertNoSymlinkChain(
-    root: string,
-    target: string,
-  ): Promise<void> {
-    const relative = path.relative(root, target);
-    if (
-      relative === ".." ||
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative)
-    ) {
-      throw new Error("Unsafe knowledge path");
-    }
-    let current = root;
-    for (const segment of relative ? relative.split(path.sep) : []) {
-      current = path.join(current, segment);
-      try {
-        const info = await lstat(current);
-        if (info.isSymbolicLink()) {
-          throw new Error("Unsafe draft path: symbolic links are not allowed");
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-          break;
-        }
-        throw error;
-      }
-    }
+    await this.removeExistingWorktreePath(worktree);
+    await this.git(["worktree", "prune"]);
   }
 
   private async removeExistingWorktreePath(worktree: string): Promise<void> {
@@ -1260,8 +1397,11 @@ export class GitKnowledgeStore {
       path.posix.isAbsolute(normalized) ||
       path.win32.isAbsolute(normalized) ||
       /^[A-Za-z]:/.test(normalized) ||
-      normalized.includes("\0") ||
-      normalized === "."
+      /[\u0000-\u001f]/u.test(normalized) ||
+      normalized === "." ||
+      normalized
+        .split("/")
+        .some((segment) => segment.toLowerCase() === ".git" || !segment)
     ) {
       throw new Error("Unsafe knowledge path");
     }
