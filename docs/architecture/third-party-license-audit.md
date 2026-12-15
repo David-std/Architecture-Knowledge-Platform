@@ -16,6 +16,12 @@ A field marked **UNVERIFIED** could not be confirmed from an official source in 
 
 No model weights, OCR language data or datasets are committed to this repository (no `.onnx`, `.safetensors`, `.bin`, `.gguf`, `.pt` or `.traineddata` files are tracked), and neither the application image (`Dockerfile`) nor the extractor image (`apps/extractor/Dockerfile`) downloads model weights at build time. Every model below is **downloaded by the operator's installation** from its hub on first use, or placed in `AKP_MODEL_CACHE_DIR` by the operator. The only third-party files AKP itself ships inside images are the packages listed under [Shipped in AKP images](#shipped-in-akp-images).
 
+## SBOM
+
+`pnpm sbom:generate` ([`scripts/generate-sbom.mjs`](../../scripts/generate-sbom.mjs)) writes two CycloneDX 1.5 documents from the lockfiles alone, with no network access: `akp-node.cdx.json` for every package in `pnpm-lock.yaml` and `akp-extractor.cdx.json` for every distribution in `apps/extractor/uv.lock`. Each component carries its exact locked version, package URL, lockfile hash, scope (`required` for production or the extractor's default install, `optional` for an extractor extra, `excluded` for development only) and, when the package is installed, the license from its own metadata. The output has no timestamp and a content-derived serial number, so the same lockfiles give the same bytes. The CI `sbom` job installs the frozen workspace and the extractor's default environment, generates both files and uploads them as the `sbom-<commit>` artifact; they are never committed.
+
+`--check-audit` reads the package versions recorded in this document (the extractor tables, the `visual` and development sentences, and the Node runtime table) and fails when one is not the locked version. On 2026-12-14 it checked 72 versions with no mismatch. The SBOM lists 650 Node packages (497 reachable from production dependencies, counting the platform binaries for every operating system, where `pnpm licenses list --prod` counted 446 installed on one) and 148 Python distributions (31 in the default install).
+
 ## Summary of findings
 
 The findings describe the repository as audited. What was decided and changed for each is in [Risk decisions and status](#risk-decisions-and-status).
