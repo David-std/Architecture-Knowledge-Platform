@@ -173,6 +173,35 @@ describe("canonical document artifact consumption", () => {
     expect(markdown).toContain("| mode | local |");
   });
 
+  it("keeps a unit's page boxes and drops an empty list, without changing its Markdown", () => {
+    const box = { x: 0.1, y: 0.2, width: 0.5, height: 0.03 };
+    const withBoxes = response();
+    const artifact = withBoxes.document_artifact as {
+      blocks: Array<{ locator: Record<string, unknown> }>;
+    };
+    artifact.blocks[0]!.locator = {
+      ...artifact.blocks[0]!.locator,
+      page_boxes: [box],
+    };
+    artifact.blocks[1]!.locator = {
+      ...artifact.blocks[1]!.locator,
+      page_boxes: [],
+    };
+    const parsed = parseCanonicalExtractionResponse(withBoxes, {
+      sourceId,
+      sourceHash,
+    });
+    expect(parsed.artifact.blocks[0]?.locator.page_boxes).toEqual([box]);
+    expect(parsed.artifact.blocks[1]?.locator).not.toHaveProperty("page_boxes");
+    const plain = parseCanonicalExtractionResponse(response(), {
+      sourceId,
+      sourceHash,
+    });
+    expect(renderDocumentArtifactMarkdown(parsed.artifact)).toBe(
+      renderDocumentArtifactMarkdown(plain.artifact),
+    );
+  });
+
   it("hashes configuration independently of object key order", () => {
     expect(documentArtifactConfigurationHash({ beta: 2, alpha: 1 })).toBe(
       documentArtifactConfigurationHash({ alpha: 1, beta: 2 }),

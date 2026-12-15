@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeReviewManifest } from "./review-manifest";
+import { normalizeReviewManifest, promotionOrigin } from "./review-manifest";
 
 const EVIDENCE_ID = "33333333-3333-4333-8333-333333333333";
 const DOCUMENT_ID = "44444444-4444-4444-8444-444444444444";
@@ -86,5 +86,28 @@ describe("normalizeReviewManifest", () => {
     expect(normalized.candidates[0]?.candidate_id).toBe("legacy-candidate");
     expect(normalized.contradictions[0]?.explanation).toBe("Legacy conflict");
     expect(normalized.identity).toEqual({});
+  });
+});
+
+describe("promotionOrigin", () => {
+  it("names the session and the findings an agent's promotion cites", () => {
+    expect(
+      promotionOrigin({
+        promotionRequest: {
+          sessionId: "s-1",
+          evidenceEventIds: ["3", "4"],
+          targetScope: { knowledgeLayers: ["project"] },
+        },
+      }),
+    ).toEqual({
+      sessionId: "s-1",
+      findingEventIds: ["3", "4"],
+      targetLayers: ["project"],
+    });
+  });
+
+  it("is absent for a review a person proposed directly", () => {
+    expect(promotionOrigin({ disposition: "UPDATE" })).toBeNull();
+    expect(promotionOrigin(undefined)).toBeNull();
   });
 });

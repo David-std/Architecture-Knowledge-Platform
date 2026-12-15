@@ -1,5 +1,7 @@
 /** Presentation rules for uploading sources from the Web. */
 
+import { pageBoxes, type PageBox } from "./source-geometry";
+
 export const ACCEPTED_UPLOADS =
   ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.mp3,.wav,.md,.markdown,.txt,.csv,.html,.htm";
 
@@ -52,6 +54,8 @@ export interface ExtractedFragment {
   text: string;
   page: number | null;
   label: string;
+  /** Where the fragment sits on its page; empty without extractor geometry. */
+  boxes: PageBox[];
 }
 
 /**
@@ -91,6 +95,9 @@ export function artifactFragments(document: {
         text: text.trim(),
         page: locatorPage(item.locator),
         label: typeof sheet === "string" ? sheet : "",
+        boxes: locatorPage(item.locator)
+          ? pageBoxes(item.locator?.page_boxes)
+          : [],
         order: order++,
       });
     }

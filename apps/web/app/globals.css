@@ -18,7 +18,8 @@
   --text: #1c1917;
   --text-secondary: #524d47;
   --text-muted: #736c64;
-  --text-dim: #999084;
+  /* At least 4.5:1 on --bg and --surface (WCAG 2.2 AA body text). */
+  --text-dim: #6b645c;
 
   /* Accent colors */
   --primary: #181615;
@@ -3025,6 +3026,10 @@ table button {
   color: var(--text-muted);
   font-size: 0.875rem;
 }
+/* Links inside running text must not rely on color alone. */
+.settings-help a {
+  text-decoration: underline;
+}
 .settings-spaces {
   display: flex;
   flex-wrap: wrap;
@@ -3403,6 +3408,46 @@ table button {
   -webkit-line-clamp: 4;
   white-space: pre-line;
   font-size: 0.875rem;
+}
+.source-region {
+  margin: 0;
+  padding: 12px;
+}
+.source-region-page {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.source-region-page img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.source-region-box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
+}
+.source-region figcaption {
+  margin-top: 8px;
+  font-size: 0.875rem;
+}
+.source-region-close {
+  margin: 0 12px 12px;
+}
+.source-highlights h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.source-highlights ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
 }
 .kb-actions {
   display: flex;

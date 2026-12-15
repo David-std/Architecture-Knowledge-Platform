@@ -1152,6 +1152,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/pdf_text_geometry.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/transcription.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1258,6 +1263,11 @@
     },
     {
       "path": "apps/extractor/tests/test_ocr_transcription.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_page_geometry.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1463,6 +1473,11 @@
     },
     {
       "path": "apps/web/app/api/sources/[id]/original/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/sources/[id]/pages/[page]/image/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1702,6 +1717,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/sources/[id]/page-region.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/app/sources/[id]/page-region.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/sources/[id]/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1802,6 +1827,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/source-geometry.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/source-geometry.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/vault-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1843,6 +1878,11 @@
     },
     {
       "path": "apps/web/UX_REDESIGN_SPEC.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/vitest.config.mts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3062,6 +3102,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/web-operator-walkthrough.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/assurance/README.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -3163,6 +3208,11 @@
     },
     {
       "path": "docs/guides/temporal-truth.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/guides/web-walkthrough-es.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },

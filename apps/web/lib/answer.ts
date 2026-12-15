@@ -37,6 +37,8 @@ export interface AnswerResult {
   evidence: AnswerCitation[];
   warnings?: string[];
   timings?: { totalMs: number; writerCalls: number };
+  /** Present when the answer read the knowledge as of an earlier time. */
+  asOf?: { requested: string; revision: string; committedAt: string };
 }
 
 export interface NumberedSource extends AnswerCitation {
@@ -114,4 +116,26 @@ export function statusMessage(status: AnswerStatus): string {
     case "FAILED":
       return "No se pudo completar la consulta. Inténtalo de nuevo.";
   }
+}
+
+/**
+ * The as-of instant for a date picked in the browser: the end of that day in
+ * UTC, so documents approved that day count. Anything but YYYY-MM-DD is
+ * ignored (no as-of).
+ */
+export function asOfFromDate(date: unknown): string | undefined {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(date))
+    return undefined;
+  const instant = new Date(`${date}T23:59:59.999Z`);
+  return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString();
+}
+
+/** "1 de marzo de 2026" for an ISO time, in the operator's language. */
+export function asOfLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString("es", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }

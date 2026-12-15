@@ -39,7 +39,7 @@ export const navigation = [
       { href: "/admin/models", label: "Modelos" },
       { href: "/admin/profiles", label: "Perfiles" },
       { href: "/admin/connectors", label: "Conectores" },
-      { href: "/admin/assurance", label: "Assurance" },
+      { href: "/admin/assurance", label: "Controles de calidad" },
       { href: "/admin/health", label: "Salud" },
       { href: "/admin/audit", label: "Auditoría" },
     ],

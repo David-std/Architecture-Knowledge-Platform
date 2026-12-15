@@ -283,14 +283,18 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
     expect(job.rows[0]!.payload.upload.originalName).toBe("passwd.pdf");
   });
 
-  it("serves the original to vault readers only, inline only for PDF and images", async () => {
+  it("serves the original to vault readers only, inline only for PDF, images and plain text", async () => {
     const sourceId = randomUUID();
     const htmlId = randomUUID();
+    const markdownId = randomUUID();
     const html = Buffer.from("<p>notes</p>");
+    const markdown = Buffer.from("# Notes\n\n<script>alert(1)</script>\n");
     await store.putImmutable({ stream: Readable.from(html) });
+    await store.putImmutable({ stream: Readable.from(markdown) });
     for (const [id, body, mediaType, title] of [
       [sourceId, pdf, "application/pdf", "Design review.pdf"],
       [htmlId, html, "text/html", "notes.html"],
+      [markdownId, markdown, "text/markdown", "notes.md"],
     ] as const)
       await db.pool.query(
         `insert into sources(id,space_id,vault_id,title,source_uri,media_type,sha256,
@@ -334,6 +338,20 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
     expect(String(page.headers["content-security-policy"])).toContain(
       "sandbox",
     );
+
+    // Markdown is shown as text, never rendered or run.
+    const notes = await app.inject({
+      method: "GET",
+      url: `/v1/sources/${markdownId}/original`,
+      headers: { authorization: `Bearer ${readerToken}` },
+    });
+    expect(notes.statusCode).toBe(200);
+    expect(notes.headers["content-type"]).toBe("text/plain; charset=utf-8");
+    expect(String(notes.headers["content-disposition"])).toMatch(/^inline;/u);
+    expect(String(notes.headers["content-security-policy"])).toContain(
+      "sandbox",
+    );
+    expect(notes.rawPayload.equals(markdown)).toBe(true);
 
     const outsider = await app.inject({
       method: "GET",

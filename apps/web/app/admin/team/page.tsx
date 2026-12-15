@@ -675,7 +675,7 @@ export default async function TeamAdminPage({
             )}
           </section>
 
-          <h2>Assurance findings</h2>
+          <h2>Hallazgos de los controles de calidad</h2>
           <section className="card">
             {findings.length ? (
               <table>

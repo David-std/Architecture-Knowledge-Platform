@@ -16,6 +16,8 @@ export interface ClassificationView {
         end: number;
         /** Page of the original, resolved by the API from page markers. */
         page?: number;
+        /** Where the passage's unit sits on that page, when extracted. */
+        boxes?: Array<{ x: number; y: number; width: number; height: number }>;
       } | null;
     }>;
     model: string;
@@ -138,6 +140,16 @@ export function ClassificationPanel({
                               >
                                 Ver en el original, p. {label.evidence.page}
                               </a>
+                              {label.evidence.boxes?.length ? (
+                                <>
+                                  {" · "}
+                                  <a
+                                    href={`/sources/${encodeURIComponent(sourceId)}?resaltar=${encodeURIComponent(`clasificacion-${label.kind}`)}#documento-original`}
+                                  >
+                                    Resaltar el pasaje en la página
+                                  </a>
+                                </>
+                              ) : null}
                             </>
                           ) : null}
                         </li>

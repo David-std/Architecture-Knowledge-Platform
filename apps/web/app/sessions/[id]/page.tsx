@@ -220,42 +220,44 @@ export default async function SessionObjectPage({
 
   return (
     <main>
-      <p className="muted">Object-centric workspace · Agent session</p>
+      <p className="muted">Sesión de trabajo con agentes</p>
       <h1>{state.session.purpose}</h1>
       <p>
-        <Link href="/">← Workspace Home</Link>
+        <Link href="/">← Inicio</Link>
       </p>
       {query.notice ? <p className="card">{query.notice}</p> : null}
       {query.error ? (
         <p className="card">
-          <strong>Action failed:</strong> {query.error}
+          <strong>No se pudo completar la acción:</strong> {query.error}
         </p>
       ) : null}
 
       <div className="grid">
         <section className="card">
-          <p className="muted">Work state</p>
+          <p className="muted">Estado del trabajo</p>
           <p className="metric">{state.session.workStatus}</p>
           <p>
-            session <code>{short(state.session.id)}</code> · role{" "}
+            Sesión <code>{short(state.session.id)}</code> · tu rol{" "}
             {state.session.role}
           </p>
           <p>
-            coordination version {state.session.coordinationVersion} · snapshot{" "}
-            {state.snapshotVersion}
+            <small className="muted">
+              Versión de coordinación {state.session.coordinationVersion} ·
+              instantánea {state.snapshotVersion}
+            </small>
           </p>
           {state.session.outcome ? (
             <p>
-              <strong>Outcome:</strong> {state.session.outcome}
+              <strong>Resultado:</strong> {state.session.outcome}
             </p>
           ) : null}
         </section>
 
         <section className="card">
-          <p className="muted">Pinned context revision</p>
+          <p className="muted">Versión del conocimiento usada</p>
           <p className="metric">{state.contextRevision.status}</p>
           <p>
-            pinned{" "}
+            Fijada al empezar{" "}
             <code>
               {short(
                 state.session.contextRevisionSetHash ??
@@ -264,58 +266,60 @@ export default async function SessionObjectPage({
             </code>
           </p>
           <p>
-            current{" "}
+            Actual{" "}
             <code>{short(state.contextRevision.current.revisionSetHash)}</code>
           </p>
           {state.contextRevision.changedDimensions.length ? (
-            <p>changed {state.contextRevision.changedDimensions.join(" · ")}</p>
+            <p>
+              Ha cambiado: {state.contextRevision.changedDimensions.join(" · ")}
+            </p>
           ) : null}
         </section>
 
         <section className="card">
-          <p className="muted">Offline snapshot readiness</p>
+          <p className="muted">Copia para trabajar sin conexión</p>
           <p className="metric">
-            {state.offlineStatus.stale ? "STALE" : "CURRENT"}
+            {state.offlineStatus.stale ? "Desactualizada" : "Al día"}
           </p>
           <p>
-            Snapshot age{" "}
+            Antigüedad{" "}
             <strong>
               {state.offlineStatus.ageSeconds === null
-                ? "unknown"
-                : `${state.offlineStatus.ageSeconds}s`}
+                ? "desconocida"
+                : `${state.offlineStatus.ageSeconds} s`}
             </strong>{" "}
-            · queued drafts {state.offlineStatus.queuedDraftCount}
+            · borradores en cola {state.offlineStatus.queuedDraftCount}
           </p>
           <p>
-            Live-only channels unavailable offline:{" "}
+            Funciones que solo están disponibles con conexión:{" "}
             {state.offlineStatus.unavailableLiveChannels.join(" · ") || "—"}
           </p>
           <small className="muted">
-            Captured {state.offlineStatus.capturedAt} · reconnect revalidation{" "}
+            Copiada el {state.offlineStatus.capturedAt} ·{" "}
             {state.offlineStatus.mustRevalidateOnReconnect
-              ? "required"
-              : "not required"}
+              ? "hay que volver a validarla al reconectar"
+              : "no hace falta volver a validarla al reconectar"}
           </small>
         </section>
 
         <section className="card">
-          <p className="muted">Event window</p>
+          <p className="muted">Actividad mostrada</p>
           <p className="metric">{state.eventWindow.returned}</p>
           <p>
-            of {state.eventWindow.total} durable events
-            {state.eventWindow.truncated ? " · truncated" : ""}
+            de {state.eventWindow.total} eventos registrados
+            {state.eventWindow.truncated ? " · lista recortada" : ""}
           </p>
           <p>
-            versions {state.eventWindow.oldestVersion ?? "—"} a{" "}
+            versiones {state.eventWindow.oldestVersion ?? "—"} a{" "}
             {state.eventWindow.latestVersion ?? "—"}
           </p>
         </section>
       </div>
 
-      <h2>Participants and principals</h2>
+      <h2>Agentes y personas</h2>
       <div className="grid">
         <section className="card">
-          <h3>Participants</h3>
+          <h3>Personas en la sesión</h3>
           {state.participants.length ? (
             <ul>
               {state.participants.map((participant) => (
@@ -323,18 +327,21 @@ export default async function SessionObjectPage({
                   <code>{short(participant.user_id)}</code> · {participant.role}
                   <br />
                   <small className="muted">
-                    joined {participant.joined_at}
+                    se unió el {participant.joined_at}
                   </small>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">No participants.</p>
+            <p className="muted">No hay personas en esta sesión.</p>
           )}
         </section>
 
         <section className="card">
-          <h3>Principals</h3>
+          <h3>Identidades que actúan</h3>
+          <p className="muted">
+            Cada persona y cada agente actúa con su propia identidad y permisos.
+          </p>
           {state.principals.length ? (
             <ul>
               {state.principals.map((principal) => (
@@ -344,31 +351,31 @@ export default async function SessionObjectPage({
                   <code>{short(principal.id)}</code>
                   <br />
                   <small className="muted">
-                    policy {principal.policy_revision}
+                    política {principal.policy_revision}
                     {principal.parent_principal_id
-                      ? ` · parent ${short(principal.parent_principal_id)}`
+                      ? ` · actúa en nombre de ${short(principal.parent_principal_id)}`
                       : ""}
                   </small>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">No principals.</p>
+            <p className="muted">No hay identidades registradas.</p>
           )}
         </section>
       </div>
 
-      <h2>Work objects</h2>
+      <h2>Elementos de trabajo</h2>
       <section className="card">
         {workRefs.length ? (
           <table>
             <thead>
               <tr>
-                <th>Object</th>
-                <th>Class</th>
-                <th>Provider</th>
-                <th>Authority</th>
-                <th>Revision</th>
+                <th>Elemento</th>
+                <th>Tipo</th>
+                <th>Herramienta</th>
+                <th>Autoridad</th>
+                <th>Versión</th>
               </tr>
             </thead>
             <tbody>
@@ -399,28 +406,29 @@ export default async function SessionObjectPage({
           </table>
         ) : (
           <p className="muted">
-            No typed work objects projected for this session.
+            Esta sesión no tiene tickets, servicios ni otros elementos de
+            trabajo vinculados.
           </p>
         )}
       </section>
 
-      <h2>Provider-backed objects available</h2>
+      <h2>Tickets disponibles para vincular</h2>
       <section className="card">
         <p className="muted">
-          These objects come from authenticated read-only provider adapters.
-          Linking creates a MIRRORED_PROJECTION coordination reference; it does
-          not approve the ticket as AKP knowledge.
+          Vienen de integraciones de solo lectura (por ejemplo, Jira o Linear).
+          Vincular uno lo añade a esta sesión como referencia de seguimiento; no
+          lo aprueba como conocimiento.
         </p>
         {providerResponse.objects.length ? (
           <table>
             <thead>
               <tr>
-                <th>Object</th>
-                <th>Provider</th>
-                <th>Revision</th>
-                <th>Health</th>
-                <th>Observed</th>
-                <th>Link</th>
+                <th>Elemento</th>
+                <th>Herramienta</th>
+                <th>Versión</th>
+                <th>Estado de la integración</th>
+                <th>Visto</th>
+                <th>Vincular</th>
               </tr>
             </thead>
             <tbody>
@@ -478,10 +486,12 @@ export default async function SessionObjectPage({
                           name="workObjectClass"
                           value="WORK_ITEM"
                         />
-                        <button type="submit">Link to session</button>
+                        <button type="submit">Vincular a la sesión</button>
                       </form>
                     ) : (
-                      <span className="muted">knowledge:propose required</span>
+                      <span className="muted">
+                        Necesitas permiso para proponer conocimiento
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -490,23 +500,26 @@ export default async function SessionObjectPage({
           </table>
         ) : (
           <p className="muted">
-            No active Jira/Linear provider projections are available in this
-            vault.
+            No hay tickets de Jira o Linear disponibles en este vault.
           </p>
         )}
       </section>
 
-      <h2>Work claims</h2>
+      <h2>Trabajo reclamado</h2>
       <section className="card">
+        <p className="muted">
+          Qué parte del trabajo ha reservado cada agente o persona y hasta
+          cuándo.
+        </p>
         {state.claims.length ? (
           <table>
             <thead>
               <tr>
-                <th>Work key</th>
-                <th>Owner principal</th>
-                <th>Status</th>
-                <th>Fence</th>
-                <th>Lease</th>
+                <th>Trabajo</th>
+                <th>Reservado por</th>
+                <th>Estado</th>
+                <th>Turno</th>
+                <th>Reservado hasta</th>
               </tr>
             </thead>
             <tbody>
@@ -526,14 +539,14 @@ export default async function SessionObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No work claims recorded for this session.</p>
+          <p className="muted">Nadie ha reclamado trabajo en esta sesión.</p>
         )}
       </section>
 
-      <h2>Captures and handoffs</h2>
+      <h2>Hallazgos, traspasos y bloqueos</h2>
       <div className="grid">
         <section className="card">
-          <h3>Durable captures</h3>
+          <h3>Hallazgos y decisiones registrados</h3>
           {grouped.captures.length ? (
             <ul>
               {grouped.captures.map((event) => {
@@ -556,7 +569,7 @@ export default async function SessionObjectPage({
                     )}
                     <br />
                     <small className="muted">
-                      event {event.id} · version {event.session_version ?? "—"}
+                      evento {event.id} · versión {event.session_version ?? "—"}
                     </small>
                   </li>
                 );
@@ -564,13 +577,13 @@ export default async function SessionObjectPage({
             </ul>
           ) : (
             <p className="muted">
-              No captured findings, artifacts or decisions.
+              No se han registrado hallazgos, artefactos ni decisiones.
             </p>
           )}
         </section>
 
         <section className="card">
-          <h3>Handoffs</h3>
+          <h3>Traspasos</h3>
           {grouped.handoffs.length ? (
             <ul>
               {grouped.handoffs.map((event) => {
@@ -580,19 +593,20 @@ export default async function SessionObjectPage({
                     <strong>{scalar(payload.summary)}</strong>
                     <br />
                     <small className="muted">
-                      event {event.id} · actor {short(event.actor_principal_id)}
+                      evento {event.id} · entregado por{" "}
+                      {short(event.actor_principal_id)}
                     </small>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="muted">No handoffs.</p>
+            <p className="muted">No hay traspasos.</p>
           )}
         </section>
 
         <section className="card">
-          <h3>Questions / blockers</h3>
+          <h3>Preguntas y bloqueos</h3>
           {grouped.blockers.length ? (
             <ul>
               {grouped.blockers.map((event) => {
@@ -608,15 +622,15 @@ export default async function SessionObjectPage({
               })}
             </ul>
           ) : (
-            <p className="muted">No questions or blockers.</p>
+            <p className="muted">No hay preguntas ni bloqueos.</p>
           )}
         </section>
       </div>
 
-      <h2>Follow-up and touched resources</h2>
+      <h2>Pendientes y recursos usados</h2>
       <div className="grid">
         <section className="card">
-          <h3>Follow-up</h3>
+          <h3>Pendientes</h3>
           {state.session.followUps.length ? (
             <ul>
               {state.session.followUps.map((item) => (
@@ -624,11 +638,11 @@ export default async function SessionObjectPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">No follow-up recorded.</p>
+            <p className="muted">No hay pendientes registrados.</p>
           )}
         </section>
         <section className="card">
-          <h3>Touched resources</h3>
+          <h3>Recursos que tocó la sesión</h3>
           {state.session.touchedResources.length ? (
             <ul>
               {state.session.touchedResources.map((item) => (
@@ -638,52 +652,64 @@ export default async function SessionObjectPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">No touched resources recorded.</p>
+            <p className="muted">No se registraron recursos.</p>
           )}
         </section>
         <section className="card">
-          <h3>Retrieved context IDs</h3>
+          <h3>Contexto usado por el agente</h3>
           {state.contextPackets.length ? (
-            <ul>
-              {state.contextPackets.map((packet) => (
-                <li key={packet.id}>
-                  packet <code>{short(packet.id)}</code>
-                  {packet.objectRefId ? (
-                    <>
-                      {" · "}
-                      <Link
-                        href={`/work/${packet.objectRefId}?sessionId=${state.session.id}`}
-                      >
-                        work object {short(packet.objectRefId)}
-                      </Link>
-                    </>
-                  ) : null}
-                  <br />
-                  <small className="muted">
-                    hash {short(packet.packetHash)} · corpus{" "}
-                    {short(packet.corpusRevision)} · {packet.createdAt}
-                  </small>
-                </li>
-              ))}
-            </ul>
+            <>
+              <p>
+                El agente consultó {state.contextPackets.length}{" "}
+                {state.contextPackets.length === 1
+                  ? "paquete de contexto"
+                  : "paquetes de contexto"}{" "}
+                en esta sesión.
+              </p>
+              <details>
+                <summary>Ver identificadores técnicos del contexto</summary>
+                <ul>
+                  {state.contextPackets.map((packet) => (
+                    <li key={packet.id}>
+                      paquete <code>{short(packet.id)}</code>
+                      {packet.objectRefId ? (
+                        <>
+                          {" · "}
+                          <Link
+                            href={`/work/${packet.objectRefId}?sessionId=${state.session.id}`}
+                          >
+                            elemento de trabajo {short(packet.objectRefId)}
+                          </Link>
+                        </>
+                      ) : null}
+                      <br />
+                      <small className="muted">
+                        huella {short(packet.packetHash)} · versión del corpus{" "}
+                        {short(packet.corpusRevision)} · {packet.createdAt}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </>
           ) : (
             <p className="muted">
-              No context packets are durably linked to this session yet.
+              Todavía no hay contexto registrado para esta sesión.
             </p>
           )}
         </section>
       </div>
 
-      <h2>Event timeline</h2>
+      <h2>Historial de la sesión</h2>
       <section className="card">
         {state.events.length ? (
           <table>
             <thead>
               <tr>
-                <th>Version</th>
-                <th>Type</th>
-                <th>Actor principal</th>
-                <th>Created</th>
+                <th>Versión</th>
+                <th>Tipo</th>
+                <th>Identidad</th>
+                <th>Fecha</th>
               </tr>
             </thead>
             <tbody>
@@ -700,26 +726,26 @@ export default async function SessionObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No durable events.</p>
+          <p className="muted">No hay eventos registrados.</p>
         )}
       </section>
 
-      <h2>Audit actions</h2>
+      <h2>Auditoría</h2>
       <section className="card">
         {!canReadAudit ? (
           <p className="muted">
-            Audit actions require an unrestricted admin permission for this
-            space.
+            Para ver la auditoría necesitas permiso de administración sobre todo
+            este espacio.
           </p>
         ) : auditResponse.events.length ? (
           <table>
             <thead>
               <tr>
-                <th>Action</th>
-                <th>Principal</th>
-                <th>Actor</th>
-                <th>Created</th>
-                <th>Trace</th>
+                <th>Acción</th>
+                <th>Identidad</th>
+                <th>Usuario</th>
+                <th>Fecha</th>
+                <th>Traza</th>
               </tr>
             </thead>
             <tbody>
@@ -741,7 +767,9 @@ export default async function SessionObjectPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No audit actions recorded for this session.</p>
+          <p className="muted">
+            No hay acciones de auditoría para esta sesión.
+          </p>
         )}
       </section>
     </main>
