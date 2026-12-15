@@ -2057,6 +2057,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/github-provider-sync.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/github-source-connector.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/ingest-transition.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -6358,6 +6368,11 @@
     },
     {
       "path": "scripts/functional-r5-f5-holdout.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/github-connector-live-check.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
