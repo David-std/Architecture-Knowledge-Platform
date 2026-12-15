@@ -2,12 +2,12 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
-const token = process.env.AKP_API_TOKEN;
 
 /**
  * Calls the API as the signed-in person (session cookie plus CSRF token on
- * writes) or, without a session, as the web service credential. Returns the
- * raw response so binary bodies (uploads, originals) pass through untouched.
+ * writes). The console has no credential of its own: without a session it
+ * sends the browser to sign in. Returns the raw response so binary bodies
+ * (uploads, originals) pass through untouched.
  */
 export async function akpRaw(
   route: string,
@@ -16,7 +16,7 @@ export async function akpRaw(
   const cookieStore = await cookies();
   const session = cookieStore.get("akp_session")?.value;
   const csrf = cookieStore.get("akp_csrf")?.value;
-  if (!session && !token) {
+  if (!session) {
     redirect("/login");
   }
   const method = String(init?.method ?? "GET").toUpperCase();
@@ -28,11 +28,8 @@ export async function akpRaw(
       ...(init?.body !== undefined
         ? { "content-type": "application/json" }
         : {}),
-      ...(session
-        ? { cookie: `akp_session=${encodeURIComponent(session)}` }
-        : {}),
-      ...(!session && token ? { authorization: `Bearer ${token}` } : {}),
-      ...(session && !["GET", "HEAD", "OPTIONS"].includes(method) && csrf
+      cookie: `akp_session=${encodeURIComponent(session)}`,
+      ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrf
         ? { "x-csrf-token": csrf }
         : {}),
       ...(init?.headers ?? {}),

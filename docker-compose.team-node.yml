@@ -55,6 +55,9 @@ services:
     environment:
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
       AKP_API_HOST: 0.0.0.0
+      # The Web console forwards each signing-in person's address from the
+      # compose network; sign-in throttling relies on it.
+      AKP_TRUST_PROXY: loopback,uniquelocal
       PORT: 8080
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
@@ -129,8 +132,9 @@ services:
     environment:
       # Server-side rendering calls the API over the compose network; the
       # browser bundle uses the published address baked in at build time.
+      # The console holds no credential of its own: people sign in with a
+      # local password (akp-operator user set-password) or OIDC.
       AKP_API_URL: http://api:8080
-      AKP_API_TOKEN: ${AKP_API_TOKEN:?set the web surface service credential}
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:

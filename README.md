@@ -198,7 +198,7 @@ Open:
 - Web: `http://127.0.0.1:3000`
 - API: `http://127.0.0.1:8080`
 
-If no browser session exists, the Web application redirects to `/login`. Paste the configured `AKP_API_TOKEN`; the API exchanges it for an HttpOnly browser session and subsequent Web writes use CSRF protection.
+If no browser session exists, the Web application redirects to `/login`. Sign in with your e-mail and the password the operator set with `pnpm akp-operator user set-password --email <email>` (the seeded administrator is `admin@localhost`), or with the configured OIDC provider. The API opens an HttpOnly browser session and subsequent Web writes use CSRF protection. API tokens are for programmatic access only and never open a Web session.
 
 A fresh install is intentionally sparse. AKP does not currently seed a product-demo workspace automatically; import/register real or sample knowledge to make retrieval, work and review surfaces meaningful.
 

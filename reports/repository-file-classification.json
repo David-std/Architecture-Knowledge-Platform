@@ -247,6 +247,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/oidc.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/original-source-span.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -517,7 +522,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/trusted-proxy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/upload-media.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/web-sign-in-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1012,6 +1027,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/web-sign-in.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/web-sign-in.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/work-activity.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1087,6 +1112,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/src/operator/password-input.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/operator/reconciliation-input.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1128,6 +1158,11 @@
     },
     {
       "path": "apps/cli/test/operator-entry-point.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/operator-password-input.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1482,6 +1517,21 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/auth/oidc/callback/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/auth/oidc/oidc-routes.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/app/api/auth/oidc/start/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/auth/session/route.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1828,6 +1878,11 @@
     },
     {
       "path": "apps/web/lib/settings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/sign-in.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2808,6 +2863,11 @@
     },
     {
       "path": "db/migrations/112_neutral_persisted_identifiers.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/113_interactive_web_sign_in.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4927,6 +4987,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/password-credentials.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/principals.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4998,6 +5063,11 @@
     },
     {
       "path": "packages/postgres/src/web-sessions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/web-sign-in.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5078,6 +5148,11 @@
     },
     {
       "path": "packages/postgres/test/outbox.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/password-credentials.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

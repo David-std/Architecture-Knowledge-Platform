@@ -27,6 +27,16 @@ channels:
     messages:
       auditEvent:
         $ref: "#/components/messages/AuditEvent"
+  authenticationEvents:
+    address: internal.authentication_events
+    description: >
+      Rows persisted in the authentication_events PostgreSQL table: every Web
+      sign-in attempt (local password or OIDC) with its outcome, and every
+      refused attempt to exchange an API token for a Web session. A successful
+      sign-in also writes the audit event web_session.create.
+    messages:
+      authenticationEvent:
+        $ref: "#/components/messages/AuthenticationEvent"
   workspaceEvents:
     address: internal.workspace_events
     description: >
@@ -61,6 +71,11 @@ components:
       title: Persisted audit event
       payload:
         $ref: "#/components/schemas/AuditEventPayload"
+    AuthenticationEvent:
+      name: AuthenticationEvent
+      title: Persisted Web sign-in attempt
+      payload:
+        $ref: "#/components/schemas/AuthenticationEventPayload"
     WorkspaceEvent:
       name: WorkspaceEvent
       title: Persisted workspace coordination event
@@ -191,6 +206,36 @@ components:
           type: object
           additionalProperties: true
         createdAt: { type: string, format: date-time }
+    AuthenticationEventPayload:
+      type: object
+      required: [id, occurredAt, method, outcome]
+      properties:
+        id: { type: integer }
+        occurredAt: { type: string, format: date-time }
+        method:
+          type: string
+          enum: [PASSWORD, OIDC, TOKEN_EXCHANGE]
+        outcome:
+          type: string
+          enum: [SUCCEEDED, FAILED, THROTTLED, REJECTED]
+        reason:
+          type: [string, "null"]
+          description: >
+            Internal failure reason (for example WRONG_PASSWORD,
+            UNKNOWN_ACCOUNT, BROWSER_BINDING_MISMATCH,
+            ID_TOKEN_NONCE_MISMATCH, TOKEN_EXCHANGE_REMOVED). Never returned
+            to the client, which sees one generic code.
+        userId:
+          type: [string, "null"]
+          format: uuid
+        accountHash:
+          type: [string, "null"]
+          description: SHA-256 of the normalized e-mail typed; set for password attempts.
+        webSessionId:
+          type: [string, "null"]
+          format: uuid
+        remoteAddress: { type: [string, "null"] }
+        userAgent: { type: [string, "null"] }
     AuditEventPayload:
       type: object
       required: [action, resourceType, metadata, createdAt]

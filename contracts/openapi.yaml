@@ -4,15 +4,18 @@ info:
   version: 0.4.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
-    it. POST /v1/auth/session is intentionally exempt because it creates a
-    Set-Cookie response that cannot be safely replayed. Agent-process credential
+    it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
+    routes) are intentionally exempt because they create a Set-Cookie
+    response that cannot be safely replayed. Agent-process credential
     issuance is also exempt because its raw token is returned exactly once and
     is never stored in replayable plaintext form.
   description: >
     HTTP contract for the routes registered by the current Fastify runtime.
-    All /v1 operations require a scoped bearer API token or an unexpired
-    HttpOnly web session and enforce the permission recorded in
-    x-akp-permission. Session-authenticated writes also require X-CSRF-Token.
+    All /v1 operations except the sign-in routes require a scoped bearer API
+    token or an unexpired HttpOnly web session and enforce the permission
+    recorded in x-akp-permission. A web session is created only by
+    interactive sign-in (local password or OIDC), never from an API token.
+    Session-authenticated writes also require X-CSRF-Token.
 servers:
   - url: http://127.0.0.1:8080
     description: Local development default
@@ -79,6 +82,96 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /v1/auth/methods:
+    get:
+      tags: [Authentication]
+      operationId: listSignInMethods
+      security: []
+      description: >
+        Interactive sign-in methods the Web console offers. Password sign-in
+        is always available; OIDC only when an issuer is configured.
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+  /v1/auth/sign-in/password:
+    post:
+      tags: [Authentication]
+      operationId: signInWithPassword
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Opens a Web session for a person who signs in with a local account
+        password (set by the operator with akp-operator user set-password).
+        Any bearer token is ignored. An unknown account and a wrong password
+        get the same 401 INVALID_CREDENTIALS; repeated failures per account
+        and per client address lock sign-in with exponential backoff (429
+        SIGN_IN_THROTTLED with Retry-After). A session the browser presented
+        is revoked (rotation). Sets HttpOnly SameSite=Strict session and CSRF
+        cookies (Secure over HTTPS); the session ends after the idle or the
+        absolute timeout. Not idempotent: each sign-in issues new secrets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, maxLength: 320 }
+                password: { type: string, description: "At most 1024 bytes." }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429":
+          description: SIGN_IN_THROTTLED; retry after the Retry-After seconds
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/auth/oidc/start:
+    post:
+      tags: [Authentication]
+      operationId: startOidcSignIn
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Starts an OIDC authorization code sign-in with PKCE (S256). Returns
+        the provider authorization URL and a browser binding that the Web
+        console keeps in an HttpOnly cookie; state and nonce are single use
+        and expire after ten minutes. 404 OIDC_NOT_CONFIGURED when no issuer
+        is configured.
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/ServiceUnavailable" }
+  /v1/auth/oidc/callback:
+    post:
+      tags: [Authentication]
+      operationId: completeOidcSignIn
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Completes an OIDC sign-in: consumes the state once, checks the
+        browser binding, exchanges the code with the PKCE verifier and
+        verifies the ID token (signature, issuer, audience, expiry, nonce).
+        The subject maps to an existing user through a recorded link or a
+        verified e-mail in an allowed domain; users are never created.
+        Every failure is 401 OIDC_SIGN_IN_FAILED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state, browserBinding]
+              properties:
+                code: { type: string }
+                state: { type: string }
+                browserBinding: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/auth/session:
     get:
       tags: [Authentication]
@@ -88,28 +181,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [Authentication]
-      operationId: createWebSession
+      operationId: createWebSessionFromToken
+      security: []
       x-akp-idempotency-exempt: true
+      deprecated: true
       description: >
-        Exchanges an authorized bearer token for an opaque HttpOnly session and
-        CSRF token. This endpoint intentionally does not use Idempotency-Key:
-        each exchange creates fresh Set-Cookie credentials and cannot replay a
-        prior response safely. The session stores the effective token scopes
-        and intersects them with current memberships on each request.
-      security:
-        - bearerAuth: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                durationMinutes:
-                  { type: integer, minimum: 5, maximum: 720, default: 480 }
+        Removed. An API token can no longer be exchanged for a Web session
+        (owner decision 2026-12-14); every caller gets 410
+        WEB_SESSION_TOKEN_EXCHANGE_REMOVED. A Web session is opened only by
+        interactive sign-in (POST /v1/auth/sign-in/password or OIDC).
       responses:
-        "201": { $ref: "#/components/responses/ObjectResponse" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "410":
+          description: WEB_SESSION_TOKEN_EXCHANGE_REMOVED
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /v1/auth/session/revoke:
     post:
       tags: [Authentication]
@@ -5382,7 +5468,7 @@ components:
       type: apiKey
       in: cookie
       name: akp_session
-      description: HttpOnly session carrying the effective TokenScopeSet snapshot.
+      description: HttpOnly session opened by interactive sign-in (password or OIDC), carrying the person's membership scope snapshot.
   parameters:
     IdempotencyKey:
       in: header

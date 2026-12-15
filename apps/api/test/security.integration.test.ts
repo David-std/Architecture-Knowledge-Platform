@@ -6,7 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_KNOWLEDGE_PROFILE_V1 } from "@akp/contracts/knowledge-profile";
 import { Postgres, claimNextIngestJob } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
-import { personWebSessionHeaders } from "./support/person-web-session.js";
+import {
+  personWebSessionHeaders,
+  setTestPassword,
+} from "./support/person-web-session.js";
 
 const defaultSpace = "00000000-0000-0000-0000-000000000003";
 const secondSpace = "00000000-0000-0000-0000-000000000099";
@@ -22,6 +25,42 @@ let db: Postgres;
 let allowedRoot: string;
 let defaultVaultId: string;
 let secondVaultId: string;
+
+/**
+ * A person with one membership in the default space (and the matching grant
+ * on its vault) and a local password, as an operator would set it up.
+ */
+async function createPerson(
+  role: string,
+  pathPrefix: string | null,
+): Promise<{ id: string; email: string; password: string }> {
+  const id = randomUUID();
+  const email = `person-${id}@security-integration.test`;
+  await db.pool.query(
+    "insert into users(id,email,display_name) values($1,$2,'Security person')",
+    [id, email],
+  );
+  await db.pool.query(
+    "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,$3,$4)",
+    [id, defaultSpace, role, pathPrefix],
+  );
+  await db.pool.query(
+    `insert into vault_memberships(user_id,vault_id,role,path_prefix,permissions)
+     values($1,$2,$3,$4,$5::jsonb)`,
+    [
+      id,
+      defaultVaultId,
+      role,
+      pathPrefix,
+      JSON.stringify(
+        role === "VIEWER"
+          ? ["knowledge:read", "source:read"]
+          : ["knowledge:read", "source:read", "knowledge:review", "eval:run"],
+      ),
+    ],
+  );
+  return { id, email, password: await setTestPassword(email) };
+}
 
 beforeAll(async () => {
   if (!process.env.DATABASE_URL)
@@ -988,32 +1027,12 @@ describe("API security boundaries", () => {
     }
   });
 
-  it("preserves a narrow token scope when it is exchanged for a web session", async () => {
+  it("limits a signed-in person's Web session to that person's own path-scoped membership", async () => {
     const suffix = randomUUID();
-    const token = `akp-session-scope-${suffix}`;
-    const hash = createHash("sha256").update(token).digest("hex");
+    const person = await createPerson("VIEWER", "shared");
     const allowedId = `E2E-SESSION-ALLOWED-${suffix}`;
     const deniedId = `E2E-SESSION-DENIED-${suffix}`;
     const documentIds = [randomUUID(), randomUUID()];
-    await db.pool.query(
-      `
-      insert into api_tokens(user_id,token_hash,label,scopes)
-      values($1,$2,'limited session integration token',$3::jsonb)
-      `,
-      [
-        admin,
-        hash,
-        JSON.stringify({
-          spaces: [
-            {
-              spaceId: defaultSpace,
-              pathPrefix: "shared",
-              permissions: ["knowledge:read"],
-            },
-          ],
-        }),
-      ],
-    );
     await db.pool.query(
       `
       insert into knowledge_documents(
@@ -1042,9 +1061,8 @@ describe("API security boundaries", () => {
     try {
       const created = await app.inject({
         method: "POST",
-        url: "/v1/auth/session",
-        headers: { authorization: `Bearer ${token}` },
-        payload: { durationMinutes: 10 },
+        url: "/v1/auth/sign-in/password",
+        payload: { email: person.email, password: person.password },
       });
       expect(created.statusCode).toBe(201);
       sessionId = created.json().id as string;
@@ -1102,10 +1120,10 @@ describe("API security boundaries", () => {
       ).toBe(403);
     } finally {
       if (sessionId)
-        await db.pool.query("delete from web_sessions where id=$1", [
-          sessionId,
-        ]);
-      await db.pool.query("delete from api_tokens where token_hash=$1", [hash]);
+        await db.pool.query(
+          "update web_sessions set revoked_at=now() where id=$1",
+          [sessionId],
+        );
       await db.pool.query(
         "delete from knowledge_documents where id=any($1::uuid[])",
         [documentIds],
@@ -2207,12 +2225,12 @@ describe("API security boundaries", () => {
     }
   });
 
-  it("exchanges an authorized token for a revocable HttpOnly session with CSRF enforcement", async () => {
+  it("signs a person in with a password to a revocable HttpOnly session with CSRF enforcement", async () => {
+    const person = await createPerson("ARCHITECT", null);
     const created = await app.inject({
       method: "POST",
-      url: "/v1/auth/session",
-      headers,
-      payload: { durationMinutes: 10 },
+      url: "/v1/auth/sign-in/password",
+      payload: { email: person.email, password: person.password },
     });
     expect(created.statusCode).toBe(201);
     const sessionId = created.json().id as string;
@@ -2225,7 +2243,19 @@ describe("API security boundaries", () => {
       .map((line) => line.split(";", 1)[0])
       .find((line) => line?.startsWith("akp_session="));
     expect(sessionPair).toBeTruthy();
-    expect(cookieLines.join(";")).toContain("HttpOnly");
+    const sessionCookieLine = cookieLines.find((line) =>
+      line.startsWith("akp_session="),
+    );
+    const csrfCookieLine = cookieLines.find((line) =>
+      line.startsWith("akp_csrf="),
+    );
+    expect(sessionCookieLine).toContain("HttpOnly");
+    expect(sessionCookieLine).toContain("SameSite=Strict");
+    expect(sessionCookieLine).toContain("Path=/");
+    expect(csrfCookieLine).toContain("SameSite=Strict");
+    expect(csrfCookieLine).not.toContain("HttpOnly");
+    // Plain-HTTP test request without AKP_COOKIE_SECURE: no Secure flag.
+    expect(sessionCookieLine).not.toContain("Secure");
 
     const authenticated = await app.inject({
       method: "GET",
@@ -2277,7 +2307,7 @@ describe("API security boundaries", () => {
       headers: { cookie: String(sessionPair) },
     });
     expect(afterRevoke.statusCode).toBe(401);
-    await db.pool.query("delete from web_sessions where id=$1", [sessionId]);
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
   it("dry-runs a candidate profile without mutating the canonical corpus", async () => {
@@ -2884,20 +2914,23 @@ describe("API security boundaries", () => {
   });
 
   it("benchmark diagnostic requires unrestricted eval scope and does not turn eval runs into release gates", async () => {
+    const person = await createPerson("VIEWER", null);
     const token = "akp-benchmark-eval-" + randomUUID();
     const tokenHash = createHash("sha256").update(token).digest("hex");
     let createdRunId: string | undefined;
     const evalHeaders = { authorization: "Bearer " + token };
-    const grant = async (prefix: string | null, permissions: string[]) => {
+    const grant = async (role: string, prefix: string | null) => {
       await db.pool.query(
-        "update api_tokens set scopes=$2::jsonb where token_hash=$1",
+        "update memberships set role=$2,path_prefix=$3 where user_id=$1 and space_id=$4",
+        [person.id, role, prefix, defaultSpace],
+      );
+      await db.pool.query(
+        "update vault_memberships set role=$2,path_prefix=$3,permissions=$4::jsonb where user_id=$1",
         [
-          tokenHash,
-          JSON.stringify({
-            spaces: [
-              { spaceId: defaultSpace, pathPrefix: prefix, permissions },
-            ],
-          }),
+          person.id,
+          role,
+          prefix,
+          JSON.stringify(["knowledge:read", "source:read", "eval:run"]),
         ],
       );
     };
@@ -2912,55 +2945,58 @@ describe("API security boundaries", () => {
           evalPack: "generic",
         },
       });
-    // A person runs evaluations in a Web session opened with the token as it
-    // stands now; the token itself never runs them.
+    // A person runs evaluations in a Web session opened by signing in with
+    // their memberships as they stand now; their API token never runs them.
+    let lastSession: Record<string, string> = {};
     const call = async () => {
       const session = await app.inject({
         method: "POST",
-        url: "/v1/auth/session",
-        headers: evalHeaders,
-        payload: {},
+        url: "/v1/auth/sign-in/password",
+        payload: { email: person.email, password: person.password },
       });
-      if (session.statusCode !== 201) return session;
+      expect(session.statusCode).toBe(201);
       const cookie = ([] as string[])
         .concat(session.headers["set-cookie"] ?? [])
         .map((value) => /^akp_session=([^;]+)/u.exec(value)?.[1])
         .find(Boolean);
-      return runWith({
+      lastSession = {
         authorization: `Bearer ${decodeURIComponent(String(cookie))}`,
         "x-csrf-token": String(session.json().csrfToken),
-      });
+      };
+      return runWith(lastSession);
     };
     await db.pool.query(
       "insert into api_tokens(user_id,token_hash,label,scopes) values($1,$2,'benchmark-only',$3::jsonb)",
       [
-        admin,
+        person.id,
         tokenHash,
         JSON.stringify({
           spaces: [
             {
               spaceId: defaultSpace,
               pathPrefix: null,
-              permissions: ["knowledge:read"],
+              permissions: ["knowledge:read", "eval:run"],
             },
           ],
         }),
       ],
     );
     try {
+      await grant("ARCHITECT", null);
       const personToken = await runWith(evalHeaders);
       expect(personToken.statusCode).toBe(403);
       expect(personToken.json()).toMatchObject({
         code: "PERSON_TOKEN_GOVERNANCE_DENIED",
         action: "eval:run",
       });
+      await grant("VIEWER", null);
       const noEvalPermission = await call();
       expect(noEvalPermission.statusCode).toBe(403);
-      await grant("shared", ["eval:run"]);
+      await grant("ARCHITECT", "shared");
       const pathScoped = await call();
       expect(pathScoped.statusCode).toBe(403);
       expect(pathScoped.json()).toMatchObject({ code: "SPACE_ACCESS_DENIED" });
-      await grant(null, ["eval:run"]);
+      await grant("ARCHITECT", null);
       const allowed = await call();
       expect(allowed.statusCode, allowed.body.slice(0, 600)).toBe(200);
       expect(allowed.json()).toMatchObject({
@@ -2971,10 +3007,10 @@ describe("API security boundaries", () => {
       expect(allowed.json()).toHaveProperty("runId");
       createdRunId = String(allowed.json().runId);
       await db.pool.query(
-        "update api_tokens set revoked_at=now() where token_hash=$1",
-        [tokenHash],
+        "update web_sessions set revoked_at=now() where user_id=$1",
+        [person.id],
       );
-      const revoked = await call();
+      const revoked = await runWith(lastSession);
       expect(revoked.statusCode).toBe(401);
     } finally {
       if (createdRunId) {

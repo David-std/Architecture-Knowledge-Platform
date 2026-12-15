@@ -3,6 +3,7 @@
   "name": "architecture-knowledge-platform",
   "version": "0.4.0",
   "transports": ["stdio", "streamable-http"],
+  "x-akp-authentication": "MCP clients authenticate with an API token or an agent-process principal token. Neither can open a Web session (POST /v1/auth/session answers 410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED) nor run a governance action with a person's API token (403 PERSON_TOKEN_GOVERNANCE_DENIED); a person runs those after signing in to the Web console with a local password or OIDC.",
   "definitions": {
     "ScopedSearch": {
       "type": "object",

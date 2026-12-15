@@ -47,7 +47,8 @@ AKP has two command-line entry points with different authority:
   revision and decisions (`akp review <id> --decision`), source submission and upload
   (`akp ingest`), re-indexing and evaluation or benchmark runs (`akp eval`)
   return `403 PERSON_TOKEN_GOVERNANCE_DENIED`. A person runs them in the Web
-  console (a Web session); an agent uses its own principal
+  console after signing in (a Web session, which an API token cannot open);
+  an agent uses its own principal
   (`POST /v1/sessions/{id}/agent-processes`, see the
   [agent integration guide](../guides/agent-integration.md#issue-an-agent-principal)),
   which may read, work in its session and propose, not decide reviews. Reads
@@ -67,6 +68,8 @@ target is deliberately the node's own database under another name, such as the
 | ------------------------------------ | -------------------------------------------------------------------------------- |
 | `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.    |
 | `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.            |
+| `akp-operator user set-password`     | Sets a person's Web console password; no one can sign in before it is set.       |
+| `akp-operator user link-oidc`        | Binds an identity provider subject to an existing user for OIDC sign-in.         |
 | `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.               |
 | `akp-operator vault status` / `diff` | Looks up import runs by the node's canonical vault path.                         |
 | `akp-operator vault grant-access`    | Bootstraps vault membership; an imported vault is otherwise reachable by no one. |
@@ -95,10 +98,46 @@ be `null` only when the token genuinely needs whole-space access. Evaluation,
 administration and rebuild operations that aggregate a full space require a
 whole-space grant; do not give `admin` to a path-scoped token.
 
-MCP, CLI and automation use the bearer token. The Web UI exchanges it at
-`/login` for an opaque HttpOnly session and paired CSRF boundary. Current
-membership and path scope are re-evaluated rather than trusting a stale client
-snapshot.
+MCP, CLI and automation use the bearer token. API tokens are for
+programmatic access only: they never open a Web session.
+
+## First run: sign in to the Web console
+
+A Web (human) session is created only by interactive sign-in. Before anyone
+can use the console, the operator sets a local password for each person:
+
+```powershell
+pnpm akp-operator user set-password --email admin@localhost
+```
+
+The command prompts twice without echo (or reads the first line of piped
+standard input); it never accepts the password as an argument. The password
+must have at least 12 characters (a passphrase works well), must not be a
+common password and must not contain the e-mail name. Setting a password
+revokes that person's open Web sessions and clears a sign-in lockout, so the
+same command is the recovery path for a forgotten password or a locked
+account. The seeded local administrator is `admin@localhost`.
+
+Open `/login`, enter the e-mail and password, and the API opens an opaque
+HttpOnly, `SameSite=Strict` session (`Secure` over HTTPS or with
+`AKP_COOKIE_SECURE=true`) with a paired CSRF token for writes. Signing in
+again replaces the browser's previous session. A session ends after
+`AKP_WEB_SESSION_IDLE_MINUTES` without use (default 30) or
+`AKP_WEB_SESSION_ABSOLUTE_MINUTES` after sign-in (default 480, at most 720).
+The session carries the person's memberships at sign-in and is re-intersected
+with current memberships on every request, so a revoked or narrowed membership
+takes effect at once; a newly granted one after the next sign-in.
+
+Five failed attempts for one e-mail lock it for 30 seconds, doubling with each
+further failure up to 15 minutes; twenty failures from one client address lock
+that address the same way. An unknown e-mail is answered and throttled exactly
+like a wrong password. The Web console forwards the client address in
+`X-Forwarded-For`; the API trusts it only from `AKP_TRUST_PROXY` peers
+(loopback by default). Every attempt is recorded in `authentication_events`
+and a successful sign-in also as the audit event `web_session.create`.
+
+Teams can add OIDC sign-in; see the
+[enterprise deployment guide](../guides/enterprise-deployment.md#web-sign-in).
 
 ## Import and inspect a vault
 
@@ -298,15 +337,19 @@ model to classify them. Compare options with
 ## Rebuild derived projections
 
 Re-indexing is a governance action, so it runs in a Web session, not with
-the API token itself (`PERSON_TOKEN_GOVERNANCE_DENIED`). As the admin person,
-open a session with your token the way the Web console signs you in, and use
-its session token and CSRF token:
+an API token (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
+a Web session. Use the console's rebuild action, or sign in as the admin person
+with their password, as the console does, and use the session and CSRF tokens:
 
 ```powershell
 $spaceId = '00000000-0000-0000-0000-000000000003'
-$login = Invoke-WebRequest -Method Post -ContentType application/json -Body '{}' `
-  -Headers @{ Authorization = "Bearer $env:AKP_API_TOKEN" } `
-  -Uri "$env:AKP_API_URL/v1/auth/session"
+$credential = Get-Credential -Message 'AKP Web console sign-in'
+$signIn = @{
+  email = $credential.UserName
+  password = $credential.GetNetworkCredential().Password
+} | ConvertTo-Json
+$login = Invoke-WebRequest -Method Post -ContentType application/json -Body $signIn `
+  -Uri "$env:AKP_API_URL/v1/auth/sign-in/password"
 $session = ([regex]'akp_session=([^;]+)').Match($login.Headers['Set-Cookie'] -join ';').Groups[1].Value
 $headers = @{
   Authorization = "Bearer $session"

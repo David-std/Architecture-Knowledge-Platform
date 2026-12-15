@@ -245,7 +245,7 @@ function scopeMemberships(
  * session is a bearer credential in its own right, so it must carry this
  * least-privilege snapshot instead of expanding back to every user membership.
  */
-export function serializeEffectiveScopes(actor: Actor): {
+export function serializeEffectiveScopes(actor: Pick<Actor, "memberships">): {
   spaces: PersistedTokenScope[];
 } {
   const seen = new Set<string>();
@@ -581,7 +581,7 @@ function agentProcessRouteAction(
   method: string,
   requestPath: string,
 ): string | null {
-  if (requestPath === "/v1/auth/session" && ["GET", "POST"].includes(method)) {
+  if (requestPath === "/v1/auth/session" && method === "GET") {
     return "workspace:read";
   }
   if (requestPath === "/v1/sessions" && method === "GET") {
@@ -711,12 +711,54 @@ function agentProcessRouteAction(
   return null;
 }
 
+/**
+ * Routes that create a Web session by interactive sign-in, or refuse the
+ * removed token exchange. They are reachable without a credential.
+ */
+const PUBLIC_SIGN_IN_ROUTES = new Set([
+  "GET /v1/auth/methods",
+  "POST /v1/auth/sign-in/password",
+  "POST /v1/auth/oidc/start",
+  "POST /v1/auth/oidc/callback",
+  "POST /v1/auth/session",
+]);
+
+export function isPublicSignInRoute(method: string, path: string): boolean {
+  return PUBLIC_SIGN_IN_ROUTES.has(`${method.toUpperCase()} ${path}`);
+}
+
+/** The session scope of a person who just signed in: their memberships. */
+export async function membershipScopesForUser(
+  db: Postgres,
+  userId: string,
+): Promise<{ spaces: PersistedTokenScope[] }> {
+  const result = await db.pool.query<{
+    space_id: string;
+    role: string;
+    path_prefix: string | null;
+  }>(
+    "select space_id::text,role,path_prefix from memberships where user_id=$1",
+    [userId],
+  );
+  return serializeEffectiveScopes({
+    memberships: result.rows.map((row) => ({
+      spaceId: row.space_id,
+      role: row.role,
+      pathPrefix: row.path_prefix,
+    })),
+  });
+}
+
 export function registerAuthentication(
   app: FastifyInstance,
   db: Postgres,
 ): void {
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
+    // Interactive sign-in routes run before a person has a credential; they
+    // authenticate the person themselves and ignore any bearer token.
+    if (isPublicSignInRoute(request.method, request.url.split("?")[0] ?? ""))
+      return;
     const authorization = request.headers.authorization;
     const bearer = authorization?.startsWith("Bearer ")
       ? authorization.slice(7).trim()
@@ -744,6 +786,7 @@ export function registerAuthentication(
                scopes token_scopes,null::uuid,null::bigint,array['*']::text[]
           from web_sessions
          where revoked_at is null and expires_at > now() and token_hash=$1
+           and last_seen_at > now() - make_interval(mins => idle_timeout_minutes)
         union all
         select id token_id,user_id,token_hash,null::text,null::uuid,
                'PRINCIPAL_TOKEN'::text,scopes,principal_id,policy_revision,allowed_actions
@@ -851,10 +894,10 @@ export function registerAuthentication(
         ];
       },
     );
-    // Both API tokens and web sessions are credentials with persisted scopes.
-    // A session is created from an already-intersected API-token actor and is
-    // re-intersected with current memberships on every request. This prevents
-    // a narrow token from being exchanged for the user's broader web role.
+    // API tokens and web sessions are credentials with persisted scopes. A
+    // session records the person's memberships at sign-in and is
+    // re-intersected with current memberships on every request, so a revoked
+    // or narrowed membership takes effect at once.
     const memberships = scopeMemberships(databaseMemberships, row.token_scopes);
     // Include every vault in the actor's effective spaces, not only explicit
     // grants. TEAM/CENTRAL access can be inherited from a space membership,
@@ -990,8 +1033,55 @@ export async function audit(
   metadata: Record<string, unknown> = {},
   spaceId?: string,
 ): Promise<void> {
+  await writeAuditEvent(
+    db,
+    request,
+    actorOf(request),
+    action,
+    resourceType,
+    resourceId,
+    metadata,
+    spaceId,
+  );
+}
+
+/**
+ * Audits an action of a person who has no request credential yet: a sign-in.
+ * Skipped when the person has no space through which to attribute it; the
+ * authentication trail still records the sign-in.
+ */
+export async function auditSignedInPerson(
+  db: Postgres,
+  request: FastifyRequest,
+  person: { id: string; principalId: string | null; spaceIds: string[] },
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  if (!person.spaceIds.length) return;
+  await writeAuditEvent(
+    db,
+    request,
+    person,
+    action,
+    resourceType,
+    resourceId,
+    metadata,
+  );
+}
+
+async function writeAuditEvent(
+  db: Postgres,
+  request: FastifyRequest,
+  actor: { id: string; principalId: string | null; spaceIds: string[] } | null,
+  action: string,
+  resourceType: string,
+  resourceId?: string,
+  metadata: Record<string, unknown> = {},
+  spaceId?: string,
+): Promise<void> {
   const sanitizedMetadata = sanitizeAuditMetadata(metadata);
-  const actor = actorOf(request);
   const body =
     request.body && typeof request.body === "object"
       ? (request.body as Record<string, unknown>)

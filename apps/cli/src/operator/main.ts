@@ -5,10 +5,15 @@ import { Command } from "commander";
 import {
   Postgres,
   applySchemaMigrations,
+  findUserIdByEmail,
   grantVaultMembership,
+  hashPassword,
+  linkUserIdentity,
+  passwordPolicyViolations,
   provisionConfiguredApiToken,
   reconcileEventQuarantine,
   reconcileFailedIngest,
+  setLocalAccountPassword,
 } from "@akp/postgres";
 import {
   importVaultReadOnly,
@@ -28,13 +33,15 @@ import {
   parseDisposition,
   parseEvidenceObject,
 } from "./reconciliation-input.js";
+import { PasswordInputError, readNewPassword } from "./password-input.js";
 import { configuredTokenProvisioning } from "./token-provisioning.js";
 
 /**
  * `akp-operator` is the node operator's entry point for work that needs the
  * node's own database or filesystem: schema migration, bootstrap token
- * provisioning, read-only vault import, membership bootstrap, terminal
- * reconciliation and doctor diagnostics. Everything else goes through the
+ * provisioning, local account passwords and identity links, read-only vault
+ * import, membership bootstrap, terminal reconciliation and doctor
+ * diagnostics. Everything else goes through the
  * authenticated HTTP API with the `akp` client.
  */
 const program = new Command()
@@ -128,6 +135,77 @@ token
       }),
     );
   });
+
+const user = program
+  .command("user")
+  .description("Web console sign-in for people on this node");
+
+user
+  .command("set-password")
+  .description(
+    "Set a person's local Web console password (prompted, or the first line of piped stdin; never an argument). Revokes their open Web sessions.",
+  )
+  .requiredOption("--email <email>", "E-mail address of an existing user")
+  .action(async (options: { email: string }) => {
+    const password = await readNewPassword();
+    const violations = passwordPolicyViolations(password, {
+      email: options.email,
+    });
+    if (violations.length)
+      throw new PasswordInputError(
+        `Password refused: ${violations.join(", ")}. Use at least 12 characters (a passphrase works well), not a common password and not your e-mail name.`,
+      );
+    const result = await withDatabase(async (db) =>
+      setLocalAccountPassword(db, {
+        email: options.email,
+        passwordHash: await hashPassword(password),
+      }),
+    );
+    if (!result)
+      throw new PasswordInputError(`No user with e-mail ${options.email}.`);
+    printJson({
+      status: "PASSWORD_SET",
+      userId: result.userId,
+      email: result.email,
+      revokedWebSessions: result.revokedWebSessions,
+    });
+  });
+
+user
+  .command("link-oidc")
+  .description(
+    "Bind an identity provider subject to an existing user, for teams whose provider does not assert a verified e-mail in an allowed domain",
+  )
+  .requiredOption("--email <email>", "E-mail address of an existing user")
+  .requiredOption("--issuer <url>", "Issuer exactly as AKP_OIDC_ISSUER")
+  .requiredOption("--subject <sub>", "The person's `sub` claim at the issuer")
+  .action(
+    async (options: { email: string; issuer: string; subject: string }) => {
+      const result = await withDatabase(async (db) => {
+        const userId = await findUserIdByEmail(db, options.email);
+        if (!userId)
+          throw new PasswordInputError(`No user with e-mail ${options.email}.`);
+        return {
+          userId,
+          link: await linkUserIdentity(db, {
+            issuer: options.issuer,
+            subject: options.subject,
+            userId,
+          }),
+        };
+      });
+      if (result.link.userId !== result.userId)
+        throw new PasswordInputError(
+          "That subject is already bound to another user; it was not moved.",
+        );
+      printJson({
+        status: result.link.created ? "LINKED" : "ALREADY_LINKED",
+        userId: result.userId,
+        issuer: options.issuer,
+        subject: options.subject,
+      });
+    },
+  );
 
 const vault = program
   .command("vault")
@@ -405,8 +483,12 @@ program.configureOutput({
 try {
   await program.parseAsync(process.argv);
 } catch (error) {
-  // A guard refusal is an expected operator outcome, not a crash.
-  if (!(error instanceof OperatorGuardError)) throw error;
+  // A guard or input refusal is an expected operator outcome, not a crash.
+  if (
+    !(error instanceof OperatorGuardError) &&
+    !(error instanceof PasswordInputError)
+  )
+    throw error;
   console.error(`ERROR: ${error.message}`);
   process.exitCode = 1;
 }

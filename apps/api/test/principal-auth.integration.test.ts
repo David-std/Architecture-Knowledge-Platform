@@ -378,9 +378,10 @@ run("principal identity", () => {
       headers: agentHeaders,
       payload: {},
     });
-    expect(webEscalation.statusCode).toBe(403);
+    // No credential opens a Web session; only interactive sign-in does.
+    expect(webEscalation.statusCode).toBe(410);
     expect(webEscalation.json()).toMatchObject({
-      code: "PRINCIPAL_WEB_SESSION_DENIED",
+      code: "WEB_SESSION_TOKEN_EXCHANGE_REMOVED",
     });
 
     const credentialEvent = await app.inject({

@@ -47,7 +47,7 @@ The v0.4 product surface is intentionally bounded. These limitations are part of
 
 - The default deployment is local-first and binds services to loopback. Direct hostile multi-tenant or internet exposure requires additional deployment controls.
 - Authorization is enforced at the application layer; database row-level security is not the primary isolation boundary.
-- Backup encryption, remote replication, WORM storage, OIDC/MFA and public-edge hardening remain deployment responsibilities.
+- Web sign-in is interactive only (local password or optional OIDC); API tokens never open a Web session. Backup encryption, remote replication, WORM storage, MFA (beyond an OIDC provider's) and public-edge hardening remain deployment responsibilities.
 - Federation evidence covers bounded team/organization nodes, not multi-region HA or global consensus.
 - Registered public evaluation corpora are intentionally small and do not establish universal retrieval/agent superiority.
 - PPR is an on-demand bounded retrieval operation rather than a durable background service.

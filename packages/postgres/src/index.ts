@@ -42,6 +42,8 @@ export * from "./audit-events.js";
 export * from "./source-objects.js";
 export * from "./projects.js";
 export * from "./web-sessions.js";
+export * from "./web-sign-in.js";
+export * from "./password-credentials.js";
 export * from "./knowledge-documents.js";
 export * from "./vault-retrieval-settings.js";
 export * from "./knowledge-export.js";

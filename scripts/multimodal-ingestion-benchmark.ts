@@ -28,6 +28,8 @@ import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import {
   Postgres,
+  hashPassword,
+  setLocalAccountPassword,
   grantVaultMembership,
   registerVault,
   saveModelRole,
@@ -337,12 +339,22 @@ async function main(): Promise<void> {
   const app: FastifyInstance = buildServer({});
   await app.ready();
   // Submitting sources is a governance action that a person's API token may
-  // not run; act as the person in a Web session, as the console does.
+  // not run, and a token cannot open a Web session. Act as the seeded local
+  // administrator signed in with a password, as the console does: the
+  // password is set the way `akp-operator user set-password` sets it.
+  const adminPassword = randomBytes(24).toString("base64url");
+  const admin = await db.pool.query<{ email: string }>(
+    "select email from users where id=$1",
+    [DEFAULT_ADMIN],
+  );
+  await setLocalAccountPassword(db, {
+    email: String(admin.rows[0]?.email),
+    passwordHash: await hashPassword(adminPassword),
+  });
   const login = await app.inject({
     method: "POST",
-    url: "/v1/auth/session",
-    headers,
-    payload: {},
+    url: "/v1/auth/sign-in/password",
+    payload: { email: admin.rows[0]?.email, password: adminPassword },
   });
   if (login.statusCode !== 201)
     throw new Error(`web session not opened: ${login.statusCode}`);

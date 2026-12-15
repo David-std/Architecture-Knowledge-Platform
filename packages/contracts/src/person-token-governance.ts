@@ -8,7 +8,9 @@
  *
  * Owner decision 2026-12-14: agents act through their own agent principals.
  * A person's API token therefore never runs a governance action, whether it
- * arrives over HTTP, the CLI or MCP; a person runs them in a Web session.
+ * arrives over HTTP, the CLI or MCP; a person runs them in a Web session,
+ * which only interactive sign-in (local password or OIDC) can open: an API
+ * token is never exchanged for one.
  * Agent principals are limited by their own route allowlist in the API.
  *
  * This module is the single rule. The API enforces it for every request
@@ -91,7 +93,8 @@ export function mayRunGovernanceActions(
 export function personTokenGovernanceDetail(subject: string): string {
   return (
     `${subject} changes governed knowledge and cannot run with a person's API token. ` +
-    "A person runs it in the Web console; an agent uses its own principal " +
+    "A person runs it after signing in to the Web console (an API token cannot " +
+    "open a Web session); an agent uses its own principal " +
     "(POST /v1/sessions/{id}/agent-processes)."
   );
 }
