@@ -5,6 +5,10 @@ export interface WorkerRuntimeConfig {
   providerSyncIntervalMs: number;
   sourceAnalysisIntervalMs: number;
   drainDeadlineMs: number;
+  /** Kills a Git child process that runs longer than this. */
+  gitCommandTimeoutMs: number;
+  /** Overrides every per-stage ingest timeout when set. */
+  ingestStageTimeoutMs: number | undefined;
 }
 
 function positiveIntegerSetting(
@@ -51,5 +55,14 @@ export function loadWorkerRuntimeConfig(
       "AKP_WORKER_DRAIN_DEADLINE_MS",
       defaultDrainDeadlineMs,
     ),
+    gitCommandTimeoutMs: positiveIntegerSetting(
+      env,
+      "AKP_GIT_COMMAND_TIMEOUT_MS",
+      120_000,
+    ),
+    ingestStageTimeoutMs:
+      env.AKP_INGEST_STAGE_TIMEOUT_MS === undefined
+        ? undefined
+        : positiveIntegerSetting(env, "AKP_INGEST_STAGE_TIMEOUT_MS", 1),
   };
 }

@@ -28,7 +28,7 @@ def source_manifest(family_prefix:str,root:Path):
             "files":[{"relativePath":path,"localRelativePath":path,
                       "sourceSha256":G.digest(data),"bytes":len(data),
                       "upstreamGitBlobSha1":blob,"upstreamCommitSha":"a"*40}]})
-    return {"schemaVersion":"akp.s2.external-public-source-candidates.v1",
+    return {"schemaVersion":"akp.external-public-source-candidates.v2",
             "status":"IMPLEMENTER_SELECTED_SOURCE_CANDIDATES_NOT_INDEPENDENT_HOLDOUT",
             "families":families}
 
@@ -44,7 +44,7 @@ def case_manifest(sources:dict,prefix:str,source_bytes:bytes):
                       "relativePath":f"original-{n%2}.txt",
                       "proposedDisposition":"NOT_SUPPORTED",
                       "proposedAnswer":"","proposedQuotes":[]})
-    return {"schemaVersion":"akp.s2.owner-case-proposals.v1",
+    return {"schemaVersion":"akp.owner-case-proposals.v2",
             "candidateManifestSha256":G.digest(source_bytes),
             "custodianMode":"OWNER_CONTROLLED",
             "questionsCreatedBeforeModelExecution":True,

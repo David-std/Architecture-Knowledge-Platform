@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Postgres, grantVaultMembership, registerVault } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const execFileAsync = promisify(execFile);
 const defaultSpace = "00000000-0000-0000-0000-000000000003";
@@ -236,7 +237,7 @@ describe("document intelligence E2E", () => {
     const submitted = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         spaceId: defaultSpace,
         vaultId,

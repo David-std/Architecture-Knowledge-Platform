@@ -35,7 +35,10 @@ jobs:
           pdftoppm -v 2>&1 | head -n 1
       - name: Sync locked Docling benchmark profile
         working-directory: apps/extractor
-        run: uv sync --locked --extra docling
+        # The CPU profile; the plain `docling` extra pulls NVIDIA's proprietary CUDA wheels on Linux.
+        run: |
+          uv sync --locked --extra docling-cpu
+          .venv/bin/python -c "import torch; print(torch.__version__); assert torch.version.cuda is None"
       - name: Execute binary fidelity and resource matrix
         shell: bash
         run: |

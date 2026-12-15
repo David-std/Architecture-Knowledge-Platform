@@ -1,6 +1,10 @@
-import type { FastifyInstance } from "fastify";
-import { getOpenTelemetryStatus } from "@akp/observability";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  getOpenTelemetryStatus,
+  providerActivationSnapshot,
+} from "@akp/observability";
+import {
+  readExtractionProviderActivation,
   readAgentProcessCredential,
   readApiTokenScopes,
   readOperatorGraphEdges,
@@ -11,11 +15,15 @@ import {
   readOperatorSource,
   readOperatorSourceLineage,
   readOperatorTeamRecords,
+  removeVaultMember,
+  setVaultMemberAccess,
   readOperatorWorkspaceRecords,
   resolveAuthorizedVaultScope,
   revokeApiToken,
+  readVaultSpaceId,
   revokeAgentProcessPrincipalInVaultScope,
   type Postgres,
+  type VaultMemberAccessChange,
 } from "@akp/postgres";
 import {
   actorOf,
@@ -54,6 +62,32 @@ interface TeamCredentialScope {
   spaceId: string;
   pathPrefix: string | null;
   permissions: string[];
+}
+
+/** Roles an administrator may give a member on a vault from the team page. */
+const TEAM_ASSIGNABLE_VAULT_ROLES = new Set([
+  "VIEWER",
+  "CONTRIBUTOR",
+  "CURATOR",
+  "REVIEWER",
+  "ARCHITECT",
+  "ADMIN",
+]);
+
+function memberAccessResponse(change: VaultMemberAccessChange) {
+  return {
+    userId: change.userId,
+    vaultId: change.vaultId,
+    role: change.role,
+    enabled: change.enabled,
+    permissions: change.permissions,
+    revokedAgents: change.revokedAgents.map((agent) => ({
+      id: agent.id,
+      displayName: agent.displayName,
+      state: agent.state,
+      revokedAt: agent.revokedAt,
+    })),
+  };
 }
 
 const OPERATOR_UUID_PATTERN =
@@ -182,6 +216,7 @@ export function registerOperatorRoutes(
         spaces,
         vaults,
         memberships,
+        vaultMemberships,
         principals,
         apiTokens,
         credentials,
@@ -231,6 +266,9 @@ export function registerOperatorRoutes(
           principalKind: row.principal_kind,
           principalName: row.principal_name,
           principalState: row.principal_state,
+          ownerUserId: row.owner_user_id,
+          ownerEmail: row.owner_email,
+          ownerDisplayName: row.owner_display_name,
           vaultId: row.vault_id,
           sessionId: row.session_id,
           label: row.label,
@@ -251,6 +289,7 @@ export function registerOperatorRoutes(
         spaces: spaces,
         vaults: vaults,
         memberships: memberships,
+        vaultMemberships: vaultMemberships,
         principals: principals,
         apiCredentials,
         principalCredentials,
@@ -353,6 +392,97 @@ export function registerOperatorRoutes(
       };
     },
   );
+
+  // An administrator changes or removes a member's access to a vault they
+  // administer. The member's agents follow at once: a narrower role narrows
+  // them on their next request, and losing read access revokes them.
+  app.post<{
+    Params: { vaultId: string; userId: string };
+    Body: { role?: string };
+  }>(
+    "/v1/operator/team/vaults/:vaultId/members/:userId/access",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const target = await teamMemberTarget(request, reply);
+      if (!target) return;
+      const role = request.body?.role?.trim().toUpperCase() ?? "";
+      if (!TEAM_ASSIGNABLE_VAULT_ROLES.has(role)) {
+        return reply.code(400).send({ code: "INVALID_VAULT_ROLE" });
+      }
+      const change = await setVaultMemberAccess(db, { ...target, role });
+      await auditMemberAccessChange(
+        request,
+        "team.vault_member.access",
+        change,
+      );
+      return memberAccessResponse(change);
+    },
+  );
+
+  app.post<{ Params: { vaultId: string; userId: string } }>(
+    "/v1/operator/team/vaults/:vaultId/members/:userId/remove",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const target = await teamMemberTarget(request, reply);
+      if (!target) return;
+      const change = await removeVaultMember(db, target);
+      await auditMemberAccessChange(
+        request,
+        "team.vault_member.remove",
+        change,
+      );
+      return memberAccessResponse(change);
+    },
+  );
+
+  async function teamMemberTarget(
+    request: FastifyRequest<{ Params: { vaultId: string; userId: string } }>,
+    reply: FastifyReply,
+  ): Promise<{ vaultId: string; userId: string } | null> {
+    const { vaultId, userId } = request.params;
+    if (
+      !OPERATOR_UUID_PATTERN.test(vaultId) ||
+      !OPERATOR_UUID_PATTERN.test(userId)
+    ) {
+      await reply.code(404).send({ code: "VAULT_MEMBER_NOT_FOUND" });
+      return null;
+    }
+    const actor = actorOf(request);
+    const scope = await operatorScope(db, actor, "admin");
+    if (!scope.vaultIds.includes(vaultId)) {
+      await reply.code(404).send({ code: "VAULT_MEMBER_NOT_FOUND" });
+      return null;
+    }
+    // An administrator cannot lock themselves out of the vault they manage.
+    if (actor?.id === userId) {
+      await reply.code(409).send({ code: "VAULT_MEMBER_SELF_CHANGE_DENIED" });
+      return null;
+    }
+    return { vaultId, userId };
+  }
+
+  async function auditMemberAccessChange(
+    request: FastifyRequest,
+    action: string,
+    change: VaultMemberAccessChange,
+  ): Promise<void> {
+    const spaceId = await readVaultSpaceId(db, change.vaultId);
+    await audit(
+      db,
+      request,
+      action,
+      "vault_member",
+      change.userId,
+      {
+        vaultId: change.vaultId,
+        role: change.role,
+        enabled: change.enabled,
+        permissions: change.permissions,
+        revokedAgentIds: change.revokedAgents.map((agent) => agent.id),
+      },
+      spaceId ?? undefined,
+    );
+  }
 
   app.get(
     "/v1/operator/workspace-home",
@@ -685,9 +815,6 @@ export function registerOperatorRoutes(
       });
       return sanitizeOperationalValue({
         job: row,
-        providerTasks:
-          (row.stage_outputs as Record<string, unknown> | null)
-            ?.providerTasks ?? {},
         events: events,
         outbox: outbox,
       });
@@ -706,20 +833,31 @@ export function registerOperatorRoutes(
         process.env.AKP_RAW_ENDPOINT ?? "http://127.0.0.1:19000";
       const extractorEndpoint =
         process.env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090";
-      const [database, rawStore, extractor, providerCapabilities, health] =
-        await Promise.all([
-          db.health().catch(() => false),
-          probeJson(`${rawEndpoint}/minio/health/live`),
-          probeJson(`${extractorEndpoint}/health`),
-          probeJson(`${extractorEndpoint}/v1/capabilities`, {
-            headers: {
-              "x-akp-extractor-token":
-                process.env.AKP_EXTRACTOR_TOKEN ??
-                "local-extractor-development-token",
-            },
-          }),
-          readOperatorHealthRecords(db, scope),
-        ]);
+      const [
+        database,
+        rawStore,
+        extractor,
+        providerCapabilities,
+        health,
+        extractionActivation,
+      ] = await Promise.all([
+        db.health().catch(() => false),
+        probeJson(`${rawEndpoint}/minio/health/live`),
+        probeJson(`${extractorEndpoint}/health`),
+        probeJson(`${extractorEndpoint}/v1/capabilities`, {
+          headers: {
+            "x-akp-extractor-token":
+              process.env.AKP_EXTRACTOR_TOKEN ??
+              "local-extractor-development-token",
+          },
+        }),
+        readOperatorHealthRecords(db, scope),
+        // Diagnostic counts must not take the health view down with them.
+        readExtractionProviderActivation(db, {
+          spaceIds: scope.spaces,
+          vaultIds: scope.vaultIds,
+        }).catch(() => null),
+      ]);
       const telemetry = getOpenTelemetryStatus();
       const status =
         database && rawStore.ok && extractor.ok ? "UP" : "DEGRADED";
@@ -751,6 +889,11 @@ export function registerOperatorRoutes(
           openFindings: health.assuranceFindings,
         },
         connectors: health.connectorStates,
+        // Counts only: provider class, provider name, outcome and media type.
+        providerActivation: {
+          api: providerActivationSnapshot(),
+          extraction: extractionActivation,
+        },
       });
     },
   );

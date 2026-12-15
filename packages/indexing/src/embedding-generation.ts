@@ -643,36 +643,3 @@ export class EmbeddingGenerationManager {
     throw new Error("INVALID_EMBEDDING_GENERATION_TRANSITION");
   }
 }
-
-/** Provider-independent port used by indexing implementations to switch the
- * queryable vector generation without knowing how the state is persisted. */
-export class EmbeddingIndexActivator {
-  public constructor(private readonly manager: EmbeddingGenerationManager) {}
-
-  async activate(
-    generationId: string,
-    scope?: Partial<EmbeddingGenerationScope>,
-  ): Promise<EmbeddingGeneration> {
-    return this.manager.activate(generationId, scope);
-  }
-
-  async activateGeneration(
-    generationId: string,
-    scope?: Partial<EmbeddingGenerationScope>,
-  ): Promise<EmbeddingGeneration> {
-    return this.activate(generationId, scope);
-  }
-}
-
-export function createEmbeddingIndexActivator(
-  manager: EmbeddingGenerationManager,
-): EmbeddingIndexActivator {
-  return new EmbeddingIndexActivator(manager);
-}
-
-export async function requestEmbeddingGeneration(
-  db: Postgres,
-  input: RequestEmbeddingGeneration,
-): Promise<EmbeddingGeneration> {
-  return new EmbeddingGenerationManager(db).request(input);
-}

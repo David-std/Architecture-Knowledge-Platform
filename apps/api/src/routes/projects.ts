@@ -25,7 +25,7 @@ import {
   requirePermission,
   spaceIdsForPermission,
 } from "../auth.js";
-import { rebuildSpaceProjections } from "../projections.js";
+import { rebuildSpaceProjections } from "@akp/indexing";
 
 function revision(repositoryPath: string): string | null {
   const result = spawnSync(

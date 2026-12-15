@@ -42,7 +42,7 @@ import {
 import {
   rebuildManagedRelations,
   rebuildSpaceProjections,
-} from "../projections.js";
+} from "@akp/indexing";
 import { executeScopedKnowledgeRetrieval } from "../retrieval/query-knowledge.js";
 import {
   retrievalAuthorizationErrorStatus,

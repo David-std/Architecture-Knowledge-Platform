@@ -9,7 +9,7 @@ A shared Git working tree allowed one approved review to include a different rej
 
 ## Decision
 
-Each review uses an isolated Git worktree and branch. Publication takes one database-backed writer lock and persists a `PUBLISHING` intent, including reviewer identity and reason, before touching main. It then verifies the expected base and draft head and squash-merges exactly that branch.
+Each review uses an isolated draft branch. Draft commits are written with Git plumbing (a private temporary index, blobs written into the object store and a compare-and-swap ref update), so a pending draft is only a ref and never keeps a linked worktree; earlier versions kept one worktree per draft, which made every Git operation slower as pending drafts accumulated. Publication takes one database-backed writer lock and persists a `PUBLISHING` intent, including reviewer identity and reason, before touching main. It then verifies the expected base and draft head and squash-merges exactly that branch.
 
 The publication invariant is:
 

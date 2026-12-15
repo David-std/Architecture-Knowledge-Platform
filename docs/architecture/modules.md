@@ -12,6 +12,7 @@ flowchart BT
   Postgres --> Contracts
   Indexing["@akp/indexing"] --> Retrieval
   Indexing --> Postgres
+  VaultImporter["@akp/vault-importer"] --> Indexing
   API["apps/api"] --> Application
   API --> Retrieval
   API --> Postgres

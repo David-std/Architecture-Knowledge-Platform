@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -253,10 +253,9 @@ describe("incremental index event port", () => {
           "index-rename-create",
           baseRevision,
         );
-        await store.writeDraftFile(
-          "managed/original.md",
-          "---\nid: IDX-RENAME\ntitle: Rename me\ntype: rule\n---\n\n# Rename me\n\nStable identity.\n",
-        );
+        const renameFixture =
+          "---\nid: IDX-RENAME\ntitle: Rename me\ntype: rule\n---\n\n# Rename me\n\nStable identity.\n";
+        await store.writeDraftFile("managed/original.md", renameFixture);
         const createDraft = await store.commitAll(
           "test: add rename fixture",
           "Index rename integration",
@@ -303,14 +302,8 @@ describe("incremental index event port", () => {
           "index-rename-move",
           createdRevision,
         );
-        const renameWorktree = path.join(
-          `${repositoryPath}-drafts`,
-          "index-rename-move",
-        );
-        await rename(
-          path.join(renameWorktree, "managed", "original.md"),
-          path.join(renameWorktree, "managed", "renamed.md"),
-        );
+        await store.removeDraftFile("managed/original.md");
+        await store.writeDraftFile("managed/renamed.md", renameFixture);
         const renameDraft = await store.commitAll(
           "test: rename managed document",
           "Index rename integration",

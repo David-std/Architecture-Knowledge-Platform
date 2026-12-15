@@ -59,7 +59,7 @@ jobs:
       - run: pnpm build
       - name: Start disposable source pipeline services
         run: docker compose up -d --wait postgres minio extractor
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Execute frozen fresh-source citation transit oracle
         shell: bash
         run: |

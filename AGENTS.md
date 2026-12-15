@@ -27,7 +27,7 @@ Enforce a single implementation for accepted behavior: migrate call sites and de
 - `apps/worker` — durable ingestion, compilation, indexing and event consumers.
 - `apps/extractor` — provider-neutral extraction service.
 - `apps/web` — operator console.
-- `apps/cli` — command-line client and operational workflows.
+- `apps/cli` — `akp` API client and the `akp-operator` node operator entry point (direct database access).
 - `apps/mcp` — MCP client surface over the same application rules.
 - `packages/*` — reusable domain, persistence, retrieval, indexing and publication modules.
 - `contracts/` — OpenAPI, AsyncAPI and shared contract artifacts.

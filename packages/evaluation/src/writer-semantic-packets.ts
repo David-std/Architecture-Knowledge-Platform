@@ -96,7 +96,7 @@ export interface BlindedWriterCase {
   };
 }
 export interface BlindedWriterReviewPacket {
-  schemaVersion: "akp.s2.writer-semantic-blind-packet.v1";
+  schemaVersion: "akp.writer-semantic-blind-packet.v2";
   reviewerAssignment: "X" | "Y";
   caseManifestSha256: string;
   sourceManifestSha256: string;
@@ -156,10 +156,10 @@ export function buildBlindedWriterReviewPackets(input: {
   if (
     !isObj(src) ||
     !Array.isArray(src.files) ||
-    src.schemaVersion !== "akp.s2.section-frozen-manifest.v1" ||
+    src.schemaVersion !== "akp.section-frozen-manifest.v2" ||
     !isObj(cases) ||
     !Array.isArray(cases.cases) ||
-    cases.schemaVersion !== "akp.s2.section-paired-manifest.v1" ||
+    cases.schemaVersion !== "akp.section-paired-manifest.v2" ||
     cases.sourceManifestSha256 !== input.pinnedSourceManifestSha256 ||
     !isObj(captured) ||
     !Array.isArray(captured.readerRows) ||
@@ -347,7 +347,7 @@ export function buildBlindedWriterReviewPackets(input: {
     refuse("WRITER_CASES_INCOMPLETE_OR_COLLIDED");
   const sources = [...files.values()];
   const make = (assignment: "X" | "Y"): BlindedWriterReviewPacket => ({
-    schemaVersion: "akp.s2.writer-semantic-blind-packet.v1",
+    schemaVersion: "akp.writer-semantic-blind-packet.v2",
     reviewerAssignment: assignment,
     caseManifestSha256: input.pinnedCaseManifestSha256,
     sourceManifestSha256: input.pinnedSourceManifestSha256,

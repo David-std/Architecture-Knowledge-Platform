@@ -13,7 +13,7 @@ import type {
  * This transformer supplies supplementary candidate probes only.
  */
 export const QUESTION_CANDIDATE_TRANSFORMER_ID =
-  "s2-bounded-question-candidate-probes-v1";
+  "bounded-question-candidate-probes-v2";
 
 const FUNCTION_TOKENS = new Set([
   "a",

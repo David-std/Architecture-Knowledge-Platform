@@ -3,7 +3,7 @@
 This note records how every S2 technique, module, flag and document was settled, closing the hygiene work tracked in David-std/Architecture-Knowledge-Platform#127. The first pass (2026-11-30) retired modules with no consumer and listed eleven decisions for the owner. The second pass (2026-12-01) carried out all eleven. [`policies/s2-technique-disposition.json`](../../policies/s2-technique-disposition.json) stays the machine-checked source, validated by `pnpm s2:disposition:validate`. The current architecture is described in [Retrieval and source-cited answer pipeline](answer-pipeline.md).
 
 - **Evidence that unblocked the decisions:** `POST /v1/answer` scored 95.3% on the never-used reserve holdout with zero false support ([ledger §140](s2-semantic-experiments-and-integration-ledger.md)).
-- **Preserved without change:** registered holdouts under `evals/registered/`, SHA-256 and UTF-16 provenance receipts, review and adjudication receipts, the pre-registration, the experiment ledger, the K42 baseline, every `akp.s2.*` schema id and hashing domain that frozen receipts hash, and everything under ignored `reports/local/` and `.work/`.
+- **Preserved without change:** registered holdouts under `evals/registered/`, SHA-256 and UTF-16 provenance receipts, review and adjudication receipts, the pre-registration, the experiment ledger, the K42 baseline, every frozen receipt that hashes an `akp.s2.*` schema id or hashing domain (the code renamed those ids to versioned `akp.<name>.v2` ids on 2026-12-14 and reads only the new ones; receipts stay records of the commit that produced them), and everything under ignored `reports/local/` and `.work/`.
 - **Retired code stays recoverable.** Every removed module is listed under `retiredModules` in the policy with the last commit that contains it. The validator fails if a retired path reappears, and a `RETIRED` technique may not list live files.
 
 ## Decision rules
@@ -64,7 +64,7 @@ The server reads no `AKP_S2_*` flag. The one-release guard in `apps/api/src/runt
 
 ## Left open
 
-- `s2_reviewed_source_propositions` keeps its rows. Dropping the table needs an owner-approved migration and a backup.
+- The retired proposition table keeps its rows, renamed to `reviewed_source_propositions` by migration 112 (2026-12-14). Dropping the table needs an owner-approved migration and a backup.
 - The three `UNIMPLEMENTED_GATE` techniques remain release gates, not code to remove.
 - The BGE rename guard is removed in the first release after 0.4.
 - Each retrieval channel's SQL moved from `apps/api/src/retrieval/query-knowledge.ts` to `@akp/postgres` (S5.2); index readiness, as-of, packet revalidation and the visual channel followed, so the retrieval layer issues no SQL.

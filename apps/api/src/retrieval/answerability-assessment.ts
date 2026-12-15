@@ -13,6 +13,10 @@ import {
   assessRetrievalAnswerabilityWithLayeredAdmission,
   assessRetrievalAnswerability,
 } from "@akp/retrieval";
+import {
+  recordProviderActivation,
+  type ProviderCapability,
+} from "@akp/observability";
 import { telemetry } from "./query-knowledge.js";
 import type {
   AdmissionMode,
@@ -144,12 +148,78 @@ export function admissionModeOf(
     : "VERIFIER_SHADOW";
 }
 /**
+ * Counter labels for an evidence verifier. The Reader is its own provider
+ * class; the label drops the model, revision and threshold in the id.
+ */
+export function evidenceVerifierActivation(verifierId: string): {
+  capability: ProviderCapability;
+  provider: string;
+} {
+  if (verifierId.startsWith("reader:"))
+    return { capability: "reader", provider: "openai-compatible-reader" };
+  return {
+    capability: "nli-qa",
+    provider: verifierId.split(/[:@]/u, 1)[0] ?? verifierId,
+  };
+}
+
+/**
+ * Applies the configured admission authority and counts the optional
+ * verifier's activation: SELECTED per assessed pool, FAILED when any
+ * candidate's verification errored.
+ */
+export async function assessCandidateAnswerability(
+  dependencies: SearchRouteDependencies,
+  pool: readonly SearchHit[],
+  query: string,
+  context: RetrievalAnswerabilityContext,
+): Promise<RetrievalAnswerabilityAssessment> {
+  const verifier = dependencies.evidenceVerifier;
+  if (!verifier || pool.length === 0)
+    return assessWithAdmissionAuthority(dependencies, pool, query, context);
+  const activation = evidenceVerifierActivation(verifier.id);
+  recordProviderActivation(
+    activation.capability,
+    activation.provider,
+    "SELECTED",
+  );
+  let assessment: RetrievalAnswerabilityAssessment;
+  try {
+    assessment = await assessWithAdmissionAuthority(
+      dependencies,
+      pool,
+      query,
+      context,
+    );
+  } catch (error) {
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FAILED",
+    );
+    throw error;
+  }
+  if (
+    assessment.candidateSignals.some(
+      (signal) =>
+        signal.queryConditionedEvidence?.decision === "VERIFIER_ERROR",
+    )
+  )
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FAILED",
+    );
+  return assessment;
+}
+
+/**
  * Applies the configured admission authority to one request's candidate pool:
  * LAYERED admits only through the layered pipeline, a verifier keeps its
  * SHADOW/ENFORCE policy over the deterministic gate, and otherwise the
  * deterministic gate decides alone.
  */
-export async function assessCandidateAnswerability(
+async function assessWithAdmissionAuthority(
   dependencies: SearchRouteDependencies,
   pool: readonly SearchHit[],
   query: string,

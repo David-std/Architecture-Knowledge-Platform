@@ -50,7 +50,7 @@ jobs:
             2>&1 | tee reports/ci/v0.3-capability-maturity-baseline.log
       - run: pnpm build
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Characterize filtered ANN recall under vault and path authorization
         shell: bash
         run: |

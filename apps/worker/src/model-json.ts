@@ -6,6 +6,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import type { ModelRoleSetting } from "@akp/contracts";
+import { observeProviderCall } from "@akp/observability";
 
 export interface ModelIdentity {
   providerKind: "OLLAMA_LOCAL" | "ANTHROPIC";
@@ -129,7 +130,20 @@ export class AnthropicJsonModel implements JsonModel {
 /** The space's model for a role, or null when its credential is absent. */
 export function createJsonModel(setting: ModelRoleSetting): JsonModel | null {
   if (setting.providerKind === "OLLAMA_LOCAL")
-    return new OllamaJsonModel(setting);
+    return observedJsonModel(new OllamaJsonModel(setting));
   if (!process.env[setting.credentialEnv]?.trim()) return null;
-  return new AnthropicJsonModel(setting);
+  return observedJsonModel(new AnthropicJsonModel(setting));
+}
+
+/** Counts each structured call as a model-route activation of its provider. */
+export function observedJsonModel(model: JsonModel): JsonModel {
+  const provider =
+    model.identity.providerKind === "ANTHROPIC" ? "anthropic" : "ollama-local";
+  return {
+    identity: model.identity,
+    complete: (system, user, schema) =>
+      observeProviderCall("model-route", provider, () =>
+        model.complete(system, user, schema),
+      ),
+  };
 }

@@ -23,6 +23,7 @@ import {
   resolveContextFabricIdentity,
   runKnowledgeLint,
   submitAssuranceRun,
+  withManagedRepositoryDraftLock,
 } from "@akp/postgres";
 import { transitionIngest, type IngestState } from "@akp/domain";
 import {
@@ -37,7 +38,11 @@ import {
   createSourceProjectionE5Adapter,
 } from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
-import { GitKnowledgeStore } from "@akp/git-store";
+import {
+  GitKnowledgeStore,
+  ManagedRepositoryUnavailableError,
+  repositoryPublicationKey,
+} from "@akp/git-store";
 import { validateMarkdownDocument } from "@akp/validation";
 import mime from "mime-types";
 import { DurableEventWorker } from "./event-worker.js";
@@ -71,6 +76,11 @@ import {
   resolveAuthorizedLocalSource,
 } from "./source-boundary.js";
 import { operationalErrorRecord } from "./operational-error.js";
+import {
+  createClaimedJobRunner,
+  ingestStageTimeoutMs,
+  WorkerHaltError,
+} from "./claimed-job-runner.js";
 import {
   resolveSourceModelCostPolicy,
   resolveSourceModelResidency,
@@ -107,7 +117,10 @@ const workerId = `${hostname()}:${process.pid}`;
 const db = new Postgres(databaseUrl);
 const managedRepository =
   process.env.AKP_MANAGED_REPO || path.join(tmpdir(), "akp-managed-knowledge");
-const git = new GitKnowledgeStore(managedRepository);
+const git = new GitKnowledgeStore(managedRepository, {
+  commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
+});
+const managedRepositoryKey = repositoryPublicationKey(managedRepository);
 
 const eventWorker = new DurableEventWorker(db, {
   consumerName: process.env.AKP_EVENT_CONSUMER ?? "ingest-and-indexing",
@@ -376,7 +389,10 @@ async function recordProviderTaskEvent(
   }
 }
 
-async function processJob(job: Record<string, unknown>): Promise<void> {
+async function processJob(
+  job: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<void> {
   const id = String(job.id);
   const state = String(job.state) as IngestState;
   const version = Number(job.version);
@@ -582,6 +598,7 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
               "local-extractor-development-token",
           },
           body: upload,
+          signal,
         });
         if (!response.ok) {
           throw new Error(`EXTRACTOR_PROVIDER_HTTP_${response.status}`);
@@ -986,31 +1003,43 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
       expectedVersion: version,
       workerId,
     });
-    const baseRevision = await git.ensureRepository(authorName, authorEmail);
-    const branchName = await git.createDraftBranch(id, baseRevision);
-    try {
-      for (const change of plan.proposedChanges) {
-        await git.writeDraftFile(change.path, change.content);
-      }
-      const headCommit = await git.commitAll(
-        `knowledge: draft source ${String(outputs.sourceId)}`,
+    // A store per stage: its Git children die with the stage's signal, and
+    // an abandoned stage cannot share an active draft with the next job.
+    // The draft lock keeps the stage out of repository maintenance.
+    const draftStore = new GitKnowledgeStore(managedRepository, {
+      commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
+      signal,
+    });
+    await withManagedRepositoryDraftLock(db, managedRepositoryKey, async () => {
+      const baseRevision = await draftStore.ensureRepository(
         authorName,
         authorEmail,
       );
-      await updateState(id, state, "DRAFTED", version, {
-        draft: { branchName, baseRevision, headCommit },
-      });
-    } catch (error) {
+      const branchName = await draftStore.createDraftBranch(id, baseRevision);
       try {
-        await git.cleanupDraft(branchName);
-      } catch (cleanupError) {
-        throw new AggregateError(
-          [error, cleanupError],
-          "INGEST_DRAFT_COMPENSATION_FAILED",
+        for (const change of plan.proposedChanges) {
+          await draftStore.writeDraftFile(change.path, change.content);
+        }
+        const headCommit = await draftStore.commitAll(
+          `knowledge: draft source ${String(outputs.sourceId)}`,
+          authorName,
+          authorEmail,
         );
+        await updateState(id, state, "DRAFTED", version, {
+          draft: { branchName, baseRevision, headCommit },
+        });
+      } catch (error) {
+        try {
+          await draftStore.cleanupDraft(branchName);
+        } catch (cleanupError) {
+          throw new AggregateError(
+            [error, cleanupError],
+            "INGEST_DRAFT_COMPENSATION_FAILED",
+          );
+        }
+        throw error;
       }
-      throw error;
-    }
+    });
     return;
   }
   if (state === "DRAFTED") {
@@ -1116,119 +1145,42 @@ async function processJob(job: Record<string, unknown>): Promise<void> {
   );
 }
 
-async function handleFailure(
-  job: Record<string, unknown>,
-  error: unknown,
-): Promise<void> {
-  const safeError = operationalErrorRecord(error);
-  const attempts = Number(job.attempts ?? 0) + 1;
-  const maxAttempts = Number(job.max_attempts ?? 5);
-  const terminal = attempts >= maxAttempts;
-  const delaySeconds = Math.min(300, 2 ** attempts);
-  const version = Number(job.version);
-  const client = await db.pool.connect();
-  try {
-    await client.query("begin");
-    const updated = await client.query(
-      `
-    update ingest_jobs
-       set state = case when $2 then 'FAILED' else state end,
-           attempts = $3,
-           error = $4::jsonb,
-           next_attempt_at = now() + make_interval(secs => $5),
-           lease_owner = null,
-           lease_expires_at = null,
-           updated_at = now()
-     where id = $1 and lease_owner = $6 and version = $7
-       and cancelled_at is null
-     returning id
-    `,
-      [
-        job.id,
-        terminal,
-        attempts,
-        JSON.stringify(safeError),
-        delaySeconds,
-        workerId,
-        version,
-      ],
-    );
-    if (!updated.rowCount) {
-      await client.query("rollback");
-      return;
-    }
-    await client.query(
-      "insert into ingest_job_events(job_id,state,event_type,payload) values($1,$2,'FAILURE',$3::jsonb)",
-      [
-        job.id,
-        terminal ? "FAILED" : String(job.state),
-        JSON.stringify({
-          attempts,
-          maxAttempts,
-          delaySeconds,
-          ...safeError,
-        }),
-      ],
-    );
-    await client.query("commit");
-  } catch (failure) {
-    await client.query("rollback");
-    throw failure;
-  } finally {
-    client.release();
-  }
-}
-
-function startLeaseHeartbeat(
-  jobId: string,
-  version: number,
-  leaseSeconds = 60,
-): () => void {
-  let updateInFlight = false;
-  const timer = setInterval(
-    () => {
-      if (updateInFlight) return;
-      updateInFlight = true;
-      void db.pool
-        .query(
-          `
-        update ingest_jobs
-           set lease_expires_at=now()+make_interval(secs => $3),
-               heartbeat_at=now(),updated_at=now()
-         where id=$1 and lease_owner=$2 and version=$4 and cancelled_at is null
-         `,
-          [jobId, workerId, leaseSeconds, version],
-        )
-        .catch(() => undefined)
-        .finally(() => {
-          updateInFlight = false;
-        });
-    },
-    Math.max(5_000, Math.floor((leaseSeconds * 1000) / 3)),
-  );
-  timer.unref();
-  return () => clearInterval(timer);
-}
-
 let sourceE5Adapter:
   ReturnType<typeof createSourceProjectionE5Adapter> | undefined;
 
-async function runClaimedJob(job: Record<string, unknown>): Promise<void> {
-  const stopHeartbeat = startLeaseHeartbeat(
-    String(job.id),
-    Number(job.version),
+/**
+ * A job that failed for good after drafting, before its review existed,
+ * leaves a draft branch nobody will publish or reject.
+ */
+async function removeAbandonedDraft(
+  job: Record<string, unknown>,
+): Promise<void> {
+  const state = String(job.state);
+  if (state !== "DRAFTED" && state !== "VALIDATING") return;
+  const draft = (job.stage_outputs as Record<string, unknown> | null)?.draft as
+    { branchName?: unknown } | undefined;
+  if (typeof draft?.branchName !== "string") return;
+  const branchName = draft.branchName;
+  await withManagedRepositoryDraftLock(db, managedRepositoryKey, () =>
+    git.cleanupDraft(branchName),
   );
-  try {
-    await processJob(job);
-  } catch (error) {
-    await handleFailure(job, error);
-  } finally {
-    stopHeartbeat();
-  }
 }
+
+const runClaimedJob = createClaimedJobRunner({
+  db,
+  workerId,
+  leaseSeconds: 60,
+  stageTimeoutMs: (state) =>
+    ingestStageTimeoutMs(state, runtimeConfig.ingestStageTimeoutMs),
+  processJob,
+  onTerminalFailure: removeAbandonedDraft,
+});
 
 async function loop(): Promise<WorkerDrainSummary | undefined> {
   const drain = process.env.AKP_WORKER_DRAIN === "true";
+  // A damaged managed repository fails every draft; refuse to start instead
+  // of claiming jobs (an absent repository is created on first use).
+  await git.assertHealthy();
   // The worker writes the shared derived state a Team Context Node owns, so it
   // claims the node identity before draining anything rather than after.
   const identity = resolveContextFabricIdentity();
@@ -1289,6 +1241,26 @@ try {
 } catch (error) {
   if (error instanceof WorkerDrainError) {
     process.stderr.write(`${JSON.stringify(error.summary)}\n`);
+    process.exitCode = 1;
+  } else if (
+    error instanceof ManagedRepositoryUnavailableError ||
+    error instanceof WorkerHaltError
+  ) {
+    const unavailable =
+      error instanceof ManagedRepositoryUnavailableError
+        ? error
+        : error.cause instanceof ManagedRepositoryUnavailableError
+          ? error.cause
+          : null;
+    process.stderr.write(
+      `${JSON.stringify({
+        level: "error",
+        code: error.code,
+        problems: unavailable?.problems ?? [],
+        repair:
+          "docs/runbooks/local-operations.md#managed-repository-maintenance-and-repair",
+      })}\n`,
+    );
     process.exitCode = 1;
   } else {
     throw error;

@@ -338,38 +338,149 @@ describe("isolated draft worktrees", () => {
     ).rejects.toThrow();
   });
 
-  it("does not follow a symlink placed beneath an isolated draft", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-symlink-"));
-    const outside = await mkdtemp(
-      path.join(tmpdir(), "akp-git-store-outside-"),
-    );
+  it("drafts through refs only, never through files on disk", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-refs-"));
     const author = [
       "Architecture Knowledge Platform",
       "akp@localhost",
     ] as const;
     const store = new GitKnowledgeStore(root);
     const base = await store.ensureRepository(...author);
-    const branch = await store.createDraftBranch("symlink-guard", base);
-    const link = path.join(`${root}-drafts`, "symlink-guard", "outside");
-    try {
-      await symlink(outside, link, "junction");
-    } catch (error) {
-      // Creating links can be disabled by Windows policy. The adapter still
-      // receives direct coverage on systems where the adversarial fixture is
-      // supported, without turning local policy into a false product failure.
-      if ((error as NodeJS.ErrnoException).code === "EPERM") {
-        await store.cleanupDraft(branch);
-        return;
-      }
-      throw error;
+    const branch = await store.createDraftBranch("refs-only", base);
+    for (const unsafe of [
+      "../escape.md",
+      ".git/config",
+      "notes/.GIT/hooks/post-commit",
+      "notes/line\nbreak.md",
+    ]) {
+      await expect(store.writeDraftFile(unsafe, "x")).rejects.toThrow(
+        "Unsafe knowledge path",
+      );
     }
+    await store.writeDraftFile("notes/nested/deep.md", "# deep\r\n");
+    await store.writeDraftFile("README.md", "# replaced\n");
+    const head = await store.commitAll("refs only", ...author);
+
+    expect(await gitOutput(root, ["rev-parse", branch])).toBe(head);
+    expect(await gitOutput(root, ["rev-parse", `${head}^`])).toBe(base);
+    expect(await store.showFile(head, "README.md")).toBe("# replaced");
+    expect(await store.showFile(head, "notes/nested/deep.md")).toContain(
+      "# deep",
+    );
+    // Main's working tree and index are untouched, and no worktree exists.
+    expect(await gitOutput(root, ["status", "--porcelain"])).toBe("");
     await expect(
-      store.writeDraftFile("outside/escape.md", "must not escape"),
-    ).rejects.toThrow("Unsafe draft");
-    await expect(
-      readFile(path.join(outside, "escape.md"), "utf8"),
+      readFile(path.join(root, "notes/nested/deep.md")),
     ).rejects.toThrow();
+    await expect(access(`${root}-drafts`)).rejects.toThrow();
+
+    await store.removeDraftFile("notes/nested/deep.md");
+    await store.writeDraftFile("notes/moved.md", "# moved\n");
+    const moved = await store.commitAll("move", ...author);
+    expect(await store.hasFileAtRevision(moved, "notes/nested/deep.md")).toBe(
+      false,
+    );
+    expect(await store.showFile(moved, "notes/moved.md")).toBe("# moved");
+    expect(await store.showFile(moved, "README.md")).toBe("# replaced");
     await store.cleanupDraft(branch);
+    expect(await gitOutput(root, ["branch", "--list", branch])).toBe("");
+  });
+
+  it("refuses to commit a draft whose ref another writer moved", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-cas-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    const branch = await store.createDraftBranch("cas", base);
+    await store.writeDraftFile("one.md", "# one");
+    const first = await store.commitAll("one", ...author);
+    await execFileAsync("git", [
+      "-C",
+      root,
+      "update-ref",
+      `refs/heads/${branch}`,
+      base,
+    ]);
+    await store.writeDraftFile("two.md", "# two");
+    await expect(store.commitAll("two", ...author)).rejects.toThrow();
+    expect(await gitOutput(root, ["rev-parse", branch])).toBe(base);
+    expect(first).not.toBe(base);
+    await store.cleanupDraft(branch);
+  });
+
+  it("migrates committed legacy draft worktrees and keeps one with uncommitted content", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-legacy-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    const drafts = `${root}-drafts`;
+    const legacy = async (name: string, content: string) => {
+      const worktree = path.join(drafts, name);
+      await execFileAsync("git", [
+        "-C",
+        root,
+        "worktree",
+        "add",
+        "-b",
+        `draft/${name}`,
+        worktree,
+        base,
+      ]);
+      await writeFile(path.join(worktree, `${name}.md`), content, "utf8");
+      await execFileAsync("git", ["-C", worktree, "add", "--all"]);
+      await execFileAsync("git", [
+        "-C",
+        worktree,
+        "-c",
+        `user.name=${author[0]}`,
+        "-c",
+        `user.email=${author[1]}`,
+        "commit",
+        "-m",
+        name,
+      ]);
+      return worktree;
+    };
+    const committed = await legacy("committed", "# committed");
+    const dirty = await legacy("dirty", "# dirty");
+    await writeFile(path.join(dirty, "unsaved.md"), "# not committed", "utf8");
+    const published = await legacy("published", "# published");
+    const publishedHead = await gitOutput(published, ["rev-parse", "HEAD"]);
+
+    const result = await store.detachLegacyDraftWorktrees({ limit: 10 });
+    expect(result.detached.sort()).toEqual([
+      "draft/committed",
+      "draft/published",
+    ]);
+    expect(result.kept).toEqual([
+      { branch: "draft/dirty", reason: "UNCOMMITTED_CHANGES" },
+    ]);
+    expect(result.remaining).toBe(0);
+    await expect(access(committed)).rejects.toThrow();
+    await expect(
+      readFile(path.join(dirty, "unsaved.md"), "utf8"),
+    ).resolves.toBe("# not committed");
+    // The branches survive and still publish.
+    expect(await store.listDraftBranches()).toEqual([
+      "draft/committed",
+      "draft/dirty",
+      "draft/published",
+    ]);
+    await store.mergeDraft("draft/published", base, publishedHead, ...author);
+    await expect(
+      readFile(path.join(root, "published.md"), "utf8"),
+    ).resolves.toBe("# published");
+    await store.cleanupDraft("draft/published");
+    // Cleaning a decided legacy draft still removes its worktree.
+    await store.cleanupDraft("draft/dirty");
+    await expect(access(dirty)).rejects.toThrow();
+    expect(await store.listDraftBranches()).toEqual(["draft/committed"]);
   });
 });
 

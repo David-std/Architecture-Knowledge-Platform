@@ -77,7 +77,7 @@ function instructionContent(bundle: AgentInstructionBundle) {
   };
 }
 
-export function computeAgentInstructionBundleSha256(
+function computeAgentInstructionBundleSha256(
   bundle: AgentInstructionBundle,
 ): string {
   return createHash("sha256")

@@ -173,15 +173,7 @@ beforeAll(async () => {
         sourceUri: "/tmp/p6/private/job.pdf",
         password: "payload-secret",
       }),
-      JSON.stringify({
-        providerTasks: {
-          chunkr: {
-            taskId: "task-visible-123",
-            status: "Processing",
-            mode: "oss",
-          },
-        },
-      }),
+      JSON.stringify({}),
       adminId,
     ],
   );
@@ -200,7 +192,7 @@ beforeAll(async () => {
     [
       allowedJobId,
       JSON.stringify({
-        provider: "chunkr",
+        provider: "docling",
         taskId: "task-visible-123",
         status: "Processing",
         endpoint: "https://provider.invalid/private",
@@ -507,7 +499,7 @@ describe("operator projections", () => {
     expect(serialized).toContain("visible");
   });
 
-  it("shows durable provider task state but redacts event credentials and endpoints", async () => {
+  it("redacts event credentials and endpoints from a job's history", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/v1/operator/jobs/${allowedJobId}`,
@@ -515,13 +507,10 @@ describe("operator projections", () => {
     });
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json() as {
-      providerTasks: Record<string, { taskId?: string; status?: string }>;
       events: Array<{ payload?: Record<string, unknown> }>;
     };
-    expect(body.providerTasks.chunkr).toMatchObject({
-      taskId: "task-visible-123",
-      status: "Processing",
-    });
+    expect(body.events.length).toBeGreaterThan(0);
+    expect("providerTasks" in body).toBe(false);
     const serialized = JSON.stringify(body);
     expect(serialized).not.toContain("event-secret-token");
     expect(serialized).not.toContain("provider.invalid");

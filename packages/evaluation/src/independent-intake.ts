@@ -292,7 +292,7 @@ export function preflightIndependentIntake(input: {
   if (input.sourceFiles.length !== countedSources.size)
     fail("UNUSED_SOURCE_FILE");
   return {
-    schemaVersion: "akp.s2.independent-intake-preflight.v1" as const,
+    schemaVersion: "akp.independent-intake-preflight.v2" as const,
     status: "STRUCTURALLY_COMPLETE_UNADJUDICATED_NOT_FROZEN" as const,
     intakeSha256: input.filledSha256,
     templateSha256: input.templateSha256,

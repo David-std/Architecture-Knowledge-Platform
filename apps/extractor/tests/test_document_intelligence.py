@@ -329,8 +329,8 @@ def test_routing_keeps_optional_defaults_disabled_without_benchmark(tmp_path: Pa
     assert decision.selection_reason == "deterministic-baseline-until-benchmark"
     assert "OPTIONAL_DEFAULT_NOT_SELECTED_WITHOUT_BENCHMARK" in decision.warnings
     assert "docling" in decision.candidates
-    assert "marker" in decision.candidates
-    assert "chunkr" in decision.candidates
+    assert "marker" not in decision.candidates
+    assert "chunkr" not in decision.candidates
 
 
 def test_xlsx_baseline_extracts_rows_and_sheet_locator(tmp_path: Path) -> None:
@@ -362,9 +362,11 @@ def test_xlsx_baseline_extracts_rows_and_sheet_locator(tmp_path: Path) -> None:
 def test_optional_capabilities_are_explicit() -> None:
     by_adapter = {entry["adapter"]: entry for entry in build_default_registry().capabilities()}
     assert by_adapter["deterministic-baseline"]["status"] == "CONFIGURED"
-    for adapter in ("docling", "marker", "chunkr"):
-        assert by_adapter[adapter]["status"] in {"CONFIGURED", "CAPABILITY_NOT_CONFIGURED"}
-        assert by_adapter[adapter]["benchmark_required"] is True
+    assert by_adapter["docling"]["status"] in {"CONFIGURED", "CAPABILITY_NOT_CONFIGURED"}
+    assert by_adapter["docling"]["benchmark_required"] is True
+    # Marker and Chunkr were retired; Docling is the one structured provider.
+    assert "marker" not in by_adapter
+    assert "chunkr" not in by_adapter
 
 
 def test_artifact_item_kinds_match_the_shared_contract() -> None:

@@ -1,4 +1,7 @@
-import { managedRepositoryPath } from "../managed-repository.js";
+import {
+  managedRepositoryPath,
+  withManagedRepositoryDraft,
+} from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -47,7 +50,11 @@ import {
   type AppendOutboxEventInput,
   type Postgres,
 } from "@akp/postgres";
-import { GitKnowledgeStore } from "@akp/git-store";
+import {
+  GitKnowledgeStore,
+  ManagedRepositoryUnavailableError,
+  repositoryPublicationKey,
+} from "@akp/git-store";
 import { assertSafeKnowledgePath } from "@akp/compiler";
 import {
   parseKnowledgeDocumentMetadata,
@@ -55,11 +62,7 @@ import {
   validateMarkdownDocument,
 } from "@akp/validation";
 import { withSpan } from "@akp/observability";
-import {
-  repositoryPublicationKey,
-  synchronizeManagedPaths,
-  type ManagedChange,
-} from "../projections.js";
+import { synchronizeManagedPaths, type ManagedChange } from "@akp/indexing";
 import {
   actorOf,
   audit,
@@ -320,7 +323,7 @@ export type PublicationReconciliationResult =
  * finalized automatically. The PUBLISHING -> APPROVED conditional update is
  * the idempotency fence: only its winner may append the publication outbox.
  */
-export async function reconcilePublishingReview(
+async function reconcilePublishingReview(
   db: Postgres,
   reviewId: string,
 ): Promise<PublicationReconciliationResult> {
@@ -826,6 +829,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         spaceId,
         vaultId,
         authorId: actorOf(request)?.id ?? null,
+        authorPrincipalId: actorOf(request)?.principalId ?? null,
         summary: request.body.summary ?? "knowledge: direct proposal",
         changes,
         defaultReason: "Direct proposal",
@@ -1081,88 +1085,98 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const draftRevision = Number.isSafeInteger(previousDraftRevision)
         ? previousDraftRevision + 1
         : 2;
-      const store = new GitKnowledgeStore(managedRepositoryPath());
-      // A revision restates whole files, so it is drafted on the current
-      // canonical revision. Drafting on the original base would keep a review
-      // that main has since overtaken unpublishable forever.
-      const baseRevision = await store.revision();
-      const branchName = await store.createDraftBranch(
-        `${request.params.id}-r${draftRevision}`,
-        baseRevision,
-      );
-      const proposedChanges = await Promise.all(
-        changes.map(async (change) => ({
-          path: change.path,
-          operation: (await store.hasFileAtRevision(baseRevision, change.path))
-            ? ("UPDATE" as const)
-            : ("CREATE" as const),
-          reasons: [change.reason ?? "Requested review correction"],
-        })),
-      );
-      try {
-        for (const change of changes) {
-          await store.writeDraftFile(change.path, change.content);
-        }
-        const headCommit = await store.commitAll(
-          request.body.summary ??
-            `review: revise ${request.params.id} (${draftRevision})`,
-          process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
-          process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
-        );
-        const updated = await reviseReviewDraft(db, {
-          reviewId: request.params.id,
-          branchName,
-          headCommit,
-          impactManifest: JSON.stringify({
-            ...previousManifest,
-            summary: request.body.summary ?? previousManifest.summary ?? "",
-            draftRevision,
-            proposedChanges,
-            reviewKinds: [...new Set(revisedReviewKinds as string[])],
-            reviewPolicy: revisedReviewPolicy.policy,
-            reviewPolicyPinned: revisedReviewPolicy.pinned,
-          }),
-          validationReport: JSON.stringify({ issues, errors: 0 }),
-          authorId: actor?.id ?? null,
-          expectedHeadCommit: review.head_commit as string,
-          expectedBranchName: review.branch_name as string,
-          baseRevision,
-        });
-        if (!updated) {
-          await store.cleanupDraft(branchName).catch(() => undefined);
-          return reply.code(409).send({ code: "REVIEW_REVISION_CONFLICT" });
-        }
-        await audit(
-          db,
-          request,
-          "review.revise",
-          "review",
-          request.params.id,
-          { vaultId: String(review.vault_id), draftRevision },
-          String(review.space_id),
-        );
-        await new GitKnowledgeStore(managedRepositoryPath())
-          .cleanupDraft(String(review.branch_name))
-          .catch(async (cleanupError) =>
-            recordReviewEscape(
-              db,
-              String(review.space_id),
-              "Superseded review draft cleanup failed",
-              {
-                reviewId: request.params.id,
-                branchName: review.branch_name,
-                error:
-                  cleanupError instanceof Error
-                    ? cleanupError.message
-                    : String(cleanupError),
-              },
-            ),
+      return withManagedRepositoryDraft(
+        db,
+        managedRepositoryPath(),
+        async () => {
+          const store = new GitKnowledgeStore(managedRepositoryPath());
+          // A revision restates whole files, so it is drafted on the current
+          // canonical revision. Drafting on the original base would keep a review
+          // that main has since overtaken unpublishable forever.
+          const baseRevision = await store.revision();
+          const branchName = await store.createDraftBranch(
+            `${request.params.id}-r${draftRevision}`,
+            baseRevision,
           );
-        return { ...updated, draftRevision };
-      } catch (error) {
-        await store.cleanupDraft(branchName).catch(() => undefined);
-        throw error;
-      }
+          const proposedChanges = await Promise.all(
+            changes.map(async (change) => ({
+              path: change.path,
+              operation: (await store.hasFileAtRevision(
+                baseRevision,
+                change.path,
+              ))
+                ? ("UPDATE" as const)
+                : ("CREATE" as const),
+              reasons: [change.reason ?? "Requested review correction"],
+            })),
+          );
+          try {
+            for (const change of changes) {
+              await store.writeDraftFile(change.path, change.content);
+            }
+            const headCommit = await store.commitAll(
+              request.body.summary ??
+                `review: revise ${request.params.id} (${draftRevision})`,
+              process.env.AKP_GIT_AUTHOR_NAME ??
+                "Architecture Knowledge Platform",
+              process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
+            );
+            const updated = await reviseReviewDraft(db, {
+              reviewId: request.params.id,
+              branchName,
+              headCommit,
+              impactManifest: JSON.stringify({
+                ...previousManifest,
+                summary: request.body.summary ?? previousManifest.summary ?? "",
+                draftRevision,
+                proposedChanges,
+                reviewKinds: [...new Set(revisedReviewKinds as string[])],
+                reviewPolicy: revisedReviewPolicy.policy,
+                reviewPolicyPinned: revisedReviewPolicy.pinned,
+              }),
+              validationReport: JSON.stringify({ issues, errors: 0 }),
+              authorId: actor?.id ?? null,
+              expectedHeadCommit: review.head_commit as string,
+              expectedBranchName: review.branch_name as string,
+              baseRevision,
+            });
+            if (!updated) {
+              await store.cleanupDraft(branchName).catch(() => undefined);
+              return reply.code(409).send({ code: "REVIEW_REVISION_CONFLICT" });
+            }
+            await audit(
+              db,
+              request,
+              "review.revise",
+              "review",
+              request.params.id,
+              { vaultId: String(review.vault_id), draftRevision },
+              String(review.space_id),
+            );
+            await new GitKnowledgeStore(managedRepositoryPath())
+              .cleanupDraft(String(review.branch_name))
+              .catch(async (cleanupError) =>
+                recordReviewEscape(
+                  db,
+                  String(review.space_id),
+                  "Superseded review draft cleanup failed",
+                  {
+                    reviewId: request.params.id,
+                    branchName: review.branch_name,
+                    error:
+                      cleanupError instanceof Error
+                        ? cleanupError.message
+                        : String(cleanupError),
+                  },
+                ),
+              );
+            return { ...updated, draftRevision };
+          } catch (error) {
+            await store.cleanupDraft(branchName).catch(() => undefined);
+            throw error;
+          }
+        },
+      );
     },
   );
 
@@ -1462,6 +1476,17 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         }
         let revision: string | null = null;
         try {
+          // A damaged managed repository (for example after an interrupted
+          // gc) is refused before the review is claimed, so the review stays
+          // PENDING instead of entering publication recovery.
+          try {
+            await store.assertHealthy();
+          } catch (error) {
+            if (error instanceof ManagedRepositoryUnavailableError) {
+              return reply.code(503).send({ code: error.code });
+            }
+            throw error;
+          }
           let claimedReview: Record<string, unknown>;
           try {
             claimedReview = await claimReviewForPublication(db, {
@@ -1705,22 +1730,24 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         String(review.space_id),
       );
       if (decision === "REJECT") {
-        await new GitKnowledgeStore(managedRepositoryPath())
-          .cleanupDraft(String(review.branch_name))
-          .catch(async (cleanupError) => {
-            await recordReviewEscape(
-              db,
-              String(review.space_id),
-              "Rejected review draft cleanup failed",
-              {
-                reviewId: request.params.id,
-                error:
-                  cleanupError instanceof Error
-                    ? cleanupError.message
-                    : String(cleanupError),
-              },
-            );
-          });
+        await withManagedRepositoryDraft(db, managedRepositoryPath(), () =>
+          new GitKnowledgeStore(managedRepositoryPath()).cleanupDraft(
+            String(review.branch_name),
+          ),
+        ).catch(async (cleanupError) => {
+          await recordReviewEscape(
+            db,
+            String(review.space_id),
+            "Rejected review draft cleanup failed",
+            {
+              reviewId: request.params.id,
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            },
+          );
+        });
       }
       return { id: request.params.id, status: reviewStatus };
     },

@@ -261,7 +261,7 @@ def _metrics(artifact: Any, expected: dict[str, Any]) -> dict[str, Any]:
 
 def _versions() -> dict[str, str]:
     versions: dict[str, str] = {}
-    for package in ("pydantic", "fastapi", "pypdf", "docling", "marker-pdf", "httpx"):
+    for package in ("pydantic", "fastapi", "pypdf", "docling", "httpx"):
         try:
             versions[package] = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
@@ -302,13 +302,11 @@ def run(fixtures: Path, report: Path, repeats: int) -> dict[str, Any]:
     }
     try:
         from app.adapters.deterministic import DeterministicTextAdapter
-        from app.adapters.optional import ChunkrAdapter, DoclingAdapter, MarkerAdapter
+        from app.adapters.optional import DoclingAdapter
 
         adapters = [
             DeterministicTextAdapter(),
             DoclingAdapter(),
-            MarkerAdapter(),
-            ChunkrAdapter(),
         ]
     except Exception as error:  # noqa: BLE001  # dependency bootstrap evidence
         result = {

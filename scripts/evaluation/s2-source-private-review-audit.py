@@ -35,7 +35,7 @@ def audit(input_file: Path, output_file: Path, review_csv: Path | None = None, s
     reports = []
     review_rows: list[dict] = []
     for row in rows:
-        if row.get("schemaVersion") != "akp.s2.private-shadow-review-sample.v1":
+        if row.get("schemaVersion") != "akp.private-shadow-review-sample.v2":
             raise ValueError("PRIVATE_REVIEW_SCHEMA_MISMATCH")
         excerpts = {}
         for passage in row["passages"]:

@@ -159,7 +159,7 @@ function refsFromHits(hits: readonly SearchHit[]): string[] {
   return [...new Set(hits.map((hit) => hit.documentId))];
 }
 
-export function createApplicationReasoningPorts(
+function createApplicationReasoningPorts(
   input: ApplicationReasoningInput,
 ): ReasoningOperatorPorts {
   const retrieve = async (

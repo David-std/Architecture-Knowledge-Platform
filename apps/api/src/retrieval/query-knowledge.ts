@@ -1,4 +1,9 @@
-import { OpenTelemetryBridge, withSpan } from "@akp/observability";
+import {
+  OpenTelemetryBridge,
+  recordProviderActivation,
+  withSpan,
+  type ProviderCapability,
+} from "@akp/observability";
 import type {
   GraphPathNode,
   GraphPathProvenance,
@@ -27,6 +32,7 @@ import {
   resolvePersonalizedPageRankPolicy,
   rerankSearchHitsSafely,
   rerankBoundedHitsWithCrossEncoder,
+  BOUNDED_CROSS_ENCODER_RERANKER,
   rehydrateStructuralContext,
   reciprocalRankFusion,
   propagateGraphRelevance,
@@ -117,17 +123,26 @@ export const RETRIEVAL_SPAN_NAMES: Record<RequiredRetrievalChannel, string> = {
   graph: "retrieve.graph",
   community: "retrieve.community",
 };
+/** Optional retrieval providers counted as provider activations. */
+const PROVIDER_CHANNELS: Partial<
+  Record<RequiredRetrievalChannel, ProviderCapability>
+> = { graph: "graph", community: "community" };
 export async function observedRetrieval<T>(
   channel: RequiredRetrievalChannel,
   operation: () => Promise<T>,
 ): Promise<T> {
   const started = performance.now();
+  const provider = PROVIDER_CHANNELS[channel];
+  if (provider) recordProviderActivation(provider, channel, "SELECTED");
   try {
     return await withSpan(
       RETRIEVAL_SPAN_NAMES[channel],
       { "akp.retrieval.channel": channel },
       operation,
     );
+  } catch (error) {
+    if (provider) recordProviderActivation(provider, channel, "FAILED");
+    throw error;
   } finally {
     telemetry.histogram(
       "retrieval_channel_latency",
@@ -170,6 +185,29 @@ export interface CodeChannelRow extends DocumentChannelRow {
   match_reason?: string;
   code_support_text?: string;
   code_citations?: string[];
+}
+/**
+ * Rows of the `code` channel. The project's Code Graph (or, without one, the
+ * project snapshot documents) is read only when the plan selected `code`;
+ * every other plan, including every ordinary document question, never reaches
+ * a code graph.
+ */
+export async function readCodeChannelRows(
+  channels: ReadonlySet<string>,
+  loadCodeCandidates: (() => Promise<CodeChannelCandidate[]>) | undefined,
+  searchSnapshotDocuments: () => Promise<CodeChannelRow[]>,
+): Promise<CodeChannelRow[]> {
+  if (!channels.has("code")) return [];
+  if (!loadCodeCandidates) return searchSnapshotDocuments();
+  return (await loadCodeCandidates()).map((candidate) => ({
+    id: candidate.id,
+    document_revision: candidate.documentRevision,
+    match_reason: candidate.reason,
+    ...(candidate.supportText
+      ? { code_support_text: candidate.supportText }
+      : {}),
+    code_citations: candidate.citations,
+  }));
 }
 /** A rule-themed source or unreviewed projection must not gain mandatory selection priority. */
 
@@ -298,8 +336,11 @@ export interface RetrievalExecutionOptions {
    */
   maxUnitsPerDocument?: number;
   vaultIds?: string[];
-  /** Exact, authorized Code Graph candidates resolved by the HTTP boundary. */
-  codeCandidates?: CodeChannelCandidate[];
+  /**
+   * Loads exact, authorized Code Graph candidates resolved by the HTTP
+   * boundary. Called only when the plan selects the `code` channel.
+   */
+  loadCodeCandidates?: () => Promise<CodeChannelCandidate[]>;
   /** Applied after policy/trust filtering so a scoped caller never receives a
    * path it is not allowed to read. */
   pathAuthorizer?: (path: string, vaultId?: string) => boolean;
@@ -325,6 +366,23 @@ export interface AssistedRetrievalQuery {
   variant?: QueryTransformationVariant;
   trace?: QueryTransformContributionTrace;
 }
+/**
+ * Counter labels for a query transformer: translation is its own provider
+ * class; the label drops the model and prompt version carried by the id.
+ */
+export function queryTransformActivation(transformerId: string): {
+  capability: ProviderCapability;
+  provider: string;
+} {
+  const provider = transformerId.split(/[:@]/u, 1)[0] ?? transformerId;
+  return {
+    capability:
+      provider === "openai-compatible-translation"
+        ? "translation"
+        : "query-transform",
+    provider,
+  };
+}
 export async function transformedRetrievalQueries(input: {
   db: Postgres;
   originalQuery: string;
@@ -342,6 +400,12 @@ export async function transformedRetrievalQueries(input: {
     return [{ query: input.originalQuery }];
   }
 
+  const activation = queryTransformActivation(transformer.id);
+  recordProviderActivation(
+    activation.capability,
+    activation.provider,
+    "SELECTED",
+  );
   try {
     const transformed = validateQueryTransformationResult(
       await transformer.transform({
@@ -379,6 +443,11 @@ export async function transformedRetrievalQueries(input: {
     });
     if (!traceId) {
       input.options.warningSink?.push("QUERY_TRANSFORM_TRACE_NOT_PERSISTED");
+      recordProviderActivation(
+        activation.capability,
+        activation.provider,
+        "FALLBACK",
+      );
       return [{ query: input.originalQuery }];
     }
 
@@ -400,6 +469,16 @@ export async function transformedRetrievalQueries(input: {
     const code =
       error instanceof Error ? error.message : "QUERY_TRANSFORM_FAILED";
     input.options.warningSink?.push(`QUERY_TRANSFORM_SKIPPED:${code}`);
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FAILED",
+    );
+    recordProviderActivation(
+      activation.capability,
+      activation.provider,
+      "FALLBACK",
+    );
     return [{ query: input.originalQuery }];
   }
 }
@@ -1295,26 +1374,14 @@ export async function queryKnowledge(
   };
   if (channels.has("raw")) options.availableChannelSink?.add("raw");
 
-  const codeFallback: { rows: CodeChannelRow[] } = channels.has("code")
-    ? options.codeCandidates !== undefined
-      ? {
-          rows: options.codeCandidates.map((candidate) => ({
-            id: candidate.id,
-            document_revision: candidate.documentRevision,
-            match_reason: candidate.reason,
-            ...(candidate.supportText
-              ? { code_support_text: candidate.supportText }
-              : {}),
-            code_citations: candidate.citations,
-          })),
-        }
-      : {
-          rows: await searchProjectCodeDocuments(db, retrievalScope, {
-            query: input.query,
-            limit: Math.max(input.limit, 10),
-          }),
-        }
-    : { rows: [] };
+  const codeFallback = {
+    rows: await readCodeChannelRows(channels, options.loadCodeCandidates, () =>
+      searchProjectCodeDocuments(db, retrievalScope, {
+        query: input.query,
+        limit: Math.max(input.limit, 10),
+      }),
+    ),
+  };
   if (channels.has("code")) options.availableChannelSink?.add("code");
   const codeCitationsByCandidate = new Map(
     codeFallback.rows.map((row) => [String(row.id), row.code_citations ?? []]),
@@ -1609,6 +1676,7 @@ export async function queryKnowledge(
               options.pprPolicy?.allowedRelations ??
               graphPolicy.allowedRelationTypes,
           });
+          recordProviderActivation("ppr", "personalized-pagerank", "SELECTED");
           const pprResult = personalizedPageRank({
             nodes: [...pprNodeById.values()],
             edges: pprEdges,
@@ -2288,8 +2356,24 @@ export async function queryKnowledge(
         options.crossEncoderRerankMaxCandidates ?? 4,
       )
     : { hits: rerankResult.hits, evaluatedCandidates: 0 };
+  if (options.crossEncoderReranker)
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "SELECTED",
+    );
   if (boundedRerankResult.warning) {
     options.warningSink?.push(boundedRerankResult.warning);
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "FAILED",
+    );
+    recordProviderActivation(
+      "reranker",
+      BOUNDED_CROSS_ENCODER_RERANKER,
+      "FALLBACK",
+    );
   }
   const readyHits = boundedRerankResult.hits;
   options.answerabilityCandidateSink?.(readyHits);
@@ -2360,6 +2444,8 @@ export async function executeScopedKnowledgeRetrieval(
   options: RetrievalExecutionOptions,
 ): Promise<SearchHit[]> {
   assertAuthorizedRetrievalRequest(input, authority);
+  if (authority.vaultIds.length > 1)
+    recordProviderActivation("federation", "multi-vault", "SELECTED");
   return queryKnowledge(db, input, {
     ...options,
     // Last-write authority: no caller option can broaden these constraints.

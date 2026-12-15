@@ -382,6 +382,7 @@ export function registerInteroperabilityRoutes(
           spaceId,
           vaultId,
           authorId: actor?.id ?? null,
+          authorPrincipalId: actor?.principalId ?? null,
           summary:
             request.body?.summary?.trim() ||
             `interop: import OKF bundle ${plan.bundleId}`,

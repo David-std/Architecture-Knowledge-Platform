@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Postgres, PostgresPoolClient } from "./index.js";
+import type { PostgresPoolClient } from "./index.js";
 
 export type ContextRevisionDimensionName =
   | "knowledgeGit"
@@ -385,17 +385,4 @@ export async function assertWorkspaceContextRevisionCurrent(
   if (state.status === "CHANGED") {
     throw contextError("CONTEXT_REVISION_CHANGED", 409);
   }
-}
-
-export async function currentContextRevisionSet(
-  db: Postgres,
-  spaceId: string,
-  vaultId: string,
-): Promise<{ revisionSet: ContextRevisionSet; revisionSetHash: string }> {
-  const revisionSet = await resolveCurrentContextRevisionSet(
-    db.pool,
-    spaceId,
-    vaultId,
-  );
-  return { revisionSet, revisionSetHash: contextRevisionSetHash(revisionSet) };
 }

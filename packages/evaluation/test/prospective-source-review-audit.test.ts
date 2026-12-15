@@ -55,7 +55,7 @@ const cohort = () => {
     reviewerNotes: null,
   }));
   const mkPacket = (reviewer: "X" | "Y") => ({
-    schemaVersion: "akp.s2.preinference-original-source-review.v1",
+    schemaVersion: "akp.preinference-original-source-review.v2",
     reviewer,
     frozenIntakeSha256: sha("unseen-intake"),
     sourceDocs: [{ ...doc }],
@@ -70,7 +70,7 @@ const cohort = () => {
   const pX = mkPacket("X"),
     pY = mkPacket("Y");
   const mkReview = (reviewer: "X" | "Y", p: unknown) => ({
-    schemaVersion: "akp.s2.preinference-review-submission.v1",
+    schemaVersion: "akp.preinference-review-submission.v2",
     reviewer,
     packetSha256: sha(bytes(p)),
     cases: cases.map((c, i) => ({

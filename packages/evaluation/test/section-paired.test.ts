@@ -18,7 +18,7 @@ const sectionTwo = h("section-two");
 
 function fixture() {
   const manifest = {
-    schemaVersion: "akp.s2.section-paired-manifest.v1",
+    schemaVersion: "akp.section-paired-manifest.v2",
     executedCommitSha: sha40,
     sourceManifestSha256: h("frozen-source-manifest"),
     cases: [
@@ -38,7 +38,7 @@ function fixture() {
   };
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
   const run: SectionPairRun = {
-    schemaVersion: "akp.s2.section-paired-run.v1",
+    schemaVersion: "akp.section-paired-run.v2",
     executedCommitSha: sha40,
     sourceManifestSha256: manifest.sourceManifestSha256,
     mode: "SHADOW_ONLY",
@@ -88,7 +88,7 @@ describe("S2 paired SECTION visibility diagnostic, no gold or admission", () => 
   it("keeps qualified provenance separate from retrieval, correctness and FAR", () => {
     const report = scoreSectionPairedShadow(fixture());
     expect(report).toMatchObject({
-      schemaVersion: "akp.s2.section-paired-aggregate.v1",
+      schemaVersion: "akp.section-paired-aggregate.v2",
       status: "DESCRIPTIVE_ONLY_NOT_GATEABLE",
       caseCount: 2,
       distinctFamilyCount: 2,

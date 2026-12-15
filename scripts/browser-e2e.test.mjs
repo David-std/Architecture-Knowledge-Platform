@@ -185,6 +185,33 @@ async function ensureApi() {
   }
 }
 
+const ADMIN_EMAIL = "admin@localhost";
+
+/** Sets a local password the way an operator does, through stdin. */
+function setLocalPassword(email) {
+  const password = "browser e2e " + randomUUID();
+  execFileSync(
+    "pnpm",
+    ["akp-operator", "user", "set-password", "--email", email],
+    {
+      cwd: ROOT,
+      input: password + "\n",
+      env: { ...process.env, DATABASE_URL },
+      shell: process.platform === "win32",
+      stdio: ["pipe", "ignore", "inherit"],
+    },
+  );
+  return password;
+}
+
+async function signInThroughConsole(page, site, email, password) {
+  await page.goto(site + "/login");
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Entrar a la consola" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+}
+
 async function apiJson(
   pathname,
   { method = "GET", body, token = ADMIN_TOKEN, expected } = {},
@@ -760,10 +787,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         "-p",
         "3100",
       ],
-      {
-        AKP_API_URL: API_URL,
-        AKP_API_TOKEN: ADMIN_TOKEN,
-      },
+      { AKP_API_URL: API_URL },
     );
     spawnService(
       "web-reader",
@@ -779,10 +803,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         "-p",
         "3101",
       ],
-      {
-        AKP_API_URL: API_URL,
-        AKP_API_TOKEN: fixture.readerToken,
-      },
+      { AKP_API_URL: API_URL },
     );
     await Promise.all([waitForUrl(ADMIN_WEB), waitForUrl(READER_WEB)]);
 
@@ -791,6 +812,21 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
     const readerContext = await browser.newContext();
     adminPage = await adminContext.newPage();
     readerPage = await readerContext.newPage();
+    // The console has no credential of its own and an API token cannot open
+    // a Web session: each person signs in with the local password the
+    // operator set for them.
+    await signInThroughConsole(
+      adminPage,
+      ADMIN_WEB,
+      ADMIN_EMAIL,
+      setLocalPassword(ADMIN_EMAIL),
+    );
+    await signInThroughConsole(
+      readerPage,
+      READER_WEB,
+      fixture.readerId + "@browser-e2e.test",
+      setLocalPassword(fixture.readerId + "@browser-e2e.test"),
+    );
     const pages = { admin: adminPage, reader: readerPage };
 
     await browserStep(t, "1 bootstrap workspace", pages, async () => {

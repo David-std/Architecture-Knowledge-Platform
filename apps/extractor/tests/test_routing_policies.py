@@ -79,7 +79,7 @@ def _registry(*adapters: DocumentIntelligencePort) -> ExtractorRegistry:
 
 def test_local_only_rejects_explicit_remote_provider(tmp_path: Path) -> None:
     registry = _registry(
-        _CapabilityAdapter("chunkr", local=False, external_network=True)
+        _CapabilityAdapter("remote-structured", local=False, external_network=True)
     )
     with pytest.raises(CapabilityNotConfigured, match="PRIVACY_POLICY_LOCAL_ONLY"):
         registry.route(
@@ -89,7 +89,7 @@ def test_local_only_rejects_explicit_remote_provider(tmp_path: Path) -> None:
                 media_type="application/pdf",
                 complexity="complex",
                 privacy_policy=PrivacyPolicy.LOCAL_ONLY,
-                configuration={"extractor": "chunkr"},
+                configuration={"extractor": "remote-structured"},
             )
         )
 
@@ -97,7 +97,7 @@ def test_local_only_rejects_explicit_remote_provider(tmp_path: Path) -> None:
 def test_no_paid_rejects_remote_provider_even_when_explicit(tmp_path: Path) -> None:
     registry = _registry(
         _CapabilityAdapter(
-            "chunkr", local=False, paid=True, external_network=True
+            "remote-structured", local=False, paid=True, external_network=True
         )
     )
     with pytest.raises(CapabilityNotConfigured, match="COST_POLICY_NO_PAID"):
@@ -109,44 +109,9 @@ def test_no_paid_rejects_remote_provider_even_when_explicit(tmp_path: Path) -> N
                 complexity="complex",
                 cost_policy=CostPolicy.NO_PAID,
                 privacy_policy=PrivacyPolicy.REMOTE_ALLOWED,
-                configuration={"extractor": "chunkr"},
+                configuration={"extractor": "remote-structured"},
             )
         )
-
-
-def test_chunkr_requires_explicit_opt_in_and_then_becomes_eligible(
-    tmp_path: Path,
-) -> None:
-    registry = _registry(
-        _CapabilityAdapter("chunkr", local=False, external_network=True)
-    )
-    source = _source(tmp_path)
-    default_decision = registry.route(
-        DocumentExtractionRequest(
-            source_path=source,
-            source_id="fixture",
-            media_type="application/pdf",
-            complexity="complex",
-            privacy_policy=PrivacyPolicy.REMOTE_ALLOWED,
-        )
-    )
-    assert default_decision.selected_adapter == "deterministic-baseline"
-    assert (
-        default_decision.rejected_candidates["chunkr"]
-        == "CHUNKR_REQUIRES_EXPLICIT_OPT_IN"
-    )
-
-    opted_in = registry.route(
-        DocumentExtractionRequest(
-            source_path=source,
-            source_id="fixture",
-            media_type="application/pdf",
-            complexity="complex",
-            privacy_policy=PrivacyPolicy.REMOTE_ALLOWED,
-            configuration={"chunkr_opt_in": True},
-        )
-    )
-    assert opted_in.selected_adapter == "chunkr"
 
 
 def test_required_ocr_cannot_fall_back_to_non_ocr_baseline(tmp_path: Path) -> None:

@@ -8,6 +8,7 @@ import {
   shutdownOpenTelemetry,
   withSpan,
 } from "@akp/observability";
+import { recordExtractionActivation } from "./extraction-activation.js";
 
 config({
   path: path.resolve(
@@ -19,32 +20,16 @@ config({
 bootstrapOpenTelemetry({ serviceName: "akp-worker" });
 
 const telemetry = new OpenTelemetryBridge();
-const knownExtractorProviders = new Set([
-  "deterministic-baseline",
-  "tesseract-ocr",
-  "chunkr",
-  "docling",
-  "marker",
-  "openai-compatible-transcription",
-]);
-
-function boundedExtractorProvider(value: unknown): string {
-  return typeof value === "string" && knownExtractorProviders.has(value)
-    ? value
-    : "extractor";
-}
-
 async function providerFromResponse(response: Response): Promise<string> {
+  if (!response.ok) return recordExtractionActivation(null);
   try {
-    const payload = (await response.clone().json()) as {
-      extractor?: unknown;
-      routing?: { selected_adapter?: unknown };
-    };
-    return boundedExtractorProvider(
-      payload.routing?.selected_adapter ?? payload.extractor,
+    return recordExtractionActivation(
+      (await response.clone().json()) as Parameters<
+        typeof recordExtractionActivation
+      >[0],
     );
   } catch {
-    return "extractor";
+    return recordExtractionActivation(null);
   }
 }
 
@@ -88,7 +73,13 @@ globalThis.fetch = async (input, init) => {
           "extract.request",
           { "akp.extractor.transport": "http" },
           async () => {
-            const response = await originalFetch(input, init);
+            let response: Response;
+            try {
+              response = await originalFetch(input, init);
+            } catch (error) {
+              recordExtractionActivation(null);
+              throw error;
+            }
             provider = await providerFromResponse(response);
             return response;
           },

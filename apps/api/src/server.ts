@@ -59,11 +59,11 @@ import { registerContextFabricRoutes } from "./routes/context-fabric.js";
 import { registerDecisionWorkflowRoutes } from "./routes/decision-workflow.js";
 import { registerWorkspacePresenceRoutes } from "./routes/workspace-presence.js";
 import { registerGovernanceRoutes } from "./routes/governance.js";
-import { registerProviderTaskRoutes } from "./routes/provider-tasks.js";
 import { registerOperatorRoutes } from "./routes/operator.js";
 import { registerAuthentication } from "./auth.js";
 import { registerWriteIdempotency } from "./idempotency.js";
 import { registerWebAuthRoutes } from "./routes/web-auth.js";
+import { trustedProxySetting } from "./trusted-proxy.js";
 import { registerSchemaGovernanceRoutes } from "./routes/schema-governance.js";
 import { registerProfileActivationRoutes } from "./routes/profile-activation.js";
 import { registerProfileGovernanceRoutes } from "./routes/profile-governance.js";
@@ -188,6 +188,10 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     logger: process.env.NODE_ENV !== "test",
     bodyLimit: 10 * 1024 * 1024,
     requestTimeout: 30_000,
+    // The Web console signs people in through its server, so the client
+    // address (used for sign-in throttling and audit) arrives in
+    // X-Forwarded-For from a trusted proxy. Loopback by default.
+    trustProxy: trustedProxySetting(process.env.AKP_TRUST_PROXY),
   });
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required");
@@ -358,7 +362,6 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
-  registerProviderTaskRoutes(app, db);
   registerOperatorRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.

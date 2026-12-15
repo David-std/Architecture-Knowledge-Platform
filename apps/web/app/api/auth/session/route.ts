@@ -1,24 +1,19 @@
 import { NextResponse } from "next/server";
+import {
+  api,
+  forwardedSignInHeaders,
+  loginRedirect,
+  sameOrigin,
+  sessionCookies,
+} from "../../../../lib/sign-in";
 
-const api = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
-
-function loginError(origin: string, error: "invalid" | "unavailable") {
-  return NextResponse.redirect(new URL(`/login?error=${error}`, origin), 303);
-}
-
+/**
+ * Sign-in with a local account password, and sign-out. A Web session is
+ * opened only by a person signing in; an API token is never accepted here.
+ */
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  let browserOrigin: URL;
-  try {
-    browserOrigin = new URL(origin ?? "");
-  } catch {
-    return new Response(null, { status: 403 });
-  }
-  if (!host || browserOrigin.host !== host) {
-    return new Response(null, { status: 403 });
-  }
-  const site = browserOrigin.origin;
+  const site = sameOrigin(request);
+  if (!site) return new Response(null, { status: 403 });
 
   const form = await request.formData();
   const action = String(form.get("action") ?? "").trim();
@@ -38,7 +33,7 @@ export async function POST(request: Request) {
           cache: "no-store",
           headers: {
             cookie: cookieHeader,
-            "x-csrf-token": csrf,
+            "x-csrf-token": decodeURIComponent(csrf),
           },
         });
       } catch {
@@ -48,37 +43,39 @@ export async function POST(request: Request) {
         return new Response(null, { status: revoked.status });
       }
     }
-    const response = NextResponse.redirect(new URL("/login", site), 303);
+    const response = loginRedirect(site);
     response.cookies.delete("akp_session");
     response.cookies.delete("akp_csrf");
     return response;
   }
 
-  const token = String(form.get("token") ?? "").trim();
-  if (!token || token.length > 4096) return loginError(site, "invalid");
+  const email = String(form.get("email") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  if (!email || !password || email.length > 320 || password.length > 1024)
+    return loginRedirect(site, "invalid");
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${api}/v1/auth/session`, {
+    upstream = await fetch(`${api}/v1/auth/sign-in/password`, {
       method: "POST",
       cache: "no-store",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ durationMinutes: 480 }),
+      headers: forwardedSignInHeaders(request),
+      body: JSON.stringify({ email, password }),
     });
   } catch {
-    return loginError(site, "unavailable");
+    return loginRedirect(site, "unavailable");
   }
 
-  if (!upstream.ok) return loginError(site, "invalid");
-  const cookies = upstream.headers.getSetCookie();
+  if (upstream.status === 429) return loginRedirect(site, "throttled");
+  if (upstream.status === 401 || upstream.status === 400)
+    return loginRedirect(site, "invalid");
+  if (!upstream.ok) return loginRedirect(site, "unavailable");
+  const cookies = sessionCookies(upstream, site);
   if (
     !cookies.some((value) => value.startsWith("akp_session=")) ||
     !cookies.some((value) => value.startsWith("akp_csrf="))
   ) {
-    return loginError(site, "unavailable");
+    return loginRedirect(site, "unavailable");
   }
 
   const response = NextResponse.redirect(new URL("/", site), 303);

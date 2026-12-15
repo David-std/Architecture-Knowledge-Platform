@@ -10,7 +10,7 @@ export interface QuoteEvidenceOption {
   readonly textSha256: string;
 }
 export interface FrozenQuoteEvidenceOptions {
-  readonly schemaVersion: "akp.s2.literal-quote-selection.v1";
+  readonly schemaVersion: "akp.literal-quote-selection.v2";
   readonly sourceQuoteSha256: string;
   readonly maxChunkUtf16: number;
   readonly options: readonly QuoteEvidenceOption[];
@@ -69,7 +69,7 @@ export function freezeQuoteEvidenceOptions(
     start = end;
   }
   return {
-    schemaVersion: "akp.s2.literal-quote-selection.v1",
+    schemaVersion: "akp.literal-quote-selection.v2",
     sourceQuoteSha256: sha(exactQuote),
     maxChunkUtf16,
     options,

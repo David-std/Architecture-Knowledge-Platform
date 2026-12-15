@@ -10,6 +10,7 @@ import {
 } from "@akp/contracts/knowledge-profile";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const adminId = "00000000-0000-0000-0000-000000000002";
@@ -463,7 +464,7 @@ describe("OKF interoperability", () => {
     const humanReview = await app.inject({
       method: "POST",
       url: `/v1/reviews/${imported.reviewId}/decision`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         decision: "REQUEST_CHANGES",
         reason:

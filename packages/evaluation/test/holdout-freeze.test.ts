@@ -13,7 +13,7 @@ function fixture() {
     publicKey.export({ format: "der", type: "spki" }) as Buffer,
   );
   const manifest = {
-    schemaVersion: "akp.s2.holdout-custodian-freeze.v1",
+    schemaVersion: "akp.holdout-custodian-freeze.v2",
     experiment: "SECTION_SOURCE_BACKED_SHADOW",
     caseManifestSha256: sha("cases"),
     caseCount: 20,
@@ -41,7 +41,7 @@ function fixture() {
   };
   const original = bytes(manifest);
   const message = Buffer.concat([
-    Buffer.from("AKP:S2:INDEPENDENT_HOLDOUT_FREEZE:V1\0"),
+    Buffer.from("AKP:INDEPENDENT_HOLDOUT_FREEZE:V2\0"),
     original,
   ]);
   const signed = sign(null, message, privateKey);
@@ -62,7 +62,7 @@ function resignFixture(x: ReturnType<typeof fixture>) {
   x.input.signatureBytes = sign(
     null,
     Buffer.concat([
-      Buffer.from("AKP:S2:INDEPENDENT_HOLDOUT_FREEZE:V1\0"),
+      Buffer.from("AKP:INDEPENDENT_HOLDOUT_FREEZE:V2\0"),
       updated,
     ]),
     x.privateKey,
@@ -118,7 +118,7 @@ describe("S2 externally signed holdout-family freeze verifier", () => {
     x.input.signatureBytes = sign(
       null,
       Buffer.concat([
-        Buffer.from("AKP:S2:INDEPENDENT_HOLDOUT_FREEZE:V1\0"),
+        Buffer.from("AKP:INDEPENDENT_HOLDOUT_FREEZE:V2\0"),
         updated,
       ]),
       x.privateKey,
@@ -160,7 +160,7 @@ describe("S2 externally signed holdout-family freeze verifier", () => {
     x.input.precommittedManifestSha256 = sha(b);
     x.input.signatureBytes = sign(
       null,
-      Buffer.concat([Buffer.from("AKP:S2:INDEPENDENT_HOLDOUT_FREEZE:V1\0"), b]),
+      Buffer.concat([Buffer.from("AKP:INDEPENDENT_HOLDOUT_FREEZE:V2\0"), b]),
       x.privateKey,
     );
     expect(() => verifyPrecommittedHoldoutFreeze(x.input)).toThrow(

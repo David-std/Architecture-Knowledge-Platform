@@ -37,6 +37,8 @@ jobs:
         run: node --test scripts/minio-query-string-interop.test.mjs
       - name: Verify document classification benchmark scoring
         run: pnpm classification:benchmark:test
+      - name: Verify deployment provider usage report
+        run: pnpm providers:usage:test
       - run: pnpm audit --audit-level high
       - name: Verify frozen S2 source-span holdout
         run: node scripts/validate-s2-span-holdout.mjs --self-test
@@ -67,7 +69,7 @@ jobs:
           git -C "$AKP_MANAGED_REPO" config user.name "AKP CI"
           git -C "$AKP_MANAGED_REPO" config user.email "akp-ci@localhost"
           git -C "$AKP_MANAGED_REPO" commit --allow-empty -m "chore: initialize managed knowledge for CI"
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Verify frozen v0.3 schema upgrade
         env:
           AKP_UPGRADE_DATABASE_URL: postgres://akp:akp@localhost:55432/akp_upgrade
@@ -76,7 +78,7 @@ jobs:
           docker compose exec -T postgres dropdb -U akp --if-exists akp_upgrade
           docker compose exec -T postgres createdb -U akp akp_upgrade
           pnpm verify:upgrade-migrations
-      - run: pnpm auth:provision
+      - run: pnpm akp-operator token provision
       - name: Run pnpm check
         run: pnpm check
       - name: Run requested answer slot family-disjoint projection
@@ -98,7 +100,7 @@ jobs:
           trap cleanup_structured_row_database EXIT
           cleanup_structured_row_database
           docker compose exec -T postgres createdb -U akp akp_structured_row_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             test/answer-route.integration.test.ts             test/source-to-tool-security.integration.test.ts             test/source-upload.integration.test.ts             --no-file-parallelism
           pnpm --filter @akp/worker exec vitest run test/source-screening.integration.test.ts test/source-classification.integration.test.ts
       - name: Verify governed proposition shadow admission on an isolated database
@@ -114,7 +116,7 @@ jobs:
           trap cleanup_governed_shadow_database EXIT
           cleanup_governed_shadow_database
           docker compose exec -T postgres createdb -U akp akp_governed_shadow_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           pnpm --filter @akp/api exec vitest run \
             --config vitest.integration.config.ts \
             test/governed-proposition-shadow.integration.test.ts \
@@ -131,7 +133,7 @@ jobs:
           trap cleanup_postgres_database EXIT
           cleanup_postgres_database
           docker compose exec -T postgres createdb -U akp akp_postgres_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           mkdir -p reports/ci
           pnpm --filter @akp/postgres test:integration \
             --reporter=default --reporter=junit \
@@ -150,7 +152,7 @@ jobs:
           trap cleanup_s2_database EXIT
           cleanup_s2_database
           docker compose exec -T postgres createdb -U akp akp_s2_baseline_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           mkdir -p reports/ci
           pnpm --filter @akp/api exec vitest run \
             --config vitest.integration.config.ts \
@@ -170,7 +172,7 @@ jobs:
           trap cleanup_importer_database EXIT
           cleanup_importer_database
           docker compose exec -T postgres createdb -U akp akp_importer_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           mkdir -p reports/ci
           pnpm --filter @akp/vault-importer test:integration \
             --reporter=default --reporter=junit \
@@ -188,7 +190,7 @@ jobs:
           trap cleanup_source_span_database EXIT
           cleanup_source_span_database
           docker compose exec -T postgres createdb -U akp akp_source_span_test
-          pnpm db:migrate
+          pnpm akp-operator db migrate
           mkdir -p reports/ci
           pnpm --filter @akp/indexing exec vitest run \
             test/source-span-provenance.integration.test.ts \
@@ -264,8 +266,8 @@ jobs:
         run: |
           docker compose exec -T postgres dropdb -U akp --if-exists akp_browser_e2e
           docker compose exec -T postgres createdb -U akp akp_browser_e2e
-          pnpm db:migrate
-          pnpm auth:provision
+          pnpm akp-operator db migrate
+          pnpm akp-operator token provision
       - name: Run critical browser E2E
         env:
           DATABASE_URL: postgres://akp:akp@localhost:55432/akp_browser_e2e
@@ -289,7 +291,7 @@ jobs:
             --reporter=default --reporter=junit \
             --outputFile.junit=../../reports/ci/api-integration-junit.xml
       - run: >-
-          pnpm akp vault import
+          pnpm akp-operator vault import
           --vault-path test/fixtures/vault
           --space-id 00000000-0000-0000-0000-000000000003
           --read-only
@@ -307,8 +309,8 @@ jobs:
           trap cleanup_doctor_database EXIT
           cleanup_doctor_database
           docker compose exec -T postgres createdb -U akp "$doctor_database"
-          DATABASE_URL="$doctor_url" pnpm db:migrate
-          DATABASE_URL="$doctor_url" pnpm akp doctor --format json 2>&1 |
+          DATABASE_URL="$doctor_url" pnpm akp-operator db migrate
+          DATABASE_URL="$doctor_url" pnpm akp-operator doctor --format json 2>&1 |
             tee reports/ci/doctor-runtime.json
       - name: Verify Worker OpenTelemetry export
         shell: bash
@@ -442,6 +444,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.20.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: 0.12.7
+          enable-cache: true
+          cache-dependency-glob: apps/extractor/uv.lock
+      - name: Install the extractor default environment for license metadata
+        working-directory: apps/extractor
+        run: uv sync --locked
+      - name: Generate CycloneDX SBOMs and check the license audit versions
+        run: pnpm sbom:generate --out reports/sbom --check-audit
+      - name: Upload SBOMs
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ github.sha }}
+          path: reports/sbom
+          if-no-files-found: error
+          retention-days: 90
+
   python:
     runs-on: ubuntu-latest
     defaults:
@@ -561,8 +594,8 @@ jobs:
           cache-dependency-glob: apps/extractor/uv.lock
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres minio
-      - run: pnpm db:migrate
-      - run: pnpm auth:provision
+      - run: pnpm akp-operator db migrate
+      - run: pnpm akp-operator token provision
       - name: Install locked Docling provider
         working-directory: apps/extractor
         run: uv sync --locked --extra docling-cpu

@@ -1,5 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { observeProviderCall } from "@akp/observability";
 import {
   MAX_GRAPH_NODE_LOOKUP_LIMIT,
   PostgresFederatedGraphStore,
@@ -222,14 +223,19 @@ export function createCodeGraphRefreshHandlers(
           extraction(),
           store,
         );
-        const refreshed = await coordinator.refresh({
-          snapshot: { ...snapshot, repository: identity.repository },
-          options: defaultCodeGraphOptions(),
-          spaceId: project.space_id,
-          vaultId: project.vault_id,
-          scopeId: identity.scopeId,
-          authorizationPathPrefix: identity.authorizationPathPrefix,
-        });
+        const refreshed = await observeProviderCall(
+          "code-graph",
+          "graphify",
+          () =>
+            coordinator.refresh({
+              snapshot: { ...snapshot, repository: identity.repository },
+              options: defaultCodeGraphOptions(),
+              spaceId: project.space_id,
+              vaultId: project.vault_id,
+              scopeId: identity.scopeId,
+              authorizationPathPrefix: identity.authorizationPathPrefix,
+            }),
+        );
 
         if (!(await projectStillCurrent(db, projectId, sourceRevision))) {
           await store.markStale(

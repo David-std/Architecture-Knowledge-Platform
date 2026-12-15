@@ -1,7 +1,6 @@
 import { contextualEvidenceSpanText } from "./contextual-evidence.js";
 import type { SearchHit } from "@akp/contracts";
 import {
-  DEFAULT_DETERMINISTIC_PASSAGE_SUPPORT_POLICY,
   quantitativeEvidenceMatches,
   dateYearEvidenceMatches,
   explicitYearBindingsMatch,
@@ -29,11 +28,6 @@ export interface RetrievalAnswerabilityPolicy extends DeterministicPassageSuppor
 
 export type RetrievalAnswerabilityPolicyInput =
   Partial<RetrievalAnswerabilityPolicy>;
-
-export const DEFAULT_RETRIEVAL_ANSWERABILITY_POLICY: RetrievalAnswerabilityPolicy =
-  {
-    ...DEFAULT_DETERMINISTIC_PASSAGE_SUPPORT_POLICY,
-  };
 
 export interface RetrievalAnswerabilityContext {
   allowGraphSupport?: boolean;

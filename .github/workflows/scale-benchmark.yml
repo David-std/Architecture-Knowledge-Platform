@@ -31,7 +31,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Execute PostgreSQL scale benchmark shard
         shell: bash
         run: |
@@ -137,7 +137,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Build workspace for retrieval quality scale benchmark
         run: pnpm build
       - name: Execute fixed-gold retrieval quality scale benchmark
@@ -394,7 +394,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Execute enterprise-state scale suite
         shell: bash
         run: |

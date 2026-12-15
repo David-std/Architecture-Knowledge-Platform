@@ -133,18 +133,6 @@ export interface BuildContextPacketInput {
   selectionDiagnosticSink?: (diagnostic: ContextSelectionDiagnostic) => void;
 }
 
-export interface CompactPacketIdentity {
-  packetId: string;
-  query: string;
-  intent: string;
-  corpusRevision: string;
-  status: ContextPacket["status"];
-  mode: SearchRequest["mode"];
-  requestedContextLevel: ContextDisclosureLevel;
-  scope: ContextPacket["scope"];
-  indexRevisions: Record<string, string | null>;
-}
-
 export type CompactPacketSection = ContractCompactContextSection;
 export type CompactAgentPacket = ContractCompactAgentPacket;
 
@@ -502,6 +490,8 @@ export function contextSectionFromCandidate(
       : {}),
     selectionReason: selectionReasons(hit).join("; "),
     sourceOrEvidenceIds: hit.citations,
+    // The packet carries the same advisory screening signal as search hits.
+    ...(hit.screening ? { screening: hit.screening } : {}),
     ...(hit.graphProvenance !== undefined
       ? { graphProvenance: hit.graphProvenance }
       : {}),
@@ -592,6 +582,8 @@ function compactSection(
     citations: tight ? [] : section.sourceOrEvidenceIds,
     retrievalChannels: section.retrievalChannels ?? [],
     selectionReason: section.selectionReason,
+    // Kept even in a tight projection: it tells an agent not to act on it.
+    ...(section.screening ? { screening: section.screening } : {}),
     ...(!tight && section.score !== undefined ? { score: section.score } : {}),
     ...(section.retrievalRank !== undefined
       ? { retrievalRank: section.retrievalRank }

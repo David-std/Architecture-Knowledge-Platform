@@ -113,7 +113,7 @@ The same governed application rules are exposed through several surfaces:
 
 - **Web** — workspace home, authoring, search, ingest/jobs, sources, reviews, decisions, work items, services, agent sessions, graph views, evaluations and administration.
 - **API** — Fastify HTTP API on port `8080` by default.
-- **CLI** — operational and vault commands through `pnpm akp ...`.
+- **CLI** — API client commands through `pnpm akp ...`; node operator commands that need the database itself (migrations, token bootstrap, vault import, doctor) through `pnpm akp-operator ...`.
 - **MCP** — stdio server for AI/coding agents, including the lower-entropy `akp_context` façade.
 - **Worker** — durable background processing for compilation, indexing and related jobs.
 
@@ -170,12 +170,12 @@ This starts:
 
 ```powershell
 pnpm install --frozen-lockfile --strict-peer-dependencies
-pnpm db:migrate
-pnpm auth:provision
+pnpm akp-operator db migrate
+pnpm akp-operator token provision
 pnpm verify:runtime
 ```
 
-Migrations create the local bootstrap organization, administrator and space. `auth:provision` stores the configured token hash and explicit scopes; it does not store the plaintext token.
+Migrations create the local bootstrap organization, administrator and space. `akp-operator token provision` stores the configured token hash and explicit scopes; it does not store the plaintext token.
 
 ### 4. Start AKP
 
@@ -198,7 +198,7 @@ Open:
 - Web: `http://127.0.0.1:3000`
 - API: `http://127.0.0.1:8080`
 
-If no browser session exists, the Web application redirects to `/login`. Paste the configured `AKP_API_TOKEN`; the API exchanges it for an HttpOnly browser session and subsequent Web writes use CSRF protection.
+If no browser session exists, the Web application redirects to `/login`. Sign in with your e-mail and the password the operator set with `pnpm akp-operator user set-password --email <email>` (the seeded administrator is `admin@localhost`), or with the configured OIDC provider. The API opens an HttpOnly browser session and subsequent Web writes use CSRF protection. API tokens are for programmatic access only and never open a Web session.
 
 A fresh install is intentionally sparse. AKP does not currently seed a product-demo workspace automatically; import/register real or sample knowledge to make retrieval, work and review surfaces meaningful.
 
@@ -207,23 +207,16 @@ A fresh install is intentionally sparse. AKP does not currently seed a product-d
 Vaults are registered/imported explicitly and the source remains read-only. The bootstrap development space is `00000000-0000-0000-0000-000000000003`.
 
 ```powershell
-pnpm akp vault import `
+pnpm akp-operator vault import `
   --vault-path <path-to-your-vault> `
   --space-id 00000000-0000-0000-0000-000000000003 `
   --read-only
 ```
 
-Inspect registered vaults and obtain the vault ID:
+The import output reports the registered `vaultId`; `pnpm akp-operator vault status --vault-path <path-to-your-vault>` shows it again later. Vault import and vault authorization are deliberately separate. Grant the local bootstrap administrator access to the imported vault:
 
 ```powershell
-pnpm akp vault list `
-  --space-id 00000000-0000-0000-0000-000000000003
-```
-
-Vault import and vault authorization are deliberately separate. Grant the local bootstrap administrator access to the imported vault:
-
-```powershell
-pnpm akp vault grant-access `
+pnpm akp-operator vault grant-access `
   --user-id 00000000-0000-0000-0000-000000000002 `
   --vault-id <imported-vault-uuid> `
   --role VIEWER
@@ -314,6 +307,10 @@ Start with:
 - [Threat model](docs/security/threat-model.md)
 - [Contributing](CONTRIBUTING.md)
 - [Release history](CHANGELOG.md)
+
+## License
+
+AKP is proprietary: all rights are reserved and no license is granted without written permission ([LICENSE](LICENSE)). Third-party components keep their own licenses. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the notices, source offers and model licenses that ship with AKP images, and the [third-party license audit](docs/architecture/third-party-license-audit.md) records every dependency, model and hosted service.
 
 ## Design boundary
 

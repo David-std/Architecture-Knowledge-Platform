@@ -33,7 +33,7 @@ export interface HttpFrozenReaderInput {
 }
 
 export interface HttpFrozenReaderPlan {
-  readonly schemaVersion: "akp.s2.http-admitted-frozen-reader.v1";
+  readonly schemaVersion: "akp.http-admitted-frozen-reader.v2";
   readonly httpRequestSha256: string;
   readonly httpResponseSha256: string;
   readonly passageId: string;
@@ -198,7 +198,7 @@ function prepared(input: HttpFrozenReaderInput): {
   return {
     selected,
     plan: {
-      schemaVersion: "akp.s2.http-admitted-frozen-reader.v1",
+      schemaVersion: "akp.http-admitted-frozen-reader.v2",
       httpRequestSha256: http.requestSha256,
       httpResponseSha256: http.responseSha256,
       passageId: input.passageId,

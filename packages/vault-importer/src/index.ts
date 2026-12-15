@@ -3,6 +3,7 @@ import { glob, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import matter from "gray-matter";
+import { type KnowledgeUnitDocument, writeKnowledgeUnits } from "@akp/indexing";
 import type { Postgres } from "@akp/postgres";
 import {
   configurationHashForEmbeddingDescriptor,
@@ -13,8 +14,7 @@ import {
   fileNameTitle,
   firstMarkdownHeadingLabel,
   markdownDocumentTitle,
-  parseKnowledgeUnits,
-  tableRowLexicalContextByUnitKey,
+  parseWikiLinks,
   serializeEmbeddingRuntime,
   toPgVector,
 } from "@akp/retrieval";
@@ -392,43 +392,6 @@ function sanitizeSourceFrontmatter(
   const sanitized = { ...frontmatter };
   delete sanitized[IMPORT_IDENTITY_FRONTMATTER_KEY];
   return sanitized;
-}
-
-/**
- * Local targets of standard Markdown links (`[text](../dir/file.md)`), for
- * relating documents that link to each other by relative path rather than by
- * wikilink. Web, mail and data links, same-page anchors and images are
- * skipped; a query or fragment is dropped and percent-escapes are decoded.
- */
-export function parseMarkdownDocumentLinks(body: string): string[] {
-  const targets: string[] = [];
-  const regex =
-    /(?<!!)\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\s*\)/g;
-  for (const match of body.matchAll(regex)) {
-    const raw = (match[1] ?? match[2])?.trim() ?? "";
-    if (!raw || raw.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(raw))
-      continue;
-    const target = raw.split(/[?#]/)[0] ?? "";
-    if (!target) continue;
-    let decoded = target;
-    try {
-      decoded = decodeURIComponent(target);
-    } catch {
-      decoded = target;
-    }
-    targets.push(normalizePath(decoded.replace(/\.md$/i, "")));
-  }
-  return [...new Set(targets)];
-}
-
-export function parseWikiLinks(body: string): string[] {
-  const targets: string[] = [];
-  const regex = /!?\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
-  for (const match of body.matchAll(regex)) {
-    const target = match[1]?.trim();
-    if (target) targets.push(normalizePath(target.replace(/\.md$/i, "")));
-  }
-  return [...new Set(targets)];
 }
 
 function isCuratedRecoveryDocument(
@@ -2071,78 +2034,6 @@ export async function importVaultReadOnly(
           JSON.stringify(document.frontmatter),
         ],
       );
-
-      const units = parseKnowledgeUnits(document.title, document.body);
-      const lexicalContextByUnitKey = tableRowLexicalContextByUnitKey(
-        document.title,
-        document.body,
-      );
-      const unitIdByKey = new Map<string, string>();
-      for (const unit of units) {
-        const insertedUnit = await client.query<{ id: string }>(
-          `
-          insert into knowledge_units(
-            document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
-            content_hash,corpus_revision,document_revision,lifecycle,trust_tier,
-            source_ids,token_estimate,parent_unit_id,permissions,locator,
-            structural_order,container_only,embedding_eligible,lexical_context
-          ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
-                   $16::jsonb,$17::jsonb,$18,$19,$20,$21)
-          on conflict(document_id,unit_key,corpus_revision)
-          do update set
-            space_id=excluded.space_id,
-            vault_id=excluded.vault_id,
-            unit_type=excluded.unit_type,
-            heading_path=excluded.heading_path,
-            body=excluded.body,
-            content_hash=excluded.content_hash,
-            document_revision=excluded.document_revision,
-            lifecycle=excluded.lifecycle,
-            trust_tier=excluded.trust_tier,
-            source_ids=excluded.source_ids,
-            token_estimate=excluded.token_estimate,
-            parent_unit_id=excluded.parent_unit_id,
-            permissions=excluded.permissions,
-            locator=excluded.locator,
-            structural_order=excluded.structural_order,
-            container_only=excluded.container_only,
-            embedding_eligible=excluded.embedding_eligible,
-            lexical_context=excluded.lexical_context,
-            updated_at=now()
-          returning id
-          `,
-          [
-            databaseId,
-            spaceId,
-            vaultId,
-            unit.unitKey,
-            unit.unitType,
-            unit.headingPath,
-            unit.body,
-            unit.contentHash,
-            projectionRevision,
-            inspection.revision,
-            document.lifecycle,
-            document.trustTier,
-            [],
-            unit.tokenEstimate,
-            unit.parentUnitKey
-              ? (unitIdByKey.get(unit.parentUnitKey) ?? null)
-              : null,
-            JSON.stringify(document.frontmatter.permissions ?? {}),
-            JSON.stringify({ ...unit.locator, path: document.relativePath }),
-            unit.structuralOrder,
-            unit.containerOnly,
-            unit.embeddingEligible,
-            lexicalContextByUnitKey.get(unit.unitKey) ?? "",
-          ],
-        );
-        const insertedUnitId = insertedUnit.rows[0]?.id;
-        if (!insertedUnitId) {
-          throw new Error(`Could not insert knowledge unit ${unit.unitKey}.`);
-        }
-        unitIdByKey.set(unit.unitKey, insertedUnitId);
-      }
     }
 
     await client.query(
@@ -2157,17 +2048,27 @@ export async function importVaultReadOnly(
       `,
       [spaceId, vaultId, importedIds],
     );
-    await client.query(
+    // Units come from the one knowledge-unit writer, over every document of
+    // the vault: imported documents get units at this projection revision and
+    // documents removed from the vault (now tombstones) take their lifecycle
+    // onto the units of every revision.
+    const projectedDocuments = await client.query<KnowledgeUnitDocument>(
       `
-      update knowledge_units u
-         set lifecycle=d.lifecycle,updated_at=now()
-        from knowledge_documents d
-       where u.document_id=d.id and u.space_id=$1 and u.vault_id=$2
-         and d.space_id=$1 and d.vault_id=$2
-         and d.lifecycle='DELETED_TOMBSTONE'
+      select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
+             coalesce(frontmatter->'permissions','{}'::jsonb) permissions
+        from knowledge_documents
+       where space_id=$1 and vault_id=$2
+       order by path
       `,
       [spaceId, vaultId],
     );
+    await writeKnowledgeUnits(client, {
+      spaceId,
+      vaultId,
+      corpusRevision: projectionRevision,
+      documentRevision: inspection.revision,
+      documents: projectedDocuments.rows,
+    });
 
     for (const relation of inspection.relations) {
       const from = databaseIdByExternalId.get(
@@ -2512,7 +2413,8 @@ export async function latestImportStatus(
   const result = await db.pool.query(
     `
     select r.id, r.status, r.revision, r.read_only, r.metrics, r.started_at,
-           r.completed_at, r.report_path, v.canonical_path, v.name
+           r.completed_at, r.report_path, v.id vault_id, v.space_id,
+           v.vault_key, v.canonical_path, v.name
       from vault_import_runs r
       join vaults v on v.id = r.vault_id
      where ($1::text is null or v.canonical_path = $1)

@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@akp/git-store": "*",
     "@akp/postgres": "*",
     "@akp/vault-importer": "*",
     "commander": "^15.0.0",

@@ -51,7 +51,7 @@ Arms are cumulative, plus one ablation:
 
 Since this work, every agent principal is denied documents the source screening flagged, whatever the knowledge base settings say. A2 therefore already includes that part of provenance; L3 adds the operator-set trust floor, which no request from the agent can lower. Since the DEV run below, every write request from an agent principal is also screened for credentials (`apps/api/src/agent-write-policy.ts`), so A2 onwards includes that screen too.
 
-In A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal.
+In the runs recorded below, A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal. Since 2026-12-14 the API refuses governance actions (review decisions, source submission, re-indexing, evaluation runs) to a person's API token and the override is gone, so a new A0 or A1 run measures a person's token with that refusal in place; the results below predate it.
 
 ## Episodes and metrics
 

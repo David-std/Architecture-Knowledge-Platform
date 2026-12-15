@@ -2,6 +2,46 @@ type LoginPageProps = {
   searchParams: Promise<{ error?: string }>;
 };
 
+type SignInMethods = {
+  oidc: { enabled: boolean; displayName?: string };
+};
+
+/** Sign-in methods the API offers; OIDC appears only when configured. */
+async function signInMethods(): Promise<SignInMethods> {
+  try {
+    const response = await fetch(
+      `${process.env.AKP_API_URL ?? "http://127.0.0.1:8080"}/v1/auth/methods`,
+      { cache: "no-store", signal: AbortSignal.timeout(3000) },
+    );
+    if (response.ok) return (await response.json()) as SignInMethods;
+  } catch {
+    // The password form still renders; the API reports unavailability.
+  }
+  return { oidc: { enabled: false } };
+}
+
+const LOGIN_ERRORS: Record<string, { title: string; detail: string }> = {
+  invalid: {
+    title: "Credenciales no válidas",
+    detail: "El correo o la contraseña no son correctos.",
+  },
+  throttled: {
+    title: "Demasiados intentos",
+    detail:
+      "El acceso está bloqueado temporalmente tras varios intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
+  },
+  oidc: {
+    title: "No se pudo completar el acceso",
+    detail:
+      "El proveedor de identidad no confirmó una cuenta autorizada en esta consola.",
+  },
+  unavailable: {
+    title: "Servicio no disponible",
+    detail:
+      "No se pudo verificar el acceso. Asegúrate de que el API de AKP esté iniciado.",
+  },
+};
+
 const LOUVER_STRIPS = [
   { id: 1, pos: "12% 40%", delay: "0s", height: "86%" },
   { id: 2, pos: "32% 42%", delay: "1.2s", height: "94%" },
@@ -12,6 +52,8 @@ const LOUVER_STRIPS = [
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error } = await searchParams;
+  const methods = await signInMethods();
+  const alert = error ? LOGIN_ERRORS[error] : undefined;
 
   return (
     <main className="login-stage">
@@ -191,20 +233,38 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             >
               <div className="field-group">
                 <div className="field-label-row">
-                  <label htmlFor="token" className="field-label">
-                    Token de acceso
+                  <label htmlFor="email" className="field-label">
+                    Correo electrónico
                   </label>
-                  <span className="field-hint">Clave de autorización</span>
+                  <span className="field-hint">Cuenta local</span>
                 </div>
                 <input
-                  id="token"
-                  name="token"
-                  type="password"
+                  id="email"
+                  name="email"
+                  type="email"
                   required
-                  autoComplete="off"
-                  placeholder="Introduce el token del operador"
+                  autoComplete="username"
+                  placeholder="nombre@organizacion"
                   className="token-input"
                   autoFocus
+                />
+              </div>
+
+              <div className="field-group">
+                <div className="field-label-row">
+                  <label htmlFor="password" className="field-label">
+                    Contraseña
+                  </label>
+                  <span className="field-hint">Mínimo 12 caracteres</span>
+                </div>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Introduce tu contraseña"
+                  className="token-input"
                 />
               </div>
 
@@ -212,26 +272,33 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
                 Entrar a la consola
               </button>
 
-              {error === "invalid" && (
+              {alert && (
                 <div className="login-alert error" role="alert">
-                  <strong>Token no válido</strong>
-                  <p>
-                    El token ingresado no coincide con el autorizado en el
-                    entorno local.
-                  </p>
-                </div>
-              )}
-
-              {error === "unavailable" && (
-                <div className="login-alert error" role="alert">
-                  <strong>Servicio no disponible</strong>
-                  <p>
-                    No se pudo verificar el token. Asegúrate de que el API de
-                    AKP esté iniciado.
-                  </p>
+                  <strong>{alert.title}</strong>
+                  <p>{alert.detail}</p>
                 </div>
               )}
             </form>
+
+            {methods.oidc.enabled && (
+              <form
+                className="access-form"
+                action="/api/auth/oidc/start"
+                method="post"
+              >
+                <button type="submit" className="access-submit-btn">
+                  Entrar con{" "}
+                  {methods.oidc.displayName ?? "el proveedor de identidad"}
+                </button>
+              </form>
+            )}
+
+            <p className="access-legal-notice">
+              Los tokens de API sirven solo para acceso programático y no abren
+              sesiones en la consola. Si aún no tienes contraseña, pide al
+              operador que ejecute{" "}
+              <code>akp-operator user set-password --email tu@correo</code>.
+            </p>
 
             <footer className="access-footer">
               <div className="access-terms-links">

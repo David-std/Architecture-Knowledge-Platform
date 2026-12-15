@@ -26,7 +26,7 @@ type QuestionCase = {
   reviewerNote: null;
 };
 export type PrivateSourceReviewPacket = {
-  schemaVersion: "akp.s2.private-unseen-source-review.v1";
+  schemaVersion: "akp.private-unseen-source-review.v2";
   assignment: "X" | "Y";
   sourceDocs: { sourceKeySha256: string; originalText: string }[];
   cases: QuestionCase[];
@@ -56,7 +56,7 @@ export function buildPrivateUnseenReviewKit(input: {
     const value = rawValue as Record<string, unknown>;
     if (
       !object(value) ||
-      value.schemaVersion !== "akp.s2.private-shadow-review-sample.v1" ||
+      value.schemaVersion !== "akp.private-shadow-review-sample.v2" ||
       !["en", "es"].includes(String(value.language)) ||
       !string(value.question, 4096) ||
       !hex.test(String(value.caseSha256)) ||
@@ -177,7 +177,7 @@ export function buildPrivateUnseenReviewKit(input: {
       ),
     );
   const make = (assignment: "X" | "Y"): PrivateSourceReviewPacket => ({
-    schemaVersion: "akp.s2.private-unseen-source-review.v1",
+    schemaVersion: "akp.private-unseen-source-review.v2",
     assignment,
     sourceDocs: documents,
     cases: order(assignment),
@@ -191,7 +191,7 @@ export function buildPrivateUnseenReviewKit(input: {
     packets: [make("X"), make("Y")] as const,
     privateWriterAnswers: privateAnswers,
     receipt: {
-      schemaVersion: "akp.s2.private-unseen-review-receipt.v1",
+      schemaVersion: "akp.private-unseen-review-receipt.v2",
       questionCount: cases.length,
       sourceCount: documents.length,
       sourceManifestSha256: sha(JSON.stringify(documents)),

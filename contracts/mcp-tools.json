@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "architecture-knowledge-platform",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "transports": ["stdio", "streamable-http"],
+  "x-akp-authentication": "MCP clients authenticate with an API token or an agent-process principal token. Neither can open a Web session (POST /v1/auth/session answers 410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED) nor run a governance action with a person's API token (403 PERSON_TOKEN_GOVERNANCE_DENIED); a person runs those after signing in to the Web console with a local password or OIDC.",
   "definitions": {
     "ScopedSearch": {
       "type": "object",
@@ -164,6 +165,11 @@
             "PROJECT_CODE"
           ],
           "default": "SOURCE_BACKED"
+        },
+        "flaggedSources": {
+          "type": "string",
+          "enum": ["WARN", "EXCLUDE"],
+          "description": "Documents the source screening flagged: WARN keeps them with their screening on each section, EXCLUDE leaves them out, as in search. An agent principal always gets at least its knowledge base's floor (EXCLUDE unless the knowledge base allows them)."
         },
         "asOf": {
           "type": "string",
@@ -1345,11 +1351,6 @@
               "minLength": 1,
               "maxLength": 2000
             }
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 2048,
-            "description": "Legacy compatibility note; prefer structured handoff fields."
           },
           "idempotencyKey": {
             "type": "string",

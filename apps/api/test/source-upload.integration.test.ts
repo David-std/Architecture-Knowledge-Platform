@@ -17,6 +17,7 @@ import {
   recordSourceClassification,
 } from "@akp/postgres";
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sha = (value: string | Buffer) =>
@@ -72,12 +73,21 @@ const pdf = Buffer.from(
 let db: Postgres;
 let app: FastifyInstance;
 
-const upload = (token: string, body: Buffer, fileName: string, extra = "") =>
+// Uploads come from a person in the Web console: a person's API token may not
+// submit sources.
+const upload = async (
+  token: string,
+  body: Buffer,
+  fileName: string,
+  extra = "",
+) =>
   app.inject({
     method: "POST",
     url: `/v1/ingest/upload?spaceId=${spaceId}&vaultId=${vaultId}&fileName=${encodeURIComponent(fileName)}${extra}`,
     headers: {
-      authorization: `Bearer ${token}`,
+      ...(await personWebSessionHeaders(app, {
+        authorization: `Bearer ${token}`,
+      })),
       "content-type": "application/octet-stream",
     },
     payload: body,

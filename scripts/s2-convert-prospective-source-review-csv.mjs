@@ -188,7 +188,7 @@ if (seen.size !== 240) throw Error("INCOMPLETE_SUBMISSION");
 const result = Buffer.from(
   JSON.stringify(
     {
-      schemaVersion: "akp.s2.preinference-review-submission.v1",
+      schemaVersion: "akp.preinference-review-submission.v2",
       reviewer: who,
       packetSha256: pin,
       cases: decisions,

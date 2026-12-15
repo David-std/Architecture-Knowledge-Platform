@@ -13,7 +13,7 @@ const header = "---\r\ntitle: test\r\n---\r\n";
 const file = header + "## Evidence\r\n\r\nThe result is verified. 😀";
 function fixture() {
   const sourceManifest = {
-    schemaVersion: "akp.s2.section-frozen-manifest.v1",
+    schemaVersion: "akp.section-frozen-manifest.v2",
     files: [
       {
         documentId: doc,
@@ -29,7 +29,7 @@ function fixture() {
   const sourceManifestBytes = bytes(sourceManifest);
   const pinnedSourceManifestSha256 = sha(sourceManifestBytes);
   const caseManifest = {
-    schemaVersion: "akp.s2.section-paired-manifest.v1",
+    schemaVersion: "akp.section-paired-manifest.v2",
     sourceManifestSha256: pinnedSourceManifestSha256,
     executedCommitSha: "a".repeat(40),
     cases: [

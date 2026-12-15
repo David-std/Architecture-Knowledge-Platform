@@ -48,7 +48,7 @@ type PacketCase = {
   supportingQuotes: [];
 };
 export interface OwnerReviewAudit {
-  schemaVersion: "akp.s2.owner-review-audit.v1";
+  schemaVersion: "akp.owner-review-audit.v2";
   status:
     | "OWNER_PACKETS_VERIFIED_UNREVIEWED"
     | "OWNER_TWO_SUBMISSIONS_STRUCTURALLY_VERIFIED";
@@ -87,7 +87,7 @@ export function auditOwnerReviewPackets(input: {
       "evaluationsReceived",
       "gateAccepted",
     ]) ||
-    receipt.schemaVersion !== "akp.s2.owner-review-packets-receipt.v1" ||
+    receipt.schemaVersion !== "akp.owner-review-packets-receipt.v2" ||
     !hex(receipt.sourceManifestSha256) ||
     !hex(receipt.caseManifestSha256) ||
     receipt.ownerControlled !== true ||
@@ -127,7 +127,7 @@ export function auditOwnerReviewPackets(input: {
     if (!object(packet)) throw Error("OWNER_AUDIT_PACKET_SCHEMA_INVALID");
     if (
       !object(packet) ||
-      packet.schemaVersion !== "akp.s2.owner-holdout-reviewer-packet.v1" ||
+      packet.schemaVersion !== "akp.owner-holdout-reviewer-packet.v2" ||
       packet.reviewerAssignment !== name ||
       packet.custodianMode !== "OWNER_CONTROLLED" ||
       packet.candidateManifestSha256 !== receipt.sourceManifestSha256 ||
@@ -210,7 +210,7 @@ export function auditOwnerReviewPackets(input: {
   )
     fail("PACKETS_NOT_EQUIVALENT");
   const base = {
-    schemaVersion: "akp.s2.owner-review-audit.v1" as const,
+    schemaVersion: "akp.owner-review-audit.v2" as const,
     totalQuestions: cases.size,
     totalOriginalDocuments: originals.size,
     custodianMode: "OWNER_CONTROLLED" as const,
@@ -248,7 +248,7 @@ export function auditOwnerReviewPackets(input: {
         "reviewerIndependenceSelfReported",
         "externallyCredentialed",
       ]) ||
-      submission.schemaVersion !== "akp.s2.owner-reviewer-submission.v1" ||
+      submission.schemaVersion !== "akp.owner-reviewer-submission.v2" ||
       submission.reviewerAssignment !== assignment ||
       submission.packetSha256 !== sha(pBytes) ||
       typeof submission.reviewerIndependenceSelfReported !== "boolean" ||

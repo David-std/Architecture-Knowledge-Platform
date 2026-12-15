@@ -29,7 +29,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: pnpm build
       - run: docker compose up -d --wait postgres
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Execute registered domain quality benchmark
         run: pnpm benchmark:domain-quality
       - name: Execute registered graph and code metric benchmark
