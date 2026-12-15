@@ -125,6 +125,10 @@ It uses the same provider-pull sync, inbox, apply order, recheck rotation and li
 
 CI covers the adapter with simulated GitHub responses (first sync, incremental reads, pagination, rate limits, 404/410/403/301 handling, issue versus pull request mapping) and the lifecycle through the shared sync on a fresh database. A live claim additionally requires a sandbox run: `scripts/github-connector-live-check.ts` registers a connector on a disposable database with `AKP_GITHUB_CREDENTIAL` as the credential reference and `AKP_GITHUB_REPOSITORY` as the repository list, runs one sync per invocation and prints the sync result and projections (titles hashed unless `--show-titles`); the token is never printed.
 
+### GitHub live sandbox evidence (2026-12-14)
+
+The GitHub adapter ran against an owner-provided private repository with a fine-grained read-only token (Issues, Pull requests, Metadata) referenced by environment-variable name, on a disposable database (`scripts/github-connector-live-check.ts`). The first sync imported all five objects (four issues and one pull request) with type, status, `private` visibility and body. After the owner edited one title, closed one issue, merged the pull request and deleted one issue in GitHub, the next sync (with an immediate recheck) applied the new title, the `closed` and `merged` statuses with the objects still `ACTIVE`, and a `DELETED_TOMBSTONE` with title and content removed for the deleted issue (GitHub answered 410). Health stayed `AVAILABLE` and the checkpoint advanced on both runs.
+
 ## Limitations
 
 The generic connector contract does not imply a first-party adapter for every vendor. A GitHub repository with issues disabled lists no pull requests through the issues listing, and GitHub Enterprise Server endpoints are outside the allowlist. Permission fidelity and deletion guarantees are limited by what a provider exposes.
