@@ -64,18 +64,21 @@ other than loopback (`localhost`, `127.0.0.0/8`, `::1`) or a local socket with
 target is deliberately the node's own database under another name, such as the
 `postgres` service inside the Team Node compose network.
 
-| Command                              | Why it needs the database or node filesystem                                     |
-| ------------------------------------ | -------------------------------------------------------------------------------- |
-| `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.    |
-| `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.            |
-| `akp-operator user set-password`     | Sets a person's Web console password; no one can sign in before it is set.       |
-| `akp-operator user link-oidc`        | Binds an identity provider subject to an existing user for OIDC sign-in.         |
-| `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.               |
-| `akp-operator vault status` / `diff` | Looks up import runs by the node's canonical vault path.                         |
-| `akp-operator vault grant-access`    | Bootstraps vault membership; an imported vault is otherwise reachable by no one. |
-| `akp-operator reconcile quarantine`  | Appends an audited terminal disposition for a quarantined outbox event.          |
-| `akp-operator reconcile ingest`      | Appends an audited terminal disposition for a failed ingest job.                 |
-| `akp-operator doctor`                | Reads revision parity, index, outbox, backup and process state across the node.  |
+| Command                              | Why it needs the database or node filesystem                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.     |
+| `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.             |
+| `akp-operator user set-password`     | Sets a person's Web console password; no one can sign in before it is set.        |
+| `akp-operator user link-oidc`        | Binds an identity provider subject to an existing user for OIDC sign-in.          |
+| `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.                |
+| `akp-operator vault status` / `diff` | Looks up import runs by the node's canonical vault path.                          |
+| `akp-operator vault grant-access`    | Bootstraps vault membership; an imported vault is otherwise reachable by no one.  |
+| `akp-operator reconcile quarantine`  | Appends an audited terminal disposition for a quarantined outbox event.           |
+| `akp-operator reconcile ingest`      | Appends an audited terminal disposition for a failed ingest job.                  |
+| `akp-operator doctor`                | Reads revision parity, index, outbox, backup and process state across the node.   |
+| `akp-operator repository check`      | Inspects the managed Git repository on disk (refs, objects, HEAD, `gc.pid`).      |
+| `akp-operator repository maintain`   | Prunes finished drafts and runs gc under the repository's maintenance lock.       |
+| `akp-operator repository repair`     | Repairs what an interrupted gc leaves (missing refs directories, stale `gc.pid`). |
 
 Everything else uses the API. `akp vault register` calls `POST /v1/vaults`
 (admin, whole-space grant), which grants the registering principal ADMIN access
@@ -179,6 +182,19 @@ Invoke-RestMethod http://127.0.0.1:8090/v1/capabilities
 Provider availability is configuration-dependent. Deterministic parsing remains
 a fallback; optional structured/OCR/multimedia providers must report explicit
 availability or degradation rather than fabricated results.
+
+Every ingest stage runs under a timeout: 15 minutes for `RECEIVED` (raw
+capture), 30 minutes for `NORMALIZING` (extraction) and `ANALYZING`
+(compilation), 10 minutes for `PLANNED` and `DRAFTED`, 5 minutes for `HASHED`
+and `VALIDATING`, 1 minute for `STORED`. `AKP_INGEST_STAGE_TIMEOUT_MS` replaces
+all of them with one value. The worker renews a job's lease only while its stage
+is within that timeout, and never past the stage deadline plus 30 seconds. A
+stage that exceeds it fails the attempt with `STAGE_TIMEOUT` (its extractor
+request is cancelled and its Git processes are killed) and is retried until
+`max_attempts`. Every Git process AKP starts is killed after
+`AKP_GIT_COMMAND_TIMEOUT_MS` (default 120000). A job that meets repository
+maintenance (`REPOSITORY_MAINTENANCE_IN_PROGRESS`) or a busy or damaged managed
+repository is released for a later attempt without spending one.
 
 ## Search and build bounded context
 
@@ -381,6 +397,96 @@ If publication is interrupted between Git and PostgreSQL, use the supported
 review reconciliation operation. Do not manually guess or rewrite an ambiguous
 main revision. Recovery is idempotent and fails closed when attribution is not
 safe.
+
+## Managed repository maintenance and repair
+
+Each draft is only a `draft/<id>` branch. Its commits are written with Git
+plumbing (a private temporary index, blobs written into the object store and a
+compare-and-swap ref update), so a pending draft keeps no worktree and the cost
+of drafting and publishing stays flat however many reviews are pending
+(`pnpm benchmark:draft-scale -- --drafts 2000` measures it). Publishing,
+rejecting or revising a review removes its branch, and so does a job that fails
+for good after drafting.
+
+Earlier versions kept one linked worktree per draft under
+`<AKP_MANAGED_REPO>-drafts/`, which made every Git operation slower as pending
+drafts accumulated. Those drafts keep working (publication reads the branch),
+and `repository maintain` migrates them: it removes a legacy draft worktree only
+when its branch is exactly its HEAD and `git status` shows nothing uncommitted
+or untracked, keeps the branch, and reports any worktree it kept
+(`legacyWorktreesKept`, with the reason such as `UNCOMMITTED_CHANGES`). Run it
+once after upgrading, repeating while `legacyWorktreesRemaining` is above zero.
+
+AKP never lets Git run gc or maintenance automatically in the managed
+repository: it writes `gc.auto=0` and `maintenance.auto=false` into the
+repository when it creates or opens it, and passes `-c gc.auto=0 -c
+maintenance.auto=false` on every Git command. An automatic gc started in the
+middle of an ingestion with thousands of drafts can hold Git's locks for a long
+time and, interrupted, leave the repository without its `refs` directory.
+
+Run housekeeping explicitly instead:
+
+```powershell
+pnpm akp-operator repository check
+pnpm akp-operator repository maintain --prune-limit 500
+```
+
+`maintain` takes the repository's maintenance lock: it refuses with
+`REPOSITORY_BUSY_DRAFTS` while a draft is being created, written or removed, and
+with `REPOSITORY_BUSY_PUBLICATION` while a publication, rollback or backup holds
+the publication lock. While it runs, workers defer drafts without spending an
+attempt, API proposals wait up to 30 seconds, and approvals return
+`PUBLICATION_LOCKED`. It first migrates at most `--prune-limit` legacy draft
+worktrees as described above, then removes at most `--prune-limit` draft
+branches that no pending, changes-requested or publishing review and no
+in-flight ingest job still needs, then runs `git gc` in the foreground (killed
+after `--gc-timeout-ms`, default 30 minutes) and checks the repository again.
+
+Schedule it when ingestion is quiet: nightly (for example a Windows Task
+Scheduler task or a cron entry running `pnpm akp-operator repository maintain`
+on the node), and after any ingestion of more than about a thousand documents.
+A run that reports `draftsRemaining` above zero can simply be repeated.
+
+### Damaged repository
+
+The worker checks the managed repository before it claims work. When the
+repository is damaged it exits with code 1 and a JSON line such as
+`{"level":"error","code":"MANAGED_REPOSITORY_DAMAGED","problems":["REFS_DIRECTORY_MISSING"]}`
+instead of failing every job; a damage found during a stage releases the job
+without spending an attempt and stops the worker the same way. Approvals answer
+503 `MANAGED_REPOSITORY_DAMAGED` (or `MANAGED_REPOSITORY_BUSY` while a gc runs)
+before the review is claimed, so the review stays pending rather than entering
+publication recovery.
+
+| Problem                        | Meaning                                               |
+| ------------------------------ | ----------------------------------------------------- |
+| `REFS_DIRECTORY_MISSING`       | `.git/refs` is gone; Git no longer sees a repository. |
+| `REFS_HEADS_DIRECTORY_MISSING` | `.git/refs/heads` is gone.                            |
+| `REFS_TAGS_DIRECTORY_MISSING`  | `.git/refs/tags` is gone.                             |
+| `STALE_GC_PID`                 | A gc left `.git/gc.pid` and its process is gone.      |
+| `GC_IN_PROGRESS`               | A gc is running now (`MANAGED_REPOSITORY_BUSY`).      |
+| `HEAD_MISSING`                 | `.git/HEAD` is gone: restore from backup.             |
+| `OBJECTS_DIRECTORY_MISSING`    | `.git/objects` is gone: restore from backup.          |
+| `GIT_DIRECTORY_MISSING`        | `.git` is missing or unreadable: restore from backup. |
+
+To repair what an interrupted gc leaves, stop the workers and run:
+
+```powershell
+pnpm akp-operator repository check
+pnpm akp-operator repository repair
+pnpm akp-operator repository check
+```
+
+`repair` recreates the empty `.git/refs/heads` and `.git/refs/tags` directories
+and removes a `gc.pid` whose process is gone, then verifies that `main`
+resolves. Branches survive because gc had already packed them into
+`.git/packed-refs`. It refuses any other problem, and a running gc: wait for the
+gc, or restore the managed repository from the last backup (see below). The
+manual equivalent is to create `.git\refs\heads` and `.git\refs\tags`, delete
+`.git\gc.pid` and run `git -C $env:AKP_MANAGED_REPO config gc.auto 0`. Then
+restart the workers; jobs deferred by the damage resume with their attempts
+intact. Reviews that already entered `PUBLICATION_RECOVERY_REQUIRED` follow the
+review reconciliation above.
 
 ## Schema, lint, Error Book and audit
 

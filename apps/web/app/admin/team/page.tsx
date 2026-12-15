@@ -401,21 +401,21 @@ export default async function TeamAdminPage({
         </table>
       </section>
 
-      <h2>Token metadata / revocation</h2>
+      <h2>Credenciales y revocación</h2>
       <div className="card">
         <p className="muted">
-          Raw tokens and token hashes are never returned. Cross-scope
-          credentials are clipped to the visible scope and cannot be revoked
-          here.
+          Nunca se devuelven tokens en claro ni sus hashes. Las credenciales que
+          exceden el alcance visible se recortan a ese alcance y no se pueden
+          revocar aquí.
         </p>
         <table>
           <thead>
             <tr>
-              <th>Credential</th>
-              <th>Owner / principal</th>
-              <th>Visible scopes</th>
-              <th>Lifecycle</th>
-              <th>Action</th>
+              <th>Credencial</th>
+              <th>Propietario / principal</th>
+              <th>Alcances visibles</th>
+              <th>Ciclo de vida</th>
+              <th>Acción</th>
             </tr>
           </thead>
           <tbody>
@@ -452,7 +452,7 @@ export default async function TeamAdminPage({
                       <span className="badge">ACTIVE</span>
                     )}
                     <br />
-                    <small>expires {credential.expiresAt ?? "—"}</small>
+                    <small>expira {credential.expiresAt ?? "—"}</small>
                     {credential.crossScope ? (
                       <>
                         <br />
@@ -475,12 +475,14 @@ export default async function TeamAdminPage({
                         />
                         <button type="submit">
                           {"principalId" in credential
-                            ? "Revoke agent"
-                            : "Revoke token"}
+                            ? "Revocar agente"
+                            : "Revocar token"}
                         </button>
                       </form>
                     ) : (
-                      <span className="muted">No revocable en este scope</span>
+                      <span className="muted">
+                        No revocable en este alcance
+                      </span>
                     )}
                   </td>
                 </tr>

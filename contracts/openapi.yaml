@@ -2773,6 +2773,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/ServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /v1/reviews/{id}/rollback:
     post:
       tags: [Reviews]
@@ -5542,7 +5543,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     ServiceUnavailable:
-      description: The raw object-store export capability is disabled or unavailable
+      description: A required runtime dependency (the raw object store or the managed repository) is disabled or unavailable
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

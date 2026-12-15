@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -112,19 +112,36 @@ async function decide(
   });
 }
 
-async function mutateDraftTip(worktree: string): Promise<void> {
-  const mutationPath = path.join(worktree, "integration", "tip-mutated.md");
-  await writeFile(mutationPath, documentContent("TEST-MUTATED-TIP"), "utf8");
-  await git(worktree, ["add", "--all"]);
-  await git(worktree, [
-    "-c",
-    "user.name=Architecture Knowledge Platform",
-    "-c",
-    "user.email=akp@localhost",
-    "commit",
-    "-m",
-    "test: mutate draft branch tip",
-  ]);
+/** Move a draft branch's tip behind the review's back. */
+async function mutateDraftTip(
+  repository: string,
+  branchName: string,
+): Promise<void> {
+  const tip = (await git(repository, ["rev-parse", branchName])).trim();
+  const moved = (
+    await git(repository, [
+      "-c",
+      "user.name=Architecture Knowledge Platform",
+      "-c",
+      "user.email=akp@localhost",
+      "commit-tree",
+      `${tip}^{tree}`,
+      "-p",
+      tip,
+      "-m",
+      "test: mutate draft branch tip",
+    ])
+  ).trim();
+  await git(repository, ["update-ref", `refs/heads/${branchName}`, moved]);
+}
+
+async function branchExists(
+  repository: string,
+  branchName: string,
+): Promise<boolean> {
+  return (
+    (await git(repository, ["branch", "--list", branchName])).trim() !== ""
+  );
 }
 
 beforeAll(async () => {
@@ -565,10 +582,6 @@ describe("review publication integration", () => {
   it("preserves review feedback, creates a new validated draft revision, resubmits, and approves it", async () => {
     const repository = repositoryFor("requested-changes");
     const proposal = await propose(repository, "requested-changes");
-    const originalWorktree = path.resolve(
-      `${repository}-drafts`,
-      proposal.reviewId,
-    );
 
     const comment = await app.inject({
       method: "POST",
@@ -592,7 +605,7 @@ describe("review publication integration", () => {
       id: proposal.reviewId,
       status: "CHANGES_REQUESTED",
     });
-    expect(await pathExists(originalWorktree)).toBe(true);
+    expect(await branchExists(repository, proposal.branchName)).toBe(true);
 
     const expandedPath = `integration/reviews/unreviewed-${randomUUID()}.md`;
     const expanded = await app.inject({
@@ -610,7 +623,7 @@ describe("review publication integration", () => {
     expect(expanded.json()).toMatchObject({
       code: "REVISION_PATH_SET_CHANGED",
     });
-    expect(await pathExists(originalWorktree)).toBe(true);
+    expect(await branchExists(repository, proposal.branchName)).toBe(true);
 
     const corrected = `${documentContent("TEST-REVISED-DRAFT")}
 ## Corrected invariant
@@ -646,7 +659,7 @@ validation, resubmission, or human approval.
     });
     expect(revisedBody.branch_name).not.toBe(proposal.branchName);
     expect(revisedBody.head_commit).not.toBe(proposal.headCommit);
-    expect(await pathExists(originalWorktree)).toBe(false);
+    expect(await branchExists(repository, proposal.branchName)).toBe(false);
 
     const resubmitted = await app.inject({
       method: "POST",
@@ -736,11 +749,10 @@ validation, resubmission, or human approval.
   it("returns a publication conflict when the draft branch tip changes after proposal", async () => {
     const repository = repositoryFor("mutated-tip");
     const proposal = await propose(repository, "mutated-tip");
-    const worktree = path.resolve(`${repository}-drafts`, proposal.reviewId);
-    expect(await pathExists(worktree)).toBe(true);
+    expect(await branchExists(repository, proposal.branchName)).toBe(true);
 
     const mainBefore = await new GitKnowledgeStore(repository).revision();
-    await mutateDraftTip(worktree);
+    await mutateDraftTip(repository, proposal.branchName);
 
     try {
       const response = await decide(
@@ -849,11 +861,10 @@ validation, resubmission, or human approval.
     );
   });
 
-  it("cleans the isolated draft worktree and branch after rejection", async () => {
+  it("keeps a pending draft as a branch without a worktree and removes it after rejection", async () => {
     const repository = repositoryFor("reject-cleanup");
     const proposal = await propose(repository, "reject-cleanup");
-    const worktree = path.resolve(`${repository}-drafts`, proposal.reviewId);
-    expect(await pathExists(worktree)).toBe(true);
+    expect(await pathExists(`${repository}-drafts`)).toBe(false);
     expect(
       (await git(repository, ["branch", "--list", proposal.branchName])).trim(),
     ).not.toBe("");
@@ -868,7 +879,6 @@ validation, resubmission, or human approval.
       id: proposal.reviewId,
       status: "REJECTED",
     });
-    expect(await pathExists(worktree)).toBe(false);
     expect(
       (await git(repository, ["branch", "--list", proposal.branchName])).trim(),
     ).toBe("");

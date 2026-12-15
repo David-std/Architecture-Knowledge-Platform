@@ -56,6 +56,7 @@
     "benchmark:agent-shards:aggregate": "tsx scripts/aggregate-agent-benchmark-shards.ts",
     "benchmark:scale": "node --expose-gc node_modules/tsx/dist/cli.mjs scripts/load-scale-benchmark.ts",
     "benchmark:concurrency": "tsx scripts/concurrency-benchmark.ts",
+    "benchmark:draft-scale": "tsx scripts/managed-repository-draft-scale.ts",
     "test:browser": "node --test scripts/browser-e2e.test.mjs",
     "classification:benchmark:test": "node --test scripts/document-classification-scoring.test.mjs",
     "providers:usage": "node scripts/report-deployment-provider-usage.mjs",
