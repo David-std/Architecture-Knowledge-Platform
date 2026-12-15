@@ -4440,7 +4440,7 @@ paths:
       x-akp-permission: admin
       x-akp-idempotency-exempt: true
       description: >
-        Register a read-only Jira or Linear provider connector. Only an
+        Register a read-only Jira, Linear or GitHub provider connector. Only an
         operator-owned credential reference and non-secret provider
         configuration are persisted; provider secret bytes remain outside AKP
         durable state. Provider projections remain UNTRUSTED_EXTERNAL
@@ -4448,6 +4448,9 @@ paths:
         For Linear only, an optional webhookSecretRef enables authenticated
         provider webhook ingestion without persisting the signing secret.
         Native Jira Cloud webhooks remain polling-only in this direct mode.
+        GitHub connectors read issues and pull requests of the listed
+        repositories from https://api.github.com only, with a fine-grained
+        token sent as Bearer, and are polling-only.
       requestBody:
         required: true
         content:
@@ -4465,7 +4468,7 @@ paths:
                     type: string,
                     pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
                   }
-                provider: { type: string, enum: [jira, linear] }
+                provider: { type: string, enum: [jira, linear, github] }
                 credentialRef:
                   {
                     type: string,
@@ -4476,15 +4479,26 @@ paths:
                   {
                     type: string,
                     pattern: "^[A-Z][A-Z0-9_]{1,127}$",
-                    description: "Linear-only environment/secret-store reference used to verify Linear-Signature. Direct Jira Cloud registration rejects this field.",
+                    description: "Linear-only environment/secret-store reference used to verify Linear-Signature. Direct Jira Cloud and GitHub registration rejects this field.",
                   }
                 baseUrl:
                   {
                     type: string,
                     format: uri,
-                    description: "Required for Jira Cloud; optional Linear GraphQL endpoint override.",
+                    description: "Required for Jira Cloud; optional Linear GraphQL endpoint override; for GitHub only https://api.github.com is accepted.",
                   }
                 jql: { type: string, minLength: 1, maxLength: 4000 }
+                repositories:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  description: "GitHub only and required for GitHub: owner/repo names, case-insensitively unique."
+                  items:
+                    {
+                      type: string,
+                      pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+                    }
                 authorizationScheme:
                   { type: string, enum: [RAW, BASIC, BEARER] }
                 freshnessSlaSeconds:

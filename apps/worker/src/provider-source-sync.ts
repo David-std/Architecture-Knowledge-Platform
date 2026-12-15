@@ -13,8 +13,10 @@ import {
   type SourceConnectorObjectLifecycle,
 } from "@akp/postgres";
 import {
+  GitHubSourceConnector,
   JiraCloudSourceConnector,
   LinearSourceConnector,
+  ProviderRateLimitedError,
   type ProviderHealthState,
 } from "./external-work-connectors.js";
 
@@ -56,7 +58,7 @@ function authorizationHeader(
 ): string {
   const selected =
     stringValue(scheme)?.toUpperCase() ??
-    (provider === "jira" ? "BASIC" : "RAW");
+    (provider === "jira" ? "BASIC" : provider === "github" ? "BEARER" : "RAW");
   if (selected === "RAW") return secret;
   if (selected === "BEARER") return `Bearer ${secret}`;
   if (selected === "BASIC") {
@@ -96,6 +98,25 @@ function providerPort(
       authorizationHeader: authorization,
       webhookEnabled,
       ...(endpoint ? { endpoint } : {}),
+    });
+  }
+  if (row.source_system === "github") {
+    // The adapter only ever calls https://api.github.com; a fine-grained
+    // token is a bearer credential.
+    if (authorization !== `Bearer ${secret}`) {
+      throw new Error("GITHUB_AUTHORIZATION_SCHEME_INVALID");
+    }
+    const repositories = Array.isArray(config.repositories)
+      ? config.repositories.filter(
+          (value): value is string => typeof value === "string",
+        )
+      : [];
+    if (repositories.length === 0) {
+      throw new Error("GITHUB_REPOSITORIES_REQUIRED");
+    }
+    return new GitHubSourceConnector({
+      authorizationHeader: authorization,
+      repositories,
     });
   }
   throw new Error("PROVIDER_CONNECTOR_UNSUPPORTED");
@@ -482,7 +503,7 @@ export async function syncProviderSourceConnector(
             checkpoint: target,
           });
           if (!current) {
-            // Jira/Linear point reads are authorization-scoped: a missing
+            // Provider point reads are authorization-scoped: a missing
             // object can mean deletion, archival or lost visibility. Without
             // an explicit deletion signal the projection is withheld from
             // every serving path, kept for later rechecks, and the connector
@@ -503,7 +524,12 @@ export async function syncProviderSourceConnector(
           } else if (current.objectId !== candidate.object_id) {
             throw new Error("PROVIDER_OBJECT_IDENTITY_MISMATCH");
           } else if (current.operation === "DELETE") {
-            await appendObservation(current);
+            // A tombstone the provider still reports deleted needs nothing
+            // new; a provider without a deletion timestamp would otherwise
+            // version every recheck as a fresh deletion.
+            if (candidate.lifecycle !== "DELETED_TOMBSTONE") {
+              await appendObservation(current);
+            }
           } else if (candidate.lifecycle !== "ACTIVE") {
             // A visible, non-deleted point read proves a WITHHELD or
             // tombstoned projection is back. The restore names the projection
@@ -587,7 +613,11 @@ export async function syncProviderSourceConnector(
     };
   } catch (error) {
     const errorCode = safeErrorCode(error);
-    await updateProviderHealth(db, connectorId, "UNAVAILABLE", errorCode).catch(
+    // An exhausted rate limit is a backoff, not an outage: the checkpoint is
+    // held, so the next sync re-reads the same window.
+    const health: ProviderHealthState =
+      error instanceof ProviderRateLimitedError ? "DEGRADED" : "UNAVAILABLE";
+    await updateProviderHealth(db, connectorId, health, errorCode).catch(
       () => undefined,
     );
     return {
@@ -599,7 +629,7 @@ export async function syncProviderSourceConnector(
       withheld: 0,
       restored: 0,
       checkpointAdvanced: false,
-      health: "UNAVAILABLE",
+      health,
       errorCode,
     };
   } finally {

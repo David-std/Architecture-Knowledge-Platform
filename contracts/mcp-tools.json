@@ -991,7 +991,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
+      "description": "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1020,7 +1020,7 @@
       "permission": "knowledge:propose",
       "mutates": true,
       "requiresIdempotencyKey": true,
-      "description": "Link an authenticated Jira/Linear provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
+      "description": "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

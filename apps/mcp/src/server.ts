@@ -349,7 +349,7 @@ export function createMcpServer(): McpServer {
     "akp_upsert_external_reference",
     {
       description:
-        "Link or update a Jira/Linear/other external reference relayed by the agent. AKP records it as REFERENCE with providerVerified=false; the agent must not represent relayed data as provider-verified.",
+        "Link or update a Jira/Linear/GitHub/other external reference relayed by the agent. AKP records it as REFERENCE with providerVerified=false; the agent must not represent relayed data as provider-verified.",
       inputSchema: {
         sessionId: z.string().guid(),
         provider: z.string().trim().min(1).max(80),
@@ -378,7 +378,7 @@ export function createMcpServer(): McpServer {
     "akp_list_provider_objects",
     {
       description:
-        "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one workspace session. Returned objects are external projections, not approved AKP knowledge.",
+        "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one workspace session. Returned objects are external projections, not approved AKP knowledge.",
       inputSchema: {
         sessionId: z.string().guid(),
         limit: z.number().int().min(1).max(100).default(50),
@@ -396,7 +396,7 @@ export function createMcpServer(): McpServer {
     "akp_link_provider_reference",
     {
       description:
-        "Link an authenticated Jira/Linear provider projection into a workspace session. The client supplies only connector/object identity; AKP derives provider, revision, URL, metadata and MIRRORED_PROJECTION authority from its authenticated connector state.",
+        "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. The client supplies only connector/object identity; AKP derives provider, revision, URL, metadata and MIRRORED_PROJECTION authority from its authenticated connector state.",
       inputSchema: {
         sessionId: z.string().guid(),
         connectorId: z.string().guid(),
