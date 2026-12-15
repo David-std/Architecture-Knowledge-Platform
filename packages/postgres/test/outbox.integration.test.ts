@@ -625,4 +625,29 @@ describe("durable outbox integration", () => {
       }
     },
   );
+
+  it.skipIf(!databaseUrl)(
+    "looks up causal parents through an index on the text event id",
+    async () => {
+      if (!databaseUrl) return;
+      const db = new Postgres(databaseUrl);
+      try {
+        await db.pool.query("set enable_seqscan=off");
+        for (const [table, filter] of [
+          ["event_outbox", "event_id::text=$1"],
+          ["event_deliveries", "event_id::text=$1 and consumer_name='c'"],
+        ] as const) {
+          const plan = await db.pool.query<{ "QUERY PLAN": string }>(
+            `explain select 1 from ${table} where ${filter}`,
+            [randomUUID()],
+          );
+          expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toMatch(
+            /event_id_text/u,
+          );
+        }
+      } finally {
+        await db.pool.end();
+      }
+    },
+  );
 });

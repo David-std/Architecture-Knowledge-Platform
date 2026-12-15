@@ -2892,6 +2892,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/114_event_causation_lookup_indexes.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
