@@ -160,6 +160,33 @@ const stageCodedPathToken = /(?:^|[\/_.-])(?:s\d|g\d{2,3}|w\d)(?=$|[\/_.-])/i;
 const stageCodedExport =
   /\bexport\s+(?:async\s+)?(?:function|const|let|type|interface|class|enum)\s+[A-Za-z]*(?:S\d|G\d{2,3})(?=[A-Z_])/;
 const stageBaselinePath = "policies/stage-coded-path-baseline.json";
+// Evaluation labels (S2, G36, run numbers) inside product code: schema ids,
+// writer and transformer ids, signature domains, flags and error codes. Old
+// identifiers are renamed through a versioned migration, never aliased. S3
+// is left out of the identifier forms because it also names object storage.
+const evaluationLabelInProductCode = [
+  /\bakp\.[sgw]\d+\./i,
+  /\bAKP:[SGW]\d+:/i,
+  /["'`](?:s(?!3)\d|g\d{2,3})[:-](?!\/\/)/i,
+  /\bAKP_(?:S\d|G\d{2,3})_/,
+  /[a-z](?:S(?!3)\d|G\d{2,3})(?=[A-Z_])/,
+  /\b(?:S(?!3)\d|G\d{2,3})_[A-Z]/,
+  /\bG\d{2,3}\b/,
+];
+// Exact, time-bounded exceptions: start-up refuses these retired flag names.
+const evaluationLabelExceptions = new Map([
+  [
+    "apps/api/src/runtime-config.ts",
+    /\bAKP_S2_BGE_RERANK_(?:ENABLED|MAX_CANDIDATES)\b/g,
+  ],
+]);
+function isProductCode(file) {
+  return (
+    /^(?:apps|packages)\/[^/]+\/src\//.test(file) ||
+    file.startsWith("apps/extractor/app/") ||
+    file.startsWith("contracts/")
+  );
+}
 const dateCodedPath = /(?:^|[\/_.-])20\d{2}(?:[-_.]?\d{2}){2}(?=$|[\/_.-])/;
 const smokeToken = /\bsmoke\b/i;
 const constructionMarker = /\b(?:TODO|FIXME|HACK)\b/;
@@ -291,6 +318,13 @@ for (const entry of entries) {
     stageCodedExport.test(content)
   )
     failures.push(`STAGE_CODED_IDENTIFIER ${entry.path}`);
+
+  if (isProductCode(entry.path)) {
+    const exception = evaluationLabelExceptions.get(entry.path);
+    const scanned = exception ? content.replace(exception, "") : content;
+    if (evaluationLabelInProductCode.some((pattern) => pattern.test(scanned)))
+      failures.push(`EVALUATION_LABEL_IN_PRODUCT_CODE ${entry.path}`);
+  }
 
   if (!constructionScanExcluded) {
     const registeredWorkstreamIds =

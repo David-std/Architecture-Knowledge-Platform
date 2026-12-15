@@ -14,7 +14,7 @@ export type AdmissionMode =
   "DETERMINISTIC" | "VERIFIER_SHADOW" | "VERIFIER_ENFORCE" | "LAYERED";
 
 export interface AdmissionObservation {
-  schemaVersion: "akp.s2.admission-shadow.v1";
+  schemaVersion: "akp.admission-shadow.v2";
   status: "ACTUAL_APPLICATION_ADMISSION_DECISION_NOT_GOLD_SCORED";
   surface: "search" | "context";
   admissionMode: AdmissionMode;
@@ -206,7 +206,7 @@ export function buildAdmissionObservation(input: {
     };
   });
   return {
-    schemaVersion: "akp.s2.admission-shadow.v1",
+    schemaVersion: "akp.admission-shadow.v2",
     status: "ACTUAL_APPLICATION_ADMISSION_DECISION_NOT_GOLD_SCORED",
     surface: input.surface,
     admissionMode: input.mode,

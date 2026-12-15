@@ -124,7 +124,7 @@ export function preparePreInferenceBlindReview(input: {
     a.sourceKeySha256.localeCompare(b.sourceKeySha256),
   );
   const packet = (reviewer: "X" | "Y") => ({
-    schemaVersion: "akp.s2.preinference-original-source-review.v1" as const,
+    schemaVersion: "akp.preinference-original-source-review.v2" as const,
     reviewer,
     frozenIntakeSha256: input.filledSha256,
     sourceDocs,
@@ -144,7 +144,7 @@ export function preparePreInferenceBlindReview(input: {
     releaseGateAccepted: false as const,
   });
   const coordinatorOnly = {
-    schemaVersion: "akp.s2.preinference-private-coordinator-map.v1" as const,
+    schemaVersion: "akp.preinference-private-coordinator-map.v2" as const,
     frozenIntakeSha256: input.filledSha256,
     reviewerShuffleSalt: input.reviewerShuffleSalt,
     cases: mapping,

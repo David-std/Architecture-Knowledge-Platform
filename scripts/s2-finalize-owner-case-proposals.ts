@@ -149,7 +149,7 @@ const cases = draft.entries.map((e) => {
 const manifest = Buffer.from(
   JSON.stringify(
     {
-      schemaVersion: "akp.s2.owner-case-proposals.v1",
+      schemaVersion: "akp.owner-case-proposals.v2",
       candidateManifestSha256: precommit,
       custodianMode: "OWNER_CONTROLLED",
       questionsCreatedBeforeModelExecution: true,

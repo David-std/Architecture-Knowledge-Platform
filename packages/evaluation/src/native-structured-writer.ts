@@ -39,7 +39,7 @@ export function buildNativeWriterSchema(sourceIds: readonly string[]) {
   } as const;
 }
 export interface NativeWriterRequest {
-  schemaVersion: "akp.s2.local-native-writer-request.v1";
+  schemaVersion: "akp.local-native-writer-request.v2";
   status: "OFFLINE_DEVELOPMENT_PRE_PROVIDER";
   exactRequestSha256: string;
   exactRequestUtf8Base64: string;
@@ -135,7 +135,7 @@ export function freezeNativeStructuredWriter(input: {
   return {
     requestBytes,
     freeze: {
-      schemaVersion: "akp.s2.local-native-writer-request.v1",
+      schemaVersion: "akp.local-native-writer-request.v2",
       status: "OFFLINE_DEVELOPMENT_PRE_PROVIDER",
       exactRequestSha256: sha(requestBytes),
       exactRequestUtf8Base64: requestBytes.toString("base64"),
@@ -161,7 +161,7 @@ export function freezeNativeStructuredWriter(input: {
   };
 }
 export interface NativeWriterObservation {
-  schemaVersion: "akp.s2.local-native-writer-observation.v1";
+  schemaVersion: "akp.local-native-writer-observation.v2";
   status: "STRUCTURALLY_VALID" | "REJECTED";
   reason: string;
   requestSha256: string;
@@ -194,7 +194,7 @@ export function observeNativeStructuredWriter(
   if (!responseBytes.length || responseBytes.length > 2_000_000)
     fail("RESPONSE_BYTES_INVALID");
   const common = {
-    schemaVersion: "akp.s2.local-native-writer-observation.v1" as const,
+    schemaVersion: "akp.local-native-writer-observation.v2" as const,
     requestSha256: freeze.exactRequestSha256,
     responseSha256: sha(responseBytes),
     requestedContextTokens: freeze.requestedContextTokens,

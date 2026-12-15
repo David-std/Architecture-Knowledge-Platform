@@ -21,7 +21,7 @@ def sample() -> dict:
     source = "rustup manages Rust versions."
     start = len("😀 Intro: ".encode("utf-16-le")) // 2
     return {
-        "schemaVersion": "akp.s2.private-shadow-review-sample.v1",
+        "schemaVersion": "akp.private-shadow-review-sample.v2",
         "caseSha256": sha("case"), "language": "en",
         "question": "Which tool manages Rust versions?",
         "passages": [{

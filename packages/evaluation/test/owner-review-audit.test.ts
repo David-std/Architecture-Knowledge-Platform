@@ -11,7 +11,7 @@ const id = sha("en\0" + q);
 const start = source.indexOf("A claim is verified.");
 function fixture() {
   const make = (assignment: "X" | "Y") => ({
-    schemaVersion: "akp.s2.owner-holdout-reviewer-packet.v1",
+    schemaVersion: "akp.owner-holdout-reviewer-packet.v2",
     reviewerAssignment: assignment,
     candidateManifestSha256: sha("sources"),
     caseManifestSha256: sha("cases"),
@@ -44,7 +44,7 @@ function fixture() {
     packetXBytes = buf(x),
     packetYBytes = buf(y);
   const receiptBytes = buf({
-    schemaVersion: "akp.s2.owner-review-packets-receipt.v1",
+    schemaVersion: "akp.owner-review-packets-receipt.v2",
     sourceManifestSha256: sha("sources"),
     caseManifestSha256: sha("cases"),
     packets: [
@@ -67,7 +67,7 @@ function fixture() {
     gateAccepted: false,
   });
   const makeSub = (side: "X" | "Y") => ({
-    schemaVersion: "akp.s2.owner-reviewer-submission.v1",
+    schemaVersion: "akp.owner-reviewer-submission.v2",
     reviewerAssignment: side,
     packetSha256: sha(side === "X" ? packetXBytes : packetYBytes),
     cases: x.cases.map((c, i) => ({

@@ -69,7 +69,7 @@ def sources(manifest: dict) -> tuple[set[str],set[str],set[str],dict[tuple[str,s
     repos=set()
     originals=set()
     files={}
-    if manifest.get("schemaVersion")!="akp.s2.external-public-source-candidates.v1":
+    if manifest.get("schemaVersion")!="akp.external-public-source-candidates.v2":
         raise ValueError("SOURCE_MANIFEST_SCHEMA_NOT_FROZEN")
     if not isinstance(manifest.get("families"),list) or len(manifest["families"])<2:
         raise ValueError("NEED_MULTIPLE_ORIGINAL_SOURCE_FAMILIES")
@@ -94,7 +94,7 @@ def sources(manifest: dict) -> tuple[set[str],set[str],set[str],dict[tuple[str,s
 
 
 def questions(case_manifest:dict)->set[str]:
-    if case_manifest.get("schemaVersion")!="akp.s2.owner-case-proposals.v1":
+    if case_manifest.get("schemaVersion")!="akp.owner-case-proposals.v2":
         raise ValueError("CASE_MANIFEST_SCHEMA_NOT_FROZEN")
     cases=case_manifest.get("cases")
     if not isinstance(cases,list) or not 8<=len(cases)<=500:

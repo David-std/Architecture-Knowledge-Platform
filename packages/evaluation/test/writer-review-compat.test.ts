@@ -32,7 +32,7 @@ function fixture(side: "X" | "Y" = "X") {
     },
   ];
   const packet = {
-    schemaVersion: "akp.s2.writer-semantic-blind-packet.v1",
+    schemaVersion: "akp.writer-semantic-blind-packet.v2",
     reviewerAssignment: side,
     sourceDocuments: [source],
     cases,
@@ -66,7 +66,7 @@ function fixture(side: "X" | "Y" = "X") {
     },
   ];
   const submission = {
-    schemaVersion: "akp.s2.writer-semantic-review-submission.v1",
+    schemaVersion: "akp.writer-semantic-review-submission.v2",
     reviewerAssignment: side,
     packetSha256: sha(frozenPacketBytes),
     cases: reviewerCases,

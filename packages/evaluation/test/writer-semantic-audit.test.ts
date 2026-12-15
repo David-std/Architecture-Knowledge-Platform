@@ -12,7 +12,7 @@ const id = "a".repeat(64),
   sourcePin = "d".repeat(64);
 function fixture() {
   const packet = (reviewerAssignment: "X" | "Y") => ({
-    schemaVersion: "akp.s2.writer-semantic-blind-packet.v1",
+    schemaVersion: "akp.writer-semantic-blind-packet.v2",
     reviewerAssignment,
     caseManifestSha256: pin,
     sourceManifestSha256: sourcePin,
@@ -55,7 +55,7 @@ function fixture() {
   const packetXBytes = bytes(packet("X")),
     packetYBytes = bytes(packet("Y"));
   const receiptBytes = bytes({
-    schemaVersion: "akp.s2.writer-semantic-review-packet-receipt.v1",
+    schemaVersion: "akp.writer-semantic-review-packet-receipt.v2",
     packets: [
       {
         assignment: "X",
@@ -78,7 +78,7 @@ function fixture() {
     gateAccepted: false,
   });
   const submission = (reviewerAssignment: "X" | "Y") => ({
-    schemaVersion: "akp.s2.writer-semantic-review-submission.v1",
+    schemaVersion: "akp.writer-semantic-review-submission.v2",
     reviewerAssignment,
     packetSha256: sha(reviewerAssignment === "X" ? packetXBytes : packetYBytes),
     cases: [

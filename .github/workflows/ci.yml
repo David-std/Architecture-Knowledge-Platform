@@ -444,6 +444,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.20.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          version: 0.12.7
+          enable-cache: true
+          cache-dependency-glob: apps/extractor/uv.lock
+      - name: Install the extractor default environment for license metadata
+        working-directory: apps/extractor
+        run: uv sync --locked
+      - name: Generate CycloneDX SBOMs and check the license audit versions
+        run: pnpm sbom:generate --out reports/sbom --check-audit
+      - name: Upload SBOMs
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ github.sha }}
+          path: reports/sbom
+          if-no-files-found: error
+          retention-days: 90
+
   python:
     runs-on: ubuntu-latest
     defaults:

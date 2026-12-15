@@ -43,7 +43,7 @@ function fixture() {
     };
   });
   const candidate = {
-    schemaVersion: "akp.s2.external-public-source-candidates.v1",
+    schemaVersion: "akp.external-public-source-candidates.v2",
     status: "IMPLEMENTER_SELECTED_SOURCE_CANDIDATES_NOT_INDEPENDENT_HOLDOUT",
     developmentPublisherDenylist: ["mdn"],
     families,
@@ -81,7 +81,7 @@ function fixture() {
     }
   }
   const caseManifest = {
-    schemaVersion: "akp.s2.owner-case-proposals.v1",
+    schemaVersion: "akp.owner-case-proposals.v2",
     candidateManifestSha256: sha(candidateManifestBytes),
     custodianMode: "OWNER_CONTROLLED",
     questionsCreatedBeforeModelExecution: true,

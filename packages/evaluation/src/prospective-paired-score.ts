@@ -226,7 +226,7 @@ export function scorePairedSemanticArms(
     };
   });
   return {
-    schemaVersion: "akp.s2.paired-semantic-metrics.v1" as const,
+    schemaVersion: "akp.paired-semantic-metrics.v2" as const,
     status: "DESCRIPTIVE_PAIRED_METRICS_NOT_INDEPENDENT_GATE" as const,
     caseCount: cases.length,
     familyCount: families.size,

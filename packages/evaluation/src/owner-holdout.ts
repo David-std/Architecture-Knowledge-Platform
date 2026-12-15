@@ -70,7 +70,7 @@ export type OwnerHoldoutCase = {
   proposedQuotes: { startUtf16: number; endUtf16: number; quote: string }[];
 };
 export interface OwnerHoldoutPacket {
-  schemaVersion: "akp.s2.owner-holdout-reviewer-packet.v1";
+  schemaVersion: "akp.owner-holdout-reviewer-packet.v2";
   reviewerAssignment: "X" | "Y";
   candidateManifestSha256: string;
   caseManifestSha256: string;
@@ -140,7 +140,7 @@ export function prepareOwnerHoldout(input: {
   if (
     !obj(originalManifest) ||
     originalManifest.schemaVersion !==
-      "akp.s2.external-public-source-candidates.v1" ||
+      "akp.external-public-source-candidates.v2" ||
     originalManifest.status !==
       "IMPLEMENTER_SELECTED_SOURCE_CANDIDATES_NOT_INDEPENDENT_HOLDOUT" ||
     originalManifest.answerLabelsCreated !== false ||
@@ -150,7 +150,7 @@ export function prepareOwnerHoldout(input: {
     !Array.isArray(originalManifest.families) ||
     originalManifest.families.length < 2 ||
     !obj(caseManifest) ||
-    caseManifest.schemaVersion !== "akp.s2.owner-case-proposals.v1" ||
+    caseManifest.schemaVersion !== "akp.owner-case-proposals.v2" ||
     caseManifest.candidateManifestSha256 !==
       input.precommittedCandidateManifestSha256 ||
     caseManifest.custodianMode !== "OWNER_CONTROLLED" ||
@@ -363,7 +363,7 @@ export function prepareOwnerHoldout(input: {
     sourceText: x.text,
   }));
   const packets = (["X", "Y"] as const).map((reviewerAssignment) => ({
-    schemaVersion: "akp.s2.owner-holdout-reviewer-packet.v1" as const,
+    schemaVersion: "akp.owner-holdout-reviewer-packet.v2" as const,
     reviewerAssignment,
     candidateManifestSha256: input.precommittedCandidateManifestSha256,
     caseManifestSha256: input.precommittedCaseManifestSha256,

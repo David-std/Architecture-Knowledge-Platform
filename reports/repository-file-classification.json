@@ -2807,6 +2807,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/112_neutral_persisted_identifiers.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5057,6 +5062,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/neutral-persisted-identifiers-migration.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/operational-reconciliation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -6558,6 +6568,11 @@
     },
     {
       "path": "scripts/functional-r5-f5-holdout.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/generate-sbom.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

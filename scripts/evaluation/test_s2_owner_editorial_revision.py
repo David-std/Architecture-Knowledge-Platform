@@ -47,7 +47,7 @@ def fixture():
         })
     def packet(role):
         return {
-            "schemaVersion":"akp.s2.preinference-original-source-review.v1",
+            "schemaVersion":"akp.preinference-original-source-review.v2",
             "reviewer":role,"frozenIntakeSha256":sha("original-intake"),
             "sourceDocs":copy.deepcopy(docs),"cases":copy.deepcopy(cases),
             "expectedGoldIncluded":False,"modelOutputsIncluded":False,
