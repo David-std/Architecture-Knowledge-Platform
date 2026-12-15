@@ -30,6 +30,9 @@ const productGuides = [
   "docs/guides/coordination-plane.md",
   "docs/guides/software-delivery-workspace-profile.md",
 ];
+// Step-by-step walk-throughs for a person, not feature guides: they live
+// beside the guides but follow the steps of a journey, not the guide sections.
+const walkthroughGuides = ["docs/guides/web-walkthrough-es.md"];
 const requiredGuideSections = [
   "What this feature is",
   "When to use it",
@@ -87,6 +90,7 @@ const required = [
   "docs/security/threat-model.md",
   "docs/runbooks/local-operations.md",
   ...productGuides,
+  ...walkthroughGuides,
 ];
 for (const file of required) {
   await access(path.join(root, file)).catch(() =>
@@ -96,7 +100,9 @@ for (const file of required) {
 
 const actualProductGuides = (
   await matchingFiles("docs/guides/*.md", { cwd: root })
-).sort();
+)
+  .filter((guide) => !walkthroughGuides.includes(guide))
+  .sort();
 const expectedProductGuides = [...productGuides].sort();
 if (
   JSON.stringify(actualProductGuides) !== JSON.stringify(expectedProductGuides)

@@ -14,7 +14,9 @@ All operator pages read in Spanish, in words a person uses; values that only mat
 | See proposed kinds, each label's verified passage and its PDF page           | Fuente, panel de clasificación              | API: `classification-evidence-page.test.ts`, `source-upload.integration.test.ts`; Browser: step "J1 source page" (proposed kind, its passage, and the link "Ver en el original, p. 2" to `#page=2`) |
 | Ask and get an answer citing the exact passage                               | Preguntar (`/ask`)                          | API: `answer-route`, raw-file QA development and held-out packs; Browser: page scanned                                                                                                              |
 
-**Gap:** the browser does not submit an upload or follow extraction: the E2E runs no extraction worker and no object store, so the J1 source page reads a seeded PDF source (its Markdown projection with page markers and a classification proposal) and does not check the rendered PDF. Upload, extraction and OCR are proven through the API and the raw-file packs.
+Browser step "J1 uploaded PDF is extracted and its passage highlighted on its page" (2026-12-14) uploads a generated two-page PDF through the panel's file chooser into the stack's raw store (MinIO), drains the worker so the stack's extractor processes it, opens the extracted source, selects the page-2 passage and checks the rendered page: two line boxes at the text's position, a caption quoting the passage, and a button back to the full PDF at that page.
+
+**Gap:** the classification proposal is still read from the seeded J1 source (the E2E runs no classifier model), and OCR of a scanned upload is proven through the extractor tests and the API OCR job, not in the browser. A person's walk-through: [recorrido guiado de la Web](../guides/web-walkthrough-es.md) (Spanish).
 
 ## J2 Shared knowledge
 
@@ -38,14 +40,15 @@ The browser walks the promotion and the next session (step J3). A run with two l
 
 ## J4 External work
 
-| Step                                                                     | Web page                                    | Evidence                                                                                          |
-| ------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Tickets from Jira or Linear are references, not knowledge                | Sesión: "Tickets disponibles para vincular" | Browser: page scanned; worker: `provider-source-sync.test.ts`, `external-work-connectors.test.ts` |
-| A connector outage is labelled with its pending, lost and retried events | Conectores (`/admin/connectors`)            | Browser: step 8                                                                                   |
-| A federated peer that times out is shown as partial                      | Inicio                                      | Browser: step 1b                                                                                  |
-| Quality findings are triaged by a person                                 | Controles de calidad (`/admin/assurance`)   | Browser: step 9                                                                                   |
+| Step                                                                     | Web page                                    | Evidence                                                                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tickets from Jira or Linear are references, not knowledge                | Sesión: "Tickets disponibles para vincular" | Browser: page scanned; worker: `provider-source-sync.test.ts`, `external-work-connectors.test.ts`                                          |
+| A connector outage is labelled with its pending, lost and retried events | Conectores (`/admin/connectors`)            | Browser: step 8                                                                                                                            |
+| A federated peer that times out is shown as partial                      | Inicio                                      | Browser: step 1b                                                                                                                           |
+| Quality findings are triaged by a person                                 | Controles de calidad (`/admin/assurance`)   | Browser: step 9                                                                                                                            |
+| An operator revokes an agent; its token stops working everywhere         | Equipo (`/admin/team`): "Revoke agent"      | Browser: step "J4 operator revokes an agent in the Web" (session state, claims and search refuse the token); API: `workspace-coordination` |
 
-**Gap:** revoking a principal and then reaching its references through another channel is proven through the API (`workspace-coordination`), not in the browser.
+**Gap:** the team page's revocation section and button still read in English.
 
 ## As of a date
 
