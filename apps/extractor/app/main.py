@@ -6,10 +6,9 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 
 from .adapters.base import flatten_document_artifact
-from .adapters.chunkr_async import verify_chunkr_webhook
 from .models import ExtractRequest, ExtractResponse
 from .ports import (
     CapabilityNotConfigured,
@@ -19,7 +18,6 @@ from .ports import (
     PrivacyPolicy,
     UnsupportedMediaType,
 )
-from .provider_task_journal import record_provider_task_state
 from .registry import default_registry
 
 app = FastAPI(title="AKP Extractor", version="0.3.0")
@@ -377,51 +375,6 @@ async def extract_upload(
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
-
-
-@app.post("/v1/webhooks/chunkr")
-async def chunkr_webhook(request: Request) -> dict[str, object]:
-    """Verify Chunkr/Svix against raw bytes, then journal the provider state.
-
-    This endpoint intentionally does not use the extractor bearer token: the
-    Svix signature is the authentication boundary for the external provider.
-    The subsequent AKP API callback uses a separate internal journal token.
-    """
-
-    raw_body = await request.body()
-    try:
-        event = verify_chunkr_webhook(raw_body, dict(request.headers))
-    except CapabilityNotConfigured as error:
-        raise HTTPException(
-            status_code=503,
-            detail={"code": error.code, "message": str(error)},
-        ) from error
-    except DocumentIntelligenceError as error:
-        raise HTTPException(
-            status_code=401,
-            detail={"code": "INVALID_CHUNKR_WEBHOOK", "message": str(error)},
-        ) from error
-
-    message_id = request.headers.get("svix-id")
-    record_provider_task_state(
-        provider="chunkr",
-        task_id=str(event["task_id"]),
-        status=str(event["status"]),
-        task_type=(str(event["task_type"]) if event.get("task_type") else None),
-        mode=os.getenv("AKP_CHUNKR_MODE", "cloud").strip().lower() or "cloud",
-        metadata={
-            "webhookMessageId": message_id,
-            "eventType": event.get("event_type"),
-            "message": event.get("message"),
-        },
-        allow_lookup_by_task=True,
-    )
-    return {
-        "accepted": True,
-        "provider": "chunkr",
-        "taskId": str(event["task_id"]),
-        "status": str(event["status"]),
-    }
 
 
 # Visual page retrieval (ADR 0008) ----------------------------------------

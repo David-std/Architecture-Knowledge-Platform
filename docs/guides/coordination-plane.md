@@ -42,7 +42,7 @@ A coordination session belongs to an authorized space/vault and pins a `ContextR
 
 Claims identify a bounded resource pattern, purpose, lease expiry and fencing generation. Presence/heartbeat extends live ownership only within policy. Handoffs carry bounded structured state such as summary, completed and remaining work, blockers, changed resources, evidence references and questions.
 
-Agent-process credentials are scoped and independently revocable. Claim ownership does not widen their repository, vault or publication permissions.
+Agent-process credentials are scoped and independently revocable. Claim ownership does not widen their repository, vault or publication permissions. Each agent belongs to the member who issued it and never exceeds that member's current vault permissions; agents of different members can claim, hand off and complete work in one session, and every claim, handoff and event names the agent and its owner (see [per-member agents](agent-integration.md#per-member-agents-on-a-shared-vault)).
 
 ## Normal workflow
 

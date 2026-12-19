@@ -1,6 +1,5 @@
 import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import { createHash } from "node:crypto";
-import { documentArtifactGeneratedSections } from "@akp/contracts";
 import path from "node:path";
 import matter from "gray-matter";
 import type { Postgres, PostgresPoolClient } from "@akp/postgres";
@@ -9,19 +8,23 @@ import {
   type GitKnowledgeStore,
 } from "@akp/git-store";
 import {
+  markdownDocumentTitle,
   parseMarkdownDocumentLinks,
   parseWikiLinks,
-} from "@akp/vault-importer";
-import {
-  markdownDocumentTitle,
-  parseKnowledgeUnits,
-  tableRowLexicalContextByUnitKey,
 } from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
 import { sharedEntityEdges } from "./entity-relations.js";
 import { rebuildEntityGraph } from "./entity-graph-index.js";
+import {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
+import {
+  assertVaultScope,
+  vaultIndexRevisionStatus,
+} from "./vault-index-revision.js";
 
 export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
@@ -29,6 +32,12 @@ export * from "./entity-relations.js";
 export * from "./entity-graph-index.js";
 export * from "./community-index.js";
 export * from "./source-projection-units.js";
+export * from "./space-projection-rebuild.js";
+export {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
+export { vaultIndexRevisionStatus } from "./vault-index-revision.js";
 
 export interface ManagedChange {
   path: string;
@@ -102,10 +111,6 @@ const typedRelationFields: Readonly<Record<string, string>> = {
   rules: "requires",
   context_pack: "requires",
 };
-
-function assertVaultScope(vaultId: string): void {
-  if (!vaultId.trim()) throw new Error("VAULT_SCOPE_REQUIRED");
-}
 
 /**
  * Publication paths are untrusted event data.  GitKnowledgeStore normalizes
@@ -521,16 +526,6 @@ async function synchronizeManagedPathsCore(
   return { indexedPaths, tombstonedPaths };
 }
 
-interface ChangedDocument {
-  id: string;
-  title: string;
-  body_cache: string;
-  lifecycle: string;
-  trust_tier: string;
-  permissions: Record<string, unknown>;
-  frontmatter?: Record<string, unknown>;
-}
-
 /**
  * Rebuild only the structural units owned by documents touched by an
  * incremental event. Unit snapshots are versioned by corpus revision so the
@@ -560,113 +555,26 @@ async function rebuildChangedUnits(
     };
   }
 
-  const documents = await db.pool.query<ChangedDocument>(
+  const documents = await db.pool.query<KnowledgeUnitDocument>(
     fullSnapshot
       ? `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2
+     order by path
     `
       : `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2 and path = any($3::text[])
+     order by path
     `,
     fullSnapshot
       ? [options.spaceId, options.vaultId]
       : [options.spaceId, options.vaultId, changedPaths],
   );
-  // Superseded editions keep their units, marked with the document's
-  // lifecycle: query filters exclude them, and removing the supersedes
-  // relation restores them without re-indexing.
-  const activeDocuments = documents.rows.filter(
-    (document) =>
-      !["ARCHIVED", "DELETED_TOMBSTONE", "INVALID"].includes(
-        document.lifecycle,
-      ),
-  );
-
-  const parsed = activeDocuments.map((document) => ({
-    document,
-    units: parseKnowledgeUnits(document.title, document.body_cache, {
-      generatedSections: documentArtifactGeneratedSections(
-        document.frontmatter,
-      ),
-    }),
-    lexicalContextByUnitKey: tableRowLexicalContextByUnitKey(
-      document.title,
-      document.body_cache,
-    ),
-  }));
-
-  const artifactIdsByDocument = new Map<string, string>();
-  const sourceIdsByDocument = new Map<string, string>();
-  const frontmatterArtifactIds = [
-    ...new Set(
-      activeDocuments
-        .map((document) => document.frontmatter?.source_artifact_id)
-        .filter(
-          (value): value is string =>
-            typeof value === "string" &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-              value,
-            ),
-        ),
-    ),
-  ];
-  if (frontmatterArtifactIds.length > 0) {
-    const artifacts = await db.pool.query<{ id: string; source_id: string }>(
-      `
-      select a.id,a.source_id
-        from source_artifacts a
-        join sources s on s.id=a.source_id
-       where a.id=any($1::uuid[]) and s.space_id=$2 and s.vault_id=$3
-      `,
-      [frontmatterArtifactIds, options.spaceId, options.vaultId],
-    );
-    const sourceByArtifact = new Map(
-      artifacts.rows.map((row) => [row.id, row.source_id]),
-    );
-    for (const document of activeDocuments) {
-      const candidate = document.frontmatter?.source_artifact_id;
-      const source =
-        typeof candidate === "string"
-          ? sourceByArtifact.get(candidate)
-          : undefined;
-      if (typeof candidate === "string" && source) {
-        artifactIdsByDocument.set(document.id, candidate);
-        sourceIdsByDocument.set(document.id, source);
-      }
-    }
-  }
-  // The event's source describes one document. A pass that rebuilds several
-  // (a catch-up or a batch publication) must not attribute all of them to it;
-  // those documents name their own artifact in frontmatter.
-  let artifactId: string | null = null;
-  if (options.sourceId && activeDocuments.length === 1) {
-    const artifact = await db.pool.query<{ id: string }>(
-      `
-      select a.id from source_artifacts a
-       join sources s on s.id=a.source_id
-       where a.source_id=$1 and s.space_id=$2 and s.vault_id=$3
-       order by a.created_at desc
-       limit 1
-      `,
-      [options.sourceId, options.spaceId, options.vaultId],
-    );
-    artifactId = artifact.rows[0]?.id ?? null;
-  }
-
-  const documentSourceIds = (documentId: string): string[] => {
-    const own = sourceIdsByDocument.get(documentId);
-    if (own) return [own];
-    return options.sourceId && activeDocuments.length === 1
-      ? [options.sourceId]
-      : [];
-  };
-
   const client = await db.pool.connect();
   let unitsRebuilt = 0;
   let embeddingsReused = 0;
@@ -758,78 +666,14 @@ async function rebuildChangedUnits(
         ],
       );
     }
-    for (const { document, units, lexicalContextByUnitKey } of parsed) {
-      const unitIds = new Map<string, string>();
-      for (const unit of units) {
-        const inserted = await client.query<{ id: string }>(
-          `
-          insert into knowledge_units(
-            document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
-            content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
-            token_estimate,parent_unit_id,document_revision,permissions,locator,
-            structural_order,container_only,embedding_eligible,artifact_id,
-            lexical_context
-          ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,
-                   $17::jsonb,$18,$19,$20,$21,$22)
-          on conflict(document_id,unit_key,corpus_revision) do update set
-            space_id=excluded.space_id,vault_id=excluded.vault_id,
-            unit_type=excluded.unit_type,heading_path=excluded.heading_path,
-            body=excluded.body,content_hash=excluded.content_hash,
-            lifecycle=excluded.lifecycle,trust_tier=excluded.trust_tier,
-            source_ids=excluded.source_ids,token_estimate=excluded.token_estimate,
-            parent_unit_id=excluded.parent_unit_id,
-            document_revision=excluded.document_revision,
-            permissions=excluded.permissions,locator=excluded.locator,
-            structural_order=excluded.structural_order,
-            container_only=excluded.container_only,
-            embedding_eligible=excluded.embedding_eligible,
-            artifact_id=excluded.artifact_id,
-            lexical_context=excluded.lexical_context,updated_at=now()
-          returning id
-          `,
-          [
-            document.id,
-            options.spaceId,
-            options.vaultId,
-            unit.unitKey,
-            unit.unitType,
-            unit.headingPath,
-            unit.body,
-            unit.contentHash,
-            corpusRevision,
-            document.lifecycle,
-            document.trust_tier,
-            documentSourceIds(document.id),
-            unit.tokenEstimate,
-            unit.parentUnitKey
-              ? (unitIds.get(unit.parentUnitKey) ?? null)
-              : null,
-            corpusRevision,
-            JSON.stringify(document.permissions ?? {}),
-            JSON.stringify(unit.locator),
-            unit.structuralOrder,
-            unit.containerOnly,
-            unit.embeddingEligible,
-            artifactIdsByDocument.get(document.id) ?? artifactId,
-            lexicalContextByUnitKey.get(unit.unitKey) ?? "",
-          ],
-        );
-        const unitId = inserted.rows[0]?.id;
-        if (!unitId) throw new Error(`Could not index unit ${unit.unitKey}.`);
-        unitIds.set(unit.unitKey, unitId);
-        unitsRebuilt += 1;
-      }
-    }
-    for (const document of documents.rows.filter(
-      (candidate) => !["ACTIVE", "DISPUTED"].includes(candidate.lifecycle),
-    )) {
-      await client.query(
-        `update knowledge_units
-            set lifecycle=$4,updated_at=now()
-          where document_id=$1 and space_id=$2 and vault_id=$3`,
-        [document.id, options.spaceId, options.vaultId, document.lifecycle],
-      );
-    }
+    const written = await writeKnowledgeUnits(client, {
+      spaceId: options.spaceId,
+      vaultId: options.vaultId,
+      corpusRevision,
+      documents: documents.rows,
+      eventSourceId: options.sourceId,
+    });
+    unitsRebuilt = written.unitsWritten;
     await client.query(
       `delete from context_packets
          where space_id=$1 and vault_id=$2`,
@@ -902,36 +746,6 @@ async function currentActiveVectorRevision(
     [options.spaceId, options.vaultId],
   );
   return result.rows[0]?.corpus_revision ?? null;
-}
-
-/**
- * Warnings that record a declared configuration rather than an index defect. While
- * the vector channel stays off pending the benchmark decision, its missing
- * generation is the configured posture, not a broken index.
- */
-const CONFIGURED_ABSENCE_WARNINGS = new Set([
-  "VECTOR_DISABLED_PENDING_BENCHMARK",
-]);
-
-/**
- * Lexical, graph and context-pack revisions are written at `corpusRevision` by the
- * statement below, so the served channels are consistent by construction. Vector is
- * the only channel that can lag, and it counts against consistency only when the
- * deployment actually serves it — otherwise every answer would be reported degraded
- * and the signal would carry no information.
- */
-export function vaultIndexRevisionStatus(
-  corpusRevision: string,
-  vectorRevision: string | null,
-  warnings: readonly string[],
-): "CONSISTENT" | "DEGRADED" {
-  if (vectorRevision === corpusRevision && warnings.length === 0) {
-    return "CONSISTENT";
-  }
-  return warnings.length > 0 &&
-    warnings.every((warning) => CONFIGURED_ABSENCE_WARNINGS.has(warning))
-    ? "CONSISTENT"
-    : "DEGRADED";
 }
 
 async function markVaultIndexRevision(

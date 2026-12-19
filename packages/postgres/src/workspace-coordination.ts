@@ -16,8 +16,6 @@ export const PROMOTABLE_WORKSPACE_EVENT_TYPES = [
   "ARTIFACT",
   "DECISION_CANDIDATE",
 ] as const;
-export type PromotableWorkspaceEventType =
-  (typeof PROMOTABLE_WORKSPACE_EVENT_TYPES)[number];
 export type WorkspaceEventType =
   | "SESSION_CREATED"
   | "WORK_CONTEXT_UPDATED"
@@ -1066,7 +1064,6 @@ export async function handoffWorkspaceWork(
     leaseSeconds: number;
     actorPrincipalId?: string | null;
     handoff?: StructuredWorkspaceHandoff;
-    note?: string;
   },
 ): Promise<WorkspaceClaim> {
   assertLeaseSeconds(input.leaseSeconds);
@@ -1202,7 +1199,6 @@ export async function handoffWorkspaceWork(
               questions: input.handoff.questions,
             }
           : {}),
-        ...(input.note ? { note: input.note } : {}),
       },
     });
     await client.query("commit");

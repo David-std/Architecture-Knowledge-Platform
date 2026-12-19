@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const actorAId = randomUUID();
@@ -408,7 +409,6 @@ describe("governed product flow", () => {
         questions: [
           "Does the evidence remain valid under the pinned shared revision?",
         ],
-        note: "Continue from finding and evidence in durable workspace state.",
       },
     });
     expect(handoff.statusCode).toBe(200);
@@ -520,6 +520,9 @@ describe("governed product flow", () => {
         contextRevisionSetHash: initialSession.contextRevisionSetHash,
       },
     });
+    // Contract 0.3.0 removed the free-text note: the handoff record carries
+    // only the structured fields.
+    expect(durableHandoff?.payload).not.toHaveProperty("note");
 
     const trustEscalationSummary =
       "Attempt workspace promotion trust escalation";
@@ -598,7 +601,7 @@ describe("governed product flow", () => {
     const humanApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${promotionBody.reviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason: "Human reviewer accepts the evidence-preserving promotion.",
@@ -1110,7 +1113,7 @@ describe("governed product flow", () => {
     const firstApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${firstPromotionBody.reviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason:
@@ -1290,7 +1293,7 @@ describe("governed product flow", () => {
     const rejectedReview = await app.inject({
       method: "POST",
       url: `/v1/reviews/${rejectedReviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "REJECT",
         reason:
@@ -1451,7 +1454,7 @@ describe("governed product flow", () => {
     const replacementApproval = await app.inject({
       method: "POST",
       url: `/v1/reviews/${replacementReviewId}/decision`,
-      headers: reviewerHeaders,
+      headers: await personWebSessionHeaders(app, reviewerHeaders),
       payload: {
         decision: "APPROVE",
         reason:

@@ -65,8 +65,10 @@ Do **not** synchronize a writable PostgreSQL data directory, pgvector database, 
 
 ```bash
 export AKP_CONTEXT_FABRIC_NODE_ID=team-node-1
-export AKP_API_TOKEN=<the web surface service credential>
 docker compose -f docker-compose.yml -f docker-compose.team-node.yml up -d --build
+# The web surface holds no credential: give each person a password
+# (DATABASE_URL pointing at the node's database).
+pnpm akp-operator user set-password --email admin@localhost
 ```
 
 A one-shot `migrate` service applies the schema before the API and worker start, so the node — not each client — owns its database. The API publishes on `127.0.0.1:8080` and the web surface on `127.0.0.1:3000` by default; override with `AKP_API_PORT` and `AKP_WEB_PORT`, and publish on a routable interface only behind your own transport security.

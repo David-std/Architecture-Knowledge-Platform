@@ -39,18 +39,6 @@ interface OperatorJobResponse {
     updated_at?: string;
     stage_outputs?: Record<string, unknown>;
   };
-  providerTasks: Record<
-    string,
-    {
-      taskId?: string;
-      status?: string;
-      taskType?: string;
-      mode?: string;
-      eventTime?: string;
-      updatedAt?: string;
-      metadata?: Record<string, unknown>;
-    }
-  >;
   events: JobEvent[];
   outbox: OutboxEvent[];
 }
@@ -133,7 +121,6 @@ export default async function JobPage({
   const { id } = await params;
   const result = await akp<OperatorJobResponse>(`/v1/operator/jobs/${id}`);
   const { job } = result;
-  const providerEntries = Object.entries(result.providerTasks ?? {});
   const failure = job.error ? failureSummary(job.error) : null;
 
   return (
@@ -203,36 +190,6 @@ export default async function JobPage({
           </details>
         </section>
       ) : null}
-
-      <h2>Provider tasks</h2>
-      {providerEntries.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Proveedor</th>
-              <th>Task</th>
-              <th>Estado</th>
-              <th>Modo</th>
-              <th>Actualizado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {providerEntries.map(([provider, task]) => (
-              <tr key={provider}>
-                <td>{provider}</td>
-                <td>
-                  <code>{task.taskId ?? "—"}</code>
-                </td>
-                <td>{task.status ?? "—"}</td>
-                <td>{task.mode ?? "—"}</td>
-                <td>{time(task.eventTime ?? task.updatedAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">Este job no tiene tareas de proveedor externas.</p>
-      )}
 
       <h2>Historial de transiciones</h2>
       {result.events.length ? (

@@ -6,6 +6,11 @@
  * to SOURCE_SCREENING; documents are judged in overlapping windows so a long
  * document cannot dilute an embedded attempt. A result is a signal: the
  * original, its trust tier and its review state are never changed.
+ *
+ * Each document is also bound by the data boundary of the sources it comes
+ * from: a LOCAL_ONLY or ORG_APPROVED source is never sent to a hosted
+ * screener, a NO_PAID source never to a paid one. Such a document records
+ * WITHHELD with the reason and stays NOT_SCREENED.
  */
 import {
   isModelResidencyCompatible,
@@ -21,7 +26,9 @@ import {
   spaceModelResidency,
   type Postgres,
   type ScreenerIdentity,
+  type PendingScreeningDocument,
   type ScreeningFinding,
+  type ScreeningWithheldReason,
 } from "@akp/postgres";
 import { createJsonModel, type JsonModel } from "./model-json.js";
 
@@ -138,6 +145,26 @@ export class ModelSourceScreener implements SourceScreener {
   }
 }
 
+/**
+ * Why a document may not be sent to this screener, or null when it may. A
+ * loopback model keeps text on the machine and costs nothing per call; any
+ * other provider processes it externally and is paid.
+ */
+export function screeningWithheldReason(
+  screener: Pick<ScreenerIdentity, "providerKind">,
+  document: Pick<
+    PendingScreeningDocument,
+    "modelResidency" | "modelCostPolicy"
+  >,
+): ScreeningWithheldReason | null {
+  const local = screener.providerKind === "OLLAMA_LOCAL";
+  if (local) return null;
+  if (document.modelResidency === "LOCAL_ONLY") return "SOURCE_LOCAL_ONLY";
+  if (document.modelResidency === "ORG_APPROVED") return "SOURCE_ORG_APPROVED";
+  if (document.modelCostPolicy === "NO_PAID") return "SOURCE_NO_PAID";
+  return null;
+}
+
 /** Builds the screener a space chose, or null when it cannot run here. */
 export function createSourceScreener(
   setting: ModelRoleSetting,
@@ -152,6 +179,8 @@ export interface ScreeningPassSummary {
   flagged: number;
   failed: number;
   unavailable: number;
+  /** Documents whose sources' data boundary forbade the space's screener. */
+  withheld: number;
 }
 
 /**
@@ -173,6 +202,7 @@ export async function runSourceScreeningPass(
     flagged: 0,
     failed: 0,
     unavailable: 0,
+    withheld: 0,
   };
   for (const { spaceId, row } of await listModelRoleAssignments(
     db,
@@ -198,6 +228,23 @@ export async function runSourceScreeningPass(
       limit: options.batchSize ?? 5,
     });
     for (const document of pending) {
+      const withheldReason = screeningWithheldReason(
+        screener.identity,
+        document,
+      );
+      if (withheldReason) {
+        await recordSourceScreening(db, {
+          documentId: document.documentId,
+          contentHash: document.contentHash,
+          spaceId,
+          screener: screener.identity,
+          outcome: "WITHHELD",
+          findings: [],
+          withheldReason,
+        });
+        summary.withheld += 1;
+        continue;
+      }
       let outcome: "CLEAR" | "FLAGGED" | "FAILED" = "FAILED";
       let findings: ScreeningFinding[] = [];
       try {

@@ -177,6 +177,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/answer-conflict-disclosure.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-anthropic.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -242,17 +247,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/oidc.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/original-source-span.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/api/src/project-code-retrieval.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/projections.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -427,11 +432,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/provider-tasks.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/retrieval-settings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -532,7 +532,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/trusted-proxy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/upload-media.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/web-sign-in-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -543,6 +553,11 @@
     },
     {
       "path": "apps/api/test/agent-write-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/answer-conflict-disclosure.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -617,6 +632,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/classification-evidence-page.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/code-graph-query.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -643,6 +663,16 @@
     },
     {
       "path": "apps/api/test/context-revision-set.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/decided-kinds-facet.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/decided-kinds-facet.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -772,6 +802,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/per-member-agents.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/post-inference-authority-matrix.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -807,17 +842,17 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/projection-vector-preservation.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/projections.test.ts",
+      "path": "apps/api/test/project-code-isolation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "apps/api/test/projects-code-graph.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/provider-activation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -977,6 +1012,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/support/person-web-session.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/symbol-lexical.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1007,7 +1047,22 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/vault-registration.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/visual-search.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/web-sign-in.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/web-sign-in.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1057,22 +1112,57 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/cli/src/doctor.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/cli/src/doctor.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/cli/src/main.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/cli/src/metrics.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/database-guard.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/doctor.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/import-report.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/main.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/password-input.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/reconciliation-input.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/repository-maintenance.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/operator/token-provisioning.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/vault-registration.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1092,7 +1182,22 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/cli/test/doctor.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/cli/test/metrics.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/operator-entry-point.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/operator-password-input.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1127,27 +1232,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/extractor/app/adapters/chunkr_async.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/extractor/app/adapters/chunkr_runtime.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/extractor/app/adapters/deterministic.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/extractor/app/adapters/docling_native.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/extractor/app/adapters/marker_native.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1197,11 +1287,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/extractor/app/provider_task_journal.py",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/extractor/app/registry.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1232,12 +1317,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/extractor/tests/test_chunkr_durability.py",
+      "path": "apps/extractor/tests/test_docling_conversion_status.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "apps/extractor/tests/test_docling_conversion_status.py",
+      "path": "apps/extractor/tests/test_docling_docx_locators.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1258,6 +1343,11 @@
     },
     {
       "path": "apps/extractor/tests/test_explicit_provider_fail_closed.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_model_pins.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1452,12 +1542,47 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/agents/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/agent-types.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/issue-agent-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/artwork/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/web/app/api/ask/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/auth/oidc/callback/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/auth/oidc/oidc-routes.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/app/api/auth/oidc/start/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1742,6 +1867,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/agent-owners.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/agent-owners.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/answer.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1812,6 +1947,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/sign-in.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/vault-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1872,6 +2012,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/claimed-job-runner.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/code-graph-refresh.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1923,6 +2068,11 @@
     },
     {
       "path": "apps/worker/src/external-work-connectors.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/extraction-activation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2032,6 +2182,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/claimed-job-runner.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/claimed-job-runner.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/code-graph-refresh.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2082,6 +2242,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/extraction-activation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/ingest-transition.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2103,6 +2268,11 @@
     },
     {
       "path": "apps/worker/test/operational-error.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/provider-absence.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2742,6 +2912,16 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/104_source_cost_policy_and_classification_boundary.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/105_source_screening_withheld.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "db/migrations/106_knowledge_unit_bm25_length.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
@@ -2752,7 +2932,37 @@
       "reason": "append-only database migration"
     },
     {
-      "path": "db/migrations/108_entity_graph_projection.sql",
+      "path": "db/migrations/109_source_connector_withheld_lifecycle.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/110_source_connector_visibility_restore.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/112_neutral_persisted_identifiers.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/113_interactive_web_sign_in.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/114_event_causation_lookup_indexes.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/115_review_author_principal.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/116_entity_graph_projection.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -2947,6 +3157,16 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/architecture/document-classification-evidence.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/document-intelligence-parser-comparison.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/evidence-admission-handoff.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -2963,6 +3183,16 @@
     },
     {
       "path": "docs/architecture/modules.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/provider-activation.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/public-surface-review.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3038,6 +3268,11 @@
     },
     {
       "path": "docs/architecture/source-to-context-trace.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/architecture/third-party-license-audit.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -3248,6 +3483,26 @@
     },
     {
       "path": "evals/generic/contradictions/basic.jsonl",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/fixtures.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/repository-fixtures.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/repository-profile.json",
+      "category": "PRODUCT_EVAL",
+      "reason": "corpus-agnostic product evaluation"
+    },
+    {
+      "path": "evals/generic/document-classification/team-descriptions.json",
       "category": "PRODUCT_EVAL",
       "reason": "corpus-agnostic product evaluation"
     },
@@ -3572,6 +3827,11 @@
       "reason": "evaluation case schema contract"
     },
     {
+      "path": "LICENSE",
+      "category": "PRODUCT_CONTRACT",
+      "reason": "configuration or policy contract"
+    },
+    {
       "path": "ops/otel-collector.yaml",
       "category": "PRODUCT_CONTRACT",
       "reason": "configuration or policy contract"
@@ -3762,6 +4022,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/person-token-governance.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/source-markdown-renderer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3828,6 +4093,11 @@
     },
     {
       "path": "packages/contracts/test/model-role-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/person-token-governance.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3983,6 +4253,11 @@
     },
     {
       "path": "packages/evaluation/src/index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/evaluation/src/local-multilingual-nli-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4242,6 +4517,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/evaluation/test/local-multilingual-nli-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/evaluation/test/metrics.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4407,27 +4687,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/git-store/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/graph/package.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/graph/src/index.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/graph/test/decay.test.ts",
+      "path": "packages/git-store/test/managed-repository-liveness.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/graph/tsconfig.json",
+      "path": "packages/git-store/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4467,6 +4732,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/knowledge-unit-writer.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/source-e5-index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4477,7 +4747,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/space-projection-rebuild.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/vault-embedding-provider.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/indexing/src/vault-index-revision.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4542,7 +4822,17 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/indexing/test/knowledge-unit-writer-parity.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/indexing/test/multivault-isolation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/projection-vector-preservation.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4553,6 +4843,11 @@
     },
     {
       "path": "packages/indexing/test/source-span-provenance.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/space-projection-rebuild.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4597,32 +4892,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/observability/src/provider-activation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/observability/test/bridge.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/observability/tsconfig.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/package.json",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/src/index.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/policy/test/approval.test.ts",
+      "path": "packages/observability/test/provider-activation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "packages/policy/tsconfig.json",
+      "path": "packages/observability/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4693,6 +4978,11 @@
     },
     {
       "path": "packages/postgres/src/evaluation-runs.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/extraction-provider-activation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4797,6 +5087,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/managed-repository-locks.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/model-roles.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4817,6 +5112,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/password-credentials.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/principals.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4833,6 +5133,11 @@
     },
     {
       "path": "packages/postgres/src/schema-dry-runs.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/schema-migrations.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4872,6 +5177,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/vault-member-access.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/vault-registry.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4883,6 +5193,11 @@
     },
     {
       "path": "packages/postgres/src/web-sessions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/web-sign-in.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4903,6 +5218,11 @@
     },
     {
       "path": "packages/postgres/test/authorization-port.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/extraction-provider-activation.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4942,6 +5262,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/neutral-persisted-identifiers-migration.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/operational-reconciliation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4957,12 +5282,32 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/password-credentials.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/pool.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/provider-projection-order.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/schema-migrations.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/source-connectors.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/temporal-truth-path-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5257,6 +5602,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/document-length-prior.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/embedding-input.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5312,17 +5662,17 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/retrieval/src/local-multilingual-nli-evidence.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/retrieval/src/local-multilingual-qa-evidence.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "packages/retrieval/src/local-semantic-embedding.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/markdown-links.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5532,6 +5882,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/document-length-prior.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/document-title.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5607,17 +5962,17 @@
       "reason": "executable product test"
     },
     {
-      "path": "packages/retrieval/test/local-multilingual-nli-evidence.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "packages/retrieval/test/local-multilingual-qa-evidence.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/retrieval/test/local-semantic-embedding.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/markdown-links.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5817,7 +6172,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/vault-importer/test/knowledge-unit-writer-parity.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/vault-importer/test/parser.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/vault-importer/test/projection-restore-rebuild.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5957,6 +6322,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "scripts/build-repository-classification-fixtures.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/build-repository-docs-pack.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6010,6 +6380,31 @@
       "path": "scripts/document_intelligence_binary_benchmark.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document_intelligence_parser_comparison_summary.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document_intelligence_parser_comparison.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document-classification-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document-classification-scoring.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/document-classification-scoring.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "scripts/domain-quality-benchmark.ts",
@@ -6397,12 +6792,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/generate-sbom.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/load-scale-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "scripts/migrate.ts",
+      "path": "scripts/managed-repository-draft-scale.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6433,11 +6833,6 @@
     },
     {
       "path": "scripts/provision-agent-ab-fixture.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "scripts/provision-local-token.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6505,6 +6900,16 @@
       "path": "scripts/report-architecture-inventory.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/report-deployment-provider-usage.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/report-deployment-provider-usage.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "scripts/report-iteration-label-names.mjs",
@@ -6945,6 +7350,11 @@
       "path": "test/fixtures/vault/README.md",
       "category": "FIXTURE_GENERIC",
       "reason": "portable test or evaluation fixture"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
     },
     {
       "path": "tsconfig.base.json",

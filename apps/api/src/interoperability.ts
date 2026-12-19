@@ -161,7 +161,7 @@ function portablePathCollisionKey(value: string): string {
   return value.normalize("NFC").toLowerCase();
 }
 
-export function assertSafeForeignSourcePath(path: string): string {
+function assertSafeForeignSourcePath(path: string): string {
   const normalized = path.replaceAll("\\", "/");
   const segments = normalized.split("/");
   const root = segments[0] ?? "";

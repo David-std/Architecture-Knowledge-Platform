@@ -871,6 +871,10 @@ export async function summarizeOutbox(
     with delivery_state as (
       select d.status,d.next_attempt_at,d.lease_expires_at,
              case
+               -- Settled deliveries are never blocked; skipping the causal
+               -- lookups for them keeps the summary proportional to the
+               -- unsettled backlog rather than the whole delivery history.
+               when d.status in ('SUCCEEDED','QUARANTINED') then false
                when e.causation_id is null then false
                when not exists (
                  select 1 from event_outbox parent_event

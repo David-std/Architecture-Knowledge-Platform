@@ -4,6 +4,7 @@ import {
   pathMatchesVaultPrefix,
   type Postgres,
 } from "@akp/postgres";
+import { observeProviderCall } from "@akp/observability";
 import { projectCodeGraphIdentity } from "@akp/project-adapter";
 
 export interface CodeChannelCandidate {
@@ -21,7 +22,12 @@ export interface CodeChannelCandidate {
 export interface ProjectCodeRetrieval {
   projectId: string;
   available: boolean;
-  candidates: CodeChannelCandidate[];
+  /**
+   * Reads the project's CODE graph for the request's query. Callers invoke it
+   * only when the plan selected the `code` channel, so an ordinary document
+   * question never traverses a code graph. The result is memoized.
+   */
+  loadCandidates: () => Promise<CodeChannelCandidate[]>;
   revision: string | null;
   sourceRevision: string | null;
   warnings: string[];
@@ -60,7 +66,7 @@ function unavailable(
   return {
     projectId,
     available: false,
-    candidates: [],
+    loadCandidates: () => Promise.resolve([]),
     revision,
     sourceRevision,
     warnings: [warning],
@@ -174,6 +180,36 @@ function renderCodePath(path: GraphPathResult): string | null {
     : `${nodeLabel(step.from)} <--${relation}-- ${nodeLabel(step.to)}`;
 }
 
+/**
+ * A failed deferred Code Graph lookup keeps the response the eager lookup
+ * gave: 404 with the failure's code. The server error handler reads
+ * `statusCode` and `code`.
+ */
+export class ProjectCodeRetrievalError extends Error {
+  readonly statusCode = 404;
+  readonly code: string;
+
+  constructor(cause: unknown) {
+    const code =
+      cause instanceof Error && /^[A-Z][A-Z0-9_:-]{1,80}$/.test(cause.message)
+        ? cause.message
+        : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
+    super(code, { cause });
+    this.name = "ProjectCodeRetrievalError";
+    this.code = code;
+  }
+}
+
+type ProjectCodeGraphReader = Pick<
+  PostgresFederatedGraphStore,
+  "catalog" | "findNodes" | "neighbors"
+>;
+
+/**
+ * Resolves whether a project's CODE graph is ready for the request. Only the
+ * graph catalog is read here; node and path lookups are deferred to
+ * `loadCandidates`.
+ */
 export async function resolveProjectCodeRetrieval(
   db: Postgres,
   input: {
@@ -184,6 +220,7 @@ export async function resolveProjectCodeRetrieval(
     graphScopes: readonly ProjectCodeGraphScope[];
     pathAuthorizer: (path: string, vaultId?: string) => boolean;
   },
+  graph: ProjectCodeGraphReader = new PostgresFederatedGraphStore(db),
 ): Promise<ProjectCodeRetrieval | null> {
   if (!input.projectId) return null;
 
@@ -225,7 +262,6 @@ export async function resolveProjectCodeRetrieval(
     throw new Error("PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED");
   }
 
-  const graph = new PostgresFederatedGraphStore(db);
   const catalog = await graph.catalog({
     authorization: {
       spaceId: input.spaceId,
@@ -263,134 +299,135 @@ export async function resolveProjectCodeRetrieval(
         ? ["CODE_GRAPH_REBUILD_IN_PROGRESS"]
         : [];
 
-  const identifiers = queryIdentifiers(input.query);
-  const selectorCandidates: Array<{ path: string; name?: string }> = [
-    ...snapshotSymbols(project.metadata)
-      .filter((symbol) => identifiers.has(symbol.name.toLowerCase()))
-      .map((symbol) => ({ name: symbol.name, path: symbol.path })),
-    ...snapshotFiles(project.metadata)
-      .filter((file) =>
-        input.query.toLowerCase().includes(file.path.toLowerCase()),
+  const lookupCandidates = async (): Promise<CodeChannelCandidate[]> => {
+    const identifiers = queryIdentifiers(input.query);
+    const selectorCandidates: Array<{ path: string; name?: string }> = [
+      ...snapshotSymbols(project.metadata)
+        .filter((symbol) => identifiers.has(symbol.name.toLowerCase()))
+        .map((symbol) => ({ name: symbol.name, path: symbol.path })),
+      ...snapshotFiles(project.metadata)
+        .filter((file) =>
+          input.query.toLowerCase().includes(file.path.toLowerCase()),
+        )
+        .map((file) => ({ path: file.path })),
+    ];
+    const selectors = selectorCandidates
+      .filter(
+        (selector, index, values) =>
+          values.findIndex(
+            (candidate) =>
+              candidate.path === selector.path &&
+              candidate.name === selector.name,
+          ) === index,
       )
-      .map((file) => ({ path: file.path })),
-  ];
-  const selectors = selectorCandidates
-    .filter(
-      (selector, index, values) =>
-        values.findIndex(
-          (candidate) =>
-            candidate.path === selector.path &&
-            candidate.name === selector.name,
-        ) === index,
-    )
-    .slice(0, 12);
+      .slice(0, 12);
 
-  if (selectors.length === 0) {
-    return {
-      projectId: input.projectId,
-      available: true,
-      candidates: [],
-      revision: entry.activeRevision,
-      sourceRevision,
-      warnings: catalogWarnings,
-    };
-  }
+    if (selectors.length === 0) return [];
 
-  const matchedNodes = new Map<string, GraphNodeRef>();
-  for (const selector of selectors) {
-    const nodes = await graph.findNodes({
-      authorization: {
-        spaceId: input.spaceId,
-        vaults: [graphScope],
-        allowSpaceScoped: false,
-      },
-      domains: ["CODE"],
-      payloadContains: {
-        repository: identity.repository,
-        commitSha: sourceRevision,
-        path: selector.path,
-        ...(selector.name ? { name: selector.name } : {}),
-      },
-      freshnessPolicy: "FRESH_ONLY",
-      limit: 25,
-    });
-    for (const node of nodes) matchedNodes.set(node.id, node);
-  }
-
-  const reasons: string[] = [];
-  const citations = new Set<string>();
-  for (const node of [...matchedNodes.values()]
-    .sort((left, right) => left.id.localeCompare(right.id))
-    .slice(0, 8)) {
-    const citation = codeCitation(node, identity.repository, sourceRevision);
-    if (citation) citations.add(citation);
-    const paths = await graph.neighbors({
-      authorization: {
-        spaceId: input.spaceId,
-        vaults: [graphScope],
-        allowSpaceScoped: false,
-      },
-      domains: ["CODE"],
-      relationAllowlist: [
-        "calls",
-        "imports",
-        "references",
-        "inherits",
-        "implements",
-        "routes_to",
-        "contains",
-        "tests",
-      ],
-      direction: "both",
-      freshnessPolicy: "FRESH_ONLY",
-      bounds: {
-        maxHops: 1,
-        maxFanout: 20,
-        maxCandidates: 50,
-        timeBudgetMs: 1000,
-      },
-      seed: { nodeId: node.id },
-    });
-    if (paths.length === 0) {
-      reasons.push(`code:symbol ${nodeLabel(node)} @ ${sourceRevision}`);
-      continue;
+    const matchedNodes = new Map<string, GraphNodeRef>();
+    for (const selector of selectors) {
+      const nodes = await graph.findNodes({
+        authorization: {
+          spaceId: input.spaceId,
+          vaults: [graphScope],
+          allowSpaceScoped: false,
+        },
+        domains: ["CODE"],
+        payloadContains: {
+          repository: identity.repository,
+          commitSha: sourceRevision,
+          path: selector.path,
+          ...(selector.name ? { name: selector.name } : {}),
+        },
+        freshnessPolicy: "FRESH_ONLY",
+        limit: 25,
+      });
+      for (const node of nodes) matchedNodes.set(node.id, node);
     }
-    for (const path of paths.slice(0, 4)) {
-      const rendered = renderCodePath(path);
-      if (rendered) reasons.push(`code:path ${rendered} @ ${sourceRevision}`);
-      for (const step of path.steps) {
-        const fromCitation = codeCitation(
-          step.from,
-          identity.repository,
-          sourceRevision,
-        );
-        const toCitation = codeCitation(
-          step.to,
-          identity.repository,
-          sourceRevision,
-        );
-        if (fromCitation) citations.add(fromCitation);
-        if (toCitation) citations.add(toCitation);
+
+    const reasons: string[] = [];
+    const citations = new Set<string>();
+    for (const node of [...matchedNodes.values()]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .slice(0, 8)) {
+      const citation = codeCitation(node, identity.repository, sourceRevision);
+      if (citation) citations.add(citation);
+      const paths = await graph.neighbors({
+        authorization: {
+          spaceId: input.spaceId,
+          vaults: [graphScope],
+          allowSpaceScoped: false,
+        },
+        domains: ["CODE"],
+        relationAllowlist: [
+          "calls",
+          "imports",
+          "references",
+          "inherits",
+          "implements",
+          "routes_to",
+          "contains",
+          "tests",
+        ],
+        direction: "both",
+        freshnessPolicy: "FRESH_ONLY",
+        bounds: {
+          maxHops: 1,
+          maxFanout: 20,
+          maxCandidates: 50,
+          timeBudgetMs: 1000,
+        },
+        seed: { nodeId: node.id },
+      });
+      if (paths.length === 0) {
+        reasons.push(`code:symbol ${nodeLabel(node)} @ ${sourceRevision}`);
+        continue;
+      }
+      for (const path of paths.slice(0, 4)) {
+        const rendered = renderCodePath(path);
+        if (rendered) reasons.push(`code:path ${rendered} @ ${sourceRevision}`);
+        for (const step of path.steps) {
+          const fromCitation = codeCitation(
+            step.from,
+            identity.repository,
+            sourceRevision,
+          );
+          const toCitation = codeCitation(
+            step.to,
+            identity.repository,
+            sourceRevision,
+          );
+          if (fromCitation) citations.add(fromCitation);
+          if (toCitation) citations.add(toCitation);
+        }
       }
     }
-  }
 
-  const uniqueReasons = [...new Set(reasons)].sort().slice(0, 8);
+    const uniqueReasons = [...new Set(reasons)].sort().slice(0, 8);
+    return uniqueReasons.length === 0
+      ? []
+      : [
+          {
+            id: project.document_id,
+            documentRevision: project.document_revision,
+            reason: uniqueReasons.join(" | "),
+            supportText: uniqueReasons.join("\n"),
+            citations: [...citations].sort(),
+          },
+        ];
+  };
+  let loaded: Promise<CodeChannelCandidate[]> | undefined;
   return {
     projectId: input.projectId,
     available: true,
-    candidates:
-      uniqueReasons.length === 0
-        ? []
-        : [
-            {
-              id: project.document_id,
-              documentRevision: project.document_revision,
-              reason: uniqueReasons.join(" | "),
-              supportText: uniqueReasons.join("\n"),
-              citations: [...citations].sort(),
-            },
-          ],
+    loadCandidates: () =>
+      (loaded ??= observeProviderCall(
+        "code-graph",
+        "project-code-graph",
+        lookupCandidates,
+      ).catch((error: unknown) => {
+        throw new ProjectCodeRetrievalError(error);
+      })),
     revision: entry.activeRevision,
     sourceRevision,
     warnings: catalogWarnings,

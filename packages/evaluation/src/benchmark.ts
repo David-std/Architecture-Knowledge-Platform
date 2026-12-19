@@ -1,5 +1,3 @@
-import type { GoldCase } from "./dataset.js";
-
 /**
  * The benchmark matrix is deliberately explicit.  It is a quality experiment,
  * not the runtime query planner, so a configuration must opt in to every
@@ -835,31 +833,4 @@ export function selectBenchmarkDefault(
     eligibility:
       "measured: criticalFailures=0, unsupportedClaimRate=0, noAnswerAccuracy=1; vector additionally requires +0.02 MRR, no exact/citation/Recall@10 regression and <=2x latency. promotion: comparableEvaluation, operationalCostAcceptable, degradedBehaviorUnderstood, authorizationTruthPassed and rollbackAvailable must all be true.",
   };
-}
-
-/** Convert checked-in GoldCases into observations for deterministic harnesses. */
-export function observationsFromGoldCases(
-  cases: readonly GoldCase[],
-  rankedByCase: ReadonlyMap<string, readonly string[]>,
-): BenchmarkObservation[] {
-  return cases.map((testCase) => ({
-    configurationName: "offline",
-    caseId: testCase.id,
-    slice: testCase.slice ?? testCase.category,
-    rankedDocumentIds: [...(rankedByCase.get(testCase.id) ?? [])],
-    goldDocumentIds: [...testCase.gold_documents],
-    ...(testCase.must_not_include
-      ? { mustNotInclude: [...testCase.must_not_include] }
-      : {}),
-    ...(testCase.expect_no_answer !== undefined
-      ? { expectNoAnswer: testCase.expect_no_answer }
-      : {}),
-    ...(testCase.gold_evidence
-      ? { goldEvidenceIds: [...testCase.gold_evidence] }
-      : {}),
-    ...(testCase.gold_citations
-      ? { goldCitationIds: [...testCase.gold_citations] }
-      : {}),
-    ...(testCase.critical === undefined ? {} : { critical: testCase.critical }),
-  }));
 }

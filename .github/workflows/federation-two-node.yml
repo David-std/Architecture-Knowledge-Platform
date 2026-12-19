@@ -46,8 +46,8 @@ jobs:
           docker compose exec -T postgres createdb -U akp akp_federation_node_b
       - name: Migrate both federation nodes
         run: |
-          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL" pnpm db:migrate
-          DATABASE_URL="$AKP_TWO_NODE_REMOTE_DATABASE_URL" pnpm db:migrate
+          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL" pnpm akp-operator db migrate
+          DATABASE_URL="$AKP_TWO_NODE_REMOTE_DATABASE_URL" pnpm akp-operator db migrate
       - name: Provision remote product corpus
         env:
           DATABASE_URL: ${{ env.AKP_TWO_NODE_REMOTE_DATABASE_URL }}
@@ -58,8 +58,8 @@ jobs:
         shell: bash
         run: |
           scopes='{"spaces":[{"spaceId":"00000000-0000-0000-0000-000000000003","pathPrefix":null,"permissions":["knowledge:read"]}]}'
-          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL"           AKP_API_TOKEN="$AKP_TWO_NODE_LOCAL_TOKEN"           AKP_API_TOKEN_SCOPES="$scopes"             pnpm auth:provision
-          DATABASE_URL="$AKP_TWO_NODE_REMOTE_DATABASE_URL"           AKP_API_TOKEN="$AKP_TWO_NODE_REMOTE_TOKEN"           AKP_API_TOKEN_SCOPES="$scopes"             pnpm auth:provision
+          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL"           AKP_API_TOKEN="$AKP_TWO_NODE_LOCAL_TOKEN"           AKP_API_TOKEN_SCOPES="$scopes"             pnpm akp-operator token provision
+          DATABASE_URL="$AKP_TWO_NODE_REMOTE_DATABASE_URL"           AKP_API_TOKEN="$AKP_TWO_NODE_REMOTE_TOKEN"           AKP_API_TOKEN_SCOPES="$scopes"             pnpm akp-operator token provision
       - name: Start remote federation node
         shell: bash
         run: |

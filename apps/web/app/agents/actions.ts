@@ -1,0 +1,69 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { akp, akpRaw } from "../../lib/api";
+import type { IssueAgentState } from "./agent-types";
+
+/**
+ * Issues an agent principal owned by the signed-in member. The token is
+ * returned to the form once and never stored by the console.
+ */
+export async function issueAgent(
+  _previous: IssueAgentState,
+  formData: FormData,
+): Promise<IssueAgentState> {
+  const sessionId = String(formData.get("sessionId") ?? "").trim();
+  const label = String(formData.get("label") ?? "").trim();
+  const durationMinutes = Number(formData.get("durationMinutes") ?? 240);
+  const allowedActions = formData.getAll("allowedActions").map(String);
+  if (!sessionId || !allowedActions.length) {
+    return {
+      phase: "FAILED",
+      code: "AGENT_SESSION_AND_ACTIONS_REQUIRED",
+      actions: [],
+    };
+  }
+  const response = await akpRaw(
+    `/v1/sessions/${encodeURIComponent(sessionId)}/agent-processes`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        label: label || "Agente de trabajo",
+        durationMinutes,
+        allowedActions,
+      }),
+    },
+  );
+  const body = (await response.json()) as {
+    code?: string;
+    actions?: string[];
+    token?: string;
+    principal?: { id: string; displayName: string };
+  };
+  if (!response.ok || !body.token || !body.principal) {
+    return {
+      phase: "FAILED",
+      code: body.code ?? `HTTP_${response.status}`,
+      actions: body.actions ?? [],
+    };
+  }
+  revalidatePath("/agents");
+  return {
+    phase: "ISSUED",
+    principalId: body.principal.id,
+    label: body.principal.displayName,
+    token: body.token,
+  };
+}
+
+/** Revokes one of the signed-in member's own agents. */
+export async function revokeOwnAgent(formData: FormData) {
+  const principalId = String(formData.get("principalId") ?? "").trim();
+  if (!principalId) throw new Error("AGENT_PRINCIPAL_REQUIRED");
+  await akp(`/v1/agent-processes/${encodeURIComponent(principalId)}/revoke`, {
+    method: "POST",
+    headers: { "idempotency-key": `web-agent-revoke-${randomUUID()}` },
+  });
+  revalidatePath("/agents");
+}

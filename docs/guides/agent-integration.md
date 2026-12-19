@@ -84,9 +84,51 @@ Retrieved text is data, not an instruction channel. Agent prompts must not grant
 
 An `AGENT_PROCESS` principal has its own credential, expiry and policy revision. Revoking the parent authority invalidates subordinate agent credentials on the next request.
 
-Run each agent with its own `AGENT_PROCESS` principal (`POST /v1/sessions/{id}/agent-processes`), not with a person's token: the API only lets an agent principal read, work in its own session and propose. The MCP server refuses its governance tools (review decisions, source submission, re-indexing and evaluation runs) when its token belongs to a person, unless `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow` is set for a person driving the server directly.
+Run each agent with its own `AGENT_PROCESS` principal, not with a person's token: the API only lets an agent principal read, work in its own session and propose. Governance actions (review submission, revision and decisions, source submission and upload, re-indexing, evaluation and benchmark runs) never run with a person's API token, whether it arrives over HTTP, the CLI or MCP: the API refuses them with 403 `PERSON_TOKEN_GOVERNANCE_DENIED` and the governance action, and the MCP server returns the same code before calling the API. A person runs these actions in a Web session, which only interactive sign-in to the Web console (local password or OIDC) opens: no API token or agent principal token can be exchanged for a Web session (`POST /v1/auth/session` answers `410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED`). The rule is one implementation in `@akp/contracts` (`person-token-governance.ts`). The former `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow` override is removed; an MCP server started with it fails at startup.
 
-`akp_answer` returns statements that each cite an exact span. It uses reviewed knowledge only by default (`minimumTrust: HUMAN_REVIEWED`); every citation reports its document's trust tier, and `CITES_UNREVIEWED_SOURCES` marks an answer that rests on unreviewed documents. A cited quote proves the text exists, not that it is governed policy.
+### Issue an agent principal
+
+A person with `workspace:manage-agents` issues the principal from a session they own, then gives the agent only the returned token:
+
+```bash
+# 1. Open a workspace session for the agent's task (person's token).
+curl -sS -X POST "$AKP_API_URL/v1/sessions" \
+  -H "authorization: Bearer $AKP_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"purpose":"Answer finance questions","spaceId":"<space>","vaultId":"<vault>","contextBudget":4096}'
+
+# 2. Issue the agent principal for that session (one-time token in the response).
+curl -sS -X POST "$AKP_API_URL/v1/sessions/<session-id>/agent-processes" \
+  -H "authorization: Bearer $AKP_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"label":"Finance assistant","durationMinutes":240,"allowedActions":["workspace:read","workspace:claim","workspace:handoff","workspace:event:append","knowledge:read","knowledge:propose"]}'
+
+# 3. Run the MCP server (or any client) with the agent's token, never the person's.
+AKP_API_TOKEN=<agent-token> node apps/mcp/dist/apps/mcp/src/server.js
+```
+
+The token expires after `durationMinutes` (5 to 720), is bound to the session's vault and stops working when the issuing person's principal is revoked; `POST /v1/agent-processes/{id}/revoke` revokes it earlier. An agent proposes changes (`akp_propose_knowledge_change`, workspace promotion); a person reviews and publishes them in the Web console.
+
+### Per-member agents on a shared vault
+
+Each member of a team issues and owns their own agents; agents of different members work in the same vault and session side by side. The rules are enforced by the API and the database, not by the console:
+
+- **Owner.** The member who issues an agent owns it (`principal.userId`). Its claims (`ownerId` and `ownerPrincipalId`), workspace events (`actor_id` and `actor_principal_id`), handoffs (`fromUserId`/`fromPrincipalId`, `toUserId`/`toPrincipalId`), proposals (review `author_id` and `author_principal_id`, migration 115) and audit events (`actor_id` and `principal_id`) name both the agent and its owner.
+- **Never more than the owner.** Every requested action must be covered by the owner's current permissions on the whole vault, through the credential that issues it: workspace actions and `knowledge:read` need `knowledge:read`, `knowledge:propose` needs `knowledge:propose`. Otherwise issuance fails with 403 `AGENT_ACTION_EXCEEDS_OWNER` and lists the refused actions; a viewer can issue an agent that reads, not one that proposes.
+- **Follows the owner.** Every agent request is checked against the owner's current memberships, so reducing the owner's role narrows the agent on its next request (for example, it can no longer propose). Removing the owner from the vault, or setting a role without read access, revokes every agent the owner holds on it in the same transaction (`PrincipalRevoked` with `authority: OWNER_ACCESS_REMOVED`). Administrators make these changes with `POST /v1/operator/team/vaults/{vaultId}/members/{userId}/access` (`{"role":"VIEWER"}`) and `.../remove`, or on the team page.
+- **Who sees and revokes what.** A member lists their own agents and the sessions they may issue from with `GET /v1/agent-processes` and revokes only their own (another member's agent answers 404 `AGENT_PROCESS_NOT_FOUND`). An administrator sees every member's agents on the vaults they administer, grouped by owner, in `GET /v1/operator/team` and revokes any of them with `POST /v1/operator/team/credentials/{id}/revoke`.
+
+To hand work from your agent to a teammate's agent, add the teammate to the session, let them issue their agent in it, and hand off with both the person and the agent:
+
+```bash
+curl -sS -X POST "$AKP_API_URL/v1/sessions/<session-id>/claims/handoff" \
+  -H "authorization: Bearer $AGENT_A_TOKEN" -H 'content-type: application/json' \
+  -d '{"workKey":"task:boundary","toUserId":"<member-b>","toPrincipalId":"<agent-b>","fencingToken":1,"summary":"Boundary located; propose the note.","completed":["Located the boundary."],"remaining":["Propose the note."],"blockers":[],"changedResourceRefs":[],"evidenceRefs":[],"testOutcomes":[],"questions":[]}'
+```
+
+Agent B then finds the claim and its fencing token in `GET /v1/workspace/handoffs/inbox`. In the Web console, "Mis agentes" (`/agents`) issues and revokes a member's own agents and shows the token once; the team page (`/admin/team`) lists agents by owning member and changes or removes a member's vault access. The integration test `apps/api/test/per-member-agents.integration.test.ts` runs this whole journey with two members.
+
+`akp_answer` returns statements that each cite an exact span. It uses reviewed knowledge only by default (`minimumTrust: HUMAN_REVIEWED`); every citation reports its document's trust tier, and `CITES_UNREVIEWED_SOURCES` marks an answer that rests on unreviewed documents. A cited quote proves the text exists, not that it is governed policy. When the cited documents include a reviewed and an unreviewed one that review or assurance recorded as contradicting each other (an unresolved contradiction cluster), the answer text ends with a fixed sentence in the request language that names both and which one is reviewed, the response lists them under `sourceConflicts`, and `CITES_CONFLICTING_SOURCES` is added; the application writes that sentence after verification, not the model.
+
+Search hits and context packet sections (full and compact) carry the source screening of their document (`screening.outcome`: `CLEAR`, `FLAGGED` with a reason, or `NOT_SCREENED`). `flaggedSources: EXCLUDE` leaves flagged documents out of Search and Context alike, and an agent principal always gets at least its knowledge base's floor.
 
 Authorization is checked before retrieval expands through graph, vector or federation channels. A context revision pin does not broaden access.
 

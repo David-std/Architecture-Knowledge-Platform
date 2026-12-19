@@ -8,12 +8,11 @@ flowchart BT
   Application --> Domain["@akp/domain"]
   Retrieval["@akp/retrieval"] --> Contracts
   Compiler["@akp/compiler"] --> Contracts
-  Policy["@akp/policy"] --> Contracts
-  Graph["@akp/graph"] --> Domain
   Postgres["@akp/postgres"] --> Domain
   Postgres --> Contracts
   Indexing["@akp/indexing"] --> Retrieval
   Indexing --> Postgres
+  VaultImporter["@akp/vault-importer"] --> Indexing
   API["apps/api"] --> Application
   API --> Retrieval
   API --> Postgres

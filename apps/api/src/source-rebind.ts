@@ -60,7 +60,7 @@ export interface SourceReboundDecision {
 }
 
 export interface SourceRebindResult {
-  schemaVersion: "akp.s2.source-rebind.v1";
+  schemaVersion: "akp.source-rebind.v2";
   status: "SOURCE_BYTES_CHECKED_SEMANTIC_SUFFICIENCY_NOT_MEASURED";
   querySha256: string;
   scopeSha256: string;
@@ -84,7 +84,7 @@ export function rebindAdmissionToSource(
   source: AuthorizedSourceSnapshot,
 ): SourceRebindResult {
   if (
-    observation.schemaVersion !== "akp.s2.admission-shadow.v1" ||
+    observation.schemaVersion !== "akp.admission-shadow.v2" ||
     observation.status !==
       "ACTUAL_APPLICATION_ADMISSION_DECISION_NOT_GOLD_SCORED" ||
     observation.gateAccepted !== false ||
@@ -192,7 +192,7 @@ export function rebindAdmissionToSource(
     },
   );
   return {
-    schemaVersion: "akp.s2.source-rebind.v1",
+    schemaVersion: "akp.source-rebind.v2",
     status: "SOURCE_BYTES_CHECKED_SEMANTIC_SUFFICIENCY_NOT_MEASURED",
     querySha256: observation.querySha256,
     scopeSha256: observation.scopeSha256,

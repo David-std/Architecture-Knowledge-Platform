@@ -6,7 +6,7 @@
 Copy-Item .env.example .env
 pnpm install --frozen-lockfile --strict-peer-dependencies
 docker compose up -d --build --wait postgres minio extractor
-pnpm db:migrate
+pnpm akp-operator db migrate
 pnpm verify:runtime
 docker compose ps
 ```
@@ -33,12 +33,67 @@ pnpm --filter @akp/web dev
 `/health/liveness` confirms the API process. `/health/readiness` checks required
 runtime dependencies. Development infrastructure binds to loopback by default.
 
+## Operator entry point
+
+AKP has two command-line entry points with different authority:
+
+- `pnpm akp ...` is an API client. It uses `AKP_API_URL` and `AKP_API_TOKEN`,
+  never reads `DATABASE_URL`, and is subject to the same authentication,
+  membership and path scope as Web and MCP. `pnpm boundaries` fails if any
+  client module imports `@akp/postgres`, `@akp/vault-importer`,
+  `@akp/git-store` or `@akp/object-store` (`cli-client-must-use-api` in
+  `dependency-cruiser.cjs`).
+  A person's API token never runs a governance action: review submission,
+  revision and decisions (`akp review <id> --decision`), source submission and upload
+  (`akp ingest`), re-indexing and evaluation or benchmark runs (`akp eval`)
+  return `403 PERSON_TOKEN_GOVERNANCE_DENIED`. A person runs them in the Web
+  console after signing in (a Web session, which an API token cannot open);
+  an agent uses its own principal
+  (`POST /v1/sessions/{id}/agent-processes`, see the
+  [agent integration guide](../guides/agent-integration.md#issue-an-agent-principal)),
+  which may read, work in its session and propose, not decide reviews. Reads
+  and other writes with the CLI are unchanged.
+- `pnpm akp-operator ...` (`apps/cli/src/operator/`) is the node operator's
+  entry point for work that intentionally needs the node's own database or
+  filesystem. It acts with the database credential, below API authorization,
+  so run it on the node itself.
+
+`akp-operator` requires an explicit `DATABASE_URL` and refuses a database host
+other than loopback (`localhost`, `127.0.0.0/8`, `::1`) or a local socket with
+`OPERATOR_REMOTE_DATABASE_REFUSED`. Pass `--allow-remote-database` only when the
+target is deliberately the node's own database under another name, such as the
+`postgres` service inside the Team Node compose network.
+
+| Command                              | Why it needs the database or node filesystem                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.     |
+| `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.             |
+| `akp-operator user set-password`     | Sets a person's Web console password; no one can sign in before it is set.        |
+| `akp-operator user link-oidc`        | Binds an identity provider subject to an existing user for OIDC sign-in.          |
+| `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.                |
+| `akp-operator vault status` / `diff` | Looks up import runs by the node's canonical vault path.                          |
+| `akp-operator vault grant-access`    | Bootstraps vault membership; an imported vault is otherwise reachable by no one.  |
+| `akp-operator reconcile quarantine`  | Appends an audited terminal disposition for a quarantined outbox event.           |
+| `akp-operator reconcile ingest`      | Appends an audited terminal disposition for a failed ingest job.                  |
+| `akp-operator doctor`                | Reads revision parity, index, outbox, backup and process state across the node.   |
+| `akp-operator repository check`      | Inspects the managed Git repository on disk (refs, objects, HEAD, `gc.pid`).      |
+| `akp-operator repository maintain`   | Prunes finished drafts and runs gc under the repository's maintenance lock.       |
+| `akp-operator repository repair`     | Repairs what an interrupted gc leaves (missing refs directories, stale `gc.pid`). |
+
+Everything else uses the API. `akp vault register` calls `POST /v1/vaults`
+(admin, whole-space grant), which grants the registering principal ADMIN access
+and writes a `vault.register` audit event; `akp vaults` lists the vaults the
+credential can read. The historical source-Markdown recovery
+(`pnpm backfill:source-markdown`, below) still runs from `scripts/` because it
+reuses the worker's artifact rendering; it is the one remaining direct-database
+tool outside this entry point.
+
 ## Provision scoped credentials
 
 ```powershell
 $env:AKP_API_TOKEN = '<private-random-token-at-least-24-characters>'
 $env:AKP_API_TOKEN_SCOPES = '{"spaces":[{"spaceId":"00000000-0000-0000-0000-000000000003","pathPrefix":null,"permissions":["knowledge:read","source:read"]}]}'
-pnpm auth:provision
+pnpm akp-operator token provision
 ```
 
 `AKP_API_TOKEN_SCOPES` must contain explicit space entries. A `pathPrefix` may
@@ -46,10 +101,46 @@ be `null` only when the token genuinely needs whole-space access. Evaluation,
 administration and rebuild operations that aggregate a full space require a
 whole-space grant; do not give `admin` to a path-scoped token.
 
-MCP, CLI and automation use the bearer token. The Web UI exchanges it at
-`/login` for an opaque HttpOnly session and paired CSRF boundary. Current
-membership and path scope are re-evaluated rather than trusting a stale client
-snapshot.
+MCP, CLI and automation use the bearer token. API tokens are for
+programmatic access only: they never open a Web session.
+
+## First run: sign in to the Web console
+
+A Web (human) session is created only by interactive sign-in. Before anyone
+can use the console, the operator sets a local password for each person:
+
+```powershell
+pnpm akp-operator user set-password --email admin@localhost
+```
+
+The command prompts twice without echo (or reads the first line of piped
+standard input); it never accepts the password as an argument. The password
+must have at least 12 characters (a passphrase works well), must not be a
+common password and must not contain the e-mail name. Setting a password
+revokes that person's open Web sessions and clears a sign-in lockout, so the
+same command is the recovery path for a forgotten password or a locked
+account. The seeded local administrator is `admin@localhost`.
+
+Open `/login`, enter the e-mail and password, and the API opens an opaque
+HttpOnly, `SameSite=Strict` session (`Secure` over HTTPS or with
+`AKP_COOKIE_SECURE=true`) with a paired CSRF token for writes. Signing in
+again replaces the browser's previous session. A session ends after
+`AKP_WEB_SESSION_IDLE_MINUTES` without use (default 30) or
+`AKP_WEB_SESSION_ABSOLUTE_MINUTES` after sign-in (default 480, at most 720).
+The session carries the person's memberships at sign-in and is re-intersected
+with current memberships on every request, so a revoked or narrowed membership
+takes effect at once; a newly granted one after the next sign-in.
+
+Five failed attempts for one e-mail lock it for 30 seconds, doubling with each
+further failure up to 15 minutes; twenty failures from one client address lock
+that address the same way. An unknown e-mail is answered and throttled exactly
+like a wrong password. The Web console forwards the client address in
+`X-Forwarded-For`; the API trusts it only from `AKP_TRUST_PROXY` peers
+(loopback by default). Every attempt is recorded in `authentication_events`
+and a successful sign-in also as the audit event `web_session.create`.
+
+Teams can add OIDC sign-in; see the
+[enterprise deployment guide](../guides/enterprise-deployment.md#web-sign-in).
 
 ## Import and inspect a vault
 
@@ -59,12 +150,12 @@ a platform default.
 ```powershell
 $env:AKP_VAULT_PATH = 'D:\Knowledge\my-vault'
 
-pnpm akp vault import `
+pnpm akp-operator vault import `
   --vault-path $env:AKP_VAULT_PATH `
   --read-only `
   --report-dir reports\migration
 
-pnpm akp vault status `
+pnpm akp-operator vault status `
   --vault-path $env:AKP_VAULT_PATH
 ```
 
@@ -91,6 +182,19 @@ Invoke-RestMethod http://127.0.0.1:8090/v1/capabilities
 Provider availability is configuration-dependent. Deterministic parsing remains
 a fallback; optional structured/OCR/multimedia providers must report explicit
 availability or degradation rather than fabricated results.
+
+Every ingest stage runs under a timeout: 15 minutes for `RECEIVED` (raw
+capture), 30 minutes for `NORMALIZING` (extraction) and `ANALYZING`
+(compilation), 10 minutes for `PLANNED` and `DRAFTED`, 5 minutes for `HASHED`
+and `VALIDATING`, 1 minute for `STORED`. `AKP_INGEST_STAGE_TIMEOUT_MS` replaces
+all of them with one value. The worker renews a job's lease only while its stage
+is within that timeout, and never past the stage deadline plus 30 seconds. A
+stage that exceeds it fails the attempt with `STAGE_TIMEOUT` (its extractor
+request is cancelled and its Git processes are killed) and is retried until
+`max_attempts`. Every Git process AKP starts is killed after
+`AKP_GIT_COMMAND_TIMEOUT_MS` (default 120000). A job that meets repository
+maintenance (`REPOSITORY_MAINTENANCE_IN_PROGRESS`) or a busy or damaged managed
+repository is released for a later attempt without spending one.
 
 ## Search and build bounded context
 
@@ -232,12 +336,40 @@ audited and never changes the document's trust. Profiles may describe each
 kind in one line (`knowledgeKinds.<kind>.description`), which the classifier
 sees.
 
+Each proposed kind shows the passage of the document that supports it. The
+worker keeps a passage only when it is found verbatim in the extracted text,
+so a reviewer can trust that the quoted words are the source's own.
+
+A source's own data policy binds the classifier. A source ingested with
+`modelResidency: LOCAL_ONLY` (or `documentIntelligence.privacyPolicy:
+LOCAL_ONLY`), with `ORG_APPROVED`, or with `documentIntelligence.costPolicy:
+NO_PAID` is never sent to a hosted classifier, and a profile may require a
+local one with a `DOCUMENT_CLASSIFIER` entry in `modelRoleConstraints`. Such
+sources show **No enviado al clasificador** with the reason; assign a local
+model to classify them. Compare options with
+`tsx scripts/document-classification-benchmark.ts` on
+`evals/generic/document-classification`.
+
 ## Rebuild derived projections
+
+Re-indexing is a governance action, so it runs in a Web session, not with
+an API token (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
+a Web session. Use the console's rebuild action, or sign in as the admin person
+with their password, as the console does, and use the session and CSRF tokens:
 
 ```powershell
 $spaceId = '00000000-0000-0000-0000-000000000003'
+$credential = Get-Credential -Message 'AKP Web console sign-in'
+$signIn = @{
+  email = $credential.UserName
+  password = $credential.GetNetworkCredential().Password
+} | ConvertTo-Json
+$login = Invoke-WebRequest -Method Post -ContentType application/json -Body $signIn `
+  -Uri "$env:AKP_API_URL/v1/auth/sign-in/password"
+$session = ([regex]'akp_session=([^;]+)').Match($login.Headers['Set-Cookie'] -join ';').Groups[1].Value
 $headers = @{
-  Authorization = "Bearer $env:AKP_API_TOKEN"
+  Authorization = "Bearer $session"
+  'X-CSRF-Token' = ($login.Content | ConvertFrom-Json).csrfToken
   'Idempotency-Key' = "runbook-reindex-$([guid]::NewGuid())"
 }
 $body = @{
@@ -249,7 +381,8 @@ Invoke-RestMethod -Method Post -ContentType application/json -Body $body `
   -Headers $headers -Uri "$env:AKP_API_URL/v1/reindex"
 ```
 
-Use an admin token with `pathPrefix: null` for the target space. Rebuild is an
+Use an admin token with `pathPrefix: null` for the target space. Revoke the
+session afterwards with `POST /v1/auth/session/revoke` (same headers). Rebuild is an
 explicit repair operation; normal publication and rollback use durable
 incremental projection events. Inspect revision parity through the index/health
 surfaces after completion.
@@ -265,16 +398,120 @@ review reconciliation operation. Do not manually guess or rewrite an ambiguous
 main revision. Recovery is idempotent and fails closed when attribution is not
 safe.
 
+## Managed repository maintenance and repair
+
+Each draft is only a `draft/<id>` branch. Its commits are written with Git
+plumbing (a private temporary index, blobs written into the object store and a
+compare-and-swap ref update), so a pending draft keeps no worktree and the cost
+of drafting and publishing stays flat however many reviews are pending
+(`pnpm benchmark:draft-scale -- --drafts 2000` measures it). Publishing,
+rejecting or revising a review removes its branch, and so does a job that fails
+for good after drafting.
+
+Earlier versions kept one linked worktree per draft under
+`<AKP_MANAGED_REPO>-drafts/`, which made every Git operation slower as pending
+drafts accumulated. Those drafts keep working (publication reads the branch),
+and `repository maintain` migrates them: it removes a legacy draft worktree only
+when its branch is exactly its HEAD and `git status` shows nothing uncommitted
+or untracked, keeps the branch, and reports any worktree it kept
+(`legacyWorktreesKept`, with the reason such as `UNCOMMITTED_CHANGES`). Run it
+once after upgrading, repeating while `legacyWorktreesRemaining` is above zero.
+
+AKP never lets Git run gc or maintenance automatically in the managed
+repository: it writes `gc.auto=0` and `maintenance.auto=false` into the
+repository when it creates or opens it, and passes `-c gc.auto=0 -c
+maintenance.auto=false` on every Git command. An automatic gc started in the
+middle of an ingestion with thousands of drafts can hold Git's locks for a long
+time and, interrupted, leave the repository without its `refs` directory.
+
+Run housekeeping explicitly instead:
+
+```powershell
+pnpm akp-operator repository check
+pnpm akp-operator repository maintain --prune-limit 500
+```
+
+`maintain` takes the repository's maintenance lock: it refuses with
+`REPOSITORY_BUSY_DRAFTS` while a draft is being created, written or removed, and
+with `REPOSITORY_BUSY_PUBLICATION` while a publication, rollback or backup holds
+the publication lock. While it runs, workers defer drafts without spending an
+attempt, API proposals wait up to 30 seconds, and approvals return
+`PUBLICATION_LOCKED`. It first migrates at most `--prune-limit` legacy draft
+worktrees as described above, then removes at most `--prune-limit` draft
+branches that no pending, changes-requested or publishing review and no
+in-flight ingest job still needs, then runs `git gc` in the foreground (killed
+after `--gc-timeout-ms`, default 30 minutes) and checks the repository again.
+
+Schedule it when ingestion is quiet: nightly (for example a Windows Task
+Scheduler task or a cron entry running `pnpm akp-operator repository maintain`
+on the node), and after any ingestion of more than about a thousand documents.
+A run that reports `draftsRemaining` above zero can simply be repeated.
+
+### Damaged repository
+
+The worker checks the managed repository before it claims work. When the
+repository is damaged it exits with code 1 and a JSON line such as
+`{"level":"error","code":"MANAGED_REPOSITORY_DAMAGED","problems":["REFS_DIRECTORY_MISSING"]}`
+instead of failing every job; a damage found during a stage releases the job
+without spending an attempt and stops the worker the same way. Approvals answer
+503 `MANAGED_REPOSITORY_DAMAGED` (or `MANAGED_REPOSITORY_BUSY` while a gc runs)
+before the review is claimed, so the review stays pending rather than entering
+publication recovery.
+
+| Problem                        | Meaning                                               |
+| ------------------------------ | ----------------------------------------------------- |
+| `REFS_DIRECTORY_MISSING`       | `.git/refs` is gone; Git no longer sees a repository. |
+| `REFS_HEADS_DIRECTORY_MISSING` | `.git/refs/heads` is gone.                            |
+| `REFS_TAGS_DIRECTORY_MISSING`  | `.git/refs/tags` is gone.                             |
+| `STALE_GC_PID`                 | A gc left `.git/gc.pid` and its process is gone.      |
+| `GC_IN_PROGRESS`               | A gc is running now (`MANAGED_REPOSITORY_BUSY`).      |
+| `HEAD_MISSING`                 | `.git/HEAD` is gone: restore from backup.             |
+| `OBJECTS_DIRECTORY_MISSING`    | `.git/objects` is gone: restore from backup.          |
+| `GIT_DIRECTORY_MISSING`        | `.git` is missing or unreadable: restore from backup. |
+
+To repair what an interrupted gc leaves, stop the workers and run:
+
+```powershell
+pnpm akp-operator repository check
+pnpm akp-operator repository repair
+pnpm akp-operator repository check
+```
+
+`repair` recreates the empty `.git/refs/heads` and `.git/refs/tags` directories
+and removes a `gc.pid` whose process is gone, then verifies that `main`
+resolves. Branches survive because gc had already packed them into
+`.git/packed-refs`. It refuses any other problem, and a running gc: wait for the
+gc, or restore the managed repository from the last backup (see below). The
+manual equivalent is to create `.git\refs\heads` and `.git\refs\tags`, delete
+`.git\gc.pid` and run `git -C $env:AKP_MANAGED_REPO config gc.auto 0`. Then
+restart the workers; jobs deferred by the damage resume with their attempts
+intact. Reviews that already entered `PUBLICATION_RECOVERY_REQUIRED` follow the
+review reconciliation above.
+
 ## Schema, lint, Error Book and audit
 
 ```powershell
-pnpm akp schema dry-run --version 1.1 --require id type status
+pnpm akp schema dry-run --space-id <space-uuid> --vault-id <vault-uuid> --file candidate-profile.json
 pnpm akp lint run --trigger MANUAL
 ```
 
-Schema dry-run is read-only. Error Book entries can become regression evals;
+Schema dry-run checks a complete candidate KnowledgeProfile file against the
+vault corpus (`akp profile dry-run` is the same command). It records an
+inactive profile revision and its validation evidence and leaves the corpus
+unchanged; activation is a separate reviewed step. Error Book entries can become regression evals;
 audit views remain scope-controlled. Resolve recurring failures only after
 verification evidence exists.
+
+## Provider usage record
+
+Record which optional providers this deployment configures and uses. With the stack running and an admin token:
+
+```powershell
+$env:AKP_OPERATOR_TOKEN = "<admin token>"
+node scripts/report-deployment-provider-usage.mjs --env-file .env --extractor-url http://127.0.0.1:8090 --api-url http://127.0.0.1:8080
+```
+
+The report lands in `reports/local/deployment-provider-usage.{json,md}` (ignored by Git) and holds names, counts and local/remote endpoint classes only. API counters reset when the API restarts; extraction counts come from the job history. See [provider activation](../architecture/provider-activation.md).
 
 ## Backup and managed-Git restore
 
@@ -302,8 +539,30 @@ table, validates migration parity, restores the Git bundle into a new repository
 and proves that searchable derived state can be rebuilt. Vector, graph,
 community and context-packet projections are rebuildable rather than canonical;
 after a real restore run `REBUILD_DERIVED_PROJECTIONS`, then use
-`pnpm akp doctor --format human` to verify revision parity, index health,
+`pnpm akp-operator doctor --format human` to verify revision parity, index health,
 connectors, federation peers and backup recency before normal traffic resumes.
+
+### What a restore rebuilds, and from what
+
+A restore never needs a second writer kept alive for compatibility: every
+derived projection is rebuilt by the same code that maintains it day to day.
+
+| State                                                                                                                                                                                                            | Authority                            | After a restore                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Managed knowledge                                                                                                                                                                                                | Git bundle                           | Restored from the bundle; each managed document's `content_hash` must equal its file at the bundle's HEAD.                                                                                               |
+| Imported vault documents                                                                                                                                                                                         | The operator's read-only vault files | Re-import with `reimportVault: true` on `POST /v1/reindex` (or `akp-operator vault import`).                                                                                                             |
+| Work state: reviews, sources and artifacts, workspace sessions, claims and handoffs, connector registrations, events, objects and tombstones, checkpoints, classifications and screenings (including `WITHHELD`) | PostgreSQL dump                      | Restored as-is; the rebuild writes none of it.                                                                                                                                                           |
+| Raw source bytes                                                                                                                                                                                                 | MinIO archive                        | Restored as-is.                                                                                                                                                                                          |
+| Knowledge units (superseded editions, source attribution), relations, lexical and BM25 columns, the index marker, vector generations, communities, context packets                                               | Derived                              | `REBUILD_DERIVED_PROJECTIONS`. Source attribution comes from the frontmatter artifact, else from the published review that changed only that document, so it survives even when every unit row was lost. |
+
+A rebuild advances the vault's index revisions, so workspace sessions pinned
+before it must refresh their context before a handoff or promotion (the API
+answers `CONTEXT_REVISION_CHANGED` until they do).
+
+`packages/vault-importer/test/projection-restore-rebuild.integration.test.ts`
+seeds an imported and a managed vault with work state, deletes every derived
+projection, rebuilds as above and asserts the same units, relations, vectors,
+index marker and communities, and unchanged work state.
 
 ## Open an imported vault in Obsidian
 
@@ -353,7 +612,18 @@ uv run --locked --extra docling-cpu python -c "import torch; print(torch.__versi
 
 Select `docling-cpu` on every `uv run` that needs this environment. It installs the optional Docling provider and pins the same Torch, TorchVision and Docling Core versions as the existing provider lock, with CPU wheels on Linux and Windows. The [explicit PyTorch index](https://docs.astral.sh/uv/guides/integration/pytorch/#configuring-accelerators-with-optional-dependencies) is scoped to those packages. Provider selection remains an explicit extractor configuration decision.
 
-The CPU profile conflicts with the normal `docling` and `marker` extras to prevent mixing incompatible accelerator sources. Use the normal profile for the existing accelerator setup; base installation still excludes heavyweight providers. CI selects the CPU profile for native Docling and OCR tests and asserts `torch.version.cuda is None` before extraction.
+The CPU profile conflicts with the plain `docling` extra to prevent mixing incompatible accelerator sources. `docling-cpu` is the documented Docling profile: CI and the document-intelligence benchmark select it and assert `torch.version.cuda is None` before extraction. Do not use the plain `docling` extra for a distributed image, a shared environment or benchmark evidence: on Linux it installs PyTorch from PyPI, which pulls NVIDIA's proprietary CUDA libraries (see the [third-party license audit](../architecture/third-party-license-audit.md)). It remains only for an operator's own GPU host, where that operator accepts NVIDIA's terms. The base installation still excludes heavyweight providers.
+
+### Model downloads
+
+Docling and the visual channel download model weights on first use; AKP requests each one at a fixed revision so that a rebuild fetches the same files the license audit recorded:
+
+- Docling's layout model `docling-project/docling-layout-heron` is pinned by the extractor (`DOCLING_LAYOUT_REVISION` in `apps/extractor/app/adapters/optional.py`) for PDF and image conversion. If a Docling upgrade changes its default layout repository, conversion fails closed with `DOCLING_LAYOUT_MODEL_UNPINNED` until the new model is audited and pinned.
+- RapidOCR, Docling's automatic OCR engine, downloads PP-OCR files from URLs under the locked `rapidocr` release tag, each listed with a SHA-256 in that release. Upgrading `rapidocr` in `uv.lock` is what changes them.
+- TableFormer comes from `docling-project/docling-models` at the tag the locked Docling release requests.
+- The visual encoder defaults to `google/siglip2-base-patch16-224` at commit `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`. `AKP_VISUAL_MODEL_REVISION` overrides it; another `AKP_VISUAL_MODEL` has no default commit, so set its revision explicitly.
+
+With `AKP_LOCAL_FILES_ONLY=true` the visual encoder loads only files already in the Hugging Face cache.
 
 ## Recover missing or corrupt historical source projections
 
@@ -377,7 +647,7 @@ redaction pass validation.
    artifact as incident evidence and verify the original file's SHA matches
    the immutable `sources.sha256` and the object-store object. Only an
    authorized operator may explicitly resubmit the verified original via
-   `POST /v1/ingest` with exact `expectedSha256`, the same vault and
+   `POST /v1/ingest`, in a Web session (not with an API token), with exact `expectedSha256`, the same vault and
    `REVIEW_REQUIRED` policy. The existing worker re-extracts and records
    provider events; publication still requires the normal human review.
    If source bytes cannot be verified or the extractor is unavailable,

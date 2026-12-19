@@ -144,14 +144,172 @@ describe("external work source connectors", () => {
     });
   });
 
+  it("reads every existing Linear issue on the first pull, without a checkpoint", async () => {
+    const filters: unknown[] = [];
+    const fetchImpl = vi.fn(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        filters.push(JSON.parse(String(init?.body)).variables.filter);
+        return jsonResponse({
+          data: {
+            issues: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      },
+    );
+    const connector = new LinearSourceConnector({
+      authorizationHeader: "test-only-key",
+      endpoint: "https://linear.invalid/graphql",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    await collect(
+      connector.pull({
+        scope: {},
+        target: { kind: "OPAQUE_CURSOR", value: "2026-09-28T06:00:00.000Z" },
+        pageSize: 50,
+      }),
+    );
+    expect(filters).toEqual([
+      { updatedAt: { lte: "2026-09-28T06:00:00.000Z" } },
+    ]);
+  });
+
+  it("includes archived Linear issues only in incremental pulls and maps them as deletions", async () => {
+    const requests: Array<{
+      query: string;
+      variables: Record<string, unknown>;
+    }> = [];
+    const fetchImpl = vi.fn(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        requests.push(JSON.parse(String(init?.body)));
+        return jsonResponse({
+          data: {
+            issues: {
+              nodes: [
+                {
+                  id: "lin-archived",
+                  identifier: "ENG-30",
+                  title: "Archived issue",
+                  updatedAt: "2026-09-28T05:00:00.000Z",
+                  archivedAt: "2026-09-28T05:10:00.000Z",
+                  trashed: false,
+                  team: { id: "team-1", key: "ENG" },
+                },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      },
+    );
+    const connector = new LinearSourceConnector({
+      authorizationHeader: "test-only-key",
+      endpoint: "https://linear.invalid/graphql",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    const target = {
+      kind: "OPAQUE_CURSOR" as const,
+      value: "2026-09-28T06:00:00.000Z",
+    };
+    await collect(connector.pull({ scope: {}, target }));
+    const incremental = await collect(
+      connector.pull({
+        scope: {},
+        from: { kind: "OPAQUE_CURSOR", value: "2026-09-27T00:00:00.000Z" },
+        target,
+      }),
+    );
+    expect(
+      requests.map((request) => request.variables.includeArchived),
+    ).toEqual([false, true]);
+    expect(requests[0]?.query).toContain("trashed archivedAt");
+    expect(incremental).toEqual([
+      expect.objectContaining({
+        objectId: "lin-archived",
+        operation: "DELETE",
+        sourceVersion: "2026-09-28T05:10:00.000Z",
+        metadata: expect.objectContaining({
+          trashed: false,
+          archivedAt: "2026-09-28T05:10:00.000Z",
+        }),
+      }),
+    ]);
+    expect(incremental[0]).not.toHaveProperty("title");
+    expect(incremental[0]).not.toHaveProperty("content");
+  });
+
+  it("reads Linear trash state on point reads and returns null only for absence", async () => {
+    const responses = [
+      {
+        issue: {
+          id: "lin-trashed",
+          identifier: "ENG-31",
+          title: "Trashed issue",
+          updatedAt: "2026-09-28T05:00:00.000Z",
+          archivedAt: null,
+          trashed: true,
+        },
+      },
+      {
+        issue: {
+          id: "lin-live",
+          identifier: "ENG-32",
+          title: "Live issue",
+          updatedAt: "2026-09-28T05:00:00.000Z",
+          archivedAt: null,
+          trashed: false,
+        },
+      },
+      { issue: null },
+    ];
+    const queries: string[] = [];
+    const fetchImpl = vi.fn(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        queries.push(JSON.parse(String(init?.body)).query);
+        return jsonResponse({ data: responses.shift() });
+      },
+    );
+    const connector = new LinearSourceConnector({
+      authorizationHeader: "test-only-key",
+      endpoint: "https://linear.invalid/graphql",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    const trashed = await connector.fetchById({
+      scope: {},
+      objectId: "lin-trashed",
+    });
+    expect(trashed).toMatchObject({
+      operation: "DELETE",
+      // Without an archive timestamp the deletion keeps the last edit version;
+      // the inbox resolves an equal version in favor of the deletion.
+      sourceVersion: "2026-09-28T05:00:00.000Z",
+      metadata: { trashed: true, archivedAt: null },
+    });
+    await expect(
+      connector.fetchById({ scope: {}, objectId: "lin-live" }),
+    ).resolves.toMatchObject({ operation: "UPSERT", title: "Live issue" });
+    await expect(
+      connector.fetchById({ scope: {}, objectId: "lin-gone" }),
+    ).resolves.toBeNull();
+    expect(queries[0]).toContain("trashed archivedAt");
+  });
+
   it("maps Linear GraphQL issues and advances cursor pagination without write-back", async () => {
     const fetchImpl = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body)) as {
-          variables: { after: string | null; from: string | null };
+          variables: {
+            after: string | null;
+            filter: { updatedAt: { gt?: string; lte: string } };
+          };
         };
         if (body.variables.after === null) {
-          expect(body.variables.from).toBe("2026-09-26T23:55:00.000Z");
+          expect(body.variables.filter.updatedAt).toEqual({
+            gt: "2026-09-26T23:55:00.000Z",
+            lte: "2026-09-28T06:00:00.000Z",
+          });
           return jsonResponse({
             data: {
               issues: {
@@ -220,7 +378,7 @@ describe("external work source connectors", () => {
     expect(connector.describe()).toMatchObject({
       replication: "REFERENCE",
       dataResidency: "EXTERNAL",
-      deletionPropagation: "NONE",
+      deletionPropagation: "TOMBSTONE",
       incremental: { cursor: true, webhook: false },
       rateLimit: { kind: "DECLARED", requestsPerMinute: 40 },
     });

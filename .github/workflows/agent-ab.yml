@@ -101,13 +101,13 @@ jobs:
             if [ "${attempt}" -lt 3 ]; then sleep $((attempt * 5)); fi
           done
           exit 1
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Provision registered public product corpus and least-privilege token
         shell: bash
         run: |
           pnpm exec tsx scripts/provision-agent-ab-fixture.ts \
             > "reports/ci/fixture-${{ matrix.kind }}-${{ matrix.shard }}.log" 2>&1
-          pnpm auth:provision \
+          pnpm akp-operator token provision \
             > "reports/ci/auth-${{ matrix.kind }}-${{ matrix.shard }}.log" 2>&1
       - name: Start isolated AKP API
         shell: bash

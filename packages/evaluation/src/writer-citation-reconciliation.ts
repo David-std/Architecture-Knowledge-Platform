@@ -35,7 +35,7 @@ export interface WriterCitationReconciliation {
  * must have a distinct, matching source-bound review; no score, hit ranking,
  * repair, or partial support is promoted into answer authority.
  *
- * This does not replace assessS2CompleteAnswer, which separately checks
+ * This does not replace assessCompleteAnswer, which separately checks
  * claim coverage, context, atomicity, consistency and completeness.
  */
 export function reconcileWriterCitations(

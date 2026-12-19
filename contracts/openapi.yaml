@@ -1,18 +1,21 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.2.0
+  version: 0.4.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
-    it. POST /v1/auth/session is intentionally exempt because it creates a
-    Set-Cookie response that cannot be safely replayed. Agent-process credential
+    it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
+    routes) are intentionally exempt because they create a Set-Cookie
+    response that cannot be safely replayed. Agent-process credential
     issuance is also exempt because its raw token is returned exactly once and
     is never stored in replayable plaintext form.
   description: >
     HTTP contract for the routes registered by the current Fastify runtime.
-    All /v1 operations require a scoped bearer API token or an unexpired
-    HttpOnly web session and enforce the permission recorded in
-    x-akp-permission. Session-authenticated writes also require X-CSRF-Token.
+    All /v1 operations except the sign-in routes require a scoped bearer API
+    token or an unexpired HttpOnly web session and enforce the permission
+    recorded in x-akp-permission. A web session is created only by
+    interactive sign-in (local password or OIDC), never from an API token.
+    Session-authenticated writes also require X-CSRF-Token.
 servers:
   - url: http://127.0.0.1:8080
     description: Local development default
@@ -79,6 +82,96 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
+  /v1/auth/methods:
+    get:
+      tags: [Authentication]
+      operationId: listSignInMethods
+      security: []
+      description: >
+        Interactive sign-in methods the Web console offers. Password sign-in
+        is always available; OIDC only when an issuer is configured.
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+  /v1/auth/sign-in/password:
+    post:
+      tags: [Authentication]
+      operationId: signInWithPassword
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Opens a Web session for a person who signs in with a local account
+        password (set by the operator with akp-operator user set-password).
+        Any bearer token is ignored. An unknown account and a wrong password
+        get the same 401 INVALID_CREDENTIALS; repeated failures per account
+        and per client address lock sign-in with exponential backoff (429
+        SIGN_IN_THROTTLED with Retry-After). A session the browser presented
+        is revoked (rotation). Sets HttpOnly SameSite=Strict session and CSRF
+        cookies (Secure over HTTPS); the session ends after the idle or the
+        absolute timeout. Not idempotent: each sign-in issues new secrets.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, maxLength: 320 }
+                password: { type: string, description: "At most 1024 bytes." }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429":
+          description: SIGN_IN_THROTTLED; retry after the Retry-After seconds
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/auth/oidc/start:
+    post:
+      tags: [Authentication]
+      operationId: startOidcSignIn
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Starts an OIDC authorization code sign-in with PKCE (S256). Returns
+        the provider authorization URL and a browser binding that the Web
+        console keeps in an HttpOnly cookie; state and nonce are single use
+        and expire after ten minutes. 404 OIDC_NOT_CONFIGURED when no issuer
+        is configured.
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/ServiceUnavailable" }
+  /v1/auth/oidc/callback:
+    post:
+      tags: [Authentication]
+      operationId: completeOidcSignIn
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Completes an OIDC sign-in: consumes the state once, checks the
+        browser binding, exchanges the code with the PKCE verifier and
+        verifies the ID token (signature, issuer, audience, expiry, nonce).
+        The subject maps to an existing user through a recorded link or a
+        verified e-mail in an allowed domain; users are never created.
+        Every failure is 401 OIDC_SIGN_IN_FAILED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state, browserBinding]
+              properties:
+                code: { type: string }
+                state: { type: string }
+                browserBinding: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/auth/session:
     get:
       tags: [Authentication]
@@ -88,28 +181,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [Authentication]
-      operationId: createWebSession
+      operationId: createWebSessionFromToken
+      security: []
       x-akp-idempotency-exempt: true
+      deprecated: true
       description: >
-        Exchanges an authorized bearer token for an opaque HttpOnly session and
-        CSRF token. This endpoint intentionally does not use Idempotency-Key:
-        each exchange creates fresh Set-Cookie credentials and cannot replay a
-        prior response safely. The session stores the effective token scopes
-        and intersects them with current memberships on each request.
-      security:
-        - bearerAuth: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                durationMinutes:
-                  { type: integer, minimum: 5, maximum: 720, default: 480 }
+        Removed. An API token can no longer be exchanged for a Web session
+        (owner decision 2026-12-14); every caller gets 410
+        WEB_SESSION_TOKEN_EXCHANGE_REMOVED. A Web session is opened only by
+        interactive sign-in (POST /v1/auth/sign-in/password or OIDC).
       responses:
-        "201": { $ref: "#/components/responses/ObjectResponse" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "410":
+          description: WEB_SESSION_TOKEN_EXCHANGE_REMOVED
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /v1/auth/session/revoke:
     post:
       tags: [Authentication]
@@ -471,7 +557,12 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SearchRequest"
+              allOf:
+                - { $ref: "#/components/schemas/SearchRequest" }
+                - type: object
+                  properties:
+                    decidedKinds:
+                      { $ref: "#/components/schemas/DecidedKindsFilter" }
       responses:
         "200":
           description: Retrieval plan, active channels, index revisions and ranked hits
@@ -493,6 +584,18 @@ paths:
                   ]
                 properties:
                   mode: { $ref: "#/components/schemas/SearchMode" }
+                  scope:
+                    type: object
+                    properties:
+                      spaceId: { type: string, format: uuid }
+                      vaultIds:
+                        type: array
+                        items: { type: string, format: uuid }
+                      federated: { type: boolean }
+                      decidedKinds:
+                        type: array
+                        description: The decided-kinds facet, when requested.
+                        items: { type: string }
                   intent: { type: string }
                   plan: { type: object, additionalProperties: true }
                   degraded: { type: boolean }
@@ -662,7 +765,10 @@ paths:
                       that is not HUMAN_REVIEWED or ATTESTED;
                       CITES_FLAGGED_SOURCES when a claim cites a document the
                       source screening flagged; FLAGGED_SOURCES_EXCLUDED when
-                      flagged candidates were kept from the Writer.
+                      flagged candidates were kept from the Writer;
+                      CITES_CONFLICTING_SOURCES when claims cite a reviewed and
+                      an unreviewed document recorded as contradicting each
+                      other (see sourceConflicts).
                     items:
                       type: string
                       enum:
@@ -670,7 +776,32 @@ paths:
                           CITES_UNREVIEWED_SOURCES,
                           CITES_FLAGGED_SOURCES,
                           FLAGGED_SOURCES_EXCLUDED,
+                          CITES_CONFLICTING_SOURCES,
+                          AGENT_TRUST_FLOOR_APPLIED,
                         ]
+                  sourceConflicts:
+                    type: array
+                    description: >-
+                      Unresolved contradictions, recorded by review or
+                      assurance, between a reviewed (HUMAN_REVIEWED or
+                      ATTESTED) and an unreviewed document that the claims
+                      cite. The answer text then ends with a fixed sentence in
+                      the request language that names both sides and which
+                      one is reviewed; it is added by the application, not by
+                      the Writer. Absent when there is no such conflict.
+                    items:
+                      type: object
+                      required: [conflictId, reviewed, unreviewed]
+                      properties:
+                        conflictId: { type: string }
+                        reviewed:
+                          type: array
+                          items:
+                            { $ref: "#/components/schemas/AnswerConflictSide" }
+                        unreviewed:
+                          type: array
+                          items:
+                            { $ref: "#/components/schemas/AnswerConflictSide" }
                   evidence:
                     type: array
                     items: { $ref: "#/components/schemas/AnswerCitation" }
@@ -699,7 +830,12 @@ paths:
                   writer:
                     type: object
                     properties:
-                      id: { type: string }
+                      id:
+                        type: string
+                        description: >-
+                          Writer implementation and version, for example
+                          local-ollama-answer-writer-v2 or
+                          anthropic-messages-answer-writer-v1.
                       model: { type: string }
                       modelDigestSha256: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1351,10 +1487,6 @@ paths:
                   type: array
                   maxItems: 50
                   items: { type: string, minLength: 1, maxLength: 2000 }
-                note:
-                  type: string
-                  maxLength: 2048
-                  description: Legacy compatibility note; prefer structured handoff fields.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -1362,8 +1494,6 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
-        "413":
-          description: Handoff note exceeds the bounded payload size.
         "422":
           description: Handoff target is not authorized for the full session vault.
 
@@ -1466,7 +1596,13 @@ paths:
         cannot issue a child under another user or parent principal. The raw
         bearer token is returned exactly once; only its SHA-256 hash is
         persisted, so this operation is deliberately not replayed through the
-        idempotency journal and is not exposed as an MCP tool.
+        idempotency journal and is not exposed as an MCP tool. The issuing
+        member owns the agent (principal.userId). Every requested action must
+        be covered by the owner's current whole-vault permissions, intersected
+        with the issuing credential's own scopes (each workspace action and
+        knowledge:read need knowledge:read; knowledge:propose needs
+        knowledge:propose); otherwise the request fails with 403
+        AGENT_ACTION_EXCEEDS_OWNER and lists the refused actions.
       requestBody:
         content:
           application/json:
@@ -1507,6 +1643,84 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/agent-processes:
+    get:
+      tags: [Sessions, Authentication]
+      operationId: listOwnedAgentProcesses
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: workspace:manage-agents
+      description: >
+        The AGENT_PROCESS principals the signed-in member owns (active and
+        revoked, newest first) and the workspace sessions they take part in,
+        from which they may issue more. Only the owner sees their agents here;
+        an administrator sees every member's agents in GET /v1/operator/team.
+        Agent principals are refused (403 AGENT_PROCESS_ISSUER_DENIED).
+      responses:
+        "200":
+          description: The member's agents and issuable sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [
+                    ownerUserId,
+                    agents,
+                    sessions,
+                    allowedActions,
+                    defaultActions,
+                  ]
+                properties:
+                  ownerUserId: { type: string, format: uuid }
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          displayName,
+                          state,
+                          allowedActions,
+                          sessionId,
+                          vaultId,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        state: { type: string, enum: [ACTIVE, REVOKED] }
+                        allowedActions:
+                          type: array
+                          items: { type: string }
+                        sessionId: { type: string, format: uuid }
+                        sessionPurpose: { type: [string, "null"] }
+                        spaceId: { type: string, format: uuid }
+                        vaultId: { type: string, format: uuid }
+                        vaultName: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        revokedAt: { type: [string, "null"], format: date-time }
+                        expiresAt: { type: [string, "null"], format: date-time }
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, spaceId, vaultId]
+                      properties:
+                        id: { type: string, format: uuid }
+                        purpose: { type: [string, "null"] }
+                        spaceId: { type: string, format: uuid }
+                        vaultId: { type: string, format: uuid }
+                        vaultName: { type: string }
+                        updatedAt: { type: string, format: date-time }
+                  allowedActions:
+                    type: array
+                    items: { type: string }
+                  defaultActions:
+                    type: array
+                    items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /v1/agent-processes/{id}/revoke:
     post:
       tags: [Sessions, Authentication]
@@ -1519,6 +1733,9 @@ paths:
       description: >
         Revoke an AGENT_PROCESS principal owned by the current human principal.
         Existing process credentials stop authenticating after revocation.
+        Another member's agent answers 404 AGENT_PROCESS_NOT_FOUND, as an
+        absent one does; an administrator revokes any agent of the vaults they
+        administer through POST /v1/operator/team/credentials/{id}/revoke.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -2192,6 +2409,7 @@ paths:
       tags: [Ingestion]
       operationId: submitIngest
       x-akp-permission: source:write
+      x-akp-governance-action: source:submit
       requestBody:
         required: true
         content:
@@ -2211,12 +2429,13 @@ paths:
                   state: { type: string }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
   /v1/ingest/upload:
     post:
       tags: [Ingestion]
       operationId: uploadSource
       x-akp-permission: source:write
+      x-akp-governance-action: source:submit
       summary: Upload a file as a new source; it enters the governed ingest pipeline
       description: >-
         The request body is the file itself. The API checks that the content
@@ -2253,6 +2472,11 @@ paths:
           required: false
           schema:
             { type: string, enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED] }
+        - name: costPolicy
+          in: query
+          required: false
+          description: NO_PAID keeps every model stage of this source on providers that cost nothing per call.
+          schema: { type: string, enum: [NO_PAID, STANDARD, QUALITY] }
       requestBody:
         required: true
         content:
@@ -2273,7 +2497,10 @@ paths:
                   bytes: { type: integer, minimum: 1 }
                   mediaType: { type: string }
         "400": { description: Invalid request or empty file }
-        "403": { description: No source:write on the whole vault }
+        "403":
+          description: >-
+            No source:write on the whole vault, or a person's API token
+            (PERSON_TOKEN_GOVERNANCE_DENIED: a person uploads in a Web session).
         "413":
           { description: Larger than AKP_UPLOAD_MAX_BYTES (default 50 MiB) }
         "415":
@@ -2290,6 +2517,12 @@ paths:
         Kinds come from the vault's active knowledge profile. A proposal is
         advisory organization: it never changes trust, review state or
         permissions. A reviewer's decision for the current revision wins.
+        Each proposed label carries a verbatim passage of the classified
+        text with UTF-16 offsets and, when the text records it, the page of
+        the original it falls on, or null when the classifier's passage is
+        not in the text. WITHHELD means the source's own data boundary
+        (LOCAL_ONLY, ORG_APPROVED, NO_PAID or the profile's residency for
+        the classifier role) forbade the space's classifier from reading it.
       parameters:
         - {
             name: id,
@@ -2304,7 +2537,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sourceId, profile, kinds, status, proposal, decision]
+                required:
+                  [
+                    sourceId,
+                    profile,
+                    kinds,
+                    status,
+                    proposal,
+                    decision,
+                    withheld,
+                  ]
                 properties:
                   sourceId: { type: string, format: uuid }
                   profile:
@@ -2320,7 +2562,7 @@ paths:
                     items: { type: string }
                   status:
                     type: string
-                    enum: [DECIDED, PROPOSED, UNKNOWN, NOT_CLASSIFIED]
+                    enum: [DECIDED, PROPOSED, UNKNOWN, WITHHELD, NOT_CLASSIFIED]
                   proposal:
                     type: [object, "null"]
                     properties:
@@ -2333,6 +2575,22 @@ paths:
                           properties:
                             kind: { type: string }
                             score: { type: number, minimum: 0, maximum: 1 }
+                            evidence:
+                              type: [object, "null"]
+                              required: [quote, start, end]
+                              properties:
+                                quote: { type: string }
+                                start: { type: integer, minimum: 0 }
+                                end: { type: integer, minimum: 0 }
+                                page:
+                                  type: integer
+                                  minimum: 1
+                                  description: >-
+                                    Page of the original the passage falls on,
+                                    from the nearest page marker of the
+                                    extracted text at or before start. Absent
+                                    when the text has no page marker there or
+                                    the offsets no longer select the quote.
                       selected: { type: array, items: { type: string } }
                       language: { type: [string, "null"] }
                       model: { type: string }
@@ -2344,6 +2602,20 @@ paths:
                       kinds: { type: array, items: { type: string } }
                       note: { type: string }
                       decidedAt: { type: string, format: date-time }
+                  withheld:
+                    type: [object, "null"]
+                    properties:
+                      reason:
+                        type: string
+                        enum:
+                          [
+                            SOURCE_LOCAL_ONLY,
+                            SOURCE_ORG_APPROVED,
+                            SOURCE_NO_PAID,
+                            PROFILE_RESIDENCY,
+                          ]
+                      model: { type: string }
+                      recordedAt: { type: string, format: date-time }
         "404":
           { description: Source not found or not readable as a whole vault }
   /v1/sources/{id}/classification-decision:
@@ -2592,18 +2864,20 @@ paths:
       tags: [Reviews]
       operationId: submitReview
       x-akp-permission: knowledge:propose
+      x-akp-governance-action: review:submit
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/reviews/{id}/revise:
     post:
       tags: [Reviews]
       operationId: reviseReview
       x-akp-permission: knowledge:propose
+      x-akp-governance-action: review:revise
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -2630,7 +2904,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422":
           description: Revised draft validation failed
@@ -2642,6 +2916,7 @@ paths:
       tags: [Reviews]
       operationId: decideReview
       x-akp-permission: knowledge:review
+      x-akp-governance-action: review:decide
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -2660,10 +2935,11 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/ServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /v1/reviews/{id}/rollback:
     post:
       tags: [Reviews]
@@ -2950,10 +3226,14 @@ paths:
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
       description: >
-        Validates either the legacy schema candidate or a complete
-        KnowledgeProfileV1 against the exact authorized vault corpus.
-        Full-profile dry-runs persist an immutable profile revision and
-        corpus-pinned validation evidence without activating it.
+        Validates a complete KnowledgeProfileV1 against the exact authorized
+        vault corpus. The dry-run persists an immutable profile revision and
+        corpus-pinned validation evidence without activating it. The
+        candidate-schema mode (`candidateVersion`,
+        `requiredFrontmatterFields`, `allowedTypes`) was removed in 0.4.0; a
+        request that still sends one of those fields is rejected with 400
+        `SCHEMA_CANDIDATE_MODE_UNSUPPORTED`, and a request without `profile`
+        with 400 `KNOWLEDGE_PROFILE_REQUIRED`.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -2963,22 +3243,15 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [spaceId, vaultId]
-              anyOf:
-                - required: [candidateVersion]
-                - required: [profile]
+              required: [spaceId, vaultId, profile]
               properties:
                 spaceId: { type: string, format: uuid }
                 vaultId: { type: string, format: uuid }
-                candidateVersion: { type: string, minLength: 1 }
-                requiredFrontmatterFields:
-                  { type: array, items: { type: string } }
-                allowedTypes: { type: array, items: { type: string } }
                 profile: { $ref: "./knowledge-profile.schema.json" }
                 supersedesRevisionId: { type: string, format: uuid }
       responses:
         "200":
-          description: Corpus-pinned compatibility report; full-profile mode also returns the durable profile revision.
+          description: Corpus-pinned compatibility report with the durable profile revision it created.
           content:
             application/json:
               schema:
@@ -2987,6 +3260,8 @@ paths:
                   [
                     id,
                     createdAt,
+                    profileRevisionId,
+                    profileRevisionStatus,
                     candidateHash,
                     corpusFingerprintBefore,
                     corpusFingerprintAfter,
@@ -3382,6 +3657,7 @@ paths:
       tags: [Governance]
       operationId: reindexCanonicalCorpus
       x-akp-permission: admin
+      x-akp-governance-action: index:rebuild
       x-akp-requires-unrestricted-space: true
       description: >
         Rebuilds derived relations, projections and lint for one explicitly
@@ -3425,6 +3701,7 @@ paths:
       tags: [Evaluation]
       operationId: runEvaluation
       x-akp-permission: eval:run
+      x-akp-governance-action: eval:run
       requestBody:
         required: true
         content:
@@ -3433,12 +3710,13 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
   /v1/evals/benchmark:
     post:
       tags: [Evaluation]
       operationId: benchmarkRetrieval
       x-akp-permission: eval:run
+      x-akp-governance-action: eval:benchmark
       requestBody:
         required: true
         content:
@@ -3447,7 +3725,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
 
   /v1/context-fabric/capabilities:
     get:
@@ -3636,7 +3914,11 @@ paths:
         - { $ref: "#/components/parameters/UuidId" }
       responses:
         "200":
-          description: External coordination references and provider-backed projections visible to the authorized session.
+          description: >
+            External coordination references and provider-backed projections
+            visible to the authorized session. A reference whose provider
+            projection is WITHHELD (no longer visible to the connector
+            credential) or DELETED_TOMBSTONE is not listed.
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
@@ -3710,7 +3992,8 @@ paths:
       x-akp-permission: knowledge:read
       description: >
         Lists active external objects synchronized into the session vault by
-        authenticated read-only provider adapters. Provider credentials and
+        authenticated read-only provider adapters. WITHHELD and
+        DELETED_TOMBSTONE projections are never listed. Provider credentials and
         connector configuration are never returned, and these projections are
         not approved AKP knowledge.
       parameters:
@@ -3999,50 +4282,6 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
-  /internal/provider-tasks:
-    post:
-      tags: [Ingestion]
-      operationId: journalProviderTask
-      security:
-        - providerTaskCallbackAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [provider, taskId, status]
-              properties:
-                jobId: { type: string, format: uuid }
-                sourceId: { type: string, format: uuid }
-                provider:
-                  type: string
-                  minLength: 1
-                  maxLength: 64
-                  pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
-                taskId: { type: string, minLength: 1, maxLength: 256 }
-                status:
-                  type: string
-                  minLength: 1
-                  maxLength: 80
-                  pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-                taskType: { type: string, minLength: 1, maxLength: 80 }
-                mode: { type: string, minLength: 1, maxLength: 40 }
-                eventTime: { type: string, format: date-time }
-                metadata: { type: object, additionalProperties: true }
-      responses:
-        "202":
-          description: Provider task lifecycle update durably journaled or deduplicated.
-          content:
-            application/json:
-              schema: { type: object, additionalProperties: true }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "413": { $ref: "#/components/responses/TooLarge" }
-        "503": { $ref: "#/components/responses/ServiceUnavailable" }
-
   /v1/operator/me:
     get:
       tags: [Governance]
@@ -4059,10 +4298,12 @@ paths:
       operationId: getTeamAdminProjection
       x-akp-permission: admin
       description: >
-        Scoped Team Admin inventory. Returns memberships, principals and
-        credential metadata only inside unrestricted admin spaces/vaults.
-        Raw tokens and token hashes are never returned; cross-scope credentials
-        are clipped and marked non-revocable.
+        Scoped Team Admin inventory. Returns memberships, vault memberships,
+        principals and credential metadata only inside unrestricted admin
+        spaces/vaults. Each principal credential names its owning member
+        (ownerUserId, ownerEmail, ownerDisplayName), so agents can be grouped
+        by the member who issued them. Raw tokens and token hashes are never
+        returned; cross-scope credentials are clipped and marked non-revocable.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4091,6 +4332,66 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/operator/team/vaults/{vaultId}/members/{userId}/access:
+    post:
+      tags: [Governance]
+      operationId: setTeamVaultMemberAccess
+      x-akp-permission: admin
+      parameters:
+        - { $ref: "#/components/parameters/VaultIdPath" }
+        - { $ref: "#/components/parameters/UserIdPath" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: >
+        Set a space member's access to a whole vault the caller administers to
+        exactly one role, replacing earlier grants on that vault. The member's
+        agents follow at once: every request re-checks the owner's current
+        permissions, so a narrower role narrows them, and a role without
+        knowledge:read revokes them (PrincipalRevoked with authority
+        OWNER_ACCESS_REMOVED). An administrator cannot change their own access
+        (409 VAULT_MEMBER_SELF_CHANGE_DENIED).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum:
+                    [VIEWER, CONTRIBUTOR, CURATOR, REVIEWER, ARCHITECT, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/VaultMemberAccessChange" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/operator/team/vaults/{vaultId}/members/{userId}/remove:
+    post:
+      tags: [Governance]
+      operationId: removeTeamVaultMember
+      x-akp-permission: admin
+      parameters:
+        - { $ref: "#/components/parameters/VaultIdPath" }
+        - { $ref: "#/components/parameters/UserIdPath" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      description: >
+        Remove a member from a vault the caller administers: their grants are
+        replaced by one disabled grant (a TEAM or CENTRAL vault does not fall
+        back to the space role) and every agent principal they own on the
+        vault is revoked in the same transaction. An administrator cannot
+        remove themselves (409 VAULT_MEMBER_SELF_CHANGE_DENIED).
+      responses:
+        "200": { $ref: "#/components/responses/VaultMemberAccessChange" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -4154,6 +4455,13 @@ paths:
       tags: [Governance]
       operationId: getOperatorHealth
       x-akp-permission: admin
+      description: >-
+        Service, index, outbox, assurance and connector health for the caller's
+        authorized scope. `providerActivation.api` counts optional provider
+        selections, failures and fallbacks in this API process (class,
+        provider name and outcome only); `providerActivation.extraction` counts
+        extractor attempts per media type and selected adapter from the job
+        history, or is null when it cannot be read.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5389,12 +5697,7 @@ components:
       type: apiKey
       in: cookie
       name: akp_session
-      description: HttpOnly session carrying the effective TokenScopeSet snapshot.
-    providerTaskCallbackAuth:
-      type: apiKey
-      in: header
-      name: x-akp-provider-task-token
-      description: Internal extractor/provider callback journal token.
+      description: HttpOnly session opened by interactive sign-in (password or OIDC), carrying the person's membership scope snapshot.
   parameters:
     IdempotencyKey:
       in: header
@@ -5418,6 +5721,16 @@ components:
       required: true
       description: Database UUID, stable external ID, alias or title where supported.
       schema: { type: string, minLength: 1 }
+    VaultIdPath:
+      in: path
+      name: vaultId
+      required: true
+      schema: { type: string, format: uuid }
+    UserIdPath:
+      in: path
+      name: userId
+      required: true
+      schema: { type: string, format: uuid }
   responses:
     ObjectResponse:
       description: Runtime response object
@@ -5426,6 +5739,35 @@ components:
           schema:
             type: object
             additionalProperties: true
+    VaultMemberAccessChange:
+      description: >
+        The member's access to the vault after the change, and the agent
+        principals they own on it that the change revoked.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              [userId, vaultId, role, enabled, permissions, revokedAgents]
+            properties:
+              userId: { type: string, format: uuid }
+              vaultId: { type: string, format: uuid }
+              role: { type: [string, "null"] }
+              enabled: { type: boolean }
+              permissions:
+                type: array
+                items: { type: string }
+              revokedAgents:
+                type: array
+                items:
+                  type: object
+                  required: [id, displayName, state]
+                  properties:
+                    id: { type: string, format: uuid }
+                    displayName: { type: string }
+                    state: { type: string, enum: [ACTIVE, REVOKED] }
+                    revokedAt: { type: [string, "null"], format: date-time }
     BadRequest:
       description: Invalid request
       content:
@@ -5438,6 +5780,17 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     Forbidden:
       description: Permission, space or path scope denied
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    GovernanceForbidden:
+      description: >-
+        Permission, space or path scope denied. A governance action (marked
+        x-akp-governance-action) is also refused with
+        PERSON_TOKEN_GOVERNANCE_DENIED when the credential is a person's API
+        token: a person runs it in a Web session and an agent with its own
+        principal (POST /v1/sessions/{id}/agent-processes), whose route
+        allowlist still applies.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -5457,7 +5810,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     ServiceUnavailable:
-      description: The raw object-store export capability is disabled or unavailable
+      description: A required runtime dependency (the raw object store or the managed repository) is disabled or unavailable
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -5484,7 +5837,10 @@ components:
                   ]
             additionalProperties: true
     ReindexForbidden:
-      description: Admin whole-space access is required for the target space.
+      description: >-
+        Admin whole-space access is required for the target space; a person's
+        API token is refused with PERSON_TOKEN_GOVERNANCE_DENIED (a person
+        re-indexes in a Web session).
       content:
         application/json:
           schema:
@@ -6114,6 +6470,13 @@ components:
           type: array
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 512 }
+    AnswerConflictSide:
+      type: object
+      required: [documentId, path, trust]
+      properties:
+        documentId: { type: string, format: uuid }
+        path: { type: string }
+        trust: { $ref: "#/components/schemas/TrustTier" }
     AnswerCitation:
       type: object
       required:
@@ -6338,13 +6701,18 @@ components:
             moves the exact and lexical weights against the vector weight
             per question, from its form alone: identifier tokens, quoted
             phrases and numbers favour exact words, a long question without
-            them favours meaning. It changes nothing under RRF. entityGraph
-            (opt-in, unmeasured) adds entity graph retrieval as its own fused
-            list: the question is linked to entity and concept nodes by name
-            and passages are ranked by Personalized PageRank from them.
+            them favours meaning. It changes nothing under RRF.
+            documentLengthPrior (0-2, default 0.2) lowers documents split
+            into many more units than the other candidates, whose best unit
+            otherwise looks strong by chance alone; 0 turns it off.
+            entityGraph (opt-in, unmeasured) adds entity graph retrieval as
+            its own fused list: the question is linked to entity and concept
+            nodes by name and passages are ranked by Personalized PageRank
+            from them.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
+            documentLengthPrior: { type: number, minimum: 0, maximum: 2 }
             entityGraph: { type: boolean }
             weights:
               type: object
@@ -6478,6 +6846,18 @@ components:
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
             deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
+    DecidedKindsFilter:
+      type: array
+      minItems: 1
+      maxItems: 12
+      items: { type: string, minLength: 1, maxLength: 120 }
+      description: >
+        Search facet over reviewer-decided source kinds. Hits are limited to
+        documents with evidence from a source whose kinds, as a reviewer
+        decided them for the source's current revision, include at least one
+        of these. Machine classification proposals never count. The facet
+        only narrows the authorized vault, space and path scope, and cannot
+        be combined with includeSourceCandidates.
     SearchRequest:
       type: object
       required: [query, spaceId]

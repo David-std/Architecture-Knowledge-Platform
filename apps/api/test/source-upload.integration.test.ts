@@ -17,6 +17,7 @@ import {
   recordSourceClassification,
 } from "@akp/postgres";
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sha = (value: string | Buffer) =>
@@ -72,12 +73,21 @@ const pdf = Buffer.from(
 let db: Postgres;
 let app: FastifyInstance;
 
-const upload = (token: string, body: Buffer, fileName: string, extra = "") =>
+// Uploads come from a person in the Web console: a person's API token may not
+// submit sources.
+const upload = async (
+  token: string,
+  body: Buffer,
+  fileName: string,
+  extra = "",
+) =>
   app.inject({
     method: "POST",
     url: `/v1/ingest/upload?spaceId=${spaceId}&vaultId=${vaultId}&fileName=${encodeURIComponent(fileName)}${extra}`,
     headers: {
-      authorization: `Bearer ${token}`,
+      ...(await personWebSessionHeaders(app, {
+        authorization: `Bearer ${token}`,
+      })),
       "content-type": "application/octet-stream",
     },
     payload: body,
@@ -224,6 +234,34 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       originalName: "Design review.pdf",
     });
     expect(job.rows[0]!.payload.title).toBe("Design review.pdf");
+  });
+
+  it("carries a local-only, no-paid boundary from the upload into the job", async () => {
+    const bounded = Buffer.concat([pdf, Buffer.from("% bounded\n")]);
+    const response = await upload(
+      writerToken,
+      bounded,
+      "Payroll.pdf",
+      "&modelResidency=LOCAL_ONLY&costPolicy=NO_PAID",
+    );
+    expect(response.statusCode).toBe(202);
+    const job = await db.pool.query<{
+      payload: {
+        modelResidency: string;
+        documentIntelligence: { costPolicy: string } | null;
+      };
+    }>("select payload from ingest_jobs where id=$1", [response.json().jobId]);
+    expect(job.rows[0]!.payload.modelResidency).toBe("LOCAL_ONLY");
+    expect(job.rows[0]!.payload.documentIntelligence?.costPolicy).toBe(
+      "NO_PAID",
+    );
+    const invalid = await upload(
+      writerToken,
+      bounded,
+      "Payroll.pdf",
+      "&costPolicy=FREE",
+    );
+    expect(invalid.statusCode).toBe(400);
   });
 
   it("refuses content that does not match its type, oversized files and callers without write access", async () => {
@@ -452,6 +490,7 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       status: "PROPOSED",
       kinds: ["decision"],
       proposal: { model: "test-classifier", language: "en" },
+      withheld: null,
     });
     expect(read.json().profile.kinds).toContain("decision");
 

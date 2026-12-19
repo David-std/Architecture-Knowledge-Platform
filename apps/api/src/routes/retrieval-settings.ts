@@ -99,6 +99,9 @@ export function hybridRetrievalPolicy(
   }
   return {
     ...(hybrid.fusion ? { fusion: hybrid.fusion } : {}),
+    ...(hybrid.documentLengthPrior !== undefined
+      ? { documentLengthPrior: hybrid.documentLengthPrior }
+      : {}),
     ...(Object.keys(channels).length > 0 ? { channels } : {}),
   };
 }

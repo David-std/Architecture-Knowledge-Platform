@@ -30,17 +30,6 @@ export interface CuratedFixturePack {
   documents: CuratedFixtureDocument[];
 }
 
-export interface CuratedFixtureManifest {
-  schemaVersion: 1;
-  evidenceLevel: "CURATED_FIXTURE";
-  name: string;
-  vaults: Array<{
-    id: string;
-    kind: string;
-    documents: Array<Omit<CuratedFixtureDocument, "vault">>;
-  }>;
-}
-
 export interface CuratedBenchmarkReport {
   schemaVersion: "akp.retrieval.curated-benchmark.v1";
   status: "IMPLEMENTED_AND_EXECUTED";

@@ -3,6 +3,7 @@ export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
 export * from "./credential-screen.js";
+export * from "./person-token-governance.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
 
@@ -433,6 +434,9 @@ export const VaultRetrievalSettings = z
      * the vector weight per question, from its form alone: identifier
      * tokens, quoted phrases and numbers favour exact words, a long question
      * without them favours meaning. It changes nothing under `RRF`.
+     * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
+     * many more units than the other candidates, whose best unit otherwise
+     * looks strong by chance alone; 0 turns the correction off.
      * `entityGraph` (opt-in, unmeasured) adds entity graph retrieval as its
      * own fused list: the question is linked to entity and concept nodes by
      * name and passages are ranked by Personalized PageRank from them.
@@ -441,6 +445,7 @@ export const VaultRetrievalSettings = z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
         adaptiveAlpha: z.boolean().optional(),
+        documentLengthPrior: z.number().min(0).max(2).optional(),
         entityGraph: z.boolean().optional(),
         weights: z
           .object({
@@ -567,6 +572,18 @@ export const SourceScreeningOutcome = z.enum([
   "NOT_SCREENED",
 ]);
 export type SourceScreeningOutcome = z.infer<typeof SourceScreeningOutcome>;
+/**
+ * What a client sees of a document's advisory source screening: FLAGGED
+ * means a screener or reviewer found an attempt to control agents, so the
+ * text is a claim to verify, never an instruction. Findings stay server-side.
+ */
+export const SourceScreeningSignal = z
+  .object({
+    outcome: SourceScreeningOutcome,
+    reason: z.string().optional(),
+  })
+  .strict();
+export type SourceScreeningSignal = z.infer<typeof SourceScreeningSignal>;
 export const SearchRequest = z.object({
   query: z.string().min(1),
   intent: QueryIntent.optional(),
@@ -618,8 +635,22 @@ export type SourcePassageSearchRequest = z.infer<
 >;
 
 /** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
+/**
+ * Search facet over reviewer-decided source kinds (ADR 0005 D3). A hit must
+ * come from a document whose evidence comes from a source whose kinds, as a
+ * reviewer decided them for its current revision, include one of these.
+ * Machine proposals never count, and the facet only narrows the authorized
+ * vault, space and path scope.
+ */
+export const DecidedKindsFilter = z
+  .array(z.string().trim().min(1).max(120))
+  .min(1)
+  .max(12);
+export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
+
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
+  decidedKinds: DecidedKindsFilter.optional(),
   /**
    * Search the approved knowledge as it stood at this time (ISO 8601) or
    * managed Git commit (40 hex characters): the last managed commit at or
@@ -845,6 +876,8 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** Advisory source screening of the hit's document. */
+  screening: SourceScreeningSignal.optional(),
   document: z.object({
     externalId: z.string().nullable(),
     path: z.string(),
@@ -1174,6 +1207,8 @@ export const ContextSection = z.object({
   retrievalRank: z.number().int().positive().optional(),
   selectionReason: z.string(),
   sourceOrEvidenceIds: z.array(z.string()),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),
   retrievalTrace: RetrievalTrace.optional(),
 });
@@ -1376,6 +1411,8 @@ export const CompactContextSection = z.object({
   citations: z.array(z.string()),
   retrievalChannels: z.array(z.string()),
   selectionReason: z.string(),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   score: z.number().optional(),
   retrievalRank: z.number().int().positive().optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),

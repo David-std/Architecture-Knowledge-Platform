@@ -82,9 +82,7 @@ function isWithin(target: string, root: string): boolean {
   );
 }
 
-export function parseExportRoots(
-  value = process.env.AKP_EXPORT_ROOTS,
-): string[] {
+function parseExportRoots(value = process.env.AKP_EXPORT_ROOTS): string[] {
   if (!value) return [];
   return value
     .split(path.delimiter)

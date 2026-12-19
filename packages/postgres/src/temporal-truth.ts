@@ -557,6 +557,7 @@ function asAlternativeGroups(value: unknown): string[][] {
 import type { PoolClient } from "pg";
 import type { Postgres } from "./index.js";
 import { appendOutboxEvent } from "./outbox.js";
+import { pathMatchesVaultPrefix } from "./vault-registry.js";
 
 interface RevisionRow {
   id: string;
@@ -831,13 +832,11 @@ function normalizedPath(path: string): string {
   return value;
 }
 
+/** Path scope uses the vault membership rule every other retrieval hop uses. */
 function pathAllowed(path: string, prefixes: Array<string | null>): boolean {
   if (!prefixes.length) return true;
   return prefixes.some(
-    (prefix) =>
-      prefix === null ||
-      path === prefix ||
-      path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`),
+    (prefix) => prefix === null || pathMatchesVaultPrefix(path, prefix),
   );
 }
 

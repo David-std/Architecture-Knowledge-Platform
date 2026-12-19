@@ -3,8 +3,8 @@
 The HTTP API historically returned a list of small ``Artifact`` records.  That
 shape is still supported, but new integrations should consume
 ``DocumentArtifact``.  The latter is deliberately provider-neutral: a parser
-may be replaced without making the rest of the platform depend on Docling,
-Marker or Chunkr object models.
+may be replaced without making the rest of the platform depend on Docling
+or any other parser's object models.
 """
 
 from __future__ import annotations

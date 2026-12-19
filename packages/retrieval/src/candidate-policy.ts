@@ -44,6 +44,11 @@ export interface RetrievalPolicy {
   truthValidation: "STRICT" | "BEST_EFFORT";
   graphMode?: "LOCAL" | "GLOBAL" | "DRIFT" | "ASSOCIATIVE";
   contextLevel: "L0" | "L1" | "L2" | "L3";
+  /**
+   * Strength of the correction for documents split into many more units than
+   * the other candidates (0 = off). See applyDocumentLengthPrior.
+   */
+  documentLengthPrior: number;
 }
 
 export type RetrievalPolicyInput = Omit<
@@ -104,6 +109,9 @@ export const DEFAULT_RETRIEVAL_POLICY: RetrievalPolicy = {
   // Compatibility default for the current bounded full-context assembler.
   // Progressive L0-L3 assembly semantics are governed by the context assembly policy.
   contextLevel: "L2",
+  // Held-out: lookup R@1 17 -> 20 of 32, MRR 0.669 -> 0.727, near-miss
+  // admissions unchanged (rag-capability-review.md, eighth sealed set).
+  documentLengthPrior: 0.2,
 };
 
 const RUNTIME_TO_CANDIDATE: Record<
@@ -275,6 +283,15 @@ export function resolveRetrievalPolicy(
   ) {
     throw new Error("reranker must be a non-empty string");
   }
+  if (
+    input.documentLengthPrior !== undefined &&
+    (typeof input.documentLengthPrior !== "number" ||
+      !Number.isFinite(input.documentLengthPrior) ||
+      input.documentLengthPrior < 0 ||
+      input.documentLengthPrior > 2)
+  ) {
+    throw new Error("documentLengthPrior must be a number between 0 and 2");
+  }
 
   const channels = Object.fromEntries(
     RETRIEVAL_CANDIDATE_CHANNELS.map((channel) => {
@@ -304,6 +321,8 @@ export function resolveRetrievalPolicy(
   return {
     channels,
     exactFirst: input.exactFirst ?? DEFAULT_RETRIEVAL_POLICY.exactFirst,
+    documentLengthPrior:
+      input.documentLengthPrior ?? DEFAULT_RETRIEVAL_POLICY.documentLengthPrior,
     maxCandidatesPerChannel:
       input.maxCandidatesPerChannel ??
       DEFAULT_RETRIEVAL_POLICY.maxCandidatesPerChannel,

@@ -75,7 +75,7 @@ export interface RetrievalWriterBridgeScope {
   maxRetrievedDocuments: number;
 }
 export interface RetrievalWriterBridgeResult {
-  schemaVersion: "akp.s2.retrieval-writer-bridge.v1";
+  schemaVersion: "akp.retrieval-writer-bridge.v2";
   status:
     "RETRIEVAL_BOUND_WRITER_READY" | "NO_AUTHORITATIVE_RETRIEVAL_EVIDENCE";
   exactProviderRequest: NativeWriterBuild | null;
@@ -303,7 +303,7 @@ export function freezeWriterFromRetrievedHits(input: {
     if (selected.size >= scope.maxRetrievedDocuments) break;
   }
   const base = {
-    schemaVersion: "akp.s2.retrieval-writer-bridge.v1" as const,
+    schemaVersion: "akp.retrieval-writer-bridge.v2" as const,
     selectedEvidence: evidence,
     authorizedHitsSeen,
     candidateCount: rankedAuthorizedHits.length,

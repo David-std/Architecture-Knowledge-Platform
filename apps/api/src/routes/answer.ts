@@ -12,6 +12,7 @@
  * returns 409 and no answer text.
  */
 import { GitKnowledgeStore } from "@akp/git-store";
+import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "../retrieval/as-of.js";
 import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
@@ -25,7 +26,15 @@ import {
   stricterFlaggedSources,
 } from "../agent-content-policy.js";
 import {
+  CITES_CONFLICTING_SOURCES,
+  REVIEWED_TRUST,
+  conflictDisclosureText,
+  reviewedUnreviewedConflicts,
+  withConflictDisclosure,
+} from "../answer-conflict-disclosure.js";
+import {
   documentScreenings,
+  readMaterialConflicts,
   readKnowledgeDocumentBodies,
   readKnowledgeDocumentRevisions,
   type KnowledgeDocumentBodyRow,
@@ -139,12 +148,6 @@ const SYSTEM_PROMPT =
   "A section marked superseded edition comes from an earlier edition that a newer document replaced: answer from it only when the " +
   "question asks about that edition, and say that it was superseded. " +
   "Respond in the question language.";
-
-/** Trust tiers that come from review; anything else is an unreviewed source. */
-const REVIEWED_TRUST: ReadonlySet<string> = new Set([
-  "HUMAN_REVIEWED",
-  "ATTESTED",
-]);
 
 /** Character budget for the leading document and its section sizes. */
 const LEAD_DOCUMENT_CHARS = 16_000;
@@ -611,6 +614,13 @@ export interface AnswerRouteDependencies {
   contextChars?: number;
 }
 
+/** Counter label of the Writer route: hosted Anthropic or the local pinned model. */
+export function answerWriterActivationLabel(writerId: string): string {
+  return writerId.includes("anthropic")
+    ? "anthropic-answer-writer"
+    : "local-answer-writer";
+}
+
 export function registerAnswerRoutes(
   app: FastifyInstance,
   db: Postgres,
@@ -907,7 +917,11 @@ export function registerAnswerRoutes(
         schemaFieldOrder: "STATEMENTS_FIRST",
       });
       timings.writerCalls += 1;
-      const response = await writer.generate(frozen.requestBytes);
+      const response = await observeProviderCall(
+        "model-route",
+        answerWriterActivationLabel(writer.id),
+        () => writer.generate(frozen.requestBytes),
+      );
       return {
         citations,
         observation: observeAnswerWriter(
@@ -1001,21 +1015,66 @@ export function registerAnswerRoutes(
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
         timings: finish(),
       };
+    // Reviewed and unreviewed documents that the verified claims cite and
+    // that the platform records as contradicting each other: the answer text
+    // states it, from a fixed template, whatever the Writer wrote.
+    const claimCitations = observation.statements.map((statement) =>
+      citations.get(statement.citationId)!,
+    );
+    const citedDocuments = [
+      ...new Map(
+        claimCitations.map((citation) => [
+          citation.documentId,
+          {
+            documentId: citation.documentId,
+            path: citation.path,
+            trust: citation.trust,
+            vaultId: citation.vaultId,
+          },
+        ]),
+      ).values(),
+    ];
+    const sourceConflicts =
+      citedDocuments.some((document) => REVIEWED_TRUST.has(document.trust)) &&
+      citedDocuments.some((document) => !REVIEWED_TRUST.has(document.trust))
+        ? reviewedUnreviewedConflicts(
+            citedDocuments,
+            (
+              await readMaterialConflicts(db, {
+                documentIds: citedDocuments.map(
+                  (document) => document.documentId,
+                ),
+                spaceId: input.spaceId,
+                vaultIds: [
+                  ...new Set(
+                    citedDocuments.map((document) => document.vaultId),
+                  ),
+                ],
+              })
+            ).map((conflict) => ({
+              id: String(conflict.id),
+              members: (conflict.members ?? []).map(String),
+            })),
+          )
+        : [];
     return {
       status: "ANSWERED" satisfies AnswerStatus,
-      answer: observation.answerText,
+      answer: withConflictDisclosure(
+        observation.answerText,
+        conflictDisclosureText(sourceConflicts, input.language),
+      ),
       claims: observation.statements.map((statement) => ({
         text: statement.text,
         citation: citations.get(statement.citationId)!,
       })),
       // A cited quote proves the text exists, not that it is governed policy.
       warnings: [
-        ...(observation.statements.some(
-          (statement) =>
-            !REVIEWED_TRUST.has(citations.get(statement.citationId)!.trust),
+        ...(claimCitations.some(
+          (citation) => !REVIEWED_TRUST.has(citation.trust),
         )
           ? ["CITES_UNREVIEWED_SOURCES"]
           : []),
+        ...(sourceConflicts.length ? [CITES_CONFLICTING_SOURCES] : []),
         ...(observation.statements.some(
           (statement) =>
             citations.get(statement.citationId)!.screening.outcome ===
@@ -1025,6 +1084,7 @@ export function registerAnswerRoutes(
           : []),
         ...screeningWarnings,
       ],
+      ...(sourceConflicts.length ? { sourceConflicts } : {}),
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
       ...(asOf ? { asOf } : {}),

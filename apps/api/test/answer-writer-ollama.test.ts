@@ -313,7 +313,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
       '{"done":true}',
     );
     expect(local.getLastPhaseTiming()).toMatchObject({
-      schema: "akp.s2.local-writer-phase-timing.v1",
+      schema: "akp.local-writer-phase-timing.v2",
       phase: "DONE",
     });
     const timing = local.getLastPhaseTiming()!;
@@ -390,7 +390,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
     expect(mock).toHaveBeenCalledTimes(2);
     const timing = local.getLastPhaseTiming();
     expect(timing).toMatchObject({
-      schema: "akp.s2.local-writer-phase-timing.v1",
+      schema: "akp.local-writer-phase-timing.v2",
       phase: "CHAT",
     });
     expect(JSON.stringify(timing)).not.toContain(

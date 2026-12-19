@@ -43,6 +43,10 @@ export function UploadPanel({
       ? initialVaultId!
       : (vaults[0]?.id ?? ""),
   );
+  // The source's own data boundary. It binds every model stage of these
+  // files (extraction, screening, classification), not only this upload.
+  const [localOnly, setLocalOnly] = useState(false);
+  const [noPaid, setNoPaid] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +75,8 @@ export function UploadPanel({
           vaultId: vault.id,
           fileName: item.file.name,
         });
+        if (localOnly) query.set("modelResidency", "LOCAL_ONLY");
+        if (noPaid) query.set("costPolicy", "NO_PAID");
         const response = await fetch(`/api/upload?${query}`, {
           method: "POST",
           body: item.file,
@@ -112,6 +118,25 @@ export function UploadPanel({
           ))}
         </select>
       </label>
+      <fieldset className="upload-boundary" disabled={busy}>
+        <legend>Modelos que pueden leer estos archivos</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={localOnly}
+            onChange={(event) => setLocalOnly(event.target.checked)}
+          />
+          Solo modelos locales (el texto no sale de este equipo)
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={noPaid}
+            onChange={(event) => setNoPaid(event.target.checked)}
+          />
+          Sin proveedores de pago
+        </label>
+      </fieldset>
       <div
         className={dragging ? "upload-drop is-dragging" : "upload-drop"}
         onDragOver={(event) => {

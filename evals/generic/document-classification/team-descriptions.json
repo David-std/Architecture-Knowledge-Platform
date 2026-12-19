@@ -1,0 +1,14 @@
+{
+  "architecture-decision": "A recorded architecture decision: the problem, the options considered and the chosen option with its consequences.",
+  "architecture-rule": "A standing technical constraint on how systems are built, with its rationale and how it is enforced.",
+  "claim": "A factual, measured or observed assertion about our systems, such as a benchmark result or a statistic.",
+  "concept": "An explanation of an idea, term or pattern, independent of a specific system or action.",
+  "counterexample": "A description of what not to do: an anti-pattern or a failed approach and why it failed.",
+  "decision": "A team or process decision that is not about system architecture, such as how we work or organize.",
+  "example": "A concrete worked example: a sample request, configuration or calculation showing how something is used.",
+  "incident-retrospective": "A review after an incident: impact, contributing factors and corrective actions.",
+  "rule": "A team policy or working rule people must follow, not a technical architecture constraint.",
+  "runbook": "An operational procedure for a specific system, with an owner and numbered steps to execute.",
+  "service-contract": "The published interface and guarantees of a service: endpoints or schemas, owner, stability, SLAs.",
+  "workflow": "A business or team process across roles and stages, not the operating steps of one system."
+}

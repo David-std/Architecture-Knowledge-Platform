@@ -10,8 +10,6 @@ dependencies = [
   "beautifulsoup4>=4.12,<5",
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
-  # Marker-PDF currently requires Pillow <11; keep the shared runtime range
-  # compatible so the opt-in provider extra remains installable.
   "pillow>=10.1,<11",
   "pydantic>=2.9,<3",
   "pypdf>=5.0,<7",
@@ -24,6 +22,9 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy providers are intentionally opt-in. The deterministic adapter remains
 # the only default path; installing an extra does not select that provider.
+# On Linux the plain `docling` extra resolves PyTorch from PyPI, which pulls
+# NVIDIA's proprietary CUDA wheels. Use `docling-cpu` for any image or
+# environment that is distributed or used for benchmarks.
 docling = ["docling>=2.0,<3"]
 # CPU provider profile keeps the same PyTorch/TorchVision versions.
 docling-cpu = [
@@ -41,8 +42,6 @@ visual = [
   "sentencepiece>=0.2,<1",
   "protobuf>=5,<7",
 ]
-marker = ["marker-pdf>=2.0,<3"]
-chunkr = ["chunkr-ai>=0.3,<1"]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<9", "ruff>=0.8,<1", "mypy>=1.13,<2"]
@@ -83,9 +82,7 @@ constraint-dependencies = [
 ]
 conflicts = [
   [{ extra = "docling-cpu" }, { extra = "docling" }],
-  [{ extra = "docling-cpu" }, { extra = "marker" }],
   [{ extra = "visual" }, { extra = "docling" }],
-  [{ extra = "visual" }, { extra = "marker" }],
 ]
 
 [tool.uv.sources]

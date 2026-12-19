@@ -136,6 +136,9 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+      jose:
+        specifier: ^6.2.13
+        version: 6.2.13
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -152,6 +155,9 @@ importers:
 
   apps/cli:
     dependencies:
+      "@akp/git-store":
+        specifier: "*"
+        version: link:../../packages/git-store
       "@akp/postgres":
         specifier: "*"
         version: link:../../packages/postgres
@@ -309,18 +315,11 @@ importers:
       "@akp/retrieval":
         specifier: "*"
         version: link:../retrieval
+      "@huggingface/transformers":
+        specifier: 4.2.0
+        version: 4.2.0(@types/node@24.13.3)
 
-  packages/git-store:
-    dependencies:
-      "@akp/domain":
-        specifier: "*"
-        version: link:../domain
-
-  packages/graph:
-    dependencies:
-      "@akp/domain":
-        specifier: "*"
-        version: link:../domain
+  packages/git-store: {}
 
   packages/indexing:
     dependencies:
@@ -342,9 +341,6 @@ importers:
       "@akp/retrieval":
         specifier: "*"
         version: link:../retrieval
-      "@akp/vault-importer":
-        specifier: "*"
-        version: link:../vault-importer
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -389,12 +385,6 @@ importers:
       "@opentelemetry/context-async-hooks":
         specifier: 2.11.0
         version: 2.11.0(@opentelemetry/api@1.9.1)
-
-  packages/policy:
-    dependencies:
-      "@akp/contracts":
-        specifier: "*"
-        version: link:../contracts
 
   packages/postgres:
     dependencies:
@@ -449,6 +439,9 @@ importers:
 
   packages/vault-importer:
     dependencies:
+      "@akp/indexing":
+        specifier: "*"
+        version: link:../indexing
       "@akp/postgres":
         specifier: "*"
         version: link:../postgres
@@ -458,6 +451,10 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+    devDependencies:
+      "@akp/git-store":
+        specifier: "*"
+        version: link:../git-store
 
 packages:
   "@anthropic-ai/sdk@1.14.0":

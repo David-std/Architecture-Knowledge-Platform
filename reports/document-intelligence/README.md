@@ -11,4 +11,4 @@ python scripts/document_intelligence_benchmark.py `
   --repeats 3
 ```
 
-The report records fixture hashes, adapter availability, structural metrics, processing timings and exact skip/failure reasons. Optional Docling, Marker and Chunkr candidates are `SKIPPED` when their dependency or service is unavailable. The harness reports `selection.status: NOT_SELECTED` until benchmark evidence is reviewed and a provider is explicitly configured.
+The report records fixture hashes, adapter availability, structural metrics, processing timings and exact skip/failure reasons. The optional Docling candidate is `SKIPPED` when their dependency or service is unavailable. The harness reports `selection.status: NOT_SELECTED` until benchmark evidence is reviewed and a provider is explicitly configured.

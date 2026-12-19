@@ -15,6 +15,17 @@ module.exports = {
       },
     },
     {
+      // The `akp` client reaches the node only through the authenticated
+      // API. Direct database or vault-importer access belongs to the
+      // `akp-operator` entry point under apps/cli/src/operator.
+      name: "cli-client-must-use-api",
+      severity: "error",
+      from: { path: "^apps/cli/src/(?!operator/)" },
+      to: {
+        path: "^(packages/(postgres|vault-importer|git-store|object-store)|node_modules/pg/|node_modules/\\.pnpm/pg@)",
+      },
+    },
+    {
       name: "web-must-use-api",
       from: { path: "^apps/web" },
       to: { path: "^packages/(postgres|git-store|object-store)" },

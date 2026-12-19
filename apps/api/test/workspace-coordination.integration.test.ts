@@ -549,6 +549,23 @@ describe("workspace coordination integration", () => {
       [actorBId, vaultId],
     );
 
+    const freeTextHandoff = await app.inject({
+      method: "POST",
+      url: `/v1/sessions/${sessionId}/claims/handoff`,
+      headers: actorAHeaders,
+      payload: {
+        workKey: "profile:compiler-boundary",
+        toUserId: actorBId,
+        fencingToken: 1,
+        leaseSeconds: 120,
+        note: "Continue from the durable workspace state.",
+      },
+    });
+    expect(freeTextHandoff.statusCode).toBe(400);
+    expect(freeTextHandoff.json()).toMatchObject({
+      code: "HANDOFF_NOTE_UNSUPPORTED",
+    });
+
     const handedOff = await app.inject({
       method: "POST",
       url: `/v1/sessions/${sessionId}/claims/handoff`,
@@ -575,7 +592,6 @@ describe("workspace coordination integration", () => {
         questions: [
           "Does the promoted claim remain valid under the current pinned revision?",
         ],
-        note: "Continue from the durable workspace state.",
       },
     });
     expect(handedOff.statusCode).toBe(200);

@@ -20,7 +20,7 @@ const quote = "An audit is required.";
 const start = file.indexOf(quote);
 function fixture() {
   const sourceManifest = {
-    schemaVersion: "akp.s2.section-frozen-manifest.v1",
+    schemaVersion: "akp.section-frozen-manifest.v2",
     files: [
       {
         vaultId: "v1",
@@ -36,7 +36,7 @@ function fixture() {
   const sourceManifestBytes = bytes(sourceManifest);
   const sourceManifestSha256 = sha(sourceManifestBytes);
   const caseManifest = {
-    schemaVersion: "akp.s2.section-paired-manifest.v1",
+    schemaVersion: "akp.section-paired-manifest.v2",
     executedCommitSha: "a".repeat(40),
     sourceManifestSha256,
     cases: [
@@ -85,7 +85,7 @@ function fixture() {
     },
   ];
   const packet = (reviewerAssignment: "A" | "B") => ({
-    schemaVersion: "akp.s2.section-new-mdn-blind-dev-review.v1",
+    schemaVersion: "akp.section-new-mdn-blind-dev-review.v2",
     status: "UNREVIEWED_DEV_ONLY_NOT_INDEPENDENT_HOLDOUT",
     reviewerAssignment,
     caseManifestSha256,
@@ -107,7 +107,7 @@ function fixture() {
   const packetABytes = bytes(packet("A")),
     packetBBytes = bytes(packet("B"));
   const receipt = {
-    schemaVersion: "akp.s2.section-dev-reviewer-packet-receipt.v1",
+    schemaVersion: "akp.section-dev-reviewer-packet-receipt.v2",
     casePin: caseManifestSha256,
     sourcePin: sourceManifestSha256,
     receipts: [
@@ -157,7 +157,7 @@ function fixture() {
     note: null,
   });
   const subA: BlindReviewerSubmission = {
-    schemaVersion: "akp.s2.section-blind-review-submission.v1",
+    schemaVersion: "akp.section-blind-review-submission.v2",
     reviewerAssignment: "A",
     packetSha256: sha(packetABytes),
     cases: [
@@ -166,7 +166,7 @@ function fixture() {
     ] as BlindReviewerSubmission["cases"],
   };
   const subB: BlindReviewerSubmission = {
-    schemaVersion: "akp.s2.section-blind-review-submission.v1",
+    schemaVersion: "akp.section-blind-review-submission.v2",
     reviewerAssignment: "B",
     packetSha256: sha(packetBBytes),
     cases: [

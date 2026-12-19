@@ -11,6 +11,7 @@ import {
 } from "@akp/contracts/knowledge-profile";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { reviewPolicyState } from "../src/review-policy.js";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const adminId = "00000000-0000-0000-0000-000000000002";
@@ -140,7 +141,7 @@ async function approve(reviewId: string, headers: Record<string, string>) {
   return app.inject({
     method: "POST",
     url: `/v1/reviews/${reviewId}/decision`,
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: { decision: "APPROVE", reason: "profile policy approval" },
   });
 }
@@ -152,7 +153,7 @@ async function requestChanges(
   return app.inject({
     method: "POST",
     url: `/v1/reviews/${reviewId}/decision`,
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: {
       decision: "REQUEST_CHANGES",
       reason: "profile policy revision requested",
@@ -412,7 +413,7 @@ describe("KnowledgeProfile review policy integration", () => {
     const revised = await app.inject({
       method: "POST",
       url: `/v1/reviews/${reviewId}/revise`,
-      headers: adminHeaders,
+      headers: await personWebSessionHeaders(app, adminHeaders),
       payload: {
         summary: "attempt disallowed kind revision",
         changes: [{ path, content: documentContent("rule") }],
@@ -504,7 +505,7 @@ describe("KnowledgeProfile review policy integration", () => {
     const revised = await app.inject({
       method: "POST",
       url: `/v1/reviews/${reviewId}/revise`,
-      headers: adminHeaders,
+      headers: await personWebSessionHeaders(app, adminHeaders),
       payload: {
         summary: "rebind review to current profile",
         changes: [{ path, content: documentContent("note") }],

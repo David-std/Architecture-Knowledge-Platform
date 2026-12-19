@@ -159,9 +159,10 @@ sequenceDiagram
   participant V as Web server
   participant A as API
   participant D as PostgreSQL
-  B->>V: submit scoped bearer token by POST form
-  V->>A: exchange scoped bearer token
-  A->>D: store session and CSRF hashes + expiry
+  B->>V: submit e-mail and password by same-origin POST form
+  V->>A: sign in (client address forwarded, previous session presented)
+  A->>D: check throttle, verify scrypt hash, record attempt
+  A->>D: revoke presented session, store new session and CSRF hashes + idle/absolute expiry
   A-->>V: HttpOnly SameSite session cookie + CSRF token
   V-->>B: set cookies and redirect to workspace
   B->>V: session cookie on read

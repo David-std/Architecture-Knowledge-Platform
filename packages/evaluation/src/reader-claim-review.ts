@@ -54,7 +54,7 @@ export interface ReaderReviewItem {
   readonly quoteEndUtf16: number;
 }
 export interface ReaderReviewPacket {
-  readonly schemaVersion: "akp.s2.reader-claim-review-packet.v1";
+  readonly schemaVersion: "akp.reader-claim-review-packet.v2";
   readonly reviewerAssignment: "X" | "Y";
   readonly scope: "PREVIOUSLY_INSPECTED_DEVELOPER_SOURCE_SUPPLIED";
   readonly sourceProvenanceIndependentlyAuthenticated: false;
@@ -66,7 +66,7 @@ export interface ReaderReviewPacket {
   readonly cases: readonly ReaderReviewItem[];
 }
 export interface ReaderReviewSubmission {
-  readonly schemaVersion: "akp.s2.reader-claim-review-submission.v1";
+  readonly schemaVersion: "akp.reader-claim-review-submission.v2";
   readonly reviewerAssignment: "X" | "Y";
   readonly packetSha256: string;
   readonly reviewerSelfAttestedIndependent: boolean;
@@ -155,7 +155,7 @@ export function prepareReaderClaimReview(
     });
   }
   const common = {
-    schemaVersion: "akp.s2.reader-claim-review-packet.v1" as const,
+    schemaVersion: "akp.reader-claim-review-packet.v2" as const,
     scope: "PREVIOUSLY_INSPECTED_DEVELOPER_SOURCE_SUPPLIED" as const,
     sourceProvenanceIndependentlyAuthenticated: false as const,
     historicalUnitGoldIncluded: false as const,
@@ -208,7 +208,7 @@ export function prepareReaderClaimReview(
   const packetXBytes = Buffer.from(serialize(packetX));
   const packetYBytes = Buffer.from(serialize(packetY));
   const receipt = {
-    schemaVersion: "akp.s2.reader-claim-review-receipt.v1" as const,
+    schemaVersion: "akp.reader-claim-review-receipt.v2" as const,
     caseCount: cases.length,
     packetXSha256: sha(packetXBytes),
     packetYSha256: sha(packetYBytes),
@@ -222,7 +222,7 @@ export function prepareReaderClaimReview(
     packet: ReaderReviewPacket,
     packetHash: string,
   ): ReaderReviewSubmission => ({
-    schemaVersion: "akp.s2.reader-claim-review-submission.v1",
+    schemaVersion: "akp.reader-claim-review-submission.v2",
     reviewerAssignment: label,
     packetSha256: packetHash,
     reviewerSelfAttestedIndependent: false,
@@ -320,12 +320,12 @@ export function inspectReaderReviewPacketPair(
     !exactKeys(y, packetFields) ||
     r.historicalSourceGoldNotIndependent !== true ||
     r.reviewerIndependenceAuthenticated !== false ||
-    r.schemaVersion !== "akp.s2.reader-claim-review-receipt.v1" ||
+    r.schemaVersion !== "akp.reader-claim-review-receipt.v2" ||
     r.packetXSha256 !== sha(packetXBytes) ||
     r.packetYSha256 !== sha(packetYBytes) ||
     r.semanticSupportIndependentlyEstablished !== false ||
     r.gateAccepted !== false ||
-    x.schemaVersion !== "akp.s2.reader-claim-review-packet.v1" ||
+    x.schemaVersion !== "akp.reader-claim-review-packet.v2" ||
     y.schemaVersion !== x.schemaVersion ||
     x.reviewerAssignment !== "X" ||
     y.reviewerAssignment !== "Y" ||
@@ -477,7 +477,7 @@ export function inspectReaderClaimReviewSubmissions(input: {
         "reviewerId",
         "cases",
       ]) ||
-      sub.schemaVersion !== "akp.s2.reader-claim-review-submission.v1" ||
+      sub.schemaVersion !== "akp.reader-claim-review-submission.v2" ||
       sub.reviewerAssignment !== assignment ||
       sub.packetSha256 !== packetSha256 ||
       sub.reviewerSelfAttestedIndependent !== true ||

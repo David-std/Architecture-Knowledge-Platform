@@ -74,10 +74,10 @@ jobs:
           EOF
           git -C "$AKP_MANAGED_REPO" add --all
           git -C "$AKP_MANAGED_REPO" commit -m "test: seed managed restore probe"
-      - run: pnpm db:migrate
+      - run: pnpm akp-operator db migrate
       - name: Import durable recovery verification document state
         run: >-
-          pnpm akp vault import
+          pnpm akp-operator vault import
           --vault-path "$AKP_MANAGED_REPO"
           --space-id 00000000-0000-0000-0000-000000000003
           --vault-key recovery-verification-vault

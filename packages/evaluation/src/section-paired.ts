@@ -18,7 +18,7 @@ export interface FrozenSectionPairCase {
   language: "en" | "es";
 }
 export interface FrozenSectionPairManifest {
-  schemaVersion: "akp.s2.section-paired-manifest.v1";
+  schemaVersion: "akp.section-paired-manifest.v2";
   executedCommitSha: string;
   sourceManifestSha256: string;
   cases: FrozenSectionPairCase[];
@@ -50,14 +50,14 @@ export interface SectionPairCapture {
   }[];
 }
 export interface SectionPairRun {
-  schemaVersion: "akp.s2.section-paired-run.v1";
+  schemaVersion: "akp.section-paired-run.v2";
   executedCommitSha: string;
   sourceManifestSha256: string;
   mode: "SHADOW_ONLY";
   captures: SectionPairCapture[];
 }
 export interface SectionPairReport {
-  schemaVersion: "akp.s2.section-paired-aggregate.v1";
+  schemaVersion: "akp.section-paired-aggregate.v2";
   status: "DESCRIPTIVE_ONLY_NOT_GATEABLE";
   manifestPinMatched: true;
   manifestSha256: string;
@@ -157,7 +157,7 @@ export function scoreSectionPairedShadow(input: {
       "sourceManifestSha256",
       "cases",
     ]) ||
-    decoded.schemaVersion !== "akp.s2.section-paired-manifest.v1" ||
+    decoded.schemaVersion !== "akp.section-paired-manifest.v2" ||
     typeof decoded.executedCommitSha !== "string" ||
     !/^[a-f0-9]{40}$/u.test(decoded.executedCommitSha) ||
     typeof decoded.sourceManifestSha256 !== "string" ||
@@ -185,7 +185,7 @@ export function scoreSectionPairedShadow(input: {
       "mode",
       "captures",
     ]) ||
-    run.schemaVersion !== "akp.s2.section-paired-run.v1" ||
+    run.schemaVersion !== "akp.section-paired-run.v2" ||
     run.mode !== "SHADOW_ONLY" ||
     run.executedCommitSha !== manifest.executedCommitSha ||
     run.sourceManifestSha256 !== manifest.sourceManifestSha256 ||
@@ -292,7 +292,7 @@ export function scoreSectionPairedShadow(input: {
   }
   if (seenCases.size !== expected.size) fail("MISSING_CASE");
   return {
-    schemaVersion: "akp.s2.section-paired-aggregate.v1",
+    schemaVersion: "akp.section-paired-aggregate.v2",
     status: "DESCRIPTIVE_ONLY_NOT_GATEABLE",
     manifestPinMatched: true,
     manifestSha256: input.externallyPinnedManifestSha256,

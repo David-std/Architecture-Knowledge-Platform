@@ -109,7 +109,7 @@ function earlierTimestamp(
   return new Date(left).getTime() <= new Date(right).getTime() ? left : right;
 }
 
-export async function summarizeAssuranceRuns(
+async function summarizeAssuranceRuns(
   db: Postgres,
 ): Promise<AssuranceDrainSummary> {
   const result = await db.pool.query(
@@ -147,9 +147,7 @@ export async function summarizeAssuranceRuns(
   };
 }
 
-export async function summarizeIngestJobs(
-  db: Postgres,
-): Promise<IngestDrainSummary> {
+async function summarizeIngestJobs(db: Postgres): Promise<IngestDrainSummary> {
   const result = await db.pool.query(
     `
     select

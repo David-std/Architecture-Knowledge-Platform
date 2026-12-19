@@ -1,4 +1,5 @@
 import type { Postgres } from "./index.js";
+import { SERVABLE_EXTERNAL_REF_PREDICATE } from "./source-connectors.js";
 
 type Row = Record<string, unknown>;
 
@@ -13,6 +14,7 @@ export interface OperatorTeamRecords {
   spaces: Row[];
   vaults: Row[];
   memberships: Row[];
+  vaultMemberships: Row[];
   principals: Row[];
   apiTokens: Row[];
   credentials: Row[];
@@ -23,35 +25,51 @@ export async function readOperatorTeamRecords(
   db: Postgres,
   scope: OperatorScope,
 ): Promise<OperatorTeamRecords> {
-  const [spaces, vaults, memberships, principals, apiTokens, credentials] =
-    await Promise.all([
-      db.pool.query<Row>(
-        `select id,organization_id,slug,name,visibility,model_residency,
+  const [
+    spaces,
+    vaults,
+    memberships,
+    vaultMemberships,
+    principals,
+    apiTokens,
+    credentials,
+  ] = await Promise.all([
+    db.pool.query<Row>(
+      `select id,organization_id,slug,name,visibility,model_residency,
                     created_at
                from spaces
               where id=any($1::uuid[])
               order by name,id`,
-        [scope.spaces],
-      ),
-      db.pool.query<Row>(
-        `select id,space_id,vault_key,name,visibility,enabled,
+      [scope.spaces],
+    ),
+    db.pool.query<Row>(
+      `select id,space_id,vault_key,name,visibility,enabled,
                     current_revision,created_at
                from vaults
               where id=any($1::uuid[])
               order by name,id`,
-        [scope.vaultIds],
-      ),
-      db.pool.query<Row>(
-        `select m.id,m.user_id,m.space_id,m.role,m.path_prefix,
+      [scope.vaultIds],
+    ),
+    db.pool.query<Row>(
+      `select m.id,m.user_id,m.space_id,m.role,m.path_prefix,
                     u.email,u.display_name
                from memberships m
                join users u on u.id=m.user_id
               where m.space_id=any($1::uuid[])
               order by u.display_name,m.space_id,m.role,m.path_prefix nulls first`,
-        [scope.spaces],
-      ),
-      db.pool.query<Row>(
-        `select distinct p.id,p.kind,p.user_id,p.parent_principal_id,
+      [scope.spaces],
+    ),
+    db.pool.query<Row>(
+      `select vm.id,vm.user_id,vm.vault_id,vm.role,vm.path_prefix,
+                    vm.permissions,vm.enabled,u.email,u.display_name
+               from vault_memberships vm
+               join users u on u.id=vm.user_id
+              where vm.vault_id=any($1::uuid[])
+              order by u.display_name,vm.vault_id,vm.role,vm.path_prefix nulls first`,
+      [scope.vaultIds],
+    ),
+    db.pool.query<Row>(
+      `select distinct p.id,p.kind,p.user_id,p.parent_principal_id,
                     p.session_id,p.vault_id,p.display_name,p.allowed_actions,
                     p.policy_revision,p.state,p.created_at,p.revoked_at
                from principals p
@@ -67,10 +85,10 @@ export async function readOperatorTeamRecords(
                    and s.vault_id=any($2::uuid[])
                  )
               order by p.kind,p.display_name,p.id`,
-        [scope.spaces, scope.vaultIds],
-      ),
-      db.pool.query<Row>(
-        `select t.id,t.user_id,t.label,t.scopes,t.expires_at,t.revoked_at,
+      [scope.spaces, scope.vaultIds],
+    ),
+    db.pool.query<Row>(
+      `select t.id,t.user_id,t.label,t.scopes,t.expires_at,t.revoked_at,
                     t.created_at,u.email,u.display_name
                from api_tokens t
                join users u on u.id=t.user_id
@@ -80,25 +98,28 @@ export async function readOperatorTeamRecords(
                    and m.space_id=any($1::uuid[])
               )
               order by t.created_at desc,t.id`,
-        [scope.spaces],
-      ),
-      db.pool.query<Row>(
-        `select c.id,c.principal_id,c.user_id,c.label,c.scopes,
+      [scope.spaces],
+    ),
+    db.pool.query<Row>(
+      `select c.id,c.principal_id,c.user_id,c.label,c.scopes,
                     c.allowed_actions,c.policy_revision,c.expires_at,
                     c.revoked_at,c.created_at,p.kind principal_kind,
                     p.vault_id,p.session_id,p.display_name principal_name,
-                    p.state principal_state
+                    p.state principal_state,p.user_id owner_user_id,
+                    owner.email owner_email,owner.display_name owner_display_name
                from principal_credentials c
                join principals p on p.id=c.principal_id
+               left join users owner on owner.id=p.user_id
               where p.vault_id=any($1::uuid[])
               order by c.created_at desc,c.id`,
-        [scope.vaultIds],
-      ),
-    ]);
+      [scope.vaultIds],
+    ),
+  ]);
   return {
     spaces: spaces.rows,
     vaults: vaults.rows,
     memberships: memberships.rows,
+    vaultMemberships: vaultMemberships.rows,
     principals: principals.rows,
     apiTokens: apiTokens.rows,
     credentials: credentials.rows,
@@ -136,6 +157,18 @@ export async function revokeApiToken(
             where id=$1`,
     [tokenId],
   );
+}
+
+/** The space a vault belongs to, or null for an unknown vault. */
+export async function readVaultSpaceId(
+  db: Postgres,
+  vaultId: string,
+): Promise<string | null> {
+  const vault = await db.pool.query<{ space_id: string }>(
+    "select space_id from vaults where id=$1",
+    [vaultId],
+  );
+  return vault.rows[0]?.space_id ?? null;
 }
 
 /** An agent-process credential within the given vaults. */
@@ -212,13 +245,14 @@ export async function readOperatorWorkspaceRecords(
       [scope.spaces, scope.vaultIds],
     ),
     db.pool.query<Row>(
-      `select id,space_id,vault_id,provider,object_type,external_id,title,
-                  authority,source_revision,work_object_class,metadata,
-                  observed_at,updated_at
-             from external_object_refs
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-              and work_object_class is not null
-            order by updated_at desc,id
+      `select r.id,r.space_id,r.vault_id,r.provider,r.object_type,
+                  r.external_id,r.title,r.authority,r.source_revision,
+                  r.work_object_class,r.metadata,r.observed_at,r.updated_at
+             from external_object_refs r
+            where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])
+              and r.work_object_class is not null
+              and ${SERVABLE_EXTERNAL_REF_PREDICATE}
+            order by r.updated_at desc,r.id
             limit 80`,
       [scope.spaces, scope.vaultIds],
     ),
@@ -810,7 +844,13 @@ export async function readOperatorHealthRecords(
                        from source_connector_objects o
                       where o.connector_id=r.id
                         and o.lifecycle='DELETED_TOMBSTONE'
-                   ) tombstones
+                   ) tombstones,
+                   (
+                     select count(*)::int
+                       from source_connector_objects o
+                      where o.connector_id=r.id
+                        and o.lifecycle='WITHHELD'
+                   ) withheld_objects
               from source_connector_registrations r
               join source_connector_checkpoints c on c.connector_id=r.id
              where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])
@@ -828,4 +868,22 @@ export async function readOperatorHealthRecords(
     assuranceFindings: assuranceFindings.rows,
     connectorStates: connectorStates.rows,
   };
+}
+
+/**
+ * Stores the configured bootstrap token's hash and explicit scopes for the
+ * local administrator. Re-provisioning the same token restores it: revocation
+ * and expiry are cleared and the scopes replaced. The plaintext token is never
+ * stored.
+ */
+export async function provisionConfiguredApiToken(
+  db: Postgres,
+  input: { tokenHash: string; scopes: unknown },
+): Promise<void> {
+  await db.pool.query(
+    `insert into api_tokens(user_id,token_hash,label,scopes)
+     values('00000000-0000-0000-0000-000000000002',$1,'configured local token',$2::jsonb)
+     on conflict(token_hash) do update set revoked_at=null,expires_at=null,scopes=excluded.scopes`,
+    [input.tokenHash, JSON.stringify(input.scopes)],
+  );
 }

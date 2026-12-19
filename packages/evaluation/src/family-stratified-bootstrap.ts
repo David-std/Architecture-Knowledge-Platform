@@ -68,7 +68,7 @@ const summarize = (x: number[]) => ({
   upper95: q(x, 0.975),
   replicatesWithDefinedMetric: x.length,
 });
-export function s2ClusterStratifiedPairedBootstrap(
+export function clusterStratifiedPairedBootstrap(
   cases: readonly PairedAdjudicatedCase[],
   options: { replicates?: number } = {},
 ) {
@@ -82,7 +82,7 @@ export function s2ClusterStratifiedPairedBootstrap(
     return {
       status: "INSUFFICIENT_FAMILY_CLUSTERS" as const,
       sourceFamilyCount: families.length,
-      seedProtocol: "SHA256_FAMILY_CASE_KEYS_V1" as const,
+      seedProtocol: "SHA256_FAMILY_CASE_KEYS_V2" as const,
       independentGoldVerified: false as const,
       releaseGateAccepted: false as const,
     };
@@ -91,7 +91,7 @@ export function s2ClusterStratifiedPairedBootstrap(
   );
   const seed = createHash("sha256")
     .update(
-      "AKP:S2:PAIRED:BOOTSTRAP:V1\0" +
+      "AKP:PAIRED_BOOTSTRAP:V2\0" +
         [...cases]
           .map((c) => c.caseId + "|" + c.publisherFamily + "|" + c.language)
           .sort()
@@ -137,7 +137,7 @@ export function s2ClusterStratifiedPairedBootstrap(
     status: "EXPLORATORY_STRATIFIED_CLUSTER_BOOTSTRAP_NOT_CERTIFIED" as const,
     sourceFamilyCount: families.length,
     replicatesRequested: reps,
-    seedProtocol: "SHA256_FAMILY_CASE_KEYS_V1" as const,
+    seedProtocol: "SHA256_FAMILY_CASE_KEYS_V2" as const,
     seedSha256: seed,
     languageWeights: { en: 0.5, es: 0.5 },
     sourceResampling: "PAIRED_WHOLE_FAMILIES_WITH_REPLACEMENT" as const,

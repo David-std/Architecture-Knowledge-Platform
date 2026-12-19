@@ -46,7 +46,7 @@ function fixture() {
     reviewerNotes: null,
   }));
   const packet = {
-    schemaVersion: "akp.s2.preinference-original-source-review.v1",
+    schemaVersion: "akp.preinference-original-source-review.v2",
     reviewer: "X",
     frozenIntakeSha256: sha("frozen intake"),
     sourceDocs: [

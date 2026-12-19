@@ -15,7 +15,8 @@ export interface ScopedRetrievalInput {
   vaultIds: string[];
   graphScopes: NonNullable<RetrievalExecutionOptions["graphScopes"]>;
   rawScopes: NonNullable<RetrievalExecutionOptions["rawScopes"]>;
-  codeCandidates?: RetrievalExecutionOptions["codeCandidates"] | undefined;
+  loadCodeCandidates?:
+    RetrievalExecutionOptions["loadCodeCandidates"] | undefined;
   /** Set when this retrieval may use the deployment's query transformer. */
   transformer?:
     | { port: QueryTransformerPort; actorId: string; traceId: string }
@@ -41,7 +42,7 @@ export function scopedRetrievalOptions(
   input: ScopedRetrievalInput,
   extra: Pick<
     RetrievalExecutionOptions,
-    "assistedQuerySink" | "answerabilityCandidateSink"
+    "assistedQuerySink" | "answerabilityCandidateSink" | "decidedSourceKinds"
   > = {},
 ): RetrievalExecutionOptions {
   return {
@@ -50,7 +51,9 @@ export function scopedRetrievalOptions(
     vaultIds: input.vaultIds,
     graphScopes: input.graphScopes,
     rawScopes: input.rawScopes,
-    ...(input.codeCandidates ? { codeCandidates: input.codeCandidates } : {}),
+    ...(input.loadCodeCandidates
+      ? { loadCodeCandidates: input.loadCodeCandidates }
+      : {}),
     ...(input.transformer
       ? {
           queryTransformer: input.transformer.port,

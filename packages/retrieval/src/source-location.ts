@@ -162,3 +162,19 @@ export function sourceLocationAt(
   }
   return current;
 }
+
+/**
+ * The page of a rendered source document on which `offset` falls: the page of
+ * the last locator comment carrying a page that ends at or before the offset.
+ * An offset inside a locator comment still belongs to the page before it.
+ * Undefined when no page locator precedes the offset, for example in a
+ * document whose renderer records no pages.
+ */
+export function sourcePageAt(body: string, offset: number): number | undefined {
+  let page: number | undefined;
+  for (const match of body.matchAll(LOCATOR_COMMENT)) {
+    if ((match.index ?? 0) + match[0].length > offset) break;
+    page = locationFromFields(match[1] ?? "").page ?? page;
+  }
+  return page;
+}

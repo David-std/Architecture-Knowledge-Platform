@@ -5,11 +5,10 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { GitKnowledgeStore } from "@akp/git-store";
+import { GitKnowledgeStore, repositoryPublicationKey } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
-import { repositoryPublicationKey } from "../src/projections.js";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 /**

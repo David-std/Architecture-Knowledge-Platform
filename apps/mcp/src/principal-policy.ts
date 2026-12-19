@@ -1,24 +1,22 @@
-import { CREDENTIAL_WRITE_BLOCKED, findCredentials } from "@akp/contracts";
+import {
+  CREDENTIAL_WRITE_BLOCKED,
+  GOVERNANCE_TOOL_ACTIONS,
+  PERSON_TOKEN_GOVERNANCE_DENIED,
+  findCredentials,
+  mayRunGovernanceActions,
+  personTokenGovernanceDetail,
+  type GovernanceCredential,
+} from "@akp/contracts";
 
 /**
  * Governance tools change what counts as approved knowledge or how the corpus
- * is built. An agent that reaches them through MCP with a person's token
- * would act with that person's review and administration authority, and an
- * instruction planted in a retrieved document could steer it there. Agents
- * should run with their own AGENT_PROCESS principal, whose allowed routes the
- * API enforces; a person's token is refused these tools unless the operator
- * explicitly allows it.
+ * is built. The rule for who may run them is the shared person-token
+ * governance rule (`@akp/contracts`), which the API enforces on every
+ * request; this server applies the same rule before calling the API.
  */
-export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set([
-  "akp_approve_review",
-  "akp_reject_review",
-  "akp_submit_review",
-  "akp_revise_review",
-  "akp_submit_source",
-  "akp_reindex",
-  "akp_run_eval",
-  "akp_benchmark_retrieval",
-]);
+export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set(
+  Object.keys(GOVERNANCE_TOOL_ACTIONS),
+);
 
 /**
  * Tools that change state. Their arguments are screened for credentials
@@ -100,43 +98,50 @@ export function assertNoCredentialInWrite(tool: string, args: unknown): void {
     );
 }
 
-export type PersonTokenGovernance = "deny" | "allow";
-
-export function loadPersonTokenGovernance(
+/**
+ * The former operator override is gone: the API now refuses governance
+ * routes to a person's API token, so allowing them here would only move the
+ * refusal one hop later. A leftover `allow` fails loudly instead of silently
+ * doing nothing; `deny` (the only behavior now) is accepted.
+ */
+export function assertNoPersonTokenGovernanceOverride(
   env: NodeJS.ProcessEnv = process.env,
-): PersonTokenGovernance {
+): void {
   const raw = env.AKP_MCP_PERSON_TOKEN_GOVERNANCE?.trim().toLowerCase();
-  if (raw === undefined || raw === "" || raw === "deny") return "deny";
-  if (raw === "allow") return "allow";
-  throw new Error(
-    `AKP_MCP_PERSON_TOKEN_GOVERNANCE must be deny or allow; received ${JSON.stringify(env.AKP_MCP_PERSON_TOKEN_GOVERNANCE)}.`,
-  );
+  if (raw && raw !== "deny")
+    throw new Error(
+      "AKP_MCP_PERSON_TOKEN_GOVERNANCE is no longer supported: a person's API token never runs governance tools. " +
+        "Give the agent its own principal (POST /v1/sessions/{id}/agent-processes) and remove the setting.",
+    );
 }
 
 export class GovernanceToolDeniedError extends Error {
-  readonly code = "MCP_PERSON_TOKEN_GOVERNANCE_DENIED";
+  readonly code = PERSON_TOKEN_GOVERNANCE_DENIED;
   constructor(tool: string) {
     super(
-      `MCP_PERSON_TOKEN_GOVERNANCE_DENIED: ${tool} changes governed knowledge and this MCP server runs with a person's token. ` +
-        "Issue the agent its own principal (POST /v1/sessions/{id}/agent-processes), " +
-        "or set AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow when a person drives this server directly.",
+      `${PERSON_TOKEN_GOVERNANCE_DENIED}: ${personTokenGovernanceDetail(tool)}`,
     );
     this.name = "GovernanceToolDeniedError";
   }
 }
 
 /**
- * Throws when `tool` is a governance tool and the token's principal is a
- * person (or cannot be determined), unless the operator allowed it.
+ * Throws when `tool` is a governance tool and this server's credential may
+ * not run governance actions under the shared rule (a person's API token, or
+ * a credential that cannot be determined).
  */
 export function assertGovernanceToolAllowed(
   tool: string,
-  principalKind: string | null | undefined,
-  policy: PersonTokenGovernance,
+  credential: GovernanceCredential | null | undefined,
 ): void {
   if (!GOVERNANCE_TOOLS.has(tool)) return;
-  if (policy === "allow") return;
-  // Agent principals are limited by the API's own route allowlist.
-  if (principalKind === "AGENT_PROCESS") return;
+  if (
+    credential &&
+    mayRunGovernanceActions({
+      principalKind: credential.principalKind,
+      authenticationKind: credential.authenticationKind,
+    })
+  )
+    return;
   throw new GovernanceToolDeniedError(tool);
 }

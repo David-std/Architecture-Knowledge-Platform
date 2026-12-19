@@ -31,6 +31,7 @@ import {
   listWorkspaceHandoffsForRecipient,
   listWorkspaceOfflineDrafts,
   listWorkspaceSessionsForParticipant,
+  listOwnedAgentProcesses,
   linkDecisionCandidateReviewInTransaction,
   lockPendingPromotionReview,
   PostgresAuthorizationPort,
@@ -1364,7 +1365,6 @@ export function registerSessionRoutes(
       evidenceRefs?: string[];
       testOutcomes?: string[];
       questions?: string[];
-      note?: string;
     };
   }>(
     "/v1/sessions/:id/claims/handoff",
@@ -1403,9 +1403,13 @@ export function registerSessionRoutes(
       if (!leaseSeconds) {
         return reply.code(400).send(INVALID_CLAIM_LEASE);
       }
-      const note = request.body.note?.trim();
-      if (note && Buffer.byteLength(note, "utf8") > 2048) {
-        return reply.code(413).send({ code: "HANDOFF_NOTE_TOO_LARGE" });
+      // The free-text `note` was removed in contract 0.3.0; a handoff carries
+      // its state in the structured fields. Reject it rather than drop text.
+      if (Object.hasOwn(request.body, "note")) {
+        return reply.code(400).send({
+          code: "HANDOFF_NOTE_UNSUPPORTED",
+          message: "Use the structured handoff fields, starting with summary.",
+        });
       }
       const structuredRequested = [
         request.body.summary,
@@ -1480,7 +1484,6 @@ export function registerSessionRoutes(
         leaseSeconds,
         actorPrincipalId: actor.principalId,
         ...(handoff ? { handoff } : {}),
-        ...(note ? { note } : {}),
       });
       await audit(
         db,
@@ -1631,23 +1634,58 @@ export function registerSessionRoutes(
       const token = randomBytes(32).toString("base64url");
       const tokenHash = createHash("sha256").update(token).digest("hex");
       const expiresAt = new Date(Date.now() + durationMinutes * 60_000);
-      const principal = await createAgentProcessPrincipalCredential(db, {
-        parentPrincipalId: actor.principalId,
-        userId: actor.id,
-        sessionId: session.id,
-        displayName: label,
-        allowedActions,
-        tokenHash,
-        scopes,
-        expiresAt,
-      });
+      // The issuing credential's own whole-space permissions bound the agent
+      // together with the owner's current vault access (checked in the
+      // domain function under the parent principal's lock).
+      const issuerPermissions = (
+        ["knowledge:read", "knowledge:propose"] as const
+      ).filter((permission) =>
+        unrestrictedSpaceIdsForPermission(actor, permission).includes(
+          session.spaceId,
+        ),
+      );
+      let principal: Awaited<
+        ReturnType<typeof createAgentProcessPrincipalCredential>
+      >;
+      try {
+        principal = await createAgentProcessPrincipalCredential(db, {
+          parentPrincipalId: actor.principalId,
+          userId: actor.id,
+          sessionId: session.id,
+          displayName: label,
+          allowedActions,
+          issuerPermissions,
+          tokenHash,
+          scopes,
+          expiresAt,
+        });
+      } catch (error) {
+        const failure = error as {
+          code?: string;
+          details?: { actions?: string[] };
+        };
+        if (failure.code === "AGENT_ACTION_EXCEEDS_OWNER") {
+          return reply.code(403).send({
+            code: "AGENT_ACTION_EXCEEDS_OWNER",
+            actions: failure.details?.actions ?? [],
+            message:
+              "An agent cannot be given an action its owner cannot perform on this vault.",
+          });
+        }
+        throw error;
+      }
       await audit(
         db,
         request,
         "agent_process.create",
         "principal",
         principal.id,
-        { vaultId: session.vaultId, sessionId: session.id },
+        {
+          vaultId: session.vaultId,
+          sessionId: session.id,
+          ownerUserId: actor.id,
+          allowedActions,
+        },
         session.spaceId,
       );
       return reply.code(201).send({
@@ -1688,8 +1726,37 @@ export function registerSessionRoutes(
         "agent_process.revoke",
         "principal",
         principal.id,
+        { vaultId: principal.vaultId, ownerUserId: principal.userId },
       );
       return { principal };
+    },
+  );
+
+  // A member's own agents and the sessions they may issue more from. Only
+  // the owner sees them here; administrators see every agent of the vaults
+  // they administer in the team projection.
+  app.get(
+    "/v1/agent-processes",
+    {
+      preHandler: [
+        requirePermission("knowledge:read"),
+        requirePrincipalAction("workspace:manage-agents"),
+      ],
+    },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      if (actor.principalKind !== "HUMAN") {
+        return reply.code(403).send({ code: "AGENT_PROCESS_ISSUER_DENIED" });
+      }
+      const owned = await listOwnedAgentProcesses(db, { userId: actor.id });
+      return {
+        ownerUserId: actor.id,
+        agents: owned.agents,
+        sessions: owned.sessions,
+        allowedActions: AGENT_PROCESS_ALLOWED_ACTIONS,
+        defaultActions: DEFAULT_AGENT_PROCESS_ACTIONS,
+      };
     },
   );
 

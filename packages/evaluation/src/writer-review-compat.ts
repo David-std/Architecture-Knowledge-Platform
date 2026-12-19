@@ -69,7 +69,7 @@ const abst: Record<string, NonNullable<Label["abstention"]>> = {
 };
 export interface CompatibleWriterReviewResult {
   normalized: {
-    schemaVersion: "akp.s2.writer-semantic-review-submission.v1";
+    schemaVersion: "akp.writer-semantic-review-submission.v2";
     reviewerAssignment: "X" | "Y";
     packetSha256: string;
     cases: {
@@ -89,7 +89,7 @@ export interface CompatibleWriterReviewResult {
     independentReviewAttested: boolean;
   };
   audit: {
-    schemaVersion: "akp.s2.writer-submission-compat-audit.v1";
+    schemaVersion: "akp.writer-submission-compat-audit.v2";
     status: "EXACT_SOURCE_VERIFIED_NORMALIZED_ONLY";
     reviewerAssignment: "X" | "Y";
     originalSubmissionSha256: string;
@@ -128,7 +128,7 @@ export function adaptWriterReviewSubmission(input: {
   if (!obj(submission)) throw Error("WRITER_COMPAT_SUBMISSION_SCOPE_INVALID");
   if (
     !obj(packet) ||
-    packet.schemaVersion !== "akp.s2.writer-semantic-blind-packet.v1" ||
+    packet.schemaVersion !== "akp.writer-semantic-blind-packet.v2" ||
     packet.reviewerAssignment !== input.expectedReviewer ||
     !Array.isArray(packet.cases) ||
     !Array.isArray(packet.sourceDocuments)
@@ -144,8 +144,7 @@ export function adaptWriterReviewSubmission(input: {
       "answersFilled",
       "independentReviewAttested",
     ]) ||
-    submission.schemaVersion !==
-      "akp.s2.writer-semantic-review-submission.v1" ||
+    submission.schemaVersion !== "akp.writer-semantic-review-submission.v2" ||
     submission.reviewerAssignment !== input.expectedReviewer ||
     submission.packetSha256 !== input.expectedPacketSha256 ||
     submission.answersFilled !== true ||
@@ -328,7 +327,7 @@ export function adaptWriterReviewSubmission(input: {
   if (seen.size !== expected.size) fail("INCOMPLETE_REVIEWER_SCOPE");
   return {
     normalized: {
-      schemaVersion: "akp.s2.writer-semantic-review-submission.v1",
+      schemaVersion: "akp.writer-semantic-review-submission.v2",
       reviewerAssignment: input.expectedReviewer,
       packetSha256: input.expectedPacketSha256,
       cases: out,
@@ -337,7 +336,7 @@ export function adaptWriterReviewSubmission(input: {
         submission.independentReviewAttested as boolean,
     },
     audit: {
-      schemaVersion: "akp.s2.writer-submission-compat-audit.v1",
+      schemaVersion: "akp.writer-submission-compat-audit.v2",
       status: "EXACT_SOURCE_VERIFIED_NORMALIZED_ONLY",
       reviewerAssignment: input.expectedReviewer,
       originalSubmissionSha256: sha(input.rawSubmissionBytes),

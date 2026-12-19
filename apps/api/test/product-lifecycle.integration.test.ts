@@ -12,7 +12,8 @@ import { config } from "dotenv";
 import { Client } from "minio";
 import { Postgres, grantVaultMembership, registerVault } from "@akp/postgres";
 import { BoundedQuestionCandidateTransformer } from "@akp/retrieval";
-import { repositoryPublicationKey } from "../src/projections.js";
+import { repositoryPublicationKey } from "@akp/git-store";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 config({
   path: path.resolve(
@@ -358,7 +359,7 @@ async function submitIngest(
   const response = await app.inject({
     method: "POST",
     url: "/v1/ingest",
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: {
       spaceId: defaultSpace,
       vaultId,
@@ -403,7 +404,7 @@ async function decide(
   return app.inject({
     method: "POST",
     url: `/v1/reviews/${reviewId}/decision`,
-    headers,
+    headers: await personWebSessionHeaders(app, headers),
     payload: { decision, reason },
   });
 }
@@ -544,7 +545,7 @@ describe("product lifecycle E2E", () => {
       const accepted = await app.inject({
         method: "POST",
         url: "/v1/ingest",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,
@@ -897,7 +898,7 @@ describe("product lifecycle E2E", () => {
         const response = await app.inject({
           method: "POST",
           url: "/v1/ingest",
-          headers,
+          headers: await personWebSessionHeaders(app, headers),
           payload: {
             spaceId: defaultSpace,
             vaultId,
@@ -1068,7 +1069,7 @@ describe("product lifecycle E2E", () => {
       const resubmit = await app.inject({
         method: "POST",
         url: "/v1/ingest",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId: createdVaultIds[0],
@@ -1223,7 +1224,7 @@ describe("product lifecycle E2E", () => {
     const revised = await app.inject({
       method: "POST",
       url: `/v1/reviews/${firstReviewId}/revise`,
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         summary: "E2E revised source summary",
         changes: [
@@ -2290,7 +2291,7 @@ describe("product lifecycle E2E", () => {
       const submitted = await app.inject({
         method: "POST",
         url: "/v1/ingest",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,

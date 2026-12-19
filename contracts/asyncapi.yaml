@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Architecture Knowledge Platform Persisted Events
-  version: 0.2.0
+  version: 0.4.0
   description: >
     Schemas for events persisted by the current runtime. The platform uses
     PostgreSQL as its durable event source; LISTEN / NOTIFY is only a local
@@ -27,6 +27,16 @@ channels:
     messages:
       auditEvent:
         $ref: "#/components/messages/AuditEvent"
+  authenticationEvents:
+    address: internal.authentication_events
+    description: >
+      Rows persisted in the authentication_events PostgreSQL table: every Web
+      sign-in attempt (local password or OIDC) with its outcome, and every
+      refused attempt to exchange an API token for a Web session. A successful
+      sign-in also writes the audit event web_session.create.
+    messages:
+      authenticationEvent:
+        $ref: "#/components/messages/AuthenticationEvent"
   workspaceEvents:
     address: internal.workspace_events
     description: >
@@ -61,6 +71,11 @@ components:
       title: Persisted audit event
       payload:
         $ref: "#/components/schemas/AuditEventPayload"
+    AuthenticationEvent:
+      name: AuthenticationEvent
+      title: Persisted Web sign-in attempt
+      payload:
+        $ref: "#/components/schemas/AuthenticationEventPayload"
     WorkspaceEvent:
       name: WorkspaceEvent
       title: Persisted workspace coordination event
@@ -127,6 +142,13 @@ components:
         payload:
           type: object
           additionalProperties: true
+          description: >
+            Event-specific body. PrincipalRevoked carries principalId,
+            parentPrincipalId, ownerUserId (the member who owns the agent),
+            sessionId, kind, policyRevision, revokedAt and authority: OWNER
+            (the owner revoked it), ADMIN_VAULT_SCOPE (a vault administrator
+            revoked it) or OWNER_ACCESS_REMOVED (the owner lost read access to
+            the agent's vault).
     IngestJobEventPayload:
       type: object
       required: [jobId, state, eventType, payload, createdAt]
@@ -191,6 +213,36 @@ components:
           type: object
           additionalProperties: true
         createdAt: { type: string, format: date-time }
+    AuthenticationEventPayload:
+      type: object
+      required: [id, occurredAt, method, outcome]
+      properties:
+        id: { type: integer }
+        occurredAt: { type: string, format: date-time }
+        method:
+          type: string
+          enum: [PASSWORD, OIDC, TOKEN_EXCHANGE]
+        outcome:
+          type: string
+          enum: [SUCCEEDED, FAILED, THROTTLED, REJECTED]
+        reason:
+          type: [string, "null"]
+          description: >
+            Internal failure reason (for example WRONG_PASSWORD,
+            UNKNOWN_ACCOUNT, BROWSER_BINDING_MISMATCH,
+            ID_TOKEN_NONCE_MISMATCH, TOKEN_EXCHANGE_REMOVED). Never returned
+            to the client, which sees one generic code.
+        userId:
+          type: [string, "null"]
+          format: uuid
+        accountHash:
+          type: [string, "null"]
+          description: SHA-256 of the normalized e-mail typed; set for password attempts.
+        webSessionId:
+          type: [string, "null"]
+          format: uuid
+        remoteAddress: { type: [string, "null"] }
+        userAgent: { type: [string, "null"] }
     AuditEventPayload:
       type: object
       required: [action, resourceType, metadata, createdAt]

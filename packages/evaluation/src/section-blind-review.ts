@@ -92,7 +92,7 @@ export interface BlindReviewerResponseCase {
   note: string | null;
 }
 export interface BlindReviewerSubmission {
-  schemaVersion: "akp.s2.section-blind-review-submission.v1";
+  schemaVersion: "akp.section-blind-review-submission.v2";
   reviewerAssignment: "A" | "B";
   packetSha256: string;
   cases: BlindReviewerResponseCase[];
@@ -103,7 +103,7 @@ export interface SourceBytes {
   bytes: Uint8Array;
 }
 export interface SectionBlindReviewAudit {
-  schemaVersion: "akp.s2.section-blind-review-audit.v1";
+  schemaVersion: "akp.section-blind-review-audit.v2";
   status:
     "UNREVIEWED_PACKETS_VERIFIED" | "TWO_SUBMISSIONS_STRUCTURALLY_VERIFIED";
   packetCount: 2;
@@ -154,7 +154,7 @@ export function auditSectionBlindReviews(input: {
       "independentReviewEstablished",
       "gateAccepted",
     ]) ||
-    receipt.schemaVersion !== "akp.s2.section-dev-reviewer-packet-receipt.v1" ||
+    receipt.schemaVersion !== "akp.section-dev-reviewer-packet-receipt.v2" ||
     receipt.casePin !== input.caseManifestSha256 ||
     receipt.sourcePin !== input.sourceManifestSha256 ||
     receipt.reviewerSubmissionsReceived !== 0 ||
@@ -180,7 +180,7 @@ export function auditSectionBlindReviews(input: {
   if (
     !record(sourceManifest) ||
     !fields(sourceManifest, ["schemaVersion", "files"]) ||
-    sourceManifest.schemaVersion !== "akp.s2.section-frozen-manifest.v1" ||
+    sourceManifest.schemaVersion !== "akp.section-frozen-manifest.v2" ||
     !Array.isArray(sourceManifest.files) ||
     sourceManifest.files.length < 1 ||
     sourceManifest.files.length > 200 ||
@@ -191,7 +191,7 @@ export function auditSectionBlindReviews(input: {
       "sourceManifestSha256",
       "cases",
     ]) ||
-    caseManifest.schemaVersion !== "akp.s2.section-paired-manifest.v1" ||
+    caseManifest.schemaVersion !== "akp.section-paired-manifest.v2" ||
     caseManifest.sourceManifestSha256 !== input.sourceManifestSha256 ||
     !Array.isArray(caseManifest.cases) ||
     caseManifest.cases.length < 1 ||
@@ -327,7 +327,7 @@ export function auditSectionBlindReviews(input: {
         "independentReviewEstablished",
         "gateAccepted",
       ]) ||
-      packet.schemaVersion !== "akp.s2.section-new-mdn-blind-dev-review.v1" ||
+      packet.schemaVersion !== "akp.section-new-mdn-blind-dev-review.v2" ||
       packet.status !== "UNREVIEWED_DEV_ONLY_NOT_INDEPENDENT_HOLDOUT" ||
       packet.reviewerAssignment !== label ||
       packet.caseManifestSha256 !== input.caseManifestSha256 ||
@@ -425,7 +425,7 @@ export function auditSectionBlindReviews(input: {
   if (hasA !== hasB) fail("REVIEWER_SUBMISSIONS_INCOMPLETE");
   if (!hasA)
     return {
-      schemaVersion: "akp.s2.section-blind-review-audit.v1",
+      schemaVersion: "akp.section-blind-review-audit.v2",
       status: "UNREVIEWED_PACKETS_VERIFIED",
       packetCount: 2,
       caseCount: cases.size,
@@ -461,7 +461,7 @@ export function auditSectionBlindReviews(input: {
         "packetSha256",
         "cases",
       ]) ||
-      submitted.schemaVersion !== "akp.s2.section-blind-review-submission.v1" ||
+      submitted.schemaVersion !== "akp.section-blind-review-submission.v2" ||
       submitted.reviewerAssignment !== label ||
       submitted.packetSha256 !== packet.packetSha256 ||
       !Array.isArray(submitted.cases) ||
@@ -555,7 +555,7 @@ export function auditSectionBlindReviews(input: {
       agreement++;
   }
   return {
-    schemaVersion: "akp.s2.section-blind-review-audit.v1",
+    schemaVersion: "akp.section-blind-review-audit.v2",
     status: "TWO_SUBMISSIONS_STRUCTURALLY_VERIFIED",
     packetCount: 2,
     caseCount: cases.size,

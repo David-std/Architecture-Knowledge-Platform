@@ -36,11 +36,9 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/domain/package.json packages/domain/
 COPY packages/evaluation/package.json packages/evaluation/
 COPY packages/git-store/package.json packages/git-store/
-COPY packages/graph/package.json packages/graph/
 COPY packages/indexing/package.json packages/indexing/
 COPY packages/object-store/package.json packages/object-store/
 COPY packages/observability/package.json packages/observability/
-COPY packages/policy/package.json packages/policy/
 COPY packages/postgres/package.json packages/postgres/
 COPY packages/project-adapter/package.json packages/project-adapter/
 COPY packages/retrieval/package.json packages/retrieval/
