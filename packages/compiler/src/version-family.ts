@@ -95,3 +95,70 @@ export function compareEditions(
   }
   return null;
 }
+
+/*
+ * Content evidence for an edition relation. A shared title family and an
+ * ordering key are not enough: a year in a title often names the subject (an
+ * event, a season, a report about that year) rather than an edition, and
+ * "2014 elections" and "2018 elections" fold into one family. Two editions of
+ * one document share most of their text, so a relation is proposed only when
+ * their bodies overlap.
+ *
+ * Similarity is the Jaccard index of word 3-shingles over folded text, with
+ * digit runs masked so that updated figures, dates and table values do not
+ * count as different text. Both bodies are capped, so the cost is bounded and
+ * the result is deterministic.
+ */
+const SHINGLE_WORDS = 3;
+const MAXIMUM_COMPARED_WORDS = 20_000;
+const FRONTMATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u;
+const WORD = /[\p{L}\p{N}]+/gu;
+const DIGITS = /\p{N}+/gu;
+
+/**
+ * Minimum similarity for an edition relation. An explicit version marker is
+ * the author declaring an edition series, so content only has to confirm it is
+ * the same document, even after a substantial revision. A bare year or date
+ * is ambiguous between the subject and the edition, so most of the text must
+ * be shared.
+ */
+export const MINIMUM_EDITION_SIMILARITY = {
+  version: 0.3,
+  date: 0.5,
+} as const;
+
+function contentShingles(content: string): Set<string> {
+  const words = (fold(content.replace(FRONTMATTER_BLOCK, "")).match(WORD) ?? [])
+    .slice(0, MAXIMUM_COMPARED_WORDS)
+    .map((word) => word.replace(DIGITS, "0"));
+  const shingles = new Set<string>();
+  if (words.length === 0) return shingles;
+  const width = Math.min(SHINGLE_WORDS, words.length);
+  for (let index = 0; index + width <= words.length; index++)
+    shingles.add(words.slice(index, index + width).join(" "));
+  return shingles;
+}
+
+/** Text similarity of two document bodies in [0, 1]; frontmatter ignored. */
+export function editionSimilarity(left: string, right: string): number {
+  const leftShingles = contentShingles(left);
+  const rightShingles = contentShingles(right);
+  if (leftShingles.size === 0 || rightShingles.size === 0) return 0;
+  const [smaller, larger] =
+    leftShingles.size <= rightShingles.size
+      ? [leftShingles, rightShingles]
+      : [rightShingles, leftShingles];
+  let shared = 0;
+  for (const shingle of smaller) if (larger.has(shingle)) shared++;
+  return shared / (leftShingles.size + rightShingles.size - shared);
+}
+
+/** The similarity two comparable editions need for an edition relation. */
+export function requiredEditionSimilarity(
+  left: DocumentEdition,
+  right: DocumentEdition,
+): number {
+  return left.version && right.version
+    ? MINIMUM_EDITION_SIMILARITY.version
+    : MINIMUM_EDITION_SIMILARITY.date;
+}
