@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { akp } from "../../../lib/api";
-import { errorCode, retrievalSettingsFromForm } from "../../../lib/settings";
+import { errorCode } from "../../../lib/settings";
 
 const UUID = /^[0-9a-f-]{36}$/iu;
 
@@ -16,7 +16,8 @@ export async function saveRetrievalSettings(form: FormData): Promise<void> {
       `/v1/vaults/${encodeURIComponent(vaultId)}/retrieval-settings`,
       {
         method: "PUT",
-        body: JSON.stringify(retrievalSettingsFromForm(form)),
+        // Built by the settings form; the API validates it.
+        body: String(form.get("settings") ?? "{}"),
       },
     );
     if (saved.reindexRequired) code = "SAVED_REINDEX_REQUIRED";

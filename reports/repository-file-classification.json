@@ -267,6 +267,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/retrieval-settings-test.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/retrieval/authorized-scope.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1452,6 +1457,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/models/role-section.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/profiles/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1538,6 +1548,11 @@
     },
     {
       "path": "apps/web/app/api/auth/session/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/rag-test/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1688,6 +1703,31 @@
     },
     {
       "path": "apps/web/app/knowledge-bases/[vaultId]/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/rag-fields.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/rag-settings-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/rag-settings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/rag-settings.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/settings-test-panel.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1883,6 +1923,16 @@
     },
     {
       "path": "apps/web/lib/navigation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/rag-settings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/rag-settings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
