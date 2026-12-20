@@ -577,7 +577,7 @@ export function requirePermission(
   };
 }
 
-function agentProcessRouteAction(
+export function agentProcessRouteAction(
   method: string,
   requestPath: string,
 ): string | null {

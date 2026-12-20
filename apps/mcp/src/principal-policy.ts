@@ -1,22 +1,17 @@
-import {
-  CREDENTIAL_WRITE_BLOCKED,
-  GOVERNANCE_TOOL_ACTIONS,
-  PERSON_TOKEN_GOVERNANCE_DENIED,
-  findCredentials,
-  mayRunGovernanceActions,
-  personTokenGovernanceDetail,
-  type GovernanceCredential,
-} from "@akp/contracts";
+import { CREDENTIAL_WRITE_BLOCKED, findCredentials } from "@akp/contracts";
 
-/**
- * Governance tools change what counts as approved knowledge or how the corpus
- * is built. The rule for who may run them is the shared person-token
- * governance rule (`@akp/contracts`), which the API enforces on every
- * request; this server applies the same rule before calling the API.
+/*
+ * This server offers no governance tool (contract 0.6.0). A governance action
+ * (review submission, revision and decisions, source submission, re-indexing,
+ * evaluation and benchmark runs, ticket write intent decisions) runs only for
+ * a person in a Web session or an agent principal whose route allowlist names
+ * it, and no agent allowlist names one. An MCP server authenticates with a
+ * bearer token and sends no CSRF token, so a person's API token is refused
+ * (PERSON_TOKEN_GOVERNANCE_DENIED), an agent principal is refused
+ * (PRINCIPAL_ROUTE_DENIED) and a Web session cannot write. Such a tool could
+ * never succeed; `scripts/validate-contracts.mjs` fails if a declared tool
+ * calls an operation the OpenAPI contract marks as a governance action.
  */
-export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set(
-  Object.keys(GOVERNANCE_TOOL_ACTIONS),
-);
 
 /**
  * Tools that change state. Their arguments are screened for credentials
@@ -25,7 +20,6 @@ export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set(
  * running on a person's token is not screened by the API.
  */
 export const WRITE_TOOLS: ReadonlySet<string> = new Set([
-  ...GOVERNANCE_TOOLS,
   "akp_start_session",
   "akp_upsert_external_reference",
   "akp_link_provider_reference",
@@ -112,35 +106,4 @@ export function assertNoPersonTokenGovernanceOverride(
       "AKP_MCP_PERSON_TOKEN_GOVERNANCE is no longer supported: a person's API token never runs governance tools. " +
         "Give the agent its own principal (POST /v1/sessions/{id}/agent-processes) and remove the setting.",
     );
-}
-
-export class GovernanceToolDeniedError extends Error {
-  readonly code = PERSON_TOKEN_GOVERNANCE_DENIED;
-  constructor(tool: string) {
-    super(
-      `${PERSON_TOKEN_GOVERNANCE_DENIED}: ${personTokenGovernanceDetail(tool)}`,
-    );
-    this.name = "GovernanceToolDeniedError";
-  }
-}
-
-/**
- * Throws when `tool` is a governance tool and this server's credential may
- * not run governance actions under the shared rule (a person's API token, or
- * a credential that cannot be determined).
- */
-export function assertGovernanceToolAllowed(
-  tool: string,
-  credential: GovernanceCredential | null | undefined,
-): void {
-  if (!GOVERNANCE_TOOLS.has(tool)) return;
-  if (
-    credential &&
-    mayRunGovernanceActions({
-      principalKind: credential.principalKind,
-      authenticationKind: credential.authenticationKind,
-    })
-  )
-    return;
-  throw new GovernanceToolDeniedError(tool);
 }

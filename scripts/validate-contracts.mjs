@@ -765,6 +765,22 @@ if (
   );
 }
 
+// A governance action (x-akp-governance-action in OpenAPI) runs only for a
+// person in a Web session or an agent principal whose allowlist names it.
+// MCP sends a bearer token without a CSRF token, and no agent allowlist names
+// a governance route, so an MCP tool calling one could never succeed.
+for (const tool of mcp.tools ?? []) {
+  const method = tool?.http?.method?.toLowerCase();
+  const operation = method
+    ? openapi?.paths?.[tool.http.path]?.[method]
+    : undefined;
+  if (operation?.["x-akp-governance-action"]) {
+    failures.push(
+      `contracts/mcp-tools.json: ${tool.name} calls governance operation ${tool.http.method} ${tool.http.path} (${operation["x-akp-governance-action"]}), which no MCP credential may run`,
+    );
+  }
+}
+
 // HTTP has the same drift risk as MCP: a Fastify route that is reachable but
 // absent from OpenAPI bypasses the reviewed/versioned contract surface. Parse
 // TypeScript rather than regex so generic route signatures and formatting do

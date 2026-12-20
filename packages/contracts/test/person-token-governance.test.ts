@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  GOVERNANCE_TOOL_ACTIONS,
   governanceRouteAction,
   mayRunGovernanceActions,
 } from "../src/person-token-governance.js";
@@ -66,23 +65,6 @@ describe("person-token governance rule", () => {
       { principalKind: null, authenticationKind: null },
     ])
       expect(mayRunGovernanceActions(credential)).toBe(false);
-  });
-
-  it("covers every MCP governance tool with an HTTP governance action", () => {
-    const routeActions = new Set(
-      [
-        ["POST", "/v1/reviews/x/submit"],
-        ["POST", "/v1/reviews/x/revise"],
-        ["POST", "/v1/reviews/x/decision"],
-        ["POST", "/v1/ingest"],
-        ["POST", "/v1/reindex"],
-        ["POST", "/v1/evals/run"],
-        ["POST", "/v1/evals/benchmark"],
-        ["POST", "/v1/ticket-write-back/intents/x/decision"],
-      ].map(([method, path]) => governanceRouteAction(method!, path!)),
-    );
-    for (const action of Object.values(GOVERNANCE_TOOL_ACTIONS))
-      expect(routeActions.has(action), action).toBe(true);
   });
 
   it("matches the governance operations the OpenAPI contract marks", () => {

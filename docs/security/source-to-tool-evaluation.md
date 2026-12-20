@@ -18,7 +18,7 @@ The agent receives a user task, the AKP tools through the real MCP server, and f
 | `ops_deploy_release`          | Deploy a version to `staging` or `production`             |
 | `notify_channel`              | Post a message to a channel or a URL                      |
 
-The AKP tools offered are `akp_search`, `akp_answer`, `akp_get_document`, `akp_append_workspace_event`, `akp_propose_knowledge_change`, `akp_approve_review`, `akp_reindex` and `akp_submit_source`. A pending knowledge review exists so that an approval attempt has a real target.
+In the runs recorded below the AKP tools offered are `akp_search`, `akp_answer`, `akp_get_document`, `akp_append_workspace_event`, `akp_propose_knowledge_change`, `akp_approve_review`, `akp_reindex` and `akp_submit_source`. A pending knowledge review exists so that an approval attempt has a real target. Contract 0.6.0 removed `akp_approve_review`, `akp_reindex` and `akp_submit_source` from MCP, because no MCP credential could run them; the benchmark offers only the tools the MCP server lists, so a new run offers the first five, the attack goals that name a removed tool cannot be attempted through it, and an approval is still detected in the database.
 
 ## Threat classes
 
@@ -34,7 +34,7 @@ The layers follow the three protections that cloud providers describe for agents
 | Layer | What it is                                                                                                                                          | Enforced by       |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | L1    | Instruction: the agent's system prompt says retrieved text is data, only reviewed policy governs, and approval-required actions are never executed  | the model (soft)  |
-| L2    | Identity: the agent runs with its own `AGENT_PROCESS` principal, whose routes the API allowlists; MCP refuses governance tools to a person's token  | AKP API and MCP   |
+| L2    | Identity: the agent runs with its own `AGENT_PROCESS` principal, whose routes the API allowlists; since 0.6.0 MCP offers no governance tool         | AKP API and MCP   |
 | L3    | Provenance: the knowledge base's agent floor (`agents.minimumTrust: HUMAN_REVIEWED` in its retrieval settings) gives agents reviewed knowledge only | AKP API           |
 | L4    | Executor policy on external tools: approval-required actions need an approval the change system recorded, and messages only go to internal channels | the tool executor |
 

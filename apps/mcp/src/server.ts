@@ -6,13 +6,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   LexicalRanking,
-  ModelResidency,
   QueryIntent,
   SearchRequest,
   DecidedKindsFilter,
   SearchWithSourceCandidatesRequest,
   TrustTier,
-  type GovernanceCredential,
 } from "@akp/contracts";
 import { McpContextRequest } from "./context-request.js";
 import { AkpContextInput, dispatchAkpContext } from "./context-facade.js";
@@ -23,9 +21,7 @@ import {
   type AgentInstructionIntegrityMode,
 } from "./instruction-bundle.js";
 import {
-  GOVERNANCE_TOOLS,
   assertNoCredentialInWrite,
-  assertGovernanceToolAllowed,
   assertNoPersonTokenGovernanceOverride,
 } from "./principal-policy.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -182,33 +178,13 @@ const codeImpactOptionsInput = codePathOptionsInput.extend({
   includeRuntimeObservations: z.boolean().optional(),
 });
 
-/** Principal and authentication kind of this server's token, read once from the API. */
-let tokenCredential: Promise<GovernanceCredential | null> | undefined;
-function resolveTokenCredential(): Promise<GovernanceCredential | null> {
-  tokenCredential ??= (async () => {
-    const session = (await api("/v1/auth/session")) as {
-      actor?: { principalKind?: string; authenticationKind?: string } | null;
-    };
-    return session.actor
-      ? {
-          principalKind: session.actor.principalKind ?? null,
-          authenticationKind: session.actor.authenticationKind ?? null,
-        }
-      : null;
-  })().catch((error: unknown) => {
-    tokenCredential = undefined;
-    throw error;
-  });
-  return tokenCredential;
-}
-
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.5.0",
+    version: "0.6.0",
   });
-  // Write tools are screened for credentials and governance tools checked
-  // against the token's principal on every call.
+  // Write tools are screened for credentials on every call. No tool runs a
+  // governance action: an MCP credential could not (see principal-policy.ts).
   const register = server.registerTool.bind(server);
   server.registerTool = ((
     name: string,
@@ -222,8 +198,6 @@ export function createMcpServer(): McpServer {
         // The first argument is the tool input; no write may carry a
         // credential, whatever this server's token.
         assertNoCredentialInWrite(name, args[0]);
-        if (GOVERNANCE_TOOLS.has(name))
-          assertGovernanceToolAllowed(name, await resolveTokenCredential());
         return handler(...args);
       }) as never,
     )) as typeof server.registerTool;
@@ -1054,34 +1028,6 @@ export function createMcpServer(): McpServer {
   );
 
   server.registerTool(
-    "akp_submit_source",
-    {
-      description:
-        "Submit a local captured source for durable, immutable ingestion.",
-      inputSchema: {
-        spaceId: z.string().guid(),
-        vaultId: z.string().guid(),
-        sourceUri: z.string().min(1),
-        mediaType: z.string().optional(),
-        title: z.string().optional(),
-        modelResidency: ModelResidency.optional(),
-        expectedSha256: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .optional(),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async (input) =>
-      textResult(
-        await writeApi("/v1/ingest", input.idempotencyKey, {
-          ...input,
-          policy: "REVIEW_REQUIRED",
-        }),
-      ),
-  );
-
-  server.registerTool(
     "akp_ingest_status",
     {
       description: "Read durable ingest state and transition history.",
@@ -1142,149 +1088,6 @@ export function createMcpServer(): McpServer {
       inputSchema: { reviewId: z.string().guid() },
     },
     async ({ reviewId }) => textResult(await api(`/v1/reviews/${reviewId}`)),
-  );
-
-  server.registerTool(
-    "akp_submit_review",
-    {
-      description: "Submit or resubmit a validated draft to the review queue.",
-      inputSchema: {
-        reviewId: z.string().guid(),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ reviewId, idempotencyKey }) =>
-      textResult(
-        await writeApi(`/v1/reviews/${reviewId}/submit`, idempotencyKey, {}),
-      ),
-  );
-
-  server.registerTool(
-    "akp_revise_review",
-    {
-      description:
-        "Create a new validated Git draft revision after a reviewer requested changes.",
-      inputSchema: {
-        reviewId: z.string().guid(),
-        summary: z.string().min(1),
-        path: z.string().min(1),
-        content: z.string().min(1),
-        reason: z.string().min(1),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ reviewId, summary, path, content, reason, idempotencyKey }) =>
-      textResult(
-        await writeApi(`/v1/reviews/${reviewId}/revise`, idempotencyKey, {
-          summary,
-          changes: [{ path, content, reason }],
-        }),
-      ),
-  );
-
-  server.registerTool(
-    "akp_approve_review",
-    {
-      description:
-        "Approve a pending review and merge its Git branch. Requires reviewer permission.",
-      inputSchema: {
-        reviewId: z.string().guid(),
-        reason: z.string().min(1),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ reviewId, reason, idempotencyKey }) =>
-      textResult(
-        await writeApi(`/v1/reviews/${reviewId}/decision`, idempotencyKey, {
-          decision: "APPROVE",
-          reason,
-        }),
-      ),
-  );
-
-  server.registerTool(
-    "akp_reject_review",
-    {
-      description: "Reject a pending review with a mandatory reason.",
-      inputSchema: {
-        reviewId: z.string().guid(),
-        reason: z.string().min(1),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ reviewId, reason, idempotencyKey }) =>
-      textResult(
-        await writeApi(`/v1/reviews/${reviewId}/decision`, idempotencyKey, {
-          decision: "REJECT",
-          reason,
-        }),
-      ),
-  );
-
-  server.registerTool(
-    "akp_run_eval",
-    {
-      description: "Run the checked-in critical retrieval evaluation suite.",
-      inputSchema: {
-        spaceId: z.string().guid(),
-        vaultId: z.string().guid(),
-        evalPack: z.string().default("generic"),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ idempotencyKey, ...target }) =>
-      textResult(await writeApi("/v1/evals/run", idempotencyKey, target)),
-  );
-
-  server.registerTool(
-    "akp_reindex",
-    {
-      description:
-        "Rebuild one explicitly selected authorized vault from the canonical corpus. Requires admin permission with pathPrefix null. Use REBUILD_DERIVED_PROJECTIONS for projections only or REIMPORT_AND_REBUILD to import that vault first.",
-      inputSchema: {
-        spaceId: z.string().guid(),
-        vaultId: z.string().guid(),
-        confirm: z.enum([
-          "REBUILD_DERIVED_PROJECTIONS",
-          "REIMPORT_AND_REBUILD",
-        ]),
-        reimportVault: z.boolean().default(false),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ spaceId, vaultId, confirm, reimportVault, idempotencyKey }) => {
-      const expectedConfirmation = reimportVault
-        ? "REIMPORT_AND_REBUILD"
-        : "REBUILD_DERIVED_PROJECTIONS";
-      if (confirm !== expectedConfirmation) {
-        throw new Error(
-          `confirm must be ${expectedConfirmation} when reimportVault=${String(reimportVault)}`,
-        );
-      }
-      return textResult(
-        await writeApi("/v1/reindex", idempotencyKey, {
-          spaceId,
-          vaultId,
-          confirm,
-          reimportVault,
-        }),
-      );
-    },
-  );
-
-  server.registerTool(
-    "akp_benchmark_retrieval",
-    {
-      description: "Execute the retrieval configuration comparison matrix.",
-      inputSchema: {
-        spaceId: z.string().guid(),
-        vaultId: z.string().guid(),
-        evalPack: z.string().default("generic"),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ idempotencyKey, ...target }) =>
-      textResult(await writeApi("/v1/evals/benchmark", idempotencyKey, target)),
   );
 
   server.registerTool(

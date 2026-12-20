@@ -14,9 +14,9 @@
  * token is never exchanged for one.
  * Agent principals are limited by their own route allowlist in the API.
  *
- * This module is the single rule. The API enforces it for every request
- * (the executor), and the MCP server applies the same rule before it calls
- * the API so an agent gets the same error code without a round trip.
+ * This module is the single rule; the API enforces it for every request.
+ * No agent principal's route allowlist names a governance route, and the MCP
+ * server (a bearer token without a CSRF token) offers no governance tool.
  */
 
 /** Error code returned by the API and the MCP server. */
@@ -31,20 +31,6 @@ export type GovernanceAction =
   | "eval:run"
   | "eval:benchmark"
   | "ticket-write:decide";
-
-/** MCP tools that run a governance action, and the action each one runs. */
-export const GOVERNANCE_TOOL_ACTIONS: Readonly<
-  Record<string, GovernanceAction>
-> = Object.freeze({
-  akp_submit_review: "review:submit",
-  akp_revise_review: "review:revise",
-  akp_approve_review: "review:decide",
-  akp_reject_review: "review:decide",
-  akp_submit_source: "source:submit",
-  akp_reindex: "index:rebuild",
-  akp_run_eval: "eval:run",
-  akp_benchmark_retrieval: "eval:benchmark",
-});
 
 const GOVERNANCE_ROUTES: ReadonlyArray<
   readonly [method: string, path: RegExp, action: GovernanceAction]
