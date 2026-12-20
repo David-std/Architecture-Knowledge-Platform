@@ -27,7 +27,10 @@ describe("person-token governance rule", () => {
       "eval:benchmark",
     );
     expect(
-      governanceRouteAction("POST", "/v1/ticket-write-back/intents/i-1/decision"),
+      governanceRouteAction(
+        "POST",
+        "/v1/ticket-write-back/intents/i-1/decision",
+      ),
     ).toBe("ticket-write:decide");
   });
 
@@ -99,7 +102,7 @@ describe("person-token governance rule", () => {
       else unmarked.push(key);
     };
     for (const line of openapi) {
-      const pathMatch = /^  (\/v1\/\S+):$/u.exec(line);
+      const pathMatch = /^  (\/\S+):$/u.exec(line);
       const methodMatch = /^    (get|post|put|patch|delete):$/u.exec(line);
       const actionMatch = /^      x-akp-governance-action: (\S+)$/u.exec(line);
       if (pathMatch || methodMatch || /^\S/u.test(line)) {

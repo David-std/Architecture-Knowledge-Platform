@@ -232,6 +232,7 @@ The table above keeps its 2026-12-01 wording. This section checks every item of 
 - **W5.** Merge #138 into the stack and rerun its browser E2E on the merged SHA (agent). Close the walk-through gaps (upload and extraction in the browser, J4 revocation) and have the owner walk J1–J4 once (agent, owner).
 - **W6.** Measure the entity-graph channel and federation, then retire or keep graph, community and federation surfacing (agent measures, owner decides; S4.8).
 - **W7.** Finish S5.6: legacy schema dry-run mode and the three MCP tool names (agent). Redraw README diagrams by supported, optional, mocked and unmeasured (agent; S5.9).
+
 ### W5 checklist (2026-12-09)
 
 Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md). Owner's step-by-step walk-through in Spanish: [recorrido guiado de la Web](../guides/web-walkthrough-es.md).
