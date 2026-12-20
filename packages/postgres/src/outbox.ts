@@ -94,6 +94,7 @@ export const INTEGRATION_EVENT_TYPES = [
   "ContextFabricPeerRegistered",
   "ContextFabricPeerRevoked",
   "PrincipalRevoked",
+  "TicketWriteIntentUpdated",
 ] as const;
 export type IntegrationEventType = (typeof INTEGRATION_EVENT_TYPES)[number];
 

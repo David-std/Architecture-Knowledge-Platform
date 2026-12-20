@@ -25,6 +25,7 @@
 /admin/profiles          active/pending KnowledgeProfile governance
 /admin/health            jobs, index parity and backups
 /admin/audit             scoped audit-event viewer
+/admin/ticket-write-back Jira/Linear write intents: approval queue (approve/reject) and outcome history
 /login                   token-to-HttpOnly-session exchange
 ```
 

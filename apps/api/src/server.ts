@@ -76,6 +76,7 @@ import { registerCodeKnowledgeLinkRoutes } from "./routes/code-knowledge-links.j
 import { registerTemporalTruthRoutes } from "./routes/temporal-truth.js";
 import { registerAssuranceRoutes } from "./routes/assurance.js";
 import { registerSourceConnectorRoutes } from "./routes/source-connectors.js";
+import { registerTicketWriteBackRoutes } from "./routes/ticket-write-back.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import {
@@ -362,6 +363,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
+  registerTicketWriteBackRoutes(app, db);
   registerOperatorRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.

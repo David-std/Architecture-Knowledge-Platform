@@ -1,0 +1,320 @@
+import {
+  buildTicketHandoffComment,
+  evaluateTicketWriteConflict,
+  initialTicketWriteIntentStatus,
+  resolveTicketWriteDecision,
+  ticketWriteIdempotencyKey,
+  ticketWriteMarker,
+  ticketWriteTargetCategory,
+  type TicketObservation,
+  type TicketSnapshot,
+} from "@akp/contracts";
+import {
+  akpResultingTicketStatuses,
+  finishTicketWriteIntent,
+  leaseDueTicketWriteIntents,
+  planTicketWriteIntentsForWorkspaceEvent,
+  type LeasedTicketWriteIntent,
+  type Postgres,
+  type TicketWriteExecutionOutcome,
+  type TicketWritePlanningRules,
+} from "@akp/postgres";
+import type { EventHandlers } from "./event-worker.js";
+import { providerAuthorizationHeader } from "./provider-source-sync.js";
+import {
+  JiraTicketWritePort,
+  LinearTicketWritePort,
+  TicketProviderError,
+  type PlannedProviderRequest,
+  type TicketWritePort,
+} from "./ticket-write-providers.js";
+
+/** The contracts rules the persistence planner applies. */
+export const TICKET_WRITE_PLANNING_RULES: TicketWritePlanningRules = {
+  resolveDecision: resolveTicketWriteDecision,
+  initialStatus: initialTicketWriteIntentStatus,
+  targetCategory: ticketWriteTargetCategory,
+  idempotencyKey: ticketWriteIdempotencyKey,
+  handoffComment: buildTicketHandoffComment,
+};
+
+/**
+ * Coordination events that may plan a ticket write: a claim (transition to
+ * in progress), a structured handoff (comment) and a completed work context
+ * (close, pending human approval). Planning is idempotent per event.
+ */
+export function createTicketWriteBackEventHandlers(
+  db: Postgres,
+): Pick<
+  EventHandlers,
+  | "WorkspaceClaimUpdated"
+  | "WorkspaceHandoffCreated"
+  | "WorkspaceSessionUpdated"
+> {
+  const plan = async (
+    event: Parameters<NonNullable<EventHandlers["WorkspaceClaimUpdated"]>>[0],
+  ): Promise<void> => {
+    await planTicketWriteIntentsForWorkspaceEvent(
+      db,
+      event,
+      TICKET_WRITE_PLANNING_RULES,
+    );
+  };
+  return {
+    WorkspaceClaimUpdated: plan,
+    WorkspaceHandoffCreated: plan,
+    WorkspaceSessionUpdated: plan,
+  };
+}
+
+export type TicketWritePortFactory = (
+  leased: LeasedTicketWriteIntent,
+  environment: NodeJS.ProcessEnv,
+) => TicketWritePort;
+
+/** The adapter for a leased intent, authenticated with the write credential. */
+export function defaultTicketWritePort(
+  leased: LeasedTicketWriteIntent,
+  environment: NodeJS.ProcessEnv,
+  fetchImpl?: typeof fetch,
+): TicketWritePort {
+  const writeBack = leased.writeBack;
+  if (!writeBack) throw new TicketProviderError("WRITE_BACK_DISABLED", false);
+  const secret = environment[writeBack.writeCredentialRef]?.trim();
+  if (!secret) {
+    throw new TicketProviderError("WRITE_CREDENTIAL_UNAVAILABLE", true);
+  }
+  const authorizationHeader = providerAuthorizationHeader(
+    secret,
+    writeBack.authorizationScheme,
+    leased.intent.provider,
+  );
+  const config = leased.connector.providerConfig;
+  if (leased.intent.provider === "jira") {
+    const baseUrl =
+      typeof config.baseUrl === "string" ? config.baseUrl : undefined;
+    if (!baseUrl)
+      throw new TicketProviderError("JIRA_BASE_URL_REQUIRED", false);
+    return new JiraTicketWritePort({
+      baseUrl,
+      authorizationHeader,
+      ...(fetchImpl ? { fetchImpl } : {}),
+    });
+  }
+  const endpoint =
+    typeof config.endpoint === "string" ? config.endpoint : undefined;
+  return new LinearTicketWritePort({
+    authorizationHeader,
+    ...(endpoint ? { endpoint } : {}),
+    ...(fetchImpl ? { fetchImpl } : {}),
+  });
+}
+
+function observationOf(observed: Record<string, unknown>): TicketObservation {
+  const value = (key: string): string | null =>
+    typeof observed[key] === "string" && observed[key]
+      ? String(observed[key])
+      : null;
+  return {
+    sourceVersion: value("sourceVersion"),
+    status: value("status"),
+    assigneeId: value("assigneeId"),
+  };
+}
+
+const INVISIBLE_TICKET: TicketSnapshot = {
+  visible: false,
+  updatedAt: null,
+  status: null,
+  statusCategory: "UNKNOWN",
+  assigneeId: null,
+  markerPresent: false,
+};
+
+function retryDelaySeconds(attempts: number): number {
+  return Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
+}
+
+function requestRecord(
+  request: PlannedProviderRequest,
+): Record<string, unknown> {
+  // The recorded request never carries the authorization header.
+  return { method: request.method, url: request.url, body: request.body };
+}
+
+export interface TicketWriteExecutionSummary {
+  leased: number;
+  succeeded: number;
+  dryRun: number;
+  skipped: number;
+  conflicts: number;
+  failed: number;
+  retried: number;
+}
+
+/**
+ * Executes due write intents: re-reads each ticket with the write
+ * credential, records a conflict instead of writing when the ticket moved
+ * since AKP's observation, and otherwise sends (LIVE) or only records (DRY
+ * RUN) the exact provider request.
+ */
+export async function executeDueTicketWriteIntents(
+  db: Postgres,
+  options: {
+    workerId: string;
+    environment?: NodeJS.ProcessEnv;
+    portFor?: TicketWritePortFactory;
+    /** Transport for the default adapters; tests inject a fake provider. */
+    fetchImpl?: typeof fetch;
+    limit?: number;
+  },
+): Promise<TicketWriteExecutionSummary> {
+  const environment = options.environment ?? process.env;
+  const portFor =
+    options.portFor ??
+    ((leased: LeasedTicketWriteIntent, env: NodeJS.ProcessEnv) =>
+      defaultTicketWritePort(leased, env, options.fetchImpl));
+  const summary: TicketWriteExecutionSummary = {
+    leased: 0,
+    succeeded: 0,
+    dryRun: 0,
+    skipped: 0,
+    conflicts: 0,
+    failed: 0,
+    retried: 0,
+  };
+  const leasedIntents = await leaseDueTicketWriteIntents(db, {
+    workerId: options.workerId,
+    limit: options.limit ?? 10,
+  });
+  summary.leased = leasedIntents.length;
+  for (const leased of leasedIntents) {
+    const { intent } = leased;
+    let providerRequest: Record<string, unknown> | null = null;
+    const finish = async (
+      outcome: TicketWriteExecutionOutcome,
+      extra: {
+        providerResponse?: Record<string, unknown> | null;
+        providerStatusCode?: number | null;
+      } = {},
+    ): Promise<void> => {
+      const finished = await finishTicketWriteIntent(db, {
+        intentId: intent.id,
+        leaseOwner: leased.leaseOwner,
+        outcome,
+        executionMode: leased.writeBack?.mode ?? null,
+        providerRequest,
+        ...extra,
+      });
+      switch (finished?.status) {
+        case "SUCCEEDED":
+          summary.succeeded += 1;
+          break;
+        case "DRY_RUN":
+          summary.dryRun += 1;
+          break;
+        case "SKIPPED":
+          summary.skipped += 1;
+          break;
+        case "CONFLICT":
+          summary.conflicts += 1;
+          break;
+        case "FAILED":
+          summary.failed += 1;
+          break;
+        case "READY":
+          summary.retried += 1;
+          break;
+        default:
+          break;
+      }
+    };
+    try {
+      if (!leased.writeBack?.enabled || leased.connector.state !== "ACTIVE") {
+        await finish({ status: "SKIPPED", outcomeCode: "WRITE_BACK_DISABLED" });
+        continue;
+      }
+      // Defence in depth: the database already refuses an undecided close.
+      if (intent.actionType === "CLOSE" && !intent.decidedByPrincipalId) {
+        await finish({ status: "FAILED", outcomeCode: "APPROVAL_MISSING" });
+        continue;
+      }
+      const port = portFor(leased, environment);
+      const marker =
+        intent.actionType === "COMMENT" ? ticketWriteMarker(intent.id) : null;
+      const snapshot = await port.readTicket(intent.objectId, marker);
+      const check = evaluateTicketWriteConflict({
+        action: intent.actionType,
+        observed: observationOf(intent.observed),
+        current: snapshot ?? INVISIBLE_TICKET,
+        akpResultingStatuses: await akpResultingTicketStatuses(db, {
+          connectorId: intent.connectorId,
+          objectId: intent.objectId,
+        }),
+      });
+      const currentState = snapshot
+        ? {
+            currentStatus: snapshot.status,
+            currentStatusCategory: snapshot.statusCategory,
+            currentUpdatedAt: snapshot.updatedAt,
+          }
+        : { currentVisible: false };
+      if (check.kind === "SKIP") {
+        await finish(
+          { status: "SKIPPED", outcomeCode: check.code },
+          { providerResponse: currentState },
+        );
+        continue;
+      }
+      if (check.kind === "CONFLICT" || !snapshot) {
+        await finish(
+          {
+            status: "CONFLICT",
+            outcomeCode:
+              check.kind === "CONFLICT" ? check.code : "TICKET_NOT_VISIBLE",
+          },
+          { providerResponse: currentState },
+        );
+        continue;
+      }
+      const request = await port.planRequest(
+        {
+          actionType: intent.actionType,
+          objectId: intent.objectId,
+          commentBody: intent.commentBody,
+          targetCategory: intent.targetCategory,
+        },
+        snapshot,
+      );
+      providerRequest = requestRecord(request);
+      if (leased.writeBack.mode === "DRY_RUN") {
+        await finish({ status: "DRY_RUN", outcomeCode: "DRY_RUN_NOT_SENT" });
+        continue;
+      }
+      const result = await port.send(request);
+      await finish(
+        { status: "SUCCEEDED", outcomeCode: "PROVIDER_ACCEPTED" },
+        {
+          providerResponse: result.response,
+          providerStatusCode: result.statusCode,
+        },
+      );
+    } catch (error) {
+      const providerError =
+        error instanceof TicketProviderError
+          ? error
+          : new TicketProviderError("TICKET_WRITE_UNEXPECTED_ERROR", true);
+      await finish(
+        providerError.retryable
+          ? {
+              status: "RETRY",
+              outcomeCode: providerError.code,
+              retryAfterSeconds: retryDelaySeconds(intent.attempts),
+            }
+          : { status: "FAILED", outcomeCode: providerError.code },
+        { providerStatusCode: providerError.statusCode },
+      );
+    }
+  }
+  return summary;
+}

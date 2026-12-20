@@ -72,6 +72,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_ingest_status",
   "akp_validate_draft",
   "akp_export_audit_bundle",
+  "akp_list_ticket_write_intents",
 ]);
 
 export class CredentialInToolArgumentsError extends Error {

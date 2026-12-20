@@ -352,7 +352,7 @@ export function createMcpServer(): McpServer {
     "akp_upsert_external_reference",
     {
       description:
-        "Link or update a Jira/Linear/other external reference relayed by the agent. AKP records it as REFERENCE with providerVerified=false; the agent must not represent relayed data as provider-verified.",
+        "Link or update a Jira/Linear/GitHub/other external reference relayed by the agent. AKP records it as REFERENCE with providerVerified=false; the agent must not represent relayed data as provider-verified.",
       inputSchema: {
         sessionId: z.string().guid(),
         provider: z.string().trim().min(1).max(80),
@@ -381,7 +381,7 @@ export function createMcpServer(): McpServer {
     "akp_list_provider_objects",
     {
       description:
-        "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one workspace session. Returned objects are external projections, not approved AKP knowledge.",
+        "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one workspace session. Returned objects are external projections, not approved AKP knowledge.",
       inputSchema: {
         sessionId: z.string().guid(),
         limit: z.number().int().min(1).max(100).default(50),
@@ -399,7 +399,7 @@ export function createMcpServer(): McpServer {
     "akp_link_provider_reference",
     {
       description:
-        "Link an authenticated Jira/Linear provider projection into a workspace session. The client supplies only connector/object identity; AKP derives provider, revision, URL, metadata and MIRRORED_PROJECTION authority from its authenticated connector state.",
+        "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. The client supplies only connector/object identity; AKP derives provider, revision, URL, metadata and MIRRORED_PROJECTION authority from its authenticated connector state.",
       inputSchema: {
         sessionId: z.string().guid(),
         connectorId: z.string().guid(),
@@ -1301,6 +1301,67 @@ export function createMcpServer(): McpServer {
       textResult(
         await api(
           `/v1/audit/export/${encodeURIComponent(vaultId)}/metadata?confirm=${encodeURIComponent(confirm)}`,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "akp_list_ticket_write_intents",
+    {
+      description:
+        "List governed Jira/Linear ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue.",
+      inputSchema: {
+        spaceId: z.string().guid(),
+        vaultId: z.string().guid(),
+        status: z
+          .array(
+            z.enum([
+              "PENDING_APPROVAL",
+              "READY",
+              "EXECUTING",
+              "SUCCEEDED",
+              "SKIPPED",
+              "CONFLICT",
+              "FAILED",
+              "DRY_RUN",
+              "DENIED",
+              "REJECTED",
+            ]),
+          )
+          .max(10)
+          .optional(),
+        limit: z.number().int().min(1).max(200).default(50),
+      },
+    },
+    async ({ spaceId, vaultId, status, limit }) => {
+      const query = new URLSearchParams({
+        spaceId,
+        vaultId,
+        limit: String(limit),
+        ...(status?.length ? { status: status.join(",") } : {}),
+      });
+      return textResult(await api(`/v1/ticket-write-back/intents?${query}`));
+    },
+  );
+
+  server.registerTool(
+    "akp_decide_ticket_write_intent",
+    {
+      description:
+        "Approve or reject a pending ticket write intent. The API accepts only a human principal with admin over the whole vault; an agent cannot approve its own ticket write.",
+      inputSchema: {
+        intentId: z.string().guid(),
+        decision: z.enum(["APPROVE", "REJECT"]),
+        reason: z.string().trim().min(1).max(2000),
+        idempotencyKey: z.string().min(8).max(200),
+      },
+    },
+    async ({ intentId, decision, reason, idempotencyKey }) =>
+      textResult(
+        await writeApi(
+          `/v1/ticket-write-back/intents/${encodeURIComponent(intentId)}/decision`,
+          idempotencyKey,
+          { decision, reason },
         ),
       ),
   );

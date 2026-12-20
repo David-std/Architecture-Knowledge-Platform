@@ -1008,7 +1008,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
+      "description": "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1037,7 +1037,7 @@
       "permission": "knowledge:propose",
       "mutates": true,
       "requiresIdempotencyKey": true,
-      "description": "Link an authenticated Jira/Linear provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
+      "description": "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2131,6 +2131,94 @@
       "http": {
         "method": "GET",
         "path": "/v1/audit/export/{vaultId}/metadata"
+      }
+    },
+    {
+      "name": "akp_list_ticket_write_intents",
+      "version": "1.0.0",
+      "permission": "admin",
+      "mutates": false,
+      "description": "List governed Jira/Linear ticket write intents for one vault with policy decision, approval, conflict check, provider request (no credentials) and outcome.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["spaceId", "vaultId"],
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "enum": [
+                "PENDING_APPROVAL",
+                "READY",
+                "EXECUTING",
+                "SUCCEEDED",
+                "SKIPPED",
+                "CONFLICT",
+                "FAILED",
+                "DRY_RUN",
+                "DENIED",
+                "REJECTED"
+              ]
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/ticket-write-back/intents"
+      }
+    },
+    {
+      "name": "akp_decide_ticket_write_intent",
+      "version": "1.0.0",
+      "permission": "admin",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "description": "Approve or reject a pending ticket write intent; the API requires a human principal with admin over the whole vault.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["intentId", "decision", "reason", "idempotencyKey"],
+        "properties": {
+          "intentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["APPROVE", "REJECT"]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/ticket-write-back/intents/{id}/decision"
       }
     }
   ]

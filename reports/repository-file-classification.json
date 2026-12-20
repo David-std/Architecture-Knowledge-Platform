@@ -477,6 +477,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/ticket-write-back.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/web-auth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1012,6 +1017,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/ticket-write-back.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/unit-channel-document-cap.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1513,6 +1523,16 @@
     },
     {
       "path": "apps/web/app/admin/team/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/ticket-write-back/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/ticket-write-back/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2127,6 +2147,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/ticket-write-back.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/ticket-write-providers.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/truth-maintenance.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2222,6 +2252,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/github-provider-sync.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/github-source-connector.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/ingest-transition.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2298,6 +2338,16 @@
     },
     {
       "path": "apps/worker/test/source-screening.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/ticket-write-back.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/ticket-write-providers.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2913,6 +2963,11 @@
     },
     {
       "path": "db/migrations/110_source_connector_visibility_restore.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/111_ticket_write_back.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4007,6 +4062,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/ticket-write-back.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/test/connector-capabilities.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4073,6 +4133,11 @@
     },
     {
       "path": "packages/contracts/test/source-discovery-schema.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/ticket-write-back.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5118,6 +5183,11 @@
     },
     {
       "path": "packages/postgres/src/temporal-truth.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/ticket-write-back.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6732,6 +6802,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/github-connector-live-check.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/load-scale-benchmark.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7073,6 +7148,11 @@
     },
     {
       "path": "scripts/telemetry-command.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/ticket-write-back-live-check.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

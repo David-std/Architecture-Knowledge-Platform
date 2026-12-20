@@ -131,6 +131,7 @@ components:
             - ContextFabricPeerRegistered
             - ContextFabricPeerRevoked
             - PrincipalRevoked
+            - TicketWriteIntentUpdated
         eventVersion: { type: integer, minimum: 1 }
         resourceId: { type: string, minLength: 1 }
         organizationId: { type: [string, "null"], format: uuid }
@@ -149,6 +150,43 @@ components:
             (the owner revoked it), ADMIN_VAULT_SCOPE (a vault administrator
             revoked it) or OWNER_ACCESS_REMOVED (the owner lost read access to
             the agent's vault).
+            TicketWriteIntentUpdated carries a TicketWriteIntentUpdatedPayload.
+    TicketWriteIntentUpdatedPayload:
+      type: object
+      description: >
+        A governed ticket write intent was planned, decided or executed.
+        Emitted in the same transaction as the intent change and its audit
+        event. Carries identifiers and outcome codes only: no ticket text,
+        comment body or credential.
+      required:
+        [intentId, connectorId, provider, ticketKey, actionType, reason, status]
+      properties:
+        intentId: { type: string, format: uuid }
+        connectorId: { type: string, format: uuid }
+        provider: { type: string, enum: [jira, linear] }
+        ticketKey: { type: string }
+        actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+        reason:
+          { type: string, enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION] }
+        status:
+          type: string
+          enum:
+            [
+              PENDING_APPROVAL,
+              READY,
+              EXECUTING,
+              SUCCEEDED,
+              SKIPPED,
+              CONFLICT,
+              FAILED,
+              DRY_RUN,
+              DENIED,
+              REJECTED,
+            ]
+        policyDecision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+        outcomeCode: { type: [string, "null"] }
+        sessionId: { type: [string, "null"], format: uuid }
+        agentPrincipalId: { type: [string, "null"], format: uuid }
     IngestJobEventPayload:
       type: object
       required: [jobId, state, eventType, payload, createdAt]

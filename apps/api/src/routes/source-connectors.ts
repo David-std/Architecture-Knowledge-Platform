@@ -23,6 +23,10 @@ const UUID = z.string().guid();
 const CONNECTOR_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const WEBHOOK_MAX_BYTES = 1_500_000;
 const WEBHOOK_MAX_SKEW_SECONDS = 300;
+/** `owner/repo` as GitHub permits them. */
+const GITHUB_REPOSITORY =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/u;
+const GITHUB_API_ORIGIN = "https://api.github.com";
 
 const Descriptor = z
   .object({
@@ -85,7 +89,7 @@ export const ProviderSourceConnectorRegistrationSchema = z
     spaceId: UUID,
     vaultId: UUID,
     connectorKey: z.string().regex(CONNECTOR_KEY),
-    provider: z.enum(["jira", "linear"]),
+    provider: z.enum(["jira", "linear", "github"]),
     credentialRef: z.string().regex(/^[A-Z][A-Z0-9_]{1,127}$/),
     webhookSecretRef: z
       .string()
@@ -93,6 +97,11 @@ export const ProviderSourceConnectorRegistrationSchema = z
       .optional(),
     baseUrl: z.string().url().max(2048).optional(),
     jql: z.string().trim().min(1).max(4000).optional(),
+    repositories: z
+      .array(z.string().trim().regex(GITHUB_REPOSITORY))
+      .min(1)
+      .max(50)
+      .optional(),
     authorizationScheme: z.enum(["RAW", "BASIC", "BEARER"]).optional(),
     freshnessSlaSeconds: z
       .number()
@@ -121,6 +130,55 @@ export const ProviderSourceConnectorRegistrationSchema = z
         message: "Jira provider connectors require baseUrl.",
       });
     }
+    if (value.provider === "github") {
+      if (!value.repositories) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["repositories"],
+          message:
+            "GitHub provider connectors require repositories (owner/repo).",
+        });
+      } else {
+        const normalized = value.repositories.map((repository) =>
+          repository.toLowerCase(),
+        );
+        if (new Set(normalized).size !== normalized.length) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["repositories"],
+            message: "GitHub repositories must be unique.",
+          });
+        }
+      }
+      if (value.authorizationScheme && value.authorizationScheme !== "BEARER") {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["authorizationScheme"],
+          message: "GitHub provider auth must be BEARER (fine-grained token).",
+        });
+      }
+      if (value.jql) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["jql"],
+          message: "JQL is only valid for Jira provider connectors.",
+        });
+      }
+      if (value.webhookSecretRef) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["webhookSecretRef"],
+          message:
+            "GitHub provider connectors are polling-only: GitHub signs deliveries but sends no signed timestamp to bound replay.",
+        });
+      }
+    } else if (value.repositories) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["repositories"],
+        message: "repositories is only valid for GitHub provider connectors.",
+      });
+    }
     if (value.baseUrl) {
       try {
         const url = new URL(value.baseUrl);
@@ -138,12 +196,20 @@ export const ProviderSourceConnectorRegistrationSchema = z
           url.password === "" &&
           url.hostname.toLowerCase() === "api.linear.app" &&
           url.pathname.replace(/\/+$/u, "") === "/graphql";
-        if (!jiraCloud && !linearApi) {
+        const githubApi =
+          value.provider === "github" &&
+          url.username === "" &&
+          url.password === "" &&
+          url.search === "" &&
+          url.hash === "" &&
+          url.origin === GITHUB_API_ORIGIN &&
+          url.pathname.replace(/\/+$/u, "") === "";
+        if (!jiraCloud && !linearApi && !githubApi) {
           context.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["baseUrl"],
             message:
-              "Provider endpoint is outside the fail-closed Jira Cloud/Linear allowlist.",
+              "Provider endpoint is outside the fail-closed Jira Cloud/Linear/GitHub allowlist.",
           });
         }
       } catch {
@@ -677,10 +743,12 @@ export function registerSourceConnectorRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
 
+      const provider = parsed.data.provider;
       const descriptor = {
         schemaVersion: 1,
-        sourceSystem: parsed.data.provider,
-        objectTypes: ["ISSUE"],
+        sourceSystem: provider,
+        objectTypes:
+          provider === "github" ? ["ISSUE", "PULL_REQUEST"] : ["ISSUE"],
         incremental: {
           cursor: true,
           webhook: Boolean(parsed.data.webhookSecretRef),
@@ -690,24 +758,34 @@ export function registerSourceConnectorRoutes(
         dataResidency: "EXTERNAL",
         attachments: { supported: false },
         rateLimit:
-          parsed.data.provider === "linear"
+          provider === "linear"
             ? { kind: "DECLARED", requestsPerMinute: 40 }
-            : { kind: "NONE" },
+            : provider === "github"
+              ? { kind: "DECLARED", requestsPerMinute: 80 }
+              : { kind: "NONE" },
         checkpointModel: "OPAQUE_CURSOR",
-        // Linear exposes trashed/archived issues; Jira only an ambiguous
-        // missing point read, which withholds instead of tombstoning.
-        deletionPropagation:
-          parsed.data.provider === "linear" ? "TOMBSTONE" : "NONE",
+        // Linear exposes trashed/archived issues and GitHub answers 410 Gone
+        // for a deleted issue; Jira only an ambiguous missing point read,
+        // which withholds instead of tombstoning.
+        deletionPropagation: provider === "jira" ? "NONE" : "TOMBSTONE",
         sourceVersioning: true,
         freshnessSlaSeconds: parsed.data.freshnessSlaSeconds,
         contentTrust: "UNTRUSTED_EXTERNAL",
         writeBack: "NONE",
       };
       const providerConfig = {
-        ...(parsed.data.baseUrl
-          ? parsed.data.provider === "linear"
+        // GitHub always uses the single allowlisted API origin.
+        ...(parsed.data.baseUrl && provider !== "github"
+          ? provider === "linear"
             ? { endpoint: parsed.data.baseUrl }
             : { baseUrl: parsed.data.baseUrl }
+          : {}),
+        ...(parsed.data.repositories
+          ? {
+              repositories: parsed.data.repositories.map((repository) =>
+                repository.toLowerCase(),
+              ),
+            }
           : {}),
         ...(parsed.data.jql ? { jql: parsed.data.jql } : {}),
         ...(parsed.data.webhookSecretRef
@@ -715,7 +793,11 @@ export function registerSourceConnectorRoutes(
           : {}),
         authorizationScheme:
           parsed.data.authorizationScheme ??
-          (parsed.data.provider === "jira" ? "BASIC" : "RAW"),
+          (provider === "jira"
+            ? "BASIC"
+            : provider === "github"
+              ? "BEARER"
+              : "RAW"),
       };
       const connector = await registerSourceConnector(db, {
         spaceId: parsed.data.spaceId,
@@ -739,7 +821,10 @@ export function registerSourceConnectorRoutes(
         {
           vaultId: parsed.data.vaultId,
           connectorKey: parsed.data.connectorKey,
-          provider: parsed.data.provider,
+          provider,
+          ...(parsed.data.repositories
+            ? { repositories: parsed.data.repositories.length }
+            : {}),
           credentialRef: parsed.data.credentialRef,
           webhookEnabled: Boolean(parsed.data.webhookSecretRef),
           writeBack: "NONE",

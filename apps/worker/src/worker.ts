@@ -87,6 +87,10 @@ import {
 } from "./source-model-residency.js";
 import { loadWorkerRuntimeConfig } from "./runtime-config.js";
 import { syncConfiguredProviderConnectors } from "./provider-source-sync.js";
+import {
+  createTicketWriteBackEventHandlers,
+  executeDueTicketWriteIntents,
+} from "./ticket-write-back.js";
 import { runSourceScreeningPass } from "./source-screening.js";
 import { runSourceClassificationPass } from "./source-classification.js";
 import {
@@ -133,6 +137,7 @@ const eventWorker = new DurableEventWorker(db, {
     ...createCodeGraphRefreshHandlers(db),
     ...createCodeKnowledgeLinkHandlers(db),
     ...createContinuousAssuranceEventHandlers(db),
+    ...createTicketWriteBackEventHandlers(db),
     // The ingest job remains the durable work record.  This handler turns the
     // event into a prompt for the existing claim loop while preserving the
     // event's idempotent delivery semantics.
@@ -162,6 +167,23 @@ const lintIntervalMs = runtimeConfig.lintIntervalMs;
 let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
 let nextSourceAnalysisAt = 0;
+let nextTicketWriteBackAt = 0;
+
+/** Governed ticket write-back: executes approved or allowed intents. */
+async function runTicketWriteBackIfDue(): Promise<void> {
+  if (Date.now() < nextTicketWriteBackAt) return;
+  nextTicketWriteBackAt = Date.now() + runtimeConfig.ticketWriteBackIntervalMs;
+  const summary = await executeDueTicketWriteIntents(db, {
+    workerId: `${workerId}:ticket-write-back`,
+  });
+  if (summary.leased > 0) {
+    process.stderr.write(
+      `${JSON.stringify({ level: "info", code: "TICKET_WRITE_BACK_EXECUTED", ...summary })}\n`,
+    );
+  }
+  // A full batch suggests more due intents: continue on the next idle tick.
+  if (summary.leased >= 10) nextTicketWriteBackAt = 0;
+}
 
 /** Advisory source screening and kind proposals, on idle ticks. */
 async function runSourceAnalysisIfDue(): Promise<void> {
@@ -1220,6 +1242,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     if (!job) {
       await runScheduledLintIfDue();
       await runProviderSyncIfDue();
+      await runTicketWriteBackIfDue();
       await runSourceAnalysisIfDue();
       if (eventHandled) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
