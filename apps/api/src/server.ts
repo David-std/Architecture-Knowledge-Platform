@@ -44,9 +44,11 @@ import {
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "./routes/search.js";
 import { registerContextRoutes } from "./routes/context.js";
-import type { SearchRouteDependencies } from "./retrieval/answerability-assessment.js";
-import { warmUpRetrievalModels } from "./retrieval/index-readiness.js";
-import type { AdmissionObservation } from "./admission-observation.js";
+import {
+  type RetrievalRuntimeDependencies,
+  warmUpRetrievalModels,
+  type AdmissionObservation,
+} from "@akp/retrieval-engine";
 import { registerIngestRoutes } from "./routes/ingest.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerSourceOriginalRoutes } from "./routes/source-original.js";
@@ -405,7 +407,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       );
     });
   }
-  const retrievalRouteDependencies: SearchRouteDependencies = {
+  const retrievalRouteDependencies: RetrievalRuntimeDependencies = {
     ...(crossEncoderReranker
       ? {
           crossEncoderReranker,

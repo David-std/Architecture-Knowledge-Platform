@@ -17,11 +17,11 @@ import {
   recordProviderActivation,
   type ProviderCapability,
 } from "@akp/observability";
-import { telemetry } from "./query-knowledge.js";
+import { telemetry } from "./telemetry.js";
 import type {
   AdmissionMode,
   AdmissionObservation,
-} from "../admission-observation.js";
+} from "./admission-observation.js";
 
 export function partitionSearchHitsByAnswerability(
   hits: readonly SearchHit[],
@@ -105,7 +105,7 @@ export function recordAnswerabilityDiagnostics(
 }
 export type QueryTransformMode = "ALWAYS" | "ON_WEAK_RETRIEVAL";
 
-export interface SearchRouteDependencies {
+export interface RetrievalRuntimeDependencies {
   /** Opt-in, redacted evaluation hook. Never an admission authority. */
   admissionObservationSink?: (record: AdmissionObservation) => void;
   /** Active model/agent tokenizer when the runtime provides one. */
@@ -139,7 +139,7 @@ export interface SearchRouteDependencies {
   evidenceAdmissionAbstainOnConflict?: boolean;
 }
 export function admissionModeOf(
-  dependencies: SearchRouteDependencies,
+  dependencies: RetrievalRuntimeDependencies,
 ): AdmissionMode {
   if (dependencies.evidenceVerifierMode === "LAYERED") return "LAYERED";
   if (!dependencies.evidenceVerifier) return "DETERMINISTIC";
@@ -169,7 +169,7 @@ export function evidenceVerifierActivation(verifierId: string): {
  * candidate's verification errored.
  */
 export async function assessCandidateAnswerability(
-  dependencies: SearchRouteDependencies,
+  dependencies: RetrievalRuntimeDependencies,
   pool: readonly SearchHit[],
   query: string,
   context: RetrievalAnswerabilityContext,
@@ -220,7 +220,7 @@ export async function assessCandidateAnswerability(
  * deterministic gate decides alone.
  */
 async function assessWithAdmissionAuthority(
-  dependencies: SearchRouteDependencies,
+  dependencies: RetrievalRuntimeDependencies,
   pool: readonly SearchHit[],
   query: string,
   context: RetrievalAnswerabilityContext,

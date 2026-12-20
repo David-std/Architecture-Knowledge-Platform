@@ -2,16 +2,34 @@ import {
   fuseVisual,
   visualChannelEnabled,
   visualHits,
-} from "../retrieval/visual.js";
-import { GitKnowledgeStore } from "@akp/git-store";
-import {
   type AsOfContext,
   asOfPathAuthorizer,
   fuseAsOf,
   historicalHits,
   historicalVectorOrder,
   resolveAsOfContext,
-} from "../retrieval/as-of.js";
+  notifyAdmissionObservation,
+  activeCommunityIndexAvailable,
+  activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
+  channelsConsistentWithIndex,
+  combineVaultIndexRows,
+  effectiveRetrievalChannels,
+  planAuthorizedKnowledgeQuery,
+  plannerCapabilitiesForIndex,
+  RetrievalChannel,
+  executeScopedKnowledgeRetrieval,
+  RetrievalTruthState,
+  telemetry,
+  admissionModeOf,
+  assessCandidateAnswerability,
+  evidenceVerifierDegradationWarnings,
+  partitionSearchHitsByAnswerability,
+  recordAnswerabilityDiagnostics,
+  RetrievalRuntimeDependencies,
+  type AuthorizedRetrievalScope,
+} from "@akp/retrieval-engine";
+import { GitKnowledgeStore } from "@akp/git-store";
 import { managedRepositoryPath } from "../managed-repository.js";
 import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { briefSearchResponse } from "../search-brief.js";
@@ -28,7 +46,6 @@ import {
   raiseTrust,
   stricterFlaggedSources,
 } from "../agent-content-policy.js";
-import { notifyAdmissionObservation } from "../admission-observation.js";
 import type { FastifyInstance } from "fastify";
 import { readVaultIndexRevisions, type Postgres } from "@akp/postgres";
 import {
@@ -45,40 +62,15 @@ import {
 } from "../auth.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
-  AuthorizedRetrievalScope,
   resolveAuthorizedKnowledgeRetrieval,
   retrievalAuthorizationErrorStatus,
   searchPostInferenceAuthorityUnchanged,
 } from "../retrieval/authorized-scope.js";
-import {
-  activeCommunityIndexAvailable,
-  activeVectorProviderAvailable,
-  vectorChannelDisabledByConfiguration,
-  channelsConsistentWithIndex,
-  combineVaultIndexRows,
-  effectiveRetrievalChannels,
-  planAuthorizedKnowledgeQuery,
-  plannerCapabilitiesForIndex,
-  RetrievalChannel,
-} from "../retrieval/index-readiness.js";
-import {
-  executeScopedKnowledgeRetrieval,
-  RetrievalTruthState,
-  telemetry,
-} from "../retrieval/query-knowledge.js";
-import {
-  admissionModeOf,
-  assessCandidateAnswerability,
-  evidenceVerifierDegradationWarnings,
-  partitionSearchHitsByAnswerability,
-  recordAnswerabilityDiagnostics,
-  SearchRouteDependencies,
-} from "../retrieval/answerability-assessment.js";
 
 export function registerSearchRoutes(
   app: FastifyInstance,
   db: Postgres,
-  dependencies: SearchRouteDependencies = {},
+  dependencies: RetrievalRuntimeDependencies = {},
 ): void {
   if (
     dependencies.evidenceVerifierMode === "LAYERED" &&

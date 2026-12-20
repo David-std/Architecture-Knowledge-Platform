@@ -28,14 +28,14 @@ jobs:
           pnpm exec prettier --check \
             evals/generic/optional-semantic-layer-rollback/manifest.json \
             evals/generic/resilience-failure-matrix.json \
-            apps/api/src/retrieval/answerability-assessment.ts \
-            apps/api/test/optional-semantic-layer-rollback.test.ts \
+            packages/retrieval-engine/src/answerability-assessment.ts \
+            packages/retrieval-engine/test/optional-semantic-layer-rollback.test.ts \
             scripts/optional-semantic-layer-rollback-evidence.ts \
             .github/workflows/optional-semantic-layer-rollback.yml
           pnpm check
       - name: Run focused rollback tests
         run: |
-          pnpm --filter @akp/api exec vitest run \
+          pnpm --filter @akp/retrieval-engine exec vitest run \
             test/optional-semantic-layer-rollback.test.ts
           pnpm --filter @akp/retrieval exec vitest run \
             test/rerank.test.ts

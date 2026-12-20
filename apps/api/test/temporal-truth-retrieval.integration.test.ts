@@ -16,7 +16,7 @@ import {
 import {
   queryKnowledge,
   type RetrievalTruthState,
-} from "../src/retrieval/query-knowledge.js";
+} from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 let db: Postgres;

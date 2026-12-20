@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  capUnitsPerDocument,
-  resolveMaxUnitsPerDocument,
-} from "../src/retrieval/query-knowledge.js";
+import { capUnitsPerDocument } from "../src/channel-rows.js";
+import { resolveMaxUnitsPerDocument } from "../src/document-policy.js";
 
 const rows = (ids: string) => ids.split("").map((id, unit) => ({ id, unit }));
 

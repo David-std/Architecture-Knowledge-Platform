@@ -22,7 +22,7 @@ import {
 } from "@akp/postgres";
 import { planQuery } from "@akp/retrieval";
 import type { SearchHit } from "@akp/contracts";
-import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");

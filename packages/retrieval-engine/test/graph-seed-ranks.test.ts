@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { graphSeedRanks } from "../src/retrieval/query-knowledge.js";
+import { graphSeedRanks } from "../src/channel-rows.js";
 
 describe("graphSeedRanks", () => {
   it("orders seeds by their best per-channel document rank", () => {

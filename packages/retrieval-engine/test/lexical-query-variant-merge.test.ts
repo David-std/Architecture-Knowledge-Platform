@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  LexicalSearchRow,
-  mergeLexicalRows,
-} from "../src/retrieval/query-knowledge.js";
+import { LexicalSearchRow, mergeLexicalRows } from "../src/channel-rows.js";
 
 const row = (
   id: string,

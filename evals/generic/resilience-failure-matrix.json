@@ -50,7 +50,7 @@
     {
       "id": "graph-revision-mismatch",
       "expectedOutcome": "A graph revision that differs from the current corpus disables graph traversal and falls back to permitted channels.",
-      "evidence": "apps/api/test/retrieval-capabilities.test.ts; packages/retrieval/test/query-planner.test.ts"
+      "evidence": "packages/retrieval-engine/test/retrieval-capabilities.test.ts; packages/retrieval/test/query-planner.test.ts"
     },
     {
       "id": "git-or-database-publication-failure",
@@ -135,7 +135,7 @@
     {
       "id": "optional-semantic-layer-provider-failure",
       "expectedOutcome": "An explicitly injected optional evidence verifier failure is observable but preserves deterministic support in SHADOW, fails closed in ENFORCE, and rolling the verifier back to OFF exactly restores the baseline; optional reranker provider failure preserves the authorized fused order.",
-      "evidence": "apps/api/test/optional-semantic-layer-rollback.test.ts; packages/retrieval/test/rerank.test.ts; scripts/optional-semantic-layer-rollback-evidence.ts"
+      "evidence": "packages/retrieval-engine/test/optional-semantic-layer-rollback.test.ts; packages/retrieval/test/rerank.test.ts; scripts/optional-semantic-layer-rollback-evidence.ts"
     }
   ],
   "limitations": [

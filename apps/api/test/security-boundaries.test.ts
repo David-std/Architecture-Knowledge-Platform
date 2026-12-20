@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeEvidenceLocator } from "../src/retrieval/evidence-locator.js";
+import { sanitizeEvidenceLocator } from "@akp/retrieval-engine";
 import { reviewAccessPaths } from "../src/routes/reviews.js";
 
 describe("retrieval security boundaries", () => {

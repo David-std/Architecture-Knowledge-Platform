@@ -3,13 +3,11 @@ import {
   normalizeVaultPathPrefix,
   intersectVaultPathPrefixes,
   pathMatchesVaultPrefix,
-  type AuthorizedVaultScope,
 } from "@akp/postgres";
-import { actorOf, pathPrefixesForPermission } from "../auth.js";
 import type { QueryPlan } from "@akp/retrieval";
 
 export type GraphDirectionPolicy = "outgoing" | "incoming" | "both";
-/** Bounded policy for recursive graph expansion at the API query boundary. */
+/** Bounded policy for recursive graph expansion at the retrieval query boundary. */
 
 export interface GraphTraversalPolicy {
   maxHops: number;
@@ -135,42 +133,6 @@ export function pathAllowedByScopes(
       scope.vaultId === vaultId &&
       pathMatchesVaultPrefix(relativePath, scope.pathPrefix),
   );
-}
-export function rawScopesForActor(
-  actor: NonNullable<ReturnType<typeof actorOf>>,
-  spaceId: string,
-  accessByVault: AuthorizedVaultScope["accessByVault"],
-): GraphScope[] {
-  const knowledgePrefixes = pathPrefixesForPermission(
-    actor,
-    spaceId,
-    "knowledge:read",
-  );
-  const sourcePrefixes = pathPrefixesForPermission(
-    actor,
-    spaceId,
-    "source:read",
-  );
-  const scopes: GraphScope[] = [];
-  for (const [vaultId, access] of Object.entries(accessByVault)) {
-    if (!access.permissions.includes("source:read")) continue;
-    for (const knowledgePrefix of knowledgePrefixes) {
-      for (const sourcePrefix of sourcePrefixes) {
-        const actorPrefix = intersectVaultPathPrefixes(
-          knowledgePrefix,
-          sourcePrefix,
-        );
-        if (actorPrefix === undefined) continue;
-        const pathPrefix = intersectVaultPathPrefixes(
-          actorPrefix,
-          access.pathPrefix,
-        );
-        if (pathPrefix === undefined) continue;
-        scopes.push({ vaultId, pathPrefix });
-      }
-    }
-  }
-  return normalizeRawScopes(Object.keys(accessByVault), scopes, true);
 }
 export function requiresSourceRead(layer: string, type: string): boolean {
   return layer === "resource" || type === "raw-resource";

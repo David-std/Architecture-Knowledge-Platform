@@ -14,7 +14,7 @@ import {
   rebindAdmissionToSource,
   type AuthorizedSourceSnapshot,
 } from "../apps/api/src/source-rebind.js";
-import type { AdmissionObservation } from "../apps/api/src/admission-observation.js";
+import type { AdmissionObservation } from "../packages/retrieval-engine/src/index.js";
 
 interface AdmissionRun {
   schemaVersion: "akp.s2.observed-admission-run.v1";

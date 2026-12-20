@@ -25,6 +25,7 @@
     "@akp/postgres": "*",
     "@akp/project-adapter": "*",
     "@akp/retrieval": "*",
+    "@akp/retrieval-engine": "*",
     "@akp/validation": "*",
     "@akp/vault-importer": "*",
     "@anthropic-ai/sdk": "^1.14.0",

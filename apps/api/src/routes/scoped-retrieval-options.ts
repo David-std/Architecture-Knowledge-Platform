@@ -2,7 +2,7 @@ import type { QueryTransformerPort } from "@akp/retrieval";
 import type {
   RetrievalExecutionOptions,
   RetrievalTruthState,
-} from "../retrieval/query-knowledge.js";
+} from "@akp/retrieval-engine";
 
 /**
  * Engine options for one retrieval over an already authorized scope. Search

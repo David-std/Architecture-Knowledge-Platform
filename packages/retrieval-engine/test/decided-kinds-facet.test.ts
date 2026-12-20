@@ -6,7 +6,7 @@ import {
   SearchWithSourceCandidatesRequest,
 } from "@akp/contracts";
 import type { RetrievalCandidate } from "@akp/retrieval";
-import { restrictCandidatesToDocuments } from "../src/retrieval/query-knowledge.js";
+import { restrictCandidatesToDocuments } from "../src/channel-candidates.js";
 
 const base = {
   query: "retention",

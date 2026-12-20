@@ -28,7 +28,7 @@ import {
   type ActiveEmbeddingGenerationDescriptor,
   type EvidenceRetrievalStageSnapshot,
 } from "../packages/retrieval/src/index.js";
-import { queryKnowledge } from "../apps/api/src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "../packages/retrieval-engine/src/index.js";
 import {
   aggregateObservedBenchmarkRun,
   diagnoseSingleUnitCorpusCase,
@@ -1080,7 +1080,7 @@ async function main(): Promise<void> {
         node: process.version,
         postgres: "DATABASE_URL-backed disposable PostgreSQL",
         queryImplementation:
-          "apps/api/src/retrieval/query-knowledge.ts#queryKnowledge",
+          "packages/retrieval-engine/src/query-knowledge.ts#queryKnowledge",
       },
       dataset: {
         name: dataset.manifest.name,

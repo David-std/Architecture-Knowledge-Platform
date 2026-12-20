@@ -1,5 +1,5 @@
 import { GitKnowledgeStore } from "@akp/git-store";
-import { documentBodyAt } from "../retrieval/as-of.js";
+import { documentBodyAt } from "@akp/retrieval-engine";
 import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";

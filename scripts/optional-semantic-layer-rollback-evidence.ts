@@ -13,7 +13,7 @@ import {
 import {
   evidenceVerifierDegradationWarnings,
   EVIDENCE_VERIFIER_DEGRADED_WARNING,
-} from "../apps/api/src/retrieval/answerability-assessment.js";
+} from "../packages/retrieval-engine/src/index.js";
 
 const manifestPath = path.resolve(
   "evals/generic/optional-semantic-layer-rollback/manifest.json",

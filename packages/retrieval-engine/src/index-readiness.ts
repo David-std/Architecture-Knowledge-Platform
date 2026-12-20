@@ -14,7 +14,7 @@ import {
   type ActiveEmbeddingGenerationRow,
   type Postgres,
 } from "@akp/postgres";
-import { RetrievalExecutionOptions } from "./query-knowledge.js";
+import type { RetrievalExecutionOptions } from "./retrieval-options.js";
 import type {
   ContextRevisionSet,
   SearchRequest as SearchInput,

@@ -8,7 +8,7 @@ import {
 } from "@akp/postgres";
 import { rebuildCommunityIndex } from "@akp/indexing";
 import { planQuery } from "@akp/retrieval";
-import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 
