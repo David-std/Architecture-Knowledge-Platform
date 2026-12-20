@@ -46,7 +46,10 @@ Hash mismatch fails with `IMMUTABLE_OBJECT_HASH_MISMATCH`. DOCX paragraphs and
 tables and PPTX slides/notes carry source-hash locators. OCR-capable routes
 produce page and region provenance when the selected local/provider capability
 is configured; an unavailable explicitly requested capability fails closed with
-`CAPABILITY_NOT_CONFIGURED` rather than fabricating an artifact. Audio/video
+`CAPABILITY_NOT_CONFIGURED` rather than fabricating an artifact. By default the
+extractor uses its deterministic adapters and Tesseract OCR; Docling is an
+optional extra selected per request or by benchmark, and Marker and Chunkr are
+removed. Audio/video
 transcription is optional and requires an administrator-configured transcription
 endpoint; video demux additionally requires local ffmpeg. Visual captioning is
 reported separately and is never implied by transcription. Long stages renew
@@ -104,31 +107,39 @@ converges to the rollback revision through the normal durable lifecycle.
 
 ## Retrieval and ContextPacket
 
+The orchestration below runs in `@akp/retrieval-engine`; the API resolves the principal and authorized scope before it and runs the post-inference and packet revision checks after it. Labels give each step's status: **default** (on without configuration), **optional** (off until configured), and whether its benefit is **measured** (see [capability status](../status.md#capability-status-2026-12-19)).
+
 ```mermaid
 flowchart TD
-  Q["Query + principal"] --> Scope["Resolve authorized scopes/resources"]
+  Q["Query + principal"] --> Scope["Resolve authorized scopes/resources (API)"]
   Scope --> Constraints["Profile + temporal + revision constraints"]
-  Constraints --> Planner["Intent / query-shape planner"]
-  Planner --> Exact["Exact / alias"]
-  Planner --> FTS["Lexical / FTS"]
-  Planner --> Vector["Vector, optional"]
-  Planner --> Code["Code / symbol"]
-  Planner --> Graph["Typed graph / PPR / community"]
-  Planner --> Temporal["Temporal"]
+  Constraints --> Planner["Query router: intent / query shape<br/>default, measured; only adds channels"]
+  Planner --> Variants["Query variants: translation<br/>optional, measured"]
+  Variants --> Exact["Exact / alias<br/>default"]
+  Variants --> FTS["Lexical<br/>default"]
+  Variants --> Vector["Vector (E5)<br/>optional, measured"]
+  Planner --> Code["Code / symbol<br/>optional per project"]
+  Planner --> Graph["Typed document graph<br/>default; measured, no benefit"]
+  Planner --> Community["PPR / community / GLOBAL / DRIFT<br/>optional, off; measured, no benefit"]
+  Planner --> Visual["Visual page (SigLIP)<br/>optional, off; unmeasured"]
   Planner --> Raw["Raw/source fallback"]
   Exact --> Truth["Lifecycle + support + truth + freshness validation"]
   FTS --> Truth
   Vector --> Truth
   Code --> Truth
   Graph --> Truth
-  Temporal --> Truth
+  Community --> Truth
+  Visual --> Truth
   Raw --> Truth
-  Truth --> Fusion["RRF / bounded fusion"]
-  Fusion --> Rerank["Optional rerank"]
-  Rerank --> Assemble["Dedupe + diversity + conflict coverage"]
+  Truth --> Fusion["Weighted RRF + graph propagation<br/>+ document length prior 0.2 (default, measured)"]
+  Fusion --> Rerank["BGE rerank<br/>optional, off; measured"]
+  Rerank --> Admission["Admission: deterministic default;<br/>Evidence Reader optional, measured"]
+  Admission --> Assemble["Dedupe + diversity + conflict coverage"]
   Assemble --> Packet["Evidence-aware ContextPacket"]
-  Packet --> Verify["Final revision-set verification"]
+  Packet --> Verify["Final revision-set verification (API)"]
 ```
+
+The entity graph channel (query entities linked to extracted entities, PPR over entity–passage edges) exists only on the branch `feat/entity-graph-on-tip` and is unmeasured; it is not part of this flow.
 
 Authorization constrains candidate generation before graph/vector/community expansion. Truth-valid retrieval rejects stale or unsupported derived candidates before they can displace valid candidates during fusion or reranking. Optional channels may degrade independently, but they cannot resurrect candidates rejected by authorization, lifecycle, temporal or support policy.
 
@@ -173,6 +184,8 @@ sequenceDiagram
   V->>A: revoke session
   A->>D: set revoked_at
 ```
+
+This is the default local-password path. When `AKP_OIDC_ISSUER` is set, the console also offers OIDC sign-in (authorization code with PKCE, generic issuer discovery); the API opens the same kind of session after verifying the ID token and mapping it to an existing person by verified e-mail. OIDC is tested only against a local test issuer. An API token never opens a Web session (`POST /v1/auth/session` answers `410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED`).
 
 ## Schema governance, lint and Error Book
 

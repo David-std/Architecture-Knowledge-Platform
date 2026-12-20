@@ -17,42 +17,37 @@ The current [core redesign roadmap](docs/architecture/core-redesign-roadmap.md) 
 
 ## Architecture at a glance
 
+The current system (2026-12-19). Tags give each part's status: `default` is on without configuration, `optional` is implemented and off until an operator configures it, `planned` is not implemented. `measured` links to a recorded run in the [capability status](docs/status.md#capability-status-2026-12-19); everything else is tested but unmeasured.
+
 ```text
-                        ┌─────────────────────────────────┐
-                        │ Canonical approved knowledge    │
-                        │ Markdown + Git + Evidence       │
-                        └────────────────┬────────────────┘
-                                         │
-        ┌────────────────────────────────┼────────────────────────────────┐
-        │                                │                                │
- Epistemic Graph               Software Catalog Graph              Work / Activity Graph
- claims/rules/decisions        systems/services/APIs               goals/tickets/PRs/incidents
- evidence/provenance           resources/domains/owners            meetings/messages/actions
-        │                                │                                │
-        ├────────────────────────────────┼────────────────────────────────┤
-        │                                │                                │
-     Code Graph                       Runtime Graph                   Temporal Graph
- symbols/calls/imports          traces/calls/deployments            facts/events over time
- tests/file/line                test/runtime evidence               valid + recorded time
-        │                                │                                │
-        └───────────────────────┬────────┴─────────┬──────────────────────┘
-                                │                  │
-                           PPR / paths       Community / global index
-                                │                  │
-                                └────────┬─────────┘
-                                         │
-                               Query / Reasoning Planner
-                                         │
-                    auth + scope + truth + freshness validation
-                                         │
-           exact / lexical / optional dense / graph / raw
-                                         │
-                         fusion + rerank + diversity/conflict
-                                         │
-                            Evidence-aware ContextPacket
-                                         │
-       Web / API / MCP / IDE agents / coding agents / human workflows
+ Person (Web: password sign-in default, OIDC optional)     Coding agents (MCP / CLI, one agent principal per member)
+                         │                                                   │
+                         └──────────────────────┬────────────────────────────┘
+                                                ▼
+                         API: authentication, authorized scope, governance rules
+                                                │
+                     @akp/retrieval-engine ─────┼───── review, proposals, publication (Git)
+                                                │
+    query router (default, measured) ── translation variants (optional, measured)
+                                                │
+    exact + lexical (default) · vector E5 (optional, measured) · code graph (optional)
+    typed document graph (default; measured, no benefit) · PPR / communities (optional, off; no benefit)
+    visual page channel (optional, off; unmeasured) · raw/source fallback
+                                                │
+                 truth / lifecycle / freshness validation before fusion
+                                                │
+    weighted RRF + graph propagation + document length prior 0.2 (default, measured)
+    BGE rerank (optional, off; measured) · Evidence Reader admission (optional, measured)
+                                                │
+                            Evidence-aware ContextPacket / Answer
+
+ Worker: ingestion, compilation, indexing, connectors
+   extractor: deterministic + Tesseract (default) · Docling (optional, measured) · visual extra (optional)
+   Jira Cloud · Linear · GitHub read connectors (optional, live verified)
+   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub write-back (planned)
 ```
+
+The entity graph channel is on the branch `feat/entity-graph-on-tip`, unmeasured and not part of this system; whether the document graph and communities stay depends on its measurement (S4.8). The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
 
 The graph domains remain distinct on purpose: a catalog declaration, static code edge, runtime observation, temporal fact and approved knowledge assertion are different evidence classes even when they describe the same system.
 
@@ -64,10 +59,11 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Specialized Epistemic, Software Catalog, Code, Runtime, Temporal, Work and Community graph domains instead of one ambiguous everything-graph.
 - Deterministic code intelligence through a bounded Graphify adapter, plus symbol, path, callers/callees, impact, change-impact, test and evidence queries.
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
-- Optional community/PPR/global/DRIFT retrieval, reranking and query transformations behind explicit policy and benchmark gates.
+- Optional community/PPR/global/DRIFT retrieval, reranking and query transformations behind explicit policy and benchmark gates; communities and the document graph showed no measured benefit so far, and BGE reranking stays off.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.
-- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance.
+- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; closing a ticket always needs a person's approval), each verified against a live sandbox.
+- Interactive Web sign-in (local password, optional OIDC) and agent principals that each team member issues and owns over a shared vault.
 - Role-aware model routing and residency enforcement with explicit degraded behavior.
 - Continuous Assurance, operator diagnostics, OpenTelemetry, backup/restore and reproducible evaluation workflows.
 - Human surfaces through Web plus API, CLI and MCP interfaces over the same application rules.
@@ -240,6 +236,8 @@ and provide:
 AKP_API_URL=http://127.0.0.1:8080
 AKP_API_TOKEN=<scoped-token>
 ```
+
+Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). A person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and review and ticket write-back decisions are made by a person in the Web console.
 
 The agent talks to the same governed API as the Web application. General-purpose clients can prefer `akp_context`; expert MCP tools remain available for specialized operations.
 

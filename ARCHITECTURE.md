@@ -43,7 +43,7 @@ Approved Markdown in managed Git is canonical knowledge. Immutable source bytes 
        Web / API / MCP / IDE agents / coding agents / human workflows
 ```
 
-The target is one governed context workspace over several explicit representations, not one universal graph. Every derived path still terminates in an evidence-aware, revision-bearing ContextPacket.
+This is the target, not the current system: the Runtime and Temporal graph domains and community/PPR orientation are not proven to improve retrieval, and the [current system](docs/architecture/c4.md) with the [capability status](docs/status.md#capability-status-2026-12-19) says what is on by default, optional, simulated, measured or unmeasured today. The target is one governed context workspace over several explicit representations, not one universal graph. Every derived path still terminates in an evidence-aware, revision-bearing ContextPacket.
 
 The maintainability contract and staged reduction plan are documented in [repository standards](docs/architecture/repository-standards.md), [ADR 0004](docs/adr/0004-core-product-scope-and-simplification.md) and the [core redesign roadmap](docs/architecture/core-redesign-roadmap.md). The priority is shared team/agent workflow and accurate, fresh evidence; token savings and optional graph/LLM providers are separate measured capabilities, not product goals by themselves.
 
@@ -113,12 +113,13 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 
 ## Runtime components
 
-- `apps/api` — authenticated use cases, authorization, retrieval/planning and policy enforcement.
-- `apps/worker` — durable ingest, compilation, projection, assurance and event consumers with leases/fencing/retry.
-- `apps/extractor` — provider-neutral Document Intelligence boundary.
+- `apps/api` — authenticated use cases (interactive Web sign-in, API tokens, per-member agent principals), authorization, the authorized retrieval scope, revision checks and policy enforcement.
+- `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear; off by default) and event consumers with leases/fencing/retry.
+- `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional (Marker and Chunkr removed).
 - `apps/web` — human workspace and operator surfaces.
 - `apps/mcp` and `apps/cli` — bounded clients of the same application rules.
-- `packages/*` — domain, persistence, retrieval, graph, code, evaluation and publication modules.
+- `packages/retrieval-engine` — retrieval orchestration: request planning, channels, truth filtering, PPR, fusion, hit projection, reranking, admission wiring, as-of and visual channels.
+- `packages/*` — domain, persistence, pure retrieval ranking, graph, code, evaluation and publication modules.
 - `contracts/` — versioned API/event contracts.
 - `db/` — append-only migrations.
 
@@ -146,31 +147,42 @@ Capture is not publication. A model may extract, rank, summarize or propose, but
 ## Retrieval and reasoning boundary
 
 ```text
-principal + authorized scopes
+principal + authorized scopes                                   (API)
             │
             ▼
 temporal / profile / revision constraints
             │
             ▼
-query shape + intent
+query router: shape + intent                                    default, measured
+            │   + translated query variants                     optional, measured
+            ▼
+permitted candidate channels                                    (@akp/retrieval-engine)
             │
             ▼
-permitted candidate channels
-            │
-            ▼
-exact · lexical · vector · code · graph · temporal · raw
+exact · lexical                                                 default
+vector (E5)                                                     optional, measured
+typed document graph                                            default; measured, no benefit
+PPR · community · GLOBAL · DRIFT                                optional, off; measured, no benefit
+code (with a project) · raw · context pack                      default; unmeasured
+temporal channel                                                optional, off
+visual page                                                     optional, off; unmeasured
             │
             ▼
 support / truth / freshness validation
             │
             ▼
-fusion → optional rerank → dedupe/diversity/conflict coverage
+weighted RRF + graph propagation + document length prior 0.2    default, measured
+            │
+            ▼
+BGE rerank                                                      optional, off; measured
+Evidence Reader admission                                       optional, measured
+dedupe / diversity / conflict coverage
             │
             ▼
 bounded Evidence-aware ContextPacket
             │
             ▼
-final revision-set verification
+final revision-set verification                                 (API)
 ```
 
 Authorization, lifecycle, temporal validity and truth support are correctness boundaries. Optional reranking, PPR or community scores can only reorder or discover candidates that remain valid under those boundaries.
