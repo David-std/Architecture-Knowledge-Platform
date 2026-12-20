@@ -1106,39 +1106,33 @@ export async function runDoctor(
   );
 
   checks.push(
-    await safeCheck("community-index", "Community index", async () => {
+    await safeCheck("entity-themes", "Entity themes (beta)", async () => {
       const result = await db.pool.query<{
-        total: number;
-        active: number;
-        stale: number;
+        behind: number;
         failed: number;
+        ready: number;
+        withheld: number;
       }>(
-        `select count(*)::int total,
-                count(*) filter(where status='ACTIVE' and stale=false)::int active,
-                count(*) filter(where status='STALE' or stale=true)::int stale,
-                count(*) filter(where status='FAILED')::int failed
-           from community_index_revisions`,
+        `select
+           (select count(*)::int from knowledge_theme_builds t
+              join knowledge_entity_graph_builds g on g.vault_id=t.vault_id
+             where g.graph_revision<>t.graph_revision) behind,
+           count(*) filter(where status='FAILED')::int failed,
+           count(*) filter(where status='READY')::int ready,
+           count(*) filter(where status='WITHHELD')::int withheld
+           from knowledge_theme_reports`,
       );
       const row = result.rows[0]!;
       return {
-        id: "community-index",
-        label: "Community index",
-        status:
-          row.failed > 0
-            ? "FAIL"
-            : row.stale > 0
-              ? "WARN"
-              : row.total === 0
-                ? "UNKNOWN"
-                : "OK",
+        id: "entity-themes",
+        label: "Entity themes (beta)",
+        status: row.failed > 0 || row.behind > 0 ? "WARN" : "OK",
         summary:
           row.failed > 0
-            ? "Failed community revisions are present."
-            : row.stale > 0
-              ? "Stale community revisions are present."
-              : row.total === 0
-                ? "No community index revision is present."
-                : "Community revisions are healthy.",
+            ? "Some theme reports failed; they are retried a bounded number of times."
+            : row.behind > 0
+              ? "Themes of some knowledge bases are behind their entity graph."
+              : "Entity themes are current.",
         details: { ...row },
       };
     }),

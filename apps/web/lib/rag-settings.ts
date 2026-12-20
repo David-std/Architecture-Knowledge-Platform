@@ -26,6 +26,7 @@ const DRAFT_FIELDS = [
   "weight_lexical",
   "weight_vector",
   "entityGraph",
+  "overview",
   "queryTransform",
   "readerRankingMode",
   "readPassages",
@@ -72,6 +73,7 @@ export function draftFromSettings(settings: RetrievalSettings): RagDraft {
     weight_lexical: numeric(weights?.lexical),
     weight_vector: numeric(weights?.vector),
     entityGraph: onOff(settings.hybrid?.entityGraph),
+    overview: onOff(settings.overview?.enabled),
     queryTransform: settings.queryTransform ?? "",
     readerRankingMode: settings.reader?.rankingMode ?? "",
     readPassages: numeric(settings.reader?.readPassages),
@@ -198,6 +200,9 @@ export function settingsFromDraft(
     readPassages: number("readPassages"),
   });
   if (reader) settings.reader = reader as RetrievalSettings["reader"] & object;
+  const overview = group({ enabled: toggle("overview") });
+  if (overview)
+    settings.overview = overview as RetrievalSettings["overview"] & object;
   const answer = group({
     contextPassages: number("contextPassages"),
     expandedDocuments: number("expandedDocuments"),

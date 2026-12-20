@@ -36,6 +36,7 @@ export * from "./knowledge-retrieval-vector.js";
 export * from "./knowledge-retrieval-document-channels.js";
 export * from "./knowledge-retrieval-graph.js";
 export * from "./knowledge-retrieval-entity-graph.js";
+export * from "./entity-themes.js";
 export * from "./knowledge-entity-navigation.js";
 export * from "./knowledge-retrieval-readiness.js";
 export * from "./knowledge-retrieval-as-of.js";

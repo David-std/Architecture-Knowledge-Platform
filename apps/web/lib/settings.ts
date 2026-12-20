@@ -42,6 +42,7 @@ export interface RetrievalSettings {
     rankingMode?: "OFF" | "PROMOTE_CONFIRMED" | "PROMOTE_AND_DEMOTE";
     readPassages?: number;
   };
+  overview?: { enabled?: boolean };
 }
 
 export const HYBRID_CHANNELS = ["exact", "lexical", "vector"] as const;
@@ -104,6 +105,39 @@ export interface RetrievalSettingsView {
   indexedEmbedding: EmbeddingDescriptor | null;
   /** The entity graph this base has built, or null without one. */
   entityGraph: EntityGraphState | null;
+  /** Themes and theme reports for overview answers (beta). */
+  overview?: OverviewState;
+}
+
+export interface OverviewState {
+  themes: "READY" | "STALE" | "NOT_BUILT";
+  summaryModel: boolean;
+  reports: {
+    themes: number;
+    ready: number;
+    empty: number;
+    failed: number;
+    withheld: number;
+    pending: number;
+    detectedAt: string | null;
+  };
+}
+
+/** What the settings page says about overview answers' themes and reports. */
+export function overviewStateText(state: OverviewState | undefined): string {
+  if (!state) return "Sin datos de temas.";
+  if (state.themes === "NOT_BUILT")
+    return "Aún no hay temas: se detectan solos cuando existe el grafo de entidades.";
+  const reports = state.reports;
+  const base = `${reports.themes} temas detectados; informes: ${reports.ready} escritos, ${reports.pending} pendientes, ${reports.failed} con error, ${reports.withheld} retenidos por la política de una fuente, ${reports.empty} sin frases válidas.`;
+  const stale =
+    state.themes === "STALE"
+      ? " Los temas son de una versión anterior del grafo: el panorama general no se usa hasta que se actualicen."
+      : "";
+  const model = state.summaryModel
+    ? ""
+    : " Falta elegir un modelo en la tarea «Redactor de temas (beta)»: sin él no se escriben informes.";
+  return base + stale + model;
 }
 
 export interface EntityGraphState {
@@ -218,6 +252,11 @@ export const MODEL_ROLE_INFO: Record<
     label: "Extractor de relaciones",
     description:
       "Propone en el borrador de cada documento ingerido las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
+  },
+  COMMUNITY_SUMMARY: {
+    label: "Redactor de temas (beta)",
+    description:
+      "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
   },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",

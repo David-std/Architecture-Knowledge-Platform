@@ -59,6 +59,12 @@ import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
 import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import {
+  buildOverviewContext,
+  overviewCoverageText,
+  overviewUnavailableText,
+  type OverviewContext,
+} from "../overview-answer.js";
+import {
   searchPostInferenceAuthorityUnchanged,
   resolveAuthorizedKnowledgeRetrieval,
 } from "../retrieval/authorized-scope.js";
@@ -97,6 +103,13 @@ export const AnswerRequest = z
      * commit; quotes are checked against, and cite, that revision (ADR 0007).
      */
     asOf: SearchWithSourceCandidatesRequest.shape.asOf,
+    /**
+     * STANDARD answers from the top-ranked passages. OVERVIEW (beta) answers
+     * from the supporting passages of the theme reports the question
+     * touches, or of every broad theme when it touches none; it is never
+     * chosen automatically and never falls back to STANDARD.
+     */
+    mode: z.enum(["STANDARD", "OVERVIEW"]).default("STANDARD"),
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -106,7 +119,8 @@ export type AnswerStatus =
   | "ABSTAINED"
   | "NO_CANDIDATES"
   | "WRITER_REJECTED"
-  | "WRITER_UNAVAILABLE";
+  | "WRITER_UNAVAILABLE"
+  | "OVERVIEW_UNAVAILABLE";
 
 export interface AnswerCitation {
   passageId: string;
@@ -645,9 +659,11 @@ export function registerAnswerRoutes(
         : input.vaultIds.length === 1 && !input.federated
           ? input.vaultIds[0]
           : undefined;
-    const answerSettings = singleVaultId
-      ? ((await loadVaultRetrievalSettings(db, singleVaultId)).answer ?? {})
+    const vaultSettings = singleVaultId
+      ? await loadVaultRetrievalSettings(db, singleVaultId)
       : {};
+    const answerSettings = vaultSettings.answer ?? {};
+    const overviewMode = input.mode === "OVERVIEW";
     const contextPassages =
       input.contextPassages ?? answerSettings.contextPassages ?? 4;
     // Agents never receive less than their knowledge base's floor.
@@ -768,20 +784,59 @@ export function registerAnswerRoutes(
         : []),
     ];
 
+    let overview: OverviewContext | undefined;
+    if (overviewMode) {
+      const built = await buildOverviewContext(db, {
+        vaultId: singleVaultId,
+        language: input.language,
+        asOf: input.asOf,
+        settings: vaultSettings,
+        scope: before,
+        ranked,
+        minimumTrust,
+        flaggedSources: flaggedSources ?? "WARN",
+        writerResidency: writer.id.includes("anthropic")
+          ? "EXTERNAL_ALLOWED"
+          : "LOCAL_ONLY",
+      });
+      if ("unavailable" in built)
+        return {
+          status: "OVERVIEW_UNAVAILABLE" satisfies AnswerStatus,
+          mode: input.mode,
+          reason: built.unavailable,
+          message: overviewUnavailableText(built.unavailable, input.language),
+          alternativeMode: "STANDARD",
+          answer: null,
+          claims: [],
+          evidence: [],
+          retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          timings: finish(),
+        };
+      overview = built.ready;
+      for (const [id, screening] of await documentScreenings(db, [
+        ...overview.documents.keys(),
+      ]))
+        screenings.set(id, screening);
+    }
+
     // Bind each passage to an exact span of its current approved revision.
-    const documentIds = [...new Set(ranked.map((hit) => hit.documentId))];
+    const documentIds = overview
+      ? []
+      : [...new Set(ranked.map((hit) => hit.documentId))];
     const documentRows: KnowledgeDocumentBodyRow[] = documentIds.length
       ? await readKnowledgeDocumentBodies(db, {
           spaceId: input.spaceId,
           documentIds,
         })
       : [];
-    const governance = new Map(
-      ranked.map((hit) => [
-        hit.documentId,
-        { trust: hit.trust, lifecycle: hit.lifecycle },
-      ]),
-    );
+    const governance = overview
+      ? overview.governance
+      : new Map(
+          ranked.map((hit) => [
+            hit.documentId,
+            { trust: hit.trust, lifecycle: hit.lifecycle },
+          ]),
+        );
     const paths = new Map(
       ranked.map((hit) => [hit.documentId, hit.document.path]),
     );
@@ -802,25 +857,29 @@ export function registerAnswerRoutes(
         if (body !== null) bodies.set(row.id, body);
       }
     const contextDocuments = new Map<string, AnswerContextDocument>(
-      documentRows
-        .filter((row) => !asOf || bodies.has(row.id))
-        .map((row) => [
-          row.id,
-          {
-            id: row.id,
-            vaultId: row.vault_id,
-            revision: asOf ? asOf.revision : row.current_revision,
-            path: paths.get(row.id) ?? row.id,
-            body: asOf ? bodies.get(row.id)! : row.body_cache,
-            superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
-          },
-        ]),
+      overview
+        ? [...overview.documents]
+        : documentRows
+            .filter((row) => !asOf || bodies.has(row.id))
+            .map((row) => [
+              row.id,
+              {
+                id: row.id,
+                vaultId: row.vault_id,
+                revision: asOf ? asOf.revision : row.current_revision,
+                path: paths.get(row.id) ?? row.id,
+                body: asOf ? bodies.get(row.id)! : row.body_cache,
+                superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
+              },
+            ]),
     );
-    const context = buildAnswerContext(ranked, contextDocuments, {
-      rankedPassages: contextPassages,
-      ...(expandedDocuments !== undefined ? { expandedDocuments } : {}),
-      ...(contextChars !== undefined ? { contextChars } : {}),
-    });
+    const context = overview
+      ? overview.context
+      : buildAnswerContext(ranked, contextDocuments, {
+          rankedPassages: contextPassages,
+          ...(expandedDocuments !== undefined ? { expandedDocuments } : {}),
+          ...(contextChars !== undefined ? { contextChars } : {}),
+        });
     timings.contextMs = lap();
     if (!context.length)
       return {
@@ -949,6 +1008,7 @@ export function registerAnswerRoutes(
         (attempt.observation.abstained ||
           attempt.observation.statements.length === 0) &&
         focusedRetry &&
+        !overview &&
         lead.length < context.length
       ) {
         const focused = await runWriter(lead);
@@ -1087,6 +1147,15 @@ export function registerAnswerRoutes(
         ...screeningWarnings,
       ],
       ...(sourceConflicts.length ? { sourceConflicts } : {}),
+      ...(overview
+        ? {
+            mode: input.mode,
+            overview: {
+              ...overview.overview,
+              note: overviewCoverageText(overview.overview, input.language),
+            },
+          }
+        : {}),
       evidence,
       retrievalOutcome: searchBody.retrievalOutcome ?? null,
       ...(asOf ? { asOf } : {}),

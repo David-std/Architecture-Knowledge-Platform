@@ -27,7 +27,6 @@ function revisions(
         vectorRevision: "corpus-1",
         graphRevision: "corpus-1",
         contextPackRevision: "corpus-1",
-        communityRevision: "community-1",
       },
     ],
     retrievalConfigurationVersion: "rrf-v1",

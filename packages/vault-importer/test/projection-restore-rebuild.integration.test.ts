@@ -81,7 +81,6 @@ const DERIVED_DELETES = [
   "delete from context_packets where vault_id=$1",
   "delete from unit_embeddings where generation_id in (select id from embedding_generations where vault_id=$1)",
   "delete from embedding_generations where vault_id=$1",
-  "delete from community_index_revisions where vault_id=$1",
   "delete from knowledge_relations where from_document_id in (select id from knowledge_documents where vault_id=$1) or to_document_id in (select id from knowledge_documents where vault_id=$1)",
   "delete from knowledge_units where vault_id=$1",
   "delete from vault_index_revisions where vault_id=$1",
@@ -181,28 +180,11 @@ describe("restore and rebuild of derived projections", () => {
             [vaultId],
           )
           .then((result) => result.rows);
-      const communities = (vaultId: string) =>
-        db.pool
-          .query(
-            `select r.scope_id,r.algorithm,r.algorithm_version,r.random_seed,
-                    c.ordinal,c.member_count,
-                    array_agg(d.path order by d.path) members
-               from community_index_revisions r
-               join community_index_communities c on c.revision_id=r.id
-               join community_index_memberships m
-                 on m.revision_id=r.id and m.community_key=c.community_key
-               join knowledge_documents d on d.id=m.document_id
-              where r.vault_id=$1 and r.status='ACTIVE' and not r.stale
-              group by 1,2,3,4,5,6 order by 1,5`,
-            [vaultId],
-          )
-          .then((result) => result.rows);
       const projections = async (vaultId: string) => ({
         units: await units(vaultId),
         relations: await relations(vaultId),
         vectors: await vectors(vaultId),
         marker: await marker(vaultId),
-        communities: await communities(vaultId),
       });
       const workState = async () => {
         const digests: Record<string, string> = {};

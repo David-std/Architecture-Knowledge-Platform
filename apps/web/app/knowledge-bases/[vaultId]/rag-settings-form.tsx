@@ -17,6 +17,7 @@ import {
 import {
   HYBRID_CHANNELS,
   HYBRID_CHANNEL_LABELS,
+  overviewStateText,
   type HybridChannel,
   type RetrievalSettingsView,
 } from "../../../lib/settings";
@@ -61,6 +62,7 @@ export function RagSettingsForm({
   capabilities,
   indexedEmbedding,
   entityGraph,
+  overview,
   hostedAllowed,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
@@ -345,6 +347,28 @@ export function RagSettingsForm({
             pasajes necesarios, frente al 50,7 % sin el grafo. Sin medir en
             preguntas corrientes, en español ni en si la respuesta final acierta
             más.
+          </p>
+          <h3>
+            Respuestas de panorama general{" "}
+            <span className="settings-badge">Beta</span>
+          </h3>
+          {choice(
+            "overview",
+            "Permitir preguntas de panorama general",
+            [
+              ["", "No (predeterminado)"],
+              ["on", "Sí"],
+              ["off", "No"],
+            ],
+            "Agrupa el grafo de entidades en temas y escribe en segundo plano un informe breve de cada uno. En «Preguntar», el modo «Panorama general» responde desde los pasajes que sostienen esos informes y cita siempre esos pasajes, nunca el informe.",
+          )}
+          <p role="status" className="rag-notice">
+            {overviewStateText(overview)}
+          </p>
+          <p className="settings-help">
+            Coste: una llamada al modelo de la tarea «Redactor de temas (beta)»
+            por tema, solo cuando cambia su material. Cada persona ve solo las
+            frases de un informe cuyos pasajes puede leer. Sin medir.
           </p>
         </fieldset>
 

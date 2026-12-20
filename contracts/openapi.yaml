@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.10.0
+  version: 0.11.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -739,6 +739,20 @@ paths:
                     8601 time or managed Git commit; quotes are checked against,
                     and cite, that revision, and the response reports it
                     under asOf (ADR 0007).
+                mode:
+                  type: string
+                  enum: [STANDARD, OVERVIEW]
+                  default: STANDARD
+                  description: >-
+                    STANDARD answers from the top-ranked passages. OVERVIEW
+                    (beta) answers from the supporting passages of the
+                    knowledge base's theme reports that the question's hits
+                    touch, or of every broad theme when they touch none.
+                    Statements cite those passages, never a report. A report
+                    statement is used only when the caller can read every
+                    passage that supports it. OVERVIEW is never chosen
+                    automatically and never falls back to STANDARD: when it
+                    cannot run, status is OVERVIEW_UNAVAILABLE with a reason.
       responses:
         "200":
           description: Cited answer, abstention or no candidates
@@ -750,8 +764,62 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum: [ANSWERED, ABSTAINED, NO_CANDIDATES, WRITER_REJECTED]
-                  reason: { type: string }
+                    enum:
+                      [
+                        ANSWERED,
+                        ABSTAINED,
+                        NO_CANDIDATES,
+                        WRITER_REJECTED,
+                        OVERVIEW_UNAVAILABLE,
+                      ]
+                  reason:
+                    type: string
+                    description: >-
+                      For WRITER_REJECTED, why the Writer's output was
+                      rejected. For OVERVIEW_UNAVAILABLE one of
+                      OVERVIEW_DISABLED, OVERVIEW_NEEDS_ONE_KNOWLEDGE_BASE,
+                      OVERVIEW_AS_OF_UNSUPPORTED, OVERVIEW_THEMES_NOT_BUILT,
+                      OVERVIEW_THEMES_STALE, OVERVIEW_NO_REPORTS or
+                      OVERVIEW_NOTHING_READABLE.
+                  message:
+                    type: string
+                    description: >-
+                      With OVERVIEW_UNAVAILABLE, the reason in the request
+                      language, offering the STANDARD mode.
+                  alternativeMode: { type: string, enum: [STANDARD] }
+                  mode: { type: string, enum: [STANDARD, OVERVIEW] }
+                  overview:
+                    type: object
+                    description: >-
+                      With an OVERVIEW answer: the themes it read, whether it
+                      covered all of them and all of their statements, and a
+                      sentence saying so in the request language. A title is
+                      null when part of the theme's report was withheld from
+                      the caller.
+                    required: [selection, coverage, themes, themesNotRead, note]
+                    properties:
+                      selection: { type: string, enum: [MATCHED, ALL_BROAD] }
+                      coverage: { type: string, enum: [ALL, PARTIAL] }
+                      themesNotRead: { type: integer, minimum: 0 }
+                      note: { type: string }
+                      themes:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            [
+                              themeKey,
+                              level,
+                              title,
+                              statementsUsed,
+                              statementsWithheld,
+                            ]
+                          properties:
+                            themeKey: { type: string }
+                            level: { type: string, enum: [BROAD, SUB] }
+                            title: { type: [string, "null"] }
+                            statementsUsed: { type: integer, minimum: 0 }
+                            statementsWithheld: { type: integer, minimum: 0 }
                   answer: { type: [string, "null"] }
                   claims:
                     type: array
@@ -2102,6 +2170,74 @@ paths:
         "400": { description: Invalid settings }
         "403": { description: No admin permission }
         "404": { description: Vault not found or not administrable as a whole }
+  /v1/vaults/{vaultId}/themes:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Retrieval]
+      operationId: listEntityThemes
+      x-akp-permission: knowledge:read
+      description: >-
+        Beta. The themes of the knowledge base's entity graph with the
+        statements of their reports that the caller may read: a statement
+        appears only when the caller can read every passage that supports it,
+        and a title only when no statement was withheld. Themes are a derived
+        index for orientation, never evidence: read and cite the passages.
+        With overview answers off, or no current themes or reports, themes is
+        empty and unavailable says why.
+      responses:
+        "200":
+          description: Visible themes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [themes, derivedIndex]
+                properties:
+                  derivedIndex: { type: boolean, enum: [true] }
+                  unavailable: { type: string }
+                  themes:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          themeKey,
+                          level,
+                          parentKey,
+                          title,
+                          statements,
+                          withheldStatements,
+                        ]
+                      properties:
+                        themeKey: { type: string }
+                        level: { type: string, enum: [BROAD, SUB] }
+                        parentKey: { type: [string, "null"] }
+                        title: { type: [string, "null"] }
+                        withheldStatements: { type: integer, minimum: 0 }
+                        statements:
+                          type: array
+                          items:
+                            type: object
+                            required: [text, passages]
+                            properties:
+                              text: { type: string }
+                              passages:
+                                type: array
+                                items:
+                                  type: object
+                                  required: [documentId, unitId, path]
+                                  properties:
+                                    documentId: { type: string, format: uuid }
+                                    unitId: { type: string, format: uuid }
+                                    path: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Vault not found }
   /v1/vaults/{vaultId}/entity-graph/nodes:
     parameters:
       - {
@@ -7254,6 +7390,7 @@ components:
           DOCUMENT_CLASSIFIER,
           RELATION_EXTRACTOR,
           EVIDENCE_READER,
+          COMMUNITY_SUMMARY,
         ]
     ModelRoleSetting:
       oneOf:
@@ -7489,6 +7626,17 @@ components:
                 enum: [OFF, PROMOTE_CONFIRMED, PROMOTE_AND_DEMOTE],
               }
             readPassages: { type: integer, minimum: 1, maximum: 16 }
+        overview:
+          type: object
+          additionalProperties: false
+          description: >-
+            Overview answers (beta, default off): the themes of the entity
+            graph and a short report of each, written in the background by
+            the space's COMMUNITY_SUMMARY model (one call per theme whose
+            material changed). Answer requests with mode OVERVIEW then answer
+            from the reports' supporting passages.
+          properties:
+            enabled: { type: boolean }
     EntityGraphNodeKind:
       type: string
       enum: [ENTITY, CONCEPT]
@@ -7747,6 +7895,29 @@ components:
             mentions: { type: integer }
             builtAt: { type: string, format: date-time }
             current: { type: boolean }
+        overview:
+          type: object
+          description: >-
+            Overview answers (beta): whether the themes describe the current
+            entity graph (READY, STALE or NOT_BUILT), how many theme reports
+            are written, empty, failed, withheld by a source policy or
+            pending, and whether the space chose a COMMUNITY_SUMMARY model.
+          required: [themes, reports, summaryModel]
+          properties:
+            themes: { type: string, enum: [READY, STALE, NOT_BUILT] }
+            summaryModel: { type: boolean }
+            reports:
+              type: object
+              required:
+                [themes, ready, empty, failed, withheld, pending, detectedAt]
+              properties:
+                themes: { type: integer }
+                ready: { type: integer }
+                empty: { type: integer }
+                failed: { type: integer }
+                withheld: { type: integer }
+                pending: { type: integer }
+                detectedAt: { type: [string, "null"], format: date-time }
         reindexRequired:
           type: boolean
           description: Present on a save that changed the embedding model.

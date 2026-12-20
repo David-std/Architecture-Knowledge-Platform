@@ -13,7 +13,6 @@
     "check": "pnpm typecheck && pnpm test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
     "@akp/compiler": "*",
     "@akp/contracts": "*",
     "@akp/domain": "*",
@@ -23,7 +22,9 @@
     "@akp/observability": "*",
     "@akp/postgres": "*",
     "@akp/project-adapter": "*",
+    "@akp/retrieval": "*",
     "@akp/validation": "*",
+    "@anthropic-ai/sdk": "^1.14.0",
     "dotenv": "^17.4.2",
     "mime-types": "^3.0.2"
   },

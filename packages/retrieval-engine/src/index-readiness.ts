@@ -120,9 +120,6 @@ export function reasoningRevisionSetFromRows(
         contextPackRevision: row.context_pack_revision
           ? String(row.context_pack_revision)
           : null,
-        communityRevision: row.community_revision
-          ? String(row.community_revision)
-          : null,
       }))
       .sort((left, right) => left.vaultId.localeCompare(right.vaultId)),
     retrievalConfigurationVersion,
@@ -144,7 +141,6 @@ export function sameReasoningRevisionSet(
         vectorRevision: vault.vectorRevision ?? null,
         graphRevision: vault.graphRevision ?? null,
         contextPackRevision: vault.contextPackRevision ?? null,
-        communityRevision: vault.communityRevision ?? null,
       }))
       .sort((left, right) => left.vaultId.localeCompare(right.vaultId)),
   });

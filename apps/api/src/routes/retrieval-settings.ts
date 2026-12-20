@@ -19,6 +19,9 @@ import {
   readCurrentActiveEmbeddingGenerations,
   readEnabledVaultSpaceId,
   readEntityGraphState,
+  readOverviewThemeState,
+  readThemeReportProgress,
+  listModelRoleAssignments,
   readVaultRetrievalSettings,
   resolveAuthorizedVaultScope,
   writeVaultRetrievalSettings,
@@ -369,6 +372,16 @@ export function registerRetrievalSettingsRoutes(
           spaceId,
           vaultId: request.params.vaultId,
         }),
+        // Overview answers (beta): theme detection and report progress, and
+        // whether the space chose the model that writes the reports.
+        overview: {
+          themes: (await readOverviewThemeState(db, request.params.vaultId))
+            .status,
+          reports: await readThemeReportProgress(db, request.params.vaultId),
+          summaryModel: (
+            await listModelRoleAssignments(db, "COMMUNITY_SUMMARY")
+          ).some((assignment) => assignment.spaceId === spaceId),
+        },
       };
     },
   );

@@ -1,5 +1,4 @@
 import type { Postgres } from "@akp/postgres";
-import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
 import { rebuildEntityGraph } from "./entity-graph-index.js";
 import {
@@ -58,8 +57,6 @@ export async function rebuildSpaceProjections(
   managedRevision?: string | null,
 ): Promise<{
   corpusRevision: string;
-  communityRevision: string;
-  communities: number;
   unitCount: number;
   documentCount: number;
 }> {
@@ -173,11 +170,6 @@ export async function rebuildSpaceProjections(
   } finally {
     client.release();
   }
-  const communityIndex = await rebuildCommunityIndex(db, {
-    spaceId,
-    vaultId,
-    graphRevision: corpusRevision,
-  });
   await rebuildEntityGraph(db, {
     spaceId,
     vaultId,
@@ -226,8 +218,6 @@ export async function rebuildSpaceProjections(
   }
   return {
     corpusRevision,
-    communityRevision: communityIndex.communityRevision,
-    communities: communityIndex.communities,
     unitCount,
     documentCount,
   };

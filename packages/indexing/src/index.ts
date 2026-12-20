@@ -13,7 +13,6 @@ import {
   parseWikiLinks,
 } from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
-import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
 import { sharedEntityEdges } from "./entity-relations.js";
 import { rebuildEntityGraph } from "./entity-graph-index.js";
@@ -30,7 +29,6 @@ export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
 export * from "./entity-relations.js";
 export * from "./entity-graph-index.js";
-export * from "./community-index.js";
 export * from "./source-projection-units.js";
 export * from "./space-projection-rebuild.js";
 export {
@@ -62,8 +60,6 @@ export interface SynchronizeManagedPathsResult {
 export interface IncrementalIndexResult extends SynchronizeManagedPathsResult {
   relationCount: number;
   corpusRevision: string;
-  communityRevision: string;
-  communities: number;
   documentsRebuilt: number;
   unitsRebuilt: number;
   embeddingsReused: number;
@@ -961,11 +957,6 @@ export async function incrementalIndex(
       );
     }
 
-    const communityIndex = await rebuildCommunityIndex(db, {
-      spaceId: options.spaceId,
-      vaultId: options.vaultId,
-      graphRevision: corpusRevision,
-    });
     await rebuildEntityGraph(db, {
       spaceId: options.spaceId,
       vaultId: options.vaultId,
@@ -1050,8 +1041,6 @@ export async function incrementalIndex(
       ...result,
       relationCount,
       corpusRevision,
-      communityRevision: communityIndex.communityRevision,
-      communities: communityIndex.communities,
       ...stats,
     };
   } catch (error) {

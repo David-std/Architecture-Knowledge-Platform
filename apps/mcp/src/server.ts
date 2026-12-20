@@ -209,7 +209,7 @@ async function resolveTokenCredential(): Promise<GovernanceCredential | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.10.0",
+    version: "0.11.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
@@ -333,6 +333,19 @@ export function createMcpServer(): McpServer {
           ).toString()}`,
         ),
       ),
+  );
+
+  server.registerTool(
+    "akp_list_themes",
+    {
+      description:
+        "Beta. List the themes of one vault's entity graph with the statements of their reports that you may read; each statement names the passages that support it, and a title appears only when no statement was withheld. Themes are a derived index for orientation, not evidence: read and cite the passages.",
+      inputSchema: {
+        vaultId: z.string().guid(),
+      },
+    },
+    async ({ vaultId }) =>
+      textResult(await api(`/v1/vaults/${encodeURIComponent(vaultId)}/themes`)),
   );
 
   server.registerTool(
@@ -726,6 +739,12 @@ export function createMcpServer(): McpServer {
         asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
           "Answer from the approved knowledge as it stood at this ISO 8601 time or managed Git commit; citations then name that revision.",
         ),
+        mode: z
+          .enum(["STANDARD", "OVERVIEW"])
+          .default("STANDARD")
+          .describe(
+            "STANDARD (default) answers from the top-ranked passages. OVERVIEW (beta) answers a broad question from the passages behind the knowledge base's theme reports and lists the themes it covered; it needs one knowledge base with overview answers turned on, and when it cannot run it says why (status OVERVIEW_UNAVAILABLE) instead of answering another way.",
+          ),
       },
     },
     async (input) =>

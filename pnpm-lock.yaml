@@ -262,6 +262,9 @@ importers:
       "@akp/project-adapter":
         specifier: "*"
         version: link:../../packages/project-adapter
+      "@akp/retrieval":
+        specifier: "*"
+        version: link:../../packages/retrieval
       "@akp/validation":
         specifier: "*"
         version: link:../../packages/validation

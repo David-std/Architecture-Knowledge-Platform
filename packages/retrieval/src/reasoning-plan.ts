@@ -272,7 +272,6 @@ function comparableRevisionSet(
         vectorRevision: vault.vectorRevision ?? null,
         graphRevision: vault.graphRevision ?? null,
         contextPackRevision: vault.contextPackRevision ?? null,
-        communityRevision: vault.communityRevision ?? null,
       }))
       .sort((left, right) => left.vaultId.localeCompare(right.vaultId));
   return (

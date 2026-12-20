@@ -14,6 +14,7 @@ interface AskBody {
   language?: unknown;
   reviewedOnly?: unknown;
   asOfDate?: unknown;
+  mode?: unknown;
 }
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
         minimumTrust:
           body.reviewedOnly === false ? "MACHINE_SUPPORTED" : "HUMAN_REVIEWED",
         ...(asOf ? { asOf } : {}),
+        // Chosen by the person; never switched here.
+        mode: body.mode === "OVERVIEW" ? "OVERVIEW" : "STANDARD",
       }),
     });
   } catch (error) {

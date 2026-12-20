@@ -71,7 +71,7 @@ import {
   readPrincipalPolicyState,
   readStoredContextContinuation,
   readStoredContextPacket,
-  readVaultIndexRevisionsWithCommunity,
+  readVaultIndexRevisions,
   withPostgresTransaction,
   type CurrentContextDocumentRow,
   type Postgres,
@@ -412,7 +412,7 @@ export function registerContextRoutes(
             : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
         return reply.code(404).send({ code });
       }
-      const indexRows = await readVaultIndexRevisionsWithCommunity(db, {
+      const indexRows = await readVaultIndexRevisions(db, {
         spaceId: requestedSpace,
         vaultIds,
       });
@@ -727,11 +727,10 @@ export function registerContextRoutes(
                 if (!sameGraphScopeSet(rawScopes, currentRawScopes)) {
                   return false;
                 }
-                const currentIndexRows =
-                  await readVaultIndexRevisionsWithCommunity(db, {
-                    spaceId: requestedSpace,
-                    vaultIds,
-                  });
+                const currentIndexRows = await readVaultIndexRevisions(db, {
+                  spaceId: requestedSpace,
+                  vaultIds,
+                });
                 if (currentIndexRows.length !== vaultIds.length) {
                   return false;
                 }
@@ -852,13 +851,10 @@ export function registerContextRoutes(
               throw new Error("REASONING_TRACE_PERSIST_FAILED");
             }
 
-            const finalIndexRows = await readVaultIndexRevisionsWithCommunity(
-              db,
-              {
-                spaceId: requestedSpace,
-                vaultIds,
-              },
-            );
+            const finalIndexRows = await readVaultIndexRevisions(db, {
+              spaceId: requestedSpace,
+              vaultIds,
+            });
             if (finalIndexRows.length !== vaultIds.length) {
               throw new Error("CONTEXT_REVISION_CHANGED");
             }

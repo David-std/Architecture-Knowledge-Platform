@@ -470,9 +470,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pnpm --filter @akp/indexing exec vitest run \
-            test/community-index.integration.test.ts \
-            2>&1 | tee reports/ci/community-rebuild-under-reads.log
+          pnpm --filter @akp/worker exec vitest run \
+            test/theme-reports.integration.test.ts \
+            2>&1 | tee reports/ci/theme-detection-under-graph-change.log
           pnpm --filter @akp/worker exec vitest run \
             test/truth-maintenance.test.ts \
             -t "rebuilds only affected current truth while preserving historical dependencies" \
@@ -486,10 +486,10 @@ jobs:
             evidenceLevel: "BOUNDED_INTEGRATION_FIXTURES",
             scenarios: [
               {
-                id: "community-rebuild-under-ongoing-reads",
+                id: "theme-detection-under-graph-change",
                 status: "PASSED",
                 fixture:
-                  "Existing ACTIVE community revision remains readable while a replacement rebuild is blocked at a controlled model-summary barrier; activation swaps only after rebuild completion.",
+                  "Themes detected from an entity graph revision that a newer build replaced are not written; theme reports are reused by content hash and a failed model call is retried a bounded number of times.",
               },
               {
                 id: "truth-invalidations-burst",

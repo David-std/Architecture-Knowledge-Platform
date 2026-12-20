@@ -20,6 +20,9 @@ import { actorOf, requirePermission, type Actor } from "../auth.js";
 import { agentContentFloor } from "../agent-content-policy.js";
 import { TRUST_RANK } from "@akp/retrieval-engine";
 import { resolveAuthorizedKnowledgeRetrieval } from "../retrieval/authorized-scope.js";
+import type { TrustTier } from "@akp/contracts";
+import { visibleThemeReports } from "../overview-answer.js";
+import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -27,6 +30,8 @@ const UUID =
 interface NavigationScope {
   scope: KnowledgeRetrievalScope;
   excludeFlagged: boolean;
+  authorized: Awaited<ReturnType<typeof resolveAuthorizedKnowledgeRetrieval>>;
+  minimumTrust: TrustTier | undefined;
 }
 
 async function navigationScope(
@@ -72,6 +77,8 @@ async function navigationScope(
       rawAuthorizationJson: toJson(authorized.rawScopes),
     },
     excludeFlagged: floor?.flaggedSources === "EXCLUDE",
+    authorized,
+    minimumTrust: floor?.minimumTrust,
   };
 }
 
@@ -91,6 +98,68 @@ export function registerEntityGraphRoutes(
   app: FastifyInstance,
   db: Postgres,
 ): void {
+  // Themes of the entity graph (beta) with the statements of their reports
+  // that the caller may read: each names the passages that support it, and
+  // a title appears only when no statement was withheld. Derived, never
+  // evidence: read the passages to cite.
+  app.get<{ Params: { vaultId: string } }>(
+    "/v1/vaults/:vaultId/themes",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const resolved = await navigationScope(
+        db,
+        actorOf(request)!,
+        request.params.vaultId,
+      );
+      if (!resolved) return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      const settings = await loadVaultRetrievalSettings(
+        db,
+        request.params.vaultId,
+      );
+      if (settings.overview?.enabled !== true)
+        return {
+          themes: [],
+          unavailable: "OVERVIEW_DISABLED",
+          derivedIndex: true,
+        };
+      const seen = await visibleThemeReports(db, {
+        vaultId: request.params.vaultId,
+        scope: resolved.authorized,
+        minimumTrust: resolved.minimumTrust,
+        flaggedSources: resolved.excludeFlagged ? "EXCLUDE" : "WARN",
+      });
+      if ("unavailable" in seen)
+        return {
+          themes: [],
+          unavailable: seen.unavailable,
+          derivedIndex: true,
+        };
+      return {
+        themes: seen.visible.map((entry) => ({
+          themeKey: entry.report.themeKey,
+          level: entry.report.level,
+          parentKey: entry.report.parentKey,
+          title: entry.title,
+          statements: entry.statements.map((statement) => ({
+            text: statement.text,
+            passages: statement.support.map((support) => {
+              const unit = seen.units.get(
+                `${support.documentId}\0${support.unitKey}`,
+              )!;
+              return {
+                documentId: unit.documentId,
+                unitId: unit.unitId,
+                path: unit.path,
+              };
+            }),
+          })),
+          withheldStatements: entry.withheld,
+        })),
+        derivedIndex: true,
+      };
+    },
+  );
+
   app.get<{
     Params: { vaultId: string };
     Querystring: { q?: string; limit?: string };

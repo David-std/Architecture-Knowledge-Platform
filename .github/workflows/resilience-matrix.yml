@@ -108,8 +108,8 @@ jobs:
           pnpm --filter @akp/postgres exec vitest run \
             test/federated-graph.integration.test.ts \
             test/knowledge-profile-activation.integration.test.ts
-          pnpm --filter @akp/indexing exec vitest run \
-            test/community-index.integration.test.ts
+          pnpm --filter @akp/worker exec vitest run \
+            test/theme-reports.integration.test.ts
           pnpm --filter @akp/retrieval exec vitest run test/ppr.test.ts
           pnpm --filter @akp/worker exec vitest run \
             test/compilation-stage.test.ts \

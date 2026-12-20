@@ -30,7 +30,6 @@ import { parseArgs } from "node:util";
 import pg from "pg";
 import { Postgres } from "../packages/postgres/src/index.js";
 import {
-  rebuildCommunityIndex,
   rebuildEntityGraph,
   rebuildManagedRelations,
 } from "../packages/indexing/src/index.js";
@@ -358,12 +357,6 @@ try {
       console.log(`vault ${vault.id}: no graph revision, projections skipped`);
       continue;
     }
-    await rebuildCommunityIndex(db, {
-      spaceId: vault.space_id,
-      vaultId: vault.id,
-      graphRevision: revision,
-      summaryCandidates: [],
-    });
     const entityGraph = await rebuildEntityGraph(db, {
       spaceId: vault.space_id,
       vaultId: vault.id,

@@ -9,6 +9,7 @@ import {
   numberCitations,
   statusMessage,
   trustLabel,
+  type AnswerMode,
   type AnswerResult,
 } from "../../lib/answer";
 
@@ -29,6 +30,7 @@ export function AskPanel({
   const [language, setLanguage] = useState<"es" | "en">("es");
   const [reviewedOnly, setReviewedOnly] = useState(true);
   const [asOfDate, setAsOfDate] = useState("");
+  const [mode, setMode] = useState<AnswerMode>("STANDARD");
   const [pending, setPending] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [asked, setAsked] = useState("");
@@ -46,7 +48,7 @@ export function AskPanel({
     return () => clearInterval(timer);
   }, [pending]);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent, chosenMode: AnswerMode = mode) {
     event.preventDefault();
     const query = question.trim();
     if (!query || pending) return;
@@ -65,6 +67,7 @@ export function AskPanel({
           language,
           reviewedOnly,
           ...(asOfDate ? { asOfDate } : {}),
+          mode: chosenMode,
         }),
       });
       setResult(
@@ -109,6 +112,32 @@ export function AskPanel({
               void submit(event);
           }}
         />
+        <fieldset className="ask-mode">
+          <legend>Tipo de pregunta</legend>
+          <label className="ask-check">
+            <input
+              type="radio"
+              name="ask-mode"
+              checked={mode === "STANDARD"}
+              onChange={() => setMode("STANDARD")}
+            />
+            Pregunta puntual
+          </label>
+          <label className="ask-check">
+            <input
+              type="radio"
+              name="ask-mode"
+              checked={mode === "OVERVIEW"}
+              onChange={() => setMode("OVERVIEW")}
+              aria-describedby="ask-mode-help"
+            />
+            Panorama general <span className="settings-badge">Beta</span>
+          </label>
+          <small id="ask-mode-help">
+            Panorama general responde desde los temas de la base y sus pasajes;
+            cita siempre los pasajes. Sin medir.
+          </small>
+        </fieldset>
         <div className="ask-controls">
           <label className="ask-field">
             <span>Base de conocimiento</span>
@@ -202,6 +231,19 @@ export function AskPanel({
                     Compruébalos antes de actuar.
                   </p>
                 ) : null}
+                {result.overview ? (
+                  <div className="ask-notice" role="note">
+                    <p>{result.overview.note}</p>
+                    <p>
+                      Temas:{" "}
+                      {result.overview.themes
+                        .map(
+                          (theme) => theme.title ?? "tema sin título visible",
+                        )
+                        .join(" · ")}
+                    </p>
+                  </div>
+                ) : null}
                 <ol className="ask-claims">
                   {numbered.claims.map((claim, index) => (
                     <li key={index}>
@@ -219,6 +261,19 @@ export function AskPanel({
                   ))}
                 </ol>
               </>
+            ) : result.status === "OVERVIEW_UNAVAILABLE" ? (
+              <div className="ask-status">
+                <p>{result.message ?? statusMessage(result.status)}</p>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    setMode("STANDARD");
+                    void submit(event, "STANDARD");
+                  }}
+                >
+                  Hacer una pregunta puntual
+                </button>
+              </div>
             ) : result.warnings?.includes("AS_OF_BEFORE_FIRST_REVISION") ? (
               <p className="ask-status">
                 No había conocimiento aprobado en esta base en esa fecha. Elige

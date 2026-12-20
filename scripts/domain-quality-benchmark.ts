@@ -22,7 +22,7 @@ const domains: DomainSpec[] = [
     id: "graph-quality",
     evidenceId: "benchmark:graph-quality",
     description:
-      "Registered typed-graph, authorization, PPR and community-index scenario groups.",
+      "Registered typed-graph, authorization, PPR and entity theme scenario groups.",
     commands: [
       {
         label: "federated graph integration",
@@ -47,14 +47,14 @@ const domains: DomainSpec[] = [
         ],
       },
       {
-        label: "community index rollback and lifecycle",
+        label: "entity themes and their reports",
         args: [
           "--filter",
-          "@akp/indexing",
+          "@akp/worker",
           "exec",
           "vitest",
           "run",
-          "test/community-index.integration.test.ts",
+          "test/theme-reports.integration.test.ts",
         ],
       },
     ],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planQuery } from "@akp/retrieval";
-import type { ContextRevisionSet } from "@akp/contracts";
+import { ContextRevisionEntry, type ContextRevisionSet } from "@akp/contracts";
 import {
   plannerCapabilitiesForIndex,
   sameReasoningRevisionSet,
@@ -44,6 +44,20 @@ describe("retrieval capability degradation", () => {
   });
 });
 
+describe("retired revision fields", () => {
+  it("drops the communityRevision of revision sets written before 0.11.0", () => {
+    const entry = ContextRevisionEntry.parse({
+      vaultId: "10000000-0000-4000-8000-000000000001",
+      corpusRevision: "corpus-r2",
+      communityRevision: "community-r2",
+    });
+    expect(entry).toEqual({
+      vaultId: "10000000-0000-4000-8000-000000000001",
+      corpusRevision: "corpus-r2",
+    });
+  });
+});
+
 describe("reasoning revision fence", () => {
   const revisionSet = (): ContextRevisionSet => ({
     spaceId: "00000000-0000-4000-8000-000000000003",
@@ -55,7 +69,6 @@ describe("reasoning revision fence", () => {
         vectorRevision: "corpus-r2",
         graphRevision: "corpus-r2",
         contextPackRevision: "corpus-r2",
-        communityRevision: "community-r2",
       },
     ],
     retrievalConfigurationVersion: "rrf-v2",
@@ -77,7 +90,6 @@ describe("reasoning revision fence", () => {
       { vectorRevision: "vector-r3" },
       { graphRevision: "graph-r3" },
       { contextPackRevision: "context-r3" },
-      { communityRevision: "community-r3" },
     ]) {
       const current = revisionSet();
       current.vaults[0] = { ...current.vaults[0]!, ...mutation };

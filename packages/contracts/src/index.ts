@@ -106,17 +106,32 @@ export const GraphRelationType = z.enum([
 ]);
 export type GraphRelationType = z.infer<typeof GraphRelationType>;
 
-export const ContextRevisionEntry = z
-  .object({
-    vaultId: z.string().guid(),
-    corpusRevision: z.string().min(1),
-    lexicalRevision: z.string().min(1).nullable().optional(),
-    vectorRevision: z.string().min(1).nullable().optional(),
-    graphRevision: z.string().min(1).nullable().optional(),
-    contextPackRevision: z.string().min(1).nullable().optional(),
-    communityRevision: z.string().min(1).nullable().optional(),
-  })
-  .strict();
+/**
+ * Index revisions of one vault that a context was built from. Sets written
+ * before contract 0.11.0 also carried `communityRevision` (the retired
+ * document community index); it is dropped on read.
+ */
+export const ContextRevisionEntry = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    const { communityRevision: _retired, ...rest } = value as Record<
+      string,
+      unknown
+    >;
+    return rest;
+  },
+  z
+    .object({
+      vaultId: z.string().guid(),
+      corpusRevision: z.string().min(1),
+      lexicalRevision: z.string().min(1).nullable().optional(),
+      vectorRevision: z.string().min(1).nullable().optional(),
+      graphRevision: z.string().min(1).nullable().optional(),
+      contextPackRevision: z.string().min(1).nullable().optional(),
+    })
+    .strict(),
+);
 export type ContextRevisionEntry = z.infer<typeof ContextRevisionEntry>;
 
 export const ContextRevisionSet = z
@@ -510,6 +525,19 @@ export const VaultRetrievalSettings = z
       })
       .strict()
       .optional(),
+    /**
+     * Overview answers (beta, default off): the themes of the entity graph
+     * and a short report of each, written in the background by the space's
+     * COMMUNITY_SUMMARY model (one call per theme whose material changed).
+     * An Answer request with mode OVERVIEW then answers from the reports'
+     * supporting passages; citations are always those passages.
+     */
+    overview: z
+      .object({
+        enabled: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
@@ -535,7 +563,9 @@ export function storedVaultRetrievalSettings(
  * Model-backed jobs a team space can assign to a provider: writing cited
  * answers, screening ingested sources for attempts to control agents, and
  * proposing the knowledge kinds of ingested documents and the relations
- * between the entities they name.
+ * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
+ * report of each theme of a knowledge base's entity graph, for overview
+ * answers.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
@@ -543,6 +573,7 @@ export const ModelRole = z.enum([
   "DOCUMENT_CLASSIFIER",
   "RELATION_EXTRACTOR",
   "EVIDENCE_READER",
+  "COMMUNITY_SUMMARY",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
