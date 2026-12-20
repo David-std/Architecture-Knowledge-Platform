@@ -8,7 +8,20 @@ type Intent = {
   id: string;
   provider: string;
   ticketKey: string;
-  actionType: "COMMENT" | "TRANSITION" | "CLOSE";
+  actionType:
+    | "COMMENT"
+    | "TRANSITION"
+    | "CLOSE"
+    | "CREATE_ISSUE"
+    | "REQUEST_REVIEWERS"
+    | "MERGE_PULL_REQUEST"
+    | "CLOSE_PULL_REQUEST";
+  actionParameters: {
+    title?: string;
+    body?: string;
+    reviewers?: string[];
+    expectedHeadSha?: string | null;
+  };
   reason: string;
   status: string;
   policyDecision: string;
@@ -27,15 +40,23 @@ const ACTION_LABEL: Record<Intent["actionType"], string> = {
   COMMENT: "Comentario de handoff",
   TRANSITION: "Pasar a en curso",
   CLOSE: "Cerrar ticket",
+  CREATE_ISSUE: "Crear un issue",
+  REQUEST_REVIEWERS: "Pedir revisores en el pull request",
+  MERGE_PULL_REQUEST: "Fusionar el pull request",
+  CLOSE_PULL_REQUEST: "Cerrar el pull request sin fusionar",
 };
 
 /**
  * What an intent does on its provider. GitHub has no workflow states: AKP
- * marks its work with labels, closes an issue only after approval and never
- * closes or merges a pull request.
+ * marks its work with labels, and a verified completion closes an issue but
+ * only relabels a pull request.
  */
 function actionLabel(intent: Intent): string {
-  if (intent.provider !== "github") return ACTION_LABEL[intent.actionType];
+  if (
+    intent.provider !== "github" ||
+    !["COMMENT", "TRANSITION", "CLOSE"].includes(intent.actionType)
+  )
+    return ACTION_LABEL[intent.actionType];
   const pullRequest = intent.observed?.kind === "PULL_REQUEST";
   if (intent.actionType === "TRANSITION") {
     return pullRequest
@@ -44,7 +65,7 @@ function actionLabel(intent: Intent): string {
   }
   if (intent.actionType === "CLOSE") {
     return pullRequest
-      ? "Etiquetar el pull request como terminado (AKP no lo cierra ni lo fusiona)"
+      ? "Etiquetar el pull request como terminado (sin cerrarlo ni fusionarlo)"
       : "Cerrar el issue como completado";
   }
   return pullRequest
@@ -113,10 +134,14 @@ export default async function TicketWriteBackPage({
         </p>
         <p className="muted">
           AKP solo escribe con un conector habilitado y una credencial de
-          escritura propia. Cerrar un ticket requiere siempre una aprobación
-          humana; antes de escribir, AKP relee el ticket y registra un conflicto
-          si cambió. En GitHub, AKP nunca cierra ni fusiona un pull request ni
-          sube código.
+          escritura propia. Las{" "}
+          <Link href={`/admin/team-policies?vaultId=${selected.id}`}>
+            políticas del equipo
+          </Link>{" "}
+          deciden qué acciones se permiten, requieren aprobación o se deniegan.
+          Antes de escribir, AKP relee el ticket y registra un conflicto si
+          cambió. Un pull request solo se fusiona si GitHub confirma checks y
+          revisiones; AKP nunca sube código.
         </p>
       </div>
       {unavailable ? (
@@ -139,6 +164,24 @@ export default async function TicketWriteBackPage({
                   evidencias {intent.evidenceRefs.length} · {intent.createdAt}
                 </p>
                 {intent.commentBody ? <pre>{intent.commentBody}</pre> : null}
+                {intent.actionParameters.title ? (
+                  <pre>
+                    {intent.actionParameters.title}
+                    {"\n\n"}
+                    {intent.actionParameters.body}
+                  </pre>
+                ) : null}
+                {intent.actionParameters.reviewers?.length ? (
+                  <p>
+                    Revisores: {intent.actionParameters.reviewers.join(", ")}
+                  </p>
+                ) : null}
+                {intent.actionParameters.expectedHeadSha ? (
+                  <p>
+                    Commit esperado:{" "}
+                    <code>{intent.actionParameters.expectedHeadSha}</code>
+                  </p>
+                ) : null}
                 <form action={decideTicketWrite}>
                   <input type="hidden" name="intentId" value={intent.id} />
                   <input type="hidden" name="vaultId" value={selected.id} />

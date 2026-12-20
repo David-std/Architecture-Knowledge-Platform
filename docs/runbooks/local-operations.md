@@ -43,7 +43,7 @@ AKP has two command-line entry points with different authority:
   client module imports `@akp/postgres`, `@akp/vault-importer`,
   `@akp/git-store` or `@akp/object-store` (`cli-client-must-use-api` in
   `dependency-cruiser.cjs`).
-  A person's API token never runs a governance action: review submission,
+  By default a person's API token does not run a governance action: review submission,
   revision and decisions (`akp review <id> --decision`), source submission and upload
   (`akp ingest`), re-indexing and evaluation or benchmark runs (`akp eval`)
   return `403 PERSON_TOKEN_GOVERNANCE_DENIED`. A person runs them in the Web
@@ -51,7 +51,8 @@ AKP has two command-line entry points with different authority:
   an agent uses its own principal
   (`POST /v1/sessions/{id}/agent-processes`, see the
   [agent integration guide](../guides/agent-integration.md#issue-an-agent-principal)),
-  which may read, work in its session and propose, not decide reviews. Reads
+  which may read, work in its session and propose. A team can change both
+  defaults ([team policies](../guides/agent-integration.md#what-the-team-policy-decides)). Reads
   and other writes with the CLI are unchanged.
 - `pnpm akp-operator ...` (`apps/cli/src/operator/`) is the node operator's
   entry point for work that intentionally needs the node's own database or
@@ -353,7 +354,7 @@ model to classify them. Compare options with
 ## Rebuild derived projections
 
 Re-indexing is a governance action, so it runs in a Web session, not with
-an API token (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
+an API token unless the team policy allows it (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
 a Web session. Use the console's rebuild action, or sign in as the admin person
 with their password, as the console does, and use the session and CSRF tokens:
 

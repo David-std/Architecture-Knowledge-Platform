@@ -136,6 +136,8 @@ describe("Jira ticket write mapping", () => {
     expect(
       await port.planRequest(
         {
+          intentId: "intent-1",
+          parameters: {},
           actionType: "TRANSITION",
           objectId: "KAN-1",
           commentBody: null,
@@ -152,6 +154,8 @@ describe("Jira ticket write mapping", () => {
     expect(
       await port.planRequest(
         {
+          intentId: "intent-1",
+          parameters: {},
           actionType: "CLOSE",
           objectId: "KAN-1",
           commentBody: null,
@@ -175,6 +179,8 @@ describe("Jira ticket write mapping", () => {
     await expect(
       port.planRequest(
         {
+          intentId: "intent-1",
+          parameters: {},
           actionType: "CLOSE",
           objectId: "KAN-1",
           commentBody: null,
@@ -208,6 +214,8 @@ describe("Jira ticket write mapping", () => {
     const body = "AKP handoff update\nSummary: *done*\n- item";
     const request = await port.planRequest(
       {
+        intentId: "intent-1",
+        parameters: {},
         actionType: "COMMENT",
         objectId: "10001",
         commentBody: body,
@@ -371,6 +379,8 @@ describe("Linear ticket write mapping", () => {
     };
     const started = await port.planRequest(
       {
+        intentId: "intent-1",
+        parameters: {},
         actionType: "TRANSITION",
         objectId: "lin-1",
         commentBody: null,
@@ -387,6 +397,8 @@ describe("Linear ticket write mapping", () => {
     expect(String(started.body.query)).toContain("issueUpdate");
     const done = await port.planRequest(
       {
+        intentId: "intent-1",
+        parameters: {},
         actionType: "CLOSE",
         objectId: "lin-1",
         commentBody: null,
@@ -414,6 +426,8 @@ describe("Linear ticket write mapping", () => {
     });
     const request = await port.planRequest(
       {
+        intentId: "intent-1",
+        parameters: {},
         actionType: "COMMENT",
         objectId: "lin-1",
         commentBody: "Summary: [x](javascript:y)\n- a_b",

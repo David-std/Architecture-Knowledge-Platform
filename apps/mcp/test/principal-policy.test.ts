@@ -18,6 +18,16 @@ describe("MCP person-token governance policy", () => {
     }
   });
 
+  it("allows them when the API reports the team policy allows the token", () => {
+    for (const tool of GOVERNANCE_TOOLS)
+      expect(() =>
+        assertGovernanceToolAllowed(tool, {
+          ...personToken,
+          personTokenGovernanceAllowed: true,
+        }),
+      ).not.toThrow();
+  });
+
   it("returns the same error code as the API", () => {
     try {
       assertGovernanceToolAllowed("akp_reindex", personToken);

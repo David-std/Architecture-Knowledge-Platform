@@ -132,7 +132,7 @@ function boundedHandoffList(
   return [...new Set(normalized as string[])];
 }
 
-async function authorizedSession(
+export async function authorizedSession(
   db: Postgres,
   request: FastifyRequest,
   reply: FastifyReply,
@@ -1620,13 +1620,22 @@ export function registerSessionRoutes(
       if (!Number.isFinite(durationMinutes)) {
         return reply.code(400).send({ code: "INVALID_AGENT_DURATION" });
       }
+      // The permissions an agent token may carry; review only when the owner
+      // issues that action.
+      const agentPermissions = [
+        "knowledge:read",
+        "knowledge:propose",
+        ...(allowedActions.includes("knowledge:review")
+          ? (["knowledge:review"] as const)
+          : []),
+      ] as const;
       const effectiveScopes = serializeEffectiveScopes(actor);
       const scopes = {
         spaces: effectiveScopes.spaces
           .map((scope) => ({
             ...scope,
             permissions: scope.permissions.filter((permission) =>
-              ["knowledge:read", "knowledge:propose"].includes(permission),
+              (agentPermissions as readonly string[]).includes(permission),
             ),
           }))
           .filter((scope) => scope.permissions.length > 0),
@@ -1637,9 +1646,7 @@ export function registerSessionRoutes(
       // The issuing credential's own whole-space permissions bound the agent
       // together with the owner's current vault access (checked in the
       // domain function under the parent principal's lock).
-      const issuerPermissions = (
-        ["knowledge:read", "knowledge:propose"] as const
-      ).filter((permission) =>
+      const issuerPermissions = agentPermissions.filter((permission) =>
         unrestrictedSpaceIdsForPermission(actor, permission).includes(
           session.spaceId,
         ),

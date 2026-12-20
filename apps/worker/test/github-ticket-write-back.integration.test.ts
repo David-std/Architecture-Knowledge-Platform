@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { resolveGitHubWorkStateLabels } from "@akp/contracts";
+import {
+  TICKET_WRITE_ACTIONS,
+  TICKET_WRITE_PLANNING_RULES,
+  resolveGitHubWorkStateLabels,
+  resolveTicketActionSettings,
+  ticketActionSupported,
+} from "@akp/contracts";
 import type { SourceConnectorObject, SourceConnectorPort } from "@akp/domain";
 import {
   Postgres,
@@ -13,8 +19,9 @@ import {
   linkProviderObjectRef,
   listTicketWriteIntents,
   registerSourceConnector,
+  requestTicketAction,
   updateWorkspaceWorkContext,
-  upsertTicketWritePolicy,
+  upsertTeamGovernancePolicy,
   type OutboxEventRecord,
 } from "@akp/postgres";
 import type { ProviderHealthState } from "../src/external-work-connectors.js";
@@ -33,6 +40,12 @@ const READ_REF = "AKP_TEST_GITHUB_READ_TOKEN";
 const WRITE_REF = "AKP_TEST_GITHUB_WRITE_TOKEN";
 const environment = { [WRITE_REF]: "github-write-secret" };
 const WRITE_AUTHORIZATION = `Bearer ${environment[WRITE_REF]}`;
+const WRITE_SETTINGS = {
+  actionSettings: resolveTicketActionSettings("github", null),
+  supportedActions: TICKET_WRITE_ACTIONS.filter((action) =>
+    ticketActionSupported(action, "github"),
+  ),
+};
 const LABELS = resolveGitHubWorkStateLabels({ inProgress: "akp:working" });
 
 function providerObject(
@@ -310,7 +323,7 @@ describeDb("governed GitHub write-back on Postgres", () => {
       vaultId,
     ]);
     await db.pool.query(
-      "delete from ticket_write_back_policies where vault_id=$1",
+      "delete from team_governance_policies where vault_id=$1",
       [vaultId],
     );
     await db.pool.query("delete from external_object_refs where vault_id=$1", [
@@ -328,6 +341,7 @@ describeDb("governed GitHub write-back on Postgres", () => {
 
   it("validates a GitHub write-back connector", async () => {
     const base = {
+      ...WRITE_SETTINGS,
       connectorId,
       enabled: true,
       mode: "LIVE" as const,
@@ -378,12 +392,12 @@ describeDb("governed GitHub write-back on Postgres", () => {
     });
   });
 
-  it("labels on claim, comments on handoff and closes an issue only after approval", async () => {
-    await upsertTicketWritePolicy(db, {
+  it("labels on claim, comments on handoff and closes an issue after the default approval", async () => {
+    await upsertTeamGovernancePolicy(db, {
       spaceId,
       vaultId,
       agentPrincipalId: null,
-      actionType: "TRANSITION",
+      action: "TRANSITION",
       decision: "ALLOW",
       actorUserId: operator,
       actorPrincipalId: operatorPrincipalId,
@@ -481,7 +495,11 @@ describeDb("governed GitHub write-back on Postgres", () => {
     expect(issue.state).toBe("open");
     await approve(close.id);
     expect(await execute()).toMatchObject({ leased: 1, succeeded: 1 });
-    expect(issue).toMatchObject({ state: "closed", stateReason: "completed" });
+    expect(issue).toMatchObject({
+      state: "closed",
+      stateReason: "completed",
+      labels: ["akp:done"],
+    });
     expect(
       (await intentsFor(work.sessionId)).find(
         (intent) => intent.id === close.id,
@@ -500,7 +518,7 @@ describeDb("governed GitHub write-back on Postgres", () => {
     ).toBe(true);
   });
 
-  it("never closes a pull request: an approved completion only relabels it", async () => {
+  it("completes a pull request by relabelling it, without closing it", async () => {
     const pr = github.add(REPO, { number: 2, pullRequest: true });
     const work = await workSession(2, pr);
     await claimWorkspaceWork(db, {
@@ -535,7 +553,6 @@ describeDb("governed GitHub write-back on Postgres", () => {
         .slice(before)
         .map((call) => `${call.method} ${call.url}`),
     ).toEqual([
-      `POST https://api.github.com/repos/${REPO}/labels`,
       `POST https://api.github.com/repos/${REPO}/issues/2/labels`,
       `DELETE https://api.github.com/repos/${REPO}/issues/2/labels/akp%3Aworking`,
     ]);
@@ -587,5 +604,186 @@ describeDb("governed GitHub write-back on Postgres", () => {
     const waitSeconds = (intent!.nextAttemptAt.getTime() - Date.now()) / 1000;
     expect(waitSeconds).toBeGreaterThan(500);
     expect(issue.labels).toEqual([]);
+  });
+
+  async function allow(
+    action: "CLOSE" | "MERGE_PULL_REQUEST" | "CREATE_ISSUE",
+    decision: "ALLOW" | "REQUIRE_APPROVAL" | "DENY",
+    agentPrincipalId: string | null = null,
+  ) {
+    await upsertTeamGovernancePolicy(db, {
+      spaceId,
+      vaultId,
+      agentPrincipalId,
+      action,
+      decision,
+      actorUserId: operator,
+      actorPrincipalId: operatorPrincipalId,
+    });
+  }
+
+  const ask = (
+    work: { sessionId: string; refId: string; agentA: string },
+    action:
+      | "CREATE_ISSUE"
+      | "REQUEST_REVIEWERS"
+      | "MERGE_PULL_REQUEST"
+      | "CLOSE_PULL_REQUEST",
+    parameters: Record<string, unknown> = {},
+    clientKey: string = randomUUID(),
+  ) =>
+    requestTicketAction(
+      db,
+      {
+        sessionId: work.sessionId,
+        connectorId,
+        action,
+        externalRefId: action === "CREATE_ISSUE" ? null : work.refId,
+        target: action === "CREATE_ISSUE" ? REPO : null,
+        parameters,
+        clientKey,
+        actorUserId: userA,
+        actorPrincipalId: work.agentA,
+        agentPrincipalId: work.agentA,
+      },
+      TICKET_WRITE_PLANNING_RULES,
+    );
+
+  const intentById = async (sessionId: string, id: string) =>
+    (await intentsFor(sessionId)).find((intent) => intent.id === id)!;
+
+  it("closes without a person once the team allows CLOSE for that agent", async () => {
+    const issue = github.add(REPO, { number: 30 });
+    const work = await workSession(30, issue);
+    await allow("CLOSE", "ALLOW", work.agentA);
+    await claimWorkspaceWork(db, {
+      sessionId: work.sessionId,
+      actorId: userA,
+      actorPrincipalId: work.agentA,
+      workKey: "github/30",
+      objectRefId: work.refId,
+      leaseSeconds: 300,
+    });
+    await complete(work.sessionId, work.agentA, userA);
+    await execute();
+    expect(issue).toMatchObject({ state: "closed" });
+    expect(
+      (await intentsFor(work.sessionId)).find(
+        (intent) => intent.actionType === "CLOSE",
+      ),
+    ).toMatchObject({
+      status: "SUCCEEDED",
+      policyDecision: "ALLOW",
+      decidedByPrincipalId: null,
+    });
+    // An intent held for approval still cannot run without a decision.
+    await expect(
+      db.pool.query(
+        `update ticket_write_intents
+            set policy_decision='REQUIRE_APPROVAL',status='READY',
+                decided_by_principal_id=null
+          where session_id=$1 and action_type='CLOSE'`,
+        [work.sessionId],
+      ),
+    ).rejects.toThrow(/approval_requires_decision/u);
+  });
+
+  it("merges a pull request only when allowed and reported mergeable", async () => {
+    const pr = github.add(REPO, { number: 31, pullRequest: true });
+    const work = await workSession(31, pr);
+    const denied = await ask(work, "MERGE_PULL_REQUEST");
+    expect(denied.intent).toMatchObject({
+      status: "DENIED",
+      outcomeCode: "POLICY_DENIED",
+    });
+    await allow("MERGE_PULL_REQUEST", "ALLOW", work.agentA);
+    pr.mergeableState = "blocked";
+    const blocked = await ask(work, "MERGE_PULL_REQUEST");
+    pr.mergeable = null;
+    expect(await execute()).toMatchObject({ retried: 1 });
+    expect(await intentById(work.sessionId, blocked.intent.id)).toMatchObject({
+      status: "READY",
+      outcomeCode: "MERGEABILITY_PENDING",
+    });
+    pr.mergeable = true;
+    await db.pool.query(
+      "update ticket_write_intents set next_attempt_at=now() where id=$1",
+      [blocked.intent.id],
+    );
+    expect(await execute()).toMatchObject({ conflicts: 1 });
+    expect(await intentById(work.sessionId, blocked.intent.id)).toMatchObject({
+      status: "CONFLICT",
+      outcomeCode: "PULL_REQUEST_NOT_MERGEABLE",
+      providerRequest: null,
+      providerResponse: { currentMergeableState: "blocked" },
+    });
+    pr.mergeableState = "clean";
+    const allowed = await ask(work, "MERGE_PULL_REQUEST");
+    // Tightening the policy stops an intent nobody approved.
+    await allow("MERGE_PULL_REQUEST", "REQUIRE_APPROVAL", work.agentA);
+    expect(await execute()).toMatchObject({ skipped: 1 });
+    expect(await intentById(work.sessionId, allowed.intent.id)).toMatchObject({
+      status: "SKIPPED",
+      outcomeCode: "POLICY_TIGHTENED_BEFORE_EXECUTION",
+    });
+    expect(pr.merged).toBe(false);
+    const held = await ask(work, "MERGE_PULL_REQUEST");
+    expect(held.intent.status).toBe("PENDING_APPROVAL");
+    await approve(held.intent.id);
+    expect(await execute()).toMatchObject({ succeeded: 1 });
+    expect(pr).toMatchObject({ merged: true, mergeMethod: "merge" });
+  });
+
+  it("requests reviewers, closes a pull request and creates an issue once", async () => {
+    const pr = github.add(REPO, { number: 32, pullRequest: true });
+    const work = await workSession(32, pr);
+    const reviewers = await ask(work, "REQUEST_REVIEWERS", {
+      reviewers: ["hubot"],
+    });
+    const close = await ask(work, "CLOSE_PULL_REQUEST");
+    expect(close.intent.status).toBe("PENDING_APPROVAL");
+    await approve(reviewers.intent.id);
+    expect(await execute()).toMatchObject({ succeeded: 1 });
+    expect(pr.requestedReviewers).toEqual(["hubot"]);
+    await approve(close.intent.id);
+    expect(await execute()).toMatchObject({ succeeded: 1 });
+    expect(pr).toMatchObject({ state: "closed", merged: false });
+
+    await allow("CREATE_ISSUE", "ALLOW");
+    const parameters = { title: "Follow-up", body: "Found while working" };
+    const first = await ask(work, "CREATE_ISSUE", parameters, "create-once");
+    const again = await ask(work, "CREATE_ISSUE", parameters, "create-once");
+    expect(again).toMatchObject({
+      replayed: true,
+      intent: { id: first.intent.id },
+    });
+    expect(await execute()).toMatchObject({ leased: 1, succeeded: 1 });
+    const created = await intentById(work.sessionId, first.intent.id);
+    expect(created.providerResponse).toMatchObject({
+      createdObjectId: expect.stringMatching(/^acme\/sandbox#\d+$/u),
+    });
+    // A retry after a crash finds the issue by its marker.
+    const before = github.mutations.length;
+    await db.pool.query(
+      "update ticket_write_intents set status='READY',next_attempt_at=now() where id=$1",
+      [first.intent.id],
+    );
+    expect(await execute()).toMatchObject({ skipped: 1 });
+    expect(github.mutations.length).toBe(before);
+    // In dry run the exact request is recorded and nothing is sent.
+    await db.pool.query(
+      "update ticket_write_back_connectors set mode='DRY_RUN' where connector_id=$1",
+      [connectorId],
+    );
+    const dry = await ask(work, "CREATE_ISSUE", parameters);
+    expect(await execute()).toMatchObject({ dryRun: 1 });
+    expect(github.mutations.length).toBe(before);
+    expect(await intentById(work.sessionId, dry.intent.id)).toMatchObject({
+      status: "DRY_RUN",
+      providerRequest: {
+        method: "POST",
+        url: `https://api.github.com/repos/${REPO}/issues`,
+      },
+    });
   });
 });

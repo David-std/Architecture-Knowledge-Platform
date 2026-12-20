@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.5.0
+  version: 0.6.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -1626,6 +1626,8 @@ paths:
                       - workspace:event:append
                       - knowledge:read
                       - knowledge:propose
+                      - knowledge:review
+                      - tickets:write
       responses:
         "201":
           description: Newly issued principal metadata plus one-time raw bearer token.
@@ -2845,7 +2847,14 @@ paths:
       tags: [Reviews]
       operationId: decideReview
       x-akp-permission: knowledge:review
+      x-akp-principal-action: knowledge:review
       x-akp-governance-action: review:decide
+      description: >
+        Approve, reject or request changes on a pending review. An agent
+        principal needs the knowledge:review action its owner issued, the
+        review must be in its vault, and the team policy REVIEW_DECISION must
+        allow it (default DENY, 403 TEAM_POLICY_DENIED). Its approval counts
+        as its owner's in the review quorum.
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -4853,7 +4862,8 @@ paths:
       x-akp-requires-vault-scope: true
       description: >
         Enable or disable bounded ticket write-back (comment, transition to the
-        in-progress category, close) for one provider connector. Off by
+        in-progress category, close, create issue; on GitHub also request
+        reviewers, merge and close a pull request) for one provider connector. Off by
         default. writeCredentialRef names an operator-owned secret and must
         differ from the connector's read credentialRef; the read path stays
         read-only. The connector's declared writeBack capability becomes
@@ -4862,9 +4872,11 @@ paths:
         connector writes with a BEARER fine-grained token (Issues and Pull
         requests read/write) and marks AKP work state with labels
         (workStateLabels, default akp:in-progress and akp:done); a claim adds
-        the in-progress label, a handoff comments, and an approved completion
-        closes an issue as completed but only relabels a pull request. AKP
-        never closes or merges a pull request and never pushes code.
+        the in-progress label, a handoff comments, and a verified completion
+        closes an issue as completed (swapping the in-progress label for the
+        completed one) but only relabels a pull request. The team policy
+        (/v1/team-policies) decides each action. Merging additionally needs
+        Contents read/write on the token. AKP never pushes code.
       parameters:
         - $ref: "#/components/parameters/UuidId"
       requestBody:
@@ -4907,6 +4919,26 @@ paths:
                         pattern: "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$",
                         default: "akp:done",
                       }
+                actionSettings:
+                  type: object
+                  additionalProperties: false
+                  description: "Settings of the requested actions; omitted keeps the stored ones."
+                  properties:
+                    createIssueTargets:
+                      {
+                        type: array,
+                        maxItems: 50,
+                        items: { type: string, minLength: 1, maxLength: 160 },
+                        description: "Where issues may be created: Jira project keys, Linear team ids, GitHub owner/repo. Empty: every configured repository on GitHub, none on Jira and Linear.",
+                      }
+                    jiraIssueType:
+                      { type: string, maxLength: 60, default: Task }
+                    mergeMethod:
+                      {
+                        type: string,
+                        enum: [merge, squash, rebase],
+                        default: merge,
+                      }
       responses:
         "200":
           description: Write-back configuration after the change
@@ -4919,7 +4951,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference. TICKET_WRITE_GITHUB_BEARER_REQUIRED, TICKET_WRITE_LABELS_MUST_DIFFER, TICKET_WRITE_LABELS_GITHUB_ONLY: invalid GitHub write-back settings.",
+            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference. TICKET_WRITE_GITHUB_BEARER_REQUIRED, TICKET_WRITE_LABELS_MUST_DIFFER, TICKET_WRITE_LABELS_GITHUB_ONLY: invalid GitHub write-back settings. TICKET_CREATE_TARGET_INVALID, TICKET_JIRA_ISSUE_TYPE_INVALID: invalid action settings.",
             content:
               {
                 application/json:
@@ -4927,17 +4959,19 @@ paths:
               },
           }
 
-  /v1/ticket-write-back/policies:
+  /v1/team-policies:
     get:
-      tags: [Sources]
-      operationId: listTicketWritePolicies
+      tags: [Governance]
+      operationId: getTeamPolicies
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
-      x-akp-requires-vault-scope: true
       description: >
-        Ticket write policy of one vault: the stored per-vault and
-        per-principal rules and the vault defaults that apply to a principal
-        without its own rule. Without rules every action requires approval.
+        Every governed action with its secure default, the team's current
+        setting and the decisions it supports, for a space and optionally one
+        vault; per-agent rules, the vault's active agent principals, and the
+        fixed rules no policy changes. Without vaultId only space actions
+        (PERSON_TOKEN_GOVERNANCE) are listed. With vaultId, admin over the
+        whole vault is required.
       parameters:
         - {
             name: spaceId,
@@ -4948,25 +4982,31 @@ paths:
         - {
             name: vaultId,
             in: query,
-            required: true,
+            required: false,
             schema: { type: string, format: uuid },
           }
       responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "200":
+          description: Governed actions and their settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamPolicies" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
     put:
-      tags: [Sources]
-      operationId: upsertTicketWritePolicy
+      tags: [Governance]
+      operationId: setTeamPolicy
       x-akp-permission: admin
+      x-akp-governance-action: team-policy:update
       x-akp-requires-unrestricted-space: true
-      x-akp-requires-vault-scope: true
       description: >
-        Set ALLOW, REQUIRE_APPROVAL or DENY for one action type in a vault,
-        optionally for one agent principal (a principal rule wins over the
-        vault rule). CLOSE cannot be ALLOW: closing a ticket always needs a
-        human decision.
+        Set the decision for one governed action. Vault actions take a vaultId
+        and optionally an agentPrincipalId (an agent rule wins over the vault
+        rule, which wins over the default); PERSON_TOKEN_GOVERNANCE is a space
+        setting and takes neither. REVIEW_DECISION and PERSON_TOKEN_GOVERNANCE
+        are ALLOW or DENY. Allowing PERSON_TOKEN_GOVERNANCE requires
+        acknowledgeRisk. The change is audited with the previous decision.
       requestBody:
         required: true
         content:
@@ -4974,23 +5014,145 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [spaceId, vaultId, actionType, decision]
+              required: [spaceId, action, decision]
               properties:
                 spaceId: { type: string, format: uuid }
-                vaultId: { type: string, format: uuid }
+                vaultId: { type: [string, "null"], format: uuid }
                 agentPrincipalId: { type: [string, "null"], format: uuid }
-                actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+                action: { $ref: "#/components/schemas/GovernedAction" }
                 decision:
                   { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+                acknowledgeRisk: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "TICKET_CLOSE_REQUIRES_APPROVAL: CLOSE cannot be allowed without approval.",
+            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Error" } },
+              },
+          }
+    delete:
+      tags: [Governance]
+      operationId: resetTeamPolicy
+      x-akp-permission: admin
+      x-akp-governance-action: team-policy:update
+      x-akp-requires-unrestricted-space: true
+      description: >
+        Remove one stored rule, so the vault rule or the default applies
+        again. Audited with the removed decision.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: false,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: agentPrincipalId,
+            in: query,
+            required: false,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: action,
+            in: query,
+            required: true,
+            schema: { $ref: "#/components/schemas/GovernedAction" },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
+
+  /v1/sessions/{id}/ticket-actions:
+    post:
+      tags: [Workspace]
+      operationId: requestTicketAction
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: tickets:write
+      x-akp-governance-action: ticket-write:request
+      description: >
+        Request a governed ticket action from a workspace session: create an
+        issue in a configured target (Jira project key, Linear team id, GitHub
+        owner/repo) or, on a server-linked GitHub pull request
+        (externalRefId), request reviewers, merge it or close it. The team
+        policy for the principal decides: ALLOW queues the write,
+        REQUIRE_APPROVAL (default) holds it for a person, DENY (default for
+        MERGE_PULL_REQUEST) records it as DENIED. A merge runs only when
+        GitHub reports the pull request mergeable with checks and required
+        reviews passing, pinned to the head commit just read, and is never
+        forced. An agent principal needs the tickets:write action; a person
+        needs knowledge:propose. Issue text is sanitized and attributed. A
+        repeated Idempotency-Key returns the first intent. AKP never pushes
+        code, commits or branches.
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [connectorId, action]
+              properties:
+                connectorId: { type: string, format: uuid }
+                action:
+                  type: string
+                  enum:
+                    [
+                      CREATE_ISSUE,
+                      REQUEST_REVIEWERS,
+                      MERGE_PULL_REQUEST,
+                      CLOSE_PULL_REQUEST,
+                    ]
+                externalRefId: { type: string, format: uuid }
+                target: { type: string, minLength: 1, maxLength: 160 }
+                title: { type: string, maxLength: 400 }
+                body: { type: string, maxLength: 12000 }
+                reviewers:
+                  type: array
+                  maxItems: 15
+                  items: { type: string, maxLength: 39 }
+                expectedHeadSha:
+                  {
+                    type: string,
+                    pattern: "^[0-9a-f]{40}$",
+                    description: "MERGE_PULL_REQUEST: refuse (CONFLICT HEAD_MOVED) if the head is another commit.",
+                  }
+      responses:
+        "200":
+          description: The intent an earlier request with this key created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "201":
+          description: The new write intent with its policy decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          {
+            description: "TICKET_ACTION_NOT_SUPPORTED_BY_PROVIDER, TICKET_CREATE_TARGET_NOT_ALLOWED, TICKET_ACTION_REQUIRES_PULL_REQUEST, TICKET_ISSUE_TITLE_INVALID, TICKET_REVIEWERS_INVALID, TICKET_EXPECTED_HEAD_SHA_INVALID.",
             content:
               {
                 application/json:
@@ -5083,7 +5245,7 @@ paths:
       description: >
         Approve or reject a PENDING_APPROVAL write intent. Requires a human
         principal with admin over the whole vault; agent principals are
-        refused. An approved intent is executed by the worker after a fresh
+        refused (an admin who wants an action unattended sets it to ALLOW). An approved intent is executed by the worker after a fresh
         conflict check.
       parameters:
         - $ref: "#/components/parameters/UuidId"
@@ -6022,7 +6184,8 @@ components:
         Permission, space or path scope denied. A governance action (marked
         x-akp-governance-action) is also refused with
         PERSON_TOKEN_GOVERNANCE_DENIED when the credential is a person's API
-        token: a person runs it in a Web session and an agent with its own
+        token, unless every space it reaches allows the team policy
+        PERSON_TOKEN_GOVERNANCE (off by default): a person runs it in a Web session and an agent with its own
         principal (POST /v1/sessions/{id}/agent-processes), whose route
         allowlist still applies.
       content:
@@ -6098,6 +6261,92 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    GovernedAction:
+      type: string
+      enum:
+        [
+          COMMENT,
+          TRANSITION,
+          CLOSE,
+          CREATE_ISSUE,
+          REQUEST_REVIEWERS,
+          MERGE_PULL_REQUEST,
+          CLOSE_PULL_REQUEST,
+          REVIEW_DECISION,
+          PERSON_TOKEN_GOVERNANCE,
+        ]
+    TeamPolicies:
+      type: object
+      required: [spaceId, vaultId, actions, agentRules, agents, fixedRules]
+      properties:
+        spaceId: { type: string, format: uuid }
+        vaultId: { type: [string, "null"], format: uuid }
+        actions:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                action,
+                group,
+                scope,
+                perAgent,
+                decisions,
+                defaultDecision,
+                currentDecision,
+                effectiveDecision,
+              ]
+            properties:
+              action: { $ref: "#/components/schemas/GovernedAction" }
+              group:
+                { type: string, enum: [TICKET_WRITE_BACK, REVIEW, CREDENTIALS] }
+              scope: { type: string, enum: [VAULT, SPACE] }
+              perAgent: { type: boolean }
+              decisions:
+                type: array
+                items: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              defaultDecision:
+                { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              currentDecision:
+                {
+                  type: [string, "null"],
+                  enum: [ALLOW, REQUIRE_APPROVAL, DENY, null],
+                  description: "The stored vault or space rule; null when the default applies.",
+                }
+              effectiveDecision:
+                { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              providers:
+                type: array
+                items: { type: string, enum: [jira, linear, github] }
+              relaxationRisk: { type: string }
+              updatedAt: { type: [string, "null"], format: date-time }
+        agentRules:
+          type: array
+          items:
+            type: object
+            required: [agentPrincipalId, action, decision]
+            properties:
+              agentPrincipalId: { type: string, format: uuid }
+              action: { $ref: "#/components/schemas/GovernedAction" }
+              decision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              updatedAt: { type: string, format: date-time }
+        agents:
+          type: array
+          items:
+            type: object
+            required: [id, displayName]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
+              userId: { type: [string, "null"], format: uuid }
+        fixedRules:
+          type: array
+          items:
+            type: object
+            required: [code, description]
+            properties:
+              code: { type: string }
+              description: { type: string }
     TicketWriteBackConfig:
       type: object
       required: [connectorId, provider, writeBack, enabled]
@@ -6140,10 +6389,23 @@ components:
         objectId:
           {
             type: string,
-            description: "Provider object identity; for GitHub owner/repo#number of an issue or pull request.",
+            description: "Provider object identity; for GitHub owner/repo#number of an issue or pull request. For CREATE_ISSUE the target project, team or repository.",
           }
         externalRefId: { type: [string, "null"], format: uuid }
-        actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+        actionType:
+          {
+            type: string,
+            enum:
+              [
+                COMMENT,
+                TRANSITION,
+                CLOSE,
+                CREATE_ISSUE,
+                REQUEST_REVIEWERS,
+                MERGE_PULL_REQUEST,
+                CLOSE_PULL_REQUEST,
+              ],
+          }
         targetCategory:
           { type: [string, "null"], enum: [IN_PROGRESS, DONE, null] }
         commentBody:
@@ -6152,7 +6414,15 @@ components:
             description: "Sanitized comment built only from AKP's structured handoff record.",
           }
         reason:
-          { type: string, enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION] }
+          {
+            type: string,
+            enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION, AGENT_REQUEST],
+          }
+        actionParameters:
+          {
+            type: object,
+            description: "Typed parameters of a requested action: title and body of an issue (sanitized, attributed), reviewers, expectedHeadSha. Empty for planned writes.",
+          }
         sessionId: { type: [string, "null"], format: uuid }
         claimId: { type: [string, "null"], format: uuid }
         workspaceEventId: { type: [string, "null"] }

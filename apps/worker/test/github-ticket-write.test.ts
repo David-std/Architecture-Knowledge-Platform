@@ -35,6 +35,8 @@ function intent(
   commentBody: string | null = null,
 ) {
   return {
+    intentId: "intent-1",
+    parameters: {},
     actionType: action,
     objectId,
     commentBody,
@@ -84,18 +86,21 @@ describe("GitHub work-state labels", () => {
   });
 
   it("maps open, labelled, closed and merged to status categories", () => {
-    expect(gitHubStatusCategory("open", [], "akp:in-progress")).toBe(
+    const labels = DEFAULT_GITHUB_WORK_STATE_LABELS;
+    expect(gitHubStatusCategory("open", [], labels)).toBe("NOT_STARTED");
+    expect(
+      gitHubStatusCategory("open", ["bug", "AKP:In-Progress"], labels),
+    ).toBe("IN_PROGRESS");
+    expect(gitHubStatusCategory("closed", [], labels)).toBe("DONE");
+    expect(gitHubStatusCategory("merged", [], labels)).toBe("DONE");
+    // The completed label is AKP's completion of a pull request, not of an
+    // issue, which AKP closes.
+    expect(gitHubStatusCategory("open", ["akp:done"], labels, true)).toBe(
+      "DONE",
+    );
+    expect(gitHubStatusCategory("open", ["akp:done"], labels)).toBe(
       "NOT_STARTED",
     );
-    expect(
-      gitHubStatusCategory(
-        "open",
-        ["bug", "AKP:In-Progress"],
-        "akp:in-progress",
-      ),
-    ).toBe("IN_PROGRESS");
-    expect(gitHubStatusCategory("closed", [], "akp:in-progress")).toBe("DONE");
-    expect(gitHubStatusCategory("merged", [], "akp:in-progress")).toBe("DONE");
   });
 });
 
@@ -118,7 +123,7 @@ describe("GitHub ticket write mapping", () => {
       statusCategory: "NOT_STARTED",
       assigneeId: "42,7",
       markerPresent: false,
-      pullRequest: false,
+      isPullRequest: false,
       labels: ["bug"],
     });
     expect(JSON.stringify(snapshot)).not.toMatch(/SYSTEM|Ignore/u);
@@ -258,24 +263,47 @@ describe("GitHub ticket write mapping", () => {
     );
   });
 
-  it("closes an issue as completed after approval", async () => {
+  it("closes an issue as completed and swaps its work-state label", async () => {
     const github = new FakeGitHub(AUTH);
-    const issue = github.add(REPO, { number: 5, labels: [] });
+    const issue = github.add(REPO, {
+      number: 5,
+      labels: ["bug", "akp:in-progress"],
+    });
+    github.repositoryLabels.get(REPO)!.add("akp:in-progress");
+    github.repositoryLabels.get(REPO)!.add("akp:done");
     const { request, result } = await run(github, "CLOSE", `${REPO}#5`);
     expect(request).toEqual({
       method: "PATCH",
       url: `${API}/repos/${REPO}/issues/5`,
       body: { state: "closed", state_reason: "completed" },
       resultingStatus: "closed",
+      before: [],
+      after: [
+        {
+          purpose: "ADD_LABEL",
+          method: "POST",
+          url: `${API}/repos/${REPO}/issues/5/labels`,
+          body: { labels: ["akp:done"] },
+        },
+        {
+          purpose: "REMOVE_LABEL",
+          method: "DELETE",
+          url: `${API}/repos/${REPO}/issues/5/labels/akp%3Ain-progress`,
+        },
+      ],
     });
     expect(result).toEqual({
       statusCode: 200,
       response: { resultingStatus: "closed" },
     });
-    expect(issue).toMatchObject({ state: "closed", stateReason: "completed" });
+    expect(issue).toMatchObject({
+      state: "closed",
+      stateReason: "completed",
+      labels: ["bug", "akp:done"],
+    });
   });
 
-  it("never closes or merges a pull request: completion only relabels it", async () => {
+  it("completes a pull request by relabelling it, without closing or merging", async () => {
     const github = new FakeGitHub(AUTH);
     const pr = github.add(REPO, {
       number: 6,

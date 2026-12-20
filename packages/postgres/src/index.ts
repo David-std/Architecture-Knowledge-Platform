@@ -23,6 +23,7 @@ export * from "./context-fabric-node.js";
 export * from "./assurance.js";
 export * from "./source-connectors.js";
 export * from "./ticket-write-back.js";
+export * from "./team-governance-policies.js";
 export * from "./operational-reconciliation.js";
 export * from "./database-safety.js";
 export * from "./model-roles.js";

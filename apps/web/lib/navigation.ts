@@ -40,6 +40,7 @@ export const navigation = [
       { href: "/admin/models", label: "Modelos" },
       { href: "/admin/profiles", label: "Perfiles" },
       { href: "/admin/connectors", label: "Conectores" },
+      { href: "/admin/team-policies", label: "Políticas del equipo" },
       { href: "/admin/ticket-write-back", label: "Escritura en tickets" },
       { href: "/admin/assurance", label: "Controles de calidad" },
       { href: "/admin/health", label: "Salud" },

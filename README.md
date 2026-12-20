@@ -62,7 +62,7 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Optional community/PPR/global/DRIFT retrieval, reranking and query transformations behind explicit policy and benchmark gates; communities and the document graph showed no measured benefit so far, and BGE reranking stays off.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.
-- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; closing a ticket always needs a person's approval), each verified against a live sandbox.
+- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; each write needs a person's approval unless the team policy allows it), each verified against a live sandbox.
 - Interactive Web sign-in (local password, optional OIDC) and agent principals that each team member issues and owns over a shared vault.
 - Role-aware model routing and residency enforcement with explicit degraded behavior.
 - Continuous Assurance, operator diagnostics, OpenTelemetry, backup/restore and reproducible evaluation workflows.
@@ -237,7 +237,7 @@ AKP_API_URL=http://127.0.0.1:8080
 AKP_API_TOKEN=<scoped-token>
 ```
 
-Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). A person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and review and ticket write-back decisions are made by a person in the Web console.
+Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). By default a person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and a person makes review and ticket write-back decisions in the Web console; an admin changes these defaults per vault or agent in "Políticas del equipo" ([what the team policy decides](docs/guides/agent-integration.md#what-the-team-policy-decides)).
 
 The agent talks to the same governed API as the Web application. General-purpose clients can prefer `akp_context`; expert MCP tools remain available for specialized operations.
 

@@ -5,8 +5,11 @@
  * comment builder against ONE sandbox ticket, in journey order: transition to
  * the in-progress category (GitHub: the in-progress label), handoff comment
  * (then a re-read proving the idempotency marker is found), close to the done
- * category (GitHub: close the issue as completed; a pull request only gets
- * the completed label and is never closed or merged). Without
+ * category (GitHub: close the issue as completed and swap its work-state
+ * label; a pull request only gets the completed label). --steps also takes the
+ * requested actions: create-issue (--target, default the GitHub repository)
+ * and, on a GitHub pull request, request-reviewers (--reviewers), close-pr and
+ * merge (--merge-method, only if GitHub reports it mergeable). Without
  * --execute it only prints the exact requests (dry run). The write credential
  * is read from the environment variable NAMED by --credential-env; its value
  * is never printed, logged or written anywhere.
@@ -23,18 +26,30 @@
  *     --credential-env AKP_GITHUB_WRITE_CREDENTIAL \
  *     [--in-progress-label akp:in-progress] [--completed-label akp:done] [--execute]
  *
+ *   tsx scripts/ticket-write-back-live-check.ts --provider github \
+ *     --repository owner/repo --ticket 13 \
+ *     --credential-env AKP_GITHUB_WRITE_CREDENTIAL \
+ *     --steps create-issue,request-reviewers,merge --reviewers some-login \
+ *     [--merge-method squash] [--execute]
+ *
  * Jira BASIC expects the variable to hold `email:api-token`; Linear RAW
  * expects a personal API key; GitHub BEARER a fine-grained token with Issues
- * and Pull requests read/write on the sandbox repository. Use a sandbox project only: --execute changes
- * the ticket's status and adds a comment.
+ * and Pull requests read/write on the sandbox repository, plus Contents
+ * read/write for merge. Use a sandbox project only: --execute changes the
+ * ticket's status, adds a comment and runs every step named.
  */
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import {
+  GITHUB_MERGE_METHODS,
+  buildRequestedIssue,
   buildTicketHandoffComment,
   evaluateTicketWriteConflict,
   resolveGitHubWorkStateLabels,
+  parseTicketActionParameters,
   ticketWriteMarker,
+  ticketWriteTargetCategory,
+  type GitHubMergeMethod,
   type TicketObservation,
   type TicketWorkStateLabels,
   type TicketWriteAction,
@@ -59,6 +74,9 @@ const { values } = parseArgs({
     endpoint: { type: "string" },
     "credential-env": { type: "string" },
     scheme: { type: "string" },
+    target: { type: "string" },
+    reviewers: { type: "string" },
+    "merge-method": { type: "string", default: "merge" },
     steps: { type: "string", default: "transition,comment,close" },
     execute: { type: "boolean", default: false },
   },
@@ -73,8 +91,25 @@ const provider = values.provider;
 if (provider !== "jira" && provider !== "linear" && provider !== "github") {
   fail("PROVIDER_REQUIRED");
 }
+const STEP_ACTIONS: Record<string, TicketWriteAction> = {
+  transition: "TRANSITION",
+  comment: "COMMENT",
+  close: "CLOSE",
+  "create-issue": "CREATE_ISSUE",
+  "request-reviewers": "REQUEST_REVIEWERS",
+  merge: "MERGE_PULL_REQUEST",
+  "close-pr": "CLOSE_PULL_REQUEST",
+};
+const steps = values
+  .steps!.split(",")
+  .map((step) => step.trim().toLowerCase())
+  .filter(Boolean);
+for (const step of steps) if (!STEP_ACTIONS[step]) fail(`UNKNOWN_STEP_${step}`);
+const needsTicket = steps.some((step) => step !== "create-issue");
 let ticket = values.ticket?.trim();
-if (!ticket) fail("TICKET_REQUIRED");
+if (!ticket && needsTicket) fail("TICKET_REQUIRED");
+const mergeMethod = values["merge-method"] as GitHubMergeMethod;
+if (!GITHUB_MERGE_METHODS.includes(mergeMethod)) fail("MERGE_METHOD_INVALID");
 let repository: string | null = null;
 if (provider === "github") {
   repository = values.repository?.trim().toLowerCase() ?? null;
@@ -84,8 +119,11 @@ if (provider === "github") {
   ) {
     fail("GITHUB_REPOSITORY_REQUIRED");
   }
-  if (!/^[1-9][0-9]{0,9}$/u.test(ticket)) fail("GITHUB_TICKET_NUMBER_REQUIRED");
-  ticket = `${repository}#${ticket}`;
+  if (ticket) {
+    if (!/^[1-9][0-9]{0,9}$/u.test(ticket))
+      fail("GITHUB_TICKET_NUMBER_REQUIRED");
+    ticket = `${repository}#${ticket}`;
+  }
 }
 const credentialEnv = values["credential-env"]?.trim();
 if (!credentialEnv || !/^[A-Z][A-Z0-9_]{1,127}$/u.test(credentialEnv)) {
@@ -119,6 +157,7 @@ if (provider === "github") {
     authorizationHeader,
     repositories: [repository!],
     labels: labels!,
+    mergeMethod,
   });
 } else if (provider === "jira") {
   const baseUrl = values["base-url"]?.trim();
@@ -133,22 +172,63 @@ if (provider === "github") {
   });
 }
 
-const STEP_ACTIONS: Record<string, TicketWriteAction> = {
-  transition: "TRANSITION",
-  comment: "COMMENT",
-  close: "CLOSE",
-};
-const steps = values
-  .steps!.split(",")
-  .map((step) => step.trim().toLowerCase())
-  .filter(Boolean);
-for (const step of steps) if (!STEP_ACTIONS[step]) fail(`UNKNOWN_STEP_${step}`);
-
 function emit(record: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(record)}\n`);
 }
 
+/** Creates (or, without --execute, only shows) one sandbox issue. */
+async function createIssueStep(): Promise<Record<string, unknown>> {
+  const target = values.target?.trim() ?? repository;
+  if (!target) fail("CREATE_TARGET_REQUIRED");
+  const intentId = randomUUID();
+  const issue = buildRequestedIssue({
+    title: "AKP live check: governed issue creation (sandbox)",
+    body: "Created by the AKP write-back live check. Safe to close.",
+    requesterLabel: "live-check (agent_process)",
+    intentId,
+  });
+  const base = { step: "create-issue", action: "CREATE_ISSUE" };
+  if (!(await port.readCreateTarget(target, intentId)).visible)
+    return { ...base, outcome: "CONFLICT", code: "TARGET_NOT_VISIBLE" };
+  const request = await port.planRequest(
+    {
+      intentId,
+      actionType: "CREATE_ISSUE",
+      objectId: target,
+      commentBody: null,
+      targetCategory: null,
+      parameters: issue,
+    },
+    null,
+  );
+  const shown = {
+    method: request.method,
+    url: request.url,
+    body: request.body,
+  };
+  if (!values.execute) return { ...base, outcome: "DRY_RUN", request: shown };
+  const sent = await port.send(request);
+  return {
+    ...base,
+    outcome: "SUCCEEDED",
+    providerStatusCode: sent.statusCode,
+    response: sent.response,
+    // The retry rule: a second attempt finds the issue and is skipped. A
+    // provider's search index may lag a few seconds behind.
+    markerFoundOnReRead: (await port.readCreateTarget(target, intentId))
+      .markerPresent,
+  };
+}
+
 async function main(): Promise<void> {
+  if (!needsTicket) {
+    const record = await createIssueStep();
+    emit(record);
+    const failed = record.outcome === "CONFLICT";
+    emit({ status: failed ? "CHECK_FAILED" : "PASSED", steps: 1 });
+    if (failed) process.exitCode = 1;
+    return;
+  }
   const initial = await port.readTicket(ticket!, null);
   if (!initial) fail("TICKET_NOT_VISIBLE_TO_WRITE_CREDENTIAL");
   // AKP's observation, as the planner would have recorded it.
@@ -164,8 +244,8 @@ async function main(): Promise<void> {
     mode: values.execute ? "LIVE" : "DRY_RUN",
     status: initial.status,
     statusCategory: initial.statusCategory,
-    ...(initial.pullRequest !== undefined
-      ? { pullRequest: initial.pullRequest }
+    ...(initial.isPullRequest !== undefined
+      ? { isPullRequest: initial.isPullRequest }
       : {}),
     assigned: Boolean(initial.assigneeId),
     updatedAt: initial.updatedAt,
@@ -174,6 +254,21 @@ async function main(): Promise<void> {
   const results: Array<Record<string, unknown>> = [];
   for (const step of steps) {
     const action = STEP_ACTIONS[step]!;
+    if (action === "CREATE_ISSUE") {
+      const record = await createIssueStep();
+      emit(record);
+      results.push(record);
+      continue;
+    }
+    const parameters =
+      action === "REQUEST_REVIEWERS"
+        ? parseTicketActionParameters(action, {
+            reviewers: (values.reviewers ?? "")
+              .split(",")
+              .map((login) => login.trim())
+              .filter(Boolean),
+          })
+        : {};
     const intentId = randomUUID();
     const marker = action === "COMMENT" ? ticketWriteMarker(intentId) : null;
     const commentBody =
@@ -190,7 +285,9 @@ async function main(): Promise<void> {
             intentId,
           })
         : null;
-    const current = await port.readTicket(ticket!, marker);
+    const current = await port.readTicket(ticket!, marker, {
+      pullRequestDetails: true,
+    });
     const check = evaluateTicketWriteConflict({
       action,
       observed,
@@ -203,25 +300,29 @@ async function main(): Promise<void> {
         markerPresent: false,
       },
       akpResultingStatuses: akpStatuses,
+      parameters,
     });
     if (check.kind !== "PROCEED" || !current) {
-      const record = { step, action, outcome: check.kind, ...check };
+      const record = {
+        step,
+        action,
+        outcome: check.kind,
+        ...check,
+        ...(current?.pullRequest ? { pullRequest: current.pullRequest } : {}),
+      };
       emit(record);
       results.push(record);
       continue;
     }
     const request = await port.planRequest(
       {
+        intentId,
         actionType: action,
+        parameters,
         // Linear comment input takes the issue's canonical id.
         objectId: current.id ?? ticket!,
         commentBody,
-        targetCategory:
-          action === "TRANSITION"
-            ? "IN_PROGRESS"
-            : action === "CLOSE"
-              ? "DONE"
-              : null,
+        targetCategory: ticketWriteTargetCategory(action),
       },
       current,
     );
@@ -250,9 +351,6 @@ async function main(): Promise<void> {
       statusAfter: after?.status ?? null,
       statusCategoryAfter: after?.statusCategory ?? null,
       ...(after?.labels ? { labelsAfter: after.labels } : {}),
-      ...(after?.pullRequest !== undefined
-        ? { pullRequest: after.pullRequest }
-        : {}),
     };
     if (action === "COMMENT") {
       // The retry rule: AKP's marker is found, so a second attempt is skipped.

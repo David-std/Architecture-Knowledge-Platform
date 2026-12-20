@@ -18,8 +18,16 @@ export type PrincipalAction =
   | "workspace:handoff"
   | "workspace:event:append"
   | "knowledge:read"
-  | "knowledge:propose";
+  | "knowledge:propose"
+  | "knowledge:review"
+  | "tickets:write";
 
+/**
+ * Actions an agent principal may be issued. `knowledge:review` (read and
+ * decide reviews in the agent's vault) and `tickets:write` (request governed
+ * ticket actions) are never issued by default; even when issued, the team
+ * governance policy decides whether the agent may use them.
+ */
 export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "workspace:read",
   "workspace:claim",
@@ -27,6 +35,8 @@ export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "workspace:event:append",
   "knowledge:read",
   "knowledge:propose",
+  "knowledge:review",
+  "tickets:write",
 ] as const;
 
 export const DEFAULT_AGENT_PROCESS_ACTIONS: readonly PrincipalAction[] = [
@@ -40,8 +50,9 @@ export const DEFAULT_AGENT_PROCESS_ACTIONS: readonly PrincipalAction[] = [
 /**
  * The vault permission an agent's owner must hold for the agent to be issued
  * an action. An agent never receives an action its owner could not perform:
- * every workspace action needs the owner to read the whole vault, and
- * proposing needs the owner to propose.
+ * every workspace action needs the owner to read the whole vault, proposing
+ * and requesting ticket actions need the owner to propose, and deciding
+ * reviews needs the owner to review.
  */
 export const AGENT_ACTION_OWNER_PERMISSION: Readonly<
   Record<PrincipalAction, string>
@@ -55,6 +66,8 @@ export const AGENT_ACTION_OWNER_PERMISSION: Readonly<
   "workspace:event:append": "knowledge:read",
   "knowledge:read": "knowledge:read",
   "knowledge:propose": "knowledge:propose",
+  "knowledge:review": "knowledge:review",
+  "tickets:write": "knowledge:propose",
 });
 
 /** The requested agent actions the owner's permissions do not cover. */

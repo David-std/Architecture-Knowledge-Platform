@@ -98,10 +98,10 @@ export function assertNoCredentialInWrite(tool: string, args: unknown): void {
 }
 
 /**
- * The former operator override is gone: the API now refuses governance
- * routes to a person's API token, so allowing them here would only move the
- * refusal one hop later. A leftover `allow` fails loudly instead of silently
- * doing nothing; `deny` (the only behavior now) is accepted.
+ * The former operator override is gone: whether a person's API token may run
+ * governance actions is a team policy the API enforces, not a setting of this
+ * server. A leftover `allow` fails loudly instead of silently doing nothing;
+ * `deny` is accepted.
  */
 export function assertNoPersonTokenGovernanceOverride(
   env: NodeJS.ProcessEnv = process.env,
@@ -109,8 +109,8 @@ export function assertNoPersonTokenGovernanceOverride(
   const raw = env.AKP_MCP_PERSON_TOKEN_GOVERNANCE?.trim().toLowerCase();
   if (raw && raw !== "deny")
     throw new Error(
-      "AKP_MCP_PERSON_TOKEN_GOVERNANCE is no longer supported: a person's API token never runs governance tools. " +
-        "Give the agent its own principal (POST /v1/sessions/{id}/agent-processes) and remove the setting.",
+      "AKP_MCP_PERSON_TOKEN_GOVERNANCE is no longer supported: the team policy PERSON_TOKEN_GOVERNANCE decides it (off by default). " +
+        "Give the agent its own principal (POST /v1/sessions/{id}/agent-processes), or have an admin change the policy, and remove the setting.",
     );
 }
 
@@ -126,21 +126,14 @@ export class GovernanceToolDeniedError extends Error {
 
 /**
  * Throws when `tool` is a governance tool and this server's credential may
- * not run governance actions under the shared rule (a person's API token, or
- * a credential that cannot be determined).
+ * not run governance actions under the shared rule (a person's API token the
+ * team policy does not allow, or a credential that cannot be determined).
  */
 export function assertGovernanceToolAllowed(
   tool: string,
   credential: GovernanceCredential | null | undefined,
 ): void {
   if (!GOVERNANCE_TOOLS.has(tool)) return;
-  if (
-    credential &&
-    mayRunGovernanceActions({
-      principalKind: credential.principalKind,
-      authenticationKind: credential.authenticationKind,
-    })
-  )
-    return;
+  if (credential && mayRunGovernanceActions(credential)) return;
   throw new GovernanceToolDeniedError(tool);
 }

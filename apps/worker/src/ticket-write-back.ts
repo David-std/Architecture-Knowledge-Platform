@@ -1,12 +1,9 @@
 import {
   DEFAULT_GITHUB_WORK_STATE_LABELS,
-  buildTicketHandoffComment,
+  TICKET_WRITE_PLANNING_RULES,
   evaluateTicketWriteConflict,
-  initialTicketWriteIntentStatus,
-  resolveTicketWriteDecision,
-  ticketWriteIdempotencyKey,
+  resolveGovernedActionDecision,
   ticketWriteMarker,
-  ticketWriteTargetCategory,
   type TicketObservation,
   type TicketSnapshot,
 } from "@akp/contracts";
@@ -15,10 +12,10 @@ import {
   finishTicketWriteIntent,
   leaseDueTicketWriteIntents,
   planTicketWriteIntentsForWorkspaceEvent,
+  vaultGovernancePolicyRules,
   type LeasedTicketWriteIntent,
   type Postgres,
   type TicketWriteExecutionOutcome,
-  type TicketWritePlanningRules,
 } from "@akp/postgres";
 import type { EventHandlers } from "./event-worker.js";
 import { providerAuthorizationHeader } from "./provider-source-sync.js";
@@ -31,19 +28,10 @@ import {
   type TicketWritePort,
 } from "./ticket-write-providers.js";
 
-/** The contracts rules the persistence planner applies. */
-export const TICKET_WRITE_PLANNING_RULES: TicketWritePlanningRules = {
-  resolveDecision: resolveTicketWriteDecision,
-  initialStatus: initialTicketWriteIntentStatus,
-  targetCategory: ticketWriteTargetCategory,
-  idempotencyKey: ticketWriteIdempotencyKey,
-  handoffComment: buildTicketHandoffComment,
-};
-
 /**
  * Coordination events that may plan a ticket write: a claim (transition to
  * in progress), a structured handoff (comment) and a completed work context
- * (close, pending human approval). Planning is idempotent per event.
+ * (close, decided by the team policy). Planning is idempotent per event.
  */
 export function createTicketWriteBackEventHandlers(
   db: Postgres,
@@ -105,6 +93,7 @@ export function defaultTicketWritePort(
       authorizationHeader,
       repositories,
       labels: writeBack.workStateLabels ?? DEFAULT_GITHUB_WORK_STATE_LABELS,
+      mergeMethod: writeBack.actionSettings.mergeMethod,
       ...(fetchImpl ? { fetchImpl } : {}),
     });
   }
@@ -116,6 +105,7 @@ export function defaultTicketWritePort(
     return new JiraTicketWritePort({
       baseUrl,
       authorizationHeader,
+      issueType: writeBack.actionSettings.jiraIssueType,
       ...(fetchImpl ? { fetchImpl } : {}),
     });
   }
@@ -185,10 +175,12 @@ export interface TicketWriteExecutionSummary {
 }
 
 /**
- * Executes due write intents: re-reads each ticket with the write
- * credential, records a conflict instead of writing when the ticket moved
- * since AKP's observation, and otherwise sends (LIVE) or only records (DRY
- * RUN) the exact provider request.
+ * Executes due write intents: re-checks the team policy (a rule tightened
+ * after planning stops an intent no person approved), re-reads each
+ * ticket (or issue-creation target) with the write credential, records a
+ * conflict instead of writing when the ticket moved since AKP's observation,
+ * and otherwise sends (LIVE) or only records (DRY RUN) the exact provider
+ * request.
  */
 export async function executeDueTicketWriteIntents(
   db: Postgres,
@@ -266,15 +258,74 @@ export async function executeDueTicketWriteIntents(
         await finish({ status: "SKIPPED", outcomeCode: "WRITE_BACK_DISABLED" });
         continue;
       }
-      // Defence in depth: the database already refuses an undecided close.
-      if (intent.actionType === "CLOSE" && !intent.decidedByPrincipalId) {
+      // Defence in depth: the database already refuses an intent held for
+      // approval that runs without a recorded decision.
+      if (
+        intent.policyDecision === "REQUIRE_APPROVAL" &&
+        !intent.decidedByPrincipalId
+      ) {
         await finish({ status: "FAILED", outcomeCode: "APPROVAL_MISSING" });
         continue;
       }
+      // A team that tightened its policy after planning stops every intent
+      // that was only allowed, not approved by a person.
+      if (!intent.decidedByPrincipalId) {
+        const decision = resolveGovernedActionDecision(
+          await vaultGovernancePolicyRules(db.pool, intent.vaultId),
+          intent.actionType,
+          intent.agentPrincipalId,
+        );
+        if (decision !== "ALLOW") {
+          await finish({
+            status: "SKIPPED",
+            outcomeCode: "POLICY_TIGHTENED_BEFORE_EXECUTION",
+          });
+          continue;
+        }
+      }
       const port = portFor(leased, environment);
+      const portIntent = {
+        intentId: intent.id,
+        actionType: intent.actionType,
+        objectId: intent.objectId,
+        commentBody: intent.commentBody,
+        targetCategory: intent.targetCategory,
+        parameters: intent.actionParameters,
+      };
+      if (intent.actionType === "CREATE_ISSUE") {
+        const target = await port.readCreateTarget(intent.objectId, intent.id);
+        if (!target.visible || target.markerPresent) {
+          await finish(
+            target.visible
+              ? { status: "SKIPPED", outcomeCode: "ALREADY_APPLIED" }
+              : { status: "CONFLICT", outcomeCode: "TARGET_NOT_VISIBLE" },
+          );
+          continue;
+        }
+        const request = await port.planRequest(portIntent, null);
+        providerRequest = requestRecord(request);
+        if (leased.writeBack.mode === "DRY_RUN") {
+          await finish({ status: "DRY_RUN", outcomeCode: "DRY_RUN_NOT_SENT" });
+          continue;
+        }
+        const created = await port.send(request);
+        await finish(
+          { status: "SUCCEEDED", outcomeCode: "PROVIDER_ACCEPTED" },
+          {
+            providerResponse: created.response,
+            providerStatusCode: created.statusCode,
+          },
+        );
+        continue;
+      }
       const marker =
         intent.actionType === "COMMENT" ? ticketWriteMarker(intent.id) : null;
-      const snapshot = await port.readTicket(intent.objectId, marker);
+      const snapshot = await port.readTicket(intent.objectId, marker, {
+        pullRequestDetails:
+          intent.actionType === "REQUEST_REVIEWERS" ||
+          intent.actionType === "MERGE_PULL_REQUEST",
+      });
+      const parameters = intent.actionParameters;
       const check = evaluateTicketWriteConflict({
         action: intent.actionType,
         observed: observationOf(intent.observed),
@@ -283,14 +334,42 @@ export async function executeDueTicketWriteIntents(
           connectorId: intent.connectorId,
           objectId: intent.objectId,
         }),
+        parameters: {
+          reviewers: Array.isArray(parameters.reviewers)
+            ? parameters.reviewers.filter(
+                (login): login is string => typeof login === "string",
+              )
+            : [],
+          expectedHeadSha:
+            typeof parameters.expectedHeadSha === "string"
+              ? parameters.expectedHeadSha
+              : null,
+        },
       });
       const currentState = snapshot
         ? {
             currentStatus: snapshot.status,
             currentStatusCategory: snapshot.statusCategory,
             currentUpdatedAt: snapshot.updatedAt,
+            ...(snapshot.pullRequest
+              ? {
+                  currentMergeableState: snapshot.pullRequest.mergeableState,
+                  currentHeadSha: snapshot.pullRequest.headSha,
+                }
+              : {}),
           }
         : { currentVisible: false };
+      if (check.kind === "WAIT") {
+        await finish(
+          {
+            status: "RETRY",
+            outcomeCode: check.code,
+            retryAfterSeconds: retryDelaySeconds(intent.attempts),
+          },
+          { providerResponse: currentState },
+        );
+        continue;
+      }
       if (check.kind === "SKIP") {
         await finish(
           { status: "SKIPPED", outcomeCode: check.code },
@@ -309,15 +388,7 @@ export async function executeDueTicketWriteIntents(
         );
         continue;
       }
-      const request = await port.planRequest(
-        {
-          actionType: intent.actionType,
-          objectId: intent.objectId,
-          commentBody: intent.commentBody,
-          targetCategory: intent.targetCategory,
-        },
-        snapshot,
-      );
+      const request = await port.planRequest(portIntent, snapshot);
       providerRequest = requestRecord(request);
       if (leased.writeBack.mode === "DRY_RUN") {
         await finish({ status: "DRY_RUN", outcomeCode: "DRY_RUN_NOT_SENT" });

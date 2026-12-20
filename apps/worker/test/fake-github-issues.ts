@@ -14,6 +14,12 @@ export type FakeGitHubItem = {
   comments: Array<{ id: number; body: string }>;
   title: string;
   body: string;
+  /** Pull request state served by the pulls endpoints. */
+  requestedReviewers: string[];
+  mergeable: boolean | null;
+  mergeableState: string;
+  headSha: string;
+  mergeMethod: string | null;
 };
 
 export type FakeGitHubCall = {
@@ -60,13 +66,22 @@ export class FakeGitHub {
       comments: [],
       title: `Item ${item.number}`,
       body: "",
+      requestedReviewers: [],
+      mergeable: true,
+      mergeableState: "clean",
+      headSha: "a".repeat(40),
+      mergeMethod: null,
       ...item,
     };
     this.items.set(`${repository}#${item.number}`, created);
+    this.addRepository(repository);
+    return created;
+  }
+
+  addRepository(repository: string): void {
     if (!this.repositoryLabels.has(repository)) {
       this.repositoryLabels.set(repository, new Set());
     }
-    return created;
   }
 
   get mutations(): FakeGitHubCall[] {
@@ -148,6 +163,70 @@ export class FakeGitHub {
       }
       return json(405, {});
     }
+    const issues = /^\/repos\/([^/]+\/[^/]+)\/issues$/u.exec(url.pathname);
+    if (issues) {
+      const repository = issues[1]!;
+      if (!this.repositoryLabels.has(repository)) return json(404, {});
+      const all = [...this.items.entries()].filter(([key]) =>
+        key.startsWith(`${repository}#`),
+      );
+      if (method === "GET") {
+        return json(
+          200,
+          all.map(([, item]) => this.issueJson(repository, item)).reverse(),
+        );
+      }
+      if (method === "POST") {
+        const created = this.add(repository, {
+          number: 500 + all.length,
+          title: String(body?.title),
+          body: String(body?.body),
+        });
+        return json(201, this.issueJson(repository, created));
+      }
+      return json(405, {});
+    }
+    const pull =
+      /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/merge|\/requested_reviewers)?$/u.exec(
+        url.pathname,
+      );
+    if (pull) {
+      const item = this.items.get(`${pull[1]}#${pull[2]}`);
+      if (!item?.pullRequest) return json(404, {});
+      const pullJson = () => ({
+        ...this.issueJson(pull[1]!, item),
+        draft: false,
+        merged: item.merged,
+        mergeable: item.mergeable,
+        mergeable_state: item.mergeableState,
+        head: { sha: item.headSha },
+        requested_reviewers: item.requestedReviewers.map((login) => ({
+          login,
+        })),
+      });
+      if (method === "GET" && !pull[3]) return json(200, pullJson());
+      if (method === "PATCH" && !pull[3]) {
+        item.state = body?.state === "closed" ? "closed" : item.state;
+        item.updatedAt = this.tick();
+        return json(200, pullJson());
+      }
+      if (method === "POST" && pull[3] === "/requested_reviewers") {
+        item.requestedReviewers.push(...((body?.reviewers as string[]) ?? []));
+        return json(201, pullJson());
+      }
+      if (method === "PUT" && pull[3] === "/merge") {
+        if (body?.sha !== item.headSha) return json(409, {});
+        if (!["clean", "has_hooks"].includes(item.mergeableState)) {
+          return json(405, {});
+        }
+        item.merged = true;
+        item.state = "closed";
+        item.mergeMethod = String(body?.merge_method);
+        item.updatedAt = this.tick();
+        return json(200, { merged: true, sha: "e".repeat(40) });
+      }
+      return json(405, {});
+    }
     const match =
       /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/comments|\/labels(?:\/[^/]+)?)?$/u.exec(
         url.pathname,
@@ -205,7 +284,8 @@ export class FakeGitHub {
     if (method === "PATCH" && suffix === "") {
       if (item.pullRequest)
         return json(418, {
-          message: "simulation: AKP must never close a pull request",
+          message:
+            "simulation: AKP closes a pull request only through the pulls endpoint",
         });
       item.state = body?.state === "closed" ? "closed" : item.state;
       item.stateReason = String(body?.state_reason ?? "");

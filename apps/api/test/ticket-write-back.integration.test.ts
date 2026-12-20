@@ -170,7 +170,7 @@ describe("ticket write-back operator API", () => {
       vaultId,
     ]);
     await db.pool.query(
-      "delete from ticket_write_back_policies where vault_id=$1",
+      "delete from team_governance_policies where vault_id=$1",
       [vaultId],
     );
     await db.pool.query(
@@ -244,33 +244,6 @@ describe("ticket write-back operator API", () => {
       writeCredentialRef: "AKP_TWB_JIRA_WRITE",
       authorizationScheme: "BASIC",
     });
-
-    const closeAllowed = await app.inject({
-      method: "PUT",
-      url: "/v1/ticket-write-back/policies",
-      headers: adminHeaders,
-      payload: { spaceId, vaultId, actionType: "CLOSE", decision: "ALLOW" },
-    });
-    expect(closeAllowed.statusCode).toBe(422);
-    expect(closeAllowed.json().code).toBe("TICKET_CLOSE_REQUIRES_APPROVAL");
-
-    const commentAllowed = await app.inject({
-      method: "PUT",
-      url: "/v1/ticket-write-back/policies",
-      headers: adminHeaders,
-      payload: { spaceId, vaultId, actionType: "COMMENT", decision: "ALLOW" },
-    });
-    expect(commentAllowed.statusCode).toBe(200);
-    const policies = await app.inject({
-      method: "GET",
-      url: `/v1/ticket-write-back/policies?spaceId=${spaceId}&vaultId=${vaultId}`,
-      headers: adminHeaders,
-    });
-    expect(policies.json().vaultDefaults).toEqual({
-      COMMENT: "ALLOW",
-      TRANSITION: "REQUIRE_APPROVAL",
-      CLOSE: "REQUIRE_APPROVAL",
-    });
   });
 
   it("configures GitHub write-back with a Bearer token and work-state labels", async () => {
@@ -343,6 +316,11 @@ describe("ticket write-back operator API", () => {
       writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
       authorizationScheme: "BEARER",
       workStateLabels: { inProgress: "akp:working", completed: "akp:done" },
+      actionSettings: {
+        createIssueTargets: [],
+        jiraIssueType: "Task",
+        mergeMethod: "merge",
+      },
     });
     const read = await app.inject({
       method: "GET",

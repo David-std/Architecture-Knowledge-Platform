@@ -68,6 +68,26 @@ describe("person-token governance rule", () => {
       expect(mayRunGovernanceActions(credential)).toBe(false);
   });
 
+  it("lets a person's API token run them only when the team policy allows it", () => {
+    const token = { principalKind: "HUMAN", authenticationKind: "API_TOKEN" };
+    expect(
+      mayRunGovernanceActions({ ...token, personTokenGovernanceAllowed: true }),
+    ).toBe(true);
+    expect(
+      mayRunGovernanceActions({
+        ...token,
+        personTokenGovernanceAllowed: false,
+      }),
+    ).toBe(false);
+    expect(
+      mayRunGovernanceActions({
+        principalKind: "MAINTENANCE_JOB",
+        authenticationKind: "API_TOKEN",
+        personTokenGovernanceAllowed: true,
+      }),
+    ).toBe(false);
+  });
+
   it("covers every MCP governance tool with an HTTP governance action", () => {
     const routeActions = new Set(
       [
@@ -79,6 +99,7 @@ describe("person-token governance rule", () => {
         ["POST", "/v1/evals/run"],
         ["POST", "/v1/evals/benchmark"],
         ["POST", "/v1/ticket-write-back/intents/x/decision"],
+        ["POST", "/v1/sessions/x/ticket-actions"],
       ].map(([method, path]) => governanceRouteAction(method!, path!)),
     );
     for (const action of Object.values(GOVERNANCE_TOOL_ACTIONS))
@@ -115,7 +136,7 @@ describe("person-token governance rule", () => {
       if (actionMatch) action = actionMatch[1]!;
     }
     close();
-    expect(marked.size).toBe(9);
+    expect(marked.size).toBe(12);
     for (const [key, declared] of marked) {
       const [routeMethod, routePath] = key.split(" ");
       expect(governanceRouteAction(routeMethod!, routePath!), key).toBe(

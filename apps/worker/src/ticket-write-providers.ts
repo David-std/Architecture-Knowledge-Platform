@@ -1,5 +1,8 @@
 import {
   ticketCommentMarkdown,
+  ticketWriteMarker,
+  ticketWriteMarkerLabel,
+  type GitHubMergeMethod,
   type TicketSnapshot,
   type TicketStatusCategory,
   type TicketWorkStateLabels,
@@ -10,17 +13,30 @@ import {
  * Provider request mapping for governed ticket write-back. These adapters
  * use the separate write credential. They read only the fields conflict
  * detection needs (visibility, status, status category, assignee, update
- * time and AKP's own comment marker) and build the one mutating request an
- * approved intent allows. Nothing here interprets ticket text.
+ * time, pull request mergeability, head commit and requested reviewers, and
+ * AKP's own marker) and build the one mutating request an intent the team
+ * policy allowed (or a person approved) asks for. Nothing here interprets
+ * ticket text, and no request pushes code, commits or branches.
  */
 
 type FetchLike = typeof fetch;
 
 export interface TicketWriteIntentInput {
+  intentId: string;
   actionType: TicketWriteAction;
+  /** The ticket, or for CREATE_ISSUE the target project, team or repository. */
   objectId: string;
   commentBody: string | null;
   targetCategory: "IN_PROGRESS" | "DONE" | null;
+  /** Typed parameters of a requested action (title, body, reviewers). */
+  parameters: Record<string, unknown>;
+}
+
+/** Whether an issue-creation target is visible and already has the issue. */
+export interface CreateTargetSnapshot {
+  visible: boolean;
+  /** An issue carrying this intent's marker exists (an earlier attempt). */
+  markerPresent: boolean;
 }
 
 export interface ProviderTicketSnapshot extends TicketSnapshot {
@@ -28,15 +44,13 @@ export interface ProviderTicketSnapshot extends TicketSnapshot {
   id?: string | null;
   /** Linear team id, needed to resolve workflow states. */
   teamId?: string | null;
-  /** GitHub: the object is a pull request (never closed or merged). */
-  pullRequest?: boolean;
   /** GitHub: label names currently on the issue or pull request. */
   labels?: readonly string[];
 }
 
 /** An auxiliary provider request around the main one (GitHub labels). */
 export interface ProviderRequestStep {
-  purpose: "CREATE_LABEL" | "REMOVE_LABEL";
+  purpose: "CREATE_LABEL" | "ADD_LABEL" | "REMOVE_LABEL";
   method: "POST" | "DELETE";
   url: string;
   body?: Record<string, unknown>;
@@ -44,7 +58,7 @@ export interface ProviderRequestStep {
 
 /** The exact mutating request, recorded without the authorization header. */
 export interface PlannedProviderRequest {
-  method: "POST" | "PATCH";
+  method: "POST" | "PATCH" | "PUT";
   url: string;
   body: Record<string, unknown>;
   /** Status name the ticket is expected to reach (state changes only). */
@@ -65,10 +79,17 @@ export interface TicketWritePort {
   readTicket(
     objectId: string,
     marker: string | null,
+    options?: { pullRequestDetails?: boolean },
   ): Promise<ProviderTicketSnapshot | null>;
+  /** CREATE_ISSUE: the target's visibility and an earlier attempt's issue. */
+  readCreateTarget(
+    target: string,
+    intentId: string,
+  ): Promise<CreateTargetSnapshot>;
+  /** `snapshot` is null only for CREATE_ISSUE. */
   planRequest(
     intent: TicketWriteIntentInput,
-    snapshot: ProviderTicketSnapshot,
+    snapshot: ProviderTicketSnapshot | null,
   ): Promise<PlannedProviderRequest>;
   send(request: PlannedProviderRequest): Promise<ProviderWriteResult>;
 }
@@ -104,6 +125,22 @@ function objectRecord(value: unknown): Record<string, unknown> {
 
 function stringValue(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function unsupported(): TicketProviderError {
+  return new TicketProviderError("TICKET_ACTION_NOT_SUPPORTED", false);
+}
+
+function issueText(intent: TicketWriteIntentInput): {
+  title: string;
+  body: string;
+} {
+  const title = stringValue(intent.parameters.title);
+  const body =
+    typeof intent.parameters.body === "string" ? intent.parameters.body : "";
+  if (!title)
+    throw new TicketProviderError("TICKET_ISSUE_TITLE_REQUIRED", false);
+  return { title, body };
 }
 
 async function transport(
@@ -162,6 +199,8 @@ export function jiraCommentDocument(body: string): Record<string, unknown> {
 export interface JiraTicketWritePortOptions {
   baseUrl: string;
   authorizationHeader: string;
+  /** Issue type of issues AKP creates (default Task). */
+  issueType?: string;
   fetchImpl?: FetchLike;
 }
 
@@ -219,10 +258,50 @@ export class JiraTicketWritePort implements TicketWritePort {
     };
   }
 
+  async readCreateTarget(
+    target: string,
+    intentId: string,
+  ): Promise<CreateTargetSnapshot> {
+    const project = await this.get(
+      `${this.baseUrl}/rest/api/3/project/${encodeURIComponent(target)}`,
+    );
+    if (project.status === 404 || project.status === 403) {
+      return { visible: false, markerPresent: false };
+    }
+    if (!project.ok) throw httpError("JIRA", project.status);
+    // The marker is a label: JQL matches it exactly.
+    const jql = `project = "${target}" AND labels = "${ticketWriteMarkerLabel(intentId)}"`;
+    const search = await this.get(
+      `${this.baseUrl}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=1&fields=key`,
+    );
+    if (!search.ok) throw httpError("JIRA", search.status);
+    const issues = (await jsonBody(search)).issues;
+    return {
+      visible: true,
+      markerPresent: Array.isArray(issues) && issues.length > 0,
+    };
+  }
+
   async planRequest(
     intent: TicketWriteIntentInput,
-    _snapshot: ProviderTicketSnapshot,
+    _snapshot: ProviderTicketSnapshot | null,
   ): Promise<PlannedProviderRequest> {
+    if (intent.actionType === "CREATE_ISSUE") {
+      const { title, body } = issueText(intent);
+      return {
+        method: "POST",
+        url: `${this.baseUrl}/rest/api/3/issue`,
+        body: {
+          fields: {
+            project: { key: intent.objectId },
+            summary: title,
+            description: jiraCommentDocument(body),
+            issuetype: { name: this.options.issueType ?? "Task" },
+            labels: [ticketWriteMarkerLabel(intent.intentId)],
+          },
+        },
+      };
+    }
     if (intent.actionType === "COMMENT") {
       if (!intent.commentBody) {
         throw new TicketProviderError("TICKET_COMMENT_BODY_REQUIRED", false);
@@ -232,6 +311,9 @@ export class JiraTicketWritePort implements TicketWritePort {
         url: this.issueUrl(intent.objectId, "/comment"),
         body: { body: jiraCommentDocument(intent.commentBody) },
       };
+    }
+    if (intent.actionType !== "TRANSITION" && intent.actionType !== "CLOSE") {
+      throw unsupported();
     }
     if (!intent.targetCategory) {
       throw new TicketProviderError("TICKET_TARGET_CATEGORY_REQUIRED", false);
@@ -275,6 +357,12 @@ export class JiraTicketWritePort implements TicketWritePort {
     });
     if (!response.ok) throw httpError("JIRA", response.status);
     const body = await jsonBody(response);
+    if (request.url.endsWith("/rest/api/3/issue")) {
+      return {
+        statusCode: response.status,
+        response: { createdObjectId: stringValue(body.key) },
+      };
+    }
     return {
       statusCode: response.status,
       response: {
@@ -308,6 +396,9 @@ const LINEAR_ISSUE_UPDATE = `mutation TicketWriteIssueUpdate($id:String!,$input:
 }`;
 const LINEAR_COMMENT_CREATE = `mutation TicketWriteCommentCreate($input:CommentCreateInput!){
   commentCreate(input:$input){success comment{id}}
+}`;
+const LINEAR_ISSUE_CREATE = `mutation TicketWriteIssueCreate($input:IssueCreateInput!){
+  issueCreate(input:$input){success issue{id identifier}}
 }`;
 
 export interface LinearTicketWritePortOptions {
@@ -390,10 +481,50 @@ export class LinearTicketWritePort implements TicketWritePort {
     };
   }
 
+  async readCreateTarget(
+    target: string,
+    intentId: string,
+  ): Promise<CreateTargetSnapshot> {
+    const { data } = await this.post({
+      query: `query TicketWriteCreateTarget($team:String!,$teamId:ID!,$marker:String!){
+        team(id:$team){id}
+        issues(first:1,filter:{team:{id:{eq:$teamId}},description:{contains:$marker}}){nodes{id}}
+      }`,
+      variables: {
+        team: target,
+        teamId: target,
+        marker: ticketWriteMarker(intentId),
+      },
+    });
+    if (!data.team) return { visible: false, markerPresent: false };
+    const nodes = objectRecord(data.issues).nodes;
+    return {
+      visible: true,
+      markerPresent: Array.isArray(nodes) && nodes.length > 0,
+    };
+  }
+
   async planRequest(
     intent: TicketWriteIntentInput,
-    snapshot: ProviderTicketSnapshot,
+    snapshot: ProviderTicketSnapshot | null,
   ): Promise<PlannedProviderRequest> {
+    if (intent.actionType === "CREATE_ISSUE") {
+      const { title, body } = issueText(intent);
+      return {
+        method: "POST",
+        url: this.endpoint,
+        body: {
+          query: LINEAR_ISSUE_CREATE,
+          variables: {
+            input: {
+              teamId: intent.objectId,
+              title,
+              description: ticketCommentMarkdown(body),
+            },
+          },
+        },
+      };
+    }
     if (intent.actionType === "COMMENT") {
       if (!intent.commentBody) {
         throw new TicketProviderError("TICKET_COMMENT_BODY_REQUIRED", false);
@@ -412,10 +543,13 @@ export class LinearTicketWritePort implements TicketWritePort {
         },
       };
     }
+    if (intent.actionType !== "TRANSITION" && intent.actionType !== "CLOSE") {
+      throw unsupported();
+    }
     if (!intent.targetCategory) {
       throw new TicketProviderError("TICKET_TARGET_CATEGORY_REQUIRED", false);
     }
-    if (!snapshot.teamId) {
+    if (!snapshot?.teamId) {
       throw new TicketProviderError("LINEAR_TEAM_UNKNOWN", false);
     }
     const { data } = await this.post({
@@ -451,6 +585,23 @@ export class LinearTicketWritePort implements TicketWritePort {
 
   async send(request: PlannedProviderRequest): Promise<ProviderWriteResult> {
     const { status, data } = await this.post(request.body);
+    if (data.issueCreate) {
+      const created = objectRecord(data.issueCreate);
+      if (created.success !== true) {
+        throw new TicketProviderError(
+          "LINEAR_MUTATION_REJECTED",
+          false,
+          status,
+        );
+      }
+      return {
+        statusCode: status,
+        response: {
+          createdObjectId: stringValue(objectRecord(created.issue).id),
+          createdIssueKey: stringValue(objectRecord(created.issue).identifier),
+        },
+      };
+    }
     const update = objectRecord(data.issueUpdate);
     const comment = objectRecord(data.commentCreate);
     const result = data.issueUpdate ? update : comment;
@@ -478,6 +629,7 @@ export class LinearTicketWritePort implements TicketWritePort {
 /** The only GitHub endpoint the write adapter talks to. */
 const GITHUB_API = "https://api.github.com";
 const GITHUB_OBJECT_ID = /^([^#\s/]+)\/([^#\s/]+)#([1-9][0-9]{0,9})$/u;
+const GITHUB_REPOSITORY = /^([^#\s/]+)\/([^#\s/]+)$/u;
 /** Comment pages read when looking for AKP's marker (100 comments a page). */
 const GITHUB_MARKER_PAGES = 10;
 
@@ -501,20 +653,23 @@ export function gitHubCommentMarkdown(body: string): string {
 
 /**
  * Status category of a GitHub issue or pull request: closed or merged is
- * done; an open one is in progress only while it carries AKP's in-progress
- * label, otherwise not started.
+ * done; an open pull request carrying AKP's completed label is done as well
+ * (AKP's verified completion of a pull request is that label). Otherwise an
+ * open one is in progress only while it carries AKP's in-progress label, or
+ * not started.
  */
 export function gitHubStatusCategory(
   status: string | null,
   labels: readonly string[],
-  inProgressLabel: string,
+  workStateLabels: TicketWorkStateLabels,
+  pullRequest = false,
 ): TicketStatusCategory {
   if (status === "closed" || status === "merged") return "DONE";
   if (status !== "open") return "UNKNOWN";
-  const wanted = inProgressLabel.toLowerCase();
-  return labels.some((label) => label.toLowerCase() === wanted)
-    ? "IN_PROGRESS"
-    : "NOT_STARTED";
+  const has = (name: string): boolean =>
+    labels.some((label) => label.toLowerCase() === name.toLowerCase());
+  if (pullRequest && has(workStateLabels.completed)) return "DONE";
+  return has(workStateLabels.inProgress) ? "IN_PROGRESS" : "NOT_STARTED";
 }
 
 export interface GitHubTicketWritePortOptions {
@@ -522,6 +677,8 @@ export interface GitHubTicketWritePortOptions {
   /** The connector's configured `owner/repo` names (lowercase). */
   repositories: readonly string[];
   labels: TicketWorkStateLabels;
+  /** Merge method of MERGE_PULL_REQUEST (connector setting; default merge). */
+  mergeMethod?: GitHubMergeMethod;
   fetchImpl?: FetchLike;
   now?: () => number;
 }
@@ -531,9 +688,11 @@ export interface GitHubTicketWritePortOptions {
  * Claim: add the in-progress label (creating it in the repository when
  * missing and the token may) and drop the completed label. Handoff: an issue
  * comment (the same endpoint serves pull requests). Completion: close an
- * issue as completed; a pull request only gets the completed label. There is
- * no request here that closes or merges a pull request or touches code,
- * commits or branches.
+ * issue as completed and swap its in-progress label for the completed one; a
+ * pull request only gets the completed label. Requested actions: create an
+ * issue, request reviewers, merge a pull request (only when GitHub reports
+ * it mergeable, pinned to the head commit read just before, never forced)
+ * or close one. No request touches code, commits or branches directly.
  */
 export class GitHubTicketWritePort implements TicketWritePort {
   private readonly fetchImpl: FetchLike;
@@ -548,16 +707,30 @@ export class GitHubTicketWritePort implements TicketWritePort {
     );
   }
 
+  private configured(repository: string): string {
+    const normalized = repository.toLowerCase();
+    if (!this.repositories.has(normalized)) {
+      throw new TicketProviderError("GITHUB_REPOSITORY_NOT_CONFIGURED", false);
+    }
+    return normalized;
+  }
+
   /** `owner/repo#n` of a configured repository, or a non-retryable error. */
   private target(objectId: string): { repository: string; number: number } {
     const match = GITHUB_OBJECT_ID.exec(objectId.trim());
     if (!match)
       throw new TicketProviderError("GITHUB_OBJECT_ID_INVALID", false);
-    const repository = `${match[1]}/${match[2]}`.toLowerCase();
-    if (!this.repositories.has(repository)) {
-      throw new TicketProviderError("GITHUB_REPOSITORY_NOT_CONFIGURED", false);
-    }
-    return { repository, number: Number(match[3]) };
+    return {
+      repository: this.configured(`${match[1]}/${match[2]}`),
+      number: Number(match[3]),
+    };
+  }
+
+  private repository(target: string): string {
+    const match = GITHUB_REPOSITORY.exec(target.trim());
+    if (!match)
+      throw new TicketProviderError("GITHUB_REPOSITORY_INVALID", false);
+    return this.configured(`${match[1]}/${match[2]}`);
   }
 
   private issuePath(objectId: string, suffix = ""): string {
@@ -565,8 +738,13 @@ export class GitHubTicketWritePort implements TicketWritePort {
     return `/repos/${repository}/issues/${number}${suffix}`;
   }
 
+  private pullPath(objectId: string, suffix = ""): string {
+    const { repository, number } = this.target(objectId);
+    return `/repos/${repository}/pulls/${number}${suffix}`;
+  }
+
   private async call(
-    method: "GET" | "POST" | "PATCH" | "DELETE",
+    method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
     url: string,
     body?: Record<string, unknown>,
   ): Promise<Response> {
@@ -622,6 +800,7 @@ export class GitHubTicketWritePort implements TicketWritePort {
   async readTicket(
     objectId: string,
     marker: string | null,
+    options: { pullRequestDetails?: boolean } = {},
   ): Promise<ProviderTicketSnapshot | null> {
     const response = await this.call(
       "GET",
@@ -638,13 +817,16 @@ export class GitHubTicketWritePort implements TicketWritePort {
     }
     if (!response.ok) throw httpError("GITHUB", response.status);
     const issue = await jsonBody(response);
-    const pullRequest =
+    const pullRequestLink =
       issue.pull_request && typeof issue.pull_request === "object"
         ? objectRecord(issue.pull_request)
         : null;
+    const isPullRequest = Boolean(pullRequestLink);
     const state = stringValue(issue.state);
     const status =
-      pullRequest && stringValue(pullRequest.merged_at) ? "merged" : state;
+      pullRequestLink && stringValue(pullRequestLink.merged_at)
+        ? "merged"
+        : state;
     const labels = (Array.isArray(issue.labels) ? issue.labels : [])
       .map((label) =>
         typeof label === "string"
@@ -661,20 +843,80 @@ export class GitHubTicketWritePort implements TicketWritePort {
       .sort();
     let markerPresent = false;
     if (marker) markerPresent = await this.markerPresent(objectId, marker);
+    const statusCategory = gitHubStatusCategory(
+      status,
+      labels,
+      this.options.labels,
+      isPullRequest,
+    );
     return {
       id: objectId,
       visible: true,
       updatedAt: stringValue(issue.updated_at),
       status,
-      statusCategory: gitHubStatusCategory(
-        status,
-        labels,
-        this.options.labels.inProgress,
-      ),
+      statusCategory,
       assigneeId: assignees.length ? assignees.join(",") : null,
       markerPresent,
-      pullRequest: Boolean(pullRequest),
+      isPullRequest,
+      ...(statusCategory === "DONE" && status === "open"
+        ? { doneByWorkStateLabel: true }
+        : {}),
       labels,
+      ...(isPullRequest && options.pullRequestDetails
+        ? { pullRequest: await this.pullRequestDetails(objectId) }
+        : {}),
+    };
+  }
+
+  private async pullRequestDetails(
+    objectId: string,
+  ): Promise<NonNullable<TicketSnapshot["pullRequest"]>> {
+    const response = await this.call(
+      "GET",
+      `${GITHUB_API}${this.pullPath(objectId)}`,
+    );
+    if (!response.ok) throw httpError("GITHUB", response.status);
+    const pull = await jsonBody(response);
+    const reviewers = (
+      Array.isArray(pull.requested_reviewers) ? pull.requested_reviewers : []
+    )
+      .map((reviewer) => stringValue(objectRecord(reviewer).login))
+      .filter((login): login is string => Boolean(login))
+      .map((login) => login.toLowerCase());
+    return {
+      draft: pull.draft === true,
+      merged: pull.merged === true,
+      mergeable: typeof pull.mergeable === "boolean" ? pull.mergeable : null,
+      mergeableState: stringValue(pull.mergeable_state),
+      headSha: stringValue(objectRecord(pull.head).sha),
+      requestedReviewers: reviewers,
+    };
+  }
+
+  async readCreateTarget(
+    target: string,
+    intentId: string,
+  ): Promise<CreateTargetSnapshot> {
+    const repository = this.repository(target);
+    // The newest issues of the repository: an earlier attempt of this
+    // intent created its issue moments before a retry.
+    const response = await this.call(
+      "GET",
+      `${GITHUB_API}/repos/${repository}/issues?state=all&sort=created&direction=desc&per_page=100`,
+    );
+    if (
+      response.status === 404 ||
+      response.status === 403 ||
+      response.status === 410 ||
+      (response.status >= 300 && response.status < 400)
+    ) {
+      return { visible: false, markerPresent: false };
+    }
+    if (!response.ok) throw httpError("GITHUB", response.status);
+    const raw = await response.text();
+    return {
+      visible: true,
+      markerPresent: raw.includes(ticketWriteMarker(intentId)),
     };
   }
 
@@ -719,6 +961,25 @@ export class GitHubTicketWritePort implements TicketWritePort {
     ];
   }
 
+  private removeLabelStep(
+    objectId: string,
+    snapshot: ProviderTicketSnapshot,
+    remove: string,
+  ): ProviderRequestStep[] {
+    const present = (snapshot.labels ?? []).some(
+      (label) => label.toLowerCase() === remove.toLowerCase(),
+    );
+    return present
+      ? [
+          {
+            purpose: "REMOVE_LABEL",
+            method: "DELETE",
+            url: `${GITHUB_API}${this.issuePath(objectId, `/labels/${encodeURIComponent(remove)}`)}`,
+          },
+        ]
+      : [];
+  }
+
   private async labelRequest(
     objectId: string,
     snapshot: ProviderTicketSnapshot,
@@ -726,9 +987,6 @@ export class GitHubTicketWritePort implements TicketWritePort {
     remove: string,
   ): Promise<PlannedProviderRequest> {
     const { repository } = this.target(objectId);
-    const present = (snapshot.labels ?? []).some(
-      (label) => label.toLowerCase() === remove.toLowerCase(),
-    );
     return {
       method: "POST",
       url: `${GITHUB_API}${this.issuePath(objectId, "/labels")}`,
@@ -738,23 +996,25 @@ export class GitHubTicketWritePort implements TicketWritePort {
         add,
         "AKP work state (set by AKP coordination)",
       ),
-      after: present
-        ? [
-            {
-              purpose: "REMOVE_LABEL",
-              method: "DELETE",
-              url: `${GITHUB_API}${this.issuePath(objectId, `/labels/${encodeURIComponent(remove)}`)}`,
-            },
-          ]
-        : [],
+      after: this.removeLabelStep(objectId, snapshot, remove),
     };
   }
 
   async planRequest(
     intent: TicketWriteIntentInput,
-    snapshot: ProviderTicketSnapshot,
+    snapshot: ProviderTicketSnapshot | null,
   ): Promise<PlannedProviderRequest> {
     const { inProgress, completed } = this.options.labels;
+    if (intent.actionType === "CREATE_ISSUE") {
+      const repository = this.repository(intent.objectId);
+      const { title, body } = issueText(intent);
+      return {
+        method: "POST",
+        url: `${GITHUB_API}/repos/${repository}/issues`,
+        body: { title, body: gitHubCommentMarkdown(body) },
+      };
+    }
+    if (!snapshot) throw new TicketProviderError("TICKET_NOT_VISIBLE", false);
     if (intent.actionType === "COMMENT") {
       if (!intent.commentBody) {
         throw new TicketProviderError("TICKET_COMMENT_BODY_REQUIRED", false);
@@ -773,9 +1033,53 @@ export class GitHubTicketWritePort implements TicketWritePort {
         completed,
       );
     }
-    // CLOSE. A pull request is never closed or merged by AKP: its verified
-    // completion only replaces the in-progress label with the completed one.
-    if (snapshot.pullRequest) {
+    if (intent.actionType === "REQUEST_REVIEWERS") {
+      const already = new Set(snapshot.pullRequest?.requestedReviewers ?? []);
+      const reviewers = (
+        Array.isArray(intent.parameters.reviewers)
+          ? intent.parameters.reviewers
+          : []
+      )
+        .filter((login): login is string => typeof login === "string")
+        .filter((login) => !already.has(login.toLowerCase()));
+      if (!reviewers.length) {
+        throw new TicketProviderError("TICKET_REVIEWERS_REQUIRED", false);
+      }
+      return {
+        method: "POST",
+        url: `${GITHUB_API}${this.pullPath(intent.objectId, "/requested_reviewers")}`,
+        body: { reviewers },
+      };
+    }
+    if (intent.actionType === "MERGE_PULL_REQUEST") {
+      const headSha = snapshot.pullRequest?.headSha;
+      if (!headSha) {
+        throw new TicketProviderError("GITHUB_HEAD_SHA_UNKNOWN", false);
+      }
+      // Pinned to the head commit just checked: GitHub refuses the merge
+      // (409) if a commit was pushed since. Never an admin override.
+      return {
+        method: "PUT",
+        url: `${GITHUB_API}${this.pullPath(intent.objectId, "/merge")}`,
+        body: {
+          merge_method: this.options.mergeMethod ?? "merge",
+          sha: headSha,
+        },
+        resultingStatus: "merged",
+      };
+    }
+    if (intent.actionType === "CLOSE_PULL_REQUEST") {
+      return {
+        method: "PATCH",
+        url: `${GITHUB_API}${this.pullPath(intent.objectId)}`,
+        body: { state: "closed" },
+        resultingStatus: "closed",
+      };
+    }
+    // CLOSE. A verified completion of a pull request only replaces the
+    // in-progress label with the completed one; closing or merging a pull
+    // request are separate, requested actions.
+    if (snapshot.isPullRequest) {
       return this.labelRequest(
         intent.objectId,
         snapshot,
@@ -783,11 +1087,28 @@ export class GitHubTicketWritePort implements TicketWritePort {
         inProgress,
       );
     }
+    // An issue is closed as completed and its work-state label swapped, as
+    // a pull request's is.
+    const { repository } = this.target(intent.objectId);
     return {
       method: "PATCH",
       url: `${GITHUB_API}${this.issuePath(intent.objectId)}`,
       body: { state: "closed", state_reason: "completed" },
       resultingStatus: "closed",
+      before: await this.ensureLabel(
+        repository,
+        completed,
+        "AKP work state (set by AKP coordination)",
+      ),
+      after: [
+        {
+          purpose: "ADD_LABEL",
+          method: "POST",
+          url: `${GITHUB_API}${this.issuePath(intent.objectId, "/labels")}`,
+          body: { labels: [completed] },
+        },
+        ...this.removeLabelStep(intent.objectId, snapshot, inProgress),
+      ],
     };
   }
 
@@ -806,28 +1127,67 @@ export class GitHubTicketWritePort implements TicketWritePort {
       throw httpError("GITHUB", response.status);
     }
     const response = await this.call(request.method, request.url, request.body);
-    if (!response.ok) throw httpError("GITHUB", response.status);
+    if (!response.ok) {
+      if (request.url.endsWith("/merge")) {
+        // 405: GitHub refuses the merge (not mergeable, checks or reviews
+        // missing); 409: the head moved since AKP checked it.
+        if (response.status === 405) {
+          throw new TicketProviderError(
+            "GITHUB_PULL_REQUEST_NOT_MERGEABLE",
+            false,
+            405,
+          );
+        }
+        if (response.status === 409) {
+          throw new TicketProviderError("GITHUB_HEAD_MOVED", false, 409);
+        }
+      }
+      throw httpError("GITHUB", response.status);
+    }
     const body = await jsonBody(response);
+    let labelAddFailed = false;
     let labelRemovalFailed = false;
     for (const step of request.after ?? []) {
       // The main write succeeded; a label that is already gone (404) is
       // fine and another failure is recorded, not retried.
-      const removed = await this.call(step.method, step.url, step.body);
-      if (!removed.ok && removed.status !== 404) labelRemovalFailed = true;
+      const status = await this.call(step.method, step.url, step.body).then(
+        (result) => (result.ok ? null : result.status),
+        () => 0,
+      );
+      if (status === null) continue;
+      if (step.purpose === "ADD_LABEL") labelAddFailed = true;
+      else if (status !== 404) labelRemovalFailed = true;
     }
-    const commentId =
+    const id =
       typeof body.id === "number" ? String(body.id) : stringValue(body.id);
     const labels = Array.isArray(request.body.labels)
       ? request.body.labels
       : null;
+    const createdIssue =
+      request.method === "POST" &&
+      /\/repos\/[^/]+\/[^/]+\/issues$/u.test(request.url);
+    const repository = /\/repos\/([^/]+\/[^/]+)\//u.exec(request.url)?.[1];
     return {
       statusCode: response.status,
       response: {
-        ...(commentId && request.url.endsWith("/comments")
-          ? { commentId }
+        ...(id && request.url.endsWith("/comments") ? { commentId: id } : {}),
+        ...(createdIssue && typeof body.number === "number" && repository
+          ? { createdObjectId: `${repository}#${body.number}` }
+          : {}),
+        ...(request.url.endsWith("/requested_reviewers")
+          ? { reviewersRequested: request.body.reviewers }
+          : {}),
+        ...(request.url.endsWith("/merge")
+          ? {
+              merged: body.merged === true,
+              ...(stringValue(body.sha)
+                ? { mergeCommitSha: stringValue(body.sha) }
+                : {}),
+            }
           : {}),
         ...(labels ? { labelsAdded: labels } : {}),
         ...(request.before?.length ? { labelCreated: true } : {}),
+        ...(labelAddFailed ? { labelAddFailed: true } : {}),
         ...(labelRemovalFailed ? { labelRemovalFailed: true } : {}),
         ...(request.resultingStatus
           ? { resultingStatus: request.resultingStatus }

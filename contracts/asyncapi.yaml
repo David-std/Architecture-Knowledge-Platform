@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Architecture Knowledge Platform Persisted Events
-  version: 0.5.0
+  version: 0.6.0
   description: >
     Schemas for events persisted by the current runtime. The platform uses
     PostgreSQL as its durable event source; LISTEN / NOTIFY is only a local
@@ -154,7 +154,8 @@ components:
     TicketWriteIntentUpdatedPayload:
       type: object
       description: >
-        A governed ticket write intent was planned, decided or executed.
+        A governed ticket write intent was planned, requested, decided or
+        executed.
         Emitted in the same transaction as the intent change and its audit
         event. Carries identifiers and outcome codes only: no ticket text,
         comment body or credential.
@@ -165,9 +166,25 @@ components:
         connectorId: { type: string, format: uuid }
         provider: { type: string, enum: [jira, linear, github] }
         ticketKey: { type: string }
-        actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+        actionType:
+          {
+            type: string,
+            enum:
+              [
+                COMMENT,
+                TRANSITION,
+                CLOSE,
+                CREATE_ISSUE,
+                REQUEST_REVIEWERS,
+                MERGE_PULL_REQUEST,
+                CLOSE_PULL_REQUEST,
+              ],
+          }
         reason:
-          { type: string, enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION] }
+          {
+            type: string,
+            enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION, AGENT_REQUEST],
+          }
         status:
           type: string
           enum:

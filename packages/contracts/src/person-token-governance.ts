@@ -1,18 +1,23 @@
 /**
  * Governance actions change what counts as approved knowledge or how the
  * corpus is built: review decisions, review submission and revision, source
- * submission, re-indexing, evaluation runs and decisions on ticket write
- * intents. An automated client that holds
+ * submission, re-indexing, evaluation runs, requests for ticket
+ * actions, decisions on ticket write intents and team policy changes. An automated client that holds
  * a person's API token would act with that person's review and administration
  * authority, and an instruction planted in a retrieved document could steer
  * it there.
  *
  * Owner decision 2026-12-14: agents act through their own agent principals.
- * A person's API token therefore never runs a governance action, whether it
- * arrives over HTTP, the CLI or MCP; a person runs them in a Web session,
- * which only interactive sign-in (local password or OIDC) can open: an API
- * token is never exchanged for one.
- * Agent principals are limited by their own route allowlist in the API.
+ * By default a person's API token therefore does not run a governance action,
+ * whether it arrives over HTTP, the CLI or MCP; a person runs them in a Web
+ * session, which only interactive sign-in (local password or OIDC) can open:
+ * an API token is never exchanged for one.
+ * Owner decision 2026-12-20: this default is a team policy
+ * (`PERSON_TOKEN_GOVERNANCE` in `team-governance-policy.ts`). A space admin
+ * may allow it, with an explicit warning; a token then runs governance
+ * actions only when every space it reaches allows it.
+ * Agent principals are limited by their own route allowlist in the API, and
+ * deciding a review additionally needs the team's `REVIEW_DECISION` grant.
  *
  * This module is the single rule. The API enforces it for every request
  * (the executor), and the MCP server applies the same rule before it calls
@@ -30,7 +35,9 @@ export type GovernanceAction =
   | "index:rebuild"
   | "eval:run"
   | "eval:benchmark"
-  | "ticket-write:decide";
+  | "ticket-write:decide"
+  | "ticket-write:request"
+  | "team-policy:update";
 
 /** MCP tools that run a governance action, and the action each one runs. */
 export const GOVERNANCE_TOOL_ACTIONS: Readonly<
@@ -44,6 +51,8 @@ export const GOVERNANCE_TOOL_ACTIONS: Readonly<
   akp_reindex: "index:rebuild",
   akp_run_eval: "eval:run",
   akp_benchmark_retrieval: "eval:benchmark",
+  akp_decide_ticket_write_intent: "ticket-write:decide",
+  akp_request_ticket_action: "ticket-write:request",
 });
 
 const GOVERNANCE_ROUTES: ReadonlyArray<
@@ -62,6 +71,9 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
     /^\/v1\/ticket-write-back\/intents\/[^/]+\/decision$/u,
     "ticket-write:decide",
   ],
+  ["POST", /^\/v1\/sessions\/[^/]+\/ticket-actions$/u, "ticket-write:request"],
+  ["PUT", /^\/v1\/team-policies$/u, "team-policy:update"],
+  ["DELETE", /^\/v1\/team-policies$/u, "team-policy:update"],
 ];
 
 /** The governance action an HTTP route runs, or null. `path` excludes the query. */
@@ -79,29 +91,39 @@ export function governanceRouteAction(
 export interface GovernanceCredential {
   principalKind: string | null | undefined;
   authenticationKind: string | null | undefined;
+  /**
+   * Whether the team policy lets this person's API token run governance
+   * actions (every space it reaches allows `PERSON_TOKEN_GOVERNANCE`).
+   * Absent or false: the default applies and the token may not.
+   */
+  personTokenGovernanceAllowed?: boolean | null | undefined;
 }
 
 /**
  * Whether a credential may run governance actions: a person in a Web session,
- * or an agent principal (which the API still limits to its own allowlist).
- * A person's API token, any other principal, or an unknown credential may not.
+ * an agent principal (which the API still limits to its own allowlist and the
+ * team policy), or a person's API token when the team policy allows it. Any
+ * other principal, or an unknown credential, may not.
  */
 export function mayRunGovernanceActions(
   credential: GovernanceCredential,
 ): boolean {
   if (credential.principalKind === "AGENT_PROCESS") return true;
+  if (credential.principalKind !== "HUMAN") return false;
+  if (credential.authenticationKind === "WEB_SESSION") return true;
   return (
-    credential.principalKind === "HUMAN" &&
-    credential.authenticationKind === "WEB_SESSION"
+    credential.authenticationKind === "API_TOKEN" &&
+    credential.personTokenGovernanceAllowed === true
   );
 }
 
 /** Explanation sent with PERSON_TOKEN_GOVERNANCE_DENIED. */
 export function personTokenGovernanceDetail(subject: string): string {
   return (
-    `${subject} changes governed knowledge and cannot run with a person's API token. ` +
-    "A person runs it after signing in to the Web console (an API token cannot " +
-    "open a Web session); an agent uses its own principal " +
+    `${subject} changes governed knowledge and does not run with a person's API token ` +
+    "unless every space the token reaches allows it (team policy PERSON_TOKEN_GOVERNANCE, " +
+    "off by default). A person runs it after signing in to the Web console (an API token " +
+    "cannot open a Web session); an agent uses its own principal " +
     "(POST /v1/sessions/{id}/agent-processes)."
   );
 }

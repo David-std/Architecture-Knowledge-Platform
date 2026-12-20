@@ -1,80 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   TICKET_COMMENT_LIMITS,
-  TicketWritePolicyError,
-  assertTicketWritePolicyRule,
   buildTicketHandoffComment,
   evaluateTicketWriteConflict,
   initialTicketWriteIntentStatus,
-  resolveTicketWriteDecision,
   sanitizeTicketCommentText,
   ticketCommentMarkdown,
   ticketWriteIdempotencyKey,
   ticketWriteMarker,
   type TicketSnapshot,
-  type TicketWritePolicyRule,
 } from "../src/ticket-write-back.js";
 
-const agent = "11111111-1111-4111-8111-111111111111";
-const otherAgent = "22222222-2222-4222-8222-222222222222";
-
-describe("ticket write-back policy", () => {
-  it("requires approval for every action by default", () => {
-    for (const action of ["COMMENT", "TRANSITION", "CLOSE"] as const) {
-      expect(resolveTicketWriteDecision([], action, agent)).toBe(
-        "REQUIRE_APPROVAL",
-      );
-    }
-  });
-
-  it("prefers a principal rule over the vault rule", () => {
-    const rules: TicketWritePolicyRule[] = [
-      { actionType: "TRANSITION", decision: "ALLOW", agentPrincipalId: null },
-      { actionType: "TRANSITION", decision: "DENY", agentPrincipalId: agent },
-      {
-        actionType: "COMMENT",
-        decision: "ALLOW",
-        agentPrincipalId: otherAgent,
-      },
-    ];
-    expect(resolveTicketWriteDecision(rules, "TRANSITION", agent)).toBe("DENY");
-    expect(resolveTicketWriteDecision(rules, "TRANSITION", otherAgent)).toBe(
-      "ALLOW",
-    );
-    expect(resolveTicketWriteDecision(rules, "COMMENT", agent)).toBe(
-      "REQUIRE_APPROVAL",
-    );
-    expect(resolveTicketWriteDecision(rules, "COMMENT", otherAgent)).toBe(
-      "ALLOW",
-    );
-    expect(resolveTicketWriteDecision(rules, "TRANSITION", null)).toBe("ALLOW");
-  });
-
-  it("never lets CLOSE run without approval", () => {
-    expect(() =>
-      assertTicketWritePolicyRule({
-        actionType: "CLOSE",
-        decision: "ALLOW",
-        agentPrincipalId: null,
-      }),
-    ).toThrow(TicketWritePolicyError);
-    // A stored row written around the API is clamped as well.
-    expect(
-      resolveTicketWriteDecision(
-        [{ actionType: "CLOSE", decision: "ALLOW", agentPrincipalId: agent }],
-        "CLOSE",
-        agent,
-      ),
-    ).toBe("REQUIRE_APPROVAL");
-    expect(
-      resolveTicketWriteDecision(
-        [{ actionType: "CLOSE", decision: "DENY", agentPrincipalId: null }],
-        "CLOSE",
-        agent,
-      ),
-    ).toBe("DENY");
-  });
-
+describe("ticket write intents", () => {
   it("maps decisions to initial intent states", () => {
     expect(initialTicketWriteIntentStatus("ALLOW")).toBe("READY");
     expect(initialTicketWriteIntentStatus("REQUIRE_APPROVAL")).toBe(

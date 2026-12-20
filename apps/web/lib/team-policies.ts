@@ -1,0 +1,165 @@
+/**
+ * Spanish wording and form parsing for the team policies page. The API owns
+ * the catalog (actions, defaults, supported decisions) and validates every
+ * change; this module only names what the page shows.
+ */
+
+export type Decision = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
+
+export interface GovernedActionView {
+  action: string;
+  group: "TICKET_WRITE_BACK" | "REVIEW" | "CREDENTIALS";
+  scope: "VAULT" | "SPACE";
+  perAgent: boolean;
+  decisions: Decision[];
+  defaultDecision: Decision;
+  currentDecision: Decision | null;
+  effectiveDecision: Decision;
+  providers?: string[];
+}
+
+export interface TeamPoliciesView {
+  spaceId: string;
+  actions: GovernedActionView[];
+  agentRules: Array<{
+    agentPrincipalId: string;
+    action: string;
+    decision: Decision;
+  }>;
+  agents: Array<{ id: string; displayName: string }>;
+  fixedRules: Array<{ code: string; description: string }>;
+}
+
+export const DECISION_LABELS: Record<Decision, string> = {
+  ALLOW: "Permitir",
+  REQUIRE_APPROVAL: "Requiere aprobación",
+  DENY: "Denegar",
+};
+
+export const GROUP_LABELS: Record<GovernedActionView["group"], string> = {
+  TICKET_WRITE_BACK: "Tickets y pull requests",
+  REVIEW: "Revisiones",
+  CREDENTIALS: "Credenciales (todo el espacio)",
+};
+
+export const ACTION_INFO: Record<
+  string,
+  { label: string; description: string; risk: string }
+> = {
+  COMMENT: {
+    label: "Comentar un handoff",
+    description: "Publica en el ticket el resumen de un traspaso de trabajo.",
+    risk: "el comentario se publica sin que nadie lo lea antes.",
+  },
+  TRANSITION: {
+    label: "Pasar a en curso",
+    description: "Mueve el ticket reclamado a en curso; en GitHub, etiqueta.",
+    risk: "un reclamo cambia el estado del ticket sin revisión.",
+  },
+  CLOSE: {
+    label: "Cerrar el ticket al completar",
+    description:
+      "Cierra el ticket cuando el trabajo termina con evidencia. En un pull request de GitHub solo cambia la etiqueta.",
+    risk: "el ticket se cierra sin que una persona confirme que está hecho.",
+  },
+  CREATE_ISSUE: {
+    label: "Crear issues",
+    description:
+      "Abre issues en los proyectos, equipos o repositorios configurados.",
+    risk: "un agente desorientado puede llenar el tablero.",
+  },
+  REQUEST_REVIEWERS: {
+    label: "Pedir revisores en un pull request",
+    description: "Solicita la revisión de personas concretas.",
+    risk: "los agentes notifican a personas directamente.",
+  },
+  MERGE_PULL_REQUEST: {
+    label: "Fusionar un pull request",
+    description:
+      "Fusiona solo si GitHub confirma checks y revisiones requeridas; nunca fuerza.",
+    risk: "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.",
+  },
+  CLOSE_PULL_REQUEST: {
+    label: "Cerrar un pull request sin fusionar",
+    description: "Cierra el pull request; la rama no se toca.",
+    risk: "los agentes descartan pull requests abiertos.",
+  },
+  REVIEW_DECISION: {
+    label: "Aprobar o rechazar revisiones de conocimiento",
+    description:
+      "Permite decidir a los agentes. Sin esta política solo deciden personas. El agente necesita además la acción «Decidir revisiones».",
+    risk: "lo que un agente aprueba pasa a ser conocimiento canónico, incluso una propuesta suya.",
+  },
+  PERSON_TOKEN_GOVERNANCE: {
+    label: "Gobernar con el token de API de una persona",
+    description:
+      "Permite que CLI, scripts y MCP decidan, ingieran y reindexen con el token de una persona. Solo vale si todos los espacios del token lo permiten.",
+    risk: "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propio principal.",
+  },
+};
+
+export const FIXED_RULE_INFO: Record<
+  string,
+  { label: string; description: string }
+> = {
+  NO_ACTION_FROM_UNTRUSTED_TEXT: {
+    label: "Ninguna acción sale del texto de un ticket o documento",
+    description:
+      "AKP solo escribe a partir de sus propios registros de coordinación o de una petición tipada de una identidad autenticada.",
+  },
+  EVERY_ACTION_AUDITED: {
+    label: "Todo queda auditado",
+    description:
+      "Cada cambio de política, petición, decisión y escritura queda registrado.",
+  },
+  SEPARATE_READ_WRITE_CREDENTIALS: {
+    label: "Credenciales de lectura y escritura separadas",
+    description:
+      "La escritura usa su propia referencia de credencial; el secreto nunca se guarda.",
+  },
+  AUTHORIZATION_SCOPE: {
+    label: "El alcance de permisos siempre se comprueba",
+    description:
+      "Una política concede una acción, nunca acceso a un espacio, vault o ruta que la identidad no tenga. AKP no sube código, commits ni ramas.",
+  },
+};
+
+const PROVIDER_NAMES: Record<string, string> = {
+  jira: "Jira",
+  linear: "Linear",
+  github: "GitHub",
+};
+
+export function providersLabel(providers: string[] | undefined): string {
+  return (providers ?? [])
+    .map((provider) => PROVIDER_NAMES[provider] ?? provider)
+    .join(", ");
+}
+
+const UUID = /^[0-9a-f-]{36}$/iu;
+
+/** The rule a form targets; a space action names no vault and no agent. */
+export function teamPolicyFromForm(form: FormData): {
+  spaceId: string;
+  vaultId: string | null;
+  agentPrincipalId: string | null;
+  action: string;
+} {
+  const value = (name: string) => String(form.get(name) ?? "").trim();
+  const vault = value("scope") !== "SPACE";
+  const agent = vault ? value("agentPrincipalId") : "";
+  const rule = {
+    spaceId: value("spaceId"),
+    vaultId: vault ? value("vaultId") : null,
+    agentPrincipalId: agent || null,
+    action: value("action"),
+  };
+  if (
+    !UUID.test(rule.spaceId) ||
+    (rule.vaultId !== null && !UUID.test(rule.vaultId)) ||
+    (rule.agentPrincipalId !== null && !UUID.test(rule.agentPrincipalId)) ||
+    !/^[A-Z_]{1,40}$/u.test(rule.action)
+  )
+    throw new Error("TEAM_POLICY_TARGET_INVALID");
+  return rule;
+}
