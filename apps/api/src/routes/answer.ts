@@ -609,6 +609,8 @@ export interface AnswerRouteDependencies {
    * Writer context expansion: the first `expandedDocuments` distinct
    * retrieved documents are expanded within `contextChars`. The defaults
    * (one document, LEAD_DOCUMENT_CHARS) expand only the leading document.
+   * A knowledge base's `answer.expandedDocuments` and `answer.contextChars`
+   * override them for one-vault requests.
    */
   expandedDocuments?: number;
   contextChars?: number;
@@ -656,6 +658,10 @@ export function registerAnswerRoutes(
     );
     const minimumTrust = trustFloor.minimumTrust;
     const focusedRetry = answerSettings.focusedRetry !== false;
+    const expandedDocuments =
+      answerSettings.expandedDocuments ?? dependencies.expandedDocuments;
+    const contextChars =
+      answerSettings.contextChars ?? dependencies.contextChars;
     const flaggedSources = stricterFlaggedSources(
       input.flaggedSources ?? answerSettings.flaggedSources,
       agentFloor?.flaggedSources,
@@ -812,12 +818,8 @@ export function registerAnswerRoutes(
     );
     const context = buildAnswerContext(ranked, contextDocuments, {
       rankedPassages: contextPassages,
-      ...(dependencies.expandedDocuments !== undefined
-        ? { expandedDocuments: dependencies.expandedDocuments }
-        : {}),
-      ...(dependencies.contextChars !== undefined
-        ? { contextChars: dependencies.contextChars }
-        : {}),
+      ...(expandedDocuments !== undefined ? { expandedDocuments } : {}),
+      ...(contextChars !== undefined ? { contextChars } : {}),
     });
     timings.contextMs = lap();
     if (!context.length)

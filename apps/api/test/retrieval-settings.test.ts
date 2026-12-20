@@ -8,6 +8,7 @@ import {
 import {
   adaptiveHybridAlpha,
   effectiveHybridFusion,
+  embeddingChoiceChanged,
   hybridRetrievalPolicy,
   mergeRetrievalPolicy,
   vaultRetrievalDefaults,
@@ -183,6 +184,29 @@ describe("knowledge base hybrid settings", () => {
         question,
       ),
     ).toEqual({ fusion: "RRF" });
+  });
+});
+
+describe("embeddingChoiceChanged", () => {
+  const own = {
+    embedding: {
+      providerKind: "OLLAMA_LOCAL" as const,
+      model: "bge-m3:latest",
+      modelDigest: "a".repeat(64),
+      baseUrl: "http://127.0.0.1:11434" as const,
+      dimensions: 1024,
+    },
+  };
+  it("asks for a re-index only when the model really changes", () => {
+    expect(
+      embeddingChoiceChanged(
+        {},
+        { embedding: { providerKind: "DEPLOYMENT_DEFAULT" } },
+      ),
+    ).toBe(false);
+    expect(embeddingChoiceChanged(own, own)).toBe(false);
+    expect(embeddingChoiceChanged({}, own)).toBe(true);
+    expect(embeddingChoiceChanged(own, {})).toBe(true);
   });
 });
 

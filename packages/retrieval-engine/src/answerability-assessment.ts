@@ -1,4 +1,5 @@
 import type {
+  ModelRoleSetting,
   ReaderRankingMode,
   SearchHit,
   VaultRetrievalSettings,
@@ -159,6 +160,8 @@ export interface RetrievalRuntimeDependencies {
   resolveRequestReader?: (input: {
     spaceId: string;
     reader: VaultRetrievalSettings["reader"];
+    /** An unsaved Reader model under test, in place of the space's choice. */
+    readerRole?: ModelRoleSetting;
   }) => Promise<RequestReaderOverrides>;
 }
 
@@ -172,24 +175,35 @@ export type RequestReaderOverrides = Partial<
 
 /**
  * The dependencies one Search or Context request runs with: the space's
- * Reader choice and the knowledge base's Reader settings over the
- * deployment's. Both surfaces call this, so one question is admitted and
+ * Reader choice and the knowledge base's Reader and query-transform settings
+ * over the deployment's. Both surfaces call this, so one question is admitted and
  * ranked the same way on each.
  */
 export async function retrievalDependenciesForRequest(
   dependencies: RetrievalRuntimeDependencies,
-  input: { spaceId: string; settings: VaultRetrievalSettings },
+  input: {
+    spaceId: string;
+    settings: VaultRetrievalSettings;
+    readerRole?: ModelRoleSetting | undefined;
+  },
 ): Promise<RetrievalRuntimeDependencies> {
   const reader = input.settings.reader;
   const overrides = dependencies.resolveRequestReader
     ? await dependencies.resolveRequestReader({
         spaceId: input.spaceId,
         reader,
+        ...(input.readerRole ? { readerRole: input.readerRole } : {}),
       })
     : {};
   const rankingMode = reader?.rankingMode ?? dependencies.readerRankingMode;
+  const transform = input.settings.queryTransform;
+  const { queryTransformer, ...withoutTransformer } = dependencies;
   return {
-    ...dependencies,
+    ...withoutTransformer,
+    ...(queryTransformer && transform !== "OFF" ? { queryTransformer } : {}),
+    ...(transform && transform !== "OFF"
+      ? { queryTransformMode: transform }
+      : {}),
     ...overrides,
     ...(rankingMode ? { readerRankingMode: rankingMode } : {}),
   };

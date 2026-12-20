@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   ModelRole,
   isModelResidencyCompatible,
+  modelRoleAcceptsProvider,
   modelRoleFromStored,
   modelRoleResidency,
   type ModelRoleSetting,
@@ -66,6 +67,36 @@ export function readerEndpointAllowed(
 ): boolean {
   const normalized = baseUrl.replace(/\/+$/u, "");
   return allowed.some((entry) => entry.replace(/\/+$/u, "") === normalized);
+}
+
+/**
+ * Why a space cannot use a choice for a role, or null when it can: the role
+ * must run that provider, a hosted endpoint must be one the deployment
+ * allows, and the space's residency must allow the provider. Saving a choice
+ * and testing an unsaved one apply the same rules.
+ */
+export function modelRoleRejection(
+  role: ModelRole,
+  setting: ModelRoleSetting,
+  space: {
+    residency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
+    allowedEndpoints: readonly string[];
+  },
+):
+  | "MODEL_ROLE_PROVIDER_NOT_SUPPORTED"
+  | "ENDPOINT_NOT_ALLOWED"
+  | "MODEL_RESIDENCY_FORBIDS_PROVIDER"
+  | null {
+  if (!modelRoleAcceptsProvider(role, setting.providerKind))
+    return "MODEL_ROLE_PROVIDER_NOT_SUPPORTED";
+  if (
+    setting.providerKind === "OPENAI_COMPATIBLE" &&
+    !readerEndpointAllowed(setting.baseUrl, space.allowedEndpoints)
+  )
+    return "ENDPOINT_NOT_ALLOWED";
+  return residencyAllows(space.residency, modelRoleResidency(setting))
+    ? null
+    : "MODEL_RESIDENCY_FORBIDS_PROVIDER";
 }
 
 /** Whether the role's credential is present, without revealing it. */

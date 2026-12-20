@@ -381,6 +381,18 @@ export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
 ]);
 export type VaultEmbeddingModel = z.infer<typeof VaultEmbeddingModel>;
 
+/**
+ * When the deployment's query transformer (translation or decomposition)
+ * adds variants of a question: never, always, or only for a second pass when
+ * the original question admitted nothing.
+ */
+export const VaultQueryTransformMode = z.enum([
+  "OFF",
+  "ALWAYS",
+  "ON_WEAK_RETRIEVAL",
+]);
+export type VaultQueryTransformMode = z.infer<typeof VaultQueryTransformMode>;
+
 export const VaultRetrievalSettings = z
   .object({
     embedding: VaultEmbeddingModel.optional(),
@@ -409,9 +421,22 @@ export const VaultRetrievalSettings = z
          * WARN cites them with a warning, EXCLUDE keeps them from the Writer.
          */
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+        /**
+         * How many distinct documents the Writer receives expanded to their
+         * own sections (1 = only the leading one), and the characters they
+         * share. Absent values keep the deployment's.
+         */
+        expandedDocuments: z.number().int().min(1).max(8).optional(),
+        contextChars: z.number().int().min(4_000).max(48_000).optional(),
       })
       .strict()
       .optional(),
+    /**
+     * Use of the deployment's query transformer by one-vault requests; it
+     * cannot add one where the deployment has none. Context has no second
+     * pass, so ON_WEAK_RETRIEVAL transforms every question there.
+     */
+    queryTransform: VaultQueryTransformMode.optional(),
     /**
      * Floor for agent principals, enforced by the server on Search, Context
      * and Answer: an agent's request may ask for stricter content, never
@@ -712,6 +737,22 @@ export const DecidedKindsFilter = z
   .max(12);
 export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
 
+/**
+ * Runs one Search as a settings test of one knowledge base, for its
+ * administrators: with `settings` in place of the stored ones and, when
+ * given, `evidenceReader` in place of the space's Reader model. Nothing is
+ * stored. Access, residency, endpoint rules and the agent floor stay the
+ * stored ones. The response reports the models used and the time taken. A
+ * different embedding model is not applied: it needs a re-index first.
+ */
+export const RetrievalSettingsTest = z
+  .object({
+    settings: VaultRetrievalSettings.optional(),
+    evidenceReader: ModelRoleSetting.optional(),
+  })
+  .strict();
+export type RetrievalSettingsTest = z.infer<typeof RetrievalSettingsTest>;
+
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
   decidedKinds: DecidedKindsFilter.optional(),
@@ -735,6 +776,7 @@ export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
    * Exploratory hits only fill what supported hits leave of the limit.
    */
   view: z.enum(["FULL", "BRIEF"]).default("FULL"),
+  settingsTest: RetrievalSettingsTest.optional(),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest

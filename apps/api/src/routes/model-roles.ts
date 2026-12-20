@@ -23,7 +23,7 @@ import {
   MODEL_ROLES,
   credentialPresent,
   loadModelRoles,
-  readerEndpointAllowed,
+  modelRoleRejection,
   residencyAllows,
   verifyModelRole,
 } from "../model-roles.js";
@@ -113,27 +113,11 @@ export function registerModelRoleRoutes(
       const parsed = ModelRoleSetting.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
-      if (!modelRoleAcceptsProvider(role, parsed.data.providerKind))
-        return reply
-          .code(400)
-          .send({ code: "MODEL_ROLE_PROVIDER_NOT_SUPPORTED" });
-      if (
-        parsed.data.providerKind === "OPENAI_COMPATIBLE" &&
-        !readerEndpointAllowed(
-          parsed.data.baseUrl,
-          deployment.readerAllowedEndpoints ?? [],
-        )
-      )
-        return reply.code(400).send({ code: "ENDPOINT_NOT_ALLOWED" });
-      if (
-        !residencyAllows(
-          await spaceModelResidency(db, spaceId),
-          modelRoleResidency(parsed.data),
-        )
-      )
-        return reply
-          .code(400)
-          .send({ code: "MODEL_RESIDENCY_FORBIDS_PROVIDER" });
+      const rejection = modelRoleRejection(role, parsed.data, {
+        residency: await spaceModelResidency(db, spaceId),
+        allowedEndpoints: deployment.readerAllowedEndpoints ?? [],
+      });
+      if (rejection) return reply.code(400).send({ code: rejection });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       await saveModelRole(db, spaceId, role, parsed.data, actorOf(request)!.id);
       await audit(
