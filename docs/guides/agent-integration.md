@@ -95,6 +95,8 @@ An admin decides in "Políticas del equipo" (`/admin/team-policies`, or `PUT /v1
 | Approve or reject reviews in its vault (`akp_approve_review`)                                | `knowledge:review` | `REVIEW_DECISION: ALLOW` (default `DENY`, 403 `TEAM_POLICY_DENIED`)                          |
 | Create issues, request reviewers, merge or close pull requests (`akp_request_ticket_action`) | `tickets:write`    | The action's own policy: `ALLOW`, `REQUIRE_APPROVAL` (default) or `DENY` (default for merge) |
 
+Allowing an agent to decide reviews does not let it approve its own side's work. While `REVIEW_SELF_APPROVAL` is `DENY` (the default, per vault or per agent), an agent that approves a proposal written by itself, its owner or another agent of the same owner gets 403 `REVIEW_SELF_APPROVAL_DENIED`; it may still reject it or request changes. Whatever the policy, a person and their agents count as one approval in the quorum. The rule covers agents only: a person may approve their own proposal, as before.
+
 Writing code, commits and branches stays with the agent's own tools; AKP governs which agent may act on the tracker and on canonical knowledge. The actions are in the [connector contract](connector-contract.md#requested-actions).
 
 A team that accepts the risk can also allow governance actions with a person's API token (`PERSON_TOKEN_GOVERNANCE`, a space setting that asks to acknowledge its warning). A token then runs them only when every space it reaches allows it. `akp_decide_ticket_write_intent` is usable only that way. Prefer agent principals.

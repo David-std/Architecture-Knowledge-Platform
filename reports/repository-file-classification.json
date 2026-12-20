@@ -3012,6 +3012,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/119_review_self_approval_policy.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

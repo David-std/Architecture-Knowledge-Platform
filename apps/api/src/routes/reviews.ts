@@ -4,7 +4,10 @@ import {
 } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { resolveGovernedActionDecision } from "@akp/contracts";
+import {
+  REVIEW_SELF_APPROVAL_DENIED,
+  resolveGovernedActionDecision,
+} from "@akp/contracts";
 import {
   acquireRepositoryPublicationLock,
   advanceVaultCurrentRevision,
@@ -635,7 +638,11 @@ async function canAccessReview(
 }
 
 function reviewPolicyDecisionHttpStatus(code: string): 403 | 409 | null {
-  if (code === "REVIEW_ROLE_NOT_ALLOWED") return 403;
+  if (
+    code === "REVIEW_ROLE_NOT_ALLOWED" ||
+    code === REVIEW_SELF_APPROVAL_DENIED
+  )
+    return 403;
   if (
     [
       "REVIEW_PROFILE_STALE",
@@ -1460,6 +1467,21 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           });
         } catch (error) {
           const code = error instanceof Error ? error.message : String(error);
+          if (code === REVIEW_SELF_APPROVAL_DENIED) {
+            await audit(
+              db,
+              request,
+              "review.agent_self_approval_denied",
+              "review",
+              request.params.id,
+              {
+                vaultId: String(review.vault_id),
+                authorId: review.author_id ?? null,
+                authorPrincipalId: review.author_principal_id ?? null,
+              },
+              String(review.space_id),
+            );
+          }
           const status = reviewPolicyDecisionHttpStatus(code);
           if (status) return reply.code(status).send({ code });
           throw error;
@@ -1477,6 +1499,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             minimumApprovals: approval.minimumApprovals,
             duplicate: approval.duplicate,
             reviewRound: approval.reviewRound,
+            ...(approval.agentSelfApproval ? { agentSelfApproval: true } : {}),
           },
           String(review.space_id),
         );

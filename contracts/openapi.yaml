@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.6.0
+  version: 0.7.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -2853,8 +2853,12 @@ paths:
         Approve, reject or request changes on a pending review. An agent
         principal needs the knowledge:review action its owner issued, the
         review must be in its vault, and the team policy REVIEW_DECISION must
-        allow it (default DENY, 403 TEAM_POLICY_DENIED). Its approval counts
-        as its owner's in the review quorum.
+        allow it (default DENY, 403 TEAM_POLICY_DENIED). Unless the team
+        policy REVIEW_SELF_APPROVAL allows it (default DENY, 403
+        REVIEW_SELF_APPROVAL_DENIED), an agent cannot approve a proposal
+        written by itself, its owner or another agent of the same owner; it
+        may still reject it or request changes. A person and their agents
+        count as one approval in the review quorum, whatever the policy.
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -5004,8 +5008,8 @@ paths:
         Set the decision for one governed action. Vault actions take a vaultId
         and optionally an agentPrincipalId (an agent rule wins over the vault
         rule, which wins over the default); PERSON_TOKEN_GOVERNANCE is a space
-        setting and takes neither. REVIEW_DECISION and PERSON_TOKEN_GOVERNANCE
-        are ALLOW or DENY. Allowing PERSON_TOKEN_GOVERNANCE requires
+        setting and takes neither. REVIEW_DECISION,
+        REVIEW_SELF_APPROVAL and PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing PERSON_TOKEN_GOVERNANCE requires
         acknowledgeRisk. The change is audited with the previous decision.
       requestBody:
         required: true
@@ -6273,6 +6277,7 @@ components:
           MERGE_PULL_REQUEST,
           CLOSE_PULL_REQUEST,
           REVIEW_DECISION,
+          REVIEW_SELF_APPROVAL,
           PERSON_TOKEN_GOVERNANCE,
         ]
     TeamPolicies:

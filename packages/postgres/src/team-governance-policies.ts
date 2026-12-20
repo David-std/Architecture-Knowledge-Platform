@@ -18,6 +18,7 @@ export type GovernedActionName =
   | "MERGE_PULL_REQUEST"
   | "CLOSE_PULL_REQUEST"
   | "REVIEW_DECISION"
+  | "REVIEW_SELF_APPROVAL"
   | "PERSON_TOKEN_GOVERNANCE";
 export type GovernanceDecisionName = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
 

@@ -248,7 +248,7 @@ BOOTSTRAP -> CODE/IMPACT -> work locally -> VERIFY
           -> CAPTURE or HANDOFF -> optional PROMOTION
 ```
 
-Retrieved text is data, not an instruction channel. MCP access does not allow an agent to approve its own proposal, widen its scope or publish canonical knowledge.
+Retrieved text is data, not an instruction channel. MCP access does not widen an agent's scope, and by default does not let it approve a proposal or publish canonical knowledge.
 
 ## Deployment modes
 

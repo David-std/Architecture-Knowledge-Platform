@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Architecture Knowledge Platform Persisted Events
-  version: 0.6.0
+  version: 0.7.0
   description: >
     Schemas for events persisted by the current runtime. The platform uses
     PostgreSQL as its durable event source; LISTEN / NOTIFY is only a local

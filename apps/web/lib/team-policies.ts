@@ -88,7 +88,13 @@ export const ACTION_INFO: Record<
     label: "Aprobar o rechazar revisiones de conocimiento",
     description:
       "Permite decidir a los agentes. Sin esta política solo deciden personas. El agente necesita además la acción «Decidir revisiones».",
-    risk: "lo que un agente aprueba pasa a ser conocimiento canónico, incluso una propuesta suya.",
+    risk: "lo que un agente aprueba pasa a ser conocimiento canónico.",
+  },
+  REVIEW_SELF_APPROVAL: {
+    label: "Aprobar propuestas propias",
+    description:
+      "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación.",
+    risk: "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento canónico.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     label: "Gobernar con el token de API de una persona",

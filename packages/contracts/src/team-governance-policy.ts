@@ -30,6 +30,7 @@ export const GOVERNED_ACTIONS = [
   "MERGE_PULL_REQUEST",
   "CLOSE_PULL_REQUEST",
   "REVIEW_DECISION",
+  "REVIEW_SELF_APPROVAL",
   "PERSON_TOKEN_GOVERNANCE",
 ] as const;
 export type GovernedAction = (typeof GOVERNED_ACTIONS)[number];
@@ -147,7 +148,17 @@ export const GOVERNED_ACTION_CATALOG: Readonly<
     decisions: GRANT_DECISIONS,
     defaultDecision: "DENY",
     relaxationRisk:
-      "An agent approves or rejects knowledge reviews; approved changes become canonical knowledge. An agent may approve a proposal it wrote; the review's own approval quorum still applies.",
+      "An agent approves or rejects knowledge reviews; approved changes become canonical knowledge. The review's own approval quorum still applies, and approving a proposal of the same owner needs REVIEW_SELF_APPROVAL as well.",
+  },
+  REVIEW_SELF_APPROVAL: {
+    action: "REVIEW_SELF_APPROVAL",
+    group: "REVIEW",
+    scope: "VAULT",
+    perAgent: true,
+    decisions: GRANT_DECISIONS,
+    defaultDecision: "DENY",
+    relaxationRisk:
+      "WARNING: an agent that may decide reviews also approves proposals written by itself, its owner or another agent of the same owner. With a quorum of one, what an agent writes becomes canonical knowledge without anyone else reading it.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     action: "PERSON_TOKEN_GOVERNANCE",
@@ -258,6 +269,30 @@ export function resolveGovernedActionDecision(
   const scopeRule = forAction.find((rule) => rule.agentPrincipalId === null);
   return (
     principalRule?.decision ?? scopeRule?.decision ?? descriptor.defaultDecision
+  );
+}
+
+/** Error code of an approval REVIEW_SELF_APPROVAL does not allow. */
+export const REVIEW_SELF_APPROVAL_DENIED = "REVIEW_SELF_APPROVAL_DENIED";
+
+/**
+ * Whether an approval is an agent approving its own side's work: the proposal
+ * was written by the agent, by its owner or by another agent of that owner.
+ * A review's author is the owning person whichever of their agents wrote it,
+ * so one comparison covers the three. A person's approval is never one here:
+ * this rule is about agents.
+ */
+export function isAgentSelfApproval(input: {
+  approverIsAgent: boolean;
+  approverOwnerId: string;
+  approverPrincipalId: string;
+  authorId: string | null;
+  authorPrincipalId: string | null;
+}): boolean {
+  return (
+    input.approverIsAgent &&
+    (input.authorId === input.approverOwnerId ||
+      input.authorPrincipalId === input.approverPrincipalId)
   );
 }
 

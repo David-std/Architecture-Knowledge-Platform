@@ -5,6 +5,7 @@ import {
   GOVERNED_ACTIONS,
   GOVERNED_ACTION_CATALOG,
   assertGovernancePolicyRule,
+  isAgentSelfApproval,
   personTokenGovernanceAllowed,
   resolveGovernedActionDecision,
   type GovernancePolicyRule,
@@ -32,6 +33,7 @@ describe("team governance policy", () => {
       MERGE_PULL_REQUEST: "DENY",
       CLOSE_PULL_REQUEST: "REQUIRE_APPROVAL",
       REVIEW_DECISION: "DENY",
+      REVIEW_SELF_APPROVAL: "DENY",
       PERSON_TOKEN_GOVERNANCE: "DENY",
     });
     expect(FIXED_GOVERNANCE_RULES).toHaveLength(4);
@@ -95,6 +97,41 @@ describe("team governance policy", () => {
         vaultId: vault,
       }),
     ).toThrow("GOVERNANCE_SPACE_SCOPE_REQUIRED");
+  });
+
+  it("treats the author's agents as one side, and people not at all", () => {
+    const approval = {
+      approverIsAgent: true,
+      approverOwnerId: "owner-a",
+      approverPrincipalId: agent,
+      authorId: "owner-a",
+      authorPrincipalId: agent,
+    };
+    expect(isAgentSelfApproval(approval)).toBe(true);
+    // Another agent of the owner, or the owner, wrote it.
+    expect(
+      isAgentSelfApproval({ ...approval, authorPrincipalId: otherAgent }),
+    ).toBe(true);
+    expect(isAgentSelfApproval({ ...approval, authorPrincipalId: null })).toBe(
+      true,
+    );
+    expect(
+      isAgentSelfApproval({
+        ...approval,
+        authorId: "owner-b",
+        authorPrincipalId: otherAgent,
+      }),
+    ).toBe(false);
+    expect(
+      isAgentSelfApproval({
+        ...approval,
+        authorId: null,
+        authorPrincipalId: null,
+      }),
+    ).toBe(false);
+    expect(isAgentSelfApproval({ ...approval, approverIsAgent: false })).toBe(
+      false,
+    );
   });
 
   it("allows a person token only when every space it reaches does", () => {
