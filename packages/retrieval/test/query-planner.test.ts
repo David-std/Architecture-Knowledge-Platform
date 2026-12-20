@@ -369,7 +369,7 @@ describe("query planner", () => {
 
     expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.maxGraphHops).toBe(0);
-    expect(plan.omittedChannels).toEqual(["vector", "graph"]);
+    expect(plan.omittedChannels).toEqual(["vector"]);
   });
 
   it("accepts a capabilities-only options shorthand", () => {
@@ -391,7 +391,7 @@ describe("query planner", () => {
 
     expect(plan.intent).toBe("PROJECT_CODE");
     expect(plan.channels).toEqual(["exact", "lexical"]);
-    expect(plan.omittedChannels).toEqual(["context-pack", "graph", "code"]);
+    expect(plan.omittedChannels).toEqual(["context-pack", "code"]);
   });
 
   it("does not let query heuristics override an explicit intent", () => {
@@ -414,6 +414,6 @@ describe("query planner", () => {
     expect(first).toEqual(second);
     expect(first.capabilities).toEqual(DEFAULT_QUERY_PLANNER_CAPABILITIES);
     expect(first.channels).toEqual(["exact", "lexical"]);
-    expect(first.omittedChannels).toEqual(["vector", "graph"]);
+    expect(first.omittedChannels).toEqual(["vector"]);
   });
 });
