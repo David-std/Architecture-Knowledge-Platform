@@ -419,7 +419,12 @@ export async function executeDueTicketWriteIntents(
               ),
             }
           : { status: "FAILED", outcomeCode: providerError.code },
-        { providerStatusCode: providerError.statusCode },
+        {
+          providerStatusCode: providerError.statusCode,
+          ...(providerError.detail
+            ? { providerResponse: providerError.detail }
+            : {}),
+        },
       );
     }
   }

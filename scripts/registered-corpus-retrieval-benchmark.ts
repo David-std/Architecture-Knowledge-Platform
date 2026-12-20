@@ -12,9 +12,7 @@ import {
   type BenchmarkConfiguration,
   type BenchmarkObservation,
 } from "../packages/evaluation/src/index.js";
-import {
-  buildEmbeddingIndex,
-} from "../packages/indexing/src/index.js";
+import { buildEmbeddingIndex } from "../packages/indexing/src/index.js";
 import {
   assertSyntheticFixtureDatabaseSafety,
   Postgres,

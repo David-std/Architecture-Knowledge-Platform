@@ -76,14 +76,17 @@ const { values } = parseArgs({
     scheme: { type: "string" },
     target: { type: "string" },
     reviewers: { type: "string" },
+    "jira-issue-type": { type: "string" },
     "merge-method": { type: "string", default: "merge" },
     steps: { type: "string", default: "transition,comment,close" },
     execute: { type: "boolean", default: false },
   },
 });
 
-function fail(code: string): never {
-  process.stdout.write(`${JSON.stringify({ status: "FAILED", code })}\n`);
+function fail(code: string, detail?: Record<string, unknown> | null): never {
+  process.stdout.write(
+    `${JSON.stringify({ status: "FAILED", code, ...(detail ? { detail } : {}) })}\n`,
+  );
   process.exit(1);
 }
 
@@ -163,7 +166,12 @@ if (provider === "github") {
   const baseUrl = values["base-url"]?.trim();
   if (!baseUrl || !/^https:\/\/[a-z0-9-]+\.atlassian\.net\/?$/iu.test(baseUrl))
     fail("JIRA_BASE_URL_REQUIRED");
-  port = new JiraTicketWritePort({ baseUrl, authorizationHeader });
+  const issueType = values["jira-issue-type"]?.trim();
+  port = new JiraTicketWritePort({
+    baseUrl,
+    authorizationHeader,
+    ...(issueType ? { issueType } : {}),
+  });
 } else {
   const endpoint = values.endpoint?.trim();
   port = new LinearTicketWritePort({
@@ -383,5 +391,6 @@ main().catch((error: unknown) => {
       : error instanceof Error && /^[A-Z0-9_]+$/u.test(error.message)
         ? error.message
         : "LIVE_CHECK_ERROR",
+    error instanceof TicketProviderError ? error.detail : null,
   );
 });

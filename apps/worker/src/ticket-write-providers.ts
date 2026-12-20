@@ -102,6 +102,8 @@ export class TicketProviderError extends Error {
     readonly statusCode: number | null = null,
     /** The provider's own wait before a retry (rate limits), in seconds. */
     readonly retryAfterSeconds: number | null = null,
+    /** Bounded, non-secret facts that let an operator fix the setting. */
+    readonly detail: Record<string, unknown> | null = null,
   ) {
     super(code);
     this.name = "TicketProviderError";
@@ -258,6 +260,43 @@ export class JiraTicketWritePort implements TicketWritePort {
     };
   }
 
+  /**
+   * The id of the configured issue type in this project. Type names differ
+   * per project and site language ("Task", "Tarea"), so an unknown one is
+   * reported with the names that exist instead of sent to be refused.
+   */
+  private async issueTypeId(project: string): Promise<string> {
+    const wanted = (this.options.issueType ?? "Task").trim();
+    const response = await this.get(
+      `${this.baseUrl}/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes?maxResults=100`,
+    );
+    if (!response.ok) throw httpError("JIRA", response.status);
+    const listed = (await jsonBody(response)).issueTypes;
+    const types = (Array.isArray(listed) ? listed : [])
+      .map(objectRecord)
+      .filter((type) => type.subtask !== true);
+    const key = (value: unknown) =>
+      (stringValue(value) ?? "").normalize("NFC").toLowerCase();
+    const match =
+      types.find((type) => key(type.name) === key(wanted)) ??
+      types.find((type) => key(type.untranslatedName) === key(wanted));
+    const id = match ? stringValue(match.id) : null;
+    if (id) return id;
+    throw new TicketProviderError(
+      "JIRA_ISSUE_TYPE_NOT_AVAILABLE",
+      false,
+      null,
+      null,
+      {
+        configuredIssueType: wanted,
+        availableIssueTypes: types
+          .map((type) => stringValue(type.name)?.slice(0, 60))
+          .filter((name) => name !== undefined)
+          .slice(0, 20),
+      },
+    );
+  }
+
   async readCreateTarget(
     target: string,
     intentId: string,
@@ -296,7 +335,7 @@ export class JiraTicketWritePort implements TicketWritePort {
             project: { key: intent.objectId },
             summary: title,
             description: jiraCommentDocument(body),
-            issuetype: { name: this.options.issueType ?? "Task" },
+            issuetype: { id: await this.issueTypeId(intent.objectId) },
             labels: [ticketWriteMarkerLabel(intent.intentId)],
           },
         },
@@ -481,22 +520,30 @@ export class LinearTicketWritePort implements TicketWritePort {
     };
   }
 
+  /**
+   * A target is a team key ("WOR") or id. Linear looks a team up by either,
+   * but its issue filters accept only the id.
+   */
+  private async teamId(target: string): Promise<string | null> {
+    const { data } = await this.post({
+      query: `query TicketWriteTeam($team:String!){team(id:$team){id}}`,
+      variables: { team: target },
+    });
+    return stringValue(objectRecord(data.team).id);
+  }
+
   async readCreateTarget(
     target: string,
     intentId: string,
   ): Promise<CreateTargetSnapshot> {
+    const teamId = await this.teamId(target);
+    if (!teamId) return { visible: false, markerPresent: false };
     const { data } = await this.post({
-      query: `query TicketWriteCreateTarget($team:String!,$teamId:ID!,$marker:String!){
-        team(id:$team){id}
+      query: `query TicketWriteCreateTarget($teamId:ID!,$marker:String!){
         issues(first:1,filter:{team:{id:{eq:$teamId}},description:{contains:$marker}}){nodes{id}}
       }`,
-      variables: {
-        team: target,
-        teamId: target,
-        marker: ticketWriteMarker(intentId),
-      },
+      variables: { teamId, marker: ticketWriteMarker(intentId) },
     });
-    if (!data.team) return { visible: false, markerPresent: false };
     const nodes = objectRecord(data.issues).nodes;
     return {
       visible: true,
@@ -510,6 +557,8 @@ export class LinearTicketWritePort implements TicketWritePort {
   ): Promise<PlannedProviderRequest> {
     if (intent.actionType === "CREATE_ISSUE") {
       const { title, body } = issueText(intent);
+      const teamId = await this.teamId(intent.objectId);
+      if (!teamId) throw new TicketProviderError("LINEAR_TEAM_UNKNOWN", false);
       return {
         method: "POST",
         url: this.endpoint,
@@ -517,7 +566,7 @@ export class LinearTicketWritePort implements TicketWritePort {
           query: LINEAR_ISSUE_CREATE,
           variables: {
             input: {
-              teamId: intent.objectId,
+              teamId,
               title,
               description: ticketCommentMarkdown(body),
             },

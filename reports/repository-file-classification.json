@@ -337,6 +337,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/entity-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/error-book.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -643,6 +648,21 @@
     },
     {
       "path": "apps/api/test/document-window.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/entity-graph-channel.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/entity-graph-navigation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/entity-graph-retrieval.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3077,6 +3097,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/121_entity_graph_projection.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4862,6 +4887,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/entity-graph-index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/src/entity-relations.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4928,6 +4958,11 @@
     },
     {
       "path": "packages/indexing/test/embedding-stale-generation.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/indexing/test/entity-graph.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5142,6 +5177,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/knowledge-entity-navigation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/knowledge-export.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5173,6 +5213,11 @@
     },
     {
       "path": "packages/postgres/src/knowledge-retrieval-document-channels.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/knowledge-retrieval-entity-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5647,6 +5692,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval-engine/src/entity-graph-channel.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval-engine/src/evidence-locator.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5678,11 +5728,6 @@
     },
     {
       "path": "packages/retrieval-engine/src/lexical-channel.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/retrieval-engine/src/ppr-expansion.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -5987,6 +6032,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/entity-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/evidence-admission.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6268,6 +6318,11 @@
     },
     {
       "path": "packages/retrieval/test/embeddings.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/entity-graph.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6768,6 +6823,11 @@
     },
     {
       "path": "scripts/enterprise-state-scale-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/entity-graph-relation-bench.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

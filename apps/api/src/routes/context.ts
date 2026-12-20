@@ -929,8 +929,7 @@ export function registerContextRoutes(
           (reasoningExecutionMode === "PLAN" &&
             hits.some((hit) =>
               (hit.fusionContributions ?? []).some(
-                (contribution) =>
-                  contribution.channel === "graph",
+                (contribution) => contribution.channel === "graph",
               ),
             )),
         comparisonHits: answerabilityPool,

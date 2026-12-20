@@ -510,7 +510,25 @@ The rule is met, with about half the development effect.
 - **Entity graph:** a beta option per knowledge base, off by default, with the measured parameters (seeded from retrieved passages at weight 0.5). Beta is a label, not a separate code path.
 - **Document link graph:** kept for navigation, lineage, supersession, conflicts and impact analysis, and out of ordinary ranking, where the seventh sealed set showed lookup MRR 0.489 without it and 0.434 with it. Questions planned as impact analysis still traverse it, because there the relations are the answer.
 - **Federation:** kept, off unless configured. It is a reach feature: it extends a question to other nodes, and its effect on ranking has not been measured.
-- **Document communities, PageRank over documents and GLOBAL/DRIFT:** retired from retrieval. DRIFT communities showed no benefit in the seventh sealed set; PageRank over documents and GLOBAL were not measured on their own.
+- **Document communities, PageRank over documents and GLOBAL/DRIFT:** retired from retrieval, on the seventh sealed set and the [separate measurement below](#document-level-graph-modes-measured-on-their-own-s48-2026-12-20).
+
+### Document-level graph modes measured on their own (S4.8, 2026-12-20)
+
+**Why.** The seventh sealed set covered the link graph and DRIFT communities. GLOBAL communities and PageRank over documents had not been measured separately, so they were run before removing them.
+
+**Set.** 300 MuSiQue questions that chain several documents: the 150 development questions and the 150 sealed ones already spent by the ninth set, so this is not a new sealed set. In-process retrieval, first 20 hits, channel weight 1.1, rule written before the run. Better and worse count questions by recall@10 against the base, with a two-sided sign test.
+
+| Arm                                   | Passage recall@10 | All supporting passages in the first 10 | Answer passage in the first 5 | Better / worse | Sign test     |
+| ------------------------------------- | ----------------- | --------------------------------------- | ----------------------------- | -------------- | ------------- |
+| Base                                  | 0.521             | 0.173                                   | 0.260                         |                |               |
+| GLOBAL communities                    | 0.391             | 0.103                                   | 0.160                         | 10 / 107       | p < 0.001     |
+| DRIFT communities                     | 0.520             | 0.180                                   | 0.260                         | 2 / 3          | p = 1         |
+| PageRank over documents (ASSOCIATIVE) | 0.517             | 0.173                                   | 0.260                         | 0 / 4          | p = 0.125     |
+| Link graph out of ranking             | 0.521             | 0.173                                   | 0.263                         | 0 / 0          | No difference |
+
+GLOBAL communities are harmful. DRIFT communities had no measurable effect. PageRank over documents changed the first 10 of only 7 questions, and leaving the link graph out changed only 6, without any change in recall@10.
+
+**Limits.** One corpus, in English; retrieval only, not answer correctness; and PageRank and the link graph reached so few questions that these arms say little about a corpus with denser links.
 
 ### Benchmark arms: Reader-informed ranking (design, not yet measured, 2026-12-20)
 

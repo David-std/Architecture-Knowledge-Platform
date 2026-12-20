@@ -322,8 +322,7 @@ function supportReasonForCandidate(
     allowGraphSupport &&
     passage.supported &&
     (hit.fusionContributions ?? []).some(
-      (contribution) =>
-        contribution.channel === "graph",
+      (contribution) => contribution.channel === "graph",
     )
   ) {
     return passage.reason;

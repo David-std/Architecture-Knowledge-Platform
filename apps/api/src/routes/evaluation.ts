@@ -503,11 +503,7 @@ export async function runEvaluation(
     corpusRevision: String(corpusRevision ?? "unknown"),
     retrievalConfigJson: JSON.stringify({
       name: configuration.name ?? "default",
-      channels: configuration.channels ?? [
-        "context-pack",
-        "exact",
-        "lexical",
-      ],
+      channels: configuration.channels ?? ["context-pack", "exact", "lexical"],
       vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
       deterministicRerank: Boolean(configuration.deterministicRerank),
       k: 10,

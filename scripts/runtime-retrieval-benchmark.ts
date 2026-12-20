@@ -9,9 +9,7 @@ import {
   type BenchmarkConfiguration,
   type BenchmarkObservation,
 } from "../packages/evaluation/src/index.js";
-import {
-  buildEmbeddingIndex,
-} from "../packages/indexing/src/index.js";
+import { buildEmbeddingIndex } from "../packages/indexing/src/index.js";
 import {
   assertSyntheticFixtureDatabaseSafety,
   Postgres,
@@ -918,10 +916,7 @@ async function main(): Promise<void> {
           },
           sharedProcessMemoryBytes: {
             fixture: memoryDelta(memoryAfterFixture, memoryBeforeFixture),
-            embeddings: memoryDelta(
-              memoryAfterEmbeddings,
-              memoryAfterFixture,
-            ),
+            embeddings: memoryDelta(memoryAfterEmbeddings, memoryAfterFixture),
           },
           attribution:
             "Shared fixture/component evidence; not presented as isolated per-query memory.",

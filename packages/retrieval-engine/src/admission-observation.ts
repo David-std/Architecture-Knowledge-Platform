@@ -37,12 +37,7 @@ export interface AdmissionObservation {
     admittedByApplication: boolean;
     /** Sanitized first-stage provenance only; relevance never implies support. */
     retrievalChannelRanks: Array<{
-      channel:
-        | "exact"
-        | "lexical"
-        | "vector"
-        | "graph"
-        | "entity-graph";
+      channel: "exact" | "lexical" | "vector" | "graph" | "entity-graph";
       rank: number;
     }>;
     passageSupportReason: string | null;

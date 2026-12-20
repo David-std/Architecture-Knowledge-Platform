@@ -2,10 +2,7 @@ import type {
   ActiveEmbeddingGenerationDescriptor,
   RetrievalCandidate,
 } from "@akp/retrieval";
-import type {
-  DocumentChannelRow,
-  ExactCandidateRow,
-} from "@akp/postgres";
+import type { DocumentChannelRow, ExactCandidateRow } from "@akp/postgres";
 import type {
   CodeChannelRow,
   GraphCandidateRow,

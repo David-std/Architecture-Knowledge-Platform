@@ -22,7 +22,7 @@ A counter holds only the class, a provider label and the outcome. A label must b
 | `query-transform` | API, as `translation` for the other query transformers                                                                                              | transformer name                                                                                     |
 | `reranker`        | API, per retrieval pass that runs the bounded cross-encoder; `FAILED` and `FALLBACK` when it errors and fused order is kept                         | `local-bge-reranker-v2-m3-relevance`                                                                 |
 | `graph`           | API, per retrieval pass that runs the graph channel                                                                                                 | `graph`                                                                                              |
-| `entity-graph` | API, per retrieval pass that runs the entity graph channel (beta) | `entity-graph` |
+| `entity-graph`    | API, per retrieval pass that runs the entity graph channel (beta)                                                                                   | `entity-graph`                                                                                       |
 | `federation`      | API, per retrieval pass over more than one authorized vault                                                                                         | `multi-vault`                                                                                        |
 | `code-graph`      | API when the `code` channel reads a project's CODE graph; worker per Graphify refresh                                                               | `project-code-graph`, `graphify`                                                                     |
 | `model-route`     | API per answer Writer call; worker per structured model call (screening, classification, relation extraction); indexing per community summary route | `local-answer-writer`, `anthropic-answer-writer`, `ollama-local`, `anthropic`, route provider        |
@@ -71,7 +71,7 @@ Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs 
 | reranker        | local-bge-reranker-v2-m3-relevance | NO             |
 | vector          | local-embeddings                   | NO             |
 | graph           | graph                              | DATA_DEPENDENT |
-| entity-graph | entity-graph | NO |
+| entity-graph    | entity-graph                       | NO             |
 | federation      | multi-vault                        | DATA_DEPENDENT |
 | federation      | context-fabric-remote-query        | NO             |
 | code-graph      | graphify                           | NO             |
