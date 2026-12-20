@@ -4830,9 +4830,10 @@ paths:
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
       description: >
-        Governed ticket write-back state of a Jira or Linear provider
+        Governed ticket write-back state of a Jira, Linear or GitHub provider
         connector: whether it is enabled, its DRY_RUN or LIVE mode, the write
-        credential reference name and the declared writeBack capability.
+        credential reference name, the declared writeBack capability and, for
+        GitHub, the work-state labels.
       parameters:
         - $ref: "#/components/parameters/UuidId"
       responses:
@@ -4857,7 +4858,13 @@ paths:
         differ from the connector's read credentialRef; the read path stays
         read-only. The connector's declared writeBack capability becomes
         BOUNDED_ACTIONS only while enabled. mode defaults to DRY_RUN, which
-        records the exact provider request without sending it.
+        records the exact provider request without sending it. A GitHub
+        connector writes with a BEARER fine-grained token (Issues and Pull
+        requests read/write) and marks AKP work state with labels
+        (workStateLabels, default akp:in-progress and akp:done); a claim adds
+        the in-progress label, a handoff comments, and an approved completion
+        closes an issue as completed but only relabels a pull request. AKP
+        never closes or merges a pull request and never pushes code.
       parameters:
         - $ref: "#/components/parameters/UuidId"
       requestBody:
@@ -4878,7 +4885,28 @@ paths:
                   }
                 mode: { type: string, enum: [DRY_RUN, LIVE], default: DRY_RUN }
                 authorizationScheme:
-                  { type: string, enum: [RAW, BASIC, BEARER] }
+                  {
+                    type: string,
+                    enum: [RAW, BASIC, BEARER],
+                    description: "Defaults to BASIC for Jira, BEARER for GitHub (the only scheme accepted there) and RAW for Linear.",
+                  }
+                workStateLabels:
+                  type: object
+                  additionalProperties: false
+                  description: "GitHub connectors only (422 TICKET_WRITE_LABELS_GITHUB_ONLY otherwise). Labels AKP applies for its work state; a missing label is created in the repository when the token may, otherwise the write fails with GITHUB_LABEL_CREATE_FORBIDDEN."
+                  properties:
+                    inProgress:
+                      {
+                        type: string,
+                        pattern: "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$",
+                        default: "akp:in-progress",
+                      }
+                    completed:
+                      {
+                        type: string,
+                        pattern: "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$",
+                        default: "akp:done",
+                      }
       responses:
         "200":
           description: Write-back configuration after the change
@@ -4891,7 +4919,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference.",
+            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference. TICKET_WRITE_GITHUB_BEARER_REQUIRED, TICKET_WRITE_LABELS_MUST_DIFFER, TICKET_WRITE_LABELS_GITHUB_ONLY: invalid GitHub write-back settings.",
             content:
               {
                 application/json:
@@ -6075,13 +6103,20 @@ components:
       required: [connectorId, provider, writeBack, enabled]
       properties:
         connectorId: { type: string, format: uuid }
-        provider: { type: string, enum: [jira, linear] }
+        provider: { type: string, enum: [jira, linear, github] }
         writeBack: { type: string, enum: [NONE, BOUNDED_ACTIONS] }
         enabled: { type: boolean }
         mode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
         writeCredentialRef: { type: [string, "null"] }
         authorizationScheme:
           { type: [string, "null"], enum: [RAW, BASIC, BEARER, null] }
+        workStateLabels:
+          type: [object, "null"]
+          description: "GitHub only: the labels AKP applies for its work state; null for Jira and Linear."
+          required: [inProgress, completed]
+          properties:
+            inProgress: { type: string }
+            completed: { type: string }
     TicketWriteIntent:
       type: object
       required:
@@ -6100,9 +6135,13 @@ components:
         spaceId: { type: string, format: uuid }
         vaultId: { type: string, format: uuid }
         connectorId: { type: string, format: uuid }
-        provider: { type: string, enum: [jira, linear] }
+        provider: { type: string, enum: [jira, linear, github] }
         ticketKey: { type: string }
-        objectId: { type: string }
+        objectId:
+          {
+            type: string,
+            description: "Provider object identity; for GitHub owner/repo#number of an issue or pull request.",
+          }
         externalRefId: { type: [string, "null"], format: uuid }
         actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
         targetCategory:
@@ -6138,14 +6177,14 @@ components:
         observed:
           {
             type: object,
-            description: "Ticket version, status and assignee AKP observed when it planned the write.",
+            description: "Ticket version, status and assignee AKP observed when it planned the write; for GitHub also kind (ISSUE or PULL_REQUEST), with assignees as sorted comma-joined ids.",
           }
         executionMode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
         attempts: { type: integer, minimum: 0 }
         providerRequest:
           {
             type: [object, "null"],
-            description: "Exact provider request (method, url, body) without the authorization header.",
+            description: "Exact provider request (method, url, body) without the authorization header. GitHub label writes may add before (create a missing repository label) and after (remove the replaced work-state label) steps.",
           }
         providerResponse: { type: [object, "null"] }
         providerStatusCode: { type: [integer, "null"] }

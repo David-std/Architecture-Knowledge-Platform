@@ -22,6 +22,7 @@ const contributorHeaders = { authorization: `Bearer ${contributorToken}` };
 let app: FastifyInstance;
 let db: Postgres;
 let connectorId = "";
+let githubConnectorId = "";
 let intentId = "";
 let sessionId = "";
 
@@ -119,6 +120,28 @@ describe("ticket write-back operator API", () => {
       },
     });
     connectorId = String(connector.id);
+    const github = await registerSourceConnector(db, {
+      spaceId,
+      vaultId,
+      connectorKey: "twb-api-github",
+      sourceSystem: "github",
+      publicKeyPem: null,
+      connectorMode: "PROVIDER_PULL",
+      credentialRef: "AKP_TWB_GITHUB_READ",
+      providerConfig: {
+        repositories: ["acme/sandbox"],
+        authorizationScheme: "BEARER",
+      },
+      descriptor: {
+        schemaVersion: 1,
+        sourceSystem: "github",
+        checkpointModel: "OPAQUE_CURSOR",
+        contentTrust: "UNTRUSTED_EXTERNAL",
+        replication: "REFERENCE",
+        writeBack: "NONE",
+      },
+    });
+    githubConnectorId = String(github.id);
     intentId = randomUUID();
     await db.pool.query(
       `insert into ticket_write_intents(
@@ -151,8 +174,8 @@ describe("ticket write-back operator API", () => {
       [vaultId],
     );
     await db.pool.query(
-      "delete from source_connector_registrations where id=$1",
-      [connectorId],
+      "delete from source_connector_registrations where id=any($1::uuid[])",
+      [[connectorId, githubConnectorId]],
     );
     if (sessionId) {
       await db.pool.query("delete from agent_sessions where id=$1", [
@@ -248,6 +271,85 @@ describe("ticket write-back operator API", () => {
       TRANSITION: "REQUIRE_APPROVAL",
       CLOSE: "REQUIRE_APPROVAL",
     });
+  });
+
+  it("configures GitHub write-back with a Bearer token and work-state labels", async () => {
+    const url = `/v1/source-connectors/${githubConnectorId}/write-back`;
+    const raw = await app.inject({
+      method: "PUT",
+      url,
+      headers: adminHeaders,
+      payload: {
+        enabled: true,
+        writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
+        authorizationScheme: "RAW",
+      },
+    });
+    expect(raw.statusCode).toBe(422);
+    expect(raw.json().code).toBe("TICKET_WRITE_GITHUB_BEARER_REQUIRED");
+    const same = await app.inject({
+      method: "PUT",
+      url,
+      headers: adminHeaders,
+      payload: {
+        enabled: true,
+        writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
+        workStateLabels: { inProgress: "akp:done" },
+      },
+    });
+    expect(same.statusCode).toBe(422);
+    expect(same.json().code).toBe("TICKET_WRITE_LABELS_MUST_DIFFER");
+    const spaced = await app.inject({
+      method: "PUT",
+      url,
+      headers: adminHeaders,
+      payload: {
+        enabled: true,
+        writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
+        workStateLabels: { completed: "has space" },
+      },
+    });
+    expect(spaced.statusCode).toBe(400);
+    const jiraLabels = await app.inject({
+      method: "PUT",
+      url: `/v1/source-connectors/${connectorId}/write-back`,
+      headers: adminHeaders,
+      payload: {
+        enabled: true,
+        writeCredentialRef: "AKP_TWB_JIRA_WRITE",
+        workStateLabels: { inProgress: "wip" },
+      },
+    });
+    expect(jiraLabels.statusCode).toBe(422);
+    expect(jiraLabels.json().code).toBe("TICKET_WRITE_LABELS_GITHUB_ONLY");
+
+    const enabled = await app.inject({
+      method: "PUT",
+      url,
+      headers: adminHeaders,
+      payload: {
+        enabled: true,
+        writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
+        workStateLabels: { inProgress: "akp:working" },
+      },
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json()).toEqual({
+      connectorId: githubConnectorId,
+      provider: "github",
+      writeBack: "BOUNDED_ACTIONS",
+      enabled: true,
+      mode: "DRY_RUN",
+      writeCredentialRef: "AKP_TWB_GITHUB_WRITE",
+      authorizationScheme: "BEARER",
+      workStateLabels: { inProgress: "akp:working", completed: "akp:done" },
+    });
+    const read = await app.inject({
+      method: "GET",
+      url,
+      headers: adminHeaders,
+    });
+    expect(read.json()).toEqual(enabled.json());
   });
 
   it("lets only a human principal decide an intent", async () => {

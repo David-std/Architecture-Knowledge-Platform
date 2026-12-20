@@ -1,11 +1,13 @@
 /**
  * Governed ticket write-back rules.
  *
- * AKP may write to an external tracker (Jira Cloud, Linear) only through a
- * durable write intent derived from its own coordination records: a claim
- * moves the linked ticket to the provider's in-progress category, a
- * structured handoff adds a comment, and a verified completion proposes
- * closing the ticket. Ticket content is untrusted input; nothing in this
+ * AKP may write to an external tracker (Jira Cloud, Linear, GitHub issues and
+ * pull requests) only through a durable write intent derived from its own
+ * coordination records: a claim moves the linked ticket to the provider's
+ * in-progress category (on GitHub: an AKP work-state label), a structured
+ * handoff adds a comment, and a verified completion proposes closing the
+ * ticket (on a GitHub pull request: only the completed label; AKP never
+ * closes or merges a pull request). Ticket content is untrusted input; nothing in this
  * module reads a ticket title, description or comment as an instruction. The
  * only ticket fields a rule looks at are the conflict-detection fields
  * (visibility, status, status category, assignee and update time) and the
@@ -41,7 +43,51 @@ export type TicketWriteIntentStatus =
 export const TICKET_WRITE_MODES = ["DRY_RUN", "LIVE"] as const;
 export type TicketWriteMode = (typeof TICKET_WRITE_MODES)[number];
 
-export type TicketWriteProvider = "jira" | "linear";
+export const TICKET_WRITE_PROVIDERS = ["jira", "linear", "github"] as const;
+export type TicketWriteProvider = (typeof TICKET_WRITE_PROVIDERS)[number];
+
+/**
+ * GitHub has no workflow states: AKP marks its own work state on an issue or
+ * pull request with labels, configurable per connector.
+ */
+export interface TicketWorkStateLabels {
+  inProgress: string;
+  completed: string;
+}
+
+export const DEFAULT_GITHUB_WORK_STATE_LABELS: Readonly<TicketWorkStateLabels> =
+  Object.freeze({ inProgress: "akp:in-progress", completed: "akp:done" });
+
+/**
+ * A work-state label name AKP may apply: 1 to 50 characters (GitHub's limit),
+ * starting with a letter or digit, without spaces, commas or markup.
+ */
+export const GITHUB_WORK_STATE_LABEL_PATTERN =
+  /^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$/u;
+
+/** Resolves and validates the labels for a GitHub write-back connector. */
+export function resolveGitHubWorkStateLabels(
+  input:
+    | { inProgress?: string | undefined; completed?: string | undefined }
+    | null
+    | undefined,
+): TicketWorkStateLabels {
+  const labels = {
+    inProgress:
+      input?.inProgress ?? DEFAULT_GITHUB_WORK_STATE_LABELS.inProgress,
+    completed: input?.completed ?? DEFAULT_GITHUB_WORK_STATE_LABELS.completed,
+  };
+  if (
+    !GITHUB_WORK_STATE_LABEL_PATTERN.test(labels.inProgress) ||
+    !GITHUB_WORK_STATE_LABEL_PATTERN.test(labels.completed)
+  ) {
+    throw new TicketWritePolicyError("TICKET_WRITE_LABEL_INVALID");
+  }
+  if (labels.inProgress.toLowerCase() === labels.completed.toLowerCase()) {
+    throw new TicketWritePolicyError("TICKET_WRITE_LABELS_MUST_DIFFER");
+  }
+  return labels;
+}
 
 /** Provider-neutral status category a transition targets. */
 export type TicketStatusCategory =

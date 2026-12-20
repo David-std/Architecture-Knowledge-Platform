@@ -2212,12 +2212,27 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/fake-github-issues.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/github-provider-sync.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "apps/worker/test/github-source-connector.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/github-ticket-write-back.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/github-ticket-write.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2953,6 +2968,11 @@
     },
     {
       "path": "db/migrations/116_evidence_reader_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/116_github_ticket_write_back.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
