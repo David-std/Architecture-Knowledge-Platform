@@ -210,7 +210,8 @@ export function configuredProviders(env, extractor) {
       capability: "graph",
       provider: "graph",
       configured: "DATA_DEPENDENT",
-      detail: "data-dependent: used when a question is planned as impact analysis",
+      detail:
+        "data-dependent: used when a question is planned as impact analysis",
     },
     {
       capability: "community",
