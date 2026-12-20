@@ -198,6 +198,16 @@ describe("creating an issue on Jira and Linear", () => {
       authorizationHeader: "Basic secret",
       issueType: "Bug",
       fetchImpl: respondWith((url) => {
+        if (url.includes("/createmeta/KAN/issuetypes"))
+          return {
+            status: 200,
+            body: {
+              issueTypes: [
+                { id: "7", name: "Bug", subtask: true },
+                { id: "8", name: "Error", untranslatedName: "Bug" },
+              ],
+            },
+          };
         if (url.includes("/project/"))
           return url.endsWith("/KAN")
             ? { status: 200, body: {} }
@@ -230,7 +240,7 @@ describe("creating an issue on Jira and Linear", () => {
         fields: {
           project: { key: "KAN" },
           summary: "Add metrics",
-          issuetype: { name: "Bug" },
+          issuetype: { id: "8" },
           labels: ["akp-intent-intent-1"],
         },
       },
@@ -249,12 +259,53 @@ describe("creating an issue on Jira and Linear", () => {
     ).rejects.toMatchObject({ code: "TICKET_ACTION_NOT_SUPPORTED" });
   });
 
+  it("names the available Jira issue types when the configured one is missing", async () => {
+    const sent: string[] = [];
+    const port = (issueType?: string) =>
+      new JiraTicketWritePort({
+        baseUrl: JIRA,
+        authorizationHeader: "Basic secret",
+        ...(issueType ? { issueType } : {}),
+        fetchImpl: respondWith((url) => {
+          sent.push(url);
+          return {
+            status: 200,
+            body: {
+              issueTypes: [
+                { id: "1", name: "Subtarea", subtask: true },
+                { id: "2", name: "Tarea", untranslatedName: "Tarea" },
+              ],
+            },
+          };
+        }),
+      });
+    const request = intent("CREATE_ISSUE", "KAN", parameters);
+    await expect(port().planRequest(request, null)).rejects.toMatchObject({
+      code: "JIRA_ISSUE_TYPE_NOT_AVAILABLE",
+      retryable: false,
+      detail: {
+        configuredIssueType: "Task",
+        availableIssueTypes: ["Tarea"],
+      },
+    });
+    expect(sent.every((url) => url.includes("/createmeta/"))).toBe(true);
+    expect((await port("tarea").planRequest(request, null)).body).toMatchObject(
+      { fields: { issuetype: { id: "2" } } },
+    );
+  });
+
   it("creates a Linear issue and finds an earlier attempt by its marker", async () => {
     let existing = false;
     const port = new LinearTicketWritePort({
       authorizationHeader: "lin_key",
       fetchImpl: respondWith((_url, body) => {
         const variables = body.variables as Record<string, unknown>;
+        // Like the real API: a key finds the team, but a filter needs its id.
+        if (variables.teamId !== undefined && variables.teamId !== "team-uuid")
+          return {
+            status: 200,
+            body: { errors: [{ message: "Argument Validation Error" }] },
+          };
         return {
           status: 200,
           body: {
@@ -266,7 +317,9 @@ describe("creating an issue on Jira and Linear", () => {
                   },
                 }
               : {
-                  team: variables.team === "team-1" ? { id: "team-1" } : null,
+                  team: ["WOR", "team-uuid"].includes(String(variables.team))
+                    ? { id: "team-uuid" }
+                    : null,
                   issues: { nodes: existing ? [{ id: "u-1" }] : [] },
                 },
           },
@@ -276,18 +329,18 @@ describe("creating an issue on Jira and Linear", () => {
     expect((await port.readCreateTarget("team-x", "intent-1")).visible).toBe(
       false,
     );
-    expect(await port.readCreateTarget("team-1", "intent-1")).toEqual({
+    expect(await port.readCreateTarget("WOR", "intent-1")).toEqual({
       visible: true,
       markerPresent: false,
     });
     const planned = await port.planRequest(
-      intent("CREATE_ISSUE", "team-1", parameters),
+      intent("CREATE_ISSUE", "WOR", parameters),
       null,
     );
     expect(planned.body).toMatchObject({
       variables: {
         input: {
-          teamId: "team-1",
+          teamId: "team-uuid",
           title: "Add metrics",
           description: "Line \\*one\\*\nRef: akp-intent:intent-1",
         },
@@ -298,8 +351,8 @@ describe("creating an issue on Jira and Linear", () => {
       createdIssueKey: "WOR-9",
     });
     existing = true;
-    expect(
-      (await port.readCreateTarget("team-1", "intent-1")).markerPresent,
-    ).toBe(true);
+    expect((await port.readCreateTarget("WOR", "intent-1")).markerPresent).toBe(
+      true,
+    );
   });
 });
