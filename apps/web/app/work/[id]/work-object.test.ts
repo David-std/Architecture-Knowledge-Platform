@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   compareDependencyPerspectives,
   externalRefVerification,
+  perspectiveStatusLabel,
   relatedObjectId,
   relationDirection,
+  relationDirectionLabel,
 } from "./work-object";
 
 describe("work object relations", () => {
@@ -27,6 +29,12 @@ describe("work object relations", () => {
     expect(relatedObjectId(outgoing, "ticket")).toBe("deployment");
     expect(relationDirection(incoming, "ticket")).toBe("INCOMING");
     expect(relatedObjectId(incoming, "ticket")).toBe("deployment");
+    expect(relationDirectionLabel(relationDirection(outgoing, "ticket"))).toBe(
+      "Desde este elemento",
+    );
+    expect(relationDirectionLabel(relationDirection(incoming, "ticket"))).toBe(
+      "Hacia este elemento",
+    );
   });
 
   it("keeps declared, static and observed dependency perspectives distinct", () => {
@@ -55,6 +63,9 @@ describe("work object relations", () => {
         status: "PERSPECTIVE_GAP",
       },
     ]);
+    expect(comparison.map((row) => perspectiveStatusLabel(row.status))).toEqual(
+      ["Las vistas coinciden", "Las vistas no coinciden"],
+    );
   });
 
   it("distinguishes authenticated provider projections from relayed refs", () => {
@@ -72,7 +83,7 @@ describe("work object relations", () => {
       }),
     ).toEqual({
       status: "PROVIDER_VERIFIED",
-      label: "Verified through authenticated provider adapter",
+      label: "Verificado directamente con la herramienta de origen",
       providerHealth: "DEGRADED",
       lifecycle: "ACTIVE",
     });
@@ -89,7 +100,8 @@ describe("work object relations", () => {
       }),
     ).toMatchObject({
       status: "RELAYED_UNVERIFIED",
-      label: "Relayed by client · not provider-verified",
+      label:
+        "Enviado por un cliente · sin verificar con la herramienta de origen",
     });
   });
 
@@ -104,5 +116,6 @@ describe("work object relations", () => {
 
     expect(relationDirection(event, "ticket")).toBe("NONE");
     expect(relatedObjectId(event, "ticket")).toBeNull();
+    expect(relationDirectionLabel("NONE")).toBe("—");
   });
 });

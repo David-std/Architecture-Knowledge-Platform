@@ -1620,6 +1620,25 @@ export const ArtifactBoundingBox = z.object({
   unit: z.string().default("pixel"),
 });
 
+/**
+ * A rectangle on one page as fractions of the page, from its top-left corner.
+ * `region` keeps a provider's own coordinates; a page box is the
+ * provider-neutral form a viewer draws on any rendering of the page.
+ */
+export const PageBox = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().positive().max(1),
+    height: z.number().positive().max(1),
+  })
+  .strict()
+  .refine(
+    (box) => box.x + box.width <= 1 + 1e-6 && box.y + box.height <= 1 + 1e-6,
+    { message: "page box must lie inside the page" },
+  );
+export type PageBox = z.infer<typeof PageBox>;
+
 export const StructuralLocator = z
   .object({
     kind: z.string().min(1),
@@ -1643,6 +1662,8 @@ export const StructuralLocator = z
     end_char: z.number().int().nonnegative().nullable().optional(),
     heading_path: z.array(z.string()).default([]),
     region: ArtifactBoundingBox.nullable().optional(),
+    /** Where the unit sits on `page`; absent when the extractor has no geometry. */
+    page_boxes: z.array(PageBox).max(200).optional(),
     timestamp_start: z.number().nonnegative().nullable().optional(),
     timestamp_end: z.number().nonnegative().nullable().optional(),
   })

@@ -125,11 +125,13 @@ export default async function JobPage({
 
   return (
     <main>
-      <p className="muted">Estado durable, leases, proveedores y outbox</p>
-      <h1>Job {id}</h1>
+      <p className="muted">
+        Progreso, reintentos y tareas en servicios externos
+      </p>
+      <h1>Trabajo {id}</h1>
       <p>
         <span className="badge">{job.state}</span>
-        {job.cancelled_at ? <span className="badge">CANCELLED</span> : null}
+        {job.cancelled_at ? <span className="badge">Cancelado</span> : null}
       </p>
 
       <div className="grid">
@@ -140,16 +142,16 @@ export default async function JobPage({
           </p>
         </div>
         <div className="card">
-          <span className="muted">Lease owner</span>
-          <p>{job.lease_owner ?? "Sin lease activo"}</p>
-          <small>expira {time(job.lease_expires_at)}</small>
+          <span className="muted">Procesado por</span>
+          <p>{job.lease_owner ?? "Nadie lo está procesando ahora"}</p>
+          <small>reservado hasta {time(job.lease_expires_at)}</small>
         </div>
         <div className="card">
-          <span className="muted">Heartbeat</span>
+          <span className="muted">Última señal de actividad</span>
           <p>{time(job.heartbeat_at)}</p>
         </div>
         <div className="card">
-          <span className="muted">Próximo retry</span>
+          <span className="muted">Próximo reintento</span>
           <p>{time(job.next_attempt_at)}</p>
         </div>
       </div>
@@ -169,11 +171,11 @@ export default async function JobPage({
               <p>{failure.stage}</p>
             </div>
             <div>
-              <span className="muted">Retryable</span>
+              <span className="muted">¿Se puede reintentar?</span>
               <p>{failure.retryable}</p>
             </div>
             <div>
-              <span className="muted">Retry durable</span>
+              <span className="muted">Reintento programado</span>
               <p>{time(job.next_attempt_at)}</p>
             </div>
           </div>
@@ -182,10 +184,10 @@ export default async function JobPage({
           </p>
           <p className="muted">
             Intentos consumidos: {job.attempts} de {job.max_attempts}. El estado
-            y el próximo retry mostrados aquí provienen del job durable.
+            y el próximo reintento vienen del registro guardado del trabajo.
           </p>
           <details>
-            <summary>Inspeccionar error JSON</summary>
+            <summary>Ver el error técnico (JSON)</summary>
             <pre>{JSON.stringify(job.error, null, 2)}</pre>
           </details>
         </section>
@@ -210,7 +212,7 @@ export default async function JobPage({
                 <td>{time(event.created_at)}</td>
                 <td>
                   <details>
-                    <summary>Ver payload</summary>
+                    <summary>Ver detalle técnico</summary>
                     <pre>{JSON.stringify(event.payload ?? {}, null, 2)}</pre>
                   </details>
                 </td>
@@ -222,7 +224,7 @@ export default async function JobPage({
         <p className="muted">Sin eventos persistidos.</p>
       )}
 
-      <h2>Correlación de outbox</h2>
+      <h2>Avisos enviados a otros componentes</h2>
       {result.outbox.length ? (
         result.outbox.map((event) => (
           <article
@@ -241,10 +243,10 @@ export default async function JobPage({
               <table>
                 <thead>
                   <tr>
-                    <th>Consumer</th>
+                    <th>Destinatario</th>
                     <th>Estado</th>
                     <th>Intentos</th>
-                    <th>Retry/lease</th>
+                    <th>Reintento y reserva</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -254,24 +256,24 @@ export default async function JobPage({
                       <td>{delivery.status ?? "—"}</td>
                       <td>{delivery.attempts ?? 0}</td>
                       <td>
-                        retry {time(delivery.nextAttemptAt)} · lease{" "}
-                        {time(delivery.leaseExpiresAt)}
+                        reintento {time(delivery.nextAttemptAt)} · reservado
+                        hasta {time(delivery.leaseExpiresAt)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="muted">Sin deliveries registrados.</p>
+              <p className="muted">Sin entregas registradas.</p>
             )}
           </article>
         ))
       ) : (
-        <p className="muted">Sin eventos de outbox correlacionados.</p>
+        <p className="muted">No hay avisos relacionados con este trabajo.</p>
       )}
 
       <details style={{ marginTop: 20 }}>
-        <summary>Inspeccionar estado JSON completo</summary>
+        <summary>Ver el estado técnico completo (JSON)</summary>
         <pre>{JSON.stringify(result, null, 2)}</pre>
       </details>
     </main>

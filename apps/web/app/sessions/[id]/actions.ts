@@ -39,5 +39,5 @@ export async function linkProviderReference(formData: FormData) {
     const message = error instanceof Error ? error.message : String(error);
     redirect(href(sessionId, "error", message));
   }
-  redirect(href(sessionId, "notice", "Provider reference linked"));
+  redirect(href(sessionId, "notice", "Elemento vinculado a la sesión"));
 }

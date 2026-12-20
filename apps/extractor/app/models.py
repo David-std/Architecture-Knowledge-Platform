@@ -26,6 +26,54 @@ class BoundingBox(BaseModel):
     unit: str = "pixel"
 
 
+class PageBox(BaseModel):
+    """A rectangle on one page as fractions of the page, from its top-left corner.
+
+    ``region`` keeps a provider's own coordinates (pixels, points, either
+    origin). A page box is the provider-neutral form a viewer draws on any
+    rendering of the page without knowing the provider's units, origin or
+    resolution. A unit that spans several lines may carry one box per line.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _inside_page(self) -> PageBox:
+        if self.x + self.width > 1 + 1e-6 or self.y + self.height > 1 + 1e-6:
+            raise ValueError("page box must lie inside the page")
+        return self
+
+    @classmethod
+    def from_edges(
+        cls,
+        left: float,
+        top: float,
+        right: float,
+        bottom: float,
+        *,
+        page_width: float,
+        page_height: float,
+    ) -> PageBox | None:
+        """Normalize top-left-origin edges; ``None`` when nothing of it is on the page."""
+
+        if page_width <= 0 or page_height <= 0:
+            return None
+        def fraction(value: float, size: float) -> float:
+            return round(min(max(value / size, 0.0), 1.0), 6)
+
+        x0, x1 = fraction(min(left, right), page_width), fraction(max(left, right), page_width)
+        y0, y1 = fraction(min(top, bottom), page_height), fraction(max(top, bottom), page_height)
+        width, height = round(x1 - x0, 6), round(y1 - y0, 6)
+        if width <= 0 or height <= 0:
+            return None
+        return cls(x=x0, y=y0, width=width, height=height)
+
+
 class StructuralLocator(BaseModel):
     """Provider-neutral source location.
 
@@ -54,6 +102,9 @@ class StructuralLocator(BaseModel):
     end_char: int | None = Field(default=None, ge=0)
     heading_path: list[str] = Field(default_factory=list)
     region: BoundingBox | None = None
+    # Where the unit sits on ``page``, normalized; empty when the extractor
+    # has no geometry for it (the unit is then located by page only).
+    page_boxes: list[PageBox] = Field(default_factory=list)
     timestamp_start: float | None = Field(default=None, ge=0)
     timestamp_end: float | None = Field(default=None, ge=0)
 

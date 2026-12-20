@@ -17,7 +17,11 @@ import {
   type RetrievalCapabilities,
   type RetrievalSettings,
 } from "../../../lib/settings";
-import { overrideScreening, saveRetrievalSettings } from "./actions";
+import {
+  overrideScreening,
+  reindexVault,
+  saveRetrievalSettings,
+} from "./actions";
 
 interface Vault {
   id: string;
@@ -374,6 +378,9 @@ async function Settings({
     capabilities: RetrievalCapabilities;
   }>(`/v1/vaults/${encodeURIComponent(vault.id)}/retrieval-settings`);
   const message = resultMessage(result);
+  const embedding = settings.embedding;
+  const ollama =
+    embedding?.providerKind === "OLLAMA_LOCAL" ? embedding : undefined;
   const rerankMode = settings.rerank
     ? settings.rerank.enabled
       ? "on"
@@ -405,6 +412,64 @@ async function Settings({
       ) : null}
       <form action={saveRetrievalSettings} className="settings-form">
         <input type="hidden" name="vaultId" value={vault.id} />
+        <fieldset>
+          <legend>Modelo de embeddings</legend>
+          <p className="kb-help">
+            El modelo con el que esta base convierte sus fragmentos en vectores
+            para buscar por significado. Cambiarlo requiere reindexar la base;
+            hasta que el índice nuevo esté completo, la búsqueda sigue con el
+            actual.
+          </p>
+          <label>
+            Proveedor
+            <select
+              name="embeddingProvider"
+              defaultValue={
+                embedding?.providerKind === "OLLAMA_LOCAL" ? "OLLAMA_LOCAL" : ""
+              }
+            >
+              <option value="">Del despliegue</option>
+              <option value="OLLAMA_LOCAL">Modelo local (Ollama)</option>
+            </select>
+          </label>
+          <label>
+            Modelo
+            <input
+              name="embeddingModel"
+              defaultValue={ollama?.model ?? ""}
+              placeholder="bge-m3:latest"
+            />
+          </label>
+          <label>
+            Digest del modelo
+            <input
+              name="embeddingDigest"
+              defaultValue={ollama?.modelDigest ?? ""}
+              placeholder="64 caracteres hexadecimales (ollama list)"
+              pattern="[a-fA-F0-9]{64}"
+            />
+          </label>
+          <label>
+            Servidor local
+            <select
+              name="embeddingBaseUrl"
+              defaultValue={ollama?.baseUrl ?? "http://127.0.0.1:11434"}
+            >
+              <option value="http://127.0.0.1:11434">127.0.0.1:11434</option>
+              <option value="http://127.0.0.1:11439">127.0.0.1:11439</option>
+            </select>
+          </label>
+          <label>
+            Dimensiones
+            <input
+              name="embeddingDimensions"
+              type="number"
+              min={1}
+              max={2000}
+              defaultValue={ollama?.dimensions ?? ""}
+            />
+          </label>
+        </fieldset>
         <fieldset>
           <legend>Recuperación</legend>
           <label>
@@ -604,6 +669,11 @@ async function Settings({
         <div className="settings-actions">
           <button type="submit">Guardar</button>
         </div>
+      </form>
+      <form action={reindexVault} className="settings-form">
+        <input type="hidden" name="vaultId" value={vault.id} />
+        <input type="hidden" name="spaceId" value={vault.space_id} />
+        <button type="submit">Reindexar esta base</button>
       </form>
       <p className="settings-help">
         El modelo que redacta las respuestas se elige por espacio en{" "}

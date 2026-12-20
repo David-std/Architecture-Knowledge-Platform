@@ -41,6 +41,7 @@ from ..ports import (
     UnsupportedMediaType,
 )
 from .base import infer_media_type, sha256_path
+from .pdf_text_geometry import locate_units, page_text_lines
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _LIST = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
@@ -48,7 +49,7 @@ _IMAGE = re.compile(r"!\[([^]]*)\]\(([^)]+)\)")
 _EQUATION = re.compile(r"^(?:\${1,2}|\\\[|\\\(|\\begin\{).*(?:\${1,2}|\\\]|\\\)|\\end\{.*\})?$")
 # Extraction-semantic changes must not overwrite an older derived projection
 # under the same (source, extractor, version, configuration) persistence key.
-DETERMINISTIC_EXTRACTOR_VERSION = "0.3.1"
+DETERMINISTIC_EXTRACTOR_VERSION = "0.3.2"
 
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 
@@ -628,15 +629,22 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                     locator=page_locator,
                 )
             )
-            units.append(
-                _parse_text_units(
-                    text,
-                    source_hash=digest,
-                    source_ref=request.source_uri or request.source_id,
-                    id_prefix=f"page-{page_number}",
-                    page=page_number,
-                )
+            page_units = _parse_text_units(
+                text,
+                source_hash=digest,
+                source_ref=request.source_uri or request.source_id,
+                id_prefix=f"page-{page_number}",
+                page=page_number,
             )
+            lines = page_text_lines(page) if page_units.blocks else []
+            if lines:
+                for item, boxes in zip(
+                    page_units.blocks,
+                    locate_units(lines, [item.text or "" for item in page_units.blocks]),
+                    strict=True,
+                ):
+                    item.locator.page_boxes = boxes
+            units.append(page_units)
         if any(not (page.text or "").strip() for page in pages):
             warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
         return _artifact_from_units(

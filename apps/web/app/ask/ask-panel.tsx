@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  asOfLabel,
   isFlagged,
   isReviewed,
   numberCitations,
@@ -27,6 +28,7 @@ export function AskPanel({
   const [question, setQuestion] = useState("");
   const [language, setLanguage] = useState<"es" | "en">("es");
   const [reviewedOnly, setReviewedOnly] = useState(true);
+  const [asOfDate, setAsOfDate] = useState("");
   const [pending, setPending] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [asked, setAsked] = useState("");
@@ -57,7 +59,13 @@ export function AskPanel({
       const response = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ vaultId, query, language, reviewedOnly }),
+        body: JSON.stringify({
+          vaultId,
+          query,
+          language,
+          reviewedOnly,
+          ...(asOfDate ? { asOfDate } : {}),
+        }),
       });
       setResult(
         response.ok
@@ -127,6 +135,17 @@ export function AskPanel({
               <option value="en">Inglés</option>
             </select>
           </label>
+          <label className="ask-field">
+            <span>Según lo aprobado al</span>
+            <input
+              type="date"
+              value={asOfDate}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => setAsOfDate(e.target.value)}
+              aria-describedby="ask-as-of-help"
+            />
+            <small id="ask-as-of-help">Vacío: el conocimiento de hoy.</small>
+          </label>
           <label className="ask-check">
             <input
               type="checkbox"
@@ -160,6 +179,14 @@ export function AskPanel({
         {result && numbered ? (
           <>
             <p className="ask-asked">{asked}</p>
+            {result.asOf ? (
+              <p className="ask-notice" role="note">
+                Respuesta según el conocimiento aprobado al{" "}
+                {asOfLabel(result.asOf.requested)} (revisión{" "}
+                <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
+                {asOfLabel(result.asOf.committedAt)}).
+              </p>
+            ) : null}
             {result.status === "ANSWERED" ? (
               <>
                 {flagged ? (
@@ -192,6 +219,11 @@ export function AskPanel({
                   ))}
                 </ol>
               </>
+            ) : result.warnings?.includes("AS_OF_BEFORE_FIRST_REVISION") ? (
+              <p className="ask-status">
+                No había conocimiento aprobado en esta base en esa fecha. Elige
+                una fecha posterior.
+              </p>
             ) : (
               <p className="ask-status">{statusMessage(result.status)}</p>
             )}
@@ -253,8 +285,9 @@ export function AskPanel({
                   <blockquote className="ask-quote">{source.text}</blockquote>
                 ) : (
                   <p className="ask-meta">
-                    El documento cambió desde la cita; ábrelo para ver la
-                    versión actual.
+                    {result?.asOf
+                      ? "No se pudo recuperar el texto de esa revisión."
+                      : "El documento cambió desde la cita; ábrelo para ver la versión actual."}
                   </p>
                 )}
               </li>

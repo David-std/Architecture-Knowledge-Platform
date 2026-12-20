@@ -25,6 +25,22 @@ export function relationDirection(
   return "NONE";
 }
 
+const RELATION_DIRECTION_LABELS: Record<
+  ReturnType<typeof relationDirection>,
+  string
+> = {
+  OUTGOING: "Desde este elemento",
+  INCOMING: "Hacia este elemento",
+  SELF: "Sobre sí mismo",
+  NONE: "—",
+};
+
+export function relationDirectionLabel(
+  direction: ReturnType<typeof relationDirection>,
+): string {
+  return RELATION_DIRECTION_LABELS[direction];
+}
+
 export function relatedObjectId(
   event: WorkActivity,
   focusObjectId: string,
@@ -93,6 +109,14 @@ export function compareDependencyPerspectives(
     });
 }
 
+export function perspectiveStatusLabel(
+  status: DependencyPerspectiveRow["status"],
+): string {
+  return status === "ALIGNED"
+    ? "Las vistas coinciden"
+    : "Las vistas no coinciden";
+}
+
 export type ExternalRefVerificationStatus =
   "PROVIDER_VERIFIED" | "RELAYED_UNVERIFIED" | "UNKNOWN";
 
@@ -134,7 +158,7 @@ export function externalRefVerification(input: {
   ) {
     return {
       status: "PROVIDER_VERIFIED",
-      label: "Verified through authenticated provider adapter",
+      label: "Verificado directamente con la herramienta de origen",
       providerHealth,
       lifecycle,
     };
@@ -142,14 +166,15 @@ export function externalRefVerification(input: {
   if (explicitlyUnverified && source === "RELAYED_CLIENT") {
     return {
       status: "RELAYED_UNVERIFIED",
-      label: "Relayed by client · not provider-verified",
+      label:
+        "Enviado por un cliente · sin verificar con la herramienta de origen",
       providerHealth,
       lifecycle,
     };
   }
   return {
     status: "UNKNOWN",
-    label: "Provider verification not established",
+    label: "No consta verificación con la herramienta de origen",
     providerHealth,
     lifecycle,
   };

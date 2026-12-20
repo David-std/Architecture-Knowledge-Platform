@@ -18,6 +18,7 @@ from ..models import (
     DocumentArtifact,
     DocumentItemKind,
     PageArtifact,
+    PageBox,
     StructuralLocator,
     TableArtifact,
 )
@@ -114,6 +115,49 @@ def _bbox(provenance: Any) -> tuple[BoundingBox | None, dict[str, Any]]:
     }
 
 
+def _page_box(
+    region: BoundingBox, origin: str | None, size: tuple[float, float] | None
+) -> PageBox | None:
+    """Docling's point box as a fraction of its page, from the top-left corner."""
+
+    if size is None:
+        return None
+    width, height = size
+    top = region.y
+    if str(origin or "").upper().endswith("BOTTOMLEFT"):
+        top = height - (region.y + region.height)
+    return PageBox.from_edges(
+        region.x,
+        top,
+        region.x + region.width,
+        top + region.height,
+        page_width=width,
+        page_height=height,
+    )
+
+
+def _page_sizes(document: Any) -> dict[int, tuple[float, float]]:
+    pages = getattr(document, "pages", {}) or {}
+    sizes: dict[int, tuple[float, float]] = {}
+    if not isinstance(pages, dict):
+        return sizes
+    for raw_number, page in pages.items():
+        size = getattr(page, "size", None)
+        if size is None and isinstance(page, dict):
+            size = page.get("size")
+        raw_width: Any = getattr(size, "width", None)
+        raw_height: Any = getattr(size, "height", None)
+        if isinstance(size, dict):
+            raw_width, raw_height = size.get("width"), size.get("height")
+        try:
+            number, width, height = int(raw_number), float(raw_width), float(raw_height)
+        except (TypeError, ValueError):
+            continue
+        if number > 0 and width > 0 and height > 0:
+            sizes[number] = (width, height)
+    return sizes
+
+
 def _first_provenance(item: Any) -> Any | None:
     value = getattr(item, "prov", None)
     if value is None and isinstance(item, dict):
@@ -130,12 +174,14 @@ def _locator(
     source_ref: str,
     kind: str,
     heading_path: list[str] | None = None,
+    page_sizes: dict[int, tuple[float, float]] | None = None,
 ) -> tuple[StructuralLocator, dict[str, Any]]:
     provenance = _first_provenance(item)
     page: int | None = None
     start_char: int | None = None
     end_char: int | None = None
     region: BoundingBox | None = None
+    page_boxes: list[PageBox] = []
     metadata: dict[str, Any] = {}
 
     if provenance is not None:
@@ -154,6 +200,14 @@ def _locator(
                 end_char = charspan[1]
         region, bbox_meta = _bbox(provenance)
         metadata.update({key: value for key, value in bbox_meta.items() if value is not None})
+        if region is not None and page is not None:
+            box = _page_box(
+                region,
+                bbox_meta.get("coordinate_origin"),
+                (page_sizes or {}).get(page),
+            )
+            if box is not None:
+                page_boxes = [box]
 
     values: dict[str, Any] = {
         "kind": kind,
@@ -164,6 +218,7 @@ def _locator(
         "end_char": end_char,
         "heading_path": heading_path or [],
         "region": region,
+        "page_boxes": page_boxes or None,
     }
     locator = StructuralLocator.model_validate(
         {key: value for key, value in values.items() if value is not None}
@@ -500,6 +555,7 @@ def map_docling_document(
         raise DocumentIntelligenceError("DoclingDocument does not expose iterate_items()")
 
     seen: set[str] = set()
+    page_sizes = _page_sizes(document)
     try:
         entries: Iterable[tuple[Any, int]] = iterator(
             with_groups=True,
@@ -525,6 +581,7 @@ def map_docling_document(
                 source_ref=source_ref,
                 kind=kind,
                 heading_path=heading_stack,
+                page_sizes=page_sizes,
             )
             content_layer = getattr(item, "content_layer", None)
             if docx_body is not None and locator.page is None:
