@@ -61,6 +61,7 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
 - Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
 - Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.
+- Overview answers (beta, off by default, not measured): broad questions answered from model-written theme reports over the entity graph, cited through the original passages.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.
 - Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; each write needs a person's approval unless the team policy allows it), each verified against a live sandbox.

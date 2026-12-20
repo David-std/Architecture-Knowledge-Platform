@@ -289,5 +289,5 @@ Evidence for the second slice: [document classification evidence](document-class
 Future work outside S0–S5, not started, with no promised result. Each step needs its own development and sealed measurement.
 
 1. **Multi-hop precision.** No 4-hop question is fully answered within the first 10 results today. One candidate is iterative retrieval that follows the bridging entity.
-2. **Answers to broad questions** ("what are the main themes"), from model-written summaries of entity-graph communities, cited through their source passages and judged on answers rather than ranking.
+2. **Answers to broad questions** ("what are the main themes"), from model-written summaries of entity-graph communities, cited through their source passages and judged on answers rather than ranking. This is S4.13: implemented as a beta, off by default, sin medir.
 3. **Wider measurement** in Spanish, on ordinary lookups and on answer correctness, before considering the entity graph as a default.
