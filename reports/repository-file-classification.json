@@ -437,6 +437,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/team-policies.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/temporal-truth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -928,6 +933,11 @@
     },
     {
       "path": "apps/api/test/team-admin.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/team-policies.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1452,6 +1462,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/team-policies/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/team-policies/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/team/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1902,6 +1922,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/team-policies.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/vault-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2273,6 +2298,11 @@
     },
     {
       "path": "apps/worker/test/relation-extraction.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/requested-ticket-actions.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2973,6 +3003,11 @@
     },
     {
       "path": "db/migrations/117_evidence_reader_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/118_team_governance_policies.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4052,6 +4087,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/team-governance-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/temporal-truth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4127,7 +4167,17 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/contracts/test/requested-ticket-actions.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/contracts/test/source-discovery-schema.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/contracts/test/team-governance-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5173,6 +5223,11 @@
     },
     {
       "path": "packages/postgres/src/team-context-fabric.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/team-governance-policies.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
