@@ -46,7 +46,7 @@ The browser walks the promotion and the next session (step J3). A run with two l
 | A connector outage is labelled with its pending, lost and retried events | Conectores (`/admin/connectors`)            | Browser: step 8                                                                                                                            |
 | A federated peer that times out is shown as partial                      | Inicio                                      | Browser: step 1b                                                                                                                           |
 | Quality findings are triaged by a person                                 | Controles de calidad (`/admin/assurance`)   | Browser: step 9                                                                                                                            |
-| An operator revokes an agent; its token stops working everywhere         | Equipo (`/admin/team`): "Revoke agent"      | Browser: step "J4 operator revokes an agent in the Web" (session state, claims and search refuse the token); API: `workspace-coordination` |
+| An operator revokes an agent; its token stops working everywhere         | Equipo (`/admin/team`): "Revocar agente"    | Browser: step "J4 operator revokes an agent in the Web" (session state, claims and search refuse the token); API: `workspace-coordination` |
 
 **Gap:** the team page's revocation section and button still read in English.
 

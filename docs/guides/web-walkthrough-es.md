@@ -71,11 +71,10 @@ La correspondencia entre cada paso, su página y la evidencia automática está 
 
 1. En **Conectores** (`/admin/connectors`), comprueba que cada conector muestra su estado y, si falló, los eventos pendientes, perdidos y reintentados.
 2. En **Controles de calidad** (`/admin/assurance`), cambia el estado de un hallazgo.
-3. En una sesión, crea un proceso de agente (o usa uno existente). Entra en **Equipo** (`/admin/team`) y localiza su credencial en «Token metadata / revocation».
-4. Pulsa **Revoke agent**.
+3. En una sesión, crea un proceso de agente (o usa uno existente). Entra en **Equipo** (`/admin/team`) y localiza su credencial en «Credenciales y revocación».
+4. Pulsa **Revocar agente**.
    - La fila pasa a `REVOKED`.
    - Si tienes el token de ese agente a mano, cualquier llamada con él a la API (sesión, reclamar trabajo, buscar) responde 401 o 403.
-   - Anota que este botón y el título de la sección siguen en inglés.
 
 ## Qué entregar al terminar
 
