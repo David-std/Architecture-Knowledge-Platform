@@ -1,7 +1,7 @@
 /**
  * S2.11: permission, freshness and trust filters constrain every candidate
  * that enters beyond the base exact/lexical/vector channels (graph traversal,
- * associative PPR, community routing, material-conflict counterparts and
+ * material-conflict counterparts and
  * context continuations), and a document the caller cannot see never
  * influences ranking or leaks its identity through a relation.
  *
@@ -268,58 +268,6 @@ async function seed(): Promise<void> {
     );
   }
 
-  // A derived community over the whole vault, including members the caller
-  // cannot see and a member from the foreign vault.
-  const communityRevisionId = randomUUID();
-  await db.pool.query(
-    `insert into community_index_revisions(
-       id,space_id,vault_id,scope_id,community_revision,graph_revision,
-       algorithm,algorithm_version,objective,resolution,random_seed,quality,
-       hierarchy,lifecycle,status,stale,activated_at,error
-     ) values($1,$2,$3,'expanded-scope',$4,$5,'TEST_CONTROLLED','1','CPM',1,7,1,
-              '{}'::jsonb,'DERIVED_INDEX','ACTIVE',false,now(),null)`,
-    [
-      communityRevisionId,
-      spaceId,
-      vaultId,
-      `${revision}:expanded-scope`,
-      revision,
-    ],
-  );
-  const communityMembers = [
-    "seed",
-    "visible",
-    "hiddenPath",
-    "invalid",
-    "stale",
-    "untrusted",
-    "foreign",
-  ] as const;
-  await db.pool.query(
-    `insert into community_index_communities(
-       revision_id,community_key,ordinal,member_count,summary,
-       summary_lifecycle,citable,support_set,hierarchy
-     ) values($1,'expanded-scope',0,$2,
-              'Panorama community for scope verification.',
-              'DERIVED_INDEX',false,$3::jsonb,'{}'::jsonb)`,
-    [
-      communityRevisionId,
-      communityMembers.length,
-      JSON.stringify({
-        documentIds: communityMembers.map((key) => docs[key].id),
-        relationKeys: [],
-      }),
-    ],
-  );
-  for (const key of communityMembers) {
-    await db.pool.query(
-      `insert into community_index_memberships(
-         revision_id,document_id,community_key,hierarchy
-       ) values($1,$2,'expanded-scope','{}'::jsonb)`,
-      [communityRevisionId, docs[key].id],
-    );
-  }
-
   for (const [id, email] of [
     [humanId, `${humanId}@example.test`],
     [otherId, `${otherId}@example.test`],
@@ -416,10 +364,6 @@ describe.skipIf(!databaseUrl)("expanded candidate scope (S2.11)", () => {
     ]);
     await db.pool.query(
       "delete from contradiction_clusters where space_id=$1",
-      [spaceId],
-    );
-    await db.pool.query(
-      "delete from community_index_revisions where space_id=$1",
       [spaceId],
     );
     await db.pool.query("delete from knowledge_relations where space_id=$1", [
@@ -653,7 +597,7 @@ describe.skipIf(!databaseUrl)("expanded candidate scope (S2.11)", () => {
     }
   });
 
-  it("builds associative PPR and community candidates only from visible, current, trusted members", async () => {
+  it("builds impact traversal candidates only from visible, current, trusted members", async () => {
     const base = {
       query: docs.seed.externalId,
       spaceId,
@@ -678,7 +622,7 @@ describe.skipIf(!databaseUrl)("expanded candidate scope (S2.11)", () => {
       "viaUntrusted",
     ] as const;
 
-    const associative = await queryKnowledge(db, base, {
+    const impact = await queryKnowledge(db, base, {
       ...scope,
       channels: ["exact", "graph"],
       plan: planQuery(base.query, {
@@ -686,70 +630,23 @@ describe.skipIf(!databaseUrl)("expanded candidate scope (S2.11)", () => {
         capabilities: { graphConsistent: true },
       }),
       graphPolicy: { maxHops: 3, directionPolicy: "both" },
-      retrievalPolicy: {
-        graphMode: "ASSOCIATIVE",
-        channels: { GRAPH_PPR: { enabled: true, weight: 1.1 } },
-      },
-      pprPolicy: {
-        restartProbability: 0.2,
-        maxIterations: 100,
-        maxNodes: 100,
-        minimumScore: 0,
-        perScopeCap: 20,
-      },
     });
-    const pprIds = associative
+    const graphIds = impact
       .filter((hit) =>
         (hit.fusionContributions ?? []).some(
-          (contribution) => contribution.channel === "graph-ppr",
+          (contribution) => contribution.channel === "graph",
         ),
       )
       .map((hit) => hit.documentId);
-    expect(pprIds).toContain(docs.visibleTail.id);
+    expect(graphIds).toContain(docs.visibleTail.id);
     for (const key of forbidden) {
-      expect(pprIds, key).not.toContain(docs[key].id);
+      expect(graphIds, key).not.toContain(docs[key].id);
       expect(
-        associative.map((hit) => hit.documentId),
+        impact.map((hit) => hit.documentId),
         key,
       ).not.toContain(docs[key].id);
     }
-    expectNoIdentity(associative, hiddenKeys);
-
-    for (const [intent, query] of [
-      ["CONCEPTUAL", docs.seed.externalId],
-      ["GLOBAL_SYNTHESIS", "panorama community scope verification"],
-    ] as const) {
-      const routed = await queryKnowledge(
-        db,
-        { ...base, query },
-        {
-          ...scope,
-          plan: planQuery(query, {
-            requestedIntent: intent,
-            capabilities: {
-              vectorAvailable: false,
-              graphConsistent: true,
-              communityAvailable: true,
-            },
-          }),
-          retrievalPolicy: {
-            channels: { COMMUNITY: { enabled: true, weight: 1.1 } },
-          },
-        },
-      );
-      const communityIds = routed
-        .filter((hit) =>
-          (hit.fusionContributions ?? []).some(
-            (contribution) => contribution.channel === "community",
-          ),
-        )
-        .map((hit) => hit.documentId);
-      expect(communityIds, intent).toContain(docs.visible.id);
-      for (const key of forbidden) {
-        expect(communityIds, `${intent}:${key}`).not.toContain(docs[key].id);
-      }
-      expectNoIdentity(routed, hiddenKeys);
-    }
+    expectNoIdentity(impact, hiddenKeys);
   });
 
   it("admits material-conflict counterparts only under the caller's path, freshness, vault, trust and screening policy", async () => {

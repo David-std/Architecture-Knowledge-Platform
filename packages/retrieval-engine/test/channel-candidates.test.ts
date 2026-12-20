@@ -20,12 +20,10 @@ function emptyRows(): CollectedChannelRows {
     lexicalChannelSelected: true,
     vector: [],
     vectorGenerationById: new Map(),
-    community: [],
     contextPack: [],
     raw: [],
     code: [],
     graph: [],
-    ppr: [],
     entityGraph: [],
   };
 }

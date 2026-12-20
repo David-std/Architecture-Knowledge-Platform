@@ -510,7 +510,7 @@ The rule is met, with about half the development effect.
 - **Entity graph:** a beta option per knowledge base, off by default, with the measured parameters (seeded from retrieved passages at weight 0.5). Beta is a label, not a separate code path.
 - **Document link graph:** kept for navigation, lineage, supersession, conflicts and impact analysis, and out of ordinary ranking, where the seventh sealed set showed lookup MRR 0.489 without it and 0.434 with it. Questions planned as impact analysis still traverse it, because there the relations are the answer.
 - **Federation:** kept, off unless configured. It is a reach feature: it extends a question to other nodes, and its effect on ranking has not been measured.
-- **Document communities, PageRank over documents and GLOBAL/DRIFT:** to be retired from retrieval. DRIFT communities showed no benefit in the seventh sealed set; PageRank over documents and GLOBAL were not measured on their own, and the removal waits for that measurement.
+- **Document communities, PageRank over documents and GLOBAL/DRIFT:** retired from retrieval. DRIFT communities showed no benefit in the seventh sealed set; PageRank over documents and GLOBAL were not measured on their own.
 
 ### Benchmark arms: Reader-informed ranking (design, not yet measured, 2026-12-20)
 

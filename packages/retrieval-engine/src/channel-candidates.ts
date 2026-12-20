@@ -1,10 +1,8 @@
 import type {
   ActiveEmbeddingGenerationDescriptor,
   RetrievalCandidate,
-  RetrievalPolicy,
 } from "@akp/retrieval";
 import type {
-  CommunityCandidateRow,
   DocumentChannelRow,
   ExactCandidateRow,
 } from "@akp/postgres";
@@ -15,7 +13,6 @@ import type {
   VectorSearchRow,
 } from "./channel-rows.js";
 import {
-  communityTruthRef,
   contextFragmentTruthRef,
   vectorTruthRef,
   type RetrievalTruthGuard,
@@ -32,12 +29,10 @@ export interface CollectedChannelRows {
     string,
     ActiveEmbeddingGenerationDescriptor
   >;
-  community: readonly CommunityCandidateRow[];
   contextPack: readonly DocumentChannelRow[];
   raw: readonly DocumentChannelRow[];
   code: readonly CodeChannelRow[];
   graph: readonly GraphCandidateRow[];
-  ppr: readonly RetrievalCandidate[];
   entityGraph: readonly RetrievalCandidate[];
 }
 
@@ -49,19 +44,16 @@ export interface CollectedChannelRows {
 export function channelRetrievalCandidates(
   spaceId: string,
   rows: CollectedChannelRows,
-  retrievalPolicy: RetrievalPolicy,
   truthGuard: RetrievalTruthGuard,
 ): RetrievalCandidate[] {
   const exact = { rows: rows.exact };
   const lexical = { rows: rows.lexical };
   const vector = { rows: rows.vector };
   const vectorGenerationById = rows.vectorGenerationById;
-  const communityCandidates = rows.community;
   const contextPack = { rows: rows.contextPack };
   const rawFallback = { rows: rows.raw };
   const codeFallback = { rows: rows.code };
   const graph = { rows: rows.graph };
-  const pprCandidates = rows.ppr;
   return [
     ...exact.rows.map((row, index) => ({
       candidateId: String(row.id),
@@ -143,40 +135,6 @@ export function channelRetrievalCandidates(
         ? `vector:transformed:${row.query_variant_kind}`
         : "vector",
     })),
-    ...communityCandidates.map((row, index) => ({
-      candidateId: String(row.id),
-      channel: "COMMUNITY" as const,
-      rank: index + 1,
-      rawScore: Number(row.orientation_score),
-      scopeId: spaceId,
-      documentId: String(row.id),
-      revision: String(row.document_revision),
-      supportSetId: `${row.community_revision}:${row.community_key}`,
-      trace: {
-        generation: {
-          kind: "COMMUNITY" as const,
-          id: row.community_revision,
-        },
-        ...(() => {
-          const truth = truthGuard.trace(
-            "COMMUNITY_REPORT",
-            communityTruthRef(row),
-          );
-          return truth
-            ? {
-                truthState: truth.state,
-                ...(truth.supportSetId
-                  ? { supportSetId: truth.supportSetId }
-                  : {}),
-              }
-            : {};
-        })(),
-      },
-      selectionReason:
-        retrievalPolicy.graphMode === "DRIFT"
-          ? "community:drift-routing"
-          : "community:global-routing",
-    })),
     ...contextPack.rows.map((row, index) => ({
       candidateId: String(row.id),
       channel: "CONTEXT_PACK" as const,
@@ -230,7 +188,6 @@ export function channelRetrievalCandidates(
       revision: row.candidateRevision,
       selectionReason: "graph:bounded-path",
     })),
-    ...pprCandidates,
     ...rows.entityGraph,
   ];
 }

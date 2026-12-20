@@ -10,7 +10,6 @@ import type { ChannelContext } from "./channel-context.js";
 import { graphSeedRanks } from "./channel-rows.js";
 import {
   collectCodeRows,
-  collectCommunityCandidates,
   collectContextPackRows,
   collectRawRows,
 } from "./document-channels.js";
@@ -23,7 +22,6 @@ import { fuseRetrievalCandidates } from "./fusion.js";
 import { collectGraphCandidates } from "./graph-channel.js";
 import { projectFusedHits } from "./hit-projection.js";
 import { collectExactRows, collectLexicalRows } from "./lexical-channel.js";
-import { expandAssociativeCandidates } from "./ppr-expansion.js";
 import { transformedRetrievalQueries } from "./query-variants.js";
 import {
   rankByReaderVerdicts,
@@ -136,9 +134,7 @@ export async function queryKnowledge(
     index,
     indexRevisionByVault,
     plan,
-    effectiveStrategy,
     retrievalPolicy,
-    effectiveCapabilities,
     graphPolicy,
     graphScopes,
     rawScopes,
@@ -170,7 +166,6 @@ export async function queryKnowledge(
     db,
     originalQuery: input.query,
     intent: plan.intent,
-    strategy: effectiveStrategy,
     spaceId,
     vaultIds,
     graphScopes,
@@ -207,42 +202,22 @@ export async function queryKnowledge(
     vector.rows.map((row) => String(row.id)),
   ]);
   const seedIds = seedRanks.map((seed) => seed.id);
-  const communityCandidates = await collectCommunityCandidates(
-    context,
-    {
-      retrievalPolicy,
-      capabilities: effectiveCapabilities,
-      seedIds,
-      graphScopes,
-    },
-    truth,
-  );
   const contextPack = await collectContextPackRows(context, truth);
   const rawFallback = await collectRawRows(context, rawScopes);
   const { codeFallback, codeCitationsByCandidate, codeSupportByCandidate } =
     await collectCodeRows(context);
-  const { graph, graphNodeById, graphProvenanceByCandidate } =
-    await collectGraphCandidates(context, seedIds, {
+  const { graph, graphProvenanceByCandidate } = await collectGraphCandidates(
+    context,
+    seedIds,
+    {
       spaceId,
       graphScopes,
       graphPolicy,
       allowedLifecycles,
       minimumTrust,
       pathAuthorizer: options.pathAuthorizer,
-    });
-  const pprCandidates = expandAssociativeCandidates({
-    spaceId,
-    retrievalPolicy,
-    graphPolicy,
-    graphRevisionValue: index.graph_revision,
-    graphProvenanceByCandidate,
-    graphNodeById,
-    exactRows: exact.rows,
-    lexicalRows: lexical.rows,
-    vectorRows: vector.rows,
-    options,
-  });
-
+    },
+  );
   const entityGraphCandidates = await collectEntityGraphCandidates(
     context,
     retrievalPolicy,
@@ -257,15 +232,12 @@ export async function queryKnowledge(
       lexicalChannelSelected: channels.has("lexical"),
       vector: vector.rows,
       vectorGenerationById: vector.generationById,
-      community: communityCandidates,
       contextPack: contextPack.rows,
       raw: rawFallback.rows,
       code: codeFallback.rows,
       graph: graph.rows,
-      ppr: pprCandidates,
       entityGraph: entityGraphCandidates,
     },
-    retrievalPolicy,
     truth,
   );
   const retrievalCandidates = options.decidedSourceKinds?.length
@@ -285,8 +257,6 @@ export async function queryKnowledge(
       retrievalCandidates,
       retrievalPolicy,
       graphRows: graph.rows,
-      communityCandidates,
-      communityPathScore: graphPolicy.decay,
       internalCandidateLimit,
     });
   if (fused.length === 0) {

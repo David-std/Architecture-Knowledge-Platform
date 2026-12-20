@@ -9,7 +9,6 @@ import {
   historicalVectorOrder,
   resolveAsOfContext,
   notifyAdmissionObservation,
-  activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
   vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
@@ -293,11 +292,6 @@ export function registerSearchRoutes(
           db,
           requestedSpace,
           vaultIds,
-        ),
-        communityAvailable: await activeCommunityIndexAvailable(
-          db,
-          requestedSpace,
-          indexRows,
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,

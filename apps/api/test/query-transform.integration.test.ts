@@ -190,7 +190,6 @@ async function cleanup(db: Postgres, value: Fixture): Promise<void> {
 const capabilities = {
   vectorAvailable: false,
   graphConsistent: false,
-  communityAvailable: false,
   rawAllowed: false,
   codeAdapterAvailable: false,
   contextPackAvailable: false,

@@ -11,20 +11,15 @@ export interface BenchmarkConfiguration {
   channels: readonly BenchmarkChannel[];
   allowVectorForBenchmark?: boolean;
   deterministicRerank?: boolean;
-  /** Execute the authorized ASSOCIATIVE graph strategy with GRAPH_PPR. */
-  associativePpr?: boolean;
-  /** Execute GLOBAL routing over the versioned Leiden community index. */
-  communityGlobal?: boolean;
-  /** Execute seed-oriented DRIFT routing over the versioned community index. */
-  communityDrift?: boolean;
   /** Optional deterministic query-decomposition evaluation. */
   queryDecomposition?: boolean;
 }
 
 /**
  * Canonical retrieval configurations. Keep this list as data so API, CLI and
- * offline evaluators cannot silently drift apart. Runtime-capability variants
- * such as PPR must be explicitly flagged rather than inferred from their name.
+ * offline evaluators cannot silently drift apart. Variants that
+ * change more than the channels are explicitly flagged, not inferred from
+ * their name.
  */
 export const V03_RETRIEVAL_BASELINE = Object.freeze({
   tag: "v0.3.0",
@@ -90,24 +85,6 @@ const RETRIEVAL_BENCHMARK_MATRIX_SOURCE: readonly BenchmarkConfiguration[] = [
     name: "lexical+vector+graph",
     channels: ["lexical", "vector", "graph"],
     allowVectorForBenchmark: true,
-  },
-  {
-    name: "lexical+vector+graph+ppr",
-    channels: ["lexical", "vector", "graph"],
-    allowVectorForBenchmark: true,
-    associativePpr: true,
-  },
-  {
-    name: "lexical+vector+graph+community-drift",
-    channels: ["lexical", "vector", "graph"],
-    allowVectorForBenchmark: true,
-    communityDrift: true,
-  },
-  {
-    name: "lexical+vector+graph+community-global",
-    channels: ["lexical", "vector", "graph"],
-    allowVectorForBenchmark: true,
-    communityGlobal: true,
   },
   {
     name: "lexical+vector+query-decomposition",

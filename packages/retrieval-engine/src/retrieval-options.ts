@@ -2,7 +2,6 @@ import type { ReaderRankingMode, SearchHit } from "@akp/contracts";
 import type {
   BoundedCrossEncoderPort,
   EvidenceRetrievalStageSnapshot,
-  PersonalizedPageRankPolicy,
   QueryEmbeddingService,
   QueryPlan,
   QueryPlannerCapabilities,
@@ -42,10 +41,6 @@ export interface RetrievalExecutionOptions {
   /** Runtime capability snapshot. Production callers must provide all fields. */
   plannerCapabilities?: Partial<QueryPlannerCapabilities>;
   graphPolicy?: Partial<GraphTraversalPolicy>;
-  /** Optional associative expansion policy; disabled unless GRAPH_PPR is enabled. */
-  pprPolicy?: Partial<PersonalizedPageRankPolicy>;
-  /** Cooperative cancellation seam for bounded PPR work. */
-  pprShouldCancel?: () => boolean;
   graphScopes?: Array<{ vaultId: string; pathPrefix: string | null }>;
   /** Authorized source/resource path scopes. Production callers pass these explicitly. */
   rawScopes?: Array<{ vaultId: string; pathPrefix: string | null }>;

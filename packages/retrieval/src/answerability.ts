@@ -323,8 +323,7 @@ function supportReasonForCandidate(
     passage.supported &&
     (hit.fusionContributions ?? []).some(
       (contribution) =>
-        contribution.channel === "graph" ||
-        contribution.channel === "graph-ppr",
+        contribution.channel === "graph",
     )
   ) {
     return passage.reason;

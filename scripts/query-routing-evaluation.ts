@@ -3,8 +3,8 @@
  *
  * Reports, per question class and per capability profile: routing accuracy,
  * the intents chosen, the channels each class gets, a planned-cost proxy
- * (channels + graph hops + one for a community strategy) and how many plans
- * drop a channel the set declares as required. It runs the planner only; no
+ * (channels + graph hops) and how many plans drop a channel the set declares
+ * as required. It runs the planner only; no
  * database or model is needed.
  *
  *   tsx scripts/query-routing-evaluation.ts \
@@ -38,7 +38,6 @@ const PROFILES: Record<string, Partial<QueryPlannerCapabilities>> = {
   full: {
     vectorAvailable: true,
     graphConsistent: true,
-    communityAvailable: true,
     rawAllowed: true,
     codeAdapterAvailable: true,
     contextPackAvailable: true,
@@ -66,11 +65,7 @@ export function scoreRouting(pack: RoutingPack) {
         correct: accepted.includes(plan.intent),
         multiHop: plan.shape.multiHop,
         channels: plan.channels,
-        strategy: plan.strategy,
-        cost:
-          plan.channels.length +
-          plan.maxGraphHops +
-          (plan.strategy === "LOCAL" ? 0 : 1),
+        cost: plan.channels.length + plan.maxGraphHops,
         missingRequired: required.filter(
           (channel) => !plan.channels.includes(channel),
         ),

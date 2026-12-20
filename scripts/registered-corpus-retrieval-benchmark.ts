@@ -14,7 +14,6 @@ import {
 } from "../packages/evaluation/src/index.js";
 import {
   buildEmbeddingIndex,
-  rebuildCommunityIndex,
 } from "../packages/indexing/src/index.js";
 import {
   assertSyntheticFixtureDatabaseSafety,
@@ -140,7 +139,6 @@ type StorageSnapshot = {
   documentsBytes: number;
   unitsBytes: number;
   relationsBytes: number;
-  communityBytes: number;
   embeddingsBytes: number;
 };
 
@@ -235,11 +233,6 @@ async function storageSnapshot(db: Postgres): Promise<StorageSnapshot> {
       pg_total_relation_size('public.knowledge_documents'::regclass)::bigint documents_bytes,
       pg_total_relation_size('public.knowledge_units'::regclass)::bigint units_bytes,
       pg_total_relation_size('public.knowledge_relations'::regclass)::bigint relations_bytes,
-      (
-        pg_total_relation_size('public.community_index_revisions'::regclass) +
-        pg_total_relation_size('public.community_index_communities'::regclass) +
-        pg_total_relation_size('public.community_index_memberships'::regclass)
-      )::bigint community_bytes,
       pg_total_relation_size('public.unit_embeddings'::regclass)::bigint embeddings_bytes
     `,
   );
@@ -249,7 +242,6 @@ async function storageSnapshot(db: Postgres): Promise<StorageSnapshot> {
     documentsBytes: numeric(row.documents_bytes),
     unitsBytes: numeric(row.units_bytes),
     relationsBytes: numeric(row.relations_bytes),
-    communityBytes: numeric(row.community_bytes),
     embeddingsBytes: numeric(row.embeddings_bytes),
   };
 }
@@ -259,7 +251,6 @@ function storageDelta(after: StorageSnapshot, before: StorageSnapshot) {
     documentsBytes: after.documentsBytes - before.documentsBytes,
     unitsBytes: after.unitsBytes - before.unitsBytes,
     relationsBytes: after.relationsBytes - before.relationsBytes,
-    communityBytes: after.communityBytes - before.communityBytes,
     embeddingsBytes: after.embeddingsBytes - before.embeddingsBytes,
   };
   for (const [name, value] of Object.entries(delta)) {
@@ -277,10 +268,6 @@ function resourceRequirements(configuration: BenchmarkConfiguration) {
     typedGraph: configuration.channels.includes("graph"),
     contextPack: configuration.channels.includes("context-pack"),
     rerank: Boolean(configuration.deterministicRerank),
-    associativePpr: Boolean(configuration.associativePpr),
-    community:
-      Boolean(configuration.communityGlobal) ||
-      Boolean(configuration.communityDrift),
     queryDecomposition: Boolean(configuration.queryDecomposition),
   };
 }
@@ -624,22 +611,6 @@ async function seedUnitizedCorpus(
   return unitsByDocument;
 }
 
-async function buildCommunityIndexes(
-  db: Postgres,
-  manifest: ResolvedManifest,
-  fixture: Fixture,
-): Promise<void> {
-  for (const vault of manifest.vaults) {
-    const vaultId = fixture.vaultIds.get(vault.id);
-    if (!vaultId) throw new Error(`Missing vault mapping for ${vault.id}`);
-    await rebuildCommunityIndex(db, {
-      spaceId: fixture.spaceId,
-      vaultId,
-      graphRevision: fixture.corpusRevision,
-    });
-  }
-}
-
 async function cleanupCorpus(db: Postgres, fixture: Fixture): Promise<void> {
   const vaultIds = [...fixture.vaultIds.values()];
   await db.pool.query("delete from knowledge_relations where space_id=$1", [
@@ -688,9 +659,6 @@ function benchmarkConfigurations(): BenchmarkConfiguration[] {
     "context-pack+lexical+graph",
     "full-hybrid-rrf",
     "full-hybrid+rerank",
-    "lexical+vector+graph+ppr",
-    "lexical+vector+graph+community-drift",
-    "lexical+vector+graph+community-global",
     "lexical+vector+query-decomposition",
   ]);
   return RETRIEVAL_BENCHMARK_MATRIX.filter((configuration) =>
@@ -761,34 +729,6 @@ async function executeCase(
     channels: [...configuration.channels],
     allowVectorForBenchmark: Boolean(configuration.allowVectorForBenchmark),
     deterministicRerank: Boolean(configuration.deterministicRerank),
-    ...(configuration.associativePpr
-      ? {
-          retrievalPolicy: {
-            graphMode: "ASSOCIATIVE" as const,
-            channels: {
-              GRAPH_PPR: { enabled: true, weight: 1.1 },
-            },
-          },
-        }
-      : configuration.communityDrift
-        ? {
-            retrievalPolicy: {
-              graphMode: "DRIFT" as const,
-              channels: {
-                COMMUNITY: { enabled: true, weight: 1.1 },
-              },
-            },
-          }
-        : configuration.communityGlobal
-          ? {
-              retrievalPolicy: {
-                graphMode: "GLOBAL" as const,
-                channels: {
-                  COMMUNITY: { enabled: true, weight: 1.1 },
-                },
-              },
-            }
-          : {}),
     ...(configuration.queryDecomposition
       ? { queryTransformer: new DeterministicQueryDecomposer() }
       : {}),
@@ -1708,8 +1648,6 @@ async function main(): Promise<void> {
     const storageBeforeFixture = await storageSnapshot(db);
     await seedCorpus(db, dataset.manifest, fixture);
     const storageAfterFixture = await storageSnapshot(db);
-    await buildCommunityIndexes(db, dataset.manifest, fixture);
-    const storageAfterCommunities = await storageSnapshot(db);
     await adapter.load();
     const generations = await buildRealEmbeddings(
       db,
@@ -1885,19 +1823,14 @@ async function main(): Promise<void> {
       storageAfterFixture,
       storageBeforeFixture,
     );
-    const communityStorage = storageDelta(
-      storageAfterCommunities,
-      storageAfterFixture,
-    );
     const embeddingStorage = storageDelta(
       storageAfterEmbeddings,
-      storageAfterCommunities,
+      storageAfterFixture,
     );
     const storageComponents = {
       corpusDocumentsAndUnits:
         fixtureStorage.documentsBytes + fixtureStorage.unitsBytes,
       typedGraphRelations: fixtureStorage.relationsBytes,
-      communityIndex: communityStorage.communityBytes,
       vectorIndex: embeddingStorage.embeddingsBytes,
     };
     const attributedStorageBytes = (
@@ -1907,8 +1840,7 @@ async function main(): Promise<void> {
       return (
         storageComponents.corpusDocumentsAndUnits +
         (requirements.typedGraph ? storageComponents.typedGraphRelations : 0) +
-        (requirements.vector ? storageComponents.vectorIndex : 0) +
-        (requirements.community ? storageComponents.communityIndex : 0)
+        (requirements.vector ? storageComponents.vectorIndex : 0)
       );
     };
 
@@ -1920,14 +1852,6 @@ async function main(): Promise<void> {
         configuration: "lexical+vector+graph",
       },
       { stage: "ADD_RERANK", configuration: "full-hybrid+rerank" },
-      {
-        stage: "ADD_PPR",
-        configuration: "lexical+vector+graph+ppr",
-      },
-      {
-        stage: "ADD_COMMUNITY",
-        configuration: "lexical+vector+graph+community-global",
-      },
     ] as const;
     const ablationEntries = ablationStages.map((entry, index) => {
       const run = runs.find(

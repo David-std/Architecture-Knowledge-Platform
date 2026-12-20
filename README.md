@@ -32,7 +32,6 @@ The current system (2026-12-19). Tags give each part's status: `default` is on w
                                                 │
     exact + lexical (default) · vector E5 (optional, measured) · code graph (optional)
     entity graph (beta, optional, off; measured) · document relations (impact analysis only)
-    PPR / communities (optional, off; being retired)
     visual page channel (optional, off; unmeasured) · raw/source fallback
                                                 │
                  truth / lifecycle / freshness validation before fusion
@@ -60,7 +59,7 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Specialized Epistemic, Software Catalog, Code, Runtime, Temporal, Work and Community graph domains instead of one ambiguous everything-graph.
 - Deterministic code intelligence through a bounded Graphify adapter, plus symbol, path, callers/callees, impact, change-impact, test and evidence queries.
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
-- Optional community/PPR/global/DRIFT retrieval, reranking and query transformations behind explicit policy and benchmark gates; communities and PPR are being retired, and BGE reranking stays off.
+- Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
 - Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.

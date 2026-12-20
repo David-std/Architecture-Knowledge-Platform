@@ -62,7 +62,6 @@ export interface RetrievalQueryTraceRecord {
   originalQuery: string;
   originalQueryHash: string;
   intent: string;
-  strategy: string;
   transformerId: string;
   transformKind: string;
   /** jsonb array of the variants. */
@@ -85,11 +84,11 @@ export async function recordRetrievalQueryTrace(
     `
       insert into retrieval_query_traces(
         space_id,actor_id,trace_id,original_query,original_query_hash,
-        intent,strategy,transformer_id,transform_kind,variants,variant_count,
+        intent,transformer_id,transform_kind,variants,variant_count,
         assisted_channels,vault_ids,scope,truth_snapshot
       ) values(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::text[],$13::uuid[],
-        $14::jsonb,$15::jsonb
+        $1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::text[],$12::uuid[],
+        $13::jsonb,$14::jsonb
       )
       returning id
       `,
@@ -100,7 +99,6 @@ export async function recordRetrievalQueryTrace(
       record.originalQuery,
       record.originalQueryHash,
       record.intent,
-      record.strategy,
       record.transformerId,
       record.transformKind,
       record.variantsJson,

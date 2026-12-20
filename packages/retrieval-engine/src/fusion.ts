@@ -12,7 +12,6 @@ import {
 } from "@akp/retrieval";
 import {
   readDocumentUnitCounts,
-  type CommunityCandidateRow,
   type KnowledgeRetrievalScope,
   type Postgres,
 } from "@akp/postgres";
@@ -21,8 +20,7 @@ import { UUID_PATTERN } from "./scope-policy.js";
 
 /**
  * Fuses the channel candidates of one request: reciprocal rank fusion of the
- * direct channels, graph and DRIFT community relevance propagated from each
- * path's seed, then the optional document-length prior. The bounded pool
+ * direct channels, graph relevance propagated from each path's seed, then the optional document-length prior. The bounded pool
  * keeps the first `internalCandidateLimit` fused items plus the supplemental
  * recall items (assertion and bounded unit recall) that fell below them.
  */
@@ -32,9 +30,6 @@ export async function fuseRetrievalCandidates(input: {
   retrievalCandidates: readonly RetrievalCandidate[];
   retrievalPolicy: RetrievalPolicy;
   graphRows: readonly GraphCandidateRow[];
-  communityCandidates: readonly CommunityCandidateRow[];
-  /** Graph decay, the propagated weight of a community co-member. */
-  communityPathScore: number;
   internalCandidateLimit: number;
 }) {
   const {
@@ -42,29 +37,18 @@ export async function fuseRetrievalCandidates(input: {
     retrievalScope,
     retrievalCandidates,
     retrievalPolicy,
-    communityCandidates,
     internalCandidateLimit,
   } = input;
-  const graph = { rows: input.graphRows };
-  const graphPolicy = { decay: input.communityPathScore };
   const fusionProjection =
     projectUnitAwareFusionCandidates(retrievalCandidates);
   // The graph does not vote as an independent ranked list: under RRF any
   // second vote outweighs a first place in one channel, so every neighbor of
   // a weak match would outrank a strong direct match. Graph relevance is
-  // propagated from the fused direct score of each path's seed instead, and
-  // so are DRIFT communities, whose members are one hop from each retrieved
-  // member. GLOBAL communities have no seed and still form a ranked list.
+  // propagated from the fused direct score of each path's seed instead.
   const rankedChannels = retrievalCandidatesToRankedChannels(
     fusionProjection.candidates,
     retrievalPolicy,
-  ).filter(
-    (channel) =>
-      channel.channel !== "graph" &&
-      !(
-        channel.channel === "community" && retrievalPolicy.graphMode === "DRIFT"
-      ),
-  );
+  ).filter((channel) => channel.channel !== "graph");
   const fusionTarget = (fusionId: string) => {
     const target = fusionProjection.targetsByFusionId.get(fusionId);
     if (!target) throw new Error("FUSION_TARGET_MISSING");
@@ -85,22 +69,7 @@ export async function fuseRetrievalCandidates(input: {
             ? (retrievalPolicy.channels.GRAPH_TYPED.weight ?? 1)
             : 0,
           reason: "graph:bounded-path",
-          paths: graph.rows.flatMap((row) => row.provenance),
-        },
-        {
-          // A community co-member is one hop from each retrieved member.
-          channel: "community",
-          weight: retrievalPolicy.channels.COMMUNITY.enabled
-            ? (retrievalPolicy.channels.COMMUNITY.weight ?? 1)
-            : 0,
-          reason: "community:drift-routing",
-          paths: communityCandidates.flatMap((row) =>
-            (row.seed_document_ids ?? []).map((seed) => ({
-              seedDocumentId: String(seed),
-              targetDocumentId: String(row.id),
-              graphScore: graphPolicy.decay,
-            })),
-          ),
+          paths: input.graphRows.flatMap((row) => row.provenance),
         },
       ],
     });

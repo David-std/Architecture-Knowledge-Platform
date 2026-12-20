@@ -42,9 +42,7 @@ export interface AdmissionObservation {
         | "lexical"
         | "vector"
         | "graph"
-        | "graph-ppr"
-        | "entity-graph"
-        | "community";
+        | "entity-graph";
       rank: number;
     }>;
     passageSupportReason: string | null;
@@ -78,9 +76,7 @@ const TRACEABLE_CHANNELS = [
   "lexical",
   "vector",
   "graph",
-  "graph-ppr",
   "entity-graph",
-  "community",
 ] as const;
 type TraceableChannel = (typeof TRACEABLE_CHANNELS)[number];
 

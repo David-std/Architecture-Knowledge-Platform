@@ -17,7 +17,7 @@ const benchmarkConfiguration = (name: string) => {
 };
 
 describe("retrieval benchmark matrix", () => {
-  it("contains the auditable retrieval configurations including real PPR", () => {
+  it("contains the auditable retrieval configurations and no retired mode", () => {
     expect(RETRIEVAL_BENCHMARK_MATRIX.map(({ name }) => name)).toEqual([
       "context-pack-only",
       "exact+lexical",
@@ -31,12 +31,9 @@ describe("retrieval benchmark matrix", () => {
       "full-hybrid-rrf",
       "full-hybrid+rerank",
       "lexical+vector+graph",
-      "lexical+vector+graph+ppr",
-      "lexical+vector+graph+community-drift",
-      "lexical+vector+graph+community-global",
       "lexical+vector+query-decomposition",
     ]);
-    expect(RETRIEVAL_BENCHMARK_MATRIX).toHaveLength(16);
+    expect(RETRIEVAL_BENCHMARK_MATRIX).toHaveLength(13);
     expect(
       RETRIEVAL_BENCHMARK_MATRIX.filter(({ channels }) =>
         channels.includes("vector"),
@@ -57,30 +54,6 @@ describe("retrieval benchmark matrix", () => {
     ).toMatchObject({
       channels: ["lexical", "vector", "graph"],
       allowVectorForBenchmark: true,
-    });
-    expect(
-      RETRIEVAL_BENCHMARK_MATRIX.find(
-        ({ name }) => name === "lexical+vector+graph+ppr",
-      ),
-    ).toMatchObject({
-      associativePpr: true,
-      channels: ["lexical", "vector", "graph"],
-    });
-    expect(
-      RETRIEVAL_BENCHMARK_MATRIX.find(
-        ({ name }) => name === "lexical+vector+graph+community-drift",
-      ),
-    ).toMatchObject({
-      communityDrift: true,
-      channels: ["lexical", "vector", "graph"],
-    });
-    expect(
-      RETRIEVAL_BENCHMARK_MATRIX.find(
-        ({ name }) => name === "lexical+vector+graph+community-global",
-      ),
-    ).toMatchObject({
-      communityGlobal: true,
-      channels: ["lexical", "vector", "graph"],
     });
     expect(
       RETRIEVAL_BENCHMARK_MATRIX.find(

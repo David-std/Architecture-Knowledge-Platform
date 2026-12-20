@@ -121,7 +121,6 @@ flowchart TD
   Planner --> Code["Code / symbol<br/>optional per project"]
   Planner --> Graph["Typed document graph<br/>impact analysis only"]
   Planner --> Entity["Entity graph (beta)<br/>optional, off; measured"]
-  Planner --> Community["PPR / community / GLOBAL / DRIFT<br/>optional, off; being retired"]
   Planner --> Visual["Visual page (SigLIP)<br/>optional, off; unmeasured"]
   Planner --> Raw["Raw/source fallback"]
   Exact --> Truth["Lifecycle + support + truth + freshness validation"]
@@ -130,7 +129,6 @@ flowchart TD
   Code --> Truth
   Graph --> Truth
   Entity --> Truth
-  Community --> Truth
   Visual --> Truth
   Raw --> Truth
   Truth --> Fusion["Weighted RRF + graph propagation<br/>+ document length prior 0.2 (default, measured)"]
@@ -143,7 +141,7 @@ flowchart TD
 
 The entity graph channel (beta, off by default per knowledge base) links the question and the first retrieved passages to extracted entities and ranks passages by PPR over entity–passage edges. Document relations are traversed only for questions planned as impact analysis.
 
-Authorization constrains candidate generation before graph/vector/community expansion. Truth-valid retrieval rejects stale or unsupported derived candidates before they can displace valid candidates during fusion or reranking. Optional channels may degrade independently, but they cannot resurrect candidates rejected by authorization, lifecycle, temporal or support policy.
+Authorization constrains candidate generation before graph/vector expansion. Truth-valid retrieval rejects stale or unsupported derived candidates before they can displace valid candidates during fusion or reranking. Optional channels may degrade independently, but they cannot resurrect candidates rejected by authorization, lifecycle, temporal or support policy.
 
 ## Workspace coordination and promotion
 

@@ -13,7 +13,6 @@ import {
   UUID_PATTERN,
   evidenceLocatorAllowed,
   sanitizeEvidenceLocator,
-  activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
   vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
@@ -423,11 +422,6 @@ export function registerContextRoutes(
           db,
           requestedSpace,
           vaultIds,
-        ),
-        communityAvailable: await activeCommunityIndexAvailable(
-          db,
-          requestedSpace,
-          indexRows,
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
@@ -936,8 +930,7 @@ export function registerContextRoutes(
             hits.some((hit) =>
               (hit.fusionContributions ?? []).some(
                 (contribution) =>
-                  contribution.channel === "graph" ||
-                  contribution.channel === "graph-ppr",
+                  contribution.channel === "graph",
               ),
             )),
         comparisonHits: answerabilityPool,

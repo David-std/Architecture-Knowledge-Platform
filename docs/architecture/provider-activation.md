@@ -22,8 +22,6 @@ A counter holds only the class, a provider label and the outcome. A label must b
 | `query-transform` | API, as `translation` for the other query transformers                                                                                              | transformer name                                                                                     |
 | `reranker`        | API, per retrieval pass that runs the bounded cross-encoder; `FAILED` and `FALLBACK` when it errors and fused order is kept                         | `local-bge-reranker-v2-m3-relevance`                                                                 |
 | `graph`           | API, per retrieval pass that runs the graph channel                                                                                                 | `graph`                                                                                              |
-| `community`       | API, per retrieval pass that runs community routing                                                                                                 | `community`                                                                                          |
-| `ppr`             | API, per graph channel run that seeds Personalized PageRank                                                                                         | `personalized-pagerank`                                                                              |
 | `entity-graph` | API, per retrieval pass that runs the entity graph channel (beta) | `entity-graph` |
 | `federation`      | API, per retrieval pass over more than one authorized vault                                                                                         | `multi-vault`                                                                                        |
 | `code-graph`      | API when the `code` channel reads a project's CODE graph; worker per Graphify refresh                                                               | `project-code-graph`, `graphify`                                                                     |
@@ -73,8 +71,6 @@ Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs 
 | reranker        | local-bge-reranker-v2-m3-relevance | NO             |
 | vector          | local-embeddings                   | NO             |
 | graph           | graph                              | DATA_DEPENDENT |
-| community       | community                          | DATA_DEPENDENT |
-| ppr             | personalized-pagerank              | DATA_DEPENDENT |
 | entity-graph | entity-graph | NO |
 | federation      | multi-vault                        | DATA_DEPENDENT |
 | federation      | context-fabric-remote-query        | NO             |
@@ -82,6 +78,6 @@ Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs 
 | model-route     | local-answer-writer                | NO             |
 | model-route     | model-role-policies                | NO             |
 
-Every optional provider is off unless a deployment configures it. The two `NOT_QUERIED` rows are settled by the default extractor image rather than by configuration: `apps/extractor/Dockerfile` installs `tesseract-ocr` and runs `uv sync --locked --no-dev` without extras, so Tesseract OCR is available and Docling is not installed (`DEPENDENCY_NOT_INSTALLED:docling`) until an operator builds with the `docling-cpu` extra. Marker and Chunkr no longer exist (S4.6). Graph, community, PPR and multi-vault federation have no switch of their own; whether a deployment uses them is what its counters show.
+Every optional provider is off unless a deployment configures it. The two `NOT_QUERIED` rows are settled by the default extractor image rather than by configuration: `apps/extractor/Dockerfile` installs `tesseract-ocr` and runs `uv sync --locked --no-dev` without extras, so Tesseract OCR is available and Docling is not installed (`DEPENDENCY_NOT_INSTALLED:docling`) until an operator builds with the `docling-cpu` extra. Marker and Chunkr no longer exist (S4.6). Graph and multi-vault federation have no switch of their own; whether a deployment uses them is what its counters show.
 
 No team deployment's counters are recorded here: no deployment's operator health was read for this record. A deployment that needs the S4.2 record runs the command above and keeps its output.

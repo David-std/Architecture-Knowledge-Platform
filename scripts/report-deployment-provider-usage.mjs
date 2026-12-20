@@ -213,18 +213,6 @@ export function configuredProviders(env, extractor) {
       detail: "data-dependent: used when a question is planned as impact analysis",
     },
     {
-      capability: "community",
-      provider: "community",
-      configured: "DATA_DEPENDENT",
-      detail: "data-dependent: requires a built community index",
-    },
-    {
-      capability: "ppr",
-      provider: "personalized-pagerank",
-      configured: "DATA_DEPENDENT",
-      detail: "data-dependent: runs inside the graph channel with seeds",
-    },
-    {
       capability: "entity-graph",
       provider: "entity-graph",
       configured: yes(enabled(env, "AKP_ENTITY_GRAPH_ENABLED")),

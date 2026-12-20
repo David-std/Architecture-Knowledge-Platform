@@ -101,7 +101,6 @@ function capabilities(intent: QueryIntent) {
   return {
     vectorAvailable: intent === "COMPARISON",
     graphConsistent: intent === "IMPACT_ANALYSIS",
-    communityAvailable: false,
     rawAllowed: intent === "SOURCE_VERIFICATION",
     codeAdapterAvailable: intent === "PROJECT_CODE",
     contextPackAvailable: true,

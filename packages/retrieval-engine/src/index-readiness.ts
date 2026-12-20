@@ -8,7 +8,6 @@ import {
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
-  readActiveCommunityGraphRevisions,
   readCurrentActiveEmbeddingGenerations,
   readDistinctActiveEmbeddingConfigurations,
   type ActiveEmbeddingGenerationRow,
@@ -223,7 +222,6 @@ export function plannerCapabilitiesForIndex(
   index: Record<string, unknown> | undefined,
   policy: {
     vectorProviderAvailable: boolean;
-    communityAvailable?: boolean;
     rawAllowed: boolean;
     codeAdapterAvailable: boolean;
   },
@@ -233,7 +231,6 @@ export function plannerCapabilitiesForIndex(
       policy.vectorProviderAvailable &&
       revisionIsCurrent(index, "vector_revision"),
     graphConsistent: revisionIsCurrent(index, "graph_revision"),
-    communityAvailable: policy.communityAvailable === true,
     rawAllowed: policy.rawAllowed,
     codeAdapterAvailable: policy.codeAdapterAvailable,
     contextPackAvailable: revisionIsCurrent(index, "context_pack_revision"),
@@ -317,42 +314,6 @@ export function channelAllowedByCapabilities(
       return capabilities.codeAdapterAvailable;
     case "context-pack":
       return capabilities.contextPackAvailable;
-  }
-}
-export async function activeCommunityIndexAvailable(
-  db: Postgres,
-  spaceId: string,
-  indexRows: readonly IndexRevisionRow[],
-): Promise<boolean> {
-  const expected = indexRows
-    .map((row) => ({
-      vaultId: String(row.vault_id ?? ""),
-      corpusRevision: String(row.corpus_revision ?? ""),
-      graphRevision: String(row.graph_revision ?? ""),
-    }))
-    .filter(
-      (row) =>
-        row.vaultId &&
-        row.corpusRevision &&
-        row.graphRevision &&
-        row.corpusRevision === row.graphRevision,
-    );
-  if (expected.length !== indexRows.length || expected.length === 0) {
-    return false;
-  }
-  try {
-    const active = await readActiveCommunityGraphRevisions(db, {
-      spaceId,
-      vaultIds: expected.map((row) => row.vaultId),
-    });
-    const byVault = new Map(
-      active.map((row) => [String(row.vault_id), String(row.graph_revision)]),
-    );
-    return expected.every(
-      (row) => byVault.get(row.vaultId) === row.graphRevision,
-    );
-  } catch {
-    return false;
   }
 }
 /**

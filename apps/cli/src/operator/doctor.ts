@@ -1106,7 +1106,7 @@ export async function runDoctor(
   );
 
   checks.push(
-    await safeCheck("community-ppr", "Community/PPR status", async () => {
+    await safeCheck("community-index", "Community index", async () => {
       const result = await db.pool.query<{
         total: number;
         active: number;
@@ -1121,8 +1121,8 @@ export async function runDoctor(
       );
       const row = result.rows[0]!;
       return {
-        id: "community-ppr",
-        label: "Community/PPR status",
+        id: "community-index",
+        label: "Community index",
         status:
           row.failed > 0
             ? "FAIL"
@@ -1137,9 +1137,9 @@ export async function runDoctor(
             : row.stale > 0
               ? "Stale community revisions are present."
               : row.total === 0
-                ? "No community index revision is present; PPR has no durable job state."
-                : "Community revisions are healthy; PPR is evaluated on demand.",
-        details: { ...row, pprMode: "ON_DEMAND_NO_DURABLE_JOB_STATE" },
+                ? "No community index revision is present."
+                : "Community revisions are healthy.",
+        details: { ...row },
       };
     }),
   );

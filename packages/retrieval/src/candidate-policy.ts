@@ -8,9 +8,7 @@ export type RetrievalCandidateChannel =
   | "NEURAL_SPARSE"
   | "LATE_INTERACTION"
   | "GRAPH_TYPED"
-  | "GRAPH_PPR"
   | "ENTITY_GRAPH"
-  | "COMMUNITY"
   | "CODE"
   | "TEMPORAL"
   | "RAW"
@@ -42,7 +40,6 @@ export interface RetrievalPolicy {
   fusion: "RRF" | "WEIGHTED_RRF";
   reranker?: string;
   truthValidation: "STRICT" | "BEST_EFFORT";
-  graphMode?: "LOCAL" | "GLOBAL" | "DRIFT" | "ASSOCIATIVE";
   contextLevel: "L0" | "L1" | "L2" | "L3";
   /**
    * Strength of the correction for documents split into many more units than
@@ -68,9 +65,7 @@ export const RETRIEVAL_CANDIDATE_CHANNELS: readonly RetrievalCandidateChannel[] 
     "NEURAL_SPARSE",
     "LATE_INTERACTION",
     "GRAPH_TYPED",
-    "GRAPH_PPR",
     "ENTITY_GRAPH",
-    "COMMUNITY",
     "CODE",
     "TEMPORAL",
     "RAW",
@@ -89,12 +84,10 @@ const DEFAULT_CHANNELS: Record<
   // Planned only for impact analysis, where the relations are the answer. It
   // scales relevance propagated from each path's seed, not a ranked list.
   GRAPH_TYPED: { enabled: true, weight: 1.4 },
-  GRAPH_PPR: { enabled: false, weight: 1 },
   // Beta, off by default: its sealed gain is on multi-document questions only
   // (rag-capability-review.md, ninth sealed set). Enabled per knowledge base,
   // or by AKP_ENTITY_GRAPH_ENABLED for benchmarks.
   ENTITY_GRAPH: { enabled: false, weight: 1 },
-  COMMUNITY: { enabled: false, weight: 1 },
   CODE: { enabled: true, weight: 1.2 },
   TEMPORAL: { enabled: false, weight: 1 },
   RAW: { enabled: true, weight: 1.2 },
@@ -107,7 +100,6 @@ export const DEFAULT_RETRIEVAL_POLICY: RetrievalPolicy = {
   maxCandidatesPerChannel: 1000,
   fusion: "WEIGHTED_RRF",
   truthValidation: "STRICT",
-  graphMode: "LOCAL",
   // Compatibility default for the current bounded full-context assembler.
   // Progressive L0-L3 assembly semantics are governed by the context assembly policy.
   contextLevel: "L2",
@@ -136,9 +128,7 @@ const CANDIDATE_TO_RRF_CHANNEL: Record<RetrievalCandidateChannel, string> = {
   NEURAL_SPARSE: "neural-sparse",
   LATE_INTERACTION: "late-interaction",
   GRAPH_TYPED: "graph",
-  GRAPH_PPR: "graph-ppr",
   ENTITY_GRAPH: "entity-graph",
-  COMMUNITY: "community",
   CODE: "code",
   TEMPORAL: "temporal",
   RAW: "raw",
@@ -152,12 +142,6 @@ const FUSION_VALUES = new Set<RetrievalPolicy["fusion"]>([
 const TRUTH_VALUES = new Set<RetrievalPolicy["truthValidation"]>([
   "STRICT",
   "BEST_EFFORT",
-]);
-const GRAPH_MODES = new Set<NonNullable<RetrievalPolicy["graphMode"]>>([
-  "LOCAL",
-  "GLOBAL",
-  "DRIFT",
-  "ASSOCIATIVE",
 ]);
 const CONTEXT_LEVELS = new Set<RetrievalPolicy["contextLevel"]>([
   "L0",
@@ -270,9 +254,6 @@ export function resolveRetrievalPolicy(
   ) {
     throw new Error("truthValidation policy is invalid");
   }
-  if (input.graphMode !== undefined && !GRAPH_MODES.has(input.graphMode)) {
-    throw new Error("graphMode policy is invalid");
-  }
   if (
     input.contextLevel !== undefined &&
     !CONTEXT_LEVELS.has(input.contextLevel)
@@ -319,7 +300,6 @@ export function resolveRetrievalPolicy(
     }),
   ) as Record<RetrievalCandidateChannel, RetrievalChannelPolicy>;
 
-  const graphMode = input.graphMode ?? DEFAULT_RETRIEVAL_POLICY.graphMode;
   return {
     channels,
     exactFirst: input.exactFirst ?? DEFAULT_RETRIEVAL_POLICY.exactFirst,
@@ -334,7 +314,6 @@ export function resolveRetrievalPolicy(
       : {}),
     truthValidation:
       input.truthValidation ?? DEFAULT_RETRIEVAL_POLICY.truthValidation,
-    ...(graphMode !== undefined ? { graphMode } : {}),
     contextLevel: input.contextLevel ?? DEFAULT_RETRIEVAL_POLICY.contextLevel,
   };
 }

@@ -13,8 +13,6 @@ export const PROVIDER_CAPABILITIES = [
   "query-transform",
   "reranker",
   "graph",
-  "community",
-  "ppr",
   "entity-graph",
   "federation",
   "code-graph",

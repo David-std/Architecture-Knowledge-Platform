@@ -175,8 +175,8 @@ export function graphCandidatesFromPaths(
 
 /**
  * The typed graph channel: bounded traversal from the direct seeds, then the
- * path admission above. Returns the candidates, the path documents and the
- * provenance by target document.
+ * path admission above. Returns the candidates and the provenance by target
+ * document.
  */
 export async function collectGraphCandidates(
   context: ChannelContext,
@@ -247,5 +247,5 @@ export async function collectGraphCandidates(
   ) {
     options.availableChannelSink?.add("graph");
   }
-  return { graph, graphNodeById, graphProvenanceByCandidate };
+  return { graph, graphProvenanceByCandidate };
 }

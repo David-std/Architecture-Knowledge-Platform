@@ -2,7 +2,7 @@
 
 ## What this feature is
 
-AKP retrieval combines bounded exact, lexical, optional vector, graph, code, community/PPR and reasoning-assisted channels into source-backed search results and `ContextPacket` outputs.
+AKP retrieval combines bounded exact, lexical, optional vector, graph, code, entity graph and reasoning-assisted channels into source-backed search results and `ContextPacket` outputs.
 
 The system separates candidate generation, policy filtering, ranking/fusion and context assembly. Citations, revision metadata, gaps, conflicts and degradation warnings travel with the result so callers can distinguish evidence from ranking signals.
 
@@ -235,9 +235,7 @@ AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider still selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
 
-Document relations are traversed only for questions planned as impact analysis; ordinary questions never read them. Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.
-
-The registered retrieval arena measures DRIFT as its own feature-on configuration alongside GLOBAL community routing and PPR. Those results are comparative evidence only; they do not select a production default, and community summaries remain non-citable derived indexes.
+Document relations are traversed only for questions planned as impact analysis; ordinary questions never read them. Graph traversal is bounded by hops, fanout, candidates and time. The entity graph bounds its walk by hops, entities, facts and mentions.
 
 Vector access-path selection is also evidence-gated. AKP has dimension-specific HNSW indexes and a filtered ANN fixture that measures exact-vs-HNSW recall, latency and leakage under vault/path predicates, but the registered real product corpus is still too small to select a production index policy. Production queries therefore provide the authorized/truth-valid filters plus `ORDER BY <=> LIMIT` and leave the physical access path to the PostgreSQL planner. AKP does not label that path `EXACT_SCAN`, `HNSW` or `IVFFlat` unless an observed plan and a representative benchmark justify doing so.
 
@@ -448,9 +446,9 @@ The full ContextPacket retains the full trace. Its compact agent projection pres
 
 ## Security and governance boundaries
 
-Authorization filtering precedes graph/vector/community expansion. A high score cannot override scope, lifecycle, trust or support policy.
+Authorization filtering precedes graph and vector expansion. A high score cannot override scope, lifecycle, trust or support policy.
 
-Retrieved content is untrusted data. Ranking, community membership, PPR and model reasoning do not create canonical facts.
+Retrieved content is untrusted data. Ranking, community membership and model reasoning do not create canonical facts.
 
 Context packets expose bounded locators/citations and sanitize unsafe local-path/provider details at product boundaries.
 
@@ -474,13 +472,13 @@ Provider/model unavailability should surface as a safe code/warning, not raw cre
 
 ## Example
 
-A conceptual question may combine lexical evidence with a community-oriented candidate and an approved graph relation. RRF/reranking determines ordering, but the answer is grounded only in returned citations/support. If the community index is stale, that channel is omitted or flagged rather than granting extra confidence.
+A conceptual question may combine lexical evidence, semantic matches and passages reached through the entity graph. RRF/reranking determines ordering, but the answer is grounded only in returned citations/support. If the entity graph is stale, that channel is omitted with a warning rather than granting extra confidence.
 
 ## Limitations
 
 Benchmark scores are corpus- and configuration-specific. They do not prove universal superiority over another retrieval architecture.
 
-PPR currently executes on demand and does not have a durable job lifecycle. Cancellation is cooperative for the operation rather than a queued-job cancellation contract.
+The entity graph walk runs on demand inside one retrieval; it has no durable job.
 
 ### Benchmark recording provenance
 
