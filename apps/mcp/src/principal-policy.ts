@@ -18,6 +18,7 @@ export const GOVERNANCE_TOOLS: ReadonlySet<string> = new Set([
   "akp_reindex",
   "akp_run_eval",
   "akp_benchmark_retrieval",
+  "akp_decide_ticket_write_intent",
 ]);
 
 /**
@@ -74,6 +75,7 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_ingest_status",
   "akp_validate_draft",
   "akp_export_audit_bundle",
+  "akp_list_ticket_write_intents",
 ]);
 
 export class CredentialInToolArgumentsError extends Error {

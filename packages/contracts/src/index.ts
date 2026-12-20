@@ -1758,3 +1758,4 @@ export function canonicalSourceArtifactJson(value: unknown): string {
 export * from "./federated-graph.js";
 export * from "./source-markdown-renderer.js";
 export * from "./document-artifact-sections.js";
+export * from "./ticket-write-back.js";
