@@ -1,7 +1,8 @@
 /**
  * Governance actions change what counts as approved knowledge or how the
  * corpus is built: review decisions, review submission and revision, source
- * submission, re-indexing and evaluation runs. An automated client that holds
+ * submission, re-indexing, evaluation runs and decisions on ticket write
+ * intents. An automated client that holds
  * a person's API token would act with that person's review and administration
  * authority, and an instruction planted in a retrieved document could steer
  * it there.
@@ -28,7 +29,8 @@ export type GovernanceAction =
   | "source:submit"
   | "index:rebuild"
   | "eval:run"
-  | "eval:benchmark";
+  | "eval:benchmark"
+  | "ticket-write:decide";
 
 /** MCP tools that run a governance action, and the action each one runs. */
 export const GOVERNANCE_TOOL_ACTIONS: Readonly<
@@ -42,6 +44,7 @@ export const GOVERNANCE_TOOL_ACTIONS: Readonly<
   akp_reindex: "index:rebuild",
   akp_run_eval: "eval:run",
   akp_benchmark_retrieval: "eval:benchmark",
+  akp_decide_ticket_write_intent: "ticket-write:decide",
 });
 
 const GOVERNANCE_ROUTES: ReadonlyArray<
@@ -55,6 +58,11 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
   ["POST", /^\/v1\/reindex$/u, "index:rebuild"],
   ["POST", /^\/v1\/evals\/run$/u, "eval:run"],
   ["POST", /^\/v1\/evals\/benchmark$/u, "eval:benchmark"],
+  [
+    "POST",
+    /^\/v1\/ticket-write-back\/intents\/[^/]+\/decision$/u,
+    "ticket-write:decide",
+  ],
 ];
 
 /** The governance action an HTTP route runs, or null. `path` excludes the query. */

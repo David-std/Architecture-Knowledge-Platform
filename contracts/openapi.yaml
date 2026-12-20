@@ -5040,6 +5040,7 @@ paths:
       tags: [Sources]
       operationId: decideTicketWriteIntent
       x-akp-permission: admin
+      x-akp-governance-action: ticket-write:decide
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
       x-akp-requires-human-principal: true
@@ -5070,7 +5071,7 @@ paths:
               schema: { $ref: "#/components/schemas/TicketWriteIntent" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 

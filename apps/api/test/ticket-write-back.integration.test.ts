@@ -6,6 +6,7 @@ import {
   grantVaultMembership,
   registerSourceConnector,
 } from "@akp/postgres";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const vaultId = randomUUID();
@@ -295,7 +296,7 @@ describe("ticket write-back operator API", () => {
     const approved = await app.inject({
       method: "POST",
       url: `/v1/ticket-write-back/intents/${intentId}/decision`,
-      headers: adminHeaders,
+      headers: await personWebSessionHeaders(app, adminHeaders),
       payload: { decision: "APPROVE", reason: "Evidence and tests verified" },
     });
     expect(approved.statusCode).toBe(200);
@@ -307,7 +308,7 @@ describe("ticket write-back operator API", () => {
     const again = await app.inject({
       method: "POST",
       url: `/v1/ticket-write-back/intents/${intentId}/decision`,
-      headers: adminHeaders,
+      headers: await personWebSessionHeaders(app, adminHeaders),
       payload: { decision: "REJECT", reason: "Changed my mind" },
     });
     expect(again.statusCode).toBe(409);

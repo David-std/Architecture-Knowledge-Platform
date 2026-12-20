@@ -26,6 +26,9 @@ describe("person-token governance rule", () => {
     expect(governanceRouteAction("POST", "/v1/evals/benchmark")).toBe(
       "eval:benchmark",
     );
+    expect(
+      governanceRouteAction("POST", "/v1/ticket-write-back/intents/i-1/decision"),
+    ).toBe("ticket-write:decide");
   });
 
   it("leaves reads and other writes alone", () => {
@@ -72,6 +75,7 @@ describe("person-token governance rule", () => {
         ["POST", "/v1/reindex"],
         ["POST", "/v1/evals/run"],
         ["POST", "/v1/evals/benchmark"],
+        ["POST", "/v1/ticket-write-back/intents/x/decision"],
       ].map(([method, path]) => governanceRouteAction(method!, path!)),
     );
     for (const action of Object.values(GOVERNANCE_TOOL_ACTIONS))
@@ -108,7 +112,7 @@ describe("person-token governance rule", () => {
       if (actionMatch) action = actionMatch[1]!;
     }
     close();
-    expect(marked.size).toBe(8);
+    expect(marked.size).toBe(9);
     for (const [key, declared] of marked) {
       const [routeMethod, routePath] = key.split(" ");
       expect(governanceRouteAction(routeMethod!, routePath!), key).toBe(
