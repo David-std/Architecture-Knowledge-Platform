@@ -33,7 +33,7 @@ import {
 import {
   queryKnowledge,
   type RetrievalExecutionOptions,
-} from "../retrieval/query-knowledge.js";
+} from "@akp/retrieval-engine";
 
 interface EvaluatedCase {
   slice: string;

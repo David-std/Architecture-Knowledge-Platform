@@ -311,7 +311,7 @@
       "decision": "Evaluation library, not a standalone production entitlement; requires paired acceptance before product cutover"
     },
     {
-      "path": "apps/api/src/admission-observation.ts",
+      "path": "packages/retrieval-engine/src/admission-observation.ts",
       "sourceSection": 39,
       "disposition": "RUNTIME_OPT_IN",
       "decision": "Opt-in application shadow event sink, redacted diagnostics only"
@@ -444,7 +444,7 @@
       "sourceSection": 77,
       "files": [
         "packages/retrieval/src/rrf.ts",
-        "apps/api/src/retrieval/query-knowledge.ts"
+        "packages/retrieval-engine/src/query-knowledge.ts"
       ],
       "decision": "Exact/lexical/vector channels available; vector E5 deployment remains separately configured; rank not truth."
     },
@@ -466,7 +466,7 @@
       "sourceSection": 80,
       "files": [
         "packages/retrieval/src/assertion-recall.ts",
-        "apps/api/src/retrieval/query-knowledge.ts"
+        "packages/retrieval-engine/src/query-knowledge.ts"
       ],
       "decision": "Source-unit candidate recovery, not admission; source-family and distractor evidence outstanding."
     },
@@ -477,7 +477,7 @@
       "sourceSection": 87,
       "files": [
         "packages/retrieval/src/candidate-policy.ts",
-        "apps/api/src/retrieval/query-knowledge.ts"
+        "packages/retrieval-engine/src/query-knowledge.ts"
       ],
       "decision": "Bounded SQL branch 1/2/4 tested; >1 added distractors on controls; cap configurable but not proof of better default."
     },
@@ -827,7 +827,7 @@
       "sourceSection": 140,
       "files": [
         "db/migrations/096_knowledge_unit_bm25_vector.sql",
-        "apps/api/src/retrieval/query-knowledge.ts"
+        "packages/retrieval-engine/src/query-knowledge.ts"
       ],
       "decision": "Okapi BM25 over authorized units replaces the all-words-required channel for questions (1/200 G36 matches before); RRF with E5 raises unit recall@4 100->104; rank, not truth; AKP_LEXICAL_BM25_ENABLED=false disables."
     },

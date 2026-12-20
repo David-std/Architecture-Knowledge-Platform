@@ -27,6 +27,7 @@
       "@akp/postgres": ["packages/postgres/src/index.ts"],
       "@akp/project-adapter": ["packages/project-adapter/src/index.ts"],
       "@akp/retrieval": ["packages/retrieval/src/index.ts"],
+      "@akp/retrieval-engine": ["packages/retrieval-engine/src/index.ts"],
       "@akp/validation": ["packages/validation/src/index.ts"],
       "@akp/vault-importer": ["packages/vault-importer/src/index.ts"]
     },

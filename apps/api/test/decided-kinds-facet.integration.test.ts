@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type SearchRequest } from "@akp/contracts";
 import { Postgres } from "@akp/postgres";
-import { queryKnowledge } from "../src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 

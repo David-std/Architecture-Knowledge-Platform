@@ -6,10 +6,40 @@ import {
   historicalHits,
   historicalVectorOrder,
   resolveAsOfContext,
-} from "../retrieval/as-of.js";
+  notifyAdmissionObservation,
+  pathAllowedByScopes,
+  requiresSourceRead,
+  sameStringSet,
+  UUID_PATTERN,
+  evidenceLocatorAllowed,
+  sanitizeEvidenceLocator,
+  activeCommunityIndexAvailable,
+  activeVectorProviderAvailable,
+  vectorChannelDisabledByConfiguration,
+  channelsConsistentWithIndex,
+  combineVaultIndexRows,
+  effectiveRetrievalChannels,
+  planAuthorizedKnowledgeQuery,
+  plannerCapabilitiesForIndex,
+  reasoningRevisionSetFromRows,
+  RetrievalChannel,
+  sameReasoningRevisionSet,
+  executeScopedKnowledgeRetrieval,
+  kindOf,
+  mayPrioritizeGovernedRule,
+  RetrievalExecutionOptions,
+  RetrievalTruthState,
+  telemetry,
+  TRUST_RANK,
+  admissionModeOf,
+  assessCandidateAnswerability,
+  evidenceVerifierDegradationWarnings,
+  recordAnswerabilityDiagnostics,
+  RetrievalRuntimeDependencies,
+  type AuthorizedRetrievalScope,
+} from "@akp/retrieval-engine";
 import { managedRepositoryPath } from "../managed-repository.js";
 import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
-import { notifyAdmissionObservation } from "../admission-observation.js";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
   FLAGGED_SOURCES_EXCLUDED,
@@ -81,51 +111,11 @@ import {
   type ReasoningRetrievalInvocation,
 } from "../reasoning-runtime.js";
 import {
-  AuthorizedRetrievalScope,
   resolveAuthorizedKnowledgeRetrieval,
   retrievalAuthorizationErrorStatus,
   searchPostInferenceAuthorityUnchanged,
-} from "../retrieval/authorized-scope.js";
-import {
-  pathAllowedByScopes,
   rawScopesForActor,
-  requiresSourceRead,
-  sameStringSet,
-  UUID_PATTERN,
-} from "../retrieval/scope-policy.js";
-import {
-  evidenceLocatorAllowed,
-  sanitizeEvidenceLocator,
-} from "../retrieval/evidence-locator.js";
-import {
-  activeCommunityIndexAvailable,
-  activeVectorProviderAvailable,
-  vectorChannelDisabledByConfiguration,
-  channelsConsistentWithIndex,
-  combineVaultIndexRows,
-  effectiveRetrievalChannels,
-  planAuthorizedKnowledgeQuery,
-  plannerCapabilitiesForIndex,
-  reasoningRevisionSetFromRows,
-  RetrievalChannel,
-  sameReasoningRevisionSet,
-} from "../retrieval/index-readiness.js";
-import {
-  executeScopedKnowledgeRetrieval,
-  kindOf,
-  mayPrioritizeGovernedRule,
-  RetrievalExecutionOptions,
-  RetrievalTruthState,
-  telemetry,
-  TRUST_RANK,
-} from "../retrieval/query-knowledge.js";
-import {
-  admissionModeOf,
-  assessCandidateAnswerability,
-  evidenceVerifierDegradationWarnings,
-  recordAnswerabilityDiagnostics,
-  SearchRouteDependencies,
-} from "../retrieval/answerability-assessment.js";
+} from "../retrieval/authorized-scope.js";
 import {
   modeAllowsCurrentDocument,
   readableContextSnapshot,
@@ -140,7 +130,7 @@ import {
 export function registerContextRoutes(
   app: FastifyInstance,
   db: Postgres,
-  dependencies: SearchRouteDependencies = {},
+  dependencies: RetrievalRuntimeDependencies = {},
 ): void {
   app.get<{ Params: { id: string } }>(
     "/v1/generated-context-packets/:id",

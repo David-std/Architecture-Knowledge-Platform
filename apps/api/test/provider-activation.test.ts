@@ -7,8 +7,8 @@ import {
 import {
   assessCandidateAnswerability,
   evidenceVerifierActivation,
-} from "../src/retrieval/answerability-assessment.js";
-import { queryTransformActivation } from "../src/retrieval/query-knowledge.js";
+  queryTransformActivation,
+} from "@akp/retrieval-engine";
 import { answerWriterActivationLabel } from "../src/routes/answer.js";
 
 const counters = () =>

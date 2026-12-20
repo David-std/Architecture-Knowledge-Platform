@@ -45,7 +45,7 @@ The two `REJECTED` techniques (`gemma-full-proposition-mandatory-veto`, `forced-
 | REJECTED           | `gemma-full-proposition-mandatory-veto`, `forced-writer-slot-prompt`                                                                                                                                                                                                  |
 | UNIMPLEMENTED_GATE | `independent-publisher-holdout`, `full-auth-provider-writer-atomic-audit`, `exact-token-paired-manual-baseline`                                                                                                                                                       |
 
-Supplemental modules: 66 evaluation-only modules in `@akp/evaluation` and the evaluation scripts. Two runtime opt-in modules remain: `packages/retrieval/src/answer-writer-request.ts` and `apps/api/src/admission-observation.ts`. Forty modules are retired.
+Supplemental modules: 66 evaluation-only modules in `@akp/evaluation` and the evaluation scripts. Two runtime opt-in modules remain: `packages/retrieval/src/answer-writer-request.ts` and `packages/retrieval-engine/src/admission-observation.ts`. Forty modules are retired.
 
 ## Runtime flags
 

@@ -6,8 +6,10 @@ import {
   ProjectCodeRetrievalError,
   resolveProjectCodeRetrieval,
 } from "../src/project-code-retrieval.js";
-import { planAuthorizedKnowledgeQuery } from "../src/retrieval/index-readiness.js";
-import { readCodeChannelRows } from "../src/retrieval/query-knowledge.js";
+import {
+  planAuthorizedKnowledgeQuery,
+  readCodeChannelRows,
+} from "@akp/retrieval-engine";
 
 const vaultId = "0b3f2c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 const projectId = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";

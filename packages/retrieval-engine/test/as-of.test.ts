@@ -5,7 +5,7 @@ import {
   historicalHits,
   historicalVectorOrder,
   resolveAsOfContext,
-} from "../src/retrieval/as-of.js";
+} from "../src/as-of.js";
 
 const R = "a".repeat(40);
 const HEAD = "b".repeat(40);

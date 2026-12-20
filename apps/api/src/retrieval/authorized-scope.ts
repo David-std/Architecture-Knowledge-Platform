@@ -6,10 +6,11 @@ import {
   type Postgres,
 } from "@akp/postgres";
 import {
+  normalizeRawScopes,
   sameStringSet,
-  rawScopesForActor,
+  type AuthorizedRetrievalScope,
   type GraphScope,
-} from "./scope-policy.js";
+} from "@akp/retrieval-engine";
 import type { SearchHit, SearchRequest as SearchInput } from "@akp/contracts";
 import {
   actorOf,
@@ -20,15 +21,6 @@ import {
 
 /** One API-owned authorization decision, reused by Search and Context (and MCP via HTTP). */
 
-export interface AuthorizedRetrievalScope {
-  principalVaultId: string | null;
-  spaceId: string;
-  vaultIds: string[];
-  accessByVault: AuthorizedVaultScope["accessByVault"];
-  graphScopes: GraphScope[];
-  rawScopes: GraphScope[];
-  pathAuthorizer: (documentPath: string, vaultId?: string) => boolean;
-}
 export async function resolveAuthorizedKnowledgeRetrieval(
   db: Postgres,
   actor: NonNullable<ReturnType<typeof actorOf>>,
@@ -201,28 +193,44 @@ export function searchPostInferenceAuthorityUnchanged(
       after.pathAuthorizer(hit.document.path, hit.vaultId),
   );
 }
-/** No downstream operation may widen a resolved authority through its query. */
 
-export function assertAuthorizedRetrievalRequest(
-  input: Pick<SearchInput, "spaceId" | "vaultId" | "vaultIds" | "federated">,
-  authority: Pick<AuthorizedRetrievalScope, "spaceId" | "vaultIds">,
-): void {
-  const authorized = new Set(authority.vaultIds);
-  const explicitlyRequested = new Set([
-    ...(input.vaultId ? [input.vaultId] : []),
-    ...input.vaultIds,
-  ]);
-  if (
-    !authority.vaultIds.length ||
-    input.spaceId !== authority.spaceId ||
-    // Reject widening in either direction. An explicitly narrowed federated
-    // query must never inherit the rest of a previously resolved vault set.
-    [...explicitlyRequested].some((id) => !authorized.has(id)) ||
-    (explicitlyRequested.size > 0 &&
-      authority.vaultIds.some((id) => !explicitlyRequested.has(id))) ||
-    (!input.federated &&
-      (authority.vaultIds.length > 1 || explicitlyRequested.size > 1))
-  ) {
-    throw new Error("RETRIEVAL_AUTHORIZED_SCOPE_MISMATCH");
+/**
+ * The raw-source scopes of an actor: in each vault granting source:read, the
+ * intersection of its knowledge:read and source:read prefixes with the vault access.
+ */
+export function rawScopesForActor(
+  actor: NonNullable<ReturnType<typeof actorOf>>,
+  spaceId: string,
+  accessByVault: AuthorizedVaultScope["accessByVault"],
+): GraphScope[] {
+  const knowledgePrefixes = pathPrefixesForPermission(
+    actor,
+    spaceId,
+    "knowledge:read",
+  );
+  const sourcePrefixes = pathPrefixesForPermission(
+    actor,
+    spaceId,
+    "source:read",
+  );
+  const scopes: GraphScope[] = [];
+  for (const [vaultId, access] of Object.entries(accessByVault)) {
+    if (!access.permissions.includes("source:read")) continue;
+    for (const knowledgePrefix of knowledgePrefixes) {
+      for (const sourcePrefix of sourcePrefixes) {
+        const actorPrefix = intersectVaultPathPrefixes(
+          knowledgePrefix,
+          sourcePrefix,
+        );
+        if (actorPrefix === undefined) continue;
+        const pathPrefix = intersectVaultPathPrefixes(
+          actorPrefix,
+          access.pathPrefix,
+        );
+        if (pathPrefix === undefined) continue;
+        scopes.push({ vaultId, pathPrefix });
+      }
+    }
   }
+  return normalizeRawScopes(Object.keys(accessByVault), scopes, true);
 }

@@ -38,7 +38,7 @@ import {
   type EvidenceRetrievalStageSnapshot,
   type RetrievalCandidate,
 } from "../packages/retrieval/src/index.js";
-import { queryKnowledge } from "../apps/api/src/retrieval/query-knowledge.js";
+import { queryKnowledge } from "../packages/retrieval-engine/src/index.js";
 import {
   aggregateObservedBenchmarkRun,
   diagnoseSingleUnitCorpusCase,
@@ -2092,7 +2092,7 @@ async function main(): Promise<void> {
         node: process.version,
         postgres: postgresVersion,
         queryImplementation:
-          "apps/api/src/retrieval/query-knowledge.ts#queryKnowledge",
+          "packages/retrieval-engine/src/query-knowledge.ts#queryKnowledge",
       },
       reproducibility,
       ablation,

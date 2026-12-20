@@ -5,7 +5,7 @@ import {
   assessRetrievalAnswerability,
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
-import { buildAdmissionObservation } from "../src/admission-observation.js";
+import { buildAdmissionObservation } from "@akp/retrieval-engine";
 import {
   rebindAdmissionToSource,
   type AuthorizedSourceSnapshot,

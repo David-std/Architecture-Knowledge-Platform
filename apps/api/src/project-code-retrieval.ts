@@ -6,18 +6,7 @@ import {
 } from "@akp/postgres";
 import { observeProviderCall } from "@akp/observability";
 import { projectCodeGraphIdentity } from "@akp/project-adapter";
-
-export interface CodeChannelCandidate {
-  id: string;
-  documentRevision: string;
-  reason: string;
-  /**
-   * Authorized deterministic Code Graph facts used as an answerability
-   * support surface. This is derived evidence, not retrieval-rank authority.
-   */
-  supportText?: string;
-  citations: string[];
-}
+import type { CodeChannelCandidate } from "@akp/retrieval-engine";
 
 export interface ProjectCodeRetrieval {
   projectId: string;

@@ -162,11 +162,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/admission-observation.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/agent-content-policy.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -267,47 +262,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/retrieval/answerability-assessment.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/as-of.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/retrieval/authorized-scope.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/api/src/retrieval/context-snapshot.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/evidence-locator.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/index-readiness.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/query-knowledge.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/scope-policy.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/api/src/retrieval/visual.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -542,11 +502,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/test/admission-observation.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/agent-write-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -578,11 +533,6 @@
     },
     {
       "path": "apps/api/test/as-of-search.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/as-of.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -667,11 +617,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/decided-kinds-facet.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/document-intelligence.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -717,11 +662,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/graph-seed-ranks.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/health.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -742,11 +682,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/lexical-query-variant-merge.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/lexical-ranking.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -763,11 +698,6 @@
     },
     {
       "path": "apps/api/test/operator.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/optional-semantic-layer-rollback.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -867,11 +797,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/retrieval-capabilities.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/retrieval-settings.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -917,11 +842,6 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/search-revision-policy.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
       "path": "apps/api/test/security-boundaries.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -933,11 +853,6 @@
     },
     {
       "path": "apps/api/test/semantic-retrieval.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/semantic-vector-query.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -958,11 +873,6 @@
     },
     {
       "path": "apps/api/test/source-passage-candidates.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/source-policy-priority.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1018,11 +928,6 @@
     },
     {
       "path": "apps/api/test/ticket-write-back.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "apps/api/test/unit-channel-document-cap.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5533,6 +5438,221 @@
     },
     {
       "path": "packages/project-adapter/tsconfig.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/package.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/admission-observation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/answerability-assessment.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/as-of.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/channel-candidates.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/channel-context.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/channel-rows.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/document-channels.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/document-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/evidence-locator.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/fusion.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/graph-channel.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/hit-projection.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/index-readiness.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/lexical-channel.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/ppr-expansion.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/query-knowledge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/query-variants.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/reranking.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/retrieval-options.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/retrieval-plan.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/scope-policy.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/scoped-retrieval.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/stage-diagnostics.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/telemetry.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/truth-guard.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/vector-channel.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/visual.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/test/admission-observation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/as-of.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/channel-candidates.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/decided-kinds-facet.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/graph-path-admission.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/graph-seed-ranks.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/lexical-query-variant-merge.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/optional-semantic-layer-rollback.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/retrieval-capabilities.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/search-revision-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/semantic-vector-query.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/source-policy-priority.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/unit-channel-document-cap.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/tsconfig.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

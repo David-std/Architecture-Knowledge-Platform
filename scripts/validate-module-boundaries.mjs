@@ -4,7 +4,8 @@ import path from "node:path";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "..");
 
-// Architectural dependencies of pure modules. Infrastructure belongs outside.
+// Allowed internal dependencies of pure and bounded modules. Infrastructure
+// belongs outside the pure ones.
 export const pureModuleDependencies = Object.freeze({
   "@akp/contracts": [],
   "@akp/domain": [],
@@ -12,6 +13,15 @@ export const pureModuleDependencies = Object.freeze({
   "@akp/compiler": ["@akp/contracts"],
   "@akp/project-adapter": ["@akp/contracts"],
   "@akp/retrieval": ["@akp/contracts"],
+  // Retrieval orchestration: pure ranking, scoped SQL and observability, but
+  // no application, indexing, authorization or app dependency.
+  "@akp/retrieval-engine": [
+    "@akp/contracts",
+    "@akp/git-store",
+    "@akp/observability",
+    "@akp/postgres",
+    "@akp/retrieval",
+  ],
   "@akp/validation": ["@akp/contracts"],
   // Client surfaces reach business rules only through the API: no
   // persistence, application or retrieval package of their own.

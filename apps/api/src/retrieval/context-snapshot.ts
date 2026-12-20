@@ -10,10 +10,12 @@ import {
 import {
   type GraphScope,
   requiresSourceRead,
-  rawScopesForActor,
   pathAllowedByScopes,
   sameStringSet,
-} from "./scope-policy.js";
+  modeAllowsDocumentKind,
+  TRUST_RANK,
+} from "@akp/retrieval-engine";
+import { rawScopesForActor } from "./authorized-scope.js";
 import {
   type ContextSection,
   type ContextPacket,
@@ -22,7 +24,6 @@ import {
   SearchRequest,
   type SearchRequest as SearchInput,
 } from "@akp/contracts";
-import { modeAllowsDocumentKind, TRUST_RANK } from "./query-knowledge.js";
 import { actorOf, hasSpaceAccess, hasPathAccess } from "../auth.js";
 import { sourceDiscoveryStillReadable } from "../source-passage-candidates.js";
 

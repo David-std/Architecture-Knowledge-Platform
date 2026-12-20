@@ -115,6 +115,9 @@ importers:
       "@akp/retrieval":
         specifier: "*"
         version: link:../../packages/retrieval
+      "@akp/retrieval-engine":
+        specifier: "*"
+        version: link:../../packages/retrieval-engine
       "@akp/validation":
         specifier: "*"
         version: link:../../packages/validation
@@ -430,6 +433,37 @@ importers:
       ngraph.leiden:
         specifier: 0.3.0
         version: 0.3.0
+
+  packages/retrieval-engine:
+    dependencies:
+      "@akp/contracts":
+        specifier: "*"
+        version: link:../contracts
+      "@akp/git-store":
+        specifier: "*"
+        version: link:../git-store
+      "@akp/observability":
+        specifier: "*"
+        version: link:../observability
+      "@akp/postgres":
+        specifier: "*"
+        version: link:../postgres
+      "@akp/retrieval":
+        specifier: "*"
+        version: link:../retrieval
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
+    devDependencies:
+      "@types/node":
+        specifier: ^22.0.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(vite@8.1.6(@types/node@22.20.1)(esbuild@0.28.1)(tsx@4.23.1)(yaml@2.9.0))
 
   packages/validation:
     dependencies:

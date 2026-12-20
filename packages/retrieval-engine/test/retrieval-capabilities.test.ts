@@ -4,7 +4,7 @@ import type { ContextRevisionSet } from "@akp/contracts";
 import {
   plannerCapabilitiesForIndex,
   sameReasoningRevisionSet,
-} from "../src/retrieval/index-readiness.js";
+} from "../src/index-readiness.js";
 
 const policy = {
   vectorProviderAvailable: true,

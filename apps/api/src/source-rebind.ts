@@ -4,7 +4,7 @@
  * reader, and it never accepts gold labels or returns source text.
  */
 import { createHash } from "node:crypto";
-import type { AdmissionObservation } from "./admission-observation.js";
+import type { AdmissionObservation } from "@akp/retrieval-engine";
 
 const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
