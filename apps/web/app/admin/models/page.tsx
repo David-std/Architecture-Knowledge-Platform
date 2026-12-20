@@ -20,7 +20,10 @@ interface ModelRolesResponse {
   spaceId: string;
   modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
-  deployment: { answerWriter: { id: string; model: string } | null };
+  deployment: {
+    answerWriter: { id: string; model: string } | null;
+    evidenceReader?: { model: string } | null;
+  };
 }
 
 export default async function ModelsPage({
@@ -99,7 +102,12 @@ export default async function ModelsPage({
             spaceId={view.spaceId}
             role={role}
             deployment={view.deployment}
-            hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
+            hostedAllowed={
+              view.modelResidency === "EXTERNAL_ALLOWED" &&
+              // A hosted Reader is an allowed OPENAI_COMPATIBLE endpoint, set
+              // through the API; this form offers Anthropic only.
+              role.role !== "EVIDENCE_READER"
+            }
           />
         ))
       )}
@@ -156,6 +164,13 @@ function RoleSection({
                   )}
                 </>
               ) : null}
+            </>
+          ) : role.source === "DEPLOYMENT" &&
+            role.role === "EVIDENCE_READER" &&
+            deployment.evidenceReader ? (
+            <>
+              Modelo del despliegue ·{" "}
+              <code>{deployment.evidenceReader.model}</code>
             </>
           ) : role.source === "DEPLOYMENT" && deployment.answerWriter ? (
             <>

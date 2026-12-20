@@ -350,6 +350,14 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
 /** One channel's weight in weighted reciprocal-rank fusion. */
 export const HybridChannelWeight = z.number().gt(0).max(10);
 
+/** Whether and how Evidence Reader verdicts reorder retrieval candidates. */
+export const ReaderRankingMode = z.enum([
+  "OFF",
+  "PROMOTE_CONFIRMED",
+  "PROMOTE_AND_DEMOTE",
+]);
+export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
+
 /**
  * The embedding model a knowledge base indexes and searches with (like a
  * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
@@ -455,6 +463,23 @@ export const VaultRetrievalSettings = z
       })
       .strict()
       .optional(),
+    /**
+     * The Evidence Reader of this knowledge base, where the deployment runs
+     * Reader admission. `rankingMode` (default OFF) lets the Reader's
+     * verdicts reorder the candidates: PROMOTE_CONFIRMED moves passages it
+     * confirmed ahead of the others, PROMOTE_AND_DEMOTE also moves passages
+     * it judged not to answer behind the unjudged ones; fused order is kept
+     * within each group. `readPassages` (1-16, default the deployment's)
+     * is how many passages the Reader reads per question; each one costs a
+     * model call (two with quote confirmation).
+     */
+    reader: z
+      .object({
+        rankingMode: ReaderRankingMode.optional(),
+        readPassages: z.number().int().min(1).max(16).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
@@ -470,6 +495,7 @@ export const ModelRole = z.enum([
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
   "RELATION_EXTRACTOR",
+  "EVIDENCE_READER",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -480,6 +506,9 @@ export const LOCAL_MODEL_BASE_URLS = [
  * A space's provider choice for one role. Keys are never accepted: a hosted
  * provider names the server variable that holds its key and keeps its
  * official endpoint; a local provider is a loopback Ollama pinned by digest.
+ * OPENAI_COMPATIBLE (Evidence Reader only) is a hosted chat-completions
+ * endpoint; the server runs it only when the deployment lists that exact
+ * endpoint as allowed, so a setting cannot send a key anywhere else.
  */
 export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
   z
@@ -502,8 +531,36 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
       effort: z.enum(["low", "medium", "high"]).optional(),
     })
     .strict(),
+  z
+    .object({
+      providerKind: z.literal("OPENAI_COMPATIBLE"),
+      model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u),
+      baseUrl: z
+        .string()
+        .max(512)
+        .regex(
+          /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
+        ),
+      credentialEnv: z.string().regex(/^AKP_[A-Z0-9_]{1,48}_API_KEY$/u),
+      timeoutMs: z.number().int().min(1000).max(600000).optional(),
+    })
+    .strict(),
 ]);
 export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
+
+/**
+ * Provider kinds each role can run: the Evidence Reader speaks the
+ * chat-completions protocol (a loopback Ollama or an allowed hosted
+ * endpoint); the other roles use a loopback Ollama or Anthropic.
+ */
+export function modelRoleAcceptsProvider(
+  role: ModelRole,
+  providerKind: ModelRoleSetting["providerKind"],
+): boolean {
+  return role === "EVIDENCE_READER"
+    ? providerKind === "OLLAMA_LOCAL" || providerKind === "OPENAI_COMPATIBLE"
+    : providerKind === "OLLAMA_LOCAL" || providerKind === "ANTHROPIC";
+}
 
 /**
  * Where a provider choice processes text: a loopback model stays local, a
@@ -546,16 +603,28 @@ export function modelRoleFromStored(
             ? { timeoutMs: options.timeoutMs }
             : {}),
         }
-      : {
-          providerKind: row.providerKind,
-          model: row.model,
-          credentialEnv: row.credentialEnv ?? undefined,
-          ...(typeof options.effort === "string"
-            ? { effort: options.effort }
-            : {}),
-        },
+      : row.providerKind === "OPENAI_COMPATIBLE"
+        ? {
+            providerKind: row.providerKind,
+            model: row.model,
+            baseUrl: row.baseUrl ?? undefined,
+            credentialEnv: row.credentialEnv ?? undefined,
+            ...(typeof options.timeoutMs === "number"
+              ? { timeoutMs: options.timeoutMs }
+              : {}),
+          }
+        : {
+            providerKind: row.providerKind,
+            model: row.model,
+            credentialEnv: row.credentialEnv ?? undefined,
+            ...(typeof options.effort === "string"
+              ? { effort: options.effort }
+              : {}),
+          },
   );
-  return role.success && setting.success
+  return role.success &&
+    setting.success &&
+    modelRoleAcceptsProvider(role.data, setting.data.providerKind)
     ? { role: role.data, setting: setting.data, updatedAt: row.updatedAt }
     : null;
 }
@@ -782,6 +851,21 @@ export const RetrievalTrace = z
         postRank: z.number().int().positive(),
         preScore: z.number().finite(),
         postScore: z.number().finite(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Where Evidence Reader ranking moved this candidate: CONFIRMED passages
+     * go first, REJECTED ones (the Reader found no answer, or its quote did
+     * not answer alone) last under PROMOTE_AND_DEMOTE, UNJUDGED ones keep
+     * their place between. Ranks are 1-based positions in the candidate pool.
+     */
+    readerRanking: z
+      .object({
+        mode: ReaderRankingMode.exclude(["OFF"]),
+        verdict: z.enum(["CONFIRMED", "UNJUDGED", "REJECTED"]),
+        preRank: z.number().int().positive(),
+        postRank: z.number().int().positive(),
       })
       .strict()
       .optional(),

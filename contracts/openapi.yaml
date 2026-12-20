@@ -1874,7 +1874,14 @@ paths:
         Credentials are never accepted. A hosted provider names the server
         environment variable that holds its key (ANTHROPIC_API_KEY or
         AKP_*_API_KEY) and keeps its official endpoint; a local provider is
-        limited to loopback Ollama ports and pinned by digest.
+        limited to loopback Ollama ports and pinned by digest. The Evidence
+        Reader (EVIDENCE_READER) runs a loopback Ollama or an
+        OPENAI_COMPATIBLE endpoint the deployment lists in
+        AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS (ENDPOINT_NOT_ALLOWED otherwise);
+        other roles refuse OPENAI_COMPATIBLE
+        (MODEL_ROLE_PROVIDER_NOT_SUPPORTED). A hosted Reader never reads
+        passages whose space or sources do not allow external or paid
+        processing.
       requestBody:
         required: true
         content:
@@ -6842,6 +6849,7 @@ components:
           SOURCE_SCREENING,
           DOCUMENT_CLASSIFIER,
           RELATION_EXTRACTOR,
+          EVIDENCE_READER,
         ]
     ModelRoleSetting:
       oneOf:
@@ -6866,6 +6874,23 @@ components:
               type: string
               pattern: "^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$"
             effort: { type: string, enum: [low, medium, high] }
+        - type: object
+          additionalProperties: false
+          description: >-
+            A hosted chat-completions endpoint, Evidence Reader only. It runs
+            only when the deployment allows this exact endpoint.
+          required: [providerKind, model, baseUrl, credentialEnv]
+          properties:
+            providerKind: { type: string, enum: [OPENAI_COMPATIBLE] }
+            model:
+              { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$" }
+            baseUrl:
+              type: string
+              maxLength: 512
+              pattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$"
+            credentialEnv:
+              { type: string, pattern: "^AKP_[A-Z0-9_]{1,48}_API_KEY$" }
+            timeoutMs: { type: integer, minimum: 1000, maximum: 600000 }
       discriminator: { propertyName: providerKind }
     SpaceModelRolesResponse:
       type: object
@@ -6908,6 +6933,14 @@ components:
               type: [object, "null"]
               properties:
                 id: { type: string }
+                model: { type: string }
+            evidenceReader:
+              type: [object, "null"]
+              description: >-
+                The deployment Evidence Reader, or null when the deployment
+                runs no Reader admission (a space's EVIDENCE_READER choice
+                applies only where it does)
+              properties:
                 model: { type: string }
     VaultRetrievalSettings:
       type: object
@@ -7002,6 +7035,28 @@ components:
                 lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
                 vector: { $ref: "#/components/schemas/HybridChannelWeight" }
                 graph: { $ref: "#/components/schemas/HybridChannelWeight" }
+        reader:
+          type: object
+          additionalProperties: false
+          description: >-
+            The Evidence Reader of this knowledge base, where the deployment
+            runs Reader admission. rankingMode (default OFF, or the
+            deployment's AKP_EVIDENCE_READER_RANKING_MODE) lets Reader
+            verdicts reorder candidates: PROMOTE_CONFIRMED moves passages the
+            Reader confirmed ahead of the others, PROMOTE_AND_DEMOTE also
+            moves passages it judged not to answer behind the unjudged ones;
+            fused order is kept within each group, and a Reader error keeps
+            the fused order with a READER_RANKING_DEGRADED warning.
+            readPassages (1-16, default the deployment's) is how many
+            passages the Reader reads per question; each costs a model call
+            (two with quote confirmation).
+          properties:
+            rankingMode:
+              {
+                type: string,
+                enum: [OFF, PROMOTE_CONFIRMED, PROMOTE_AND_DEMOTE],
+              }
+            readPassages: { type: integer, minimum: 1, maximum: 16 }
     HybridChannelWeight:
       type: number
       exclusiveMinimum: 0
@@ -7258,6 +7313,21 @@ components:
             postRank: { type: integer, minimum: 1 }
             preScore: { type: number }
             postScore: { type: number }
+        readerRanking:
+          type: object
+          additionalProperties: false
+          description: >-
+            Where Evidence Reader ranking moved this candidate: CONFIRMED
+            passages first, REJECTED ones last under PROMOTE_AND_DEMOTE,
+            UNJUDGED ones keep their place. Ranks are 1-based positions in
+            the candidate pool.
+          required: [mode, verdict, preRank, postRank]
+          properties:
+            mode:
+              { type: string, enum: [PROMOTE_CONFIRMED, PROMOTE_AND_DEMOTE] }
+            verdict: { type: string, enum: [CONFIRMED, UNJUDGED, REJECTED] }
+            preRank: { type: integer, minimum: 1 }
+            postRank: { type: integer, minimum: 1 }
         finalSelectionReason:
           type: string
           minLength: 1

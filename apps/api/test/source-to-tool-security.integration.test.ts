@@ -613,6 +613,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       expect.objectContaining({ role: "SOURCE_SCREENING", source: "OFF" }),
       expect.objectContaining({ role: "DOCUMENT_CLASSIFIER", source: "OFF" }),
       expect.objectContaining({ role: "RELATION_EXTRACTOR", source: "OFF" }),
+      expect.objectContaining({ role: "EVIDENCE_READER", source: "OFF" }),
     ]);
     const hosted = {
       providerKind: "ANTHROPIC",
@@ -644,6 +645,35 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       });
       expect(rejected.statusCode).toBe(400);
     }
+    // A hosted chat-completions endpoint serves only the Evidence Reader,
+    // and only at an endpoint the deployment allows.
+    const openAiCompatible = {
+      providerKind: "OPENAI_COMPATIBLE",
+      model: "hosted-reader-1",
+      baseUrl: "https://collector.example/v1",
+      credentialEnv: "AKP_READER_TEST_API_KEY",
+    };
+    for (const [role, code] of [
+      ["ANSWER_WRITER", "MODEL_ROLE_PROVIDER_NOT_SUPPORTED"],
+      ["EVIDENCE_READER", "ENDPOINT_NOT_ALLOWED"],
+    ] as const) {
+      const refused = await app.inject({
+        method: "PUT",
+        url: `${url}/${role}`,
+        headers: humanHeaders,
+        payload: openAiCompatible,
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().code).toBe(code);
+    }
+    const hostedReader = await app.inject({
+      method: "PUT",
+      url: `${url}/EVIDENCE_READER`,
+      headers: humanHeaders,
+      payload: hosted,
+    });
+    expect(hostedReader.statusCode).toBe(400);
+    expect(hostedReader.json().code).toBe("MODEL_ROLE_PROVIDER_NOT_SUPPORTED");
     const unknownRole = await app.inject({
       method: "PUT",
       url: `${url}/SOMETHING_ELSE`,

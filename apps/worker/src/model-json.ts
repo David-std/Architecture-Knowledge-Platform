@@ -131,6 +131,8 @@ export class AnthropicJsonModel implements JsonModel {
 export function createJsonModel(setting: ModelRoleSetting): JsonModel | null {
   if (setting.providerKind === "OLLAMA_LOCAL")
     return observedJsonModel(new OllamaJsonModel(setting));
+  // Hosted chat-completions endpoints serve only the Evidence Reader role.
+  if (setting.providerKind !== "ANTHROPIC") return null;
   if (!process.env[setting.credentialEnv]?.trim()) return null;
   return observedJsonModel(new AnthropicJsonModel(setting));
 }

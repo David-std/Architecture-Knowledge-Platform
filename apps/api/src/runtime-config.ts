@@ -39,6 +39,17 @@ export interface ApiRuntimeConfig {
   evidenceAdmissionMinDistinctDocuments: number;
   evidenceAdmissionAbstainOnConflict: boolean;
   evidenceReader: EvidenceReaderRuntimeConfig | null;
+  /**
+   * Deployment default of Reader-informed ranking (AKP_EVIDENCE_READER_RANKING_MODE,
+   * OFF until measured); a knowledge base's `reader.rankingMode` overrides it.
+   */
+  readerRankingMode: "OFF" | "PROMOTE_CONFIRMED" | "PROMOTE_AND_DEMOTE";
+  /**
+   * Hosted chat-completions endpoints a space may choose for its Evidence
+   * Reader (AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS, comma-separated https URLs).
+   * Empty: only loopback Ollama Readers can be chosen.
+   */
+  readerAllowedEndpoints: string[];
   queryTransformProvider: QueryTransformProvider;
   bgeRerankEnabled: boolean;
   /** Load retrieval models in the background once the server is ready. */
@@ -358,7 +369,36 @@ export function loadApiRuntimeConfig(
     }
   }
 
+  const rawRankingMode = env.AKP_EVIDENCE_READER_RANKING_MODE?.trim() || "OFF";
+  if (
+    rawRankingMode !== "OFF" &&
+    rawRankingMode !== "PROMOTE_CONFIRMED" &&
+    rawRankingMode !== "PROMOTE_AND_DEMOTE"
+  ) {
+    throw new Error(
+      `AKP_EVIDENCE_READER_RANKING_MODE must be "OFF", "PROMOTE_CONFIRMED" or "PROMOTE_AND_DEMOTE"; received ${JSON.stringify(rawRankingMode)}.`,
+    );
+  }
+  const readerAllowedEndpoints = (
+    env.AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS ?? ""
+  )
+    .split(",")
+    .map((entry) => entry.trim().replace(/\/+$/u, ""))
+    .filter(Boolean);
+  for (const endpoint of readerAllowedEndpoints) {
+    if (
+      !/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u.test(
+        endpoint,
+      )
+    )
+      throw new Error(
+        `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS must list https URLs; received ${JSON.stringify(endpoint)}.`,
+      );
+  }
+
   return {
+    readerRankingMode: rawRankingMode,
+    readerAllowedEndpoints,
     rateLimitMax: integerSetting(
       env,
       "AKP_RATE_LIMIT_MAX",

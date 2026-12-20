@@ -18,6 +18,8 @@ Document diversity is a ranking prior, not evidence authority. Different documen
 
 Existing `AKP_QUERY_TRANSFORM_PROVIDER=openai-compatible-translation` remains optional. The completed F6 translation + LAYERED comparison did not improve admission (52/90 vs 52/90) and increased negative admissions (1/18 vs 0/18); do **not** promote that combination by default. The separate shortlist-6 experiment admitted 49/90 gold units and had nine degraded cases, versus 52/90 and one degraded case with shortlist 4. Do not change the default from 4 to 6.
 
+Reader verdicts can also order the pool, opt-in: `AKP_EVIDENCE_READER_RANKING_MODE` (or a knowledge base's `reader.rankingMode`) moves confirmed passages first and, with `PROMOTE_AND_DEMOTE`, passages the Reader judged not to answer last. It reuses the admission verdicts, keeps fused order within each group and keeps the fused order on any Reader error; see the [retrieval guide](../guides/retrieval-context-engineering.md#reader-informed-ranking-and-per-space-reader).
+
 ## Lightweight measurements prepared in code
 
 `evaluateOwnerEvidencePrecision` requires independent human `ANSWERS`, `RELATED_NOT_ANSWERING`, or `WRONG` labels for **every evidence in the evaluated sample**, otherwise precision is `null`. `evaluateSelectiveQueryOutcomes` separately reports coverage, false admissions among independently labeled unanswerable queries, and precision over emitted answers; missing correctness labels produce `null`, not an invented 100%. `gradedProportion` reports the Wilson 95% lower bound where a proportion is defined.

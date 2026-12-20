@@ -24,6 +24,10 @@ import { projectFusedHits } from "./hit-projection.js";
 import { collectExactRows, collectLexicalRows } from "./lexical-channel.js";
 import { expandAssociativeCandidates } from "./ppr-expansion.js";
 import { transformedRetrievalQueries } from "./query-variants.js";
+import {
+  rankByReaderVerdicts,
+  READER_RANKING_DEGRADED_WARNING,
+} from "./reader-ranking.js";
 import { rerankProjectedHits } from "./reranking.js";
 import type {
   RetrievalExecutionOptions,
@@ -307,12 +311,13 @@ export async function queryKnowledge(
     codeCitationsByCandidate,
     codeSupportByCandidate,
   });
-  const readyHits = await rerankProjectedHits(
+  const rerankedHits = await rerankProjectedHits(
     input.query,
     results,
     retrievalPolicy,
     options,
   );
+  const readyHits = await readerRankedHits(rerankedHits, options);
   options.answerabilityCandidateSink?.(readyHits);
   const finalResults = readyHits.slice(0, input.limit);
   await truth.finalize();
@@ -330,4 +335,27 @@ export async function queryKnowledge(
     );
   }
   return finalResults;
+}
+
+/**
+ * Applies the caller's Reader ranking to the reranked pool. The assessment
+ * runs once; an assessment failure keeps the fused order and warns.
+ */
+async function readerRankedHits(
+  hits: SearchHit[],
+  options: RetrievalExecutionOptions,
+): Promise<SearchHit[]> {
+  const ranking = options.readerRanking;
+  if (!ranking || ranking.mode === "OFF" || hits.length === 0) return hits;
+  let assessment;
+  try {
+    assessment = await ranking.assess(hits);
+  } catch {
+    options.warningSink?.push(READER_RANKING_DEGRADED_WARNING);
+    return hits;
+  }
+  ranking.assessmentSink?.(assessment);
+  const ranked = rankByReaderVerdicts(hits, assessment, ranking.mode);
+  options.warningSink?.push(...ranked.warnings);
+  return ranked.hits;
 }

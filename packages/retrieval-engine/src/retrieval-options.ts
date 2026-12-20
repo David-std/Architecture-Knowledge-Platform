@@ -1,4 +1,4 @@
-import type { SearchHit } from "@akp/contracts";
+import type { ReaderRankingMode, SearchHit } from "@akp/contracts";
 import type {
   BoundedCrossEncoderPort,
   EvidenceRetrievalStageSnapshot,
@@ -7,6 +7,7 @@ import type {
   QueryPlan,
   QueryPlannerCapabilities,
   QueryTransformerPort,
+  RetrievalAnswerabilityAssessment,
   RetrievalPolicyInput,
 } from "@akp/retrieval";
 import type { TruthSnapshot } from "@akp/postgres";
@@ -81,6 +82,20 @@ export interface RetrievalExecutionOptions {
    * before presentation; the pool itself is never evidence by rank alone.
    */
   answerabilityCandidateSink?: (hits: readonly SearchHit[]) => void;
+  /**
+   * Reader-informed ranking for library and benchmark callers: `assess` runs
+   * the configured admission authority once over the reranked pool, and its
+   * verdicts reorder the pool (`rankByReaderVerdicts`) before the limit. A
+   * failed assessment keeps the fused order with a warning. HTTP routes
+   * assess their final pool themselves and apply the same ranking.
+   */
+  readerRanking?: {
+    mode: ReaderRankingMode;
+    assess: (
+      hits: readonly SearchHit[],
+    ) => Promise<RetrievalAnswerabilityAssessment>;
+    assessmentSink?: (assessment: RetrievalAnswerabilityAssessment) => void;
+  };
   /** Metadata-only snapshots after scope/truth filtering; never source bytes. */
   stageDiagnosticSink?: (snapshot: EvidenceRetrievalStageSnapshot) => void;
   /**

@@ -69,6 +69,13 @@ export type ModelRoleSetting =
       model: string;
       credentialEnv?: string;
       effort?: "low" | "medium" | "high";
+    }
+  | {
+      providerKind: "OPENAI_COMPATIBLE";
+      model: string;
+      baseUrl: string;
+      credentialEnv: string;
+      timeoutMs?: number;
     };
 
 export interface ModelRoleView {
@@ -185,6 +192,11 @@ export const MODEL_ROLE_INFO: Record<
     description:
       "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
   },
+  EVIDENCE_READER: {
+    label: "Lector de evidencia",
+    description:
+      "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el despliegue tiene activada la admisión con lector; un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+  },
   DOCUMENT_CLASSIFIER: {
     label: "Clasificador de documentos",
     description:
@@ -205,7 +217,9 @@ export const MODEL_ROLE_INFO: Record<
 export function providerLabel(setting: ModelRoleSetting): string {
   return setting.providerKind === "OLLAMA_LOCAL"
     ? "Modelo local (Ollama)"
-    : "Anthropic (alojado)";
+    : setting.providerKind === "OPENAI_COMPATIBLE"
+      ? "Endpoint compatible con OpenAI (alojado)"
+      : "Anthropic (alojado)";
 }
 
 const RESULT_MESSAGES: Record<string, string> = {

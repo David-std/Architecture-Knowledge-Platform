@@ -394,6 +394,19 @@ A hosted model is configured the same way, with its OpenAI-compatible base URL, 
 
 The optional `AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS` sets the `max_tokens` request field (16–16,384, default 256). The optional `AKP_EVIDENCE_READER_REASONING_EFFORT` sends `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`); it is **omitted** without explicit configuration. Provider/model support varies. Gemini compatibility maps `reasoning_effort` to model-specific thinking settings and may reject `none`. Increasing either setting can change latency, cost and exact source-quote behavior, so require a separately pre-registered A/B against the same frozen pools. Default model behavior and prompt remain unchanged, and malformed/unfinished replies still fail closed. Reader IDs distinguish nondefault token/reasoning configurations to prevent trace collisions.
 
+#### Reader-informed ranking and per-space Reader
+
+By default the Reader only decides admission. With ranking on, its verdicts also reorder the candidate pool before Search and Context split it into admitted and exploratory hits: `PROMOTE_CONFIRMED` moves passages the Reader confirmed (a source-bound `ANSWERS`, after quote confirmation when that is on) ahead of every other candidate; `PROMOTE_AND_DEMOTE` also moves passages it read and judged not to answer (`READER_FOUND_NO_ANSWER`, `READER_QUOTE_SUFFICIENCY_NOT_DEMONSTRATED`) behind the unjudged ones. Fused order is kept inside each group, so ties break by the earlier fused position. Candidates outside the admission window, not shortlisted, withheld or contradicting are unjudged and keep their place. The ranking never calls the Reader again: it reuses the admission verdicts, so it adds no model calls, and a Reader error or timeout keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. Each moved hit records `retrievalTrace.readerRanking` (verdict, pre- and post-rank) and `reader:<verdict>` in its selection reason. It applies only where Reader verdicts carry admission authority (`LAYERED` or `ENFORCE`), never to a shadow verifier.
+
+```dotenv
+# Deployment default, OFF until measured; a knowledge base's reader.rankingMode overrides it.
+AKP_EVIDENCE_READER_RANKING_MODE=OFF
+# Hosted chat-completions endpoints a space may choose for its Reader (https, exact match).
+AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS=
+```
+
+A knowledge base sets `reader: { rankingMode, readPassages }` in its retrieval settings. `readPassages` (1–16, default `AKP_EVIDENCE_READER_SHORTLIST`) is how many shortlisted passages the Reader reads per question: each costs one model call, two with quote confirmation, so 8 passages roughly double the Reader latency of the default 4. Under `LAYERED`, a space can choose its Reader model with the `EVIDENCE_READER` model role: a loopback Ollama pinned by digest, or an `OPENAI_COMPATIBLE` endpoint listed in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` with the name of an `AKP_*_API_KEY` variable. A Reader that is not on this machine (a hosted role, or a deployment Reader whose base URL is not loopback) never receives a passage whose space residency or any source of its document is `LOCAL_ONLY` or `ORG_APPROVED`, or whose source is `NO_PAID`: such candidates get `STRUCTURAL_READER_RESIDENCY_WITHHELD` and stay exploratory. A chosen Reader that cannot run (credential missing, endpoint not allowed) admits nothing (`STRUCTURAL_READER_UNAVAILABLE`) rather than falling back to another model.
+
 Measure a change with:
 
 ```powershell

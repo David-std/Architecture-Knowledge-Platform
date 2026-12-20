@@ -202,6 +202,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/evidence-reader-runtime.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/focused-excerpt.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -632,6 +637,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/evidence-reader-runtime.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/expanded-candidate-scope.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -783,6 +793,11 @@
     },
     {
       "path": "apps/api/test/reader-failure-routes.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/reader-ranking.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2933,6 +2948,11 @@
     },
     {
       "path": "db/migrations/115_review_author_principal.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/116_evidence_reader_role.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -5537,6 +5557,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval-engine/src/reader-ranking.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/reader-residency.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval-engine/src/reranking.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5623,6 +5653,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/optional-semantic-layer-rollback.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/reader-ranking.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

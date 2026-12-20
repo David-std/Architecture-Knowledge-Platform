@@ -22,7 +22,9 @@ import {
   RetrievalTruthState,
   telemetry,
   admissionModeOf,
+  applyReaderRanking,
   assessCandidateAnswerability,
+  retrievalDependenciesForRequest,
   evidenceVerifierDegradationWarnings,
   partitionSearchHitsByAnswerability,
   recordAnswerabilityDiagnostics,
@@ -151,6 +153,11 @@ export function registerSearchRoutes(
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
+      // The space's Reader model and the knowledge base's Reader settings.
+      const requestDependencies = await retrievalDependenciesForRequest(
+        dependencies,
+        { spaceId: requestedSpace, settings: vaultSettings },
+      );
       let actorScope: AuthorizedRetrievalScope;
       try {
         actorScope = await resolveAuthorizedKnowledgeRetrieval(
@@ -373,7 +380,7 @@ export function registerSearchRoutes(
         const pool = visual.length ? fuseVisual(textPool, visual) : textPool;
         const admissionStart = performance.now();
         const assessment = await assessCandidateAnswerability(
-          dependencies,
+          requestDependencies,
           pool,
           parsed.data.query,
           {
@@ -444,15 +451,22 @@ export function registerSearchRoutes(
         );
       notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "search",
-        mode: admissionModeOf(dependencies),
+        mode: admissionModeOf(requestDependencies),
         query: parsed.data.query,
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
         assessment: answerability,
         admissionElapsedMs: pass.admissionElapsedMs,
       });
-      const partitioned = partitionSearchHitsByAnswerability(
+      // Reader-informed ranking (opt-in): confirmed passages first.
+      const readerRanked = applyReaderRanking(
+        requestDependencies,
         answerabilityPool,
+        answerability,
+      );
+      retrievalWarnings.push(...readerRanked.warnings);
+      const partitioned = partitionSearchHitsByAnswerability(
+        readerRanked.hits,
         answerability.supportedCandidateKeys,
       );
       recordAnswerabilityDiagnostics(answerability, "search");
@@ -528,7 +542,7 @@ export function registerSearchRoutes(
       // before returning any admitted or exploratory Search hit. Revocation
       // must not inherit the pre-inference access snapshot.
       // Writer requires its own independent original SOURCE revalidation.
-      if (admissionModeOf(dependencies) === "LAYERED") {
+      if (admissionModeOf(requestDependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,

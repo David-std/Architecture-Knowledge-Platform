@@ -480,3 +480,24 @@ A separate author wrote 40 new questions over the same vault (32 lookups over 30
 | Prior 0.2 | 20/32      | 28/32 | 0.727 | 1/8                | 9 / 4          |
 
 It met the rule in both languages (English R@1 8 → 9, Spanish 9 → 11), so the default is 0.2. The extra cost is one grouped count over the candidate documents' units per query.
+
+### Benchmark arms: Reader-informed ranking (design, not yet measured, 2026-12-20)
+
+**Goal.** Document correct at rank 1 and admitted-passage precision at 95% on the repository vault, like answers. Today the lookup R@1 of the eighth sealed set is 20/32 while the quote-confirmed Reader admits the gold document for 11/26 sixth-set questions at 82% admitted-passage precision; the Reader decides admission but never reorders the pool.
+
+**Change.** With ranking on, the Reader's admission verdicts reorder the candidate pool (one implementation, `rankByReaderVerdicts` in the retrieval engine): confirmed passages first, fused order within each group, deterministic ties by fused position, no extra model calls, fused order unchanged with `READER_RANKING_DEGRADED:VERIFIER_ERROR` on any Reader error or timeout. Library and benchmark callers pass `readerRanking` to `queryKnowledge`; Search and Context apply the same function to their assessed pool. It is off by default.
+
+**Arms** (Search with `AKP_EVIDENCE_VERIFIER_PROVIDER=cross-encoder-reader`, `AKP_EVIDENCE_VERIFIER_MODE=LAYERED`, quote confirmation on, the same Reader model in every arm):
+
+| Arm              | Switches                                                                  |
+| ---------------- | ------------------------------------------------------------------------- |
+| Admission only   | `AKP_EVIDENCE_READER_RANKING_MODE=OFF` (current behaviour)                |
+| Promote          | `AKP_EVIDENCE_READER_RANKING_MODE=PROMOTE_CONFIRMED`                      |
+| Promote + demote | `AKP_EVIDENCE_READER_RANKING_MODE=PROMOTE_AND_DEMOTE`                     |
+| Wider Reader (N) | one of the above with `AKP_EVIDENCE_READER_SHORTLIST=N` (1–16, default 4) |
+| Wider window     | `AKP_EVIDENCE_VERIFIER_MAX_CANDIDATES=W` (1–64, default 16)               |
+| Stronger Reader  | a space `EVIDENCE_READER` model role, or `AKP_EVIDENCE_READER_MODEL`      |
+
+`AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES` must be at least N. A knowledge base's `reader.rankingMode` and `reader.readPassages` override the first two switches per knowledge base. Cost: ranking adds nothing beyond admission; each extra passage read is one more Reader call (two with quote confirmation), so N = 8 roughly doubles Reader latency against N = 4, and a wider window W only costs cross-encoder shortlist scoring.
+
+**Scoring.** Rank 1 is the first hit of the response's candidate order (admitted hits, then exploratory hits); report lookup R@1, R@10, MRR, gold admitted, near-miss admitted and admitted passages that answer (blind judges, a reason per verdict), with mean and p95 latency. Adoption rule, written before the run: adopt a ranking mode as a knowledge-base default only if R@1 rises, near-miss admissions do not rise and admitted-passage precision does not fall.

@@ -32,6 +32,8 @@ import {
   telemetry,
   TRUST_RANK,
   admissionModeOf,
+  applyReaderRanking,
+  retrievalDependenciesForRequest,
   assessCandidateAnswerability,
   evidenceVerifierDegradationWarnings,
   recordAnswerabilityDiagnostics,
@@ -477,6 +479,11 @@ export function registerContextRoutes(
           lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
         },
         dependencies,
+      );
+      // The space's Reader model and the knowledge base's Reader settings.
+      const requestDependencies = await retrievalDependenciesForRequest(
+        dependencies,
+        { spaceId: requestedSpace, settings: vaultSettings },
       );
 
       const sharedRetrieval = {
@@ -936,14 +943,14 @@ export function registerContextRoutes(
       };
       const admissionStart = performance.now();
       const answerability = await assessCandidateAnswerability(
-        dependencies,
+        requestDependencies,
         answerabilityPool,
         parsed.data.query,
         answerabilityContext,
       );
       notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "context",
-        mode: admissionModeOf(dependencies),
+        mode: admissionModeOf(requestDependencies),
         query: parsed.data.query,
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
@@ -973,7 +980,14 @@ export function registerContextRoutes(
           reason: answerability.reason,
           surface: "context",
         });
-        const supportedPool = answerabilityPool.filter((hit) =>
+        // Reader-informed ranking (opt-in): confirmed passages first.
+        const readerRanked = applyReaderRanking(
+          requestDependencies,
+          answerabilityPool,
+          answerability,
+        );
+        retrievalWarnings.push(...readerRanked.warnings);
+        const supportedPool = readerRanked.hits.filter((hit) =>
           supportedCandidateKeys.has(retrievalAnswerabilityCandidateKey(hit)),
         );
         hits = supportedPool.slice(0, scopedRequest.limit);
@@ -1398,7 +1412,7 @@ export function registerContextRoutes(
       // section. A revoked vault, narrowed path or changed SOURCE scope must
       // never leave a persistently retrievable stale ContextPacket.
       // Original object-store revision is separately checked by SOURCE Writer.
-      if (admissionModeOf(dependencies) === "LAYERED") {
+      if (admissionModeOf(requestDependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,

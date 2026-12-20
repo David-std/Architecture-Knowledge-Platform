@@ -56,6 +56,18 @@ export function residencyAllows(
   );
 }
 
+/**
+ * Whether a hosted Reader endpoint is one the deployment allows; compared
+ * without trailing slashes, never by prefix.
+ */
+export function readerEndpointAllowed(
+  baseUrl: string,
+  allowed: readonly string[],
+): boolean {
+  const normalized = baseUrl.replace(/\/+$/u, "");
+  return allowed.some((entry) => entry.replace(/\/+$/u, "") === normalized);
+}
+
 /** Whether the role's credential is present, without revealing it. */
 export function credentialPresent(setting: ModelRoleSetting): boolean {
   return setting.providerKind === "OLLAMA_LOCAL"
@@ -86,6 +98,7 @@ export function createSpaceWriterResolver(
     }
     const { updatedAt: _updatedAt, ...choice } = setting;
     if (
+      choice.providerKind === "OPENAI_COMPATIBLE" ||
       !credentialPresent(choice) ||
       !residencyAllows(residency, modelRoleResidency(choice))
     )
@@ -123,7 +136,15 @@ export function createSpaceWriterResolver(
 export async function verifyModelRole(
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
+  allowedReaderEndpoints: readonly string[] = [],
 ): Promise<{ ok: boolean; code: string }> {
+  if (setting.providerKind === "OPENAI_COMPATIBLE") {
+    if (!readerEndpointAllowed(setting.baseUrl, allowedReaderEndpoints))
+      return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
+    return credentialPresent(setting)
+      ? { ok: true, code: "CREDENTIAL_PRESENT" }
+      : { ok: false, code: "CREDENTIAL_MISSING" };
+  }
   if (setting.providerKind === "ANTHROPIC")
     return credentialPresent(setting)
       ? { ok: true, code: "CREDENTIAL_PRESENT" }

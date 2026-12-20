@@ -1,4 +1,8 @@
-import type { SearchHit } from "@akp/contracts";
+import type {
+  ReaderRankingMode,
+  SearchHit,
+  VaultRetrievalSettings,
+} from "@akp/contracts";
 import {
   retrievalAnswerabilityCandidateKey,
   type QueryTransformerPort,
@@ -17,6 +21,11 @@ import {
   recordProviderActivation,
   type ProviderCapability,
 } from "@akp/observability";
+import {
+  rankByReaderVerdicts,
+  READER_RANKING_UNAVAILABLE_WARNING,
+  type ReaderRankingResult,
+} from "./reader-ranking.js";
 import { telemetry } from "./telemetry.js";
 import type {
   AdmissionMode,
@@ -137,6 +146,76 @@ export interface RetrievalRuntimeDependencies {
   /** Query-level abstention; meaningful only in LAYERED mode. */
   evidenceAdmissionMinDistinctDocuments?: number;
   evidenceAdmissionAbstainOnConflict?: boolean;
+  /**
+   * Deployment default for Reader-informed ranking (OFF unless configured);
+   * a knowledge base's `reader.rankingMode` overrides it per request.
+   */
+  readerRankingMode?: ReaderRankingMode;
+  /**
+   * Resolves the Reader one request runs with: the space's EVIDENCE_READER
+   * model and the knowledge base's read-passage budget. Absent when the
+   * deployment runs no Reader or one was injected.
+   */
+  resolveRequestReader?: (input: {
+    spaceId: string;
+    reader: VaultRetrievalSettings["reader"];
+  }) => Promise<RequestReaderOverrides>;
+}
+
+/** What a request-specific Reader replaces in the deployment dependencies. */
+export type RequestReaderOverrides = Partial<
+  Pick<
+    RetrievalRuntimeDependencies,
+    "evidenceVerifier" | "evidenceAdmissionPipeline"
+  >
+>;
+
+/**
+ * The dependencies one Search or Context request runs with: the space's
+ * Reader choice and the knowledge base's Reader settings over the
+ * deployment's. Both surfaces call this, so one question is admitted and
+ * ranked the same way on each.
+ */
+export async function retrievalDependenciesForRequest(
+  dependencies: RetrievalRuntimeDependencies,
+  input: { spaceId: string; settings: VaultRetrievalSettings },
+): Promise<RetrievalRuntimeDependencies> {
+  const reader = input.settings.reader;
+  const overrides = dependencies.resolveRequestReader
+    ? await dependencies.resolveRequestReader({
+        spaceId: input.spaceId,
+        reader,
+      })
+    : {};
+  const rankingMode = reader?.rankingMode ?? dependencies.readerRankingMode;
+  return {
+    ...dependencies,
+    ...overrides,
+    ...(rankingMode ? { readerRankingMode: rankingMode } : {}),
+  };
+}
+
+/**
+ * Reader-informed ranking of an assessed candidate pool. It applies only
+ * where Reader verdicts carry admission authority (LAYERED, or an enforcing
+ * verifier); a shadow verifier never changes the order.
+ */
+export function applyReaderRanking(
+  dependencies: RetrievalRuntimeDependencies,
+  pool: readonly SearchHit[],
+  assessment: Pick<RetrievalAnswerabilityAssessment, "candidateSignals">,
+): ReaderRankingResult {
+  const mode = dependencies.readerRankingMode ?? "OFF";
+  if (mode === "OFF" || pool.length === 0)
+    return { hits: [...pool], warnings: [], moved: 0 };
+  const admission = admissionModeOf(dependencies);
+  if (admission !== "LAYERED" && admission !== "VERIFIER_ENFORCE")
+    return {
+      hits: [...pool],
+      warnings: [READER_RANKING_UNAVAILABLE_WARNING],
+      moved: 0,
+    };
+  return rankByReaderVerdicts(pool, assessment, mode);
 }
 export function admissionModeOf(
   dependencies: RetrievalRuntimeDependencies,
