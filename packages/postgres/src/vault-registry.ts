@@ -147,7 +147,8 @@ const selectVault = `
     from vaults
 `;
 
-function permissionsForRole(role: string): readonly string[] {
+/** The vault permissions a role grants; empty for an unknown role. */
+export function permissionsForVaultRole(role: string): readonly string[] {
   return ROLE_PERMISSIONS[role] ?? [];
 }
 
@@ -261,9 +262,11 @@ export function canAccessVault(
   const vaultPermissions = vaultMembership
     ? vaultMembership.permissions && vaultMembership.permissions.length > 0
       ? [...vaultMembership.permissions]
-      : [...permissionsForRole(vaultMembership.role)]
-    : [...permissionsForRole(spaceMembership.role)];
-  const spacePermissions = new Set(permissionsForRole(spaceMembership.role));
+      : [...permissionsForVaultRole(vaultMembership.role)]
+    : [...permissionsForVaultRole(spaceMembership.role)];
+  const spacePermissions = new Set(
+    permissionsForVaultRole(spaceMembership.role),
+  );
   const permissions = vaultPermissions.filter((entry) =>
     spacePermissions.has(entry),
   );
@@ -348,7 +351,7 @@ export async function grantVaultMembership(
   const permissions = [
     ...(input.permissions && input.permissions.length > 0
       ? input.permissions
-      : permissionsForRole(role)),
+      : permissionsForVaultRole(role)),
   ];
   const result = await db.pool.query<VaultMembershipRow>(
     `

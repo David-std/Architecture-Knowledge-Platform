@@ -829,6 +829,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         spaceId,
         vaultId,
         authorId: actorOf(request)?.id ?? null,
+        authorPrincipalId: actorOf(request)?.principalId ?? null,
         summary: request.body.summary ?? "knowledge: direct proposal",
         changes,
         defaultReason: "Direct proposal",

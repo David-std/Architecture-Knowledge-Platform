@@ -1,6 +1,8 @@
 import {
   compareEditions,
   documentEdition,
+  editionSimilarity,
+  requiredEditionSimilarity,
   type CompilationPlan,
 } from "@akp/compiler";
 import type { Postgres } from "@akp/postgres";
@@ -10,6 +12,12 @@ interface EditionCandidate {
   documentId?: string;
   externalId: string;
   title: string;
+  /** Draft content; approved bodies are read only for family matches. */
+  content?: string;
+}
+
+interface EditionMatch extends EditionCandidate {
+  similarity: number;
 }
 
 export interface VersionSupersessionScope {
@@ -18,6 +26,9 @@ export interface VersionSupersessionScope {
   sourceId: string;
   title: string;
 }
+
+/** Characters of a body compared; the similarity itself caps words too. */
+const MAXIMUM_BODY_CHARACTERS = 200_000;
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
@@ -121,10 +132,28 @@ async function editionCandidates(
     byExternalId.set(identity.externalId, {
       externalId: identity.externalId,
       title: identity.title,
+      content: row.content,
     });
   }
   return [...byExternalId.values()];
 }
+
+/** Bodies of the approved candidates that passed the title filter. */
+async function approvedBodies(
+  db: Postgres,
+  documentIds: string[],
+): Promise<Map<string, string>> {
+  if (documentIds.length === 0) return new Map();
+  const result = await db.pool.query<{ id: string; body: string }>(
+    `select id,left(body_cache,$2) body
+       from knowledge_documents
+      where id = any($1::uuid[])`,
+    [documentIds, MAXIMUM_BODY_CHARACTERS],
+  );
+  return new Map(result.rows.map((row) => [row.id, row.body]));
+}
+
+const percent = (similarity: number) => `${Math.round(similarity * 100)}%`;
 
 function declaresSource(content: string, sourceId: string): boolean {
   const frontmatter = frontmatterOf(content);
@@ -170,7 +199,8 @@ export function withFrontmatterList(
 /**
  * Proposes `supersedes` / `superseded_by` relations when the compiled source
  * is a newer or older edition of an existing document in the same vault and
- * path scope. Approval puts the relation in canonical Git; the index then
+ * path scope: same title family, an edition order, and enough shared text
+ * (see `requiredEditionSimilarity`). Approval puts the relation in canonical Git; the index then
  * derives the older edition's SUPERSEDED lifecycle. Removing the relation in
  * review leaves both editions active.
  */
@@ -191,12 +221,45 @@ export async function proposeVersionSupersession(
     { ...scope, vaultId: scope.vaultId },
     pathPrefix,
   );
-  const older: EditionCandidate[] = [];
-  const newer: EditionCandidate[] = [];
-  for (const candidate of existing) {
-    const order = compareEditions(edition, documentEdition(candidate.title));
-    if (order === 1) older.push(candidate);
-    else if (order === -1) newer.push(candidate);
+  // The title family and edition order are the first filter; content
+  // evidence then decides, because a year in a title often names the subject
+  // rather than an edition.
+  const ordered = existing.flatMap((candidate) => {
+    const other = documentEdition(candidate.title);
+    const order = compareEditions(edition, other);
+    return order === 1 || order === -1
+      ? [
+          {
+            candidate,
+            order,
+            required: requiredEditionSimilarity(edition, other),
+          },
+        ]
+      : [];
+  });
+  if (ordered.length === 0) return plan;
+  const bodies = await approvedBodies(
+    db,
+    ordered.flatMap(({ candidate }) =>
+      candidate.documentId && candidate.content === undefined
+        ? [candidate.documentId]
+        : [],
+    ),
+  );
+  const draftBody = draft.content.slice(0, MAXIMUM_BODY_CHARACTERS);
+  const older: EditionMatch[] = [];
+  const newer: EditionMatch[] = [];
+  for (const { candidate, order, required } of ordered) {
+    const body =
+      candidate.content ??
+      (candidate.documentId ? bodies.get(candidate.documentId) : undefined);
+    if (body === undefined) continue;
+    const similarity = editionSimilarity(
+      draftBody,
+      body.slice(0, MAXIMUM_BODY_CHARACTERS),
+    );
+    if (similarity < required) continue;
+    (order === 1 ? older : newer).push({ ...candidate, similarity });
   }
   if (older.length === 0 && newer.length === 0) return plan;
 
@@ -214,11 +277,11 @@ export async function proposeVersionSupersession(
   const reasons = [
     ...older.map(
       (candidate) =>
-        `Newer edition of "${candidate.title}" (${candidate.externalId}); approving marks that document superseded.`,
+        `Newer edition of "${candidate.title}" (${candidate.externalId}), ${percent(candidate.similarity)} shared text; approving marks that document superseded.`,
     ),
     ...newer.map(
       (candidate) =>
-        `Older edition of "${candidate.title}" (${candidate.externalId}); approving marks this draft superseded.`,
+        `Older edition of "${candidate.title}" (${candidate.externalId}), ${percent(candidate.similarity)} shared text; approving marks this draft superseded.`,
     ),
   ];
   return {
@@ -244,7 +307,7 @@ export async function proposeVersionSupersession(
           ? [
               {
                 existingDocumentId: candidate.documentId,
-                explanation: `This source is a newer edition of "${candidate.title}".`,
+                explanation: `This source is a newer edition of "${candidate.title}" (${percent(candidate.similarity)} shared text).`,
                 proposedStatus: "SUPERSEDED" as const,
               },
             ]
@@ -255,7 +318,7 @@ export async function proposeVersionSupersession(
           ? [
               {
                 existingDocumentId: candidate.documentId,
-                explanation: `This source is an older edition of "${candidate.title}"; the existing document stays current.`,
+                explanation: `This source is an older edition of "${candidate.title}" (${percent(candidate.similarity)} shared text); the existing document stays current.`,
                 proposedStatus: "UNCHANGED" as const,
               },
             ]

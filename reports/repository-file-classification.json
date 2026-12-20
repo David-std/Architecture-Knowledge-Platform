@@ -707,6 +707,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/per-member-agents.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/post-inference-authority-matrix.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1417,6 +1422,26 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/agents/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/agent-types.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/issue-agent-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/artwork/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1718,6 +1743,16 @@
     },
     {
       "path": "apps/web/app/work/[id]/work-object.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/agent-owners.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/agent-owners.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2798,6 +2833,11 @@
     },
     {
       "path": "db/migrations/114_event_causation_lookup_indexes.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/115_review_author_principal.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -4988,6 +5028,11 @@
     },
     {
       "path": "packages/postgres/src/transactions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/vault-member-access.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

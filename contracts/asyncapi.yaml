@@ -142,6 +142,13 @@ components:
         payload:
           type: object
           additionalProperties: true
+          description: >
+            Event-specific body. PrincipalRevoked carries principalId,
+            parentPrincipalId, ownerUserId (the member who owns the agent),
+            sessionId, kind, policyRevision, revokedAt and authority: OWNER
+            (the owner revoked it), ADMIN_VAULT_SCOPE (a vault administrator
+            revoked it) or OWNER_ACCESS_REMOVED (the owner lost read access to
+            the agent's vault).
     IngestJobEventPayload:
       type: object
       required: [jobId, state, eventType, payload, createdAt]

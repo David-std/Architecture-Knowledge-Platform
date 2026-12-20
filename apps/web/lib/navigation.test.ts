@@ -14,6 +14,7 @@ describe("operator navigation", () => {
 
   it("resolves section and list context for detail routes", () => {
     expect(areaForPath("/getting-started")).toBe("work");
+    expect(areaForPath("/agents")).toBe("work");
     expect(areaForPath("/reviews/review-id")).toBe("work");
     expect(parentForPath("/reviews/review-id")).toEqual({
       href: "/reviews",

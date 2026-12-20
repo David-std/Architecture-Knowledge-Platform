@@ -1,5 +1,6 @@
-import type { Postgres } from "./index.js";
+import type { Postgres, PostgresPoolClient } from "./index.js";
 import { appendOutboxEvent } from "./outbox.js";
+import { canAccessVault, type VaultVisibility } from "./vault-registry.js";
 
 export type PrincipalKind =
   | "HUMAN"
@@ -36,6 +37,37 @@ export const DEFAULT_AGENT_PROCESS_ACTIONS: readonly PrincipalAction[] = [
   "knowledge:read",
 ] as const;
 
+/**
+ * The vault permission an agent's owner must hold for the agent to be issued
+ * an action. An agent never receives an action its owner could not perform:
+ * every workspace action needs the owner to read the whole vault, and
+ * proposing needs the owner to propose.
+ */
+export const AGENT_ACTION_OWNER_PERMISSION: Readonly<
+  Record<PrincipalAction, string>
+> = Object.freeze({
+  "workspace:read": "knowledge:read",
+  "workspace:create": "knowledge:read",
+  "workspace:manage-participants": "knowledge:read",
+  "workspace:manage-agents": "knowledge:read",
+  "workspace:claim": "knowledge:read",
+  "workspace:handoff": "knowledge:read",
+  "workspace:event:append": "knowledge:read",
+  "knowledge:read": "knowledge:read",
+  "knowledge:propose": "knowledge:propose",
+});
+
+/** The requested agent actions the owner's permissions do not cover. */
+export function agentActionsBeyondOwner(
+  actions: readonly PrincipalAction[],
+  ownerPermissions: readonly string[],
+): PrincipalAction[] {
+  return actions.filter(
+    (action) =>
+      !ownerPermissions.includes(AGENT_ACTION_OWNER_PERMISSION[action]),
+  );
+}
+
 export interface PrincipalRecord {
   id: string;
   kind: PrincipalKind;
@@ -51,14 +83,73 @@ export interface PrincipalRecord {
   revokedAt: Date | null;
 }
 
-function principalError(code: string, statusCode: number): Error {
+function principalError(
+  code: string,
+  statusCode: number,
+  details: Record<string, unknown> = {},
+): Error {
   const error = new Error(code) as Error & {
     code?: string;
     statusCode?: number;
+    details?: Record<string, unknown>;
   };
   error.code = code;
   error.statusCode = statusCode;
+  error.details = details;
   return error;
+}
+
+/**
+ * The permissions a person holds on the whole of a vault now: the union of
+ * every space and vault membership pair that grants unrestricted access.
+ * A path-limited grant does not count, because an agent is bound to a
+ * session over the whole vault.
+ */
+export async function ownerVaultPermissions(
+  client: Pick<PostgresPoolClient, "query">,
+  input: { userId: string; vaultId: string },
+): Promise<string[]> {
+  const rows = await client.query<{
+    visibility: VaultVisibility;
+    space_role: string | null;
+    space_path_prefix: string | null;
+    vault_role: string | null;
+    vault_path_prefix: string | null;
+    vault_permissions: unknown;
+    vault_enabled: boolean | null;
+  }>(
+    `select v.visibility,
+            sm.role space_role,sm.path_prefix space_path_prefix,
+            vm.role vault_role,vm.path_prefix vault_path_prefix,
+            vm.permissions vault_permissions,vm.enabled vault_enabled
+       from vaults v
+       join memberships sm on sm.space_id=v.space_id and sm.user_id=$1
+       left join vault_memberships vm on vm.vault_id=v.id and vm.user_id=$1
+      where v.id=$2 and v.enabled`,
+    [input.userId, input.vaultId],
+  );
+  const permissions = new Set<string>();
+  for (const row of rows.rows) {
+    const access = canAccessVault(
+      row.visibility,
+      row.space_role
+        ? { role: row.space_role, pathPrefix: row.space_path_prefix }
+        : null,
+      row.vault_role
+        ? {
+            role: row.vault_role,
+            pathPrefix: row.vault_path_prefix,
+            permissions: Array.isArray(row.vault_permissions)
+              ? row.vault_permissions.map(String)
+              : [],
+            enabled: row.vault_enabled !== false,
+          }
+        : null,
+    );
+    if (!access.allowed || access.pathPrefix !== null) continue;
+    for (const permission of access.permissions) permissions.add(permission);
+  }
+  return [...permissions].sort();
 }
 
 function normalizePrincipal(row: Record<string, unknown>): PrincipalRecord {
@@ -94,6 +185,11 @@ export async function createAgentProcessPrincipalCredential(
     sessionId: string;
     displayName: string;
     allowedActions: PrincipalAction[];
+    /**
+     * Permissions the issuing credential carries in the session's space. A
+     * narrowed person token cannot issue an agent wider than itself.
+     */
+    issuerPermissions: readonly string[];
     tokenHash: string;
     scopes: Record<string, unknown>;
     expiresAt: Date;
@@ -136,6 +232,23 @@ export async function createAgentProcessPrincipalCredential(
       : "";
     if (!vaultId)
       throw principalError("AGENT_PROCESS_VAULT_SCOPE_REQUIRED", 409);
+    // An agent's actions are a subset of what its owner may do on the vault
+    // now, through the credential that issues it.
+    const ownerPermissions = (
+      await ownerVaultPermissions(client, {
+        userId: input.userId,
+        vaultId,
+      })
+    ).filter((permission) => input.issuerPermissions.includes(permission));
+    const exceeding = agentActionsBeyondOwner(
+      input.allowedActions,
+      ownerPermissions,
+    );
+    if (exceeding.length) {
+      throw principalError("AGENT_ACTION_EXCEEDS_OWNER", 403, {
+        actions: exceeding,
+      });
+    }
     const created = await client.query<Record<string, unknown>>(
       `insert into principals(
          kind,user_id,parent_principal_id,session_id,vault_id,display_name,allowed_actions
@@ -178,6 +291,87 @@ export async function createAgentProcessPrincipalCredential(
   }
 }
 
+/** Who revoked an agent principal, recorded on its PrincipalRevoked event. */
+export type AgentRevocationAuthority =
+  "OWNER" | "ADMIN_VAULT_SCOPE" | "OWNER_ACCESS_REMOVED";
+
+/**
+ * Revokes one locked agent principal row: the principal, every credential and
+ * a PrincipalRevoked event in the same transaction. Already revoked
+ * principals are returned unchanged.
+ */
+async function revokeLockedAgentPrincipal(
+  client: PostgresPoolClient,
+  current: Record<string, unknown>,
+  authority: AgentRevocationAuthority,
+): Promise<PrincipalRecord> {
+  if (String(current.state) === "REVOKED") return normalizePrincipal(current);
+  const revoked = await client.query<Record<string, unknown>>(
+    `update principals
+        set state='REVOKED',revoked_at=now(),policy_revision=policy_revision+1
+      where id=$1
+      returning *`,
+    [current.id],
+  );
+  const row = revoked.rows[0];
+  if (!row) throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
+  await client.query(
+    `update principal_credentials
+        set revoked_at=coalesce(revoked_at,now())
+      where principal_id=$1`,
+    [row.id],
+  );
+  const scope = await client.query<{ space_id: string; vault_id: string }>(
+    `select space_id,vault_id
+       from agent_sessions
+      where id=$1 and vault_id=$2`,
+    [row.session_id, row.vault_id],
+  );
+  const sessionScope = scope.rows[0];
+  if (!sessionScope) {
+    throw principalError("AGENT_PROCESS_SESSION_SCOPE_MISSING", 409);
+  }
+  await appendOutboxEvent(client, {
+    eventType: "PrincipalRevoked",
+    resourceId: String(row.id),
+    spaceId: sessionScope.space_id,
+    vaultId: sessionScope.vault_id,
+    correlationId: row.session_id ? String(row.session_id) : null,
+    payload: {
+      principalId: String(row.id),
+      parentPrincipalId: String(row.parent_principal_id),
+      ownerUserId: String(row.user_id),
+      sessionId: String(row.session_id),
+      kind: "AGENT_PROCESS",
+      policyRevision: Number(row.policy_revision),
+      revokedAt: row.revoked_at
+        ? new Date(String(row.revoked_at)).toISOString()
+        : new Date().toISOString(),
+      authority,
+    },
+  });
+  return normalizePrincipal(row);
+}
+
+async function inTransaction<T>(
+  db: Postgres,
+  operation: (client: PostgresPoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const result = await operation(client);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** An administrator revokes any agent principal bound to a vault they administer. */
 export async function revokeAgentProcessPrincipalInVaultScope(
   db: Postgres,
   input: { principalId: string; vaultIds: string[] },
@@ -185,9 +379,7 @@ export async function revokeAgentProcessPrincipalInVaultScope(
   if (!input.vaultIds.length) {
     throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
   }
-  const client = await db.pool.connect();
-  try {
-    await client.query("begin");
+  return inTransaction(db, async (client) => {
     const existing = await client.query<Record<string, unknown>>(
       `select *
          from principals
@@ -199,127 +391,159 @@ export async function revokeAgentProcessPrincipalInVaultScope(
     );
     const current = existing.rows[0];
     if (!current) throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
-    if (String(current.state) === "REVOKED") {
-      await client.query("commit");
-      return normalizePrincipal(current);
-    }
-    const revoked = await client.query<Record<string, unknown>>(
-      `update principals
-          set state='REVOKED',revoked_at=now(),policy_revision=policy_revision+1
-        where id=$1
-        returning *`,
-      [input.principalId],
-    );
-    const row = revoked.rows[0];
-    if (!row) throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
-    await client.query(
-      `update principal_credentials
-          set revoked_at=coalesce(revoked_at,now())
-        where principal_id=$1`,
-      [input.principalId],
-    );
-    const scope = await client.query<{
-      space_id: string;
-      vault_id: string;
-    }>(
-      `select space_id,vault_id
-         from agent_sessions
-        where id=$1 and vault_id=$2`,
-      [row.session_id, row.vault_id],
-    );
-    const sessionScope = scope.rows[0];
-    if (!sessionScope) {
-      throw principalError("AGENT_PROCESS_SESSION_SCOPE_MISSING", 409);
-    }
-    await appendOutboxEvent(client, {
-      eventType: "PrincipalRevoked",
-      resourceId: String(row.id),
-      spaceId: sessionScope.space_id,
-      vaultId: sessionScope.vault_id,
-      correlationId: row.session_id ? String(row.session_id) : null,
-      payload: {
-        principalId: String(row.id),
-        parentPrincipalId: String(row.parent_principal_id),
-        sessionId: String(row.session_id),
-        kind: "AGENT_PROCESS",
-        policyRevision: Number(row.policy_revision),
-        revokedAt: row.revoked_at
-          ? new Date(String(row.revoked_at)).toISOString()
-          : new Date().toISOString(),
-        authority: "ADMIN_VAULT_SCOPE",
-      },
-    });
-    await client.query("commit");
-    return normalizePrincipal(row);
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
+    return revokeLockedAgentPrincipal(client, current, "ADMIN_VAULT_SCOPE");
+  });
 }
 
+/**
+ * A member revokes one of their own active agent principals. Another
+ * member's agent is indistinguishable from an absent one.
+ */
 export async function revokeAgentProcessPrincipal(
   db: Postgres,
   input: { principalId: string; parentPrincipalId: string },
 ): Promise<PrincipalRecord> {
-  const client = await db.pool.connect();
-  try {
-    await client.query("begin");
-    const revoked = await client.query<Record<string, unknown>>(
-      `update principals
-          set state='REVOKED',revoked_at=now(),policy_revision=policy_revision+1
+  return inTransaction(db, async (client) => {
+    const existing = await client.query<Record<string, unknown>>(
+      `select *
+         from principals
         where id=$1
           and parent_principal_id=$2
           and kind='AGENT_PROCESS'
           and state='ACTIVE'
-        returning *`,
+        for update`,
       [input.principalId, input.parentPrincipalId],
     );
-    const row = revoked.rows[0];
-    if (!row) throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
-    await client.query(
-      `update principal_credentials
-          set revoked_at=now()
-        where principal_id=$1 and revoked_at is null`,
-      [input.principalId],
+    const current = existing.rows[0];
+    if (!current) throw principalError("AGENT_PROCESS_NOT_FOUND", 404);
+    return revokeLockedAgentPrincipal(client, current, "OWNER");
+  });
+}
+
+/**
+ * An agent cannot outlive its owner's access: revokes every active agent
+ * principal the person owns on the vault when the person no longer reads the
+ * whole vault. Narrower changes (such as losing the right to propose) need no
+ * revocation, because every request re-checks the owner's current
+ * permissions. Runs in the caller's transaction.
+ */
+export async function revokeAgentProcessesBeyondOwnerAccess(
+  client: PostgresPoolClient,
+  input: { userId: string; vaultId: string },
+): Promise<PrincipalRecord[]> {
+  const ownerPermissions = await ownerVaultPermissions(client, input);
+  if (ownerPermissions.includes("knowledge:read")) return [];
+  const active = await client.query<Record<string, unknown>>(
+    `select *
+       from principals
+      where kind='AGENT_PROCESS'
+        and user_id=$1
+        and vault_id=$2
+        and state='ACTIVE'
+      order by created_at,id
+      for update`,
+    [input.userId, input.vaultId],
+  );
+  const revoked: PrincipalRecord[] = [];
+  for (const row of active.rows) {
+    revoked.push(
+      await revokeLockedAgentPrincipal(client, row, "OWNER_ACCESS_REMOVED"),
     );
-    const scope = await client.query<{
-      space_id: string;
-      vault_id: string;
-    }>(
-      `select space_id,vault_id
-         from agent_sessions
-        where id=$1 and vault_id=$2`,
-      [row.session_id, row.vault_id],
-    );
-    const sessionScope = scope.rows[0];
-    if (!sessionScope) {
-      throw principalError("AGENT_PROCESS_SESSION_SCOPE_MISSING", 409);
-    }
-    await appendOutboxEvent(client, {
-      eventType: "PrincipalRevoked",
-      resourceId: String(row.id),
-      spaceId: sessionScope.space_id,
-      vaultId: sessionScope.vault_id,
-      correlationId: row.session_id ? String(row.session_id) : null,
-      payload: {
-        principalId: String(row.id),
-        parentPrincipalId: String(row.parent_principal_id),
-        sessionId: String(row.session_id),
-        kind: "AGENT_PROCESS",
-        policyRevision: Number(row.policy_revision),
-        revokedAt: row.revoked_at
-          ? new Date(String(row.revoked_at)).toISOString()
-          : new Date().toISOString(),
-      },
-    });
-    await client.query("commit");
-    return normalizePrincipal(row);
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
   }
+  return revoked;
+}
+
+/** An agent principal as its owner sees it. */
+export interface OwnedAgentProcess {
+  id: string;
+  displayName: string;
+  state: PrincipalRecord["state"];
+  allowedActions: string[];
+  sessionId: string;
+  sessionPurpose: string | null;
+  spaceId: string;
+  vaultId: string;
+  vaultName: string;
+  createdAt: Date;
+  revokedAt: Date | null;
+  expiresAt: Date | null;
+}
+
+/** A session in which a person may issue an agent principal. */
+export interface AgentIssuableSession {
+  id: string;
+  purpose: string | null;
+  spaceId: string;
+  vaultId: string;
+  vaultName: string;
+  updatedAt: Date;
+}
+
+/**
+ * The agent principals a person owns, newest first, and the sessions they
+ * take part in, from which they may issue more.
+ */
+export async function listOwnedAgentProcesses(
+  db: Postgres,
+  input: { userId: string; limit?: number },
+): Promise<{
+  agents: OwnedAgentProcess[];
+  sessions: AgentIssuableSession[];
+}> {
+  const limit = Math.max(1, Math.min(input.limit ?? 100, 200));
+  const [agents, sessions] = await Promise.all([
+    db.pool.query<Record<string, unknown>>(
+      `select p.id,p.display_name,p.state,p.allowed_actions,p.session_id,
+              p.vault_id,p.created_at,p.revoked_at,
+              s.purpose session_purpose,s.space_id,v.name vault_name,
+              (select max(c.expires_at) from principal_credentials c
+                where c.principal_id=p.id) expires_at
+         from principals p
+         join agent_sessions s on s.id=p.session_id
+         join vaults v on v.id=p.vault_id
+        where p.kind='AGENT_PROCESS' and p.user_id=$1
+        order by p.created_at desc,p.id
+        limit $2`,
+      [input.userId, limit],
+    ),
+    db.pool.query<Record<string, unknown>>(
+      `select s.id,s.purpose,s.space_id,s.vault_id,v.name vault_name,
+              s.updated_at
+         from agent_sessions s
+         join workspace_session_participants participant
+           on participant.session_id=s.id
+          and participant.user_id=$1
+          and participant.left_at is null
+         join vaults v on v.id=s.vault_id and v.enabled
+        order by s.updated_at desc,s.id
+        limit $2`,
+      [input.userId, limit],
+    ),
+  ]);
+  return {
+    agents: agents.rows.map((row) => ({
+      id: String(row.id),
+      displayName: String(row.display_name),
+      state: String(row.state) as PrincipalRecord["state"],
+      allowedActions: Array.isArray(row.allowed_actions)
+        ? row.allowed_actions.map(String)
+        : [],
+      sessionId: String(row.session_id),
+      sessionPurpose: row.session_purpose ? String(row.session_purpose) : null,
+      spaceId: String(row.space_id),
+      vaultId: String(row.vault_id),
+      vaultName: String(row.vault_name),
+      createdAt: new Date(String(row.created_at)),
+      revokedAt: row.revoked_at ? new Date(String(row.revoked_at)) : null,
+      expiresAt: row.expires_at ? new Date(String(row.expires_at)) : null,
+    })),
+    sessions: sessions.rows.map((row) => ({
+      id: String(row.id),
+      purpose: row.purpose ? String(row.purpose) : null,
+      spaceId: String(row.space_id),
+      vaultId: String(row.vault_id),
+      vaultName: String(row.vault_name),
+      updatedAt: new Date(String(row.updated_at)),
+    })),
+  };
 }
