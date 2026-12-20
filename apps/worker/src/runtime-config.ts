@@ -4,6 +4,7 @@ export interface WorkerRuntimeConfig {
   lintIntervalMs: number;
   providerSyncIntervalMs: number;
   sourceAnalysisIntervalMs: number;
+  ticketWriteBackIntervalMs: number;
   drainDeadlineMs: number;
 }
 
@@ -45,6 +46,10 @@ export function loadWorkerRuntimeConfig(
     sourceAnalysisIntervalMs: Math.max(
       5_000,
       positiveIntegerSetting(env, "AKP_SOURCE_ANALYSIS_INTERVAL_MS", 30_000),
+    ),
+    ticketWriteBackIntervalMs: Math.max(
+      1_000,
+      positiveIntegerSetting(env, "AKP_TICKET_WRITE_BACK_INTERVAL_MS", 15_000),
     ),
     drainDeadlineMs: positiveIntegerSetting(
       env,
