@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SearchHit } from "@akp/contracts";
-import {
-  resolveRetrievalPolicy,
-  type RetrievalCandidate,
-} from "@akp/retrieval";
+import type { RetrievalCandidate } from "@akp/retrieval";
 import {
   channelRetrievalCandidates,
   type CollectedChannelRows,
@@ -60,7 +57,6 @@ describe("channel retrieval candidates", () => {
     const candidates = channelRetrievalCandidates(
       spaceId,
       rows,
-      resolveRetrievalPolicy({}),
       truthGuard({}),
     );
     expect(
@@ -111,14 +107,9 @@ describe("channel retrieval candidates", () => {
       { id: "d1", document_revision: "r1", score: 1 },
     ] as CollectedChannelRows["lexical"];
     rows.lexicalChannelSelected = false;
-    expect(
-      channelRetrievalCandidates(
-        spaceId,
-        rows,
-        resolveRetrievalPolicy({}),
-        truthGuard({}),
-      ),
-    ).toEqual([]);
+    expect(channelRetrievalCandidates(spaceId, rows, truthGuard({}))).toEqual(
+      [],
+    );
   });
 
   it("carries the truth state recorded for a derived candidate", () => {
@@ -130,7 +121,6 @@ describe("channel retrieval candidates", () => {
     const [annotated, plain] = channelRetrievalCandidates(
       spaceId,
       rows,
-      resolveRetrievalPolicy({}),
       truthGuard({
         "CONTEXT_FRAGMENT:context-fragment:d1:r1": {
           state: "DISPUTED",
