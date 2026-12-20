@@ -163,10 +163,10 @@ methods, theories, principles) in `entity_concepts`, and may add a definition
 quote copied verbatim from the source in `entity_definitions`
 (`"term | sentence"`). The index projects all three into the entity graph:
 nodes of kind `ENTITY` or `CONCEPT`, fact edges with their provenance, and
-mentions of each node in passages. The opt-in `ENTITY_GRAPH` retrieval channel
+mentions of each node in passages. The `ENTITY_GRAPH` retrieval channel (beta, off by default)
 and the read-only node navigation routes use it; a definition is shown only
 when it is located in a source passage and is cited through that passage. See
-the [RAG capability review](../architecture/rag-capability-review.md#entity-graph-retrieval-channel-design-unmeasured-2026-12-14).
+the [RAG capability review](../architecture/rag-capability-review.md#entity-graph-retrieval-channel-design-beta-2026-12-14).
 
 ## When to use it
 
@@ -235,7 +235,7 @@ AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider still selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
 
-Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.
+Document relations are traversed only for questions planned as impact analysis; ordinary questions never read them. Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.
 
 The registered retrieval arena measures DRIFT as its own feature-on configuration alongside GLOBAL community routing and PPR. Those results are comparative evidence only; they do not select a production default, and community summaries remain non-citable derived indexes.
 

@@ -20,7 +20,11 @@ export const RETRIEVAL_SPAN_NAMES: Record<RequiredRetrievalChannel, string> = {
 /** Optional retrieval providers counted as provider activations. */
 const PROVIDER_CHANNELS: Partial<
   Record<RequiredRetrievalChannel, ProviderCapability>
-> = { graph: "graph", community: "community" };
+> = {
+  graph: "graph",
+  community: "community",
+  "entity-graph": "entity-graph",
+};
 export async function observedRetrieval<T>(
   channel: RequiredRetrievalChannel,
   operation: () => Promise<T>,

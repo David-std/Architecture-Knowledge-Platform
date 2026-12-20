@@ -11,10 +11,14 @@ import {
 } from "@akp/retrieval";
 import { verifyModelRole } from "../model-roles.js";
 import type { FastifyInstance } from "fastify";
-import { VaultRetrievalSettings } from "@akp/contracts";
+import {
+  VaultRetrievalSettings,
+  storedVaultRetrievalSettings,
+} from "@akp/contracts";
 import {
   readCurrentActiveEmbeddingGenerations,
   readEnabledVaultSpaceId,
+  readEntityGraphState,
   readVaultRetrievalSettings,
   resolveAuthorizedVaultScope,
   writeVaultRetrievalSettings,
@@ -33,7 +37,6 @@ const HYBRID_CHANNELS = {
   exact: "EXACT",
   lexical: "LEXICAL",
   vector: "VECTOR",
-  graph: "GRAPH_TYPED",
 } as const satisfies Record<string, RetrievalCandidateChannel>;
 
 export interface EffectiveHybridFusion {
@@ -80,16 +83,8 @@ export function hybridRetrievalPolicy(
     const weight = hybrid.weights?.[name as keyof typeof HYBRID_CHANNELS];
     if (weight !== undefined) channels[channel] = { weight };
   }
-  if (hybrid.entityGraph !== undefined || hybrid.weights?.entityGraph) {
-    channels.ENTITY_GRAPH = {
-      ...(hybrid.entityGraph !== undefined
-        ? { enabled: hybrid.entityGraph }
-        : {}),
-      ...(hybrid.weights?.entityGraph !== undefined
-        ? { weight: hybrid.weights.entityGraph }
-        : {}),
-    };
-  }
+  if (hybrid.entityGraph !== undefined)
+    channels.ENTITY_GRAPH = { enabled: hybrid.entityGraph };
   const alpha = adaptiveHybridAlpha(settings, query);
   if (alpha) {
     const base = resolveRetrievalPolicy({ channels }).channels;
@@ -186,6 +181,8 @@ export interface DeploymentRetrievalSettings {
     contextChars: number;
   };
   visualPages: boolean;
+  /** Entity graph retrieval where a knowledge base sets no value. */
+  entityGraph: boolean;
   maxUnitsPerDocument: number | null;
 }
 
@@ -298,15 +295,14 @@ export function vaultRetrievalDefaults(
   };
 }
 
-/** Settings of one vault; invalid or absent stored values read as empty. */
+/** Settings of one vault, whichever contract version stored them. */
 export async function loadVaultRetrievalSettings(
   db: Postgres,
   vaultId: string,
 ): Promise<VaultRetrievalSettings> {
-  const parsed = VaultRetrievalSettings.safeParse(
-    (await readVaultRetrievalSettings(db, vaultId)) ?? {},
+  return storedVaultRetrievalSettings(
+    await readVaultRetrievalSettings(db, vaultId),
   );
-  return parsed.success ? parsed.data : {};
 }
 
 /**
@@ -369,6 +365,10 @@ export function registerRetrievalSettingsRoutes(
           spaceId,
           request.params.vaultId,
         ),
+        entityGraph: await readEntityGraphState(db, {
+          spaceId,
+          vaultId: request.params.vaultId,
+        }),
       };
     },
   );

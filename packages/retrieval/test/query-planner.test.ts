@@ -169,7 +169,7 @@ describe("query planner", () => {
       channels: ["exact", "lexical"],
       maxGraphHops: 0,
       requireEvidence: true,
-      omittedChannels: ["graph", "raw"],
+      omittedChannels: ["raw"],
     });
     expect(plan.capabilities).toEqual({
       vectorAvailable: false,
@@ -296,9 +296,13 @@ describe("query planner", () => {
   });
 
   it("uses multi-hop query shape to raise only an already-permitted graph budget", () => {
+    const single = planQuery("requested information", "SOURCE_VERIFICATION", {
+      graphConsistent: true,
+    });
+    expect(single.maxGraphHops).toBe(0);
     const plan = planQuery(
       "verify the source chain and trace the dependency path",
-      "SOURCE_VERIFICATION",
+      "IMPACT_ANALYSIS",
       {
         graphConsistent: true,
         rawAllowed: false,
@@ -310,7 +314,6 @@ describe("query planner", () => {
       sourceVerification: true,
     });
     expect(plan.channels).toEqual(["exact", "lexical", "graph"]);
-    expect(plan.omittedChannels).toContain("raw");
     expect(plan.maxGraphHops).toBe(3);
   });
 
@@ -340,6 +343,36 @@ describe("query planner", () => {
         communityAvailable: false,
       }).strategy,
     ).toBe("LOCAL");
+  });
+
+  it("traverses document relations only for impact analysis", () => {
+    const capabilities = {
+      vectorAvailable: true,
+      graphConsistent: true,
+      rawAllowed: true,
+      codeAdapterAvailable: true,
+      contextPackAvailable: true,
+    };
+    for (const intent of [
+      "EXACT_LOOKUP",
+      "CONCEPTUAL",
+      "COMPARISON",
+      "WORKFLOW_EXECUTION",
+      "SOURCE_VERIFICATION",
+      "PROJECT_CODE",
+      "GLOBAL_SYNTHESIS",
+    ] as const) {
+      const plan = planQuery("requested information", intent, capabilities);
+      expect(plan.channels, intent).not.toContain("graph");
+      expect(plan.omittedChannels, intent).not.toContain("graph");
+      expect(plan.maxGraphHops, intent).toBe(0);
+    }
+    const impact = planQuery("requested information", {
+      requestedIntent: "IMPACT_ANALYSIS",
+      capabilities,
+    });
+    expect(impact.channels).toContain("graph");
+    expect(impact.maxGraphHops).toBe(3);
   });
 
   it("keeps exact and lexical as deterministic first-class fallbacks", () => {

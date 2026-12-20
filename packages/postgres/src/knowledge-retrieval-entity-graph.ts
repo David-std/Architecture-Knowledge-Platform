@@ -37,6 +37,48 @@ export async function readEntityGraphBuilds(
   return result.rows;
 }
 
+/** The entity graph one vault has built, for its settings page. */
+export interface EntityGraphState {
+  entities: number;
+  facts: number;
+  mentions: number;
+  builtAt: string;
+  /** Built at the vault's current graph revision; only then it is used. */
+  current: boolean;
+}
+
+/** Null when the vault has no entity graph, or an empty one. */
+export async function readEntityGraphState(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string },
+): Promise<EntityGraphState | null> {
+  const result = await db.pool.query<{
+    entity_count: number;
+    fact_count: number;
+    mention_count: number;
+    built_at: Date;
+    current: boolean;
+  }>(
+    `select b.entity_count,b.fact_count,b.mention_count,b.built_at,
+            coalesce(i.graph_revision=b.graph_revision,false) "current"
+       from knowledge_entity_graph_builds b
+       left join vault_index_revisions i
+         on i.vault_id=b.vault_id and i.space_id=b.space_id
+      where b.space_id=$1 and b.vault_id=$2 and b.entity_count>0`,
+    [input.spaceId, input.vaultId],
+  );
+  const row = result.rows[0];
+  return row
+    ? {
+        entities: row.entity_count,
+        facts: row.fact_count,
+        mentions: row.mention_count,
+        builtAt: row.built_at.toISOString(),
+        current: row.current,
+      }
+    : null;
+}
+
 /** An entity whose name keys overlap the query's, readable by the caller. */
 export interface EntityCandidateRow {
   entity_id: string;

@@ -481,6 +481,37 @@ A separate author wrote 40 new questions over the same vault (32 lookups over 30
 
 It met the rule in both languages (English R@1 8 → 9, Spanish 9 → 11), so the default is 0.2. The extra cost is one grouped count over the candidate documents' units per query.
 
+### Ninth sealed set: the entity graph on multi-document questions (S4.8, 2026-12-20)
+
+**Set.** The answerable development split of MuSiQue v1.0 (CC BY 4.0; nothing from it is committed): 4,125 paragraphs ingested through the product, and 300 questions, 100 each of 2, 3 and 4 hops, split into 150 development and 150 sealed questions that share no supporting paragraph. A local 7B model extracted the entities and relations: 19,958 entities, 16,710 facts and 56,978 mentions. English only, no query translation, first 20 hits, one run per arm.
+
+**Development.** The first version walked the graph only from entities the question names, and failed. On 117 questions, 49 of the 102 gold passages that no channel found were one rare shared entity away from a gold passage already found. The walk now also starts from the entities of the first retrieved passages.
+
+| Development arm (150 questions)         | Passage recall@10 | All supporting passages in the first 10 | Answer passage in the first 5 |
+| --------------------------------------- | ----------------- | --------------------------------------- | ----------------------------- |
+| No entity graph                         | 0.509             | 0.160                                   | 0.227                         |
+| Seeded from the question's entities     | 0.512             | 0.153                                   | 0.260                         |
+| Also seeded from the retrieved passages | 0.572             | 0.220                                   | 0.253                         |
+
+**Sealed.** The rule was written before the run: recall@10 rises with a two-sided sign test p < 0.05 and the other two measures do not fall.
+
+| Sealed measure (150 questions)          | No entity graph | Entity graph | Better / worse | Two-sided sign test |
+| --------------------------------------- | --------------- | ------------ | -------------- | ------------------- |
+| Passage recall@10                       | 0.507           | 0.538        | 20 / 8         | p = 0.036           |
+| All supporting passages in the first 10 | 0.140           | 0.153        | 4 / 2          | Not significant     |
+| Answer passage in the first 5           | 0.293           | 0.313        | 5 / 2          | Not significant     |
+
+The rule is met, with about half the development effect.
+
+**Limits.** This measures finding the passages of questions that chain several documents, in English, with one extraction model. It was not measured on ordinary lookups in the repository vault, nor in Spanish, nor for answer correctness.
+
+**Decisions (owner, 2026-12-20).**
+
+- **Entity graph:** a beta option per knowledge base, off by default, with the measured parameters (seeded from retrieved passages at weight 0.5). Beta is a label, not a separate code path.
+- **Document link graph:** kept for navigation, lineage, supersession, conflicts and impact analysis, and out of ordinary ranking, where the seventh sealed set showed lookup MRR 0.489 without it and 0.434 with it. Questions planned as impact analysis still traverse it, because there the relations are the answer.
+- **Federation:** kept, off unless configured. It is a reach feature: it extends a question to other nodes, and its effect on ranking has not been measured.
+- **Document communities, PageRank over documents and GLOBAL/DRIFT:** to be retired from retrieval. DRIFT communities showed no benefit in the seventh sealed set; PageRank over documents and GLOBAL were not measured on their own, and the removal waits for that measurement.
+
 ### Benchmark arms: Reader-informed ranking (design, not yet measured, 2026-12-20)
 
 **Goal.** Document correct at rank 1 and admitted-passage precision at 95% on the repository vault, like answers. Today the lookup R@1 of the eighth sealed set is 20/32 while the quote-confirmed Reader admits the gold document for 11/26 sixth-set questions at 82% admitted-passage precision; the Reader decides admission but never reorders the pool.
@@ -502,9 +533,9 @@ It met the rule in both languages (English R@1 8 → 9, Spanish 9 → 11), so th
 
 **Scoring.** Rank 1 is the first hit of the response's candidate order (admitted hits, then exploratory hits); report lookup R@1, R@10, MRR, gold admitted, near-miss admitted and admitted passages that answer (blind judges, a reason per verdict), with mean and p95 latency. Adoption rule, written before the run: adopt a ranking mode as a knowledge-base default only if R@1 rises, near-miss admissions do not rise and admitted-passage precision does not fall.
 
-### Entity graph retrieval channel (design, unmeasured, 2026-12-14)
+### Entity graph retrieval channel (design, beta, 2026-12-14)
 
-The existing graph only expands from documents lexical or vector search already found (typed relations, shared-entity edges, DRIFT/GLOBAL communities, PPR over documents), and on the development and sealed sets it added nothing. `ENTITY_GRAPH` is a separate channel with its own entry point, in the style of HippoRAG: the question is linked to graph nodes by name, and Personalized PageRank from those nodes ranks passages. It enters reciprocal-rank fusion as an independent ranked list next to lexical and vector. **It is off by default and has not been measured**; it is enabled per knowledge base (`hybrid.entityGraph` in the retrieval settings, weight `hybrid.weights.entityGraph`) or, for benchmarks, by `AKP_ENTITY_GRAPH_ENABLED=true` (an explicit `false` in the settings wins).
+The document graph only expands from documents lexical or vector search already found (typed relations, shared-entity edges, DRIFT/GLOBAL communities, PPR over documents), and on the development and sealed sets it added nothing. `ENTITY_GRAPH` is a separate channel with its own entry point, in the style of HippoRAG: the question is linked to graph nodes by name, and Personalized PageRank from those nodes ranks passages. It enters reciprocal-rank fusion as an independent ranked list next to lexical and vector. **It is a beta option, off by default, measured on multi-document questions only** ([ninth sealed set](#ninth-sealed-set-the-entity-graph-on-multi-document-questions-s48-2026-12-20)); it is enabled per knowledge base (`hybrid.entityGraph` in the retrieval settings) or, for benchmarks, by `AKP_ENTITY_GRAPH_ENABLED=true` (an explicit `false` in the settings wins).
 
 - **Nodes and facts.** Nodes come from approved `entity_relations` frontmatter (`"subject | relation | object"`): one node per normalized name in a vault (Unicode NFC, case folding, Unicode letter/number tokens). A node is a named thing (`ENTITY`) or a defined idea, method, theory or principle (`CONCEPT`, from `entity_concepts`). A document's own aliases become aliases of a node only when the node names that document (its title or identifier). Facts keep their relation and their provenance document.
 - **Extractor (`entity-relations-v2`).** The domain-neutral relation set gained conceptual types (`defines`, `is_a`, `depends_on`, `causes`, `supports`, `contradicts`, `example_of`, with the existing `part_of`). Both ends of a relation must still occur verbatim in the source; a concept mark is kept only for a relation end, and a definition only when its term is a relation end and its quote, a sentence of the source, is copied verbatim.
@@ -512,7 +543,7 @@ The existing graph only expands from documents lexical or vector search already 
 - **Mentions.** Each node is linked to the leaf units of the graph revision whose text contains its name or an alias as a whole token sequence. A bare number or amount and a name longer than eight tokens are never matched in text. At most 1,000 mentions are stored per node beyond those in documents that state a fact about it; the mention count stays exact for specificity.
 - **Projection.** `rebuildEntityGraph` (`@akp/indexing`) rebuilds the vault's graph whole, in one transaction, after the community index in both the incremental and the full projection path, so removing a relation in review removes its facts. Rows (migration `121_entity_graph_projection.sql`) are `DERIVED_INDEX`, keyed by vault and graph revision.
 - **Linking.** Candidate nodes share a name token or five-character stem with the question (array overlap on a GIN index; `pg_trgm` stays disabled). A node links when the question contains at least 60% of a name's tokens (a stem-only match counts 0.75); its seed weight is that coverage times `1/ln(e + mentions)`, so rarer nodes count more. At most eight nodes seed. Entity-name embeddings were not added: they would need their own generation lifecycle tied to the embedding provider, and the vector channel is itself off by default, so linking is lexical only until a measurement asks for more.
-- **Ranking.** PPR (`ppr.ts`, restart 0.5) runs over the authorized neighborhood: facts up to two hops from the seeds (at most 200 nodes and 600 facts) and up to 20 mentions per node, preferring units of documents that state a fact about it. Facts and mentions are undirected edges; only passage nodes are ranked. `AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT` (0 to 1, default 0) also seeds weakly from the first direct passages.
+- **Ranking.** PPR (`ppr.ts`, restart 0.5) runs over the authorized neighborhood: facts up to two hops from the seeds (at most 200 nodes and 600 facts) and up to 20 mentions per node, preferring units of documents that state a fact about it. Facts and mentions are undirected edges; only passage nodes are ranked. The walk also starts from the first ten direct passages, alternating vector and lexical, and from up to 24 entities they mention; `AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT` (0 to 1, default 0.5, the measured value) sets their share.
 - **Scope at every hop.** A node is a candidate only through a fact whose provenance document, or a mention whose unit and document, the caller may read (vault, path prefix, lifecycle, trust floor, mode and raw grants, the same predicates as every channel). Traversal follows only such facts, only such units are returned, and every node carries its vault so PPR fails closed on an edge between vaults. Residual: a name surface form contributed by a document the caller cannot read can still link a node that the caller reaches through another, authorized document; only authorized passages are returned.
 - **Navigation.** `GET /v1/vaults/{vaultId}/entity-graph/nodes?q=` finds nodes by name and `GET /v1/vaults/{vaultId}/entity-graph/nodes/{nodeId}` returns one node with its kind, located definition quote, neighbours by relation and source passages with their locators, all through the same scope plus an agent's trust and screening floor (MCP `akp_find_graph_nodes`, `akp_get_graph_node`). A Web view is a follow-up.
-- **Measuring it.** `scripts/entity-graph-relation-bench.ts` runs the extractor prompt with a local model over every managed document of a copy of a bench database and rebuilds the projections there; the comparison is the hybrid default against the same configuration with `AKP_ENTITY_GRAPH_ENABLED=true`, on development and sealed sets, under the retrieval generality policy. Until it shows a gain, the channel stays off and S4.8 applies to it.
+- **Measuring it.** `scripts/entity-graph-relation-bench.ts` runs the extractor prompt with a local model over every managed document of a copy of a bench database and rebuilds the projections there; the comparison is the hybrid default against the same configuration with `AKP_ENTITY_GRAPH_ENABLED=true`, on development and sealed sets, under the retrieval generality policy. The result is the [ninth sealed set](#ninth-sealed-set-the-entity-graph-on-multi-document-questions-s48-2026-12-20).

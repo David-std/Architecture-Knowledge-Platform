@@ -26,6 +26,7 @@ function emptyRows(): CollectedChannelRows {
     code: [],
     graph: [],
     ppr: [],
+    entityGraph: [],
   };
 }
 

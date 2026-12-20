@@ -86,11 +86,13 @@ const DEFAULT_CHANNELS: Record<
   VECTOR: { enabled: true, weight: 1 },
   NEURAL_SPARSE: { enabled: false, weight: 1 },
   LATE_INTERACTION: { enabled: false, weight: 1 },
+  // Planned only for impact analysis, where the relations are the answer. It
+  // scales relevance propagated from each path's seed, not a ranked list.
   GRAPH_TYPED: { enabled: true, weight: 1.4 },
   GRAPH_PPR: { enabled: false, weight: 1 },
-  // Entity graph retrieval enters fusion as its own ranked list. Off until a
-  // held-out measurement shows a benefit; enabled per knowledge base or by
-  // AKP_ENTITY_GRAPH_ENABLED for benchmarks.
+  // Beta, off by default: its sealed gain is on multi-document questions only
+  // (rag-capability-review.md, ninth sealed set). Enabled per knowledge base,
+  // or by AKP_ENTITY_GRAPH_ENABLED for benchmarks.
   ENTITY_GRAPH: { enabled: false, weight: 1 },
   COMMUNITY: { enabled: false, weight: 1 },
   CODE: { enabled: true, weight: 1.2 },

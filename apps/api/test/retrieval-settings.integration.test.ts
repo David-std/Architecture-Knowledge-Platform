@@ -260,6 +260,44 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     }
   });
 
+  it("loads settings stored with the retired graph weight and refuses it on write", async () => {
+    const stored = {
+      lexicalRanking: "BM25",
+      hybrid: { weights: { lexical: 2, graph: 1.4 } },
+    };
+    await db.pool.query(
+      "update vaults set retrieval_config=jsonb_build_object('settings',$2::jsonb) where id=$1",
+      [vaultId, JSON.stringify(stored)],
+    );
+    try {
+      const read = await app.inject({
+        method: "GET",
+        url: settingsUrl,
+        headers: admin,
+      });
+      expect(read.statusCode).toBe(200);
+      expect(read.json().settings).toEqual({
+        lexicalRanking: "BM25",
+        hybrid: { weights: { lexical: 2 } },
+      });
+      expect(read.json().entityGraph).toBeNull();
+      const write = await app.inject({
+        method: "PUT",
+        url: settingsUrl,
+        headers: admin,
+        payload: stored,
+      });
+      expect(write.statusCode).toBe(400);
+    } finally {
+      await app.inject({
+        method: "PUT",
+        url: settingsUrl,
+        headers: admin,
+        payload: {},
+      });
+    }
+  });
+
   it("lets a reader see the settings but not change them", async () => {
     const read = await app.inject({
       method: "GET",
@@ -269,7 +307,7 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     expect(read.statusCode).toBe(200);
     expect(read.json().capabilities.deploymentHybrid).toEqual({
       fusion: "WEIGHTED_RRF",
-      weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+      weights: { exact: 3, lexical: 1.5, vector: 1 },
     });
     const write = await app.inject({
       method: "PUT",
@@ -330,7 +368,7 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     expect(before.statusCode).toBe(200);
     expect(before.json().fusion).toEqual({
       fusion: "WEIGHTED_RRF",
-      weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+      weights: { exact: 3, lexical: 1.5, vector: 1 },
     });
 
     const update = await app.inject({
@@ -348,7 +386,7 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
 
     const expected = {
       fusion: "WEIGHTED_RRF",
-      weights: { exact: 3, lexical: 2.5, vector: 0.5, graph: 1.4 },
+      weights: { exact: 3, lexical: 2.5, vector: 0.5 },
     };
     const after = await search(reader);
     expect(after.json().fusion).toEqual(expected);

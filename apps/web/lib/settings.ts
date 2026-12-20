@@ -35,6 +35,7 @@ export interface RetrievalSettings {
     fusion?: "RRF" | "WEIGHTED_RRF";
     adaptiveAlpha?: boolean;
     documentLengthPrior?: number;
+    entityGraph?: boolean;
     weights?: Partial<Record<HybridChannel, number>>;
   };
   reader?: {
@@ -43,13 +44,12 @@ export interface RetrievalSettings {
   };
 }
 
-export const HYBRID_CHANNELS = ["exact", "lexical", "vector", "graph"] as const;
+export const HYBRID_CHANNELS = ["exact", "lexical", "vector"] as const;
 export type HybridChannel = (typeof HYBRID_CHANNELS)[number];
 export const HYBRID_CHANNEL_LABELS: Record<HybridChannel, string> = {
   exact: "identificadores exactos",
   lexical: "léxico (palabras)",
   vector: "semántico (significado)",
-  graph: "grafo (relaciones)",
 };
 
 export interface RetrievalCapabilities {
@@ -86,6 +86,7 @@ export interface RetrievalCapabilities {
       contextChars: number;
     };
     visualPages: boolean;
+    entityGraph: boolean;
     maxUnitsPerDocument: number | null;
   };
 }
@@ -101,6 +102,17 @@ export interface RetrievalSettingsView {
   capabilities: RetrievalCapabilities;
   /** The model the current index was built with, or null without one. */
   indexedEmbedding: EmbeddingDescriptor | null;
+  /** The entity graph this base has built, or null without one. */
+  entityGraph: EntityGraphState | null;
+}
+
+export interface EntityGraphState {
+  entities: number;
+  facts: number;
+  mentions: number;
+  builtAt: string;
+  /** Built for the current index; only then searches use it. */
+  current: boolean;
 }
 
 export type ModelRoleSetting =

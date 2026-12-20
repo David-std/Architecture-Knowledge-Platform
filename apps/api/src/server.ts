@@ -512,6 +512,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       contextChars: runtimeConfig.answerContextChars,
     },
     visualPages: visualChannelEnabled(),
+    entityGraph: process.env.AKP_ENTITY_GRAPH_ENABLED === "true",
     maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
   };
   registerSearchRoutes(app, db, retrievalRouteDependencies, {

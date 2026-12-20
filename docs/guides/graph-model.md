@@ -66,7 +66,7 @@ Graph projection revisions record source revision, provider, provider/configurat
 5. Return revision metadata and provenance with the path.
 6. Mark an old projection stale when its source authority changes and rebuild it through the supported projection path.
 
-Retrieval may combine graph candidates with exact, lexical, vector, code and community channels using bounded ranking/fusion.
+Retrieval traverses document relations only for questions planned as impact analysis; ordinary questions do not read them. There it may combine graph candidates with exact, lexical, vector, code and community channels using bounded ranking/fusion.
 
 ## Security and governance boundaries
 

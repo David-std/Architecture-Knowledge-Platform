@@ -15,12 +15,12 @@ describe("entity graph channel configuration", () => {
     );
     const policy = resolveRetrievalPolicy(
       hybridRetrievalPolicy({
-        hybrid: { entityGraph: true, weights: { entityGraph: 0.7 } },
+        hybrid: { entityGraph: true },
       }) ?? {},
     );
     expect(policy.channels.ENTITY_GRAPH).toEqual({
       enabled: true,
-      weight: 0.7,
+      weight: 1,
     });
   });
 
@@ -38,6 +38,18 @@ describe("entity graph channel configuration", () => {
       false,
     );
     expect(withEntityGraphDeploymentDefault(undefined, {})).toBeUndefined();
+  });
+
+  it("seeds from retrieved passages at the measured weight by default", () => {
+    expect(entityGraphChannelPolicy({}, {})).toMatchObject({
+      passageSeedWeight: 0.5,
+      restartProbability: 0.5,
+      maxHops: 2,
+      maxEntities: 200,
+      maxFacts: 600,
+      mentionsPerEntity: 20,
+      maxPassageEntities: 24,
+    });
   });
 
   it("reads a bounded passage seed weight", () => {

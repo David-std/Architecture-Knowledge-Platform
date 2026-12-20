@@ -210,7 +210,7 @@ export function configuredProviders(env, extractor) {
       capability: "graph",
       provider: "graph",
       configured: "DATA_DEPENDENT",
-      detail: "data-dependent: used when the plan selects the graph channel",
+      detail: "data-dependent: used when a question is planned as impact analysis",
     },
     {
       capability: "community",
@@ -223,6 +223,13 @@ export function configuredProviders(env, extractor) {
       provider: "personalized-pagerank",
       configured: "DATA_DEPENDENT",
       detail: "data-dependent: runs inside the graph channel with seeds",
+    },
+    {
+      capability: "entity-graph",
+      provider: "entity-graph",
+      configured: yes(enabled(env, "AKP_ENTITY_GRAPH_ENABLED")),
+      detail:
+        "beta, deployment default; a knowledge base's retrieval settings can also turn it on",
     },
     {
       capability: "federation",

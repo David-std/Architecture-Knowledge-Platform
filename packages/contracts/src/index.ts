@@ -470,9 +470,11 @@ export const VaultRetrievalSettings = z
      * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
      * many more units than the other candidates, whose best unit otherwise
      * looks strong by chance alone; 0 turns the correction off.
-     * `entityGraph` (opt-in, unmeasured) adds entity graph retrieval as its
+     * `entityGraph` (beta, default off) adds entity graph retrieval as its
      * own fused list: the question is linked to entity and concept nodes by
-     * name and passages are ranked by Personalized PageRank from them.
+     * name and passages are ranked by Personalized PageRank from them and
+     * from the entities of the first passages found. It needs a space
+     * RELATION_EXTRACTOR model, which runs once per ingested document.
      */
     hybrid: z
       .object({
@@ -485,8 +487,6 @@ export const VaultRetrievalSettings = z
             exact: HybridChannelWeight.optional(),
             lexical: HybridChannelWeight.optional(),
             vector: HybridChannelWeight.optional(),
-            graph: HybridChannelWeight.optional(),
-            entityGraph: HybridChannelWeight.optional(),
           })
           .strict()
           .optional(),
@@ -513,6 +513,23 @@ export const VaultRetrievalSettings = z
   })
   .strict();
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
+
+/**
+ * Reads settings stored by any contract version. Versions before 0.10.0 had a
+ * `hybrid.weights.graph`; document relations no longer rank ordinary
+ * questions, so it is dropped here and disappears with the next save.
+ * Anything else that does not validate reads as no settings.
+ */
+export function storedVaultRetrievalSettings(
+  stored: unknown,
+): VaultRetrievalSettings {
+  const settings = structuredClone(stored ?? {}) as {
+    hybrid?: { weights?: Record<string, unknown> };
+  };
+  delete settings.hybrid?.weights?.graph;
+  const parsed = VaultRetrievalSettings.safeParse(settings);
+  return parsed.success ? parsed.data : {};
+}
 
 /**
  * Model-backed jobs a team space can assign to a provider: writing cited

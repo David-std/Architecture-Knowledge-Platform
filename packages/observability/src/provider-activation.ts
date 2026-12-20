@@ -15,6 +15,7 @@ export const PROVIDER_CAPABILITIES = [
   "graph",
   "community",
   "ppr",
+  "entity-graph",
   "federation",
   "code-graph",
   "model-route",

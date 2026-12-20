@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.9.0
+  version: 0.10.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -7448,10 +7448,13 @@ components:
             documentLengthPrior (0-2, default 0.2) lowers documents split
             into many more units than the other candidates, whose best unit
             otherwise looks strong by chance alone; 0 turns it off.
-            entityGraph (opt-in, unmeasured) adds entity graph retrieval as
+            entityGraph (beta, default off) adds entity graph retrieval as
             its own fused list: the question is linked to entity and concept
             nodes by name and passages are ranked by Personalized PageRank
-            from them.
+            from them and from the entities of the first passages found. It
+            needs a space RELATION_EXTRACTOR model, which runs once per
+            ingested document. Settings stored before 0.10.0 may hold a
+            weights.graph; it is ignored on read and rejected on write.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
@@ -7464,9 +7467,6 @@ components:
                 exact: { $ref: "#/components/schemas/HybridChannelWeight" }
                 lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
                 vector: { $ref: "#/components/schemas/HybridChannelWeight" }
-                graph: { $ref: "#/components/schemas/HybridChannelWeight" }
-                entityGraph:
-                  { $ref: "#/components/schemas/HybridChannelWeight" }
         reader:
           type: object
           additionalProperties: false
@@ -7592,12 +7592,11 @@ components:
             (0.5 is neutral, lower favours exact words).
         weights:
           type: object
-          required: [exact, lexical, vector, graph]
+          required: [exact, lexical, vector]
           properties:
             exact: { type: number }
             lexical: { type: number }
             vector: { type: number }
-            graph: { type: number }
     RetrievalSettingsTest:
       type: object
       additionalProperties: false
@@ -7673,7 +7672,7 @@ components:
         dimensions: { type: integer }
     VaultRetrievalSettingsResponse:
       type: object
-      required: [settings, capabilities, indexedEmbedding]
+      required: [settings, capabilities, indexedEmbedding, entityGraph]
       properties:
         settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
         capabilities:
@@ -7725,11 +7724,29 @@ components:
                     expandedDocuments: { type: integer }
                     contextChars: { type: integer }
                 visualPages: { type: boolean }
+                entityGraph:
+                  type: boolean
+                  description: >-
+                    Whether entity graph retrieval (beta) runs where a
+                    knowledge base sets no value.
                 maxUnitsPerDocument: { type: [integer, "null"] }
         indexedEmbedding:
           description: The embedding model the current index was built with.
           allOf:
             - { $ref: "#/components/schemas/EmbeddingModelDescriptor" }
+        entityGraph:
+          type: [object, "null"]
+          description: >-
+            The entity graph (beta) this knowledge base has built, or null when
+            it has none; then entityGraph retrieval adds nothing. It is used
+            only while current.
+          required: [entities, facts, mentions, builtAt, current]
+          properties:
+            entities: { type: integer }
+            facts: { type: integer }
+            mentions: { type: integer }
+            builtAt: { type: string, format: date-time }
+            current: { type: boolean }
         reindexRequired:
           type: boolean
           description: Present on a save that changed the embedding model.

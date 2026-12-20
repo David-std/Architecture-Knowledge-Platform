@@ -161,8 +161,9 @@ permitted candidate channels                                    (@akp/retrieval-
             ▼
 exact · lexical                                                 default
 vector (E5)                                                     optional, measured
-typed document graph                                            default; measured, no benefit
-PPR · community · GLOBAL · DRIFT                                optional, off; measured, no benefit
+entity graph (beta)                                             optional, off; measured
+typed document graph                                            impact analysis only
+PPR · community · GLOBAL · DRIFT                                optional, off; being retired
 code (with a project) · raw · context pack                      default; unmeasured
 temporal channel                                                optional, off
 visual page                                                     optional, off; unmeasured
@@ -187,7 +188,7 @@ final revision-set verification                                 (API)
 
 Authorization, lifecycle, temporal validity and truth support are correctness boundaries. Optional reranking, PPR or community scores can only reorder or discover candidates that remain valid under those boundaries.
 
-Normal retrieval resolves the principal and permitted scope before candidate expansion. It may combine exact/alias, lexical, optional dense, code/symbol, typed graph, temporal, PPR/community and raw/source channels. Truth/freshness validation happens before fusion/rerank.
+Normal retrieval resolves the principal and permitted scope before candidate expansion. It may combine exact/alias, lexical, optional dense, code/symbol, entity graph, temporal, PPR/community and raw/source channels. Truth/freshness validation happens before fusion/rerank.
 
 Reasoning uses a typed, bounded plan with allowlisted operators. Provider output is untrusted input to that plan; it is not an executable command language.
 

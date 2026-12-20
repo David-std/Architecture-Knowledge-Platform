@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { TestRun } from "../../../lib/rag-settings";
 import type {
+  EntityGraphState,
   RetrievalCapabilities,
   RetrievalSettings,
 } from "../../../lib/settings";
@@ -23,7 +24,7 @@ const capabilities: RetrievalCapabilities = {
   deploymentRerankCandidates: null,
   deploymentHybrid: {
     fusion: "WEIGHTED_RRF",
-    weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+    weights: { exact: 3, lexical: 1.5, vector: 1 },
   },
   deployment: {
     vectorSearch: true,
@@ -43,11 +44,16 @@ const capabilities: RetrievalCapabilities = {
     admissionMode: "LAYERED",
     answer: { enabled: true, expandedDocuments: 1, contextChars: 16000 },
     visualPages: false,
+    entityGraph: false,
     maxUnitsPerDocument: null,
   },
 };
 
-const form = (settings: RetrievalSettings, hostedAllowed = false) =>
+const form = (
+  settings: RetrievalSettings,
+  hostedAllowed = false,
+  entityGraph: EntityGraphState | null = null,
+) =>
   renderToStaticMarkup(
     h(RagSettingsForm, {
       vaultId: "11111111-1111-1111-1111-111111111111",
@@ -58,6 +64,7 @@ const form = (settings: RetrievalSettings, hostedAllowed = false) =>
         model: "multilingual-e5-small",
         dimensions: 384,
       },
+      entityGraph,
       hostedAllowed,
     }),
   );
@@ -86,7 +93,7 @@ describe("RagSettingsForm", () => {
 
   it("submits the stored settings intact, including ones no profile sets", () => {
     const settings: RetrievalSettings = {
-      hybrid: { documentLengthPrior: 0.4 },
+      hybrid: { documentLengthPrior: 0.4, entityGraph: true },
       reader: { rankingMode: "PROMOTE_CONFIRMED" },
       agents: { minimumTrust: "HUMAN_REVIEWED" },
     };
@@ -106,6 +113,26 @@ describe("RagSettingsForm", () => {
     expect(html).toContain("Sin medir: todavía no se sabe si ordenar así");
     expect(html).toContain("no tiene reordenador cargado");
     expect(html).toContain("no tiene traductor de preguntas");
+  });
+
+  it("labels the entity graph as beta with its needs, cost, result and state", () => {
+    const html = form({});
+    expect(html).toContain(">Beta</span>");
+    expect(html).toContain("Extractor de relaciones");
+    expect(html).toContain("la ingesta");
+    expect(html).toContain("53,8 %");
+    expect(html).toContain("todavía no tiene un grafo de entidades");
+    const built = (current: boolean) =>
+      form({}, false, {
+        entities: 12,
+        facts: 7,
+        mentions: 30,
+        builtAt: "2026-12-20T00:00:00.000Z",
+        current,
+      });
+    expect(built(true)).toContain("12 entidades, 7 relaciones y 30 menciones");
+    expect(built(true)).not.toContain("índice anterior");
+    expect(built(false)).toContain("índice anterior");
   });
 
   it("offers a hosted Reader for the test only where the space allows one", () => {

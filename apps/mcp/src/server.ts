@@ -209,7 +209,7 @@ async function resolveTokenCredential(): Promise<GovernanceCredential | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.9.0",
+    version: "0.10.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
@@ -318,7 +318,7 @@ export function createMcpServer(): McpServer {
     "akp_find_graph_nodes",
     {
       description:
-        "Find entity and concept nodes of one vault's entity graph by name. The graph is a derived index for navigation; it is not evidence.",
+        "Beta. Find entity and concept nodes of one vault's entity graph by name. The graph is a derived index for navigation; it is not evidence.",
       inputSchema: {
         vaultId: z.string().guid(),
         query: z.string().min(1).max(500),
@@ -339,7 +339,7 @@ export function createMcpServer(): McpServer {
     "akp_get_graph_node",
     {
       description:
-        "Read one entity or concept node: its kind, a definition quote located in a source passage, neighbours by relation and the passages that mention it, within the caller's vault and path scope. Cite the source passage, never the node.",
+        "Beta. Read one entity or concept node: its kind, a definition quote located in a source passage, neighbours by relation and the passages that mention it, within the caller's vault and path scope. Cite the source passage, never the node.",
       inputSchema: {
         vaultId: z.string().guid(),
         nodeId: z.string().guid(),

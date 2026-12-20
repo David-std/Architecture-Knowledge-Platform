@@ -35,7 +35,6 @@ const CHANNEL_HELP: Record<HybridChannel, string> = {
   exact: "Códigos, rutas y nombres que coinciden letra por letra.",
   lexical: "Súbelo si tus preguntas usan las mismas palabras que el texto.",
   vector: "Súbelo si se pregunta con palabras distintas a las del texto.",
-  graph: "Cuánto suman los documentos enlazados con los ya encontrados.",
 };
 
 const EMBEDDING_FIELDS = [
@@ -61,6 +60,7 @@ export function RagSettingsForm({
   settings,
   capabilities,
   indexedEmbedding,
+  entityGraph,
   hostedAllowed,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
@@ -308,7 +308,48 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>3. Reordenador</legend>
+          <legend>
+            3. Grafo de entidades <span className="settings-badge">Beta</span>
+          </legend>
+          <p className="settings-help">
+            Ya ayuda, de forma modesta, en preguntas que encadenan varios
+            documentos, y seguirá mejorando.
+          </p>
+          {choice(
+            "entityGraph",
+            "Buscar también por el grafo de entidades",
+            [
+              ["", `Del despliegue (${deployment.entityGraph ? "sí" : "no"})`],
+              ["on", "Sí"],
+              ["off", "No"],
+            ],
+            "Parte de las personas, cosas y conceptos que nombran la pregunta y los primeros pasajes, y sigue sus relaciones hasta otros pasajes.",
+          )}
+          <p role="status" className="rag-notice">
+            {entityGraph
+              ? `Grafo construido: ${entityGraph.entities} entidades, ${entityGraph.facts} relaciones y ${entityGraph.mentions} menciones.${
+                  entityGraph.current
+                    ? ""
+                    : " Es de un índice anterior: no se usa hasta que se actualice."
+                }`
+              : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada hasta que se apruebe algún documento con relaciones extraídas."}
+          </p>
+          <p className="settings-help">
+            Necesita un modelo en la tarea «Extractor de relaciones», más abajo.
+            Ese modelo lee cada documento que se ingiere, así que la ingesta
+            tarda más.
+          </p>
+          <p className="settings-help">
+            Medido con 150 preguntas en inglés que encadenan de dos a cuatro
+            textos: entre los diez primeros resultados aparece el 53,8 % de los
+            pasajes necesarios, frente al 50,7 % sin el grafo. Sin medir en
+            preguntas corrientes, en español ni en si la respuesta final acierta
+            más.
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>4. Reordenador</legend>
           {choice(
             "rerank",
             "Releer y reordenar los primeros resultados",
@@ -336,7 +377,7 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>4. Lector de evidencia</legend>
+          <legend>5. Lector de evidencia</legend>
           <p className="settings-help">
             {deployment.reader
               ? "Un modelo lee los primeros pasajes y admite solo los que responden, citando el texto exacto."
@@ -370,7 +411,7 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>5. Respuesta</legend>
+          <legend>6. Respuesta</legend>
           {number(
             "contextPassages",
             "Pasajes que recibe el redactor",
@@ -402,7 +443,7 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>6. Confianza en las fuentes</legend>
+          <legend>7. Confianza en las fuentes</legend>
           {choice("minimumTrust", "Documentos que puede usar una respuesta", [
             ["", "Del despliegue (al menos respaldado por máquina)"],
             ...TRUST_OPTIONS,

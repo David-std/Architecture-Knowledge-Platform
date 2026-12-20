@@ -25,7 +25,7 @@ const DRAFT_FIELDS = [
   "weight_exact",
   "weight_lexical",
   "weight_vector",
-  "weight_graph",
+  "entityGraph",
   "queryTransform",
   "readerRankingMode",
   "readPassages",
@@ -71,7 +71,7 @@ export function draftFromSettings(settings: RetrievalSettings): RagDraft {
     weight_exact: numeric(weights?.exact),
     weight_lexical: numeric(weights?.lexical),
     weight_vector: numeric(weights?.vector),
-    weight_graph: numeric(weights?.graph),
+    entityGraph: onOff(settings.hybrid?.entityGraph),
     queryTransform: settings.queryTransform ?? "",
     readerRankingMode: settings.reader?.rankingMode ?? "",
     readPassages: numeric(settings.reader?.readPassages),
@@ -94,7 +94,6 @@ export const NUMBER_RANGES = {
   weight_exact: { min: 0.01, max: 10, integer: false },
   weight_lexical: { min: 0.01, max: 10, integer: false },
   weight_vector: { min: 0.01, max: 10, integer: false },
-  weight_graph: { min: 0.01, max: 10, integer: false },
   readPassages: { min: 1, max: 16, integer: true },
   contextPassages: { min: 1, max: 8, integer: true },
   expandedDocuments: { min: 1, max: 8, integer: true },
@@ -185,6 +184,7 @@ export function settingsFromDraft(
     fusion: choice<"RRF" | "WEIGHTED_RRF">("fusion"),
     adaptiveAlpha: toggle("adaptiveAlpha"),
     documentLengthPrior: number("documentLengthPrior"),
+    entityGraph: toggle("entityGraph"),
     weights: group(weights),
   });
   if (hybrid) settings.hybrid = hybrid as RetrievalSettings["hybrid"] & object;
@@ -218,7 +218,8 @@ export function settingsFromDraft(
 /**
  * What a profile sets. The embedding model, the trust and flagged-source
  * policies and the agent floor are the team's decisions, not a speed or
- * precision trade-off, so no profile touches them.
+ * precision trade-off, and the entity graph (beta) has a cost per ingested
+ * document, so no profile touches them.
  */
 export const PROFILE_FIELDS = [
   "lexicalRanking",
@@ -230,7 +231,6 @@ export const PROFILE_FIELDS = [
   "weight_exact",
   "weight_lexical",
   "weight_vector",
-  "weight_graph",
   "queryTransform",
   "readerRankingMode",
   "readPassages",
@@ -261,7 +261,6 @@ const BALANCED: RagProfile["values"] = {
   weight_exact: "3",
   weight_lexical: "1.5",
   weight_vector: "1",
-  weight_graph: "1.4",
   queryTransform: "ALWAYS",
   readerRankingMode: "OFF",
   readPassages: "4",
@@ -346,7 +345,6 @@ export function deploymentValue(
     case "weight_exact":
     case "weight_lexical":
     case "weight_vector":
-    case "weight_graph":
       return String(
         deploymentHybrid.weights[
           field.slice("weight_".length) as HybridChannel

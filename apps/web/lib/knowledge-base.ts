@@ -46,6 +46,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   lexical: "Palabras",
   vector: "Semántica",
   graph: "Relaciones",
+  "entity-graph": "Grafo de entidades (beta)",
   rerank: "Reordenado por relevancia",
 };
 

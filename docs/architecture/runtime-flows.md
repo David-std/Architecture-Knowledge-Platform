@@ -119,8 +119,9 @@ flowchart TD
   Variants --> FTS["Lexical<br/>default"]
   Variants --> Vector["Vector (E5)<br/>optional, measured"]
   Planner --> Code["Code / symbol<br/>optional per project"]
-  Planner --> Graph["Typed document graph<br/>default; measured, no benefit"]
-  Planner --> Community["PPR / community / GLOBAL / DRIFT<br/>optional, off; measured, no benefit"]
+  Planner --> Graph["Typed document graph<br/>impact analysis only"]
+  Planner --> Entity["Entity graph (beta)<br/>optional, off; measured"]
+  Planner --> Community["PPR / community / GLOBAL / DRIFT<br/>optional, off; being retired"]
   Planner --> Visual["Visual page (SigLIP)<br/>optional, off; unmeasured"]
   Planner --> Raw["Raw/source fallback"]
   Exact --> Truth["Lifecycle + support + truth + freshness validation"]
@@ -128,6 +129,7 @@ flowchart TD
   Vector --> Truth
   Code --> Truth
   Graph --> Truth
+  Entity --> Truth
   Community --> Truth
   Visual --> Truth
   Raw --> Truth
@@ -139,7 +141,7 @@ flowchart TD
   Packet --> Verify["Final revision-set verification (API)"]
 ```
 
-The entity graph channel (query entities linked to extracted entities, PPR over entity–passage edges) exists only on the branch `feat/entity-graph-on-tip` and is unmeasured; it is not part of this flow.
+The entity graph channel (beta, off by default per knowledge base) links the question and the first retrieved passages to extracted entities and ranks passages by PPR over entity–passage edges. Document relations are traversed only for questions planned as impact analysis.
 
 Authorization constrains candidate generation before graph/vector/community expansion. Truth-valid retrieval rejects stale or unsupported derived candidates before they can displace valid candidates during fusion or reranking. Optional channels may degrade independently, but they cannot resurrect candidates rejected by authorization, lifecycle, temporal or support policy.
 

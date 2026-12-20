@@ -22,7 +22,7 @@ const capabilities = (
   deploymentRerankCandidates: null,
   deploymentHybrid: {
     fusion: "WEIGHTED_RRF",
-    weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+    weights: { exact: 3, lexical: 1.5, vector: 1 },
   },
   deployment: {
     vectorSearch: true,
@@ -32,6 +32,7 @@ const capabilities = (
     admissionMode: "DETERMINISTIC",
     answer: { enabled: true, expandedDocuments: 1, contextChars: 16000 },
     visualPages: false,
+    entityGraph: false,
     maxUnitsPerDocument: null,
     ...deployment,
   },
@@ -51,7 +52,8 @@ const complete: RetrievalSettings = {
     fusion: "WEIGHTED_RRF",
     adaptiveAlpha: true,
     documentLengthPrior: 0,
-    weights: { exact: 2, lexical: 1, vector: 2.5, graph: 0.5 },
+    entityGraph: true,
+    weights: { exact: 2, lexical: 1, vector: 2.5 },
   },
   queryTransform: "OFF",
   reader: { rankingMode: "PROMOTE_CONFIRMED", readPassages: 8 },
@@ -136,7 +138,7 @@ describe("profiles", () => {
         fusion: "WEIGHTED_RRF",
         adaptiveAlpha: false,
         documentLengthPrior: 0.2,
-        weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+        weights: { exact: 3, lexical: 1.5, vector: 1 },
       },
       queryTransform: "ALWAYS",
       reader: { rankingMode: "OFF", readPassages: 4 },
@@ -171,6 +173,7 @@ describe("profiles", () => {
     );
     expect(settings.embedding).toEqual(complete.embedding);
     expect(settings.agents).toEqual(complete.agents);
+    expect(settings.hybrid?.entityGraph).toBe(true);
     expect(settings.answer).toMatchObject({
       minimumTrust: "HUMAN_REVIEWED",
       flaggedSources: "EXCLUDE",

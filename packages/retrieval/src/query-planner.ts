@@ -186,9 +186,12 @@ function intentChannels(
       ? ["exact", "lexical", "vector"]
       : ["exact", "lexical"],
     WORKFLOW_EXECUTION: ["context-pack", "exact", "lexical"],
-    SOURCE_VERIFICATION: ["exact", "lexical", "graph", "raw"],
-    PROJECT_CODE: ["context-pack", "exact", "lexical", "graph", "code"],
-    GLOBAL_SYNTHESIS: ["lexical", "vector", "graph"],
+    SOURCE_VERIFICATION: ["exact", "lexical", "raw"],
+    PROJECT_CODE: ["context-pack", "exact", "lexical", "code"],
+    GLOBAL_SYNTHESIS: ["lexical", "vector"],
+    // The only intent that traverses document relations: there they are the
+    // answer, while on ordinary questions they lowered the ranking
+    // (rag-capability-review.md, seventh sealed set).
     IMPACT_ANALYSIS: ["exact", "graph"],
     NO_RETRIEVAL_REQUIRED: [],
   };

@@ -606,6 +606,67 @@ describe("recursive graph retrieval PostgreSQL integration", () => {
           );
         }
 
+        // Ordinary questions never traverse document relations: the same
+        // question ranks the same whether or not the vault has any.
+        const ordinaryIntents = [
+          "EXACT_LOOKUP",
+          "CONCEPTUAL",
+          "SOURCE_VERIFICATION",
+          "PROJECT_CODE",
+          "GLOBAL_SYNTHESIS",
+        ] as const;
+        const ordinary = async () =>
+          Promise.all(
+            ordinaryIntents.map(async (intent) => {
+              const hits = await queryKnowledge(
+                db,
+                { ...searchRequest(fixture), query: "integration node" },
+                {
+                  vaultIds: [fixture.vaultId],
+                  plan: planQuery("integration node", intent, {
+                    graphConsistent: true,
+                  }),
+                },
+              );
+              expect(
+                hits.some((hit) => (hit.graphProvenance?.length ?? 0) > 0),
+                intent,
+              ).toBe(false);
+              return hits.map((hit) => [hit.documentId, hit.score]);
+            }),
+          );
+        const withRelations = await ordinary();
+        expect(withRelations[0]!.length).toBeGreaterThan(1);
+        const impactSeeds = async () =>
+          (
+            await queryKnowledge(db, searchRequest(fixture), {
+              vaultIds: [fixture.vaultId],
+              plan: planQuery("GRAPH-A", "IMPACT_ANALYSIS", {
+                graphConsistent: true,
+              }),
+            })
+          ).filter((hit) => (hit.graphProvenance?.length ?? 0) > 0).length;
+        expect(await impactSeeds()).toBeGreaterThan(0);
+        const client = await db.pool.connect();
+        try {
+          await client.query(
+            "create temporary table saved_relations as select * from knowledge_relations where space_id=$1",
+            [fixture.spaceId],
+          );
+          await client.query(
+            "delete from knowledge_relations where space_id=$1",
+            [fixture.spaceId],
+          );
+          expect(await ordinary()).toEqual(withRelations);
+          expect(await impactSeeds()).toBe(0);
+        } finally {
+          await client.query(
+            "insert into knowledge_relations select * from saved_relations",
+          );
+          await client.query("drop table saved_relations");
+          client.release();
+        }
+
         const weighted = await queryKnowledge(db, searchRequest(fixture), {
           vaultIds: [fixture.vaultId],
           channels: ["exact", "graph"],
