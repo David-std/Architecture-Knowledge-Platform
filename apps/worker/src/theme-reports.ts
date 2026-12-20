@@ -40,7 +40,11 @@ import {
   validateThemeReport,
 } from "@akp/retrieval";
 import { loadVaultKnowledgeProfile } from "./compilation-stage.js";
-import { createJsonModel, type JsonModel } from "./model-json.js";
+import {
+  createJsonModel,
+  ModelCallDeferred,
+  type JsonModel,
+} from "./model-json.js";
 
 /** The model role a space assigns and a profile may constrain. */
 export const THEME_REPORT_MODEL_ROLE = "COMMUNITY_SUMMARY";
@@ -77,6 +81,8 @@ export interface ThemeReportPassSummary {
   withheld: number;
   /** Spaces whose model cannot run or is forbidden by their residency. */
   unavailable: number;
+  /** Calls handed to someone who answers later; nothing recorded. */
+  deferred: number;
 }
 
 export async function runThemeReportPass(
@@ -97,6 +103,7 @@ export async function runThemeReportPass(
     failed: 0,
     withheld: 0,
     unavailable: 0,
+    deferred: 0,
   };
   let calls = options.batchSize ?? 3;
   for (const { spaceId, row } of await listModelRoleAssignments(
@@ -254,6 +261,11 @@ export async function runThemeReportPass(
               summary.empty += 1;
             }
           } catch (error) {
+            // Not made now: nothing recorded, the next pass asks again.
+            if (error instanceof ModelCallDeferred) {
+              summary.deferred += 1;
+              continue;
+            }
             // The provider's message may quote the passages: keep only a code.
             const message = error instanceof Error ? error.message : "";
             await record("FAILED", {

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Postgres, replaceEntityThemes } from "@akp/postgres";
-import type { JsonModel } from "../src/model-json.js";
+import { ModelCallDeferred, type JsonModel } from "../src/model-json.js";
 import {
   MAX_THEME_REPORT_ATTEMPTS,
   runThemeDetectionPass,
@@ -283,6 +283,26 @@ describe.skipIf(!databaseUrl)("entity themes and their reports", () => {
     const second = await pass();
     expect(second).toMatchObject({ written: 0, reused: 1 });
     expect(calls).toEqual([]);
+  });
+
+  it("records nothing for a call deferred to a later answer", async () => {
+    await db.pool.query(
+      `update knowledge_entity_facts set statement=statement || ' Hourly.'
+        where vault_id=$1 and document_id=$2`,
+      [vaultId, documentIds[1]],
+    );
+    const before = (await reports()).length;
+    answer = () => {
+      throw new ModelCallDeferred();
+    };
+    const summary = await pass();
+    expect(summary).toMatchObject({ deferred: 1, failed: 0, written: 0 });
+    expect(await reports()).toHaveLength(before);
+    await db.pool.query(
+      `update knowledge_entity_facts set statement=replace(statement,' Hourly.','')
+        where vault_id=$1 and document_id=$2`,
+      [vaultId, documentIds[1]],
+    );
   });
 
   it("records a failure as a code only and retries it a bounded number of times", async () => {

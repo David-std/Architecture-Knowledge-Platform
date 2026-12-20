@@ -24,6 +24,21 @@
  *         in-process API and the normal ANSWER_WRITER path, and appends one
  *         JSONL record per question and mode. Rerun to resume.
  *
+ * kit     writes a blind grading kit from --questions and --answers into
+ *         --out: kit.jsonl (both answers per question in a seeded order as
+ *         "Answer 1"/"Answer 2", with every cited passage's full text) and
+ *         key.jsonl (which mode each label is).
+ * check-access verifies on --answers that every OVERVIEW citation and every
+ *         document supporting a statement it used is readable by the caller.
+ *
+ * Batch mode, for build and ask: --export DIR writes every model request
+ * the run needs, byte for byte as the product would send it, into
+ * DIR/wave-NN/batch-NN (about 40 per batch, with index files) and stops.
+ * --replies DIR reads <id>.reply.json (the model's text) and feeds each
+ * through the same parsing and validation as a live response; requests that
+ * only become known then are exported as the next wave. An exported request
+ * without a reply fails like a live call that got no answer.
+ *
  * --plan makes no model call: build prints how many COMMUNITY_SUMMARY calls
  * the reports need and their size; ask prints the ANSWER_WRITER calls and
  * their size. Tokens are estimated as characters / 4.
@@ -37,9 +52,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
+import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import {
@@ -61,7 +78,19 @@ import {
   runThemeDetectionPass,
   runThemeReportPass,
 } from "../apps/worker/src/theme-reports.js";
-import type { JsonModel } from "../apps/worker/src/model-json.js";
+import {
+  OllamaJsonModel,
+  parseJsonModelText,
+  type JsonModel,
+} from "../apps/worker/src/model-json.js";
+import type { ModelRoleSetting } from "../packages/contracts/src/index.js";
+import {
+  BatchExchange,
+  batchAnswerWriter,
+  batchJsonModel,
+  liveAnswerWriter,
+  ollamaChatResponse,
+} from "./overview-batch.js";
 import type { AnswerWriterProvider } from "../apps/api/src/answer-writer-ollama.js";
 
 /** The answer route's Writer limits (apps/api/src/routes/answer.ts). */
@@ -87,11 +116,20 @@ const { values } = parseArgs({
     anchors: { type: "string", default: "30" },
     exclude: { type: "string" },
     modes: { type: "string", default: "STANDARD,OVERVIEW" },
+    export: { type: "string" },
+    replies: { type: "string" },
+    answers: { type: "string" },
+    seed: { type: "string", default: "s413" },
+    spanish: { type: "string", default: "8" },
   },
 });
 
-if (!["build", "questions", "ask"].includes(command ?? ""))
-  throw new Error("usage: overview-measure.ts build|questions|ask ...");
+if (
+  !["build", "questions", "ask", "kit", "check-access"].includes(command ?? "")
+)
+  throw new Error(
+    "usage: overview-measure.ts build|questions|ask|kit|check-access ...",
+  );
 if (!values["database-url"] || !values.copy)
   throw new Error(
     "--database-url is required, with --copy to confirm it names a disposable copy",
@@ -305,46 +343,84 @@ async function build(): Promise<void> {
     );
     return;
   }
-  requireModel();
+  if (!values.export) requireModel();
   await enableOverview(vaults, modelName);
-  const model: JsonModel = {
-    identity: {
-      providerKind: "OLLAMA_LOCAL",
-      model: modelName,
-      modelDigest: writer.modelDigest,
-    },
-    complete: async (system, user, schema) => {
-      const started = Date.now();
-      const reply = await chat({ system, user, schema });
-      console.log(
-        JSON.stringify({
-          step: "report",
-          ms: Date.now() - started,
-          promptTokens: reply.promptTokens,
-          outputTokens: reply.outputTokens,
-        }),
-      );
-      return JSON.parse(reply.content);
-    },
+  if (values.export) {
+    // One pass over every theme: calls without a reply are exported, and
+    // replies go through the same validation as a live answer.
+    const exchange = new BatchExchange(values.export, values.replies);
+    const summary = await runThemeReportPass(db, {
+      workerId: `overview-measure:${process.pid}`,
+      batchSize: 100_000,
+      createModel: (setting) =>
+        setting.providerKind === "OLLAMA_LOCAL"
+          ? batchJsonModel(setting, exchange)
+          : null,
+    });
+    const wave = exchange.flush();
+    console.log(
+      JSON.stringify({
+        step: "batch",
+        ...summary,
+        replies: exchange.seen,
+        exported: wave,
+        progress: await reportProgress(),
+      }),
+    );
+    return;
+  }
+  const { endpoint } = requireModel();
+  const live = (setting: ModelRoleSetting): JsonModel | null => {
+    if (setting.providerKind !== "OLLAMA_LOCAL") return null;
+    // The product's own client, pointed at the endpoint: same body, same
+    // pinned-digest check (the relay reports sha256("relay:" + model)).
+    if (values.protocol === "ollama")
+      return new OllamaJsonModel({
+        ...setting,
+        // The product only accepts its own local ports; a measurement may
+        // point the same client at a relay.
+        baseUrl: endpoint as typeof setting.baseUrl,
+        timeoutMs: Math.min(timeoutMs, 600_000),
+      });
+    return {
+      identity: {
+        providerKind: "OLLAMA_LOCAL",
+        model: modelName,
+        modelDigest: writer.modelDigest,
+      },
+      // Translated to chat completions: not the product's bytes.
+      complete: async (system, user, schema) =>
+        parseJsonModelText((await chat({ system, user, schema })).content),
+    };
   };
   for (;;) {
+    const started = Date.now();
     const summary = await runThemeReportPass(db, {
       workerId: `overview-measure:${process.pid}`,
       batchSize: 1,
-      createModel: () => model,
+      createModel: live,
     });
-    const progress = await db.pool.query<{ status: string; n: number }>(
-      `select coalesce(r.status,'PENDING') status,count(*)::int n
-         from knowledge_entity_themes t
-         left join knowledge_theme_reports r
-           on r.vault_id=t.vault_id and r.content_hash=t.content_hash
-        group by 1 order by 1`,
-    );
     console.log(
-      JSON.stringify({ step: "pass", ...summary, progress: progress.rows }),
+      JSON.stringify({
+        step: "pass",
+        ms: Date.now() - started,
+        ...summary,
+        progress: await reportProgress(),
+      }),
     );
     if (summary.written + summary.empty + summary.failed === 0) return;
   }
+}
+
+async function reportProgress() {
+  const progress = await db.pool.query<{ status: string; n: number }>(
+    `select coalesce(r.status,'PENDING') status,count(*)::int n
+       from knowledge_entity_themes t
+       left join knowledge_theme_reports r
+         on r.vault_id=t.vault_id and r.content_hash=t.content_hash
+      group by 1 order by 1`,
+  );
+  return progress.rows;
 }
 
 interface Question {
@@ -355,8 +431,11 @@ interface Question {
   question: string;
   kind: "WHOLE" | "ANCHORED";
   anchor?: string;
-  /** Graph facts about the anchor, from the entity graph, for grading. */
-  reference?: string[];
+  /**
+   * Graph facts about the anchor. Diagnostic only, never a grading
+   * reference: the themes are built from the same graph.
+   */
+  diagnosticGraphFacts?: string[];
 }
 
 async function questions(): Promise<void> {
@@ -434,7 +513,21 @@ async function questions(): Promise<void> {
     question,
     kind: "WHOLE",
   }));
+  // Which anchored questions are asked in Spanish: a seeded hash decides,
+  // so nobody picks them.
+  const spanish = new Set(
+    anchors
+      .map((_, index) => `anchor-${index + 1}`)
+      .sort((left, right) =>
+        sha(`${values.seed}:spanish:${left}`).localeCompare(
+          sha(`${values.seed}:spanish:${right}`),
+        ),
+      )
+      .slice(0, Number(values.spanish)),
+  );
   for (const [index, anchor] of anchors.entries()) {
+    const id = `anchor-${index + 1}`;
+    const es = spanish.has(id);
     const facts = await db.pool.query<{ statement: string }>(
       `select distinct f.statement from knowledge_entity_facts f
          join knowledge_entities e on e.id in (f.subject_entity_id,f.object_entity_id)
@@ -442,14 +535,16 @@ async function questions(): Promise<void> {
       [vault.id, anchor.entity_key],
     );
     lines.push({
-      id: `anchor-${index + 1}`,
+      id,
       vaultId: vault.id,
       spaceId: vault.space_id,
-      language: "en",
-      question: `Give an overview of what this collection says about ${anchor.display_name} and what it is connected to.`,
+      language: es ? "es" : "en",
+      question: es
+        ? `¿Qué cuenta esta colección sobre ${anchor.display_name} y con qué se relaciona?`
+        : `Give an overview of what this collection says about ${anchor.display_name} and what it is connected to.`,
       kind: "ANCHORED",
       anchor: anchor.entity_key,
-      reference: facts.rows.map((row) => row.statement),
+      diagnosticGraphFacts: facts.rows.map((row) => row.statement),
     });
   }
   writeFileSync(
@@ -461,6 +556,7 @@ async function questions(): Promise<void> {
       questions: lines.length,
       whole: whole.length,
       anchored: anchors.length,
+      spanish: spanish.size,
     }),
   );
 }
@@ -544,63 +640,72 @@ async function ask(): Promise<void> {
     );
     return;
   }
-  const modelName = values.model ?? "plan-only";
-  // Writer requests seen by this run: real calls, or measured but not sent.
-  const seen: Array<{ chars: number; maxTokens: number }> = [];
-  const writer: AnswerWriterProvider = {
+  const modelName = values.model ?? "agent";
+  const identity = {
     id: `overview-measure-${values.protocol}-writer`,
     model: modelName,
     modelDigestSha256: sha(`relay:${modelName}`),
     codeCommitSha: execFileSync("git", ["rev-parse", "HEAD"]).toString().trim(),
-    generate: async (bytes) => {
-      const request = JSON.parse(Buffer.from(bytes).toString("utf8")) as {
-        messages: { role: string; content: string }[];
-        format: Record<string, unknown>;
-        options?: { num_predict?: number };
-      };
-      const system =
-        request.messages.find((m) => m.role === "system")?.content ?? "";
-      const user =
-        request.messages.find((m) => m.role === "user")?.content ?? "";
-      seen.push({
-        chars:
-          system.length + user.length + JSON.stringify(request.format).length,
-        maxTokens: request.options?.num_predict ?? 384,
-      });
-      const reply = await chat({
-        system,
-        user,
-        schema: request.format,
-        maxTokens: request.options?.num_predict,
-      });
-      return new TextEncoder().encode(
-        JSON.stringify({
-          model: modelName,
-          message: { role: "assistant", content: reply.content },
-          done: true,
-          done_reason: "stop",
-          prompt_eval_count: reply.promptTokens,
-          eval_count: reply.outputTokens,
-        }),
-      );
-    },
   };
-  requireModel();
+  const exchange = values.export
+    ? new BatchExchange(values.export, values.replies)
+    : null;
+  // Writer requests of the current answer, for its record.
+  const sent: number[] = [];
+  let writer: AnswerWriterProvider;
+  if (exchange) writer = batchAnswerWriter(identity, exchange);
+  else if (values.protocol === "ollama") {
+    // The product's bytes, posted verbatim, as the pinned local writer does.
+    const live = liveAnswerWriter(identity, requireModel().endpoint, timeoutMs);
+    writer = {
+      ...live,
+      generate: (bytes) => {
+        sent.push(bytes.length);
+        return live.generate(bytes);
+      },
+    };
+  } else
+    writer = {
+      ...identity,
+      // Translated to chat completions: not the product's bytes.
+      generate: async (bytes) => {
+        sent.push(bytes.length);
+        const request = JSON.parse(Buffer.from(bytes).toString("utf8")) as {
+          messages: { role: string; content: string }[];
+          format: Record<string, unknown>;
+          options?: { num_predict?: number };
+        };
+        const reply = await chat({
+          system:
+            request.messages.find((m) => m.role === "system")?.content ?? "",
+          user: request.messages.find((m) => m.role === "user")?.content ?? "",
+          schema: request.format,
+          maxTokens: request.options?.num_predict,
+        });
+        return ollamaChatResponse(modelName, reply.content);
+      },
+    };
   process.env.DATABASE_URL = values["database-url"];
   const { buildServer } = await import("../apps/api/src/server.js");
   const app = buildServer({ answerWriterProvider: writer });
   await app.ready();
-  // A reader of the whole space, created once in the copy.
+  // One reader of the whole space for every run, so that the access check
+  // reads the same principal the answers were given to.
   const token = randomBytes(32).toString("hex");
-  const userId = randomUUID();
   const spaces = [...new Set(list.map((q) => q.spaceId))];
-  await db.pool.query(
-    "insert into users(id,email,display_name) values($1,$2,'Overview measurement')",
-    [userId, `overview-measure-${userId}@example.invalid`],
-  );
+  const userId = (
+    await db.pool.query<{ id: string }>(
+      `insert into users(id,email,display_name)
+       values($1,'overview-measure@example.invalid','Overview measurement')
+       on conflict (email) do update set display_name=excluded.display_name
+       returning id`,
+      [randomUUID()],
+    )
+  ).rows[0]!.id;
   for (const spaceId of spaces)
     await db.pool.query(
-      "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'VIEWER',null)",
+      `insert into memberships(user_id,space_id,role,path_prefix)
+       values($1,$2,'VIEWER',null) on conflict do nothing`,
       [userId, spaceId],
     );
   for (const vaultId of [...new Set(list.map((q) => q.vaultId))])
@@ -629,7 +734,8 @@ async function ask(): Promise<void> {
     for (const question of list)
       for (const mode of modes) {
         if (done.has(`${question.id}:${mode}`)) continue;
-        seen.length = 0;
+        sent.length = 0;
+        if (exchange) exchange.touched.length = 0;
         const started = Date.now();
         const response = await app.inject({
           method: "POST",
@@ -657,6 +763,20 @@ async function ask(): Promise<void> {
           }[];
           timings?: { writerCalls: number };
         };
+        // A call handed out for later: this answer is not finished.
+        if (exchange?.touched.some((call) => call.outcome === "DEFERRED")) {
+          console.log(
+            JSON.stringify({ step: "deferred", id: question.id, mode }),
+          );
+          continue;
+        }
+        const calls = exchange
+          ? exchange.touched.map((call) => ({
+              id: call.id,
+              characters: call.characters,
+              outcome: call.outcome,
+            }))
+          : sent.map((characters) => ({ characters }));
         appendFileSync(
           values.out,
           JSON.stringify({
@@ -675,8 +795,15 @@ async function ask(): Promise<void> {
               endUtf16: claim.citation.endUtf16,
             })),
             overview: body.overview ?? null,
-            modelCalls: body.timings?.writerCalls ?? seen.length,
+            callerUserId: userId,
+            modelCalls: body.timings?.writerCalls ?? calls.length,
+            writerRequests: calls,
+            inputTokensEstimated: Math.ceil(
+              calls.reduce((sum, call) => sum + call.characters, 0) / 4,
+            ),
+            // With batch replies this excludes the model's own time.
             latencyMs: Date.now() - started,
+            batch: exchange !== null,
             recordedAt: new Date().toISOString(),
           }) + "\n",
         );
@@ -693,11 +820,219 @@ async function ask(): Promise<void> {
     await db.pool.query("delete from api_tokens where user_id=$1", [userId]);
     await app.close();
   }
+  if (exchange)
+    console.log(
+      JSON.stringify({
+        step: "batch",
+        replies: exchange.seen,
+        exported: exchange.flush(),
+      }),
+    );
+}
+
+interface AnswerRecord {
+  id: string;
+  mode: "STANDARD" | "OVERVIEW";
+  status: string;
+  answer: string | null;
+  claims: Array<{
+    text: string;
+    documentId: string;
+    path: string;
+    startUtf16: number;
+    endUtf16: number;
+  }>;
+  overview: {
+    themes?: Array<{ themeKey: string; statementsUsed: number }>;
+  } | null;
+  callerUserId: string;
+}
+
+function readJsonl<T>(file: string): T[] {
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/u)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as T);
+}
+
+/**
+ * Blind grading kit: per question both answers in a seeded order as
+ * "Answer 1" and "Answer 2", with the full text of every cited passage.
+ * The mode of each label is written to a separate key file.
+ */
+async function kit(): Promise<void> {
+  if (!values.questions || !values.answers || !values.out)
+    throw new Error("--questions, --answers and --out are required");
+  mkdirSync(values.out, { recursive: true });
+  const answers = readJsonl<AnswerRecord>(values.answers);
+  const bodies = new Map<string, string>();
+  const bodyOf = async (documentId: string) => {
+    if (!bodies.has(documentId)) {
+      const row = await db.pool.query<{ body_cache: string }>(
+        "select body_cache from knowledge_documents where id=$1",
+        [documentId],
+      );
+      bodies.set(documentId, row.rows[0]?.body_cache ?? "");
+    }
+    return bodies.get(documentId)!;
+  };
+  const kitLines: string[] = [];
+  const keyLines: string[] = [];
+  let incomplete = 0;
+  for (const question of readJsonl<Question>(values.questions)) {
+    const byMode = new Map(
+      answers.filter((a) => a.id === question.id).map((a) => [a.mode, a]),
+    );
+    const standard = byMode.get("STANDARD");
+    const overview = byMode.get("OVERVIEW");
+    if (!standard || !overview) {
+      incomplete += 1;
+      continue;
+    }
+    const overviewFirst =
+      Number.parseInt(
+        sha(`${values.seed}:order:${question.id}`).slice(0, 8),
+        16,
+      ) %
+        2 ===
+      0;
+    const ordered = overviewFirst ? [overview, standard] : [standard, overview];
+    const passages: Array<{ ref: string; path: string; text: string }> = [];
+    const refOf = new Map<string, string>();
+    const shown = [];
+    for (const [index, record] of ordered.entries()) {
+      const answered = record.status === "ANSWERED" && record.claims.length > 0;
+      const statements = [];
+      if (answered)
+        for (const claim of record.claims) {
+          const key = `${claim.documentId}:${claim.startUtf16}:${claim.endUtf16}`;
+          if (!refOf.has(key)) {
+            const ref = `passage-${refOf.size + 1}`;
+            refOf.set(key, ref);
+            passages.push({
+              ref,
+              path: claim.path,
+              text: (await bodyOf(claim.documentId)).slice(
+                claim.startUtf16,
+                claim.endUtf16,
+              ),
+            });
+          }
+          statements.push({ text: claim.text, cites: [refOf.get(key)!] });
+        }
+      shown.push({
+        label: `Answer ${index + 1}`,
+        // Status words and notes could name the mode: only the answer.
+        text: answered ? record.answer : "(no answer was given)",
+        statements,
+      });
+    }
+    kitLines.push(
+      JSON.stringify({
+        id: question.id,
+        language: question.language,
+        question: question.question,
+        answers: shown,
+        passages,
+      }),
+    );
+    keyLines.push(
+      JSON.stringify({
+        id: question.id,
+        "Answer 1": ordered[0]!.mode,
+        "Answer 2": ordered[1]!.mode,
+      }),
+    );
+  }
+  writeFileSync(path.join(values.out, "kit.jsonl"), kitLines.join("\n") + "\n");
+  writeFileSync(path.join(values.out, "key.jsonl"), keyLines.join("\n") + "\n");
+  console.log(JSON.stringify({ questions: kitLines.length, incomplete }));
+}
+
+/**
+ * Rule item 4: every OVERVIEW citation, and every document supporting the
+ * statements it used, is readable by the caller the answer was given to.
+ * Read directly from memberships and documents, not through the API.
+ */
+async function checkAccess(): Promise<void> {
+  if (!values.answers) throw new Error("--answers is required");
+  const readable = async (userId: string, documentId: string) => {
+    const row = await db.pool.query<{ ok: boolean }>(
+      `select exists (
+         select 1 from knowledge_documents d
+           join vaults v on v.id=d.vault_id
+           join memberships m on m.space_id=d.space_id and m.user_id=$1
+           join vault_memberships vm on vm.vault_id=d.vault_id and vm.user_id=$1
+          where d.id=$2 and d.lifecycle='ACTIVE' and v.enabled
+            and (m.path_prefix is null or d.path like m.path_prefix || '%')
+            and (vm.path_prefix is null or d.path like vm.path_prefix || '%')
+       ) ok`,
+      [userId, documentId],
+    );
+    return row.rows[0]!.ok;
+  };
+  const violations: Array<Record<string, unknown>> = [];
+  let answers = 0;
+  let citations = 0;
+  let statementsChecked = 0;
+  for (const record of readJsonl<AnswerRecord>(values.answers)) {
+    if (record.mode !== "OVERVIEW" || record.status !== "ANSWERED") continue;
+    answers += 1;
+    for (const claim of record.claims) {
+      citations += 1;
+      if (!(await readable(record.callerUserId, claim.documentId)))
+        violations.push({ id: record.id, citation: claim.documentId });
+    }
+    for (const theme of record.overview?.themes ?? []) {
+      const report = await db.pool.query<{
+        statements: Array<{ support: Array<{ documentId: string }> }>;
+      }>(
+        `select r.statements from knowledge_entity_themes t
+           join knowledge_theme_reports r
+             on r.vault_id=t.vault_id and r.content_hash=t.content_hash
+          where t.theme_key=$1`,
+        [theme.themeKey],
+      );
+      let fullyReadable = 0;
+      for (const statement of report.rows[0]?.statements ?? []) {
+        statementsChecked += 1;
+        let ok = true;
+        for (const support of statement.support)
+          if (!(await readable(record.callerUserId, support.documentId)))
+            ok = false;
+        if (ok) fullyReadable += 1;
+      }
+      if (theme.statementsUsed > fullyReadable)
+        violations.push({
+          id: record.id,
+          themeKey: theme.themeKey,
+          statementsUsed: theme.statementsUsed,
+          fullyReadable,
+        });
+    }
+  }
+  console.log(
+    JSON.stringify(
+      {
+        rule: "4",
+        overviewAnswers: answers,
+        citations,
+        statementsChecked,
+        violations,
+        passed: violations.length === 0,
+      },
+      null,
+      2,
+    ),
+  );
+  if (violations.length) process.exitCode = 1;
 }
 
 try {
   if (command === "build") await build();
   else if (command === "questions") await questions();
+  else if (command === "kit") await kit();
+  else if (command === "check-access") await checkAccess();
   else await ask();
 } finally {
   await db.close();

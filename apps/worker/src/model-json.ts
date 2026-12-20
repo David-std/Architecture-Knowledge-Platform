@@ -23,6 +23,42 @@ export interface JsonModel {
   ): Promise<unknown>;
 }
 
+/**
+ * A call that was not made now: its request was handed to someone who will
+ * answer it later. Unlike a failure it records nothing, so the same call is
+ * made again on a later pass.
+ */
+export class ModelCallDeferred extends Error {
+  constructor() {
+    super("MODEL_CALL_DEFERRED");
+    this.name = "ModelCallDeferred";
+  }
+}
+
+/** The exact `/api/chat` body of one structured call to a local model. */
+export function ollamaJsonRequestBody(
+  model: string,
+  system: string,
+  user: string,
+  schema: Record<string, unknown>,
+): string {
+  return JSON.stringify({
+    model,
+    stream: false,
+    format: schema,
+    options: { temperature: 0, seed: 7, num_ctx: 8192 },
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+}
+
+/** Reads the model's text the way a live response is read. */
+export function parseJsonModelText(content: string): unknown {
+  return JSON.parse(content);
+}
+
 export class OllamaJsonModel implements JsonModel {
   readonly identity: ModelIdentity;
   private digestChecked = false;
@@ -68,20 +104,11 @@ export class OllamaJsonModel implements JsonModel {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(this.setting.timeoutMs ?? 120_000),
-      body: JSON.stringify({
-        model: this.setting.model,
-        stream: false,
-        format: schema,
-        options: { temperature: 0, seed: 7, num_ctx: 8192 },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
+      body: ollamaJsonRequestBody(this.setting.model, system, user, schema),
     });
     if (!response.ok) throw new Error(`MODEL_PROVIDER_${response.status}`);
     const body = (await response.json()) as { message?: { content?: string } };
-    return JSON.parse(body.message?.content ?? "");
+    return parseJsonModelText(body.message?.content ?? "");
   }
 }
 

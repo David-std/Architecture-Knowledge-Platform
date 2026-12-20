@@ -8,6 +8,8 @@
     "../../scripts/runtime-retrieval-benchmark.ts",
     "../../scripts/retrieval-unitization-audit.ts",
     "../../scripts/retrieval-quality-scale-benchmark.ts",
-    "../../scripts/overview-measure.ts"
+    "../../scripts/overview-measure.ts",
+    "../../scripts/overview-batch.ts",
+    "../../scripts/overview-batch.test.ts"
   ]
 }
