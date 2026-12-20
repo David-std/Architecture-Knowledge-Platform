@@ -1309,7 +1309,7 @@ export function createMcpServer(): McpServer {
     "akp_list_ticket_write_intents",
     {
       description:
-        "List governed Jira/Linear ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue; a person approves or rejects intents in the Web console.",
+        "List governed Jira/Linear/GitHub ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue; a person approves or rejects intents in the Web console.",
       inputSchema: {
         spaceId: z.string().guid(),
         vaultId: z.string().guid(),

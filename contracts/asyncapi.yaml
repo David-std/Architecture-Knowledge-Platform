@@ -163,7 +163,7 @@ components:
       properties:
         intentId: { type: string, format: uuid }
         connectorId: { type: string, format: uuid }
-        provider: { type: string, enum: [jira, linear] }
+        provider: { type: string, enum: [jira, linear, github] }
         ticketKey: { type: string }
         actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
         reason:

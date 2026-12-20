@@ -16,6 +16,7 @@ type Intent = {
   agentPrincipalId: string | null;
   executionMode: string | null;
   outcomeCode: string | null;
+  observed: Record<string, unknown> | null;
   providerRequest: Record<string, unknown> | null;
   providerStatusCode: number | null;
   evidenceRefs: unknown[];
@@ -27,6 +28,29 @@ const ACTION_LABEL: Record<Intent["actionType"], string> = {
   TRANSITION: "Pasar a en curso",
   CLOSE: "Cerrar ticket",
 };
+
+/**
+ * What an intent does on its provider. GitHub has no workflow states: AKP
+ * marks its work with labels, closes an issue only after approval and never
+ * closes or merges a pull request.
+ */
+function actionLabel(intent: Intent): string {
+  if (intent.provider !== "github") return ACTION_LABEL[intent.actionType];
+  const pullRequest = intent.observed?.kind === "PULL_REQUEST";
+  if (intent.actionType === "TRANSITION") {
+    return pullRequest
+      ? "Etiquetar el pull request como en curso"
+      : "Etiquetar el issue como en curso";
+  }
+  if (intent.actionType === "CLOSE") {
+    return pullRequest
+      ? "Etiquetar el pull request como terminado (AKP no lo cierra ni lo fusiona)"
+      : "Cerrar el issue como completado";
+  }
+  return pullRequest
+    ? "Comentario de handoff en el pull request"
+    : "Comentario de handoff en el issue";
+}
 
 export default async function TicketWriteBackPage({
   searchParams,
@@ -66,7 +90,8 @@ export default async function TicketWriteBackPage({
   return (
     <main>
       <p className="muted">
-        Jira y Linear: comentarios, transiciones y cierres que AKP propone
+        Jira, Linear y GitHub: comentarios, transiciones, etiquetas y cierres
+        que AKP propone
       </p>
       <h1>Escritura en tickets</h1>
       {query.result ? (
@@ -90,7 +115,8 @@ export default async function TicketWriteBackPage({
           AKP solo escribe con un conector habilitado y una credencial de
           escritura propia. Cerrar un ticket requiere siempre una aprobación
           humana; antes de escribir, AKP relee el ticket y registra un conflicto
-          si cambió.
+          si cambió. En GitHub, AKP nunca cierra ni fusiona un pull request ni
+          sube código.
         </p>
       </div>
       {unavailable ? (
@@ -105,8 +131,7 @@ export default async function TicketWriteBackPage({
             pending.map((intent) => (
               <section className="card" key={intent.id}>
                 <strong>
-                  {ACTION_LABEL[intent.actionType]} · {intent.provider}{" "}
-                  {intent.ticketKey}
+                  {actionLabel(intent)} · {intent.provider} {intent.ticketKey}
                 </strong>
                 <p className="muted">
                   {intent.reason} · agente{" "}
@@ -160,7 +185,7 @@ export default async function TicketWriteBackPage({
                         <small>{intent.createdAt}</small>
                       </td>
                       <td>
-                        {ACTION_LABEL[intent.actionType]}
+                        {actionLabel(intent)}
                         <br />
                         <small>
                           {intent.reason} · política {intent.policyDecision}

@@ -25,7 +25,13 @@ export type TicketWriteIntentStatus =
   | "DENIED"
   | "REJECTED";
 export type TicketWriteMode = "DRY_RUN" | "LIVE";
-export type TicketWriteProvider = "jira" | "linear";
+export type TicketWriteProvider = "jira" | "linear" | "github";
+
+/** GitHub work-state labels of a write-back connector. */
+export interface TicketWorkStateLabels {
+  inProgress: string;
+  completed: string;
+}
 
 export interface TicketWritePolicyRule {
   actionType: TicketWriteAction;
@@ -72,6 +78,8 @@ export interface TicketWriteBackConfig {
   mode: TicketWriteMode;
   writeCredentialRef: string;
   authorizationScheme: "RAW" | "BASIC" | "BEARER";
+  /** GitHub connectors only; null for Jira and Linear. */
+  workStateLabels: TicketWorkStateLabels | null;
   updatedAt: Date;
 }
 
@@ -193,6 +201,13 @@ export function normalizeTicketWriteIntent(
   };
 }
 
+function workStateLabelsOf(value: unknown): TicketWorkStateLabels | null {
+  const labels = record(value);
+  const inProgress = text(labels.inProgress);
+  const completed = text(labels.completed);
+  return inProgress && completed ? { inProgress, completed } : null;
+}
+
 function normalizeConfig(row: Record<string, unknown>): TicketWriteBackConfig {
   return {
     connectorId: String(row.connector_id),
@@ -201,6 +216,7 @@ function normalizeConfig(row: Record<string, unknown>): TicketWriteBackConfig {
     writeCredentialRef: String(row.write_credential_ref),
     authorizationScheme: String(row.authorization_scheme) as
       "RAW" | "BASIC" | "BEARER",
+    workStateLabels: workStateLabelsOf(row.work_state_labels),
     updatedAt: new Date(String(row.updated_at)),
   };
 }
@@ -275,11 +291,16 @@ async function emitIntentUpdated(
 
 // --- Operator configuration -----------------------------------------------
 
+const TICKET_WRITE_PROVIDERS = ["jira", "linear", "github"];
+
 /**
  * Enables or disables bounded write-back for one provider connector. The
  * write credential reference must differ from the read credential reference:
  * the read path stays read-only. The connector's declared capability moves
- * between `NONE` and `BOUNDED_ACTIONS` with the configuration.
+ * between `NONE` and `BOUNDED_ACTIONS` with the configuration. A GitHub
+ * connector writes with a Bearer fine-grained token and carries its
+ * work-state labels (already resolved and validated by the caller); the
+ * other providers take no labels.
  */
 export async function configureTicketWriteBack(
   db: Postgres,
@@ -289,6 +310,7 @@ export async function configureTicketWriteBack(
     mode: TicketWriteMode;
     writeCredentialRef: string;
     authorizationScheme: "RAW" | "BASIC" | "BEARER";
+    workStateLabels?: TicketWorkStateLabels | null;
     actorUserId: string;
     actorPrincipalId: string | null;
   },
@@ -319,23 +341,35 @@ export async function configureTicketWriteBack(
     if (
       !row ||
       row.connector_mode !== "PROVIDER_PULL" ||
-      !["jira", "linear"].includes(row.source_system)
+      !TICKET_WRITE_PROVIDERS.includes(row.source_system)
     ) {
       throw ticketWriteError("TICKET_WRITE_CONNECTOR_UNSUPPORTED", 404);
     }
     if (row.credential_ref === input.writeCredentialRef) {
       throw ticketWriteError("TICKET_WRITE_CREDENTIAL_MUST_DIFFER", 422);
     }
+    const github = row.source_system === "github";
+    if (github && input.authorizationScheme !== "BEARER") {
+      throw ticketWriteError("TICKET_WRITE_GITHUB_BEARER_REQUIRED", 422);
+    }
+    if (github && !input.workStateLabels) {
+      throw ticketWriteError("TICKET_WRITE_LABELS_REQUIRED", 422);
+    }
+    if (!github && input.workStateLabels) {
+      throw ticketWriteError("TICKET_WRITE_LABELS_GITHUB_ONLY", 422);
+    }
+    const workStateLabels = github ? input.workStateLabels! : null;
     const saved = await client.query<Record<string, unknown>>(
       `insert into ticket_write_back_connectors(
          connector_id,enabled,mode,write_credential_ref,authorization_scheme,
-         configured_by_user_id,configured_by_principal_id
-       ) values($1,$2,$3,$4,$5,$6,$7)
+         configured_by_user_id,configured_by_principal_id,work_state_labels
+       ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
        on conflict(connector_id) do update
          set enabled=excluded.enabled,
              mode=excluded.mode,
              write_credential_ref=excluded.write_credential_ref,
              authorization_scheme=excluded.authorization_scheme,
+             work_state_labels=excluded.work_state_labels,
              configured_by_user_id=excluded.configured_by_user_id,
              configured_by_principal_id=excluded.configured_by_principal_id,
              updated_at=now()
@@ -348,6 +382,7 @@ export async function configureTicketWriteBack(
         input.authorizationScheme,
         input.actorUserId,
         input.actorPrincipalId,
+        workStateLabels ? JSON.stringify(workStateLabels) : null,
       ],
     );
     const { writeBackActions: _previousActions, ...baseDescriptor } = record(
@@ -380,6 +415,7 @@ export async function configureTicketWriteBack(
         mode: input.mode,
         writeCredentialRef: input.writeCredentialRef,
         writeBack: descriptor.writeBack,
+        ...(workStateLabels ? { workStateLabels } : {}),
       },
     });
     await client.query("commit");
@@ -548,7 +584,7 @@ async function linkedWritableTickets(
         and reg.vault_id=$2
         and reg.state='ACTIVE'
         and reg.connector_mode='PROVIDER_PULL'
-        and reg.source_system in ('jira','linear')
+        and reg.source_system in ('jira','linear','github')
         and w.enabled
         and o.lifecycle='ACTIVE'
       order by r.id`,
@@ -560,10 +596,17 @@ async function linkedWritableTickets(
 function observationOf(ticket: LinkedTicket): Record<string, unknown> {
   // Only the conflict-detection fields are kept; ticket text is not.
   const metadata = record(ticket.metadata);
+  // GitHub lists several assignees: the sorted, comma-joined ids.
+  const assignees = stringArray(metadata.assigneeIds).sort();
   return {
     sourceVersion: ticket.source_version,
     status: text(metadata.status),
-    assigneeId: text(metadata.assigneeAccountId) ?? text(metadata.assigneeId),
+    assigneeId:
+      text(metadata.assigneeAccountId) ??
+      text(metadata.assigneeId) ??
+      (assignees.length ? assignees.join(",") : null),
+    // GitHub: whether the object is an issue or a pull request.
+    ...(text(metadata.kind) ? { kind: text(metadata.kind) } : {}),
   };
 }
 
@@ -1032,7 +1075,7 @@ export async function leaseDueTicketWriteIntents(
   const connectors = await db.pool.query<Record<string, unknown>>(
     `select r.id,r.state,r.provider_config,w.connector_id w_connector_id,
             w.enabled,w.mode,w.write_credential_ref,w.authorization_scheme,
-            w.updated_at
+            w.work_state_labels,w.updated_at
        from source_connector_registrations r
        left join ticket_write_back_connectors w on w.connector_id=r.id
       where r.id=any($1::uuid[])`,
@@ -1205,7 +1248,8 @@ export async function readTicketWriteConnector(
     `select r.id,r.space_id,r.vault_id,r.source_system,r.connector_mode,
             r.state,r.descriptor->>'writeBack' write_back,
             w.connector_id w_connector_id,w.enabled,w.mode,
-            w.write_credential_ref,w.authorization_scheme,w.updated_at
+            w.write_credential_ref,w.authorization_scheme,
+            w.work_state_labels,w.updated_at
        from source_connector_registrations r
        left join ticket_write_back_connectors w on w.connector_id=r.id
       where r.id=$1`,

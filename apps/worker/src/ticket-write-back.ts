@@ -1,4 +1,5 @@
 import {
+  DEFAULT_GITHUB_WORK_STATE_LABELS,
   buildTicketHandoffComment,
   evaluateTicketWriteConflict,
   initialTicketWriteIntentStatus,
@@ -22,6 +23,7 @@ import {
 import type { EventHandlers } from "./event-worker.js";
 import { providerAuthorizationHeader } from "./provider-source-sync.js";
 import {
+  GitHubTicketWritePort,
   JiraTicketWritePort,
   LinearTicketWritePort,
   TicketProviderError,
@@ -90,6 +92,22 @@ export function defaultTicketWritePort(
     leased.intent.provider,
   );
   const config = leased.connector.providerConfig;
+  if (leased.intent.provider === "github") {
+    const repositories = Array.isArray(config.repositories)
+      ? config.repositories.filter(
+          (repository): repository is string => typeof repository === "string",
+        )
+      : [];
+    if (!repositories.length) {
+      throw new TicketProviderError("GITHUB_REPOSITORIES_REQUIRED", false);
+    }
+    return new GitHubTicketWritePort({
+      authorizationHeader,
+      repositories,
+      labels: writeBack.workStateLabels ?? DEFAULT_GITHUB_WORK_STATE_LABELS,
+      ...(fetchImpl ? { fetchImpl } : {}),
+    });
+  }
   if (leased.intent.provider === "jira") {
     const baseUrl =
       typeof config.baseUrl === "string" ? config.baseUrl : undefined;
@@ -139,7 +157,21 @@ function requestRecord(
   request: PlannedProviderRequest,
 ): Record<string, unknown> {
   // The recorded request never carries the authorization header.
-  return { method: request.method, url: request.url, body: request.body };
+  const step = (
+    item: NonNullable<PlannedProviderRequest["before"]>[number],
+  ) => ({
+    purpose: item.purpose,
+    method: item.method,
+    url: item.url,
+    ...(item.body ? { body: item.body } : {}),
+  });
+  return {
+    method: request.method,
+    url: request.url,
+    body: request.body,
+    ...(request.before?.length ? { before: request.before.map(step) } : {}),
+    ...(request.after?.length ? { after: request.after.map(step) } : {}),
+  };
 }
 
 export interface TicketWriteExecutionSummary {
@@ -309,7 +341,11 @@ export async function executeDueTicketWriteIntents(
           ? {
               status: "RETRY",
               outcomeCode: providerError.code,
-              retryAfterSeconds: retryDelaySeconds(intent.attempts),
+              // A provider's own wait (rate limit) is honoured, bounded.
+              retryAfterSeconds: Math.max(
+                retryDelaySeconds(intent.attempts),
+                Math.min(3600, providerError.retryAfterSeconds ?? 0),
+              ),
             }
           : { status: "FAILED", outcomeCode: providerError.code },
         { providerStatusCode: providerError.statusCode },

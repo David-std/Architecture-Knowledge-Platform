@@ -2138,7 +2138,7 @@
       "version": "1.0.0",
       "permission": "admin",
       "mutates": false,
-      "description": "List governed Jira/Linear ticket write intents for one vault with policy decision, approval, conflict check, provider request (no credentials) and outcome.",
+      "description": "List governed Jira/Linear/GitHub ticket write intents for one vault with policy decision, approval, conflict check, provider request (no credentials) and outcome.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

@@ -1,10 +1,12 @@
 /**
- * Live sandbox check for governed ticket write-back (S4.10).
+ * Live sandbox check for governed ticket write-back (S4.10, S4.11).
  *
- * Runs the product's Jira/Linear write adapters, conflict rules and comment
- * builder against ONE sandbox ticket, in journey order: transition to the
- * in-progress category, handoff comment (then a re-read proving the
- * idempotency marker is found), close to the done category. Without
+ * Runs the product's Jira/Linear/GitHub write adapters, conflict rules and
+ * comment builder against ONE sandbox ticket, in journey order: transition to
+ * the in-progress category (GitHub: the in-progress label), handoff comment
+ * (then a re-read proving the idempotency marker is found), close to the done
+ * category (GitHub: close the issue as completed; a pull request only gets
+ * the completed label and is never closed or merged). Without
  * --execute it only prints the exact requests (dry run). The write credential
  * is read from the environment variable NAMED by --credential-env; its value
  * is never printed, logged or written anywhere.
@@ -16,8 +18,14 @@
  *   tsx scripts/ticket-write-back-live-check.ts --provider linear \
  *     --ticket WOR-1 --credential-env AKP_LINEAR_WRITE_CREDENTIAL [--execute]
  *
+ *   tsx scripts/ticket-write-back-live-check.ts --provider github \
+ *     --repository owner/repo --ticket 12 \
+ *     --credential-env AKP_GITHUB_WRITE_CREDENTIAL \
+ *     [--in-progress-label akp:in-progress] [--completed-label akp:done] [--execute]
+ *
  * Jira BASIC expects the variable to hold `email:api-token`; Linear RAW
- * expects a personal API key. Use a sandbox project only: --execute changes
+ * expects a personal API key; GitHub BEARER a fine-grained token with Issues
+ * and Pull requests read/write on the sandbox repository. Use a sandbox project only: --execute changes
  * the ticket's status and adds a comment.
  */
 import { randomUUID } from "node:crypto";
@@ -25,12 +33,15 @@ import { parseArgs } from "node:util";
 import {
   buildTicketHandoffComment,
   evaluateTicketWriteConflict,
+  resolveGitHubWorkStateLabels,
   ticketWriteMarker,
   type TicketObservation,
+  type TicketWorkStateLabels,
   type TicketWriteAction,
 } from "../packages/contracts/src/index.js";
 import { providerAuthorizationHeader } from "../apps/worker/src/provider-source-sync.js";
 import {
+  GitHubTicketWritePort,
   JiraTicketWritePort,
   LinearTicketWritePort,
   TicketProviderError,
@@ -41,6 +52,9 @@ const { values } = parseArgs({
   options: {
     provider: { type: "string" },
     ticket: { type: "string" },
+    repository: { type: "string" },
+    "in-progress-label": { type: "string" },
+    "completed-label": { type: "string" },
     "base-url": { type: "string" },
     endpoint: { type: "string" },
     "credential-env": { type: "string" },
@@ -56,9 +70,23 @@ function fail(code: string): never {
 }
 
 const provider = values.provider;
-if (provider !== "jira" && provider !== "linear") fail("PROVIDER_REQUIRED");
-const ticket = values.ticket?.trim();
+if (provider !== "jira" && provider !== "linear" && provider !== "github") {
+  fail("PROVIDER_REQUIRED");
+}
+let ticket = values.ticket?.trim();
 if (!ticket) fail("TICKET_REQUIRED");
+let repository: string | null = null;
+if (provider === "github") {
+  repository = values.repository?.trim().toLowerCase() ?? null;
+  if (
+    !repository ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9._-]{1,100}$/u.test(repository)
+  ) {
+    fail("GITHUB_REPOSITORY_REQUIRED");
+  }
+  if (!/^[1-9][0-9]{0,9}$/u.test(ticket)) fail("GITHUB_TICKET_NUMBER_REQUIRED");
+  ticket = `${repository}#${ticket}`;
+}
 const credentialEnv = values["credential-env"]?.trim();
 if (!credentialEnv || !/^[A-Z][A-Z0-9_]{1,127}$/u.test(credentialEnv)) {
   fail("CREDENTIAL_ENV_NAME_REQUIRED");
@@ -66,15 +94,33 @@ if (!credentialEnv || !/^[A-Z][A-Z0-9_]{1,127}$/u.test(credentialEnv)) {
 const secret = process.env[credentialEnv]?.trim();
 if (!secret) fail("CREDENTIAL_ENV_EMPTY");
 const scheme = (
-  values.scheme ?? (provider === "jira" ? "BASIC" : "RAW")
+  values.scheme ??
+  (provider === "jira" ? "BASIC" : provider === "github" ? "BEARER" : "RAW")
 ).toUpperCase();
+if (provider === "github" && scheme !== "BEARER")
+  fail("GITHUB_BEARER_REQUIRED");
 const authorizationHeader = providerAuthorizationHeader(
   secret,
   scheme,
   provider,
 );
 let port: TicketWritePort;
-if (provider === "jira") {
+if (provider === "github") {
+  let labels: TicketWorkStateLabels | undefined;
+  try {
+    labels = resolveGitHubWorkStateLabels({
+      inProgress: values["in-progress-label"],
+      completed: values["completed-label"],
+    });
+  } catch {
+    fail("GITHUB_LABEL_INVALID");
+  }
+  port = new GitHubTicketWritePort({
+    authorizationHeader,
+    repositories: [repository!],
+    labels: labels!,
+  });
+} else if (provider === "jira") {
   const baseUrl = values["base-url"]?.trim();
   if (!baseUrl || !/^https:\/\/[a-z0-9-]+\.atlassian\.net\/?$/iu.test(baseUrl))
     fail("JIRA_BASE_URL_REQUIRED");
@@ -118,6 +164,9 @@ async function main(): Promise<void> {
     mode: values.execute ? "LIVE" : "DRY_RUN",
     status: initial.status,
     statusCategory: initial.statusCategory,
+    ...(initial.pullRequest !== undefined
+      ? { pullRequest: initial.pullRequest }
+      : {}),
     assigned: Boolean(initial.assigneeId),
     updatedAt: initial.updatedAt,
   });
@@ -180,6 +229,8 @@ async function main(): Promise<void> {
       method: request.method,
       url: request.url,
       body: request.body,
+      ...(request.before?.length ? { before: request.before } : {}),
+      ...(request.after?.length ? { after: request.after } : {}),
     };
     if (!values.execute) {
       const record = { step, action, outcome: "DRY_RUN", request: shown };
@@ -198,6 +249,10 @@ async function main(): Promise<void> {
       response: sent.response,
       statusAfter: after?.status ?? null,
       statusCategoryAfter: after?.statusCategory ?? null,
+      ...(after?.labels ? { labelsAfter: after.labels } : {}),
+      ...(after?.pullRequest !== undefined
+        ? { pullRequest: after.pullRequest }
+        : {}),
     };
     if (action === "COMMENT") {
       // The retry rule: AKP's marker is found, so a second attempt is skipped.

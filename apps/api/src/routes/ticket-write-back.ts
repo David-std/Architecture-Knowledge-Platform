@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
+  GITHUB_WORK_STATE_LABEL_PATTERN,
   TICKET_WRITE_ACTIONS,
   TICKET_WRITE_DECISIONS,
   TICKET_WRITE_INTENT_STATUSES,
   TicketWritePolicyError,
   assertTicketWritePolicyRule,
+  resolveGitHubWorkStateLabels,
   resolveTicketWriteDecision,
 } from "@akp/contracts";
 import {
@@ -37,6 +39,17 @@ const WriteBackBody = z
     writeCredentialRef: CREDENTIAL_REF,
     mode: z.enum(["DRY_RUN", "LIVE"]).default("DRY_RUN"),
     authorizationScheme: z.enum(["RAW", "BASIC", "BEARER"]).optional(),
+    // GitHub connectors only: the labels AKP applies for its work state.
+    workStateLabels: z
+      .object({
+        inProgress: z
+          .string()
+          .regex(GITHUB_WORK_STATE_LABEL_PATTERN)
+          .optional(),
+        completed: z.string().regex(GITHUB_WORK_STATE_LABEL_PATTERN).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -194,6 +207,7 @@ export function registerTicketWriteBackRoutes(
         mode: connector.config?.mode ?? null,
         writeCredentialRef: connector.config?.writeCredentialRef ?? null,
         authorizationScheme: connector.config?.authorizationScheme ?? null,
+        workStateLabels: connector.config?.workStateLabels ?? null,
       };
     },
   );
@@ -228,6 +242,12 @@ export function registerTicketWriteBackRoutes(
         return;
       }
       const actor = actorOf(request)!;
+      const github = connector.provider === "github";
+      if (!github && parsed.data.workStateLabels) {
+        return reply
+          .code(422)
+          .send({ code: "TICKET_WRITE_LABELS_GITHUB_ONLY" });
+      }
       try {
         const result = await configureTicketWriteBack(db, {
           connectorId: connector.id,
@@ -236,7 +256,15 @@ export function registerTicketWriteBackRoutes(
           writeCredentialRef: parsed.data.writeCredentialRef,
           authorizationScheme:
             parsed.data.authorizationScheme ??
-            (connector.provider === "jira" ? "BASIC" : "RAW"),
+            (connector.provider === "jira"
+              ? "BASIC"
+              : github
+                ? "BEARER"
+                : "RAW"),
+          // GitHub takes the default labels unless the operator names them.
+          workStateLabels: github
+            ? resolveGitHubWorkStateLabels(parsed.data.workStateLabels)
+            : null,
           actorUserId: actor.id,
           actorPrincipalId: actor.principalId,
         });
@@ -248,6 +276,7 @@ export function registerTicketWriteBackRoutes(
           mode: result.config.mode,
           writeCredentialRef: result.config.writeCredentialRef,
           authorizationScheme: result.config.authorizationScheme,
+          workStateLabels: result.config.workStateLabels,
         };
       } catch (error) {
         return errorReply(reply, error);
