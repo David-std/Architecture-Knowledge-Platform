@@ -3,6 +3,7 @@ import { resolveRetrievalPolicy } from "@akp/retrieval";
 import {
   DEFAULT_ENTITY_GRAPH_CHANNEL_POLICY,
   entityGraphChannelPolicy,
+  interleaveEntityGraphPassageSeeds,
   withEntityGraphDeploymentDefault,
 } from "../src/retrieval/entity-graph-channel.js";
 import { hybridRetrievalPolicy } from "../src/routes/retrieval-settings.js";
@@ -52,5 +53,22 @@ describe("entity graph channel configuration", () => {
         { AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT: "3" },
       ).passageSeedWeight,
     ).toBe(DEFAULT_ENTITY_GRAPH_CHANNEL_POLICY.passageSeedWeight);
+  });
+
+  it("alternates the direct channels so neither crowds out the other", () => {
+    const seed = (unitId: string) => ({
+      unitId,
+      documentId: `d-${unitId}`,
+      vaultId: "v",
+    });
+    expect(
+      interleaveEntityGraphPassageSeeds(
+        [
+          [seed("v1"), seed("both"), seed("v3")],
+          [seed("l1"), seed("both"), seed("l3")],
+        ],
+        4,
+      ).map((item) => item.unitId),
+    ).toEqual(["v1", "l1", "both", "v3"]);
   });
 });

@@ -8,6 +8,7 @@ import {
   parseEntityDefinitionLine,
   parseEntityRelationLine,
   passageContainsQuote,
+  passageEntitySeeds,
   projectEntityGraph,
   rankEntityGraphPassages,
 } from "../src/entity-graph.js";
@@ -228,5 +229,56 @@ describe("entity graph passage ranking", () => {
         ],
       }),
     ).toThrow("PPR_SCOPE_VIOLATION");
+  });
+});
+
+describe("passageEntitySeeds", () => {
+  const mention = (
+    entityId: string,
+    mentionCount: number,
+    passageRank: number,
+  ) => ({ entityId, scopeId: "vault", mentionCount, passageRank });
+
+  it("prefers rare entities of the best passages and keeps each one's best passage", () => {
+    const seeds = passageEntitySeeds(
+      [
+        mention("common", 5000, 1),
+        mention("rare", 2, 1),
+        mention("late", 2, 8),
+        mention("rare", 2, 5),
+      ],
+      { share: 0.5, referenceWeight: 2, maxEntities: 10 },
+    );
+    expect(seeds.map((seed) => seed.entityId)).toEqual([
+      "rare",
+      "common",
+      "late",
+    ]);
+    expect(seeds[0]?.entityId).toBe("rare");
+    expect(seeds.reduce((sum, seed) => sum + seed.weight, 0)).toBeCloseTo(1);
+  });
+
+  it("works without question entities, skips linked ones and honours the cap", () => {
+    const seeds = passageEntitySeeds(
+      [mention("a", 1, 1), mention("b", 1, 2), mention("c", 1, 3)],
+      {
+        share: 0.5,
+        referenceWeight: 0,
+        maxEntities: 1,
+        excludeEntityIds: new Set(["a"]),
+      },
+    );
+    expect(seeds.map((seed) => seed.entityId)).toEqual(["b"]);
+    expect(seeds[0]?.weight).toBeCloseTo(0.5);
+  });
+
+  it("returns nothing when passage seeding is off", () => {
+    expect(
+      passageEntitySeeds([mention("a", 1, 1)], {
+        share: 0,
+        referenceWeight: 1,
+        maxEntities: 5,
+      }),
+    ).toEqual([]);
   });
 });

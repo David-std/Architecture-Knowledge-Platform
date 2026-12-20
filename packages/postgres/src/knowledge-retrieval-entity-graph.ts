@@ -161,6 +161,53 @@ export interface EntityNeighborhood {
   entityIds: string[];
 }
 
+export interface UnitEntityRow {
+  entity_id: string;
+  unit_id: string;
+  vault_id: string;
+  mention_count: number;
+}
+
+/** Entities the given passages mention, within the scope of the request. */
+export async function readEntitiesOfUnits(
+  db: Postgres,
+  scope: KnowledgeRetrievalScope,
+  unitIds: readonly string[],
+): Promise<UnitEntityRow[]> {
+  if (unitIds.length === 0) return [];
+  const { vaultFilter } = knowledgeRetrievalScopeSql(scope);
+  const result = await db.pool.query<UnitEntityRow>(
+    `
+      select m.entity_id,m.unit_id,m.vault_id,e.mention_count
+        from knowledge_entity_mentions m
+        join knowledge_entities e
+          on e.id=m.entity_id and e.graph_revision=m.graph_revision
+        join vault_index_revisions i
+          on i.space_id=m.space_id and i.vault_id=m.vault_id
+         and i.graph_revision=m.graph_revision
+        join knowledge_units u
+          on u.id=m.unit_id and u.corpus_revision=i.lexical_revision
+         and u.vault_id=m.vault_id
+        join knowledge_documents d
+          on d.id=m.document_id and d.id=u.document_id
+         and d.vault_id=m.vault_id
+       where m.space_id=$1
+         ${vaultFilter("m.")}
+         and m.unit_id=any($2::uuid[])
+         and ${entityUnitPredicates(scope, "u")}
+         and ${entityDocumentPredicates(scope, "d", 3, 4)}
+       order by m.unit_id,m.entity_id
+    `,
+    [
+      scope.spaceId,
+      unitIds,
+      scope.rawAuthorizationJson,
+      scope.documentScopeJson,
+    ],
+  );
+  return result.rows;
+}
+
 /**
  * The authorized neighborhood of seed entities: facts within `maxHops`
  * (at most `maxEntities` entities), and for each entity up to

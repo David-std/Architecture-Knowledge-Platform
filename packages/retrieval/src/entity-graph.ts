@@ -415,6 +415,64 @@ export interface EntityGraphPassageSeed {
   weight: number;
 }
 
+/** An entity mentioned by a directly retrieved passage. */
+export interface PassageEntityMention {
+  entityId: string;
+  scopeId: string;
+  mentionCount: number;
+  /** 1-based rank of the passage that mentions it. */
+  passageRank: number;
+}
+
+/**
+ * Turns entities of the best direct passages into graph seeds, so a walk can
+ * reach a bridging entity the question never names. An entity keeps its best
+ * passage: weight is 1/rank times the specificity used for query entities
+ * (1/ln(e + mentions)). The set is scaled to `share` of `referenceWeight`,
+ * the total weight of the entities linked from the question (1 when none).
+ */
+export function passageEntitySeeds(
+  mentions: readonly PassageEntityMention[],
+  options: {
+    share: number;
+    referenceWeight: number;
+    maxEntities: number;
+    excludeEntityIds?: ReadonlySet<string>;
+  },
+): LinkedEntity[] {
+  if (!(options.share > 0)) return [];
+  const best = new Map<string, LinkedEntity>();
+  for (const mention of mentions) {
+    if (options.excludeEntityIds?.has(mention.entityId)) continue;
+    const weight =
+      1 /
+      Math.max(1, mention.passageRank) /
+      Math.log(Math.E + Math.max(0, mention.mentionCount));
+    const current = best.get(mention.entityId);
+    if (!current || weight > current.weight)
+      best.set(mention.entityId, {
+        entityId: mention.entityId,
+        scopeId: mention.scopeId,
+        coverage: 0,
+        weight,
+      });
+  }
+  const selected = [...best.values()]
+    .sort(
+      (left, right) =>
+        right.weight - left.weight || (left.entityId < right.entityId ? -1 : 1),
+    )
+    .slice(0, options.maxEntities);
+  const total = selected.reduce((sum, seed) => sum + seed.weight, 0);
+  if (!(total > 0)) return [];
+  const target =
+    options.share * (options.referenceWeight > 0 ? options.referenceWeight : 1);
+  return selected.map((seed) => ({
+    ...seed,
+    weight: (seed.weight / total) * target,
+  }));
+}
+
 export interface EntityGraphRankingPolicy {
   /** PPR restart probability; HippoRAG uses a damping of 0.5. */
   restartProbability: number;

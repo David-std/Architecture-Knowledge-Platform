@@ -30,6 +30,7 @@ describe("entity graph retrieval channel", () => {
       const spaceId = randomUUID();
       const vaultId = randomUUID();
       const previousFlag = process.env.AKP_ENTITY_GRAPH_ENABLED;
+      const previousSeed = process.env.AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT;
       try {
         await db.pool.query(
           "insert into organizations(id,slug,name) values($1,$2,$3)",
@@ -205,10 +206,41 @@ describe("entity graph retrieval channel", () => {
           ),
         ).toBe(true);
         expect(graphPaths(scoped).length).toBeGreaterThan(0);
+
+        // The question names no entity. Only the entities of the passage it
+        // retrieves lead to the queue, and only inside the caller's scope.
+        const unnamed = { ...request, query: "records every settlement" };
+        process.env.AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT = "0";
+        const unseeded = await queryKnowledge(db, unnamed, {
+          vaultIds: [vaultId],
+          channels: ["lexical"],
+        });
+        expect(graphPaths(unseeded)).toEqual([]);
+        process.env.AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT = "0.5";
+        const seeded = await queryKnowledge(db, unnamed, {
+          vaultIds: [vaultId],
+          channels: ["lexical"],
+        });
+        expect(graphPaths(seeded)).toContain("managed/public/queue.md");
+        expect(graphPaths(seeded)).toContain("managed/restricted/vendor.md");
+        const seededScoped = await queryKnowledge(db, unnamed, {
+          vaultIds: [vaultId],
+          channels: ["lexical"],
+          graphScopes: [{ vaultId, pathPrefix: "managed/public" }],
+          pathAuthorizer: (documentPath) =>
+            documentPath.startsWith("managed/public/"),
+        });
+        expect(graphPaths(seededScoped)).toContain("managed/public/queue.md");
+        expect(graphPaths(seededScoped)).not.toContain(
+          "managed/restricted/vendor.md",
+        );
       } finally {
         if (previousFlag === undefined)
           delete process.env.AKP_ENTITY_GRAPH_ENABLED;
         else process.env.AKP_ENTITY_GRAPH_ENABLED = previousFlag;
+        if (previousSeed === undefined)
+          delete process.env.AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT;
+        else process.env.AKP_ENTITY_GRAPH_PASSAGE_SEED_WEIGHT = previousSeed;
         await db.pool.end();
         await rm(repositoryPath, { recursive: true, force: true });
       }

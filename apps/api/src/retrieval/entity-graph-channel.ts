@@ -7,6 +7,7 @@
  */
 import {
   linkQueryEntities,
+  passageEntitySeeds,
   queryEntityMatchKeys,
   rankEntityGraphPassages,
   type EntityGraphRankingPolicy,
@@ -17,6 +18,7 @@ import {
 import {
   loadKnowledgeEntityNeighborhood,
   readEntityGraphBuilds,
+  readEntitiesOfUnits,
   searchKnowledgeEntityCandidates,
   type KnowledgeRetrievalScope,
   type Postgres,
@@ -29,6 +31,8 @@ export interface EntityGraphChannelPolicy
   maxFacts: number;
   mentionsPerEntity: number;
   linkCandidates: number;
+  /** Entities taken from direct passages when passageSeedWeight > 0. */
+  maxPassageEntities: number;
 }
 
 export const DEFAULT_ENTITY_GRAPH_CHANNEL_POLICY: EntityGraphChannelPolicy =
@@ -44,6 +48,7 @@ export const DEFAULT_ENTITY_GRAPH_CHANNEL_POLICY: EntityGraphChannelPolicy =
     maxFacts: 600,
     mentionsPerEntity: 20,
     linkCandidates: 200,
+    maxPassageEntities: 24,
   });
 
 /**
@@ -93,6 +98,22 @@ export interface EntityGraphPassageSeedInput {
   vaultId: string;
 }
 
+/** Alternates the channels' best passages, so none is crowded out. */
+export function interleaveEntityGraphPassageSeeds(
+  channels: readonly (readonly EntityGraphPassageSeedInput[])[],
+  limit: number,
+): EntityGraphPassageSeedInput[] {
+  const seeds = new Map<string, EntityGraphPassageSeedInput>();
+  const longest = Math.max(0, ...channels.map((channel) => channel.length));
+  for (let index = 0; index < longest && seeds.size < limit; index += 1)
+    for (const channel of channels) {
+      const seed = channel[index];
+      if (seed && seeds.size < limit && !seeds.has(seed.unitId))
+        seeds.set(seed.unitId, seed);
+    }
+  return [...seeds.values()];
+}
+
 /**
  * Runs the channel. Returns no candidates, with a warning, when no vault has
  * an entity graph built at its current graph revision or no entity links.
@@ -136,19 +157,42 @@ export async function retrieveEntityGraphCandidates(input: {
     })),
     policy,
   );
-  if (linked.length === 0) {
+  const passageRank = new Map(
+    input.passageSeeds.map((seed, index) => [seed.unitId, index + 1]),
+  );
+  const passageEntities =
+    policy.passageSeedWeight > 0
+      ? passageEntitySeeds(
+          (await readEntitiesOfUnits(db, scope, [...passageRank.keys()])).map(
+            (row) => ({
+              entityId: row.entity_id,
+              scopeId: row.vault_id,
+              mentionCount: Number(row.mention_count),
+              passageRank: passageRank.get(row.unit_id)!,
+            }),
+          ),
+          {
+            share: policy.passageSeedWeight,
+            referenceWeight: linked.reduce((sum, seed) => sum + seed.weight, 0),
+            maxEntities: policy.maxPassageEntities,
+            excludeEntityIds: new Set(linked.map((seed) => seed.entityId)),
+          },
+        )
+      : [];
+  const seeds = [...linked, ...passageEntities];
+  if (seeds.length === 0) {
     input.warningSink?.push("ENTITY_GRAPH_NO_LINKED_ENTITY");
     return [];
   }
   const neighborhood = await loadKnowledgeEntityNeighborhood(db, scope, {
-    seedEntityIds: linked.map((entity) => entity.entityId),
+    seedEntityIds: seeds.map((entity) => entity.entityId),
     maxHops: policy.maxHops,
     maxEntities: policy.maxEntities,
     maxFacts: policy.maxFacts,
     mentionsPerEntity: policy.mentionsPerEntity,
   });
   const ranked = rankEntityGraphPassages({
-    seeds: linked,
+    seeds,
     facts: neighborhood.facts.map((fact) => ({
       subjectEntityId: fact.subject_entity_id,
       objectEntityId: fact.object_entity_id,

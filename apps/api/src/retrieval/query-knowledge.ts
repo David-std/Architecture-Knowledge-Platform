@@ -110,6 +110,7 @@ import {
 } from "./evidence-locator.js";
 import {
   entityGraphChannelPolicy,
+  interleaveEntityGraphPassageSeeds,
   retrieveEntityGraphCandidates,
   withEntityGraphDeploymentDefault,
 } from "./entity-graph-channel.js";
@@ -1741,26 +1742,29 @@ export async function queryKnowledge(
   ) {
     try {
       const singleVault = vaultIds.length === 1 ? vaultIds[0] : undefined;
-      const passageSeeds = [
-        ...vector.rows.map((row) => ({
-          documentId: String(row.id),
-          unitId: String(row.unit_id),
-          vaultId: String(row.vault_id),
-        })),
-        ...(singleVault
-          ? lexical.rows.flatMap((row) =>
-              row.unit_id
-                ? [
-                    {
-                      documentId: String(row.id),
-                      unitId: String(row.unit_id),
-                      vaultId: singleVault,
-                    },
-                  ]
-                : [],
-            )
-          : []),
-      ].slice(0, 10);
+      const passageSeeds = interleaveEntityGraphPassageSeeds(
+        [
+          vector.rows.map((row) => ({
+            documentId: String(row.id),
+            unitId: String(row.unit_id),
+            vaultId: String(row.vault_id),
+          })),
+          singleVault
+            ? lexical.rows.flatMap((row) =>
+                row.unit_id
+                  ? [
+                      {
+                        documentId: String(row.id),
+                        unitId: String(row.unit_id),
+                        vaultId: singleVault,
+                      },
+                    ]
+                  : [],
+              )
+            : [],
+        ],
+        10,
+      );
       entityGraphCandidates.push(
         ...(await observedRetrieval("entity-graph", () =>
           retrieveEntityGraphCandidates({
