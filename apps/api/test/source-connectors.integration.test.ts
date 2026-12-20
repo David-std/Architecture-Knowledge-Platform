@@ -449,6 +449,50 @@ describeDb("authenticated generic source connector webhook", () => {
     expect(rejectedCount.rows[0]?.count).toBe(0);
   });
 
+  it("keeps GitHub provider connectors polling-only at the provider webhook route", async () => {
+    const github = await registerSourceConnector(db, {
+      spaceId,
+      vaultId,
+      connectorKey: "github-provider-polling-fixture",
+      sourceSystem: "github",
+      publicKeyPem: null,
+      connectorMode: "PROVIDER_PULL",
+      credentialRef: "AKP_TEST_GITHUB_TOKEN",
+      // Even a stored secret reference must not open a webhook path.
+      providerConfig: {
+        repositories: ["acme/sandbox"],
+        authorizationScheme: "BEARER",
+        webhookSecretRef: "AKP_TEST_LINEAR_WEBHOOK_SECRET",
+      },
+      descriptor: {
+        schemaVersion: 1,
+        sourceSystem: "github",
+        objectTypes: ["ISSUE", "PULL_REQUEST"],
+        incremental: { cursor: true, webhook: false },
+        checkpointModel: "OPAQUE_CURSOR",
+        contentTrust: "UNTRUSTED_EXTERNAL",
+        replication: "REFERENCE",
+      },
+    });
+    const rawBody = JSON.stringify({ action: "opened", issue: { number: 1 } });
+    const response = await app.inject({
+      method: "POST",
+      url: `/hooks/source-connectors/${String(github.id)}/provider-events`,
+      headers: {
+        "content-type": "application/json",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": `sha256=${createHmac("sha256", providerWebhookSecret).update(rawBody).digest("hex")}`,
+      },
+      payload: rawBody,
+    });
+    expect(response.statusCode, response.body).toBe(404);
+    const events = await db.pool.query<{ count: number }>(
+      "select count(*)::int count from source_connector_events where connector_id=$1",
+      [String(github.id)],
+    );
+    expect(events.rows[0]?.count).toBe(0);
+  });
+
   it("rejects tampered and stale signed events before they enter the inbox", async () => {
     const currentTimestamp = String(Math.floor(Date.now() / 1000));
     const original = {

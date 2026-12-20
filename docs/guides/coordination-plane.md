@@ -34,7 +34,7 @@ claims / rules / decisions in Git
 
 Use the coordination plane when multiple participants can touch related work, when a task may be resumed later, when a fresh agent must continue from a handoff, or when concurrent writers need explicit ownership of a bounded scope.
 
-Do not use it as a substitute for Git permissions, canonical publication, issue-tracker lifecycle or durable approved knowledge.
+Do not use it as a substitute for Git permissions, canonical publication, issue-tracker lifecycle or durable approved knowledge. When an operator enables [governed ticket write-back](connector-contract.md#governed-ticket-write-back) for a Jira or Linear connector, a claim, a structured handoff and a completed work context on provider-linked work plan ticket writes; these remain policy-decided, approval-gated intents, and the tracker stays the system of record.
 
 ## Configuration
 

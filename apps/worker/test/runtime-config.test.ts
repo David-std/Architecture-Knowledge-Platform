@@ -28,6 +28,7 @@ describe("worker runtime configuration", () => {
       lintIntervalMs: 24 * 60 * 60 * 1000,
       providerSyncIntervalMs: 60_000,
       sourceAnalysisIntervalMs: 30_000,
+      ticketWriteBackIntervalMs: 15_000,
       drainDeadlineMs: 90_000,
     });
     expect(
@@ -38,6 +39,7 @@ describe("worker runtime configuration", () => {
           AKP_LINT_INTERVAL_MS: "1",
           AKP_PROVIDER_SYNC_INTERVAL_MS: "1",
           AKP_SOURCE_ANALYSIS_INTERVAL_MS: "1",
+          AKP_TICKET_WRITE_BACK_INTERVAL_MS: "1",
           AKP_WORKER_DRAIN_DEADLINE_MS: "120000",
         },
         90_000,
@@ -48,6 +50,7 @@ describe("worker runtime configuration", () => {
       lintIntervalMs: 60_000,
       providerSyncIntervalMs: 10_000,
       sourceAnalysisIntervalMs: 5_000,
+      ticketWriteBackIntervalMs: 1_000,
       drainDeadlineMs: 120_000,
     });
   });

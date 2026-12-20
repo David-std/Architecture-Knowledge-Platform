@@ -3,6 +3,7 @@ import type { SourceConnectorPort } from "@akp/domain";
 import type { Postgres } from "@akp/postgres";
 import {
   LinearSourceConnector,
+  ProviderRateLimitedError,
   type ProviderHealthState,
 } from "../src/external-work-connectors.js";
 import {
@@ -12,7 +13,10 @@ import {
   syncProviderSourceConnector,
 } from "../src/provider-source-sync.js";
 
-function fakeDatabase(activeObjects: Array<Record<string, unknown>> = []) {
+function fakeDatabase(
+  activeObjects: Array<Record<string, unknown>> = [],
+  registration: Record<string, unknown> = {},
+) {
   const checkpointUpdates: unknown[][] = [];
   const objectCheckUpdates: unknown[][] = [];
   const linkedHealthUpdates: unknown[][] = [];
@@ -29,6 +33,7 @@ function fakeDatabase(activeObjects: Array<Record<string, unknown>> = []) {
             provider_config: {},
             provider_checkpoint_kind: "OPAQUE_CURSOR",
             provider_checkpoint_value: "2026-09-27T00:00:00.000Z",
+            ...registration,
           },
         ],
       };
@@ -612,6 +617,137 @@ describe("provider source sync", () => {
     });
     expect(withholdObject).not.toHaveBeenCalled();
     expect(checkpointUpdates).toEqual([]);
+  });
+});
+
+describe("provider source sync rate limits and repeated deletions", () => {
+  it("backs off without pulling while the GitHub core rate limit is exhausted", async () => {
+    const { db, checkpointUpdates } = fakeDatabase([], {
+      source_system: "github",
+      credential_ref: "AKP_TEST_GITHUB_TOKEN",
+      provider_config: {
+        repositories: ["acme/sandbox"],
+        authorizationScheme: "BEARER",
+      },
+    });
+    const requested: string[] = [];
+    const fetchStub = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        requested.push(String(input));
+        expect((init?.headers as Record<string, string>).authorization).toBe(
+          "Bearer test-secret",
+        );
+        return new Response(
+          JSON.stringify({
+            resources: {
+              core: {
+                limit: 5000,
+                remaining: 0,
+                reset: Math.floor(Date.now() / 1000) + 600,
+              },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    );
+    vi.stubGlobal("fetch", fetchStub);
+    try {
+      const result = await syncProviderSourceConnector(
+        db,
+        "11111111-1111-4111-8111-111111111111",
+        { AKP_TEST_GITHUB_TOKEN: "test-secret" },
+      );
+      expect(result).toMatchObject({
+        provider: "github",
+        discovered: 0,
+        checkpointAdvanced: false,
+        health: "DEGRADED",
+        errorCode: "GITHUB_RATE_LIMITED",
+      });
+      expect(requested).toEqual(["https://api.github.com/rate_limit"]);
+      expect(checkpointUpdates).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rejects a GitHub registration whose credential is not a bearer token", async () => {
+    const { db } = fakeDatabase([], {
+      source_system: "github",
+      credential_ref: "AKP_TEST_GITHUB_TOKEN",
+      provider_config: {
+        repositories: ["acme/sandbox"],
+        authorizationScheme: "RAW",
+      },
+    });
+    const result = await syncProviderSourceConnector(
+      db,
+      "11111111-1111-4111-8111-111111111111",
+      { AKP_TEST_GITHUB_TOKEN: "test-secret" },
+    );
+    expect(result).toMatchObject({
+      health: "UNAVAILABLE",
+      errorCode: "GITHUB_AUTHORIZATION_SCHEME_INVALID",
+    });
+  });
+
+  it("reports a rate limit hit mid-pull as degraded and holds the checkpoint", async () => {
+    const { db, checkpointUpdates } = fakeDatabase();
+    const result = await syncProviderSourceConnector(
+      db,
+      "11111111-1111-4111-8111-111111111111",
+      { LINEAR_TEST_TOKEN: "test-secret" },
+      {
+        providerPort: () =>
+          providerPort({
+            pull: async function* () {
+              yield* [];
+              throw new ProviderRateLimitedError(
+                "GITHUB_RATE_LIMITED",
+                "2026-09-28T01:00:00.000Z",
+              );
+            },
+          }),
+        appendEvent: vi.fn(),
+        applyNextEvent: vi.fn().mockResolvedValue(null),
+      },
+    );
+    expect(result).toMatchObject({
+      checkpointAdvanced: false,
+      health: "DEGRADED",
+      errorCode: "GITHUB_RATE_LIMITED",
+    });
+    expect(checkpointUpdates).toEqual([]);
+  });
+
+  it("appends nothing for a tombstone the provider reports deleted at a new version", async () => {
+    const { db } = fakeDatabase([
+      {
+        object_id: "acme/sandbox#3",
+        lifecycle: "DELETED_TOMBSTONE",
+        source_sequence: 6,
+      },
+    ]);
+    const appendEvent = vi.fn();
+    const result = await syncProviderSourceConnector(
+      db,
+      "11111111-1111-4111-8111-111111111111",
+      { LINEAR_TEST_TOKEN: "test-secret" },
+      {
+        providerPort: () =>
+          providerPort({
+            fetchById: vi.fn(async () => ({
+              ...issueObject("acme/sandbox#3", "2026-09-28T00:00:00.000Z"),
+              operation: "DELETE" as const,
+            })),
+          }),
+        appendEvent,
+        applyNextEvent: vi.fn().mockResolvedValue(null),
+      },
+    );
+    expect(result).toMatchObject({ appended: 0, checkpointAdvanced: true });
+    expect(appendEvent).not.toHaveBeenCalled();
   });
 });
 
