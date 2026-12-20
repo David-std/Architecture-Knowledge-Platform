@@ -44,7 +44,7 @@ The current system (2026-12-19). Tags give each part's status: `default` is on w
  Worker: ingestion, compilation, indexing, connectors
    extractor: deterministic + Tesseract (default) · Docling (optional, measured) · visual extra (optional)
    Jira Cloud · Linear · GitHub read connectors (optional, live verified)
-   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub write-back (planned)
+   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub issue and pull request write-back (optional, off by default, simulated only)
 ```
 
 The entity graph channel is on the branch `feat/entity-graph-on-tip`, unmeasured and not part of this system; whether the document graph and communities stay depends on its measurement (S4.8). The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.

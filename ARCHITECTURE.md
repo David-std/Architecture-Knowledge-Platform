@@ -114,7 +114,7 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 ## Runtime components
 
 - `apps/api` — authenticated use cases (interactive Web sign-in, API tokens, per-member agent principals), authorization, the authorized retrieval scope, revision checks and policy enforcement.
-- `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear; off by default) and event consumers with leases/fencing/retry.
+- `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear, GitHub; off by default) and event consumers with leases/fencing/retry.
 - `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional (Marker and Chunkr removed).
 - `apps/web` — human workspace and operator surfaces.
 - `apps/mcp` and `apps/cli` — bounded clients of the same application rules.
