@@ -1,6 +1,8 @@
 import {
+  deploymentEmbedding,
   effectiveHybridFusion,
   registerRetrievalSettingsRoutes,
+  type DeploymentRetrievalSettings,
 } from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
@@ -51,6 +53,8 @@ import { registerSearchRoutes } from "./routes/search.js";
 import { registerContextRoutes } from "./routes/context.js";
 import {
   type RetrievalRuntimeDependencies,
+  resolveMaxUnitsPerDocument,
+  visualChannelEnabled,
   warmUpRetrievalModels,
   type AdmissionObservation,
 } from "@akp/retrieval-engine";
@@ -467,7 +471,52 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   };
-  registerSearchRoutes(app, db, retrievalRouteDependencies);
+  const deploymentSettings: DeploymentRetrievalSettings = {
+    vectorSearch: process.env.AKP_VECTOR_ENABLED === "true",
+    embedding: deploymentEmbedding(),
+    queryTransform: queryTransformer
+      ? {
+          kind: dependencies.queryTransformer
+            ? "CUSTOM"
+            : runtimeConfig.queryTranslation
+              ? "TRANSLATION"
+              : "DECOMPOSITION",
+          mode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+          model: runtimeConfig.queryTranslation?.model ?? null,
+          languages: runtimeConfig.queryTranslation?.corpusLanguages ?? [],
+        }
+      : null,
+    reader:
+      evidenceAdmissionPipeline && runtimeConfig.evidenceReader
+        ? {
+            model: runtimeConfig.evidenceReader.model,
+            rankingMode: runtimeConfig.readerRankingMode,
+            readPassages: runtimeConfig.evidenceReader.shortlistSize,
+            confirmQuote: runtimeConfig.evidenceReader.confirmQuoteSufficiency,
+            admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+          }
+        : null,
+    admissionMode: !runtimeEvidenceVerifier
+      ? evidenceAdmissionPipeline
+        ? "LAYERED"
+        : "DETERMINISTIC"
+      : (dependencies.evidenceVerifierMode ??
+        runtimeConfig.evidenceVerifierMode),
+    answer: {
+      enabled:
+        !!dependencies.answerWriterProvider ||
+        process.env.AKP_ANSWER_ENABLED === "true",
+      expandedDocuments: runtimeConfig.answerExpandedDocuments,
+      contextChars: runtimeConfig.answerContextChars,
+    },
+    visualPages: visualChannelEnabled(),
+    maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
+  };
+  registerSearchRoutes(app, db, retrievalRouteDependencies, {
+    settings: deploymentSettings,
+    readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+  });
   registerContextRoutes(app, db, retrievalRouteDependencies);
   // Source-cited answers are opt-in. The Writer is a local model pinned by
   // digest (default) or, when explicitly selected, a hosted Anthropic model.
@@ -548,6 +597,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       ? runtimeConfig.bgeRerankMaxCandidates
       : null,
     deploymentHybrid: effectiveHybridFusion(undefined),
+    deployment: deploymentSettings,
   });
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);

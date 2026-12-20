@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { akp } from "../../../lib/api";
+import { errorCode } from "../../../lib/settings";
+import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
 import {
   asRecord,
   asStrings,
@@ -11,6 +14,7 @@ import {
 interface ReviewResponse {
   id: string;
   space_id: string;
+  vault_id?: string | null;
   status: string;
   base_commit?: string;
   head_commit?: string;
@@ -85,10 +89,17 @@ function locatorSummary(value: unknown): string {
 
 export default async function ReviewPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ refused?: string }>;
 }) {
   const { id } = await params;
+  const { refused } = await searchParams;
+  const refusal =
+    typeof refused === "string" && Object.hasOwn(APPROVAL_REFUSALS, refused)
+      ? APPROVAL_REFUSALS[refused]
+      : undefined;
   const [review, me] = await Promise.all([
     akp<ReviewResponse>(`/v1/reviews/${id}`),
     akp<OperatorMe>("/v1/operator/me"),
@@ -149,12 +160,21 @@ export default async function ReviewPage({
     const decision = String(formData.get("decision") ?? "");
     const reason = String(formData.get("reason") ?? "").trim();
     const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
-    await akp(`/v1/reviews/${id}/decision`, {
-      method: "POST",
-      headers: { "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ decision, reason }),
-    });
+    let refusedCode = "";
+    try {
+      await akp(`/v1/reviews/${id}/decision`, {
+        method: "POST",
+        headers: { "idempotency-key": idempotencyKey },
+        body: JSON.stringify({ decision, reason }),
+      });
+    } catch (error) {
+      // A refusal this page can explain returns to it; anything else, the
+      // redirect to sign in included, keeps its own handling.
+      refusedCode = errorCode(error);
+      if (!Object.hasOwn(APPROVAL_REFUSALS, refusedCode)) throw error;
+    }
     revalidatePath(`/reviews/${id}`);
+    redirect(`/reviews/${id}${refusedCode ? `?refused=${refusedCode}` : ""}`);
   }
 
   async function rollback(formData: FormData) {
@@ -275,6 +295,21 @@ export default async function ReviewPage({
           <p className="muted">Aún no hay aprobaciones registradas.</p>
         )}
       </section>
+
+      {pending && refusal ? (
+        <section className="card" role="alert" style={{ marginTop: 16 }}>
+          <h2>No puedes aprobar esta propuesta</h2>
+          <p>{refusal.why}</p>
+          <p>{refusal.next}</p>
+          {review.vault_id ? (
+            <p>
+              <a href={`/admin/team-policies?vaultId=${review.vault_id}`}>
+                Ver las políticas del equipo
+              </a>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {pending && canDecide ? (
         <form action={decide} className="card" style={{ marginTop: 16 }}>

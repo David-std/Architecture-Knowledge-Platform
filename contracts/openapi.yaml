@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.7.0
+  version: 0.9.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -563,6 +563,8 @@ paths:
                   properties:
                     decidedKinds:
                       { $ref: "#/components/schemas/DecidedKindsFilter" }
+                    settingsTest:
+                      { $ref: "#/components/schemas/RetrievalSettingsTest" }
       responses:
         "200":
           description: Retrieval plan, active channels, index revisions and ranked hits
@@ -603,10 +605,12 @@ paths:
                     type: array
                     items: { type: string }
                   fusion: { $ref: "#/components/schemas/HybridFusion" }
+                  settingsTest:
+                    { $ref: "#/components/schemas/RetrievalSettingsTestReport" }
                   correctiveRetrieval:
                     type: object
                     description: >-
-                      Present when AKP_QUERY_TRANSFORM_MODE=on-weak-retrieval
+                      Present when the transformer runs only on weak retrieval
                       and the original query admitted nothing, so Search ran
                       a second pass with the configured query transformer.
                       supported reports whether that pass admitted evidence.
@@ -2857,7 +2861,11 @@ paths:
         policy REVIEW_SELF_APPROVAL allows it (default DENY, 403
         REVIEW_SELF_APPROVAL_DENIED), an agent cannot approve a proposal
         written by itself, its owner or another agent of the same owner; it
-        may still reject it or request changes. A person and their agents
+        may still reject it or request changes. While the team policy
+        REVIEW_PERSON_SELF_APPROVAL is DENY (default ALLOW), a person cannot
+        approve a proposal written by themselves or by any of their agents,
+        and neither can those agents, even where REVIEW_SELF_APPROVAL allows
+        it (403 REVIEW_PERSON_SELF_APPROVAL_DENIED). A person and their agents
         count as one approval in the review quorum, whatever the policy.
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -5008,9 +5016,11 @@ paths:
         Set the decision for one governed action. Vault actions take a vaultId
         and optionally an agentPrincipalId (an agent rule wins over the vault
         rule, which wins over the default); PERSON_TOKEN_GOVERNANCE is a space
-        setting and takes neither. REVIEW_DECISION,
-        REVIEW_SELF_APPROVAL and PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing PERSON_TOKEN_GOVERNANCE requires
-        acknowledgeRisk. The change is audited with the previous decision.
+        setting and takes neither. REVIEW_PERSON_SELF_APPROVAL is a rule about
+        people and takes no agentPrincipalId. REVIEW_DECISION,
+        REVIEW_SELF_APPROVAL, REVIEW_PERSON_SELF_APPROVAL and
+        PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing
+        PERSON_TOKEN_GOVERNANCE requires acknowledgeRisk. The change is audited with the previous decision.
       requestBody:
         required: true
         content:
@@ -5035,7 +5045,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
+            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED, GOVERNANCE_AGENT_RULE_NOT_SUPPORTED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
             content:
               {
                 application/json:
@@ -6278,6 +6288,7 @@ components:
           CLOSE_PULL_REQUEST,
           REVIEW_DECISION,
           REVIEW_SELF_APPROVAL,
+          REVIEW_PERSON_SELF_APPROVAL,
           PERSON_TOKEN_GOVERNANCE,
         ]
     TeamPolicies:
@@ -7308,6 +7319,27 @@ components:
                 - { $ref: "#/components/schemas/TrustTier" }
             focusedRetry: { type: boolean }
             flaggedSources: { type: string, enum: [WARN, EXCLUDE] }
+            expandedDocuments:
+              type: integer
+              minimum: 1
+              maximum: 8
+              description: >-
+                Distinct documents the Writer receives expanded to their own
+                sections; 1 expands only the leading one.
+            contextChars:
+              type: integer
+              minimum: 4000
+              maximum: 48000
+              description: Characters the expanded documents share.
+        queryTransform:
+          type: string
+          enum: [OFF, ALWAYS, ON_WEAK_RETRIEVAL]
+          description: >-
+            When one-vault requests use the deployment's query transformer
+            (translation or decomposition); it changes nothing where the
+            deployment has none. ON_WEAK_RETRIEVAL runs a second Search pass
+            only when the original question admitted nothing; Context has no
+            second pass and transforms every question.
         agents:
           type: object
           additionalProperties: false
@@ -7397,9 +7429,82 @@ components:
             lexical: { type: number }
             vector: { type: number }
             graph: { type: number }
+    RetrievalSettingsTest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Runs one single-vault Search as a settings test and adds a
+        settingsTest report to the FULL response. Nothing is stored. Needs
+        admin on the whole vault, and on the whole space for evidenceReader
+        (403 SETTINGS_TEST_FORBIDDEN). Access, scope, residency, the allowed
+        Reader endpoints and the agent floor stay the stored ones. An empty
+        object tests the stored settings. The answer trust and flagged-source
+        defaults under test apply to the search, as they would to an answer.
+      properties:
+        settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+        evidenceReader: { $ref: "#/components/schemas/ModelRoleSetting" }
+    RetrievalSettingsTestReport:
+      type: object
+      description: >-
+        Present only for a settings test. A model is null when that step did
+        not run. The warning SETTINGS_TEST_EMBEDDING_NOT_APPLIED says the
+        tested embedding model needs a re-index first.
+      required: [source, latencyMs, models, answer]
+      properties:
+        source: { type: string, enum: [SAVED, EDITED] }
+        latencyMs:
+          type: object
+          required: [total, admission]
+          properties:
+            total: { type: integer, minimum: 0 }
+            admission: { type: integer, minimum: 0 }
+        models:
+          type: object
+          required: [embedding, reranker, evidenceReader, queryTransformer]
+          properties:
+            embedding:
+              type: [object, "null"]
+              properties:
+                provider: { type: string }
+                model: { type: string }
+            reranker:
+              type: [object, "null"]
+              properties:
+                model: { type: string }
+                candidates: { type: integer }
+            evidenceReader:
+              type: [object, "null"]
+              properties:
+                model: { type: string }
+                source: { type: string, enum: [TEST, SPACE, DEPLOYMENT] }
+                available:
+                  type: boolean
+                  description: >-
+                    False when the chosen Reader cannot run here; it then
+                    admits nothing.
+                rankingMode: { type: string }
+                readPassages: { type: integer }
+            queryTransformer:
+              type: [object, "null"]
+              properties:
+                id: { type: string }
+        answer:
+          type: object
+          description: What the Answer Writer would receive.
+          properties:
+            contextPassages: { type: integer }
+            expandedDocuments: { type: integer }
+            contextChars: { type: integer }
+            focusedRetry: { type: boolean }
+    EmbeddingModelDescriptor:
+      type: [object, "null"]
+      properties:
+        provider: { type: string }
+        model: { type: string }
+        dimensions: { type: integer }
     VaultRetrievalSettingsResponse:
       type: object
-      required: [settings, capabilities]
+      required: [settings, capabilities, indexedEmbedding]
       properties:
         settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
         capabilities:
@@ -7410,6 +7515,55 @@ components:
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
             deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
+            deployment:
+              type: object
+              description: >-
+                Effective values the deployment fixes or defaults. Model names
+                only; endpoints, credentials and their variables are never
+                included.
+              properties:
+                vectorSearch: { type: boolean }
+                embedding:
+                  { $ref: "#/components/schemas/EmbeddingModelDescriptor" }
+                queryTransform:
+                  type: [object, "null"]
+                  properties:
+                    kind:
+                      {
+                        type: string,
+                        enum: [TRANSLATION, DECOMPOSITION, CUSTOM],
+                      }
+                    mode: { type: string, enum: [ALWAYS, ON_WEAK_RETRIEVAL] }
+                    model: { type: [string, "null"] }
+                    languages: { type: array, items: { type: string } }
+                reader:
+                  type: [object, "null"]
+                  properties:
+                    model: { type: string }
+                    rankingMode: { type: string }
+                    readPassages: { type: integer }
+                    confirmQuote: { type: boolean }
+                    admissionTimeoutMs: { type: integer }
+                admissionMode:
+                  {
+                    type: string,
+                    enum: [DETERMINISTIC, SHADOW, ENFORCE, LAYERED],
+                  }
+                answer:
+                  type: object
+                  properties:
+                    enabled: { type: boolean }
+                    expandedDocuments: { type: integer }
+                    contextChars: { type: integer }
+                visualPages: { type: boolean }
+                maxUnitsPerDocument: { type: [integer, "null"] }
+        indexedEmbedding:
+          description: The embedding model the current index was built with.
+          allOf:
+            - { $ref: "#/components/schemas/EmbeddingModelDescriptor" }
+        reindexRequired:
+          type: boolean
+          description: Present on a save that changed the embedding model.
     DecidedKindsFilter:
       type: array
       minItems: 1

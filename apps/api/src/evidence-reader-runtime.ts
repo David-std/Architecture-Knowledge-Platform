@@ -128,7 +128,9 @@ export interface RequestReaderResolverOptions {
  * Reader is kept when the space chose none, the knowledge base keeps the
  * deployment read budget and the Reader is local. Otherwise a Reader for the
  * space's model and read budget is built once and cached, and a Reader that
- * is not local reads only passages the space and sources allow. A chosen
+ * is not local reads only passages the space and sources allow. A Reader
+ * under test (`readerRole`) replaces the space's choice for one request and
+ * is bounded the same way. A chosen
  * Reader that cannot run here (credential missing, endpoint not allowed,
  * space residency) admits nothing rather than silently using another model.
  */
@@ -137,9 +139,14 @@ export function createRequestReaderResolver(
 ): (input: {
   spaceId: string;
   reader: VaultRetrievalSettings["reader"];
+  readerRole?: ModelRoleSetting;
 }) => Promise<RequestReaderOverrides> {
   const pipelines = new Map<string, LayeredEvidenceAdmissionEvaluator>();
-  const pipelineFor = (endpoint: ReaderEndpoint, readPassages: number) => {
+  const pipelineFor = (
+    endpoint: ReaderEndpoint,
+    readPassages: number,
+    cache: boolean,
+  ) => {
     const key = JSON.stringify([
       endpoint.baseUrl,
       endpoint.model,
@@ -157,13 +164,13 @@ export function createRequestReaderResolver(
           timeoutMs: options.admissionTimeoutMs,
         }),
       });
-      pipelines.set(key, pipeline);
+      if (cache) pipelines.set(key, pipeline);
     }
     return pipeline;
   };
-  return async ({ spaceId, reader }) => {
+  return async ({ spaceId, reader, readerRole }) => {
     const readPassages = reader?.readPassages ?? options.config.shortlistSize;
-    const choice = await options.loadReaderRole(spaceId);
+    const choice = readerRole ?? (await options.loadReaderRole(spaceId));
     let endpoint: ReaderEndpoint;
     let boundary: ReaderProcessingBoundary;
     if (choice) {
@@ -191,7 +198,8 @@ export function createRequestReaderResolver(
     const pipeline =
       !choice && readPassages === options.config.shortlistSize
         ? options.deploymentPipeline
-        : pipelineFor(endpoint, readPassages);
+        : // A model under test is not kept: it may never be saved.
+          pipelineFor(endpoint, readPassages, !readerRole);
     if (boundary.residency === "LOCAL_ONLY" && !boundary.paid)
       return { evidenceAdmissionPipeline: pipeline };
     return {

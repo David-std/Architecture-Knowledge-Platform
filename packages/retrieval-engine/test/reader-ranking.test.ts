@@ -324,6 +324,34 @@ describe("Reader-informed ranking", () => {
     });
     expect(deployment.readerRankingMode).toBe("OFF");
   });
+
+  it("lets the knowledge base decide when the query transformer runs", async () => {
+    const queryTransformer = {
+      id: "translator",
+      kind: "MULTI_QUERY" as const,
+      transform: async () => {
+        throw new Error("unused");
+      },
+    };
+    const resolve = (
+      queryTransform?: "OFF" | "ALWAYS" | "ON_WEAK_RETRIEVAL",
+      base: RetrievalRuntimeDependencies = {
+        queryTransformer,
+        queryTransformMode: "ALWAYS",
+      },
+    ) =>
+      retrievalDependenciesForRequest(base, {
+        spaceId: randomUUID(),
+        settings: queryTransform ? { queryTransform } : {},
+      });
+    expect((await resolve("OFF")).queryTransformer).toBeUndefined();
+    expect(await resolve("ON_WEAK_RETRIEVAL")).toMatchObject({
+      queryTransformer,
+      queryTransformMode: "ON_WEAK_RETRIEVAL",
+    });
+    expect((await resolve()).queryTransformMode).toBe("ALWAYS");
+    expect((await resolve("ALWAYS", {})).queryTransformer).toBeUndefined();
+  });
 });
 
 describe("Reader residency", () => {

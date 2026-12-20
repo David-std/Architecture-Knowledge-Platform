@@ -31,6 +31,7 @@ export const GOVERNED_ACTIONS = [
   "CLOSE_PULL_REQUEST",
   "REVIEW_DECISION",
   "REVIEW_SELF_APPROVAL",
+  "REVIEW_PERSON_SELF_APPROVAL",
   "PERSON_TOKEN_GOVERNANCE",
 ] as const;
 export type GovernedAction = (typeof GOVERNED_ACTIONS)[number];
@@ -60,7 +61,8 @@ const GRANT_DECISIONS = ["ALLOW", "DENY"] as const;
  * Every governed action with its secure default. Ticket actions start held
  * for approval (merging a pull request starts denied); agents do not decide
  * reviews and a person's API token does not run governance actions until a
- * team allows it.
+ * team allows it. A person approving their own proposal starts allowed, since
+ * someone working alone has nobody else to approve it.
  */
 export const GOVERNED_ACTION_CATALOG: Readonly<
   Record<GovernedAction, GovernedActionDescriptor>
@@ -159,6 +161,16 @@ export const GOVERNED_ACTION_CATALOG: Readonly<
     defaultDecision: "DENY",
     relaxationRisk:
       "WARNING: an agent that may decide reviews also approves proposals written by itself, its owner or another agent of the same owner. With a quorum of one, what an agent writes becomes canonical knowledge without anyone else reading it.",
+  },
+  REVIEW_PERSON_SELF_APPROVAL: {
+    action: "REVIEW_PERSON_SELF_APPROVAL",
+    group: "REVIEW",
+    scope: "VAULT",
+    perAgent: false,
+    decisions: GRANT_DECISIONS,
+    defaultDecision: "ALLOW",
+    relaxationRisk:
+      "A person approves proposals written by themselves or by their own agents. With a quorum of one, nobody else reads them before they become canonical knowledge.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     action: "PERSON_TOKEN_GOVERNANCE",
@@ -275,25 +287,56 @@ export function resolveGovernedActionDecision(
 /** Error code of an approval REVIEW_SELF_APPROVAL does not allow. */
 export const REVIEW_SELF_APPROVAL_DENIED = "REVIEW_SELF_APPROVAL_DENIED";
 
+/** Error code of an approval REVIEW_PERSON_SELF_APPROVAL does not allow. */
+export const REVIEW_PERSON_SELF_APPROVAL_DENIED =
+  "REVIEW_PERSON_SELF_APPROVAL_DENIED";
+
 /**
- * Whether an approval is an agent approving its own side's work: the proposal
- * was written by the agent, by its owner or by another agent of that owner.
- * A review's author is the owning person whichever of their agents wrote it,
- * so one comparison covers the three. A person's approval is never one here:
- * this rule is about agents.
+ * Whether an approval stays on the author's side: the proposal was written by
+ * the approver, by the approver's owner or by another agent of that owner. A
+ * review's author is the owning person whichever of their agents wrote it, so
+ * one comparison covers a person and all their agents.
  */
-export function isAgentSelfApproval(input: {
-  approverIsAgent: boolean;
+export function isSelfApproval(input: {
   approverOwnerId: string;
   approverPrincipalId: string;
   authorId: string | null;
   authorPrincipalId: string | null;
 }): boolean {
   return (
-    input.approverIsAgent &&
-    (input.authorId === input.approverOwnerId ||
-      input.authorPrincipalId === input.approverPrincipalId)
+    input.authorId === input.approverOwnerId ||
+    input.authorPrincipalId === input.approverPrincipalId
   );
+}
+
+/**
+ * The error code that refuses a self-approval, or null when the team allows
+ * it. A person needs REVIEW_PERSON_SELF_APPROVAL. An agent needs its own
+ * REVIEW_SELF_APPROVAL and the person rule as well: the stricter of the two
+ * wins, so a person who may not approve their own side's work cannot do it
+ * through their agent.
+ */
+export function selfApprovalRefusal(
+  rules: Parameters<typeof resolveGovernedActionDecision>[0],
+  approver: { isAgent: boolean; principalId: string },
+): string | null {
+  if (
+    approver.isAgent &&
+    resolveGovernedActionDecision(
+      rules,
+      "REVIEW_SELF_APPROVAL",
+      approver.principalId,
+    ) !== "ALLOW"
+  ) {
+    return REVIEW_SELF_APPROVAL_DENIED;
+  }
+  return resolveGovernedActionDecision(
+    rules,
+    "REVIEW_PERSON_SELF_APPROVAL",
+    null,
+  ) === "ALLOW"
+    ? null
+    : REVIEW_PERSON_SELF_APPROVAL_DENIED;
 }
 
 /**

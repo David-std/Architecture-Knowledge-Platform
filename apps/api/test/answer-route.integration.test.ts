@@ -290,6 +290,34 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(requests[1]).toContain("(complete document");
   });
 
+  it("expands as many documents as the knowledge base asks for", async () => {
+    const question =
+      "Where are approved rollbacks recorded, and when are release calendars published?";
+    const complete = async (answer: Record<string, unknown>) => {
+      await db.pool.query(
+        "update vaults set retrieval_config=jsonb_build_object('settings',$2::jsonb) where id=$1",
+        [vaultId, JSON.stringify({ answer })],
+      );
+      replies = [{ statements: [] }];
+      requests = [];
+      expect((await ask(readerToken, question)).statusCode).toBe(200);
+      return ["notes/rollback.md", "notes/calendar.md"].filter((path) =>
+        requests[0]!.includes(`"source":"${path} (complete document`),
+      );
+    };
+    try {
+      expect(await complete({ focusedRetry: false })).toHaveLength(1);
+      expect(
+        await complete({ focusedRetry: false, expandedDocuments: 2 }),
+      ).toHaveLength(2);
+    } finally {
+      await db.pool.query(
+        "update vaults set retrieval_config='{}'::jsonb where id=$1",
+        [vaultId],
+      );
+    }
+  });
+
   it("adds the configured answerability guidance to the Writer prompt", async () => {
     process.env.AKP_ANSWER_PROMPT_GUIDANCE = "SOURCE_ATOMIC_V2";
     const module = await import("../src/server.js");

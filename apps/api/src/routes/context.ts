@@ -480,7 +480,8 @@ export function registerContextRoutes(
         },
         dependencies,
       );
-      // The space's Reader model and the knowledge base's Reader settings.
+      // The space's Reader model and the knowledge base's Reader and
+      // query-transform settings.
       const requestDependencies = await retrievalDependenciesForRequest(
         dependencies,
         { spaceId: requestedSpace, settings: vaultSettings },
@@ -491,9 +492,9 @@ export function registerContextRoutes(
         graphScopes,
         rawScopes,
         loadCodeCandidates: projectCode?.loadCandidates,
-        transformer: dependencies.queryTransformer
+        transformer: requestDependencies.queryTransformer
           ? {
-              port: dependencies.queryTransformer,
+              port: requestDependencies.queryTransformer,
               actorId: actor.id,
               traceId: request.id,
             }

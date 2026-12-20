@@ -379,6 +379,221 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
     expect(context.json().retrievalConfiguration.fusion).toEqual(expected);
   });
 
+  describe("settings test", () => {
+    const test = (
+      settingsTest: Record<string, unknown>,
+      headers = admin,
+      scope: Record<string, unknown> = { vaultId },
+      server = app,
+    ) =>
+      server.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers,
+        payload: { spaceId, query: "B2B returns", ...scope, settingsTest },
+      });
+    const edited = {
+      hybrid: { weights: { lexical: 4, vector: 0.2 } },
+      answer: { contextPassages: 7, expandedDocuments: 3 },
+    };
+    const storedState = async () => {
+      const config = await db.pool.query(
+        "select retrieval_config from vaults where id=$1",
+        [vaultId],
+      );
+      const roles = await db.pool.query(
+        "select * from space_model_roles where space_id=$1",
+        [spaceId],
+      );
+      const audits = await db.pool.query(
+        "select count(*)::int n from audit_events where actor_id=$1",
+        [adminId],
+      );
+      return JSON.stringify([config.rows, roles.rows, audits.rows]);
+    };
+
+    it("searches with the edited settings and stores nothing", async () => {
+      const before = await storedState();
+      const saved = await test({});
+      expect(saved.statusCode, saved.body).toBe(200);
+      const response = await test({ settings: edited });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.json().fusion.weights).toMatchObject({
+        lexical: 4,
+        vector: 0.2,
+      });
+      expect(saved.json().fusion.weights.lexical).not.toBe(4);
+      expect(saved.json().settingsTest.source).toBe("SAVED");
+      expect(response.json().settingsTest).toMatchObject({
+        source: "EDITED",
+        latencyMs: { total: expect.any(Number), admission: expect.any(Number) },
+        models: { reranker: null, evidenceReader: null },
+        answer: { contextPassages: 7, expandedDocuments: 3 },
+      });
+      expect(await storedState()).toBe(before);
+      const plain = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: reader,
+        payload: { spaceId, vaultId, query: "B2B returns" },
+      });
+      expect(plain.json().settingsTest).toBeUndefined();
+      expect(plain.json().fusion).toEqual(saved.json().fusion);
+    });
+
+    it("applies the tested trust policy as an answer would", async () => {
+      const strict = await test({
+        settings: { answer: { minimumTrust: "ATTESTED" } },
+      });
+      const { hits, exploratoryHits } = strict.json();
+      expect([...hits, ...exploratoryHits]).toEqual([]);
+    });
+
+    it("says that another embedding model needs a re-index first", async () => {
+      const response = await test({
+        settings: {
+          embedding: {
+            providerKind: "OLLAMA_LOCAL",
+            model: "bge-m3:latest",
+            modelDigest: "a".repeat(64),
+            dimensions: 1024,
+          },
+        },
+      });
+      expect(response.json().warnings).toContain(
+        "SETTINGS_TEST_EMBEDDING_NOT_APPLIED",
+      );
+    });
+
+    it("refuses readers, several vaults and invalid values", async () => {
+      const denied = await test({ settings: edited }, reader);
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().code).toBe("SETTINGS_TEST_FORBIDDEN");
+      const savedAsReader = await test({}, reader);
+      expect(savedAsReader.statusCode).toBe(403);
+      // An unknown vault answers like one the caller cannot administer.
+      const unknown = await test({}, admin, { vaultId: randomUUID() });
+      expect(unknown.statusCode).toBe(403);
+      expect(unknown.json().code).toBe("SETTINGS_TEST_FORBIDDEN");
+      const several = await test({}, admin, {
+        vaultIds: [vaultId, randomUUID()],
+        federated: true,
+      });
+      expect(several.json().code).toBe("SETTINGS_TEST_REQUIRES_ONE_VAULT");
+      for (const settings of [
+        { reader: { readPassages: 99 } },
+        { apiKey: "x" },
+        { queryTransform: "SOMETIMES" },
+      ])
+        expect((await test({ settings })).statusCode).toBe(400);
+    });
+
+    it("refuses an administrator limited to a path of the vault", async () => {
+      await db.pool.query(
+        "update vault_memberships set path_prefix='returns' where vault_id=$1 and user_id=$2",
+        [vaultId, adminId],
+      );
+      try {
+        const response = await test({ settings: edited });
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe("SETTINGS_TEST_FORBIDDEN");
+      } finally {
+        await db.pool.query(
+          "update vault_memberships set path_prefix=null where vault_id=$1 and user_id=$2",
+          [vaultId, adminId],
+        );
+      }
+    });
+
+    it("keeps endpoint and residency rules for an unsaved Reader model", async () => {
+      const hosted = {
+        providerKind: "OPENAI_COMPATIBLE",
+        model: "hosted-reader",
+        baseUrl: "https://models.example.test/v1",
+        credentialEnv: "AKP_READER_TEST_API_KEY",
+      };
+      const absent = await test({ evidenceReader: hosted });
+      expect(absent.statusCode).toBe(400);
+      expect(absent.json().code).toBe("EVIDENCE_READER_NOT_DEPLOYED");
+
+      const environment = {
+        AKP_EVIDENCE_VERIFIER_PROVIDER: "cross-encoder-reader",
+        AKP_EVIDENCE_VERIFIER_MODE: "LAYERED",
+        AKP_EVIDENCE_READER_BASE_URL: "http://127.0.0.1:9",
+        AKP_EVIDENCE_READER_MODEL: "deployment-reader",
+        AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS: hosted.baseUrl,
+      };
+      for (const [name, value] of Object.entries(environment))
+        vi.stubEnv(name, value);
+      const module = await import("../src/server.js");
+      const server = module.buildServer({});
+      await server.ready();
+      const residency = (value: string) =>
+        db.pool.query("update spaces set model_residency=$2 where id=$1", [
+          spaceId,
+          value,
+        ]);
+      try {
+        const run = (evidenceReader: Record<string, unknown>) =>
+          test({ evidenceReader }, admin, { vaultId }, server);
+        const elsewhere = await run({
+          ...hosted,
+          baseUrl: "https://elsewhere.example.test/v1",
+        });
+        expect(elsewhere.json().code).toBe("ENDPOINT_NOT_ALLOWED");
+        await residency("LOCAL_ONLY");
+        const local = await run(hosted);
+        expect(local.statusCode).toBe(400);
+        expect(local.json().code).toBe("MODEL_RESIDENCY_FORBIDS_PROVIDER");
+        const wrongKind = await run({
+          providerKind: "ANTHROPIC",
+          model: "hosted-model",
+        });
+        expect(wrongKind.json().code).toBe("MODEL_ROLE_PROVIDER_NOT_SUPPORTED");
+        // Allowed, but its credential is absent: it admits nothing instead
+        // of falling back to another model.
+        await residency("EXTERNAL_ALLOWED");
+        const unavailable = await run(hosted);
+        expect(unavailable.statusCode, unavailable.body).toBe(200);
+        expect(unavailable.json().hits).toEqual([]);
+        expect(unavailable.json().settingsTest.models.evidenceReader).toEqual({
+          model: "hosted-reader",
+          source: "TEST",
+          available: false,
+          rankingMode: "OFF",
+          readPassages: 4,
+        });
+        expect(unavailable.body).not.toContain("example.test");
+        expect(unavailable.body).not.toContain("AKP_READER_TEST_API_KEY");
+      } finally {
+        vi.unstubAllEnvs();
+        await residency("LOCAL_ONLY");
+        await server.close();
+      }
+    });
+  });
+
+  it("returns the deployment's values without endpoints or credentials", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: settingsUrl,
+      headers: reader,
+    });
+    expect(response.json()).toMatchObject({
+      indexedEmbedding: null,
+      capabilities: {
+        deployment: {
+          admissionMode: "DETERMINISTIC",
+          queryTransform: null,
+          reader: null,
+          answer: { expandedDocuments: 1, contextChars: 16000 },
+        },
+      },
+    });
+    expect(response.body).not.toMatch(/baseUrl|credentialEnv|https?:/u);
+  });
+
   describe("adaptive query transformation", () => {
     // Rewrites any query into the corpus vocabulary, counting its calls.
     const countingTransformer = () => {
@@ -475,6 +690,40 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
           expect(result.correctiveRetrieval.supported).toBe(
             result.retrievalOutcome === "SUPPORTED",
           );
+        },
+      );
+    });
+
+    it("lets the knowledge base turn the transformer off or make it corrective", async () => {
+      const { transformer, calls } = countingTransformer();
+      const run = (server: FastifyInstance, queryTransform: string) =>
+        server.inject({
+          method: "POST",
+          url: "/v1/search",
+          headers: admin,
+          payload: {
+            spaceId,
+            vaultId,
+            query: "B2B returns",
+            settingsTest: { settings: { queryTransform } },
+          },
+        });
+      await withServer(
+        { queryTransformer: transformer, queryTransformMode: "ALWAYS" },
+        async (server) => {
+          for (const mode of ["OFF", "ON_WEAK_RETRIEVAL"]) {
+            const response = await run(server, mode);
+            expect(response.statusCode, response.body).toBe(200);
+            expect(
+              response.json().settingsTest.models.queryTransformer,
+            ).toBeNull();
+          }
+          expect(calls).toEqual([]);
+          const always = await run(server, "ALWAYS");
+          expect(always.json().settingsTest.models.queryTransformer).toEqual({
+            id: transformer.id,
+          });
+          expect(calls).toHaveLength(1);
         },
       );
     });

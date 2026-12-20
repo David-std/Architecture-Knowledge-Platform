@@ -2859,6 +2859,7 @@ table button {
 }
 .kb-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 20px;
@@ -3165,6 +3166,89 @@ table button {
 }
 .settings-empty {
   color: var(--text-secondary);
+}
+
+/* Knowledge base RAG settings: profiles, fields and the test comparison. */
+.rag-profiles,
+.rag-grid,
+.rag-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+.rag-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+}
+.rag-profile h3,
+.rag-profile p,
+.rag-field p,
+.settings-form fieldset > p {
+  margin: 0;
+}
+.rag-profile p {
+  font-size: 0.875rem;
+}
+.rag-profile button {
+  margin-top: auto;
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.rag-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.rag-field input,
+.rag-field select {
+  width: 100%;
+}
+.rag-field input[aria-invalid="true"] {
+  border-color: var(--critical-text);
+}
+.rag-error {
+  color: var(--critical-text);
+  font-size: 0.875rem;
+}
+.rag-notice {
+  padding: 10px 14px;
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-text);
+}
+.rag-compare > section {
+  min-width: 0;
+}
+.rag-compare .kb-path,
+.rag-compare .settings-current dd {
+  overflow-wrap: anywhere;
+}
+.rag-compare .kb-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+@media (min-width: 900px) {
+  .rag-compare {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.rag-result {
+  margin-top: 16px;
+}
+.rag-table {
+  overflow-x: auto;
+}
+.rag-role summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 /* Source screening signals. */

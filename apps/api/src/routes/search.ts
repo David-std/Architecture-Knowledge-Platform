@@ -37,9 +37,16 @@ import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { briefSearchResponse } from "../search-brief.js";
 import {
   effectiveHybridFusion,
+  embeddingChoiceChanged,
   loadVaultRetrievalSettings,
   vaultRetrievalDefaults,
 } from "./retrieval-settings.js";
+import {
+  SETTINGS_TEST_EMBEDDING_NOT_APPLIED,
+  settingsTestRejection,
+  settingsTestReport,
+  type SettingsTestDeployment,
+} from "../retrieval-settings-test.js";
 import { documentScreenings, type DocumentScreening } from "@akp/postgres";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -73,6 +80,13 @@ export function registerSearchRoutes(
   app: FastifyInstance,
   db: Postgres,
   dependencies: RetrievalRuntimeDependencies = {},
+  settingsTestDeployment: SettingsTestDeployment = {
+    settings: {
+      reader: null,
+      answer: { enabled: false, expandedDocuments: 1, contextChars: 16_000 },
+    },
+    readerAllowedEndpoints: [],
+  },
 ): void {
   if (
     dependencies.evidenceVerifierMode === "LAYERED" &&
@@ -115,18 +129,6 @@ export function registerSearchRoutes(
       const actor = actorOf(request);
       const requestedSpace = parsed.data.spaceId;
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      // Agents never receive less than their knowledge base's floor.
-      const agentFloor = await agentContentFloor(db, actor);
-      const trustFloor = raiseTrust(
-        parsed.data.minimumTrust,
-        agentFloor?.minimumTrust,
-      );
-      if (trustFloor.minimumTrust)
-        parsed.data.minimumTrust = trustFloor.minimumTrust;
-      const flaggedSources = stricterFlaggedSources(
-        parsed.data.flaggedSources,
-        agentFloor?.flaggedSources,
-      );
       // Knowledge base defaults for one-vault requests; the request still wins.
       const singleVaultId =
         parsed.data.vaultId && !parsed.data.federated
@@ -134,9 +136,40 @@ export function registerSearchRoutes(
           : parsed.data.vaultIds.length === 1 && !parsed.data.federated
             ? parsed.data.vaultIds[0]
             : undefined;
-      const vaultSettings = singleVaultId
+      // A settings test replaces the stored settings for this request only.
+      const started = performance.now();
+      const settingsTest = parsed.data.settingsTest;
+      if (settingsTest) {
+        const rejection = await settingsTestRejection(db, {
+          actor,
+          spaceId: requestedSpace,
+          vaultId: singleVaultId,
+          test: settingsTest,
+          readerConfigurable: !!dependencies.resolveRequestReader,
+          allowedEndpoints: settingsTestDeployment.readerAllowedEndpoints,
+        });
+        if (rejection)
+          return reply.code(rejection.status).send({ code: rejection.code });
+        reply.header("Cache-Control", "no-store");
+      }
+      const storedSettings = singleVaultId
         ? await loadVaultRetrievalSettings(db, singleVaultId)
         : {};
+      const vaultSettings = settingsTest?.settings ?? storedSettings;
+      // A settings test retrieves what an answer with them would.
+      const answerDefaults = settingsTest ? vaultSettings.answer : undefined;
+      // Agents never receive less than their knowledge base's stored floor.
+      const agentFloor = await agentContentFloor(db, actor);
+      const trustFloor = raiseTrust(
+        answerDefaults?.minimumTrust ?? parsed.data.minimumTrust,
+        agentFloor?.minimumTrust,
+      );
+      if (trustFloor.minimumTrust)
+        parsed.data.minimumTrust = trustFloor.minimumTrust;
+      const flaggedSources = stricterFlaggedSources(
+        parsed.data.flaggedSources ?? answerDefaults?.flaggedSources,
+        agentFloor?.flaggedSources,
+      );
       const {
         hybridPolicy,
         hybridAlpha,
@@ -153,10 +186,15 @@ export function registerSearchRoutes(
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
       }
-      // The space's Reader model and the knowledge base's Reader settings.
+      // The space's Reader model and the knowledge base's Reader and
+      // query-transform settings.
       const requestDependencies = await retrievalDependenciesForRequest(
         dependencies,
-        { spaceId: requestedSpace, settings: vaultSettings },
+        {
+          spaceId: requestedSpace,
+          settings: vaultSettings,
+          readerRole: settingsTest?.evidenceReader,
+        },
       );
       let actorScope: AuthorizedRetrievalScope;
       try {
@@ -182,7 +220,11 @@ export function registerSearchRoutes(
       } = actorScope;
       // Separate the facet only now: the agent trust floor above raises
       // parsed.data.minimumTrust, and the request must carry the raised value.
-      const { decidedKinds, ...searchRequest } = parsed.data;
+      const {
+        decidedKinds,
+        settingsTest: _settingsTest,
+        ...searchRequest
+      } = parsed.data;
       const scopedRequest: SearchInput = {
         ...searchRequest,
         vaultIds,
@@ -278,6 +320,10 @@ export function registerSearchRoutes(
           (channel) => `PLAN_CHANNEL_OMITTED:${channel}`,
         ),
         ...(projectCode?.warnings ?? []),
+        ...(settingsTest?.settings &&
+        embeddingChoiceChanged(storedSettings, settingsTest.settings)
+          ? [SETTINGS_TEST_EMBEDDING_NOT_APPLIED]
+          : []),
       ];
       const availableChannels = new Set<RetrievalChannel>();
       // One retrieval and admission pass. Sinks are pass-local so that the
@@ -299,9 +345,9 @@ export function registerSearchRoutes(
               rawScopes,
               loadCodeCandidates: projectCode?.loadCandidates,
               transformer:
-                useTransformer && dependencies.queryTransformer
+                useTransformer && requestDependencies.queryTransformer
                   ? {
-                      port: dependencies.queryTransformer,
+                      port: requestDependencies.queryTransformer,
                       actorId: actor.id,
                       traceId: request.id,
                     }
@@ -403,8 +449,9 @@ export function registerSearchRoutes(
       // decomposition) runs only when nothing was admitted. The corrective
       // pass still retrieves with the original query, and admission still
       // judges every candidate against it.
-      const transformMode = dependencies.queryTransformMode ?? "ALWAYS";
+      const transformMode = requestDependencies.queryTransformMode ?? "ALWAYS";
       let pass: Awaited<ReturnType<typeof runRetrievalPass>>;
+      let admissionElapsedMs = 0;
       let correctiveRetrieval:
         | {
             trigger: "NO_ADMITTED_EVIDENCE" | "NO_CANDIDATES";
@@ -413,14 +460,16 @@ export function registerSearchRoutes(
         | undefined;
       try {
         pass = await runRetrievalPass(transformMode === "ALWAYS");
+        admissionElapsedMs = pass.admissionElapsedMs;
         if (
-          dependencies.queryTransformer &&
+          requestDependencies.queryTransformer &&
           transformMode === "ON_WEAK_RETRIEVAL" &&
           !pass.assessment.supported
         ) {
           const trigger =
             pass.pool.length > 0 ? "NO_ADMITTED_EVIDENCE" : "NO_CANDIDATES";
           pass = await runRetrievalPass(true);
+          admissionElapsedMs += pass.admissionElapsedMs;
           correctiveRetrieval = {
             trigger,
             supported: pass.assessment.supported,
@@ -615,6 +664,28 @@ export function registerSearchRoutes(
         truth: truthState ?? null,
         ...(correctiveRetrieval ? { correctiveRetrieval } : {}),
         retrievalOutcome,
+        ...(settingsTest && singleVaultId
+          ? {
+              settingsTest: await settingsTestReport(db, {
+                spaceId: requestedSpace,
+                vaultId: singleVaultId,
+                test: settingsTest,
+                settings: vaultSettings,
+                dependencies: requestDependencies,
+                deployment: settingsTestDeployment.settings,
+                channels: effectiveChannelState.channels,
+                rerankCandidates: vaultReranker.crossEncoderReranker
+                  ? (vaultReranker.crossEncoderRerankMaxCandidates ?? 4)
+                  : undefined,
+                transformerUsed:
+                  transformMode === "ALWAYS" || !!correctiveRetrieval,
+                latencyMs: {
+                  total: performance.now() - started,
+                  admission: admissionElapsedMs,
+                },
+              }),
+            }
+          : {}),
         hits,
         exploratoryHits,
         // Noncanonical SOURCE passages are discovery results only, and are
