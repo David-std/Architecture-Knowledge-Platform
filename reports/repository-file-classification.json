@@ -687,6 +687,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/mcp-tool-credentials.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/multi-vault-publication.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
