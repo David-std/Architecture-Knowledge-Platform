@@ -11,6 +11,7 @@ import {
   type KnowledgeRetrievalScope,
 } from "@akp/postgres";
 import { TRUST_RANK } from "./document-policy.js";
+import { withEntityGraphDeploymentDefault } from "./entity-graph-channel.js";
 import {
   reconcilePlanWithSearchMode,
   plannerCapabilitiesForIndex,
@@ -96,7 +97,7 @@ export async function planRetrievalRequest(
   );
   const effectiveStrategy = options.retrievalPolicy?.graphMode ?? plan.strategy;
   const retrievalPolicy = resolveRetrievalPolicy({
-    ...(options.retrievalPolicy ?? {}),
+    ...(withEntityGraphDeploymentDefault(options.retrievalPolicy) ?? {}),
     graphMode: effectiveStrategy,
     truthValidation: truthConsistency,
   });

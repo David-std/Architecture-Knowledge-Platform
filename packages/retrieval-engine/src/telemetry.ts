@@ -8,13 +8,14 @@ import {
 /** The retrieval engine's metrics bridge, shared with the HTTP routes. */
 export const telemetry = new OpenTelemetryBridge();
 export type RequiredRetrievalChannel =
-  "exact" | "lexical" | "vector" | "graph" | "community";
+  "exact" | "lexical" | "vector" | "graph" | "community" | "entity-graph";
 export const RETRIEVAL_SPAN_NAMES: Record<RequiredRetrievalChannel, string> = {
   exact: "retrieve.exact",
   lexical: "retrieve.lexical",
   vector: "retrieve.vector",
   graph: "retrieve.graph",
   community: "retrieve.community",
+  "entity-graph": "retrieve.entity_graph",
 };
 /** Optional retrieval providers counted as provider activations. */
 const PROVIDER_CHANNELS: Partial<

@@ -315,6 +315,49 @@ export function createMcpServer(): McpServer {
   );
 
   server.registerTool(
+    "akp_find_graph_nodes",
+    {
+      description:
+        "Find entity and concept nodes of one vault's entity graph by name. The graph is a derived index for navigation; it is not evidence.",
+      inputSchema: {
+        vaultId: z.string().guid(),
+        query: z.string().min(1).max(500),
+        limit: z.number().int().min(1).max(50).default(20),
+      },
+    },
+    async ({ vaultId, query, limit }) =>
+      textResult(
+        await api(
+          `/v1/vaults/${encodeURIComponent(vaultId)}/entity-graph/nodes?${new URLSearchParams(
+            { q: query, limit: String(limit) },
+          ).toString()}`,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "akp_get_graph_node",
+    {
+      description:
+        "Read one entity or concept node: its kind, a definition quote located in a source passage, neighbours by relation and the passages that mention it, within the caller's vault and path scope. Cite the source passage, never the node.",
+      inputSchema: {
+        vaultId: z.string().guid(),
+        nodeId: z.string().guid(),
+        neighbours: z.number().int().min(1).max(200).default(50),
+        passages: z.number().int().min(1).max(100).default(20),
+      },
+    },
+    async ({ vaultId, nodeId, neighbours, passages }) =>
+      textResult(
+        await api(
+          `/v1/vaults/${encodeURIComponent(vaultId)}/entity-graph/nodes/${encodeURIComponent(nodeId)}?${new URLSearchParams(
+            { neighbours: String(neighbours), passages: String(passages) },
+          ).toString()}`,
+        ),
+      ),
+  );
+
+  server.registerTool(
     "akp_list_sessions",
     {
       description:

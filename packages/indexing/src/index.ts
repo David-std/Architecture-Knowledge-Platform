@@ -16,6 +16,7 @@ import { withSpan } from "@akp/observability";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
 import { sharedEntityEdges } from "./entity-relations.js";
+import { rebuildEntityGraph } from "./entity-graph-index.js";
 import {
   type KnowledgeUnitDocument,
   writeKnowledgeUnits,
@@ -28,6 +29,7 @@ import {
 export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
 export * from "./entity-relations.js";
+export * from "./entity-graph-index.js";
 export * from "./community-index.js";
 export * from "./source-projection-units.js";
 export * from "./space-projection-rebuild.js";
@@ -960,6 +962,11 @@ export async function incrementalIndex(
     }
 
     const communityIndex = await rebuildCommunityIndex(db, {
+      spaceId: options.spaceId,
+      vaultId: options.vaultId,
+      graphRevision: corpusRevision,
+    });
+    await rebuildEntityGraph(db, {
       spaceId: options.spaceId,
       vaultId: options.vaultId,
       graphRevision: corpusRevision,

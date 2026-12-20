@@ -470,18 +470,23 @@ export const VaultRetrievalSettings = z
      * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
      * many more units than the other candidates, whose best unit otherwise
      * looks strong by chance alone; 0 turns the correction off.
+     * `entityGraph` (opt-in, unmeasured) adds entity graph retrieval as its
+     * own fused list: the question is linked to entity and concept nodes by
+     * name and passages are ranked by Personalized PageRank from them.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
         adaptiveAlpha: z.boolean().optional(),
         documentLengthPrior: z.number().min(0).max(2).optional(),
+        entityGraph: z.boolean().optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),
             lexical: HybridChannelWeight.optional(),
             vector: HybridChannelWeight.optional(),
             graph: HybridChannelWeight.optional(),
+            entityGraph: HybridChannelWeight.optional(),
           })
           .strict()
           .optional(),

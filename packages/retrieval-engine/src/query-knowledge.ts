@@ -18,6 +18,7 @@ import {
   internalAnswerabilityCandidateLimit,
   resolveMaxUnitsPerDocument,
 } from "./document-policy.js";
+import { collectEntityGraphCandidates } from "./entity-graph-channel.js";
 import { fuseRetrievalCandidates } from "./fusion.js";
 import { collectGraphCandidates } from "./graph-channel.js";
 import { projectFusedHits } from "./hit-projection.js";
@@ -242,6 +243,12 @@ export async function queryKnowledge(
     options,
   });
 
+  const entityGraphCandidates = await collectEntityGraphCandidates(
+    context,
+    retrievalPolicy,
+    { vectorRows: vector.rows, lexicalRows: lexical.rows },
+  );
+
   const channelCandidates = channelRetrievalCandidates(
     spaceId,
     {
@@ -256,6 +263,7 @@ export async function queryKnowledge(
       code: codeFallback.rows,
       graph: graph.rows,
       ppr: pprCandidates,
+      entityGraph: entityGraphCandidates,
     },
     retrievalPolicy,
     truth,

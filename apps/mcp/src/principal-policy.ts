@@ -45,6 +45,8 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_status",
   "akp_get_current_identity",
   "akp_list_vaults",
+  "akp_find_graph_nodes",
+  "akp_get_graph_node",
   "akp_list_sessions",
   "akp_get_session_state",
   "akp_list_external_references",

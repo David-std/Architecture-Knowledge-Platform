@@ -158,6 +158,16 @@ of them) or state the same relation to the same object. A shared bare value such
 as "20%" does not link them, and a name found in more than eight documents is
 ignored. Removing a relation in a later publication removes its edge.
 
+The extractor also marks which relation ends are concepts (defined ideas,
+methods, theories, principles) in `entity_concepts`, and may add a definition
+quote copied verbatim from the source in `entity_definitions`
+(`"term | sentence"`). The index projects all three into the entity graph:
+nodes of kind `ENTITY` or `CONCEPT`, fact edges with their provenance, and
+mentions of each node in passages. The opt-in `ENTITY_GRAPH` retrieval channel
+and the read-only node navigation routes use it; a definition is shown only
+when it is located in a source passage and is cited through that passage. See
+the [RAG capability review](../architecture/rag-capability-review.md#entity-graph-retrieval-channel-design-unmeasured-2026-12-14).
+
 ## When to use it
 
 Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.

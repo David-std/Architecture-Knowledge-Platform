@@ -151,7 +151,9 @@ export async function projectFusedHits(input: {
     const generation =
       channel === "lexical"
         ? { kind: "LEXICAL" as const, id: revision?.lexical_revision }
-        : channel === "graph" || channel === "graph-ppr"
+        : channel === "graph" ||
+            channel === "graph-ppr" ||
+            channel === "entity-graph"
           ? { kind: "GRAPH" as const, id: revision?.graph_revision }
           : channel === "context-pack"
             ? {

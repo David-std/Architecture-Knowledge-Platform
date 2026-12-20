@@ -9,6 +9,7 @@ export * from "./document-policy.js";
 export * from "./telemetry.js";
 export * from "./query-variants.js";
 export * from "./document-channels.js";
+export * from "./entity-graph-channel.js";
 export * from "./index-readiness.js";
 export * from "./scope-policy.js";
 export * from "./evidence-locator.js";

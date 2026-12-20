@@ -5,6 +5,7 @@ import {
   type DeploymentRetrievalSettings,
 } from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import { createSpaceWriterResolver, loadModelRoles } from "./model-roles.js";
 import {
@@ -599,6 +600,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     deploymentHybrid: effectiveHybridFusion(undefined),
     deployment: deploymentSettings,
   });
+  registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
   registerProjectRoutes(app, db);

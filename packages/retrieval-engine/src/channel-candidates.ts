@@ -38,6 +38,7 @@ export interface CollectedChannelRows {
   code: readonly CodeChannelRow[];
   graph: readonly GraphCandidateRow[];
   ppr: readonly RetrievalCandidate[];
+  entityGraph: readonly RetrievalCandidate[];
 }
 
 /**
@@ -230,6 +231,7 @@ export function channelRetrievalCandidates(
       selectionReason: "graph:bounded-path",
     })),
     ...pprCandidates,
+    ...rows.entityGraph,
   ];
 }
 

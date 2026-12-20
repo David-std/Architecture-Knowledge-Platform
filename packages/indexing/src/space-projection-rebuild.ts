@@ -1,6 +1,7 @@
 import type { Postgres } from "@akp/postgres";
 import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import { rebuildEntityGraph } from "./entity-graph-index.js";
 import {
   type KnowledgeUnitDocument,
   writeKnowledgeUnits,
@@ -173,6 +174,11 @@ export async function rebuildSpaceProjections(
     client.release();
   }
   const communityIndex = await rebuildCommunityIndex(db, {
+    spaceId,
+    vaultId,
+    graphRevision: corpusRevision,
+  });
+  await rebuildEntityGraph(db, {
     spaceId,
     vaultId,
     graphRevision: corpusRevision,
