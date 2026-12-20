@@ -44,7 +44,14 @@ export const GROUP_LABELS: Record<GovernedActionView["group"], string> = {
 
 export const ACTION_INFO: Record<
   string,
-  { label: string; description: string; risk: string }
+  {
+    label: string;
+    description: string;
+    /** What allowing it exposes; empty when the default already allows it. */
+    risk: string;
+    /** What to check before denying an action that is allowed by default. */
+    denyWarning?: string;
+  }
 > = {
   COMMENT: {
     label: "Comentar un handoff",
@@ -91,10 +98,18 @@ export const ACTION_INFO: Record<
     risk: "lo que un agente aprueba pasa a ser conocimiento canónico.",
   },
   REVIEW_SELF_APPROVAL: {
-    label: "Aprobar propuestas propias",
+    label: "Un agente aprueba propuestas de su propio lado",
     description:
-      "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación.",
+      "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación. Lo que puede hacer una persona con lo suyo lo decide la política siguiente.",
     risk: "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento canónico.",
+  },
+  REVIEW_PERSON_SELF_APPROVAL: {
+    label: "Una persona aprueba sus propias propuestas",
+    description:
+      "Permite que una persona apruebe una propuesta escrita por ella misma o por uno de sus agentes. Si la deniegas, tiene que aprobarla otra persona (o el agente de otra persona, si los agentes pueden decidir), y sus agentes tampoco pueden aprobarla por ella aunque la política anterior lo permita: gana la regla más estricta. Rechazar y solicitar cambios siempre se puede.",
+    risk: "",
+    denyWarning:
+      "si este vault tiene una sola persona que revisa, nadie podrá aprobar sus propuestas. Comprueba antes que haya al menos otra persona con permiso de revisión.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     label: "Gobernar con el token de API de una persona",
@@ -103,6 +118,15 @@ export const ACTION_INFO: Record<
     risk: "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propio principal.",
   },
 };
+
+/** Why an approval was refused and what to do, for the review page. */
+export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
+  {
+    REVIEW_PERSON_SELF_APPROVAL_DENIED: {
+      why: "Esta propuesta la escribiste tú o uno de tus agentes, y la política de este vault no permite que una persona apruebe sus propias propuestas. Este intento no ha registrado ninguna aprobación.",
+      next: "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
+    },
+  };
 
 export const FIXED_RULE_INFO: Record<
   string,

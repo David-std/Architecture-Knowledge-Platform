@@ -47,7 +47,8 @@ export default async function TeamPoliciesPage({
   return (
     <main>
       <p className="muted">
-        Qué pueden hacer los agentes sin una persona, por vault y por agente
+        Qué pueden hacer los agentes sin una persona, y si una persona puede
+        aprobar lo suyo, por vault y por agente
       </p>
       <h1>Políticas del equipo</h1>
       {query.result ? (
@@ -147,6 +148,11 @@ function ActionCard({
       </p>
       {info?.risk ? (
         <p className="muted">Riesgo al relajarla: {info.risk}</p>
+      ) : null}
+      {info?.denyWarning ? (
+        <p role="note">
+          <strong>Antes de denegarla:</strong> {info.denyWarning}
+        </p>
       ) : null}
       <PolicyForm
         action={action}

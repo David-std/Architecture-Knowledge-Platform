@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "architecture-knowledge-platform",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "transports": ["stdio", "streamable-http"],
   "x-akp-authentication": "MCP clients authenticate with an API token or an agent-process principal token. Neither can open a Web session (POST /v1/auth/session answers 410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED) nor, by default, run a governance action with a person's API token (403 PERSON_TOKEN_GOVERNANCE_DENIED) unless every space the token reaches allows the team policy PERSON_TOKEN_GOVERNANCE; a person runs those after signing in to the Web console with a local password or OIDC.",
   "definitions": {

@@ -1972,6 +1972,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/team-policies.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/web/lib/team-policies.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3063,6 +3068,11 @@
     },
     {
       "path": "db/migrations/119_review_self_approval_policy.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/120_review_person_self_approval_policy.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },

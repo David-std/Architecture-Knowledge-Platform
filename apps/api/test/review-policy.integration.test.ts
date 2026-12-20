@@ -173,6 +173,122 @@ async function proposedPath(reviewId: string): Promise<string> {
   return candidate;
 }
 
+/** Owners with agents that may review, and the calls the tests make as them. */
+function selfApprovalFixture() {
+  const permissions = [
+    "knowledge:read",
+    "source:read",
+    "knowledge:propose",
+    "knowledge:review",
+  ];
+  const tokens: string[] = [];
+  const createOwner = async () => {
+    const id = randomUUID();
+    const token = `self-approval-${randomUUID()}`;
+    tokens.push(tokenHash(token));
+    await db.pool.query(
+      "insert into users(id,email,display_name) values($1,$2,'Agent owner')",
+      [id, `${id}@example.test`],
+    );
+    await db.pool.query(
+      "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'ARCHITECT',null)",
+      [id, spaceId],
+    );
+    await grantVaultMembership(db, {
+      userId: id,
+      vaultId,
+      role: "ARCHITECT",
+      pathPrefix: null,
+    });
+    await db.pool.query(
+      `insert into api_tokens(user_id,token_hash,label,scopes)
+       values($1,$2,'self approval',$3::jsonb)`,
+      [
+        id,
+        tokenHash(token),
+        JSON.stringify({
+          spaces: [{ spaceId, pathPrefix: null, permissions }],
+        }),
+      ],
+    );
+    const headers = { authorization: `Bearer ${token}` };
+    const session = await app.inject({
+      method: "POST",
+      url: "/v1/sessions",
+      headers,
+      payload: {
+        spaceId,
+        vaultId,
+        purpose: "Self-approval",
+        contextBudget: 2048,
+      },
+    });
+    expect(session.statusCode, session.body).toBe(201);
+    const issueAgent = async () => {
+      const issued = await app.inject({
+        method: "POST",
+        url: `/v1/sessions/${String(session.json().id)}/agent-processes`,
+        headers,
+        payload: {
+          label: "Reviewer agent",
+          allowedActions: [
+            "knowledge:read",
+            "knowledge:propose",
+            "knowledge:review",
+          ],
+        },
+      });
+      expect(issued.statusCode, issued.body).toBe(201);
+      return {
+        id: String(issued.json().principal.id),
+        headers: { authorization: `Bearer ${String(issued.json().token)}` },
+      };
+    };
+    return { id, headers, issueAgent };
+  };
+  const decide = (
+    reviewId: string,
+    headers: Record<string, string>,
+    decision = "APPROVE",
+  ) =>
+    app.inject({
+      method: "POST",
+      url: `/v1/reviews/${reviewId}/decision`,
+      headers,
+      payload: { decision, reason: "agent decision" },
+    });
+  const policy = async (
+    action: string,
+    agentPrincipalId: string | null,
+    decision = "ALLOW",
+  ) => {
+    const response = await app.inject({
+      method: "PUT",
+      url: "/v1/team-policies",
+      headers: await personWebSessionHeaders(app, adminHeaders),
+      payload: {
+        spaceId,
+        vaultId,
+        agentPrincipalId,
+        action,
+        decision,
+      },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json() as { warning?: string };
+  };
+  const proposalBy = async (headers: Record<string, string>) => {
+    const response = await propose("note", headers);
+    expect(response.statusCode, response.body).toBe(201);
+    return String(response.json().reviewId);
+  };
+  const close = () =>
+    db.pool.query("delete from api_tokens where token_hash=any($1::text[])", [
+      tokens,
+    ]);
+  return { createOwner, decide, policy, proposalBy, close };
+}
+
 beforeAll(async () => {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required for integration tests.");
@@ -553,109 +669,8 @@ describe("KnowledgeProfile review policy integration", () => {
 
   it("keeps agents from approving their own side's proposals unless the policy allows it", async () => {
     await activateProfile("1.0.8-self-approval", ["ARCHITECT"]);
-    const permissions = [
-      "knowledge:read",
-      "source:read",
-      "knowledge:propose",
-      "knowledge:review",
-    ];
-    const tokens: string[] = [];
-    const createOwner = async () => {
-      const id = randomUUID();
-      const token = `self-approval-${randomUUID()}`;
-      tokens.push(tokenHash(token));
-      await db.pool.query(
-        "insert into users(id,email,display_name) values($1,$2,'Agent owner')",
-        [id, `${id}@example.test`],
-      );
-      await db.pool.query(
-        "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'ARCHITECT',null)",
-        [id, spaceId],
-      );
-      await grantVaultMembership(db, {
-        userId: id,
-        vaultId,
-        role: "ARCHITECT",
-        pathPrefix: null,
-      });
-      await db.pool.query(
-        `insert into api_tokens(user_id,token_hash,label,scopes)
-         values($1,$2,'self approval',$3::jsonb)`,
-        [
-          id,
-          tokenHash(token),
-          JSON.stringify({
-            spaces: [{ spaceId, pathPrefix: null, permissions }],
-          }),
-        ],
-      );
-      const headers = { authorization: `Bearer ${token}` };
-      const session = await app.inject({
-        method: "POST",
-        url: "/v1/sessions",
-        headers,
-        payload: {
-          spaceId,
-          vaultId,
-          purpose: "Self-approval",
-          contextBudget: 2048,
-        },
-      });
-      expect(session.statusCode, session.body).toBe(201);
-      const issueAgent = async () => {
-        const issued = await app.inject({
-          method: "POST",
-          url: `/v1/sessions/${String(session.json().id)}/agent-processes`,
-          headers,
-          payload: {
-            label: "Reviewer agent",
-            allowedActions: [
-              "knowledge:read",
-              "knowledge:propose",
-              "knowledge:review",
-            ],
-          },
-        });
-        expect(issued.statusCode, issued.body).toBe(201);
-        return {
-          id: String(issued.json().principal.id),
-          headers: { authorization: `Bearer ${String(issued.json().token)}` },
-        };
-      };
-      return { id, headers, issueAgent };
-    };
-    const decide = (
-      reviewId: string,
-      headers: Record<string, string>,
-      decision = "APPROVE",
-    ) =>
-      app.inject({
-        method: "POST",
-        url: `/v1/reviews/${reviewId}/decision`,
-        headers,
-        payload: { decision, reason: "agent decision" },
-      });
-    const policy = async (action: string, agentPrincipalId: string | null) => {
-      const response = await app.inject({
-        method: "PUT",
-        url: "/v1/team-policies",
-        headers: await personWebSessionHeaders(app, adminHeaders),
-        payload: {
-          spaceId,
-          vaultId,
-          agentPrincipalId,
-          action,
-          decision: "ALLOW",
-        },
-      });
-      expect(response.statusCode, response.body).toBe(200);
-      return response.json() as { warning?: string };
-    };
-    const proposalBy = async (headers: Record<string, string>) => {
-      const response = await propose("note", headers);
-      expect(response.statusCode, response.body).toBe(201);
-      return String(response.json().reviewId);
-    };
+    const fixture = selfApprovalFixture();
+    const { createOwner, decide, policy, proposalBy } = fixture;
     const ownerA = await createOwner();
     const ownerB = await createOwner();
     const a1 = await ownerA.issueAgent();
@@ -691,7 +706,7 @@ describe("KnowledgeProfile review policy integration", () => {
       status: "PENDING",
       approvalProgress: { count: 1, duplicate: true },
     });
-    // A person approving their own proposal is not restricted.
+    // A person approving their own proposal is allowed by default.
     expect((await approve(byOwner, ownerA.headers)).json()).toMatchObject({
       approvalProgress: { count: 1, duplicate: false },
     });
@@ -723,9 +738,138 @@ describe("KnowledgeProfile review policy integration", () => {
     const rejected = await decide(byOwner, a2.headers, "REJECT");
     expect(rejected.statusCode, rejected.body).toBe(200);
     expect(rejected.json().status).toBe("REJECTED");
+    await fixture.close();
+  });
+
+  it("keeps people from approving their own side's proposals once a team denies it", async () => {
+    await activateProfile("1.0.9-person-self-approval", ["ARCHITECT"]);
+    const fixture = selfApprovalFixture();
+    const { createOwner, decide, policy, proposalBy } = fixture;
+    const ownerA = await createOwner();
+    const ownerB = await createOwner();
+    const ownerC = await createOwner();
+    const a1 = await ownerA.issueAgent();
+    const a2 = await ownerA.issueAgent();
+    const b1 = await ownerB.issueAgent();
     await db.pool.query(
-      "delete from api_tokens where token_hash=any($1::text[])",
-      [tokens],
+      "delete from team_governance_policies where vault_id=$1",
+      [vaultId],
     );
+
+    // With no stored rule a person approves their own and their agent's work.
+    for (const headers of [ownerA.headers, a1.headers]) {
+      const reviewId = await proposalBy(headers);
+      const approved = await approve(reviewId, ownerA.headers);
+      expect(approved.statusCode, approved.body).toBe(200);
+      expect(approved.json()).toMatchObject({
+        approvalProgress: { count: 1, minimumApprovals: 2 },
+      });
+      const recorded = await db.pool.query<{ metadata: unknown }>(
+        `select metadata from audit_events
+          where resource_id=$1 and action='review.approval_recorded'`,
+        [reviewId],
+      );
+      expect(recorded.rows[0]?.metadata).toMatchObject({
+        personSelfApproval: true,
+      });
+    }
+
+    // Agents get every grant they can have, so only the person rule is left.
+    await policy("REVIEW_DECISION", null);
+    await policy("REVIEW_SELF_APPROVAL", null);
+    await policy("REVIEW_SELF_APPROVAL", a1.id);
+    const allowedAgent = await decide(
+      await proposalBy(ownerA.headers),
+      a1.headers,
+    );
+    expect(allowedAgent.statusCode, allowedAgent.body).toBe(200);
+    await policy("REVIEW_PERSON_SELF_APPROVAL", null, "DENY");
+
+    const byOwner = await proposalBy(ownerA.headers);
+    const byAgent = await proposalBy(a1.headers);
+    for (const reviewId of [byOwner, byAgent]) {
+      const refusals = [
+        await approve(reviewId, ownerA.headers),
+        await decide(reviewId, a1.headers),
+        await decide(reviewId, a2.headers),
+      ];
+      for (const refused of refusals) {
+        expect(refused.statusCode, refused.body).toBe(403);
+        expect(refused.json().code).toBe("REVIEW_PERSON_SELF_APPROVAL_DENIED");
+      }
+      const audited = await db.pool.query<{ principal_id: string }>(
+        `select principal_id::text from audit_events
+          where resource_id=$1 and action='review.person_self_approval_denied'`,
+        [reviewId],
+      );
+      expect(audited.rows).toHaveLength(3);
+      expect(audited.rows.map((row) => row.principal_id)).toEqual(
+        expect.arrayContaining([a1.id, a2.id]),
+      );
+      const approvals = await db.pool.query(
+        "select 1 from review_approvals where review_id=$1",
+        [reviewId],
+      );
+      expect(approvals.rowCount).toBe(0);
+    }
+
+    // With the agent rule denied as well, the agent is refused by its own.
+    await policy("REVIEW_SELF_APPROVAL", a2.id, "DENY");
+    expect((await decide(byOwner, a2.headers)).json().code).toBe(
+      "REVIEW_SELF_APPROVAL_DENIED",
+    );
+
+    // Other owners approve; one of them and their agent are still one vote.
+    expect((await decide(byAgent, b1.headers)).json()).toMatchObject({
+      status: "PENDING",
+      approvalProgress: { count: 1, minimumApprovals: 2, duplicate: false },
+    });
+    expect((await approve(byAgent, ownerB.headers)).json()).toMatchObject({
+      status: "PENDING",
+      approvalProgress: { count: 1, duplicate: true },
+    });
+    const published = await approve(byAgent, ownerC.headers);
+    expect(published.statusCode, published.body).toBe(200);
+    expect(published.json()).toMatchObject({
+      status: "APPROVED",
+      approvalProgress: { count: 2, minimumApprovals: 2 },
+    });
+
+    // The author may still request changes to and reject their own proposal.
+    const changes = await requestChanges(byOwner, ownerA.headers);
+    expect(changes.statusCode, changes.body).toBe(200);
+    expect(changes.json().status).toBe("CHANGES_REQUESTED");
+    const rejected = await decide(
+      byOwner,
+      await personWebSessionHeaders(app, ownerA.headers),
+      "REJECT",
+    );
+    expect(rejected.statusCode, rejected.body).toBe(200);
+    expect(rejected.json().status).toBe("REJECTED");
+
+    // The rule names no agent, through the API or around it.
+    const perAgent = await app.inject({
+      method: "PUT",
+      url: "/v1/team-policies",
+      headers: await personWebSessionHeaders(app, adminHeaders),
+      payload: {
+        spaceId,
+        vaultId,
+        agentPrincipalId: a1.id,
+        action: "REVIEW_PERSON_SELF_APPROVAL",
+        decision: "ALLOW",
+      },
+    });
+    expect(perAgent.statusCode, perAgent.body).toBe(422);
+    expect(perAgent.json().code).toBe("GOVERNANCE_AGENT_RULE_NOT_SUPPORTED");
+    await expect(
+      db.pool.query(
+        `insert into team_governance_policies(
+           space_id,vault_id,agent_principal_id,action,decision
+         ) values($1,$2,$3,'REVIEW_PERSON_SELF_APPROVAL','ALLOW')`,
+        [spaceId, vaultId, a1.id],
+      ),
+    ).rejects.toThrow("team_governance_policies_person_rule_has_no_agent");
+    await fixture.close();
   });
 });

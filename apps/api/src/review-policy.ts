@@ -7,11 +7,7 @@ import {
   type CompilerKnowledgeProfileContext,
   type EffectiveReviewPolicy as EffectiveReviewPolicyType,
 } from "@akp/compiler";
-import {
-  REVIEW_SELF_APPROVAL_DENIED,
-  isAgentSelfApproval,
-  resolveGovernedActionDecision,
-} from "@akp/contracts";
+import { isSelfApproval, selfApprovalRefusal } from "@akp/contracts";
 import {
   resolveKnowledgeProfileBinding,
   vaultGovernancePolicyRules,
@@ -245,16 +241,16 @@ export interface ReviewApprovalResult {
   minimumApprovals: number;
   quorumReached: boolean;
   duplicate: boolean;
-  /** An agent approved its own side's proposal, as the team policy allows. */
-  agentSelfApproval: boolean;
+  /** Who approved their own side's proposal, as the team policy allows. */
+  selfApproval: "AGENT" | "PERSON" | null;
 }
 
 /**
  * Records one approval. Approvals are kept per owner: an agent's approval is
  * its owner's, so a person and their agents count once in the quorum, whatever
- * the team policy. An agent approves a proposal of its own side (written by
- * itself, its owner or another agent of that owner) only when the policy
- * REVIEW_SELF_APPROVAL allows it.
+ * the team policy. Approving a proposal of one's own side (written by the
+ * approver, its owner or another agent of that owner) needs the policy
+ * REVIEW_PERSON_SELF_APPROVAL and, for an agent, REVIEW_SELF_APPROVAL too.
  */
 export async function recordReviewApproval(
   db: Postgres,
@@ -287,8 +283,8 @@ export async function recordReviewApproval(
     );
     if (!reviewerRole) throw new Error("REVIEW_ROLE_NOT_ALLOWED");
     await assertPinnedPolicyCurrent(client, review, state);
-    const agentSelfApproval = isAgentSelfApproval({
-      approverIsAgent: input.actor.principalKind === "AGENT_PROCESS",
+    const isAgent = input.actor.principalKind === "AGENT_PROCESS";
+    const ownSide = isSelfApproval({
       approverOwnerId: input.actor.id,
       approverPrincipalId: input.actor.principalId,
       authorId: review.author_id ? String(review.author_id) : null,
@@ -296,15 +292,12 @@ export async function recordReviewApproval(
         ? String(review.author_principal_id)
         : null,
     });
-    if (
-      agentSelfApproval &&
-      resolveGovernedActionDecision(
+    if (ownSide) {
+      const refusal = selfApprovalRefusal(
         await vaultGovernancePolicyRules(client, String(review.vault_id)),
-        "REVIEW_SELF_APPROVAL",
-        input.actor.principalId,
-      ) !== "ALLOW"
-    ) {
-      throw new Error(REVIEW_SELF_APPROVAL_DENIED);
+        { isAgent, principalId: input.actor.principalId },
+      );
+      if (refusal) throw new Error(refusal);
     }
     const round = reviewRound(review);
     const headCommit = String(review.head_commit ?? "");
@@ -353,7 +346,7 @@ export async function recordReviewApproval(
       minimumApprovals: state.policy.minimumApprovals,
       quorumReached: approvalCount >= state.policy.minimumApprovals,
       duplicate: !inserted.rowCount,
-      agentSelfApproval,
+      selfApproval: !ownSide ? null : isAgent ? "AGENT" : "PERSON",
     };
   } catch (error) {
     await client.query("rollback").catch(() => undefined);

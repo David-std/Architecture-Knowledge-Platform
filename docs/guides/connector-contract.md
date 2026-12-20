@@ -169,7 +169,7 @@ AKP never pushes code, commits or branches.
 
 `GET /v1/team-policies?spaceId=…&vaultId=…` lists every governed action with its default, the stored decision and the per-agent rules; `PUT /v1/team-policies` sets one and `DELETE` returns it to the default. The console page is "Políticas del equipo" (`/admin/team-policies`). An agent rule wins over the vault rule, which wins over the default. Changes need admin over the whole vault and space, are a governance action, and are audited with the previous decision.
 
-Besides the ticket actions above, `REVIEW_DECISION` (default `DENY`) lets agent principals decide knowledge reviews in their vault, `REVIEW_SELF_APPROVAL` (default `DENY`) lets them also approve proposals of their own owner, and the space setting `PERSON_TOKEN_GOVERNANCE` (default `DENY`) lets a person's API token run governance actions; see [agent integration](agent-integration.md#what-the-team-policy-decides).
+Besides the ticket actions above, `REVIEW_DECISION` (default `DENY`) lets agent principals decide knowledge reviews in their vault, `REVIEW_SELF_APPROVAL` (default `DENY`) lets them also approve proposals of their own owner, `REVIEW_PERSON_SELF_APPROVAL` (default `ALLOW`) lets a person approve proposals they or their agents wrote, and the space setting `PERSON_TOKEN_GOVERNANCE` (default `DENY`) lets a person's API token run governance actions; see [agent integration](agent-integration.md#what-the-team-policy-decides).
 
 No policy changes four rules: no action is derived from ticket or document text, every action is audited, read and write credentials are separate, and scope checks always apply.
 

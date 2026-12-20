@@ -19,6 +19,7 @@ export type GovernedActionName =
   | "CLOSE_PULL_REQUEST"
   | "REVIEW_DECISION"
   | "REVIEW_SELF_APPROVAL"
+  | "REVIEW_PERSON_SELF_APPROVAL"
   | "PERSON_TOKEN_GOVERNANCE";
 export type GovernanceDecisionName = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
 

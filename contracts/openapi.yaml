@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.8.0
+  version: 0.9.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -2861,7 +2861,11 @@ paths:
         policy REVIEW_SELF_APPROVAL allows it (default DENY, 403
         REVIEW_SELF_APPROVAL_DENIED), an agent cannot approve a proposal
         written by itself, its owner or another agent of the same owner; it
-        may still reject it or request changes. A person and their agents
+        may still reject it or request changes. While the team policy
+        REVIEW_PERSON_SELF_APPROVAL is DENY (default ALLOW), a person cannot
+        approve a proposal written by themselves or by any of their agents,
+        and neither can those agents, even where REVIEW_SELF_APPROVAL allows
+        it (403 REVIEW_PERSON_SELF_APPROVAL_DENIED). A person and their agents
         count as one approval in the review quorum, whatever the policy.
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -5012,9 +5016,11 @@ paths:
         Set the decision for one governed action. Vault actions take a vaultId
         and optionally an agentPrincipalId (an agent rule wins over the vault
         rule, which wins over the default); PERSON_TOKEN_GOVERNANCE is a space
-        setting and takes neither. REVIEW_DECISION,
-        REVIEW_SELF_APPROVAL and PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing PERSON_TOKEN_GOVERNANCE requires
-        acknowledgeRisk. The change is audited with the previous decision.
+        setting and takes neither. REVIEW_PERSON_SELF_APPROVAL is a rule about
+        people and takes no agentPrincipalId. REVIEW_DECISION,
+        REVIEW_SELF_APPROVAL, REVIEW_PERSON_SELF_APPROVAL and
+        PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing
+        PERSON_TOKEN_GOVERNANCE requires acknowledgeRisk. The change is audited with the previous decision.
       requestBody:
         required: true
         content:
@@ -5039,7 +5045,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
+            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED, GOVERNANCE_AGENT_RULE_NOT_SUPPORTED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
             content:
               {
                 application/json:
@@ -6282,6 +6288,7 @@ components:
           CLOSE_PULL_REQUEST,
           REVIEW_DECISION,
           REVIEW_SELF_APPROVAL,
+          REVIEW_PERSON_SELF_APPROVAL,
           PERSON_TOKEN_GOVERNANCE,
         ]
     TeamPolicies:

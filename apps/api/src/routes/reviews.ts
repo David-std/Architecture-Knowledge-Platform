@@ -5,6 +5,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
+  REVIEW_PERSON_SELF_APPROVAL_DENIED,
   REVIEW_SELF_APPROVAL_DENIED,
   resolveGovernedActionDecision,
 } from "@akp/contracts";
@@ -640,7 +641,8 @@ async function canAccessReview(
 function reviewPolicyDecisionHttpStatus(code: string): 403 | 409 | null {
   if (
     code === "REVIEW_ROLE_NOT_ALLOWED" ||
-    code === REVIEW_SELF_APPROVAL_DENIED
+    code === REVIEW_SELF_APPROVAL_DENIED ||
+    code === REVIEW_PERSON_SELF_APPROVAL_DENIED
   )
     return 403;
   if (
@@ -1467,11 +1469,16 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           });
         } catch (error) {
           const code = error instanceof Error ? error.message : String(error);
-          if (code === REVIEW_SELF_APPROVAL_DENIED) {
+          if (
+            code === REVIEW_SELF_APPROVAL_DENIED ||
+            code === REVIEW_PERSON_SELF_APPROVAL_DENIED
+          ) {
             await audit(
               db,
               request,
-              "review.agent_self_approval_denied",
+              code === REVIEW_SELF_APPROVAL_DENIED
+                ? "review.agent_self_approval_denied"
+                : "review.person_self_approval_denied",
               "review",
               request.params.id,
               {
@@ -1499,7 +1506,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             minimumApprovals: approval.minimumApprovals,
             duplicate: approval.duplicate,
             reviewRound: approval.reviewRound,
-            ...(approval.agentSelfApproval ? { agentSelfApproval: true } : {}),
+            ...(approval.selfApproval === "AGENT"
+              ? { agentSelfApproval: true }
+              : {}),
+            ...(approval.selfApproval === "PERSON"
+              ? { personSelfApproval: true }
+              : {}),
           },
           String(review.space_id),
         );

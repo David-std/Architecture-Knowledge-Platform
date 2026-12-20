@@ -209,7 +209,7 @@ async function resolveTokenCredential(): Promise<GovernanceCredential | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.7.0",
+    version: "0.9.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
@@ -1190,7 +1190,7 @@ export function createMcpServer(): McpServer {
     "akp_approve_review",
     {
       description:
-        "Approve a pending review and merge its Git branch. Requires reviewer permission. Depends on the team policy: an agent principal needs the knowledge:review action and REVIEW_DECISION allowed for it (default: people only), and cannot approve a proposal written by itself, its owner or another agent of its owner unless REVIEW_SELF_APPROVAL is allowed (REVIEW_SELF_APPROVAL_DENIED); a person's API token needs PERSON_TOKEN_GOVERNANCE allowed.",
+        "Approve a pending review and merge its Git branch. Requires reviewer permission. Depends on the team policy: an agent principal needs the knowledge:review action and REVIEW_DECISION allowed for it (default: people only), and cannot approve a proposal written by itself, its owner or another agent of its owner unless REVIEW_SELF_APPROVAL is allowed (REVIEW_SELF_APPROVAL_DENIED); while the team denies REVIEW_PERSON_SELF_APPROVAL, neither a person nor any of their agents can approve a proposal that person or their agents wrote (REVIEW_PERSON_SELF_APPROVAL_DENIED); a person's API token needs PERSON_TOKEN_GOVERNANCE allowed.",
       inputSchema: {
         reviewId: z.string().guid(),
         reason: z.string().min(1),
