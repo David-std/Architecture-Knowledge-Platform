@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readdirSync,
@@ -218,5 +219,31 @@ describe("overview batch exchange", () => {
       ModelCallDeferred,
     );
     assert.equal(again.flush(), null);
+  });
+});
+
+describe("overview measurement commands", () => {
+  it("exit when they finish", () => {
+    const answers = path.join(root, "no-answers.jsonl");
+    writeFileSync(answers, "");
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        path.join(import.meta.dirname, "overview-measure.ts"),
+        "check-access",
+        // Never reached: an empty answer file needs no query.
+        "--database-url",
+        "postgres://nobody:none@127.0.0.1:1/none",
+        "--copy",
+        "--answers",
+        answers,
+      ],
+      { encoding: "utf8", timeout: 60_000 },
+    );
+    assert.equal(run.signal, null, "the command did not exit by itself");
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /"passed": true/u);
   });
 });

@@ -366,9 +366,14 @@ export function RagSettingsForm({
             {overviewStateText(overview)}
           </p>
           <p className="settings-help">
-            Coste: una llamada al modelo de la tarea «Redactor de temas (beta)»
-            por tema, solo cuando cambia su material. Cada persona ve solo las
-            frases de un informe cuyos pasajes puede leer. Sin medir.
+            Sirve para preguntas amplias sobre temas bien conectados de la base;
+            para las preguntas habituales usa el modo normal. Medido en un
+            corpus público: no respondió 17 de 36 preguntas, sobre todo las de
+            entidades poco conectadas; la calidad de las respuestas no se
+            evaluó. Coste: una llamada al modelo de la tarea «Redactor de temas
+            (beta)» por tema, solo cuando cambia su material, y respuestas con
+            unas dos veces más texto de entrada. Cada persona ve solo las frases
+            de un informe cuyos pasajes puede leer.
           </p>
         </fieldset>
 

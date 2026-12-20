@@ -162,7 +162,7 @@ permitted candidate channels                                    (@akp/retrieval-
 exact · lexical                                                 default
 vector (E5)                                                     optional, measured
 entity graph (beta)                                             optional, off; measured
-overview answers from entity themes (beta)                      optional, off; sin medir
+overview answers from entity themes (beta)                      optional, off; measured, not recommended
 typed document graph                                            impact analysis only
 code (with a project) · raw · context pack                      default; unmeasured
 temporal channel                                                optional, off

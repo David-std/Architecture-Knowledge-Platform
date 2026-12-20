@@ -1037,3 +1037,6 @@ try {
 } finally {
   await db.close();
 }
+// The in-process API keeps handles of its own (its pool, timers) after
+// close: a finished command exits instead of waiting on them.
+process.exit(process.exitCode ?? 0);

@@ -512,6 +512,25 @@ The rule is met, with about half the development effect.
 - **Federation:** kept, off unless configured. It is a reach feature: it extends a question to other nodes, and its effect on ranking has not been measured.
 - **Document communities, PageRank over documents and GLOBAL/DRIFT:** retired from retrieval, on the seventh sealed set and the [separate measurement below](#document-level-graph-modes-measured-on-their-own-s48-2026-12-20).
 
+### Overview answers from entity themes (S4.13, 2026-12-20)
+
+The OVERVIEW mode (beta) against the ordinary answer (STANDARD) on a copy of the multi-document public benchmark database: unrelated encyclopedia paragraphs with a built entity graph. The decision rule was written and hashed before any theme report or answer existed. Every model call was answered by an agent model through the batch export of `scripts/overview-measure.ts`, the same model for both modes: 199 theme reports, then 72 answers and 3 STANDARD retries.
+
+Questions: 36, generated from the entity graph before any report existed: 6 about the whole collection and 30 about one entity (the 15 most connected and 15 sampled by a seeded hash, at most one per broad theme), 8 of them asked in Spanish, chosen by a seeded hash.
+
+|                                               | OVERVIEW          | STANDARD     |
+| --------------------------------------------- | ----------------- | ------------ |
+| Abstained                                     | 17 of 36          | 1 of 36      |
+| Answer input tokens, estimated (36 questions) | 126,525           | 60,044       |
+| Model calls besides the answers               | 199 theme reports | 0            |
+| Median latency excluding the model            | about 1.25 s      | about 1.25 s |
+
+- **Verdict: not recommended.** Item 1 of the rule (OVERVIEW more comprehensive, sign test p < 0.05) cannot be met once an abstention loses on comprehensiveness, so the blind judges were not run: they could not change the outcome. Answer quality was therefore not judged. S4.13 stays a beta, off by default.
+- **Access (item 4) passed.** The access check read 71 OVERVIEW citations and 396 report statements and found 0 documents the caller could not read.
+- **Cause.** In 16 of the 17 abstentions OVERVIEW found no theme: the anchor entity is in no theme, because a theme needs facts from at least two documents, or only in themes beyond the cap of 200 reports per knowledge base.
+- **Where it answered.** 5 of 6 whole-collection questions, 12 of the 15 most connected anchors and 2 of the 15 sampled anchors.
+- **Limits.** One synthetic corpus of unrelated encyclopedia paragraphs, 36 questions, and anchored questions that deliberately test coverage.
+
 ### Document-level graph modes measured on their own (S4.8, 2026-12-20)
 
 **Why.** The seventh sealed set covered the link graph and DRIFT communities. GLOBAL communities and PageRank over documents had not been measured separately, so they were run before removing them.
