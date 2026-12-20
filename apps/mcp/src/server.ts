@@ -205,7 +205,7 @@ function resolveTokenCredential(): Promise<GovernanceCredential | null> {
 export function createMcpServer(): McpServer {
   const server = new McpServer({
     name: "architecture-knowledge-platform",
-    version: "0.4.0",
+    version: "0.5.0",
   });
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
@@ -1309,7 +1309,7 @@ export function createMcpServer(): McpServer {
     "akp_list_ticket_write_intents",
     {
       description:
-        "List governed Jira/Linear ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue.",
+        "List governed Jira/Linear ticket write intents for one vault (operator admin): planned comments, transitions and closes with their policy decision, approval, conflict check, exact provider request without credentials and outcome. Use status=PENDING_APPROVAL for the approval queue; a person approves or rejects intents in the Web console.",
       inputSchema: {
         spaceId: z.string().guid(),
         vaultId: z.string().guid(),
@@ -1342,28 +1342,6 @@ export function createMcpServer(): McpServer {
       });
       return textResult(await api(`/v1/ticket-write-back/intents?${query}`));
     },
-  );
-
-  server.registerTool(
-    "akp_decide_ticket_write_intent",
-    {
-      description:
-        "Approve or reject a pending ticket write intent. The API accepts only a human principal with admin over the whole vault; an agent cannot approve its own ticket write.",
-      inputSchema: {
-        intentId: z.string().guid(),
-        decision: z.enum(["APPROVE", "REJECT"]),
-        reason: z.string().trim().min(1).max(2000),
-        idempotencyKey: z.string().min(8).max(200),
-      },
-    },
-    async ({ intentId, decision, reason, idempotencyKey }) =>
-      textResult(
-        await writeApi(
-          `/v1/ticket-write-back/intents/${encodeURIComponent(intentId)}/decision`,
-          idempotencyKey,
-          { decision, reason },
-        ),
-      ),
   );
 
   return server;

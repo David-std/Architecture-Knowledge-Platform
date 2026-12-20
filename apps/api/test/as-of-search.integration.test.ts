@@ -10,6 +10,7 @@ import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 /**
  * As-of search (ADR 0007, phase 1): after a document changes and another is
@@ -102,7 +103,9 @@ async function publish(changePath: string, content: string): Promise<string> {
   const approval = await app.inject({
     method: "POST",
     url: `/v1/reviews/${(proposal.json() as { reviewId: string }).reviewId}/decision`,
-    headers: { authorization: `Bearer ${reviewerToken}` },
+    headers: await personWebSessionHeaders(app, {
+      authorization: `Bearer ${reviewerToken}`,
+    }),
     payload: { decision: "APPROVE", reason: "as-of test" },
   });
   expect(approval.statusCode, approval.body).toBe(200);
@@ -302,7 +305,8 @@ beforeAll(async () => {
     ),
   );
   await drain("as-of-second");
-});
+  // Seven publications through a signed-in reviewer and two index drains.
+}, 120_000);
 
 afterAll(async () => {
   if (app) await app.close();

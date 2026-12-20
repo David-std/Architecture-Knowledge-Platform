@@ -44,7 +44,6 @@ export const GOVERNANCE_TOOL_ACTIONS: Readonly<
   akp_reindex: "index:rebuild",
   akp_run_eval: "eval:run",
   akp_benchmark_retrieval: "eval:benchmark",
-  akp_decide_ticket_write_intent: "ticket-write:decide",
 });
 
 const GOVERNANCE_ROUTES: ReadonlyArray<

@@ -13,14 +13,19 @@ flowchart BT
   Indexing["@akp/indexing"] --> Retrieval
   Indexing --> Postgres
   VaultImporter["@akp/vault-importer"] --> Indexing
+  RetrievalEngine["@akp/retrieval-engine"] --> Retrieval
+  RetrievalEngine --> Postgres
+  RetrievalEngine --> GitStore["@akp/git-store"]
+  RetrievalEngine --> Contracts
   API["apps/api"] --> Application
+  API --> RetrievalEngine
   API --> Retrieval
   API --> Postgres
   Worker["apps/worker"] --> Compiler
   Worker --> Postgres
 ```
 
-The diagram is a **selected subset** of actual import dependencies, not a complete ownership or execution map. The MCP runtime communicates with the API via HTTP while importing application/contracts modules locally. The CLI currently imports PostgreSQL and vault-importer directly for operational tasks; its status as a "thin API client" is a **known architectural mismatch** to be migrated rather than hidden in diagrams. The Web communicates with the API over HTTP.
+The diagram is a **selected subset** of actual import dependencies, not a complete ownership or execution map. The MCP runtime communicates with the API over HTTP and imports only `@akp/contracts` and `@akp/observability` locally. The `akp` CLI is an API client; node operations that need the database itself (migrations, token bootstrap, passwords, vault import, doctor) are in `akp-operator` (`apps/cli/src/operator`), which imports `@akp/postgres`, `@akp/git-store` and `@akp/vault-importer`. The Web communicates with the API over HTTP. Retrieval orchestration lives in `@akp/retrieval-engine`; `apps/api` keeps authentication, the authorized scope, the post-inference and packet revision checks and response shaping.
 
 `dependency-cruiser.cjs` checks source imports; `scripts/validate-module-boundaries.mjs` checks declared internal package graph, cycles, missing packages and pure-module restrictions; `scripts/validate-import-surfaces.mjs` checks declared public subpath exports and prohibits relative cross-module production imports. All run via `pnpm boundaries`. The [S0 inventory](s0-architecture-inventory.md) records known large modules and possible dead exports; gates do not prove semantic business ownership.
 

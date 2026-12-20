@@ -48,7 +48,7 @@ The browser walks the promotion and the next session (step J3). A run with two l
 | Quality findings are triaged by a person                                 | Controles de calidad (`/admin/assurance`)   | Browser: step 9                                                                                                                            |
 | An operator revokes an agent; its token stops working everywhere         | Equipo (`/admin/team`): "Revocar agente"    | Browser: step "J4 operator revokes an agent in the Web" (session state, claims and search refuse the token); API: `workspace-coordination` |
 
-**Gap:** the team page's revocation section and button still read in English.
+The team page's revocation section ("Credenciales y revocación") and its button ("Revocar agente") read in Spanish (checked 2026-12-19).
 
 ## As of a date
 
