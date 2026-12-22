@@ -208,10 +208,10 @@ export default async function SessionObjectPage({
   const query = await searchParams;
   const [state, refsResponse, providerResponse, me] = await Promise.all([
     akpPage<SessionState>(`/v1/sessions/${encodeURIComponent(id)}/state`),
-    akp<{ refs: ExternalRef[] }>(
+    akpPage<{ refs: ExternalRef[] }>(
       `/v1/sessions/${encodeURIComponent(id)}/external-refs`,
     ),
-    akp<{ objects: ProviderObject[] }>(
+    akpPage<{ objects: ProviderObject[] }>(
       `/v1/sessions/${encodeURIComponent(id)}/provider-objects?limit=50`,
     ),
     akp<OperatorMe>("/v1/operator/me"),

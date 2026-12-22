@@ -2407,6 +2407,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/validation-issues.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/validation-issues.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/vault-scope.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

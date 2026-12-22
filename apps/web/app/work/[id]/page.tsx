@@ -150,16 +150,16 @@ export default async function WorkObjectPage({
 
   const [refsResponse, activityResponse, state, decisionsResponse] =
     await Promise.all([
-      akp<{ refs: ExternalRef[] }>(
+      akpPage<{ refs: ExternalRef[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/external-refs`,
       ),
-      akp<{ events: Activity[] }>(
+      akpPage<{ events: Activity[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/activity?objectRefId=${encodeURIComponent(id)}&limit=200`,
       ),
       akpPage<SessionState>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/state`,
       ),
-      akp<{ decisions: Decision[] }>(
+      akpPage<{ decisions: Decision[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/decisions?objectRefId=${encodeURIComponent(id)}`,
       ),
     ]);

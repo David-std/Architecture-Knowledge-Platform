@@ -236,7 +236,9 @@ export default async function DecisionPage({
     akpPage<DecisionSnapshot>(
       `/v1/sessions/${encodeURIComponent(sessionId)}/decisions/${encodeURIComponent(decisionId)}`,
     ),
-    akp<SessionState>(`/v1/sessions/${encodeURIComponent(sessionId)}/state`),
+    akpPage<SessionState>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/state`,
+    ),
     akp<OperatorMe>("/v1/operator/me"),
   ]);
   const { candidate, alternatives, objections, consultations } = snapshot;

@@ -1,3 +1,4 @@
+import { issueText } from "../../../lib/validation-issues";
 import { RawData } from "../../components/raw-data";
 import {
   Notice,
@@ -161,13 +162,17 @@ export function ReviewDetails({
               {issues.map((issue, index) => (
                 <Row
                   key={index}
-                  title={technical(issue.message ?? issue.code)}
+                  title={issueText(issue)}
                   status={severity(issue.severity)}
                   detail={
                     <TechDetails
                       items={[
                         ["Ruta", issue.path ? technical(issue.path) : null],
                         ["Código", issue.code ? technical(issue.code) : null],
+                        [
+                          "Aviso original",
+                          issue.message ? technical(issue.message) : null,
+                        ],
                       ]}
                     />
                   }
