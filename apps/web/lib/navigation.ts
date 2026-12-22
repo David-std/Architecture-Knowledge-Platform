@@ -1,89 +1,120 @@
+/** Destinations grouped by the task they serve, not by subsystem. */
 export const navigation = [
   {
     id: "work",
     label: "Trabajo",
-    links: [
-      { href: "/", label: "Inicio" },
-      { href: "/getting-started", label: "Primeros pasos" },
-      { href: "/reviews", label: "Revisiones" },
-      { href: "/decisions", label: "Decisiones" },
-      { href: "/agents", label: "Mis agentes" },
+    home: "/",
+    groups: [
+      {
+        label: "Lo que te toca",
+        links: [
+          { href: "/", label: "Inicio" },
+          { href: "/reviews", label: "Revisiones" },
+          { href: "/decisions", label: "Decisiones" },
+        ],
+      },
+      {
+        label: "Agentes y ayuda",
+        links: [
+          { href: "/agents", label: "Mis agentes" },
+          { href: "/getting-started", label: "Primeros pasos" },
+        ],
+      },
     ],
   },
   {
     id: "knowledge",
     label: "Conocimiento",
-    links: [
-      { href: "/ask", label: "Preguntar" },
-      { href: "/knowledge-bases", label: "Bases de conocimiento" },
-      { href: "/search", label: "Buscar" },
-      { href: "/sources", label: "Fuentes" },
-      { href: "/graph", label: "Grafo" },
-      { href: "/author", label: "Proponer conocimiento" },
-    ],
-  },
-  {
-    id: "processes",
-    label: "Procesos",
-    links: [
-      { href: "/jobs", label: "Ingestas y trabajos" },
-      { href: "/ingest", label: "Añadir fuentes" },
-      { href: "/evals", label: "Evaluaciones" },
+    home: "/ask",
+    groups: [
+      {
+        label: "Consultar",
+        links: [
+          { href: "/ask", label: "Preguntar" },
+          { href: "/search", label: "Buscar" },
+          { href: "/graph", label: "Relaciones" },
+        ],
+      },
+      {
+        label: "Contenido",
+        links: [
+          { href: "/knowledge-bases", label: "Bases de conocimiento" },
+          { href: "/sources", label: "Fuentes" },
+          { href: "/author", label: "Proponer conocimiento" },
+        ],
+      },
+      {
+        label: "Incorporar",
+        links: [
+          { href: "/ingest", label: "Añadir fuentes" },
+          { href: "/jobs", label: "Procesamiento" },
+        ],
+      },
     ],
   },
   {
     id: "admin",
-    label: "Administración",
-    links: [
-      { href: "/admin/team", label: "Equipo" },
-      { href: "/admin/spaces", label: "Espacios" },
-      { href: "/admin/models", label: "Modelos" },
-      { href: "/admin/profiles", label: "Perfiles" },
-      { href: "/admin/connectors", label: "Conectores" },
-      { href: "/admin/team-policies", label: "Políticas del equipo" },
-      { href: "/admin/ticket-write-back", label: "Escritura en tickets" },
-      { href: "/admin/assurance", label: "Controles de calidad" },
-      { href: "/admin/health", label: "Salud" },
-      { href: "/admin/audit", label: "Auditoría" },
+    label: "Administrar",
+    home: "/admin/team",
+    groups: [
+      {
+        label: "Personas y permisos",
+        links: [
+          { href: "/admin/team", label: "Equipo" },
+          { href: "/admin/team-policies", label: "Políticas del equipo" },
+          { href: "/admin/spaces", label: "Espacios" },
+        ],
+      },
+      {
+        label: "Estado y calidad",
+        links: [
+          { href: "/admin/health", label: "Salud" },
+          { href: "/admin/assurance", label: "Controles de calidad" },
+          { href: "/evals", label: "Evaluaciones" },
+          { href: "/admin/audit", label: "Auditoría" },
+        ],
+      },
+      {
+        label: "Modelos y conexiones",
+        links: [
+          { href: "/admin/models", label: "Modelos" },
+          { href: "/admin/profiles", label: "Perfiles" },
+          { href: "/admin/connectors", label: "Conectores" },
+          { href: "/admin/ticket-write-back", label: "Escritura en tickets" },
+        ],
+      },
     ],
   },
 ] as const;
 
-export type NavigationArea = (typeof navigation)[number]["id"];
-type NavigationLink = { href: string; label: string };
-
-const allLinks: NavigationLink[] = navigation.flatMap((area) =>
-  area.links.map((link) => ({ href: link.href, label: link.label })),
+const links = navigation.flatMap((area) =>
+  area.groups.flatMap((group) =>
+    group.links.map((link) => ({ ...link, area: area.id })),
+  ),
 );
 
-export function areaForPath(pathname: string): NavigationArea | null {
-  if (pathname === "/login") return null;
-  if (pathname === "/") return "work";
-  if (
-    /^\/(getting-started|reviews|decisions|agents|work|services|sessions)(\/|$)/.test(
-      pathname,
-    )
-  )
-    return "work";
-  if (
-    /^\/(ask|knowledge-bases|search|sources|graph|author|documents|knowledge)(\/|$)/.test(
-      pathname,
-    )
-  )
-    return "knowledge";
-  if (/^\/(jobs|ingest|evals)(\/|$)/.test(pathname)) return "processes";
-  if (pathname.startsWith("/admin/")) return "admin";
+const within = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : `${pathname}/`.startsWith(`${href}/`);
+
+export function areaForPath(pathname: string): string | null {
+  const direct = links.find((link) => within(pathname, link.href));
+  if (direct) return direct.area;
+  if (/^\/(work|services|sessions)(\/|$)/.test(pathname)) return "work";
+  if (/^\/(documents|knowledge)(\/|$)/.test(pathname)) return "knowledge";
   return null;
 }
 
-export function parentForPath(pathname: string): NavigationLink | null {
-  if (pathname === "/" || pathname === "/login") return null;
-  const direct = allLinks.find((link) => pathname === link.href);
-  if (direct) return null;
-  const parent = allLinks.find(
-    (link) => pathname.startsWith(`${link.href}/`) && link.href !== "/",
+/** The list a detail page belongs to; null on the lists themselves. */
+export function parentForPath(
+  pathname: string,
+): { href: string; label: string } | null {
+  const parent = links.find(
+    (link) =>
+      link.href !== "/" &&
+      pathname !== link.href &&
+      within(pathname, link.href),
   );
-  if (parent) return parent;
+  if (parent) return { href: parent.href, label: parent.label };
   if (/^\/(work|services|sessions)(\/|$)/.test(pathname))
     return { href: "/", label: "Inicio" };
   if (/^\/(documents|knowledge)(\/|$)/.test(pathname))

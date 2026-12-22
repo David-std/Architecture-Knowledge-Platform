@@ -49,6 +49,20 @@ export function codeLabel(code: string | null | undefined): string {
   return Object.hasOwn(LABELS, code) ? LABELS[code]! : code;
 }
 
+const ROLES: Readonly<Record<string, string>> = {
+  VIEWER: "Lectura",
+  CONTRIBUTOR: "Colaboración",
+  CURATOR: "Curación",
+  REVIEWER: "Revisión",
+  ARCHITECT: "Arquitectura",
+  ADMIN: "Administración",
+};
+
+/** The name of a role; its permissions are decided by the API, not here. */
+export function roleLabel(role: string): string {
+  return Object.hasOwn(ROLES, role) ? ROLES[role]! : role;
+}
+
 /** A date and time in Spanish, in UTC so server and browser agree. */
 export function dateTimeLabel(value: string | null | undefined): string {
   if (!value) return "—";

@@ -1,0 +1,318 @@
+/* Navigation shell: a dark rail with the three areas, a panel with the
+   destinations of the current one, and the working plane. */
+.shell {
+  display: grid;
+  grid-template-columns: 92px 236px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.shell-rail,
+.shell-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.shell-rail {
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-2);
+  background: var(--rail);
+}
+.shell-mark {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius);
+}
+.shell-area {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 10px 0 8px;
+  border-radius: var(--radius);
+  color: var(--rail-text);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.shell-area:hover {
+  color: var(--rail-text-active);
+  background: rgba(255, 255, 255, 0.06);
+}
+.shell-area[aria-current] {
+  color: var(--rail-text-active);
+  background: rgba(255, 255, 255, 0.13);
+}
+.shell-rail :focus-visible {
+  outline-color: #ffffff;
+}
+.shell-panel {
+  padding: var(--space-4) var(--space-3);
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.shell-area-title {
+  margin: 0;
+  padding: 0 var(--space-2);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.shell-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  margin: var(--space-2) 0 var(--space-4);
+  padding: 0 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.shell-search:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.shell-search kbd {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+.shell-group {
+  margin-bottom: var(--space-4);
+}
+.shell-group h2 {
+  margin: 0 0 var(--space-1);
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.shell-link {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.shell-link:hover {
+  color: var(--text);
+  background: rgba(35, 31, 27, 0.05);
+}
+.shell-link[aria-current] {
+  color: var(--text);
+  background: var(--selected);
+  font-weight: 650;
+}
+.shell-account {
+  position: relative;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hover);
+}
+.shell-account-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.shell-account-button:hover {
+  background: rgba(35, 31, 27, 0.05);
+}
+.shell-account-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--type-small);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.shell-account-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-account-text small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.shell-account-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  padding: var(--space-1);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.shell-account-menu a,
+.shell-account-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: var(--type-small);
+  font-weight: 500;
+  text-align: left;
+}
+.shell-account-menu p {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.shell-account-menu a:hover,
+.shell-account-menu button:hover {
+  background: var(--surface-hover);
+}
+.shell-content {
+  min-width: 0;
+  padding: var(--space-5) clamp(20px, 4vw, 56px) 72px;
+}
+.shell-content > #main-content {
+  max-width: var(--page);
+  outline: none;
+}
+.shell-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-bottom: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.shell-topbar {
+  display: none;
+}
+.shell-auth {
+  min-height: 100vh;
+}
+.skip-link {
+  position: fixed;
+  z-index: 1000;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: #ffffff;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  color: #ffffff;
+  transform: none;
+}
+
+.shell-dialog {
+  width: min(360px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: var(--space-4);
+  border: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+.shell-dialog::backdrop {
+  background: rgba(35, 31, 27, 0.5);
+}
+.shell-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+.shell-dialog-area {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-hover);
+}
+.shell-dialog-area > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.shell-dialog .shell-link {
+  min-height: 44px;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    display: block;
+  }
+  .shell-rail,
+  .shell-panel {
+    display: none;
+  }
+  .shell-topbar {
+    position: sticky;
+    z-index: 50;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 56px;
+    padding: 0 var(--space-4);
+    background: var(--rail);
+    color: #ffffff;
+  }
+  .shell-topbar .shell-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    color: #ffffff;
+    font-weight: 700;
+  }
+  .shell-topbar a:not(.shell-brand),
+  .shell-topbar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: var(--radius);
+    background: none;
+    color: #ffffff;
+    font-size: var(--type-small);
+    font-weight: 600;
+  }
+  .shell-topbar :focus-visible {
+    outline-color: #ffffff;
+  }
+  .shell-content {
+    padding: var(--space-5) var(--space-4) 64px;
+  }
+}

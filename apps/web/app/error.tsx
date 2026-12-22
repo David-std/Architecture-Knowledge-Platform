@@ -1,5 +1,18 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect } from "react";
+import { Notice, PageHeader, TechDetails } from "./components/ui";
+
+const RELOADED_AT = "akp-reloaded-at";
+
+/** The console was updated while this tab was open: its files are gone. */
+function isStaleTab(error: Error): boolean {
+  return /ChunkLoadError|Failed to load chunk|Failed to find Server Action/u.test(
+    `${error.name} ${error.message}`,
+  );
+}
+
 export default function ErrorBoundary({
   error,
   reset,
@@ -7,21 +20,50 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const stale = isStaleTab(error);
+
+  useEffect(() => {
+    if (!stale) return;
+    try {
+      // One automatic reload a minute at most, so a real fault stays visible.
+      const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
+      if (Date.now() - last < 60_000) return;
+      sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+    } catch {
+      return;
+    }
+    window.location.reload();
+  }, [stale]);
+
   return (
     <main>
-      <h1>No se pudo cargar esta vista</h1>
-      <section className="card" role="alert">
+      <PageHeader title="No se pudo cargar esta página" />
+      <Notice tone="critical" role="alert">
         <p>
-          La operación falló y la vista no reutilizará datos anteriores como si
-          fueran actuales.
+          {stale
+            ? "AKP se actualizó mientras tenías esta pestaña abierta. Recárgala para seguir."
+            : "El servidor no respondió como se esperaba. Tus datos guardados no han cambiado y aquí no se muestra información antigua."}
         </p>
-        <p className="muted">
-          {error.digest ? `Referencia: ${error.digest}` : "Error de lectura."}
-        </p>
-        <button type="button" onClick={reset}>
-          Reintentar
+      </Notice>
+      <div className="actions">
+        <button
+          type="button"
+          className="button-primary"
+          onClick={() => (stale ? window.location.reload() : reset())}
+        >
+          {stale ? "Recargar" : "Reintentar"}
         </button>
-      </section>
+        <Link className="button" href="/">
+          Ir a Inicio
+        </Link>
+        <Link className="button" href="/admin/health">
+          Ver el estado del sistema
+        </Link>
+      </div>
+      <TechDetails
+        summary="Referencia para soporte"
+        items={[["Referencia", error.digest]]}
+      />
     </main>
   );
 }

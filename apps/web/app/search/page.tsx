@@ -1,14 +1,22 @@
-import { noAnswerText } from "../../lib/labels";
-import { asOfFromDate, asOfLabel } from "../../lib/answer";
 import Link from "next/link";
+import {
+  Authority,
+  Empty,
+  Notice,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../components/ui";
+import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
 import { akp, akpOptional } from "../../lib/api";
-import { InfoTooltip } from "../components/info-tooltip";
-import { onePerDocument, searchResultPresentation } from "./search-result";
+import { noAnswerText } from "../../lib/labels";
 import {
   scopedSearchRequest,
   selectVault,
   type VaultOption,
 } from "../../lib/vault-scope";
+import { onePerDocument, searchResultPresentation } from "./search-result";
 
 const intents = [
   "EXACT_LOOKUP",
@@ -29,7 +37,7 @@ const intentLabels: Record<(typeof intents)[number], string> = {
   WORKFLOW_EXECUTION: "Encontrar pasos de un proceso",
   SOURCE_VERIFICATION: "Verificar una afirmación contra sus fuentes",
   PROJECT_CODE: "Buscar contexto de código",
-  GLOBAL_SYNTHESIS: "Reunir contexto amplio del vault",
+  GLOBAL_SYNTHESIS: "Reunir contexto amplio de la base",
   IMPACT_ANALYSIS: "Explorar impacto y dependencias",
   NO_RETRIEVAL_REQUIRED: "No recuperar conocimiento",
 };
@@ -144,18 +152,113 @@ interface ContextPacket {
 }
 
 function evidenceLocatorLabel(locator: Record<string, unknown>): string {
-  const parts = [
-    locator.kind ? String(locator.kind) : "evidence",
-    typeof locator.page === "number" ? `p.${locator.page}` : null,
-    typeof locator.sheet === "string" ? `sheet ${locator.sheet}` : null,
-    typeof locator.startLine === "number"
-      ? `lines ${locator.startLine}-${String(locator.endLine ?? "?")}`
-      : null,
-    typeof locator.startMs === "number"
-      ? `${locator.startMs}-${String(locator.endMs ?? "?")} ms`
-      : null,
-  ].filter(Boolean);
-  return parts.join(" · ");
+  if (typeof locator.page === "number") return `página ${locator.page}`;
+  if (typeof locator.sheet === "string") return `hoja ${locator.sheet}`;
+  if (typeof locator.startLine === "number")
+    return `líneas ${locator.startLine} a ${String(locator.endLine ?? "?")}`;
+  if (typeof locator.startMs === "number")
+    return `segundo ${Math.round(locator.startMs / 1000)}`;
+  return "documento completo";
+}
+
+const isReviewed = (trust: string) =>
+  ["ATTESTED", "HUMAN_REVIEWED"].includes(trust);
+
+function Result({
+  hit,
+  evidence,
+  unconfirmed = false,
+}: {
+  hit: SearchHit;
+  evidence?: EvidenceProjection | null | undefined;
+  unconfirmed?: boolean;
+}) {
+  const sources = evidence?.evidence ?? [];
+  const locators = evidence?.locators ?? [];
+  return (
+    <li className="result">
+      <h3>
+        <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
+      </h3>
+      <p className="result-text">{hit.excerpt}</p>
+      <p className="result-state">
+        <Authority
+          kind={isReviewed(hit.trust) ? "approved" : "draft"}
+          label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+        />
+        {unconfirmed ? <Status tone="attention">Sin confirmar</Status> : null}
+        {hit.lifecycle !== "ACTIVE" ? (
+          <Status tone="critical">Ya no está vigente</Status>
+        ) : hit.refreshStatus === "CURRENT" ? (
+          <Status tone="ok">Vigente</Status>
+        ) : (
+          <Status tone="attention">Puede estar anticuado</Status>
+        )}
+      </p>
+      {sources.length || locators.length ? (
+        <p className="result-sources">
+          Respaldado por{" "}
+          {sources.map((source) => (
+            <Link key={source.id} href={`/documents/${source.id}`}>
+              {source.title || source.path}
+            </Link>
+          ))}
+          {locators.map((locator) => (
+            <Link
+              key={locator.id}
+              href={`/sources/${locator.source_id}?evidencia=${encodeURIComponent(locator.id)}#documento-original`}
+            >
+              {locator.source_title || "documento original"},{" "}
+              {evidenceLocatorLabel(locator.locator)}
+            </Link>
+          ))}
+        </p>
+      ) : (
+        <p className="result-sources">
+          No tiene una fuente enlazada que lo respalde.
+        </p>
+      )}
+      <TechDetails
+        summary="Por qué aparece"
+        items={[
+          ["Documento", hit.documentId],
+          ["Referencias", hit.citations.join(", ")],
+        ]}
+      >
+        <p className="muted">
+          Puntuación {hit.score.toFixed(4)}, tipo {hit.type}, confianza{" "}
+          {hit.trust}, estado {hit.lifecycle}, vigencia {hit.refreshStatus}.
+        </p>
+        {hit.fusionContributions?.length ? (
+          <table className="stack-table">
+            <thead>
+              <tr>
+                <th>Canal</th>
+                <th>Puesto</th>
+                <th>Peso</th>
+                <th>Motivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hit.fusionContributions.map((contribution, index) => (
+                <tr key={`${contribution.channel}-${index}`}>
+                  <td data-label="Canal">{contribution.channel}</td>
+                  <td data-label="Puesto">{contribution.rank}</td>
+                  <td data-label="Peso">{contribution.channelWeight}</td>
+                  <td data-label="Motivo">
+                    <code>{contribution.reason}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {hit.warnings?.length ? (
+          <p className="muted">Avisos: {hit.warnings.join(", ")}</p>
+        ) : null}
+      </TechDetails>
+    </li>
+  );
 }
 
 function tokenSummary(packet: ContextPacket): string {
@@ -252,472 +355,250 @@ export default async function SearchPage({
     : [];
   const evidenceByDocument = new Map(evidenceEntries);
 
+  const limits = [...(packet?.gaps ?? []), ...(packet?.conflicts ?? [])];
+  const reasoning = packet?.retrievalConfiguration?.reasoning;
+  const advanced = Boolean(
+    requestedIntent || requestedReasoningMode === "PLAN" || params.asOfDate,
+  );
+
   return (
     <main>
-      <p className="muted">
-        Encuentra documentos y pasajes a los que tienes acceso. Para una
-        respuesta redactada con citas, usa Preguntar.
-      </p>
-      <h1>Encontrar fuentes</h1>
-      <form className="card search-form-card">
-        <div className="search-form-grid">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Base de conocimiento
-              <InfoTooltip text="Base en la que se busca." />
-            </span>
+      <PageHeader
+        title="Buscar"
+        description={
+          query ? null : (
+            <>
+              Encuentra documentos y pasajes a los que tienes acceso. Para una
+              respuesta redactada con citas, usa{" "}
+              <Link href="/ask">Preguntar</Link>.
+            </>
+          )
+        }
+      />
+      <form className="search-form">
+        <div className="search-line">
+          <label className="visually-hidden" htmlFor="search-q">
+            Qué buscas
+          </label>
+          <input
+            id="search-q"
+            name="q"
+            type="search"
+            defaultValue={query}
+            placeholder="Una pregunta, unas palabras o el identificador de un documento"
+          />
+          <button type="submit" className="button-primary">
+            Buscar
+          </button>
+        </div>
+        <div className="search-options">
+          <label htmlFor="search-base">
+            Base
             <select
+              id="search-base"
               name="vaultId"
               defaultValue={selected?.id ?? ""}
               required
-              className="form-select"
             >
               <option value="">Elige una base</option>
               {(registry.vaults ?? []).map((vault) => (
                 <option key={vault.id} value={vault.id}>
-                  {vault.name} ({vault.vault_key})
+                  {vault.name}
                 </option>
               ))}
             </select>
           </label>
-          <details className="search-advanced-control">
-            <summary>Opciones avanzadas de búsqueda</summary>
-            <label className="form-field-label">
-              <span className="form-label-title">Tipo de consulta</span>
-              <select
-                name="intent"
-                defaultValue={requestedIntent ?? ""}
-                className="form-select"
-              >
-                <option value="">Detección automática</option>
-                {intents.map((intent) => (
-                  <option key={intent} value={intent}>
-                    {intentLabels[intent]}
+          <details open={advanced}>
+            <summary>Más opciones</summary>
+            <div className="search-advanced">
+              <label>
+                Qué necesitas
+                <select name="intent" defaultValue={requestedIntent ?? ""}>
+                  <option value="">Detectarlo automáticamente</option>
+                  {intents.map((intent) => (
+                    <option key={intent} value={intent}>
+                      {intentLabels[intent]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Modo de búsqueda
+                <select
+                  name="reasoningMode"
+                  defaultValue={requestedReasoningMode}
+                >
+                  <option value="DIRECT">Directa</option>
+                  <option value="PLAN">
+                    Por pasos, con vuelta a la directa si falla
                   </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field-label">
-              <span className="form-label-title">Modo de búsqueda</span>
-              <select
-                name="reasoningMode"
-                defaultValue={requestedReasoningMode}
-                className="form-select"
-              >
-                <option value="DIRECT">Directa</option>
-                <option value="PLAN">
-                  Por pasos, con vuelta a la directa si falla
-                </option>
-              </select>
-            </label>
-            <label className="form-field-label">
-              <span className="form-label-title">Según lo aprobado al</span>
-              <input
-                type="date"
-                name="asOfDate"
-                defaultValue={params.asOfDate ?? ""}
-                max={new Date().toISOString().slice(0, 10)}
-                className="form-select"
-                aria-describedby="search-as-of-help"
-              />
-              <small id="search-as-of-help">
-                Vacío: el conocimiento de hoy.
-              </small>
-            </label>
-          </details>
-        </div>
-        <div className="search-input-block">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Qué buscas
-              <InfoTooltip text="Una pregunta, unas palabras o el identificador exacto de un documento (por ejemplo, RULE-AUTH-001)." />
-            </span>
-            <div className="search-input-row">
-              <input
-                name="q"
-                defaultValue={query}
-                placeholder="Pregunta, palabras o identificador"
-                aria-label="Consulta"
-                className="search-query-input"
-              />
-              <button
-                type="submit"
-                className="action-button-primary search-submit-btn"
-              >
-                Buscar
-              </button>
+                </select>
+              </label>
+              <label>
+                Según lo aprobado al
+                <input
+                  type="date"
+                  name="asOfDate"
+                  defaultValue={params.asOfDate ?? ""}
+                  max={new Date().toISOString().slice(0, 10)}
+                  aria-describedby="search-as-of-help"
+                />
+                <small id="search-as-of-help">
+                  Vacío: el conocimiento de hoy.
+                </small>
+              </label>
             </div>
-          </label>
-          <small className="muted form-field-example">
-            Ejemplo: «¿Cuántas veces se reintenta una entrega?» o{" "}
-            <code>RULE-EVENT-001</code>
-          </small>
+          </details>
         </div>
       </form>
 
       {query && !selected ? (
-        <div className="card" role="alert">
-          La consulta no se ejecutó: {selection.status}.
-        </div>
-      ) : null}
-
-      {asOfBeforeHistory ? (
-        <p className="card" role="status" style={{ marginTop: 16 }}>
-          No había conocimiento aprobado en esta base el {asOfLabel(asOf!)}.
-          Elige una fecha posterior.
-        </p>
-      ) : null}
-
-      {result?.asOf ? (
-        <p className="card" role="note" style={{ marginTop: 16 }}>
-          Resultados según el conocimiento aprobado al{" "}
-          {asOfLabel(result.asOf.requested)} (revisión{" "}
-          <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
-          {asOfLabel(result.asOf.committedAt)}).
-        </p>
-      ) : null}
-
-      {result && !result.noAnswer ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>
-            {result.hits.length ? "Fuentes encontradas" : "Sin coincidencias"}
-          </h2>
+        <Notice tone="attention" role="alert">
           <p>
-            {result.degraded
-              ? "La búsqueda fue parcial: alguna parte del índice no estaba disponible. Revisa los límites antes de usar estas fuentes."
-              : "Ordenadas por parecido con tu búsqueda. El orden no indica que estén aprobadas ni que respondan."}
+            No se buscó nada: elige primero una base a la que tengas acceso.
           </p>
-        </section>
+        </Notice>
+      ) : null}
+      {asOfBeforeHistory ? (
+        <Notice role="status">
+          <p>
+            No había conocimiento aprobado en esta base el {asOfLabel(asOf!)}.
+            Elige una fecha posterior.
+          </p>
+        </Notice>
+      ) : null}
+      {result?.asOf ? (
+        <Notice>
+          <p>
+            Resultados según el conocimiento aprobado al{" "}
+            {asOfLabel(result.asOf.requested)} (revisión{" "}
+            <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
+            {asOfLabel(result.asOf.committedAt)}).
+          </p>
+        </Notice>
+      ) : null}
+      {result?.degraded && !result.noAnswer ? (
+        <Notice tone="attention" role="status">
+          <p>
+            La búsqueda fue parcial: alguna parte del índice no estaba
+            disponible y puede faltar algún resultado.
+          </p>
+        </Notice>
       ) : null}
 
-      {result ? (
-        <details className="card" style={{ marginTop: 16 }}>
-          <summary>Ver el diagnóstico técnico de la búsqueda</summary>
-          <div className="grid" style={{ marginTop: 12 }}>
-            <div className="card">
-              <span className="muted">Consulta</span>
-              <p>{query}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Tipo de consulta</span>
-              <p>{result.intent}</p>
-              <small>
-                {requestedIntent
-                  ? `Solicitado: ${requestedIntent}`
-                  : "Detectado automáticamente"}
-              </small>
-            </div>
-            <div className="card">
-              <span className="muted">Canales usados</span>
-              <p>{result.channels.join(" · ") || "—"}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Estado técnico</span>
-              <p>{result.degraded ? "Parcial" : "Completo"}</p>
-              <small>
-                {result.warnings.join(" · ") || "Sin degradaciones"}
-              </small>
-            </div>
-          </div>
-        </details>
+      {result?.hits.length ? (
+        <Section
+          id="search-results"
+          title={`${result.hits.length} ${result.hits.length === 1 ? "documento encontrado" : "documentos encontrados"}`}
+          description="Ordenados por parecido con tu búsqueda, no por importancia."
+        >
+          <ol className="results">
+            {result.hits.map((hit) => (
+              <Result
+                key={hit.documentId}
+                hit={hit}
+                evidence={evidenceByDocument.get(hit.documentId)}
+              />
+            ))}
+          </ol>
+        </Section>
       ) : null}
 
       {result?.noAnswer ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>{noAnswerText(result.noAnswer).title}</h2>
-          <p>{noAnswerText(result.noAnswer).meaning}</p>
-          <p>{noAnswerText(result.noAnswer).action}</p>
-          <details>
-            <summary>Detalle técnico</summary>
-            <p>
-              <code>{result.noAnswer.reason}</code>
-            </p>
-            {(result.noAnswer.gaps ?? []).map((gap) => (
-              <p className="muted" key={gap}>
-                {gap}
-              </p>
-            ))}
-          </details>
-        </section>
+        <Section id="search-none" title={noAnswerText(result.noAnswer).title}>
+          <Empty>
+            {noAnswerText(result.noAnswer).meaning}{" "}
+            {noAnswerText(result.noAnswer).action}
+          </Empty>
+        </Section>
       ) : null}
 
       {presentation?.outcome === "EXPLORATORY_ONLY" &&
       exploratoryHits.length > 0 ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Pasajes sin confirmar</h2>
-          <p>
-            Se parecen a tu búsqueda, pero no se pudo comprobar que la
-            respondan. Ábrelos para leerlos antes de usarlos.
-          </p>
-          {exploratoryHits.map((hit, index) => (
-            <article
-              key={`exploratory-${hit.documentId}`}
-              style={{ marginTop: index === 0 ? 12 : 20 }}
-            >
-              <p className="muted">Pasaje sin confirmar {index + 1}</p>
-              <h3>
-                <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
-              </h3>
-              <p>{hit.excerpt}</p>
-              <small className="muted">
-                Sin confirmar · puntuación {hit.score.toFixed(4)}
-                {hit.fusionContributions?.length
-                  ? ` · canales ${hit.fusionContributions
-                      .map((entry) => entry.channel)
-                      .join(" · ")}`
-                  : ""}
-              </small>
-            </article>
-          ))}
-        </section>
-      ) : null}
-
-      {result?.hits.length ? <h2>Fuentes recuperadas</h2> : null}
-      {result?.hits.map((hit, index) => {
-        const evidence = evidenceByDocument.get(hit.documentId);
-        return (
-          <article
-            className="card"
-            key={hit.documentId}
-            style={{ marginTop: 16 }}
-          >
-            <p className="muted">Fuente {index + 1}</p>
-            <h3>
-              <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
-            </h3>
-            <p className="muted">
-              {hit.lifecycle === "ACTIVE" ? "Vigente" : "Estado especial"} ·{" "}
-              {hit.refreshStatus === "CURRENT"
-                ? "actualizada"
-                : "actualización pendiente o degradada"}
-            </p>
-            <p>{hit.excerpt}</p>
-            <details>
-              <summary>Por qué apareció esta fuente</summary>
-              <p className="muted">
-                puntuación {hit.score.toFixed(4)} · tipo {hit.type} · confianza{" "}
-                {hit.trust} · estado {hit.lifecycle} · vigencia{" "}
-                {hit.refreshStatus}
-              </p>
-              <p className="muted">{hit.reasons.join(" · ")}</p>
-              {hit.fusionContributions?.length ? (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Canal</th>
-                      <th>Puesto</th>
-                      <th>Peso</th>
-                      <th>Motivo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hit.fusionContributions.map((contribution) => (
-                      <tr key={`${hit.documentId}-${contribution.channel}`}>
-                        <td>{contribution.channel}</td>
-                        <td>{contribution.rank}</td>
-                        <td>{contribution.channelWeight}</td>
-                        <td>{contribution.reason}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
-              {hit.warnings?.length ? (
-                <p className="muted">Avisos: {hit.warnings.join(" · ")}</p>
-              ) : null}
-            </details>
-            <div>
-              <strong>Fuentes que lo respaldan:</strong>
-              {(evidence?.evidence.length ?? 0) > 0 ||
-              (evidence?.locators.length ?? 0) > 0 ? (
-                <>
-                  <ul>
-                    {evidence?.evidence.map((citation) => (
-                      <li key={`document-${citation.id}`}>
-                        <Link href={`/documents/${citation.id}`}>
-                          {citation.title || citation.path}
-                        </Link>{" "}
-                        <small className="muted">
-                          {citation.path}@{citation.current_revision}
-                        </small>
-                      </li>
-                    ))}
-                    {evidence?.locators.map((locator) => (
-                      <li key={`evidence-${locator.id}`}>
-                        <Link
-                          href={`/sources/${locator.source_id}?evidencia=${encodeURIComponent(locator.id)}#documento-original`}
-                        >
-                          {locator.source_title ||
-                            `evidencia ${locator.id.slice(0, 8)}`}
-                        </Link>{" "}
-                        <small className="muted">
-                          {evidenceLocatorLabel(locator.locator)}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                  <small className="muted">
-                    Referencias del ranking: {hit.citations.join(" · ")}
-                  </small>
-                </>
-              ) : (
-                <p className="muted">
-                  {hit.citations.length
-                    ? hit.citations.join(" · ")
-                    : "Sin referencias"}
-                </p>
-              )}
-            </div>
-          </article>
-        );
-      })}
-
-      {packet?.retrievalConfiguration?.reasoning ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Modo de búsqueda usado</h2>
-          <p>
-            Solicitado{" "}
-            <strong>
-              {packet.retrievalConfiguration.reasoning.requested ??
-                requestedReasoningMode}
-            </strong>{" "}
-            · ejecución{" "}
-            <strong>
-              {packet.retrievalConfiguration.reasoning.execution ?? "UNKNOWN"}
-            </strong>
-          </p>
-          {packet.retrievalConfiguration.reasoning.execution ===
-          "DIRECT_FALLBACK" ? (
-            <p>
-              La búsqueda por pasos no estaba disponible o falló, así que se
-              hizo la directa. Este resultado no procede del modo pedido.
-            </p>
-          ) : (
-            <p className="muted">Se usó el modo pedido.</p>
-          )}
-        </section>
-      ) : null}
-
-      {packet &&
-      ((packet.gaps ?? []).length > 0 ||
-        (packet.conflicts ?? []).length > 0) ? (
-        <section className="card" role="note" style={{ marginTop: 16 }}>
-          <h2>Límites del contexto recuperado</h2>
-          {(packet.gaps ?? []).map((gap) => (
-            <p key={`visible-gap-${gap}`}>Falta: {gap}</p>
-          ))}
-          {(packet.conflicts ?? []).map((conflict) => (
-            <p key={`visible-conflict-${conflict}`}>Conflicto: {conflict}</p>
-          ))}
-        </section>
-      ) : null}
-
-      {packet ? (
-        <details className="card" style={{ marginTop: 16 }}>
-          <summary>Ver el paquete de contexto (técnico)</summary>
-          <section style={{ marginTop: 12 }}>
-            <h2>Paquete de contexto</h2>
-            <div className="grid">
-              <div className="card">
-                <span className="muted">Estado</span>
-                <p>{packet.status ?? "UNKNOWN"}</p>
-              </div>
-              <div className="card">
-                <span className="muted">Presupuesto</span>
-                <p>{tokenSummary(packet)} tokens</p>
-                <small>
-                  {packet.budget?.tokenizer?.label ?? "tokenizer desconocido"}
-                  {packet.budget?.tokenizer?.quality
-                    ? ` · ${packet.budget.tokenizer.quality}`
-                    : packet.budget?.tokenizer?.approximate
-                      ? " · APPROXIMATE"
-                      : ""}
-                </small>
-              </div>
-              <div className="card">
-                <span className="muted">Canales buscados</span>
-                <p>{(packet.searchedChannels ?? []).join(" · ") || "—"}</p>
-              </div>
-            </div>
-
-            {(packet.sections ?? []).map((section, index) => (
-              <article
-                className="card"
-                key={`${section.kind}-${index}`}
-                style={{ marginTop: 16 }}
-              >
-                <p>
-                  <span className="badge">{section.kind}</span>
-                  {(section.retrievalChannels ?? []).map((channel) => (
-                    <span className="badge" key={channel}>
-                      {channel}
-                    </span>
-                  ))}
-                </p>
-                <h3>
-                  {section.documentId ? (
-                    <Link href={`/documents/${section.documentId}`}>
-                      {section.title ?? section.documentId}
-                    </Link>
-                  ) : (
-                    (section.title ?? `Sección ${index + 1}`)
-                  )}
-                </h3>
-                <p>{section.content}</p>
-                <small>{section.selectionReason ?? ""}</small>
-              </article>
+        <Section
+          id="search-unconfirmed"
+          title="Pasajes sin confirmar"
+          description="Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos."
+        >
+          <ol className="results">
+            {exploratoryHits.map((hit) => (
+              <Result key={hit.documentId} hit={hit} unconfirmed />
             ))}
+          </ol>
+        </Section>
+      ) : null}
 
-            <div className="grid" style={{ marginTop: 16 }}>
-              <div className="card">
-                <h3>Lo que falta</h3>
-                {(packet.gaps ?? []).length ? (
-                  <ul>
-                    {packet.gaps?.map((gap) => (
-                      <li key={gap}>{gap}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">No falta nada conocido.</p>
-                )}
-              </div>
-              <div className="card">
-                <h3>Conflictos</h3>
-                {(packet.conflicts ?? []).length ? (
-                  <ul>
-                    {packet.conflicts?.map((conflict) => (
-                      <li key={conflict}>{conflict}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">Sin conflictos reportados.</p>
-                )}
-              </div>
-            </div>
+      {limits.length ? (
+        <Section id="search-limits" title="Lo que falta o no coincide">
+          <ul>
+            {limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
-            {(packet.continuations ?? []).length ? (
-              <div className="card" style={{ marginTop: 16 }}>
-                <h3>Continuaciones</h3>
-                <ul>
-                  {packet.continuations?.map((continuation, index) => (
-                    <li key={continuation.handle ?? index}>
-                      <code>{continuation.handle ?? "continuation"}</code> —{" "}
-                      {continuation.reason ?? "más contexto disponible"}
-                      {continuation.remainingTokens !== undefined
-                        ? ` · ${continuation.remainingTokens} tokens restantes`
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+      {result ? (
+        <TechDetails summary="Diagnóstico de la búsqueda">
+          <dl className="facts">
+            <dt>Tipo de consulta</dt>
+            <dd>
+              {result.intent}{" "}
+              {requestedIntent
+                ? `(pedido: ${requestedIntent})`
+                : "(detectado automáticamente)"}
+            </dd>
+            <dt>Canales usados</dt>
+            <dd>{result.channels.join(", ") || "Ninguno"}</dd>
+            <dt>Avisos</dt>
+            <dd>{result.warnings.join(", ") || "Ninguno"}</dd>
+            {result.noAnswer ? (
+              <>
+                <dt>Motivo</dt>
+                <dd>
+                  <code>{result.noAnswer.reason}</code>
+                </dd>
+              </>
             ) : null}
-
-            <details style={{ marginTop: 16 }}>
-              <summary>Ver el JSON del paquete</summary>
+            {reasoning ? (
+              <>
+                <dt>Modo</dt>
+                <dd>
+                  Solicitado {reasoning.requested ?? requestedReasoningMode} ·
+                  ejecución {reasoning.execution ?? "UNKNOWN"}
+                  {reasoning.execution === "DIRECT_FALLBACK" ? (
+                    <p>
+                      La búsqueda por pasos no estaba disponible o falló, así
+                      que se hizo la directa. Este resultado no procede del modo
+                      pedido.
+                    </p>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
+            {packet ? (
+              <>
+                <dt>Paquete de contexto</dt>
+                <dd>
+                  {packet.status ?? "UNKNOWN"}, {tokenSummary(packet)} tokens (
+                  {packet.budget?.tokenizer?.label ?? "contador desconocido"}
+                  {packet.budget?.tokenizer?.quality
+                    ? `, ${packet.budget.tokenizer.quality}`
+                    : packet.budget?.tokenizer?.approximate
+                      ? ", APPROXIMATE"
+                      : ""}
+                  )
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          {packet ? (
+            <details>
+              <summary>Paquete de contexto completo (JSON)</summary>
               <pre>{JSON.stringify(packet, null, 2)}</pre>
             </details>
-          </section>
-        </details>
+          ) : null}
+        </TechDetails>
       ) : null}
     </main>
   );

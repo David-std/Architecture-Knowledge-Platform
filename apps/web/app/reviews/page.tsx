@@ -1,126 +1,133 @@
-import { codeLabel } from "../../lib/labels";
 import Link from "next/link";
+import {
+  Authority,
+  Empty,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  type Tone,
+} from "../components/ui";
 import { akp } from "../../lib/api";
+import { codeLabel, dateTimeLabel } from "../../lib/labels";
+import { describeReview } from "../../lib/review-title";
 
-interface ReviewRow {
+type ReviewRow = {
   id: string;
   status: string;
-  branch_name: string;
-  created_at: string;
-  updated_at?: string;
   author_name?: string | null;
-  vault_id?: string | null;
   vault_name?: string | null;
-  vault_key?: string | null;
-  impact_manifest?: unknown;
-}
+  impact_manifest: Record<string, unknown>;
+  created_at: string;
+  updated_at?: string | null;
+  decision_at?: string | null;
+  decision_reason?: string | null;
+};
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
+const TONES: Record<string, Tone> = {
+  CHANGES_REQUESTED: "attention",
+  REJECTED: "critical",
+};
 
-function reviewTitle(review: ReviewRow): string {
-  const impact = asRecord(review.impact_manifest);
-  if (typeof impact.summary === "string" && impact.summary.trim()) {
-    // Ingestion without a compiler stores this fixed English summary.
-    if (impact.summary.startsWith("Create a provenance-preserving"))
-      return "Incorporar un documento subido";
-    return impact.summary.trim();
-  }
-  const changes = Array.isArray(impact.proposedChanges)
-    ? impact.proposedChanges
-    : [];
-  const first = asRecord(changes[0]);
-  if (typeof first.path === "string" && first.path.trim()) {
-    return `Cambio en ${first.path}`;
-  }
-  return "Propuesta de conocimiento";
-}
-
-function actionLabel(status: string): string {
-  if (status === "PENDING") return "Revisar propuesta";
-  if (status === "CHANGES_REQUESTED") return "Ver cambios solicitados";
-  if (status === "APPROVED") return "Ver publicación";
-  if (status === "REJECTED") return "Ver rechazo";
-  return "Ver detalle";
-}
-
-function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat("es", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "UTC",
-      }).format(date);
+function ReviewItem({ review }: { review: ReviewRow }) {
+  const about = describeReview(review);
+  const open = review.status === "PENDING";
+  const href = `/reviews/${review.id}`;
+  return (
+    <Row
+      title={<Link href={href}>{about.title}</Link>}
+      status={
+        <>
+          <Authority
+            kind={review.status === "APPROVED" ? "approved" : "draft"}
+          />
+          {["PENDING", "APPROVED"].includes(review.status) ? null : (
+            <Status tone={TONES[review.status] ?? "quiet"}>
+              {codeLabel(review.status)}
+            </Status>
+          )}
+        </>
+      }
+      summary={
+        review.decision_reason
+          ? `Motivo de la decisión: ${review.decision_reason}`
+          : about.reason
+      }
+      meta={[
+        about.kind,
+        review.vault_name,
+        review.author_name ? `Propuesta de ${review.author_name}` : null,
+        review.decision_at
+          ? `Decidida el ${dateTimeLabel(review.decision_at)}`
+          : `Actualizada el ${dateTimeLabel(review.updated_at ?? review.created_at)}`,
+      ]}
+      action={
+        <Link
+          className={open ? "button-primary" : "button"}
+          href={href}
+          aria-label={`${open ? "Revisar" : "Ver"}: ${about.title}`}
+        >
+          {open ? "Revisar" : "Ver"}
+        </Link>
+      }
+    />
+  );
 }
 
 export default async function ReviewsPage() {
-  const result = await akp<{ reviews: ReviewRow[] }>("/v1/reviews");
+  const { reviews } = await akp<{ reviews: ReviewRow[] }>("/v1/reviews");
+  const pending = reviews.filter((review) => review.status === "PENDING");
+  const returned = reviews.filter(
+    (review) => review.status === "CHANGES_REQUESTED",
+  );
+  const decided = reviews.filter(
+    (review) => !["PENDING", "CHANGES_REQUESTED"].includes(review.status),
+  );
   return (
     <main>
-      <p className="muted">
-        Cambios propuestos que aún dependen de la política de revisión y
-        publicación.
-      </p>
-      <h1>Revisiones</h1>
-      {result.reviews.length ? (
-        <div style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Propuesta</th>
-                <th>Estado</th>
-                <th>Base</th>
-                <th>Autor</th>
-                <th>Actualizada</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.reviews.map((review) => (
-                <tr key={review.id}>
-                  <td>
-                    <strong>{reviewTitle(review)}</strong>
-                    <br />
-                    <small className="muted">
-                      ID <code>{review.id.slice(0, 8)}</code> · rama{" "}
-                      <code>{review.branch_name}</code>
-                    </small>
-                  </td>
-                  <td>
-                    <span className="badge">{codeLabel(review.status)}</span>
-                  </td>
-                  <td>
-                    {review.vault_name ?? "Base autorizada"}
-                    <br />
-                    <small className="muted">
-                      {review.vault_key ??
-                        (review.vault_id
-                          ? review.vault_id.slice(0, 8)
-                          : "sin identificador")}
-                    </small>
-                  </td>
-                  <td>{review.author_name ?? "No disponible"}</td>
-                  <td>{dateLabel(review.updated_at ?? review.created_at)}</td>
-                  <td>
-                    <Link href={`/reviews/${review.id}`}>
-                      {actionLabel(review.status)}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="card" role="status">
-          No hay propuestas visibles en tu alcance.
-        </div>
-      )}
+      <PageHeader
+        title="Revisiones"
+        description="Propuestas de cambio. Solo lo aprobado pasa a ser conocimiento que se cita."
+        actions={
+          <Link className="button" href="/author">
+            Proponer conocimiento
+          </Link>
+        }
+      />
+      <Section id="reviews-pending" title={`Pendientes (${pending.length})`}>
+        {pending.length ? (
+          <Rows>
+            {pending.map((review) => (
+              <ReviewItem key={review.id} review={review} />
+            ))}
+          </Rows>
+        ) : (
+          <Empty>No hay propuestas esperando tu revisión.</Empty>
+        )}
+      </Section>
+      {returned.length ? (
+        <Section
+          id="reviews-returned"
+          title={`Con cambios solicitados (${returned.length})`}
+          description="Esperan a que su autor las corrija."
+        >
+          <Rows>
+            {returned.map((review) => (
+              <ReviewItem key={review.id} review={review} />
+            ))}
+          </Rows>
+        </Section>
+      ) : null}
+      {decided.length ? (
+        <Section id="reviews-decided" title={`Procesadas (${decided.length})`}>
+          <Rows>
+            {decided.map((review) => (
+              <ReviewItem key={review.id} review={review} />
+            ))}
+          </Rows>
+        </Section>
+      ) : null}
     </main>
   );
 }

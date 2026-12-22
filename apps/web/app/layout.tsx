@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./styles/tokens.css";
+import "./styles/ui.css";
+import "./styles/shell.css";
+import "./styles/knowledge.css";
+import "./styles/work.css";
+import "./styles/admin.css";
 import { OperatorShell } from "./operator-shell";
 
 export const dynamic = "force-dynamic";

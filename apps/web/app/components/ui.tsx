@@ -1,0 +1,216 @@
+import type { ReactNode } from "react";
+import { CopyValue } from "./copy-value";
+import { Icon, type IconName } from "./icon";
+
+/** The top of every page: what this is, its state and what can be done. */
+export function PageHeader({
+  title,
+  description,
+  state,
+  actions,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  state?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="page-head">
+      <div className="page-head-text">
+        <h1>{title}</h1>
+        {description ? <p>{description}</p> : null}
+        {state ? <div className="page-head-state">{state}</div> : null}
+      </div>
+      {actions ? <div className="actions">{actions}</div> : null}
+    </header>
+  );
+}
+
+export function Section({
+  id,
+  title,
+  description,
+  action,
+  children,
+}: {
+  id: string;
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="section" aria-labelledby={id}>
+      <div className="section-head">
+        <h2 id={id}>{title}</h2>
+        {action}
+        {description ? <p>{description}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Rows({ children }: { children: ReactNode }) {
+  return <ul className="rows">{children}</ul>;
+}
+
+/** One thing in a list: title and state, what it is about, then its facts. */
+export function Row({
+  title,
+  status,
+  summary,
+  meta,
+  detail,
+  action,
+}: {
+  title: ReactNode;
+  status?: ReactNode;
+  summary?: ReactNode;
+  meta?: ReactNode[];
+  /** Block content under the facts, such as technical detail. */
+  detail?: ReactNode;
+  action?: ReactNode;
+}) {
+  const facts = meta?.filter(Boolean) ?? [];
+  return (
+    <li className="row">
+      <div className="row-main">
+        <p className="row-title">
+          {title}
+          {status}
+        </p>
+        {summary ? <p className="row-summary">{summary}</p> : null}
+        {facts.length ? (
+          <p className="row-meta">
+            {facts.map((fact, index) => (
+              <span key={index}>{fact}</span>
+            ))}
+          </p>
+        ) : null}
+        {detail}
+      </div>
+      {action ? <div className="row-action">{action}</div> : null}
+    </li>
+  );
+}
+
+export type Tone = "ok" | "attention" | "critical" | "quiet";
+
+const TONE_ICON: Record<Tone, IconName> = {
+  ok: "approved",
+  attention: "waiting",
+  critical: "alert",
+  quiet: "dot",
+};
+
+/** A state in words. The icon differs per tone, so colour is never alone. */
+export function Status({
+  tone,
+  children,
+}: {
+  tone: Tone;
+  children: ReactNode;
+}) {
+  return (
+    <span className={`status is-${tone}`}>
+      <Icon name={TONE_ICON[tone]} size={14} />
+      {children}
+    </span>
+  );
+}
+
+const AUTHORITY = {
+  source: "Fuente",
+  draft: "Borrador",
+  approved: "Aprobado",
+} as const;
+
+/** What a text is: captured material, a proposal or approved knowledge. */
+export function Authority({
+  kind,
+  label,
+}: {
+  kind: keyof typeof AUTHORITY;
+  /** A more exact word for the same authority, such as "Sin revisar". */
+  label?: string | undefined;
+}) {
+  return (
+    <span className={`authority is-${kind}`}>
+      <Icon name={kind} size={12} />
+      {label ?? AUTHORITY[kind]}
+    </span>
+  );
+}
+
+export function Notice({
+  tone,
+  title,
+  children,
+  role = "note",
+}: {
+  tone?: Exclude<Tone, "quiet">;
+  title?: ReactNode;
+  children?: ReactNode;
+  role?: "note" | "status" | "alert";
+}) {
+  return (
+    <div className={`notice ${tone ? `is-${tone}` : ""}`} role={role}>
+      {title ? <strong>{title}</strong> : null}
+      {children}
+    </div>
+  );
+}
+
+/** Nothing to show: say why and offer the next useful step. */
+export function Empty({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty" role="status">
+      <p>{children}</p>
+      {action ? <p>{action}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Identifiers, hashes, paths and codes: out of the way, complete and
+ * copyable. Entries without a value are left out.
+ */
+export function TechDetails({
+  summary = "Detalle técnico",
+  items,
+  children,
+}: {
+  summary?: string;
+  items?: Array<[label: string, value: string | null | undefined]>;
+  children?: ReactNode;
+}) {
+  const present = (items ?? []).filter((item): item is [string, string] =>
+    Boolean(item[1]),
+  );
+  if (!present.length && !children) return null;
+  return (
+    <details className="tech">
+      <summary>{summary}</summary>
+      {present.length ? (
+        <dl className="facts">
+          {present.map(([label, value]) => (
+            <div key={label} style={{ display: "contents" }}>
+              <dt>{label}</dt>
+              <dd>
+                <CopyValue value={value} label={label} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {children}
+    </details>
+  );
+}

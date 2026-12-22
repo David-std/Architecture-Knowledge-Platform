@@ -85,7 +85,9 @@ function sanitizeRawSourceFields(value: unknown): unknown {
   if (typeof value === "string") {
     return value.replaceAll(ABSOLUTE_SOURCE_PATH, "[REDACTED_PATH]");
   }
-  if (!value || typeof value !== "object") return value;
+  // A Date has no own entries: rebuilding it would send an empty object.
+  if (!value || typeof value !== "object" || value instanceof Date)
+    return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
       .filter(([key]) => !RAW_SOURCE_KEY.test(key))

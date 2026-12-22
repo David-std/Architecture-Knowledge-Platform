@@ -1,4 +1,19 @@
+import Link from "next/link";
+import {
+  Empty,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+  type Tone,
+} from "../../components/ui";
 import { akp } from "../../../lib/api";
+import { describeFinding } from "../../../lib/findings";
+import { jobState, waitsForPerson } from "../../../lib/job-state";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 
 interface HealthResponse {
   status: string;
@@ -124,533 +139,486 @@ interface HealthResponse {
   };
 }
 
-function serviceBadge(ok?: boolean): string {
-  return ok ? "UP" : "DEGRADED";
+/** Indexes that differ from the approved documents, by what they are for. */
+function behind(index: HealthResponse["indexes"][number]): string[] {
+  const tracked = [
+    ["palabras", index.lexical_revision],
+    ["significado", index.vector_revision],
+    ["relaciones", index.graph_revision],
+    ["contexto para agentes", index.context_pack_revision],
+  ] as const;
+  return tracked
+    .filter(
+      ([, revision]) =>
+        revision && index.corpus_revision && revision !== index.corpus_revision,
+    )
+    .map(([name]) => name);
 }
 
-function parity(index: HealthResponse["indexes"][number]): {
-  status: string;
-  detail: string;
-} {
-  const corpus = index.corpus_revision;
-  const tracked = [
-    ["lexical", index.lexical_revision],
-    ["vector", index.vector_revision],
-    ["graph", index.graph_revision],
-    ["context", index.context_pack_revision],
-  ] as const;
-  const mismatches = tracked
-    .filter(([, revision]) => revision && corpus && revision !== corpus)
-    .map(([name]) => name);
-  const missing = tracked
-    .filter(([, revision]) => !revision)
-    .map(([name]) => name);
-  if (mismatches.length) {
-    return {
-      status: "MISMATCH",
-      detail: `Distintos: ${mismatches.join(", ")}`,
-    };
-  }
-  if (missing.length) {
-    return { status: "PARTIAL", detail: `Sin revisión: ${missing.join(", ")}` };
-  }
-  return {
-    status: "ALIGNED",
-    detail: "Corpus e índices reportan la misma revisión.",
-  };
-}
+const ADAPTER_STATUS: Record<string, [string, Tone]> = {
+  CONFIGURED: ["Disponible", "ok"],
+  CAPABILITY_NOT_CONFIGURED: ["Sin configurar", "quiet"],
+  DEGRADED: ["Con fallos", "attention"],
+  UNAVAILABLE: ["No disponible", "quiet"],
+  DISABLED: ["Apagado", "quiet"],
+};
+
+const count = (total: number, one: string, many: string) =>
+  `${total} ${total === 1 ? one : many}`;
 
 export default async function HealthPage() {
-  const [health, errors] = await Promise.all([
+  const [health, errors, registry] = await Promise.all([
     akp<HealthResponse>("/v1/operator/health"),
     akp<Record<string, unknown>>("/v1/error-book"),
+    akp<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
   ]);
-  const pending =
-    health.outbox.find((entry) => entry.status === "PENDING")?.count ?? 0;
-  const retry =
-    health.outbox.find((entry) => entry.status === "RETRY")?.count ?? 0;
-  const quarantined =
-    health.outbox.find((entry) => entry.status === "QUARANTINED")?.count ?? 0;
+  const baseName = (id: string) =>
+    registry.vaults.find((vault) => vault.id === id)?.name ??
+    `Base ${id.slice(0, 8)}`;
+  const queued = (status: string) =>
+    Number(health.outbox.find((entry) => entry.status === status)?.count ?? 0);
+  const quarantined = queued("QUARANTINED");
+  const retrying = queued("RETRY");
+  const services = [
+    {
+      name: "Base de datos",
+      ok: health.services.database?.ok,
+      impact: "Sin ella no se puede consultar ni guardar nada.",
+      code: null,
+    },
+    {
+      name: "Almacén de originales",
+      ok: health.services.rawStore?.ok,
+      impact: "Sin él no se pueden subir archivos ni abrir los originales.",
+      code: health.services.rawStore?.status,
+    },
+    {
+      name: "Lector de documentos",
+      ok: health.services.extractor?.ok,
+      impact:
+        "Sin él los archivos nuevos se quedan en cola; lo ya incorporado se sigue pudiendo consultar.",
+      code: health.services.extractor?.status,
+    },
+  ];
+  const down = services.filter((service) => !service.ok);
+  const waiting = health.stuckJobs.filter((job) => waitsForPerson(job.state));
+  const stuck = health.stuckJobs.filter((job) => !waitsForPerson(job.state));
+  const outdated = health.indexes.filter(
+    (index) => behind(index).length || index.status !== "CONSISTENT",
+  );
+  const connectors = health.connectors.filter(
+    (connector) =>
+      connector.state !== "ACTIVE" ||
+      Number(connector.pending_events) > 0 ||
+      Number(connector.gap_events) > 0 ||
+      Number(connector.uncertain_acl_objects) > 0,
+  );
+  const serious = health.assurance.openFindings.filter((finding) =>
+    ["CRITICAL", "HIGH"].includes(finding.severity),
+  );
+  // One row per problem and base, however many documents it touches.
+  const problemKey = (finding: (typeof serious)[number]) =>
+    `${finding.vault_id} ${finding.code}`;
+  const urgent = serious.filter(
+    (finding, position) =>
+      serious.findIndex(
+        (other) => problemKey(other) === problemKey(finding),
+      ) === position,
+  );
+  const cases = (finding: (typeof serious)[number]) =>
+    serious.filter((other) => problemKey(other) === problemKey(finding)).length;
+  const problems =
+    down.length +
+    stuck.length +
+    outdated.length +
+    connectors.length +
+    (quarantined ? 1 : 0);
   const adapters = health.providers?.adapters ?? [];
 
   return (
     <main>
-      <p className="muted">
-        Servicios, providers, paridad de índices y trabajo durable
-      </p>
-      <h1>Salud operativa</h1>
-      <p>
-        <span className="badge">{health.status}</span>
-      </p>
+      <PageHeader
+        title="Salud"
+        description={
+          down.length
+            ? `${count(down.length, "servicio no responde", "servicios no responden")}.`
+            : problems
+              ? `Los servicios responden, pero ${count(problems, "asunto necesita", "asuntos necesitan")} atención.`
+              : "Todo responde y no hay nada atascado."
+        }
+        state={
+          <Status
+            tone={down.length ? "critical" : problems ? "attention" : "ok"}
+          >
+            {down.length
+              ? "Con interrupciones"
+              : problems
+                ? "Funciona, con avisos"
+                : "Funciona con normalidad"}
+          </Status>
+        }
+      />
 
-      <div className="grid">
-        <section className="card">
-          <span className="muted">Database</span>
-          <p className="metric">{serviceBadge(health.services.database?.ok)}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Raw store</span>
-          <p className="metric">{serviceBadge(health.services.rawStore?.ok)}</p>
-          <small>HTTP {health.services.rawStore?.status ?? "—"}</small>
-        </section>
-        <section className="card">
-          <span className="muted">Extractor</span>
-          <p className="metric">
-            {serviceBadge(health.services.extractor?.ok)}
-          </p>
-          <small>HTTP {health.services.extractor?.status ?? "—"}</small>
-        </section>
-        <section className="card">
-          <span className="muted">Stuck jobs</span>
-          <p className="metric">{health.stuckJobs.length}</p>
-        </section>
-      </div>
-
-      <h2>Document Intelligence providers</h2>
-      {adapters.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Adapter</th>
-              <th>Estado</th>
-              <th>Local</th>
-              <th>Capacidades</th>
-              <th>Razón</th>
-            </tr>
-          </thead>
-          <tbody>
-            {adapters.map((adapter, index) => (
-              <tr key={`${adapter.adapter ?? "adapter"}-${index}`}>
-                <td>{adapter.adapter ?? "—"}</td>
-                <td>{adapter.status ?? "UNKNOWN"}</td>
-                <td>{adapter.local ? "sí" : "no"}</td>
-                <td>
-                  {adapter.ocr ? <span className="badge">OCR</span> : null}
-                  {adapter.transcription ? (
-                    <span className="badge">TRANSCRIPT</span>
-                  ) : null}
-                </td>
-                <td>{adapter.reason ?? "—"}</td>
-              </tr>
+      <Section
+        id="health-attention"
+        title="Qué necesita atención"
+        description="Ordenado por lo que más afecta a quien consulta."
+      >
+        {problems || waiting.length ? (
+          <Rows>
+            {down.map((service) => (
+              <Row
+                key={service.name}
+                title={`${service.name}: no responde`}
+                status={<Status tone="critical">Interrumpido</Status>}
+                summary={service.impact}
+                meta={[service.code ? `Respuesta HTTP ${service.code}` : null]}
+              />
             ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">
-          El extractor no reportó capacidades de proveedor.
-        </p>
-      )}
-
-      <h2>Paridad corpus / índices</h2>
-      {health.indexes.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Vault</th>
-              <th>Estado</th>
-              <th>Paridad</th>
-              <th>Corpus</th>
-              <th>Lexical</th>
-              <th>Vector</th>
-              <th>Graph</th>
-              <th>Context</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.indexes.map((index) => {
-              const indexParity = parity(index);
+            {outdated.map((index) => (
+              <Row
+                key={index.vault_id}
+                title={
+                  <Link href={`/knowledge-bases/${index.vault_id}`}>
+                    {baseName(index.vault_id)}: búsqueda desactualizada
+                  </Link>
+                }
+                status={<Status tone="attention">Desactualizada</Status>}
+                summary={
+                  behind(index).length
+                    ? `Los últimos cambios aprobados aún no están en la búsqueda por ${behind(index).join(", ")}.`
+                    : "El último indexado no terminó bien."
+                }
+              />
+            ))}
+            {stuck.map((job) => {
+              const state = jobState(job.state);
               return (
-                <tr key={index.vault_id}>
-                  <td>
-                    <code>{index.vault_id.slice(0, 8)}</code>
-                  </td>
-                  <td>{index.status ?? "UNKNOWN"}</td>
-                  <td>
-                    <span className="badge">{indexParity.status}</span>
-                    <br />
-                    <small>{indexParity.detail}</small>
-                  </td>
-                  <td>{index.corpus_revision?.slice(0, 10) ?? "—"}</td>
-                  <td>{index.lexical_revision?.slice(0, 10) ?? "—"}</td>
-                  <td>{index.vector_revision?.slice(0, 10) ?? "—"}</td>
-                  <td>{index.graph_revision?.slice(0, 10) ?? "—"}</td>
-                  <td>{index.context_pack_revision?.slice(0, 10) ?? "—"}</td>
-                </tr>
+                <Row
+                  key={job.id}
+                  title={
+                    <Link href={`/jobs/${job.id}`}>
+                      Un documento no avanza en {baseName(job.vault_id)}
+                    </Link>
+                  }
+                  status={<Status tone={state.tone}>{state.label}</Status>}
+                  meta={[
+                    `Intento ${job.attempts} de ${job.max_attempts}`,
+                    `Última señal el ${dateTimeLabel(job.updated_at)}`,
+                  ]}
+                  action={
+                    <Link className="button" href={`/jobs/${job.id}`}>
+                      Ver qué pasó
+                    </Link>
+                  }
+                />
               );
             })}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">No hay revisiones de índices visibles.</p>
-      )}
-
-      <h2 style={{ marginTop: 36, marginBottom: 14 }}>Outbox</h2>
-      <div className="metrics-grid">
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Pendientes</span>
-            <span
-              className={`metric-status-badge ${pending > 0 ? "warning" : "ok"}`}
-            >
-              {pending > 0 ? `${pending} en cola` : "Al día"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{pending}</span>
-            <span className="metric-context">
-              Eventos esperando despacho en outbox
-            </span>
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Reintentos</span>
-            <span
-              className={`metric-status-badge ${retry > 0 ? "warning" : "ok"}`}
-            >
-              {retry > 0 ? `${retry} pendientes` : "0 reintentos"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{retry}</span>
-            <span className="metric-context">
-              Eventos reprogramados tras fallo transitorio
-            </span>
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">En cuarentena</span>
-            <span
-              className={`metric-status-badge ${quarantined > 0 ? "critical" : "ok"}`}
-            >
-              {quarantined > 0 ? `${quarantined} aislados` : "0 aislados"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{quarantined}</span>
-            <span className="metric-context">
-              Eventos aislados por agotamiento de reintentos
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <h2 style={{ marginTop: 36, marginBottom: 14 }}>Controles de calidad</h2>
-      <div className="metrics-grid">
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Runs recientes</span>
-            <span className="metric-status-badge ok">Activo</span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">
-              {health.assurance.runs.length}
-            </span>
-            <span className="metric-context">
-              Ejecuciones de detectores registradas
-            </span>
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Findings abiertos</span>
-            <span
-              className={`metric-status-badge ${health.assurance.openFindings.length > 0 ? "warning" : "ok"}`}
-            >
-              {health.assurance.openFindings.length} anomalías
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">
-              {health.assurance.openFindings.length}
-            </span>
-            <span className="metric-context">
-              Inconsistencias activas detectadas
-            </span>
-          </div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Críticos / altos</span>
-            <span
-              className={`metric-status-badge ${
-                health.assurance.openFindings.filter((finding) =>
-                  ["CRITICAL", "HIGH"].includes(finding.severity),
-                ).length > 0
-                  ? "critical"
-                  : "ok"
-              }`}
-            >
-              {
-                health.assurance.openFindings.filter((finding) =>
-                  ["CRITICAL", "HIGH"].includes(finding.severity),
-                ).length
-              }{" "}
-              urgentes
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">
-              {
-                health.assurance.openFindings.filter((finding) =>
-                  ["CRITICAL", "HIGH"].includes(finding.severity),
-                ).length
-              }
-            </span>
-            <span className="metric-context">
-              Severidad crítica o alta sin resolver
-            </span>
-          </div>
-        </div>
-      </div>
-      {health.assurance.openFindings.length ? (
-        <table className="findings-table">
-          <thead>
-            <tr>
-              <th className="th-severity">Severidad</th>
-              <th className="th-detector">Detector</th>
-              <th className="th-code">Código</th>
-              <th className="th-resource">Recurso</th>
-              <th className="th-finding">Hallazgo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.assurance.openFindings.map((finding) => (
-              <tr key={finding.id}>
-                <td className="td-severity">
-                  <span className="badge">{finding.severity}</span>
-                </td>
-                <td className="td-detector">
-                  {finding.detector}
-                  <br />
-                  <small>
-                    {finding.detector_version} · {finding.category}
-                  </small>
-                </td>
-                <td className="td-code">
-                  <code>{finding.code}</code>
-                </td>
-                <td className="td-resource">
-                  {finding.target_ids.length ? (
-                    <div className="resource-id-list">
-                      {finding.target_ids.slice(0, 2).map((target) => (
-                        <code key={target} className="resource-uuid">
-                          {target}
-                        </code>
-                      ))}
-                    </div>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="td-finding">
-                  <div className="finding-summary-block">
-                    <p className="finding-summary-text">{finding.summary}</p>
-                    {finding.proposed_action ? (
-                      <small className="finding-action-text">
-                        Acción: {finding.proposed_action}
-                      </small>
-                    ) : null}
-                  </div>
-                </td>
-              </tr>
+            {connectors.map((connector) => (
+              <Row
+                key={connector.id}
+                title={
+                  <Link
+                    href={`/admin/connectors?vaultId=${connector.vault_id}`}
+                  >
+                    Conector {connector.connector_key}
+                  </Link>
+                }
+                status={<Status tone="attention">Con avisos</Status>}
+                summary={[
+                  Number(connector.pending_events)
+                    ? `${count(Number(connector.pending_events), "cambio", "cambios")} sin aplicar`
+                    : null,
+                  Number(connector.gap_events)
+                    ? `${count(Number(connector.gap_events), "aviso perdido", "avisos perdidos")}`
+                    : null,
+                  Number(connector.uncertain_acl_objects)
+                    ? `${count(Number(connector.uncertain_acl_objects), "elemento oculto", "elementos ocultos")} por permisos dudosos`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                meta={[
+                  connector.last_event_at
+                    ? `Último cambio aplicado el ${dateTimeLabel(connector.last_event_at)}`
+                    : "Todavía no ha aplicado ningún cambio",
+                ]}
+                action={
+                  <Link
+                    className="button"
+                    href={`/admin/connectors?vaultId=${connector.vault_id}`}
+                  >
+                    Ver conector
+                  </Link>
+                }
+              />
             ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">
-          No hay hallazgos abiertos de los controles de calidad en el alcance
-          autorizado.
-        </p>
-      )}
-
-      <h2>Source connectors</h2>
-      {health.connectors.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Connector</th>
-              <th>Estado</th>
-              <th>Checkpoint</th>
-              <th>Pending / gaps</th>
-              <th>ACL incierto</th>
-              <th>Tombstones</th>
-              <th>Último evento</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.connectors.map((connector) => (
-              <tr key={connector.id}>
-                <td>
-                  {connector.connector_key}
-                  <br />
-                  <small>{connector.source_system}</small>
-                </td>
-                <td>{connector.state}</td>
-                <td>{String(connector.applied_sequence)}</td>
-                <td>
-                  {connector.pending_events} / {connector.gap_events}
-                </td>
-                <td>{connector.uncertain_acl_objects}</td>
-                <td>{connector.tombstones}</td>
-                <td>{connector.last_event_at ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">No hay source connectors registrados.</p>
-      )}
-
-      <h2>Activación de providers</h2>
-      <p>
-        Contadores sin contenido: clase, provider y resultado. La API cuenta
-        desde {health.providerActivation?.api.since ?? "—"}; la extracción se
-        lee del historial de jobs.
-      </p>
-      {health.providerActivation?.api.counters.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Clase</th>
-              <th>Provider</th>
-              <th>Resultado</th>
-              <th>Veces</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.providerActivation.api.counters.map((counter) => (
-              <tr
-                key={`${counter.capability}|${counter.provider}|${counter.outcome}`}
-              >
-                <td>{counter.capability}</td>
-                <td>{counter.provider}</td>
-                <td>{counter.outcome}</td>
-                <td>{counter.count}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">La API no ha activado providers opcionales.</p>
-      )}
-      {health.providerActivation?.extraction?.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Tipo de medio</th>
-              <th>Extractor</th>
-              <th>Intentos</th>
-              <th>Correctos</th>
-              <th>Fallidos</th>
-              <th>Fallback</th>
-              <th>OCR pedido</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.providerActivation.extraction.map((row) => (
-              <tr key={`${row.media_type ?? "-"}|${row.provider ?? "-"}`}>
-                <td>{row.media_type ?? "—"}</td>
-                <td>{row.provider ?? "—"}</td>
-                <td>{row.attempts}</td>
-                <td>{row.succeeded}</td>
-                <td>{row.failed}</td>
-                <td>{row.fallback}</td>
-                <td>{row.ocr_requested}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">No hay extracciones registradas en el scope.</p>
-      )}
-
-      <h2>Jobs atascados</h2>
-      {health.stuckJobs.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Job</th>
-              <th>Estado</th>
-              <th>Intentos</th>
-              <th>Lease / retry</th>
-              <th>Última actualización</th>
-            </tr>
-          </thead>
-          <tbody>
-            {health.stuckJobs.map((job) => (
-              <tr key={job.id}>
-                <td>
-                  <a href={`/jobs/${job.id}`}>{job.id.slice(0, 8)}</a>
-                </td>
-                <td>{job.state}</td>
-                <td>
-                  {job.attempts}/{job.max_attempts}
-                </td>
-                <td>
-                  lease {job.lease_expires_at ?? "—"}
-                  <br />
-                  retry {job.next_attempt_at ?? "—"}
-                </td>
-                <td>{job.updated_at ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">
-          No se detectaron jobs atascados en el scope autorizado.
-        </p>
-      )}
-
-      <div className="grid" style={{ marginTop: 20 }}>
-        <section className="card">
-          <h2>OpenTelemetry</h2>
-          <p>
-            <span className="badge">
-              {health.observability?.enabled
-                ? health.observability.started
-                  ? "SDK_ACTIVE"
-                  : "START_FAILED"
-                : "DISABLED"}
-            </span>
-          </p>
-          <p className="muted">
-            traces {health.observability?.tracesExporter ?? "none"} · metrics{" "}
-            {health.observability?.metricsExporter ?? "none"} · protocol{" "}
-            {health.observability?.protocol ?? "—"}
-            <br />
-            W3C trace context:{" "}
-            {health.observability?.w3cTraceContext ? "sí" : "no"}
-            {health.observability?.lastError ? (
-              <>
-                <br />
-                error: {health.observability.lastError}
-              </>
+            {quarantined ? (
+              <Row
+                title={count(
+                  quarantined,
+                  "tarea interna apartada",
+                  "tareas internas apartadas",
+                )}
+                status={<Status tone="critical">Apartada</Status>}
+                summary="Agotó sus reintentos. Quien opera el servidor debe revisarla."
+              />
             ) : null}
-          </p>
-        </section>
-        <section className="card">
-          <h2>Backup recency</h2>
-          <p>
-            <span className="badge">NOT_REPORTED</span>
-          </p>
-          <p className="muted">
-            El runtime actual ejecuta backup/restore gates, pero no persiste una
-            marca canónica de último backup para esta vista.
-          </p>
-        </section>
+            {waiting.length ? (
+              <Row
+                title={
+                  <Link href="/reviews">
+                    {count(
+                      waiting.length,
+                      "documento espera revisión",
+                      "documentos esperan revisión",
+                    )}
+                  </Link>
+                }
+                status={<Status tone="quiet">No es un fallo</Status>}
+                summary="Se procesaron bien. Se publicarán cuando una persona los apruebe."
+                action={
+                  <Link className="button" href="/reviews">
+                    Revisar
+                  </Link>
+                }
+              />
+            ) : null}
+          </Rows>
+        ) : (
+          <Empty>No hay nada que resolver ahora mismo.</Empty>
+        )}
+      </Section>
+
+      <div className="columns">
+        <div>
+          <Section
+            id="health-bases"
+            title="Búsqueda por base"
+            description="Comprueba que lo aprobado y lo que se busca son la misma versión."
+          >
+            {health.indexes.length ? (
+              <Rows>
+                {health.indexes.map((index) => {
+                  const late = behind(index);
+                  const current = !late.length && index.status === "CONSISTENT";
+                  return (
+                    <Row
+                      key={index.vault_id}
+                      title={baseName(index.vault_id)}
+                      status={
+                        <Status tone={current ? "ok" : "attention"}>
+                          {current ? "Al día" : "Desactualizada"}
+                        </Status>
+                      }
+                      summary={
+                        index.vector_revision
+                          ? null
+                          : "Busca por palabras. La búsqueda por significado no está activada."
+                      }
+                      detail={
+                        <TechDetails
+                          summary="Versiones"
+                          items={[
+                            ["Documentos", index.corpus_revision],
+                            ["Palabras", index.lexical_revision],
+                            ["Significado", index.vector_revision],
+                            ["Relaciones", index.graph_revision],
+                            ["Contexto", index.context_pack_revision],
+                            ["Avisos", index.warnings?.join(", ")],
+                          ]}
+                        />
+                      }
+                    />
+                  );
+                })}
+              </Rows>
+            ) : (
+              <Empty>Todavía no hay ninguna base indexada.</Empty>
+            )}
+          </Section>
+
+          <Section
+            id="health-quality"
+            title="Calidad del conocimiento"
+            action={<Link href="/admin/assurance">Ver todos</Link>}
+          >
+            {urgent.length ? (
+              <Rows>
+                {urgent.slice(0, 5).map((finding) => {
+                  const about = describeFinding(finding.code, finding.summary);
+                  return (
+                    <Row
+                      key={finding.id}
+                      title={about.title}
+                      status={
+                        <Status
+                          tone={
+                            finding.severity === "CRITICAL"
+                              ? "critical"
+                              : "attention"
+                          }
+                        >
+                          Gravedad {codeLabel(finding.severity).toLowerCase()}
+                        </Status>
+                      }
+                      summary={about.impact}
+                      meta={[
+                        baseName(finding.vault_id),
+                        cases(finding) > 1 ? `${cases(finding)} casos` : null,
+                        `Visto el ${dateTimeLabel(finding.last_seen_at)}`,
+                      ]}
+                    />
+                  );
+                })}
+              </Rows>
+            ) : (
+              <Empty>No hay hallazgos de gravedad alta.</Empty>
+            )}
+          </Section>
+        </div>
+
+        <div>
+          <Section id="health-services" title="Servicios">
+            <dl className="facts">
+              {services.map((service) => (
+                <div key={service.name} style={{ display: "contents" }}>
+                  <dt>{service.name}</dt>
+                  <dd>
+                    <Status tone={service.ok ? "ok" : "critical"}>
+                      {service.ok ? "Responde" : "No responde"}
+                    </Status>
+                  </dd>
+                </div>
+              ))}
+              <dt>Tareas internas</dt>
+              <dd>
+                {queued("PENDING")} en cola, {retrying} reintentándose
+              </dd>
+              <dt>Telemetría</dt>
+              <dd>
+                {!health.observability?.enabled ? (
+                  <Status tone="quiet">Apagada</Status>
+                ) : health.observability.started ? (
+                  <Status tone="ok">Activa</Status>
+                ) : (
+                  <Status tone="critical">No pudo arrancar</Status>
+                )}
+              </dd>
+              <dt>Copias de seguridad</dt>
+              <dd>Esta página no sabe cuándo fue la última.</dd>
+            </dl>
+          </Section>
+
+          <Section id="health-readers" title="Lectores de documentos">
+            {adapters.length ? (
+              <Rows>
+                {adapters.map((adapter, index) => {
+                  const [label, tone] = ADAPTER_STATUS[
+                    adapter.status ?? ""
+                  ] ?? [adapter.status ?? "Sin datos", "quiet" as Tone];
+                  return (
+                    <Row
+                      key={`${adapter.adapter}-${index}`}
+                      title={adapter.adapter ?? "Sin nombre"}
+                      status={<Status tone={tone}>{label}</Status>}
+                      meta={[
+                        adapter.local ? "En este equipo" : "Servicio externo",
+                        adapter.ocr ? "Lee escaneados" : null,
+                        adapter.transcription ? "Transcribe audio" : null,
+                      ]}
+                    />
+                  );
+                })}
+              </Rows>
+            ) : (
+              <Empty>El lector no informó de sus capacidades.</Empty>
+            )}
+          </Section>
+        </div>
       </div>
 
-      <details style={{ marginTop: 20 }}>
-        <summary>Error Book</summary>
-        <pre>{JSON.stringify(errors, null, 2)}</pre>
-      </details>
-      <details>
-        <summary>Inspeccionar health JSON</summary>
-        <pre>{JSON.stringify(health, null, 2)}</pre>
-      </details>
+      {health.observability?.lastError ? (
+        <Notice tone="attention" title="Último error de telemetría">
+          <p>{health.observability.lastError}</p>
+        </Notice>
+      ) : null}
+
+      <Section
+        id="health-tech"
+        title="Diagnóstico"
+        description="Para quien opera el servidor."
+      >
+        <TechDetails summary="Uso de proveedores">
+          <p className="muted">
+            La API cuenta desde{" "}
+            {dateTimeLabel(health.providerActivation?.api.since)}; la lectura de
+            documentos sale del historial de procesamiento.
+          </p>
+          {health.providerActivation?.api.counters.length ? (
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th>Capacidad</th>
+                  <th>Proveedor</th>
+                  <th>Resultado</th>
+                  <th>Veces</th>
+                </tr>
+              </thead>
+              <tbody>
+                {health.providerActivation.api.counters.map((counter) => (
+                  <tr
+                    key={`${counter.capability}|${counter.provider}|${counter.outcome}`}
+                  >
+                    <td data-label="Capacidad">{counter.capability}</td>
+                    <td data-label="Proveedor">{counter.provider}</td>
+                    <td data-label="Resultado">{counter.outcome}</td>
+                    <td data-label="Veces">{counter.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>La API no ha usado proveedores opcionales.</p>
+          )}
+          {health.providerActivation?.extraction?.length ? (
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th>Tipo de archivo</th>
+                  <th>Lector</th>
+                  <th>Intentos</th>
+                  <th>Correctos</th>
+                  <th>Fallidos</th>
+                  <th>Con alternativa</th>
+                  <th>OCR pedido</th>
+                </tr>
+              </thead>
+              <tbody>
+                {health.providerActivation.extraction.map((row) => (
+                  <tr key={`${row.media_type ?? "-"}|${row.provider ?? "-"}`}>
+                    <td data-label="Tipo de archivo">
+                      {row.media_type ?? "—"}
+                    </td>
+                    <td data-label="Lector">{row.provider ?? "—"}</td>
+                    <td data-label="Intentos">{row.attempts}</td>
+                    <td data-label="Correctos">{row.succeeded}</td>
+                    <td data-label="Fallidos">{row.failed}</td>
+                    <td data-label="Con alternativa">{row.fallback}</td>
+                    <td data-label="OCR pedido">{row.ocr_requested}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </TechDetails>
+        <TechDetails summary="Registro de errores (JSON)">
+          <pre>{JSON.stringify(errors, null, 2)}</pre>
+        </TechDetails>
+        <TechDetails summary="Estado completo (JSON)">
+          <pre>{JSON.stringify(health, null, 2)}</pre>
+        </TechDetails>
+      </Section>
     </main>
   );
 }

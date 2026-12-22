@@ -4,7 +4,7 @@ import { areaForPath, navigation, parentForPath } from "./navigation";
 describe("operator navigation", () => {
   it("keeps all primary destinations reachable exactly once", () => {
     const routes = navigation.flatMap((area) =>
-      area.links.map((link) => link.href),
+      area.groups.flatMap((group) => group.links.map((link) => link.href)),
     );
     expect(new Set(routes).size).toBe(routes.length);
     expect(routes).toContain("/ingest");
@@ -21,7 +21,9 @@ describe("operator navigation", () => {
       label: "Revisiones",
     });
     expect(areaForPath("/sources/source-id")).toBe("knowledge");
-    expect(areaForPath("/jobs/job-id")).toBe("processes");
+    expect(areaForPath("/jobs/job-id")).toBe("knowledge");
+    expect(areaForPath("/admin/team-policies")).toBe("admin");
+    expect(parentForPath("/admin/team-policies")).toBeNull();
     expect(parentForPath("/work/object-id")).toEqual({
       href: "/",
       label: "Inicio",
