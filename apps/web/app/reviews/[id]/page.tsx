@@ -114,11 +114,17 @@ export default async function ReviewPage({
     akp<OperatorMe>("/v1/operator/me"),
   ]);
   // Only the list names the author and the base.
-  const listed = (
-    await akpOptional<{ reviews: ReviewListRow[] }>(
-      `/v1/reviews?status=${encodeURIComponent(review.status)}`,
-    )
-  )?.reviews.find((row) => row.id === review.id);
+  const sameState =
+    (
+      await akpOptional<{ reviews: ReviewListRow[] }>(
+        `/v1/reviews?status=${encodeURIComponent(review.status)}`,
+      )
+    )?.reviews ?? [];
+  const listed = sameState.find((row) => row.id === review.id);
+  const waiting =
+    review.status === "PENDING"
+      ? sameState.filter((row) => row.id !== review.id).length
+      : 0;
 
   const impact = review.impact_manifest ?? {};
   const validation = review.validation_report ?? {};
@@ -259,47 +265,41 @@ export default async function ReviewPage({
               ? `Se apoya en ${origin.findingEventIds.length === 1 ? "el hallazgo" : "los hallazgos"} ${sentenceList(origin.findingEventIds.map((eventId) => `nº ${eventId}`))} de esa sesión.`
               : "No cita hallazgos de la sesión."}
           </p>
-          {origin.targetLayers.length ? (
-            <TechDetails
-              summary="Destino de la propuesta"
-              items={[["Capa de conocimiento", origin.targetLayers.join(", ")]]}
-            />
-          ) : null}
         </section>
       ) : null}
 
       <div className="review-layout">
         <div className="review-change">
-          <Section id="review-change" title="Qué cambia">
-            {automaticDraft ? (
-              <p className="muted">
-                Es el texto extraído del documento, sin que ningún modelo lo
-                interpretara. Compáralo con el original antes de aprobarlo.
+          {files.length ? (
+            <Proposal
+              files={files}
+              diff={review.diff ?? ""}
+              note={
+                automaticDraft
+                  ? "Es el texto extraído del documento, sin que ningún modelo lo interpretara. Compáralo con el original antes de aprobarlo."
+                  : null
+              }
+            />
+          ) : (
+            <Notice
+              tone="attention"
+              title="No se puede mostrar el texto del cambio"
+            >
+              <p>
+                El servidor no devolvió ninguna diferencia. No apruebes un
+                cambio que no puedes leer.
               </p>
-            ) : null}
-            {files.length ? (
-              <Proposal files={files} diff={review.diff ?? ""} />
-            ) : (
-              <Notice
-                tone="attention"
-                title="No se puede mostrar el texto del cambio"
-              >
-                <p>
-                  El servidor no devolvió ninguna diferencia. No apruebes un
-                  cambio que no puedes leer.
-                </p>
-                {about.paths.length ? (
-                  <TechDetails
-                    summary="Documentos que nombra la propuesta"
-                    items={about.paths.map((path, index) => [
-                      `Ruta ${index + 1}`,
-                      path,
-                    ])}
-                  />
-                ) : null}
-              </Notice>
-            )}
-          </Section>
+              {about.paths.length ? (
+                <TechDetails
+                  summary="Documentos que nombra la propuesta"
+                  items={about.paths.map((path, index) => [
+                    `Ruta ${index + 1}`,
+                    path,
+                  ])}
+                />
+              ) : null}
+            </Notice>
+          )}
 
           <Section
             id="review-evidence"
@@ -412,7 +412,7 @@ export default async function ReviewPage({
             </li>
             {probes.length ? (
               <li>
-                Preguntas de comprobación
+                Comprobaciones
                 <Status
                   tone={
                     failedProbes
@@ -540,31 +540,6 @@ export default async function ReviewPage({
               })}
             </ul>
           ) : null}
-          <TechDetails
-            summary="Regla de revisión en detalle"
-            items={[
-              ["Ronda", progress ? String(progress.reviewRound) : null],
-              [
-                "Reglas",
-                progress
-                  ? progress.pinned
-                    ? "Fijadas al abrir la revisión"
-                    : "Las vigentes ahora"
-                  : null,
-              ],
-              [
-                "Roles",
-                asStrings(review.reviewPolicy?.allowedRoles).join(", "),
-              ],
-              ...approvals.map((approval, index): [string, string | null] => [
-                `Persona que aprobó ${index + 1}`,
-                typeof approval.reviewerId === "string"
-                  ? approval.reviewerId
-                  : null,
-              ]),
-            ]}
-          />
-
           {review.status === "APPROVED" && canRollback ? (
             <form action={rollback} className="review-form review-rollback">
               <h3>Deshacer la publicación</h3>
@@ -588,6 +563,15 @@ export default async function ReviewPage({
               </button>
             </form>
           ) : null}
+          {waiting ? (
+            <p className="review-others">
+              <Link href="/reviews?grupo=pendientes">
+                {waiting === 1
+                  ? "Ver la otra propuesta pendiente"
+                  : `Ver las otras ${waiting} pendientes`}
+              </Link>
+            </p>
+          ) : null}
         </aside>
 
         <ReviewDetails
@@ -596,6 +580,25 @@ export default async function ReviewPage({
           validation={validation}
           manifest={manifest}
           issues={issues}
+          rule={[
+            ["Ronda", progress ? String(progress.reviewRound) : null],
+            [
+              "Reglas",
+              progress
+                ? progress.pinned
+                  ? "Fijadas al abrir la revisión"
+                  : "Las vigentes ahora"
+                : null,
+            ],
+            ["Roles", asStrings(review.reviewPolicy?.allowedRoles).join(", ")],
+            ["Capa de destino", origin?.targetLayers.join(", ")],
+            ...approvals.map((approval, index): [string, string | null] => [
+              `Persona que aprobó ${index + 1}`,
+              typeof approval.reviewerId === "string"
+                ? approval.reviewerId
+                : null,
+            ]),
+          ]}
         />
       </div>
     </main>

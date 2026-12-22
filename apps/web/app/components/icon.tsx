@@ -3,6 +3,7 @@ const PATHS = {
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   review: "M7 3h7l4 4v14H7zM14 3v4h4M10 14.5l2 2 3.5-4",
   decision: "M6 4v16M6 8h9a3 3 0 0 0 3-3V4M6 16h9a3 3 0 0 1 3 3v1",
+  key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M17.5 11.5v3.5M21 11.5v2.5",
   ask: "M4 5h16v11H11l-4 4v-4H4zM8.5 10.5h7",
   base: "M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5",
   relations:

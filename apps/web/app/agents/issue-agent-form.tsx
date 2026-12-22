@@ -44,7 +44,7 @@ export function IssueAgentForm({
         />
       </label>
       <p className="work-hint" id="agent-name-hint">
-        Es el nombre con el que aparecerá en la sesión y en los registros.
+        Con él aparecerá en la sesión y en los registros.
       </p>
       <label>
         Duración (minutos)
@@ -75,8 +75,7 @@ export function IssueAgentForm({
         ))}
       </fieldset>
       <p className="work-hint" id="agent-limits">
-        Marques lo que marques, nunca podrá hacer más que tú en la base, y solo
-        actúa dentro de esta sesión.
+        Recibirás un token para dárselo al programa. Se muestra una sola vez.
       </p>
       <TechDetails
         summary="Códigos de los permisos"

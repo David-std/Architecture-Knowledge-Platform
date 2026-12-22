@@ -1,13 +1,5 @@
 import Link from "next/link";
-import {
-  Authority,
-  Notice,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-} from "../components/ui";
+import { Authority, Notice, PageHeader, Status } from "../components/ui";
 import { akpOptional } from "../../lib/api";
 import { quantity, sentenceList } from "../../lib/work-labels";
 import { stepStates, type StepState } from "./steps";
@@ -68,7 +60,7 @@ export default async function GettingStartedPage() {
         ? `Puedes ver ${sentenceList(vaults.map((vault) => vault.name))}.`
         : "Todavía no ves ninguna. Quien administra el servidor la registra y después te da acceso.",
       href: "/admin/spaces",
-      action: "Revisar espacios y acceso",
+      action: "Revisar acceso",
     },
     {
       title: "Añadir material",
@@ -102,16 +94,18 @@ export default async function GettingStartedPage() {
     },
   ];
   const states = stepStates([hasVault, hasImportedCorpus, hasSearchableIndex]);
-  const ready = states[3] === "next";
+  const nextIndex = states.indexOf("next");
+  const next = steps[nextIndex]!;
+  const prepared = states.slice(0, 3).filter((state) => state === "done");
 
   return (
     <main>
       <PageHeader
         title="Primeros pasos"
         description={
-          ready
+          prepared.length === 3
             ? "Todo está preparado: ya puedes consultar."
-            : "Lo que falta para poder consultar, según lo que tu cuenta puede ver."
+            : `${prepared.length} de 3 preparativos hechos, según lo que tu cuenta puede ver.`
         }
       />
       {!status ? (
@@ -123,86 +117,95 @@ export default async function GettingStartedPage() {
         </Notice>
       ) : null}
 
-      <Section id="steps" title="El recorrido">
-        <Rows>
-          {steps.map((step, index) => {
-            const state = states[index]!;
-            return (
-              <Row
-                key={step.title}
-                title={`${index + 1}. ${step.title}`}
-                status={
-                  <Status tone={STATES[state].tone}>
-                    {STATES[state].label}
-                  </Status>
-                }
-                summary={step.body}
-                action={
-                  <Link
-                    className={state === "next" ? "button-primary" : "button"}
-                    href={step.href}
-                  >
-                    {step.action}
-                  </Link>
-                }
-              />
-            );
-          })}
-        </Rows>
-        <p className="muted">
-          Consultar y abrir fuentes no se marcan como hechos: AKP no comprueba
-          aquí si ya lo hiciste.
-        </p>
-      </Section>
+      <div className="home">
+        <div>
+          <section className="lead" aria-labelledby="next-step">
+            <p className="lead-kind">Siguiente paso</p>
+            <h2 id="next-step">{next.title}</h2>
+            <p>{next.body}</p>
+            <div className="lead-foot">
+              <Link className="button-primary" href={next.href}>
+                {next.action}
+              </Link>
+            </div>
+          </section>
 
-      <Section
-        id="authority"
-        title="Qué valor tiene cada cosa"
-        description="La consola marca siempre de qué se trata. Solo lo aprobado es conocimiento del equipo."
-      >
-        <dl className="glossary">
-          <dt>
-            <Authority kind="source" />
-          </dt>
-          <dd>
-            Material original, tal como se subió o se importó. Dice de dónde
-            sale algo, pero nadie lo ha aprobado.
-          </dd>
-          <dt>
-            <Authority kind="draft" />
-          </dt>
-          <dd>
-            Propuesta que espera revisión. Puede haberla escrito una persona o
-            un agente.
-          </dd>
-          <dt>
-            <Authority kind="approved" />
-          </dt>
-          <dd>
-            Conocimiento que pasó la revisión que exige su base y está
-            publicado. Es lo que se cita.
-          </dd>
-          <dt>Extracción</dt>
-          <dd>
-            El texto que se lee de una fuente, a veces con reconocimiento de
-            imagen. Puede tener errores: siempre enlaza con su original.
-          </dd>
-          <dt>Índice</dt>
-          <dd>
-            Lo que permite buscar y ver relaciones. Ayuda a encontrar, pero no
-            hace más cierto lo que encuentra.
-          </dd>
-        </dl>
-      </Section>
+          <section className="session-part" aria-labelledby="steps">
+            <h2 id="steps">El recorrido</h2>
+            <ol className="steps">
+              {steps.map((step, index) => {
+                const state = states[index]!;
+                return (
+                  <li key={step.title}>
+                    <span className="step-number">{index + 1}</span>
+                    <span className="step-text">
+                      <strong>{step.title}</strong>
+                      {state === "next" ? null : <span>{step.body}</span>}
+                    </span>
+                    <Status tone={STATES[state].tone}>
+                      {STATES[state].label}
+                    </Status>
+                    {state === "next" ? (
+                      <span />
+                    ) : (
+                      <Link href={step.href}>{step.action}</Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="side-note">
+              Consultar y abrir fuentes no se marcan como hechos: AKP no
+              comprueba aquí si ya lo hiciste.
+            </p>
+          </section>
+        </div>
 
-      <Section id="operator" title="Lo que se hace en el servidor">
-        <p className="section-body">
-          Importar una colección de notas que ya existe y diagnosticar el
-          servidor lo hace quien lo administra, desde el propio servidor. Una
-          ruta de tu equipo no sirve al añadir fuentes si AKP funciona en otra
-          máquina: sube el archivo.
-        </p>
-      </Section>
+        <aside className="home-side" aria-label="Ayuda">
+          <section aria-labelledby="authority">
+            <h2 id="authority">Qué valor tiene cada cosa</h2>
+            <dl className="glossary">
+              <dt>
+                <Authority kind="source" />
+              </dt>
+              <dd>
+                Material original. Dice de dónde sale algo, pero nadie lo ha
+                aprobado.
+              </dd>
+              <dt>
+                <Authority kind="draft" />
+              </dt>
+              <dd>Propuesta de una persona o un agente que espera revisión.</dd>
+              <dt>
+                <Authority kind="approved" />
+              </dt>
+              <dd>
+                Conocimiento que pasó la revisión y está publicado. Es lo que se
+                cita.
+              </dd>
+              <dt>Extracción</dt>
+              <dd>
+                El texto leído de una fuente, a veces con reconocimiento de
+                imagen. Puede tener errores: siempre enlaza con su original.
+              </dd>
+              <dt>Índice</dt>
+              <dd>
+                Permite buscar y ver relaciones. No hace más cierto lo que
+                encuentra.
+              </dd>
+            </dl>
+          </section>
+          <section aria-labelledby="operator">
+            <h2 id="operator">Lo que se hace en el servidor</h2>
+            <p className="side-note">
+              Importar una colección de notas que ya existe y diagnosticar el
+              servidor lo hace quien lo administra. Una ruta de tu equipo no
+              sirve al añadir fuentes si AKP funciona en otra máquina: sube el
+              archivo.
+            </p>
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

@@ -1,19 +1,23 @@
-import { TechDetails } from "../../components/ui";
-import { dateTimeLabel } from "../../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import { quantity } from "../../../lib/work-labels";
 import type { HandoffView } from "./session-object";
+
+function agoLabel(value: string): string {
+  const time = relativeTime(value);
+  return time === "ahora" ? time : `hace ${time}`;
+}
 
 /** One handoff: from whom, to whom, and what the giver wrote at that moment. */
 export function Handoff({
   handoff,
   from,
   to,
-  latest = false,
+  latest,
 }: {
   handoff: HandoffView;
   from: string;
   to: string;
-  latest?: boolean;
+  latest: boolean;
 }) {
   const lists = [
     ["Hecho", handoff.completed],
@@ -22,27 +26,25 @@ export function Handoff({
     ["Preguntas", handoff.questions],
   ] as const;
   const written = lists.filter(([, items]) => items.length > 0);
+  const Summary = latest ? "h3" : "p";
   return (
-    <article className="handoff" id={`traspaso-${handoff.id}`} tabIndex={-1}>
-      <p className="handoff-head">
-        <strong>
-          De {from} a {to}
-        </strong>
+    <article
+      className={`handoff ${latest ? "lead" : ""}`}
+      id={`traspaso-${handoff.id}`}
+      tabIndex={-1}
+    >
+      <p className="lead-kind">
+        De {from} a {to}
         <span>
-          {latest ? "El más reciente, " : ""}
+          {latest && handoff.createdAt
+            ? `El más reciente, ${agoLabel(handoff.createdAt)}. `
+            : ""}
           {dateTimeLabel(handoff.createdAt)}
         </span>
       </p>
-      {handoff.workKey ? (
-        <p className="handoff-work">
-          Trabajo: <span>{handoff.workKey}</span>
-        </p>
-      ) : null}
-      {handoff.summary ? (
-        <p>{handoff.summary}</p>
-      ) : (
-        <p>Se entregó sin escribir un resumen.</p>
-      )}
+      <Summary className="handoff-summary">
+        {handoff.summary ?? "Se entregó sin escribir un resumen."}
+      </Summary>
       {written.length ? (
         <dl className="handoff-lists">
           {written.map(([label, items]) => (
@@ -69,10 +71,11 @@ export function Handoff({
           .
         </p>
       ) : null}
-      <TechDetails
-        summary="Identificador"
-        items={[["Movimiento", handoff.id]]}
-      />
+      <p className="handoff-foot">
+        {handoff.workKey ? `Trabajo: ${handoff.workKey}. ` : ""}
+        Es lo que se escribió al entregarlo: AKP no registra si después se
+        resolvió. Movimiento nº {handoff.id}.
+      </p>
     </article>
   );
 }

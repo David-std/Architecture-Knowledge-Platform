@@ -83,7 +83,7 @@
 .side-cover img {
   grid-column: 1 / -1;
   width: calc(100% + 4px);
-  height: 104px;
+  height: 96px;
   margin: 0 -2px;
   border-radius: 14px;
   object-fit: cover;
@@ -205,6 +205,8 @@
   margin: 0 -4px;
   padding: 0 4px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) transparent;
 }
 .side-group {
   margin-top: 14px;
@@ -393,8 +395,79 @@
 .side-card-foot .status {
   font-size: 0.75rem;
 }
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hover);
+}
 .side-account {
   position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.side-pins {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+.side-pin {
+  display: grid;
+  gap: 5px;
+  padding: 8px 10px 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.side-pin-head,
+.side-pin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.side-pin-head strong {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.side-pin-foot small {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  text-align: right;
+}
+.side-steps {
+  display: flex;
+  gap: 15px;
+}
+.side-steps > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+}
+.side-steps > span + span::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  width: 5px;
+  height: 5px;
+  border: solid var(--text-muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+/* Off: the step in the middle is the one that is skipped. */
+.side-pin.is-off [data-step="1"] {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+  background: var(--bg-subtle);
 }
 .side-account-button {
   gap: 10px;
@@ -562,22 +635,32 @@
   }
 }
 
-/* On short windows the destinations matter more than cover and reminders. */
-@media (max-height: 960px) {
+/* On short windows the destinations matter more: the reminder, the drawn
+   steps and the cover give way, in that order. */
+@media (max-height: 1060px) {
   .side-card {
     display: none;
   }
 }
-@media (max-height: 860px) {
+@media (max-height: 890px) {
+  .side-pin-foot,
   .side-day {
     display: none;
   }
+}
+@media (max-height: 800px) {
   .side-cover img {
-    height: 72px;
+    height: 64px;
   }
 }
 @media (max-height: 760px) {
   .side-cover img {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  .side-pins,
+  #side-pins {
     display: none;
   }
 }

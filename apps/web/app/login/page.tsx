@@ -1,3 +1,5 @@
+import { CopyValue } from "../components/copy-value";
+import { Icon } from "../components/icon";
 import { Notice } from "../components/ui";
 
 type LoginPageProps = {
@@ -132,21 +134,26 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </form>
         ) : null}
 
-        <div className="sign-in-help">
-          <p>
-            Si aún no tienes contraseña, pide a quien administra el servidor que
-            ejecute{" "}
-            <code>akp-operator user set-password --email tu@correo</code>.
-          </p>
-          <p>
-            Los tokens de API sirven solo para programas y no abren sesiones en
-            la consola.
-          </p>
-          <p>
-            Al entrar aceptas las normas de uso de la plataforma. Los cambios de
-            conocimiento quedan registrados en su auditoría.
-          </p>
-        </div>
+        <ul className="sign-in-help">
+          <li>
+            <Icon name="key" />
+            <details>
+              <summary>¿Sin contraseña? Pídela a quien administra</summary>
+              <CopyValue
+                label="la orden"
+                value="akp-operator user set-password --email tu@correo"
+              />
+            </details>
+          </li>
+          <li>
+            <Icon name="agent" />
+            Los programas entran con un token de API, no aquí
+          </li>
+          <li>
+            <Icon name="audit" />
+            Cada cambio de conocimiento queda en la auditoría
+          </li>
+        </ul>
       </div>
     </main>
   );

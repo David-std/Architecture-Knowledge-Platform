@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePreference } from "../../lib/preferences";
+import { Icon } from "../components/icon";
 import { Row, Rows, Status, type Tone } from "../components/ui";
 import {
   ACCEPTED_UPLOADS,
@@ -46,7 +48,10 @@ export function UploadPanel({
   );
   // The source's own data boundary. It binds every model stage of these
   // files (extraction, screening, classification), not only this upload.
-  const [localOnly, setLocalOnly] = useState(false);
+  const [preferLocal] = usePreference("localModelsOnly");
+  const [localChoice, setLocalOnly] = useState<boolean | null>(null);
+  const localOnly = localChoice ?? preferLocal;
+  useEffect(() => setLocalOnly(null), [preferLocal]);
   const [noPaid, setNoPaid] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -105,108 +110,116 @@ export function UploadPanel({
 
   return (
     <section className="upload" aria-label="Subir documentos">
-      <label>
-        Base de conocimiento
-        <select
-          value={vaultId}
-          onChange={(event) => setVaultId(event.target.value)}
-          disabled={busy}
-        >
-          {vaults.map((vault) => (
-            <option key={vault.id} value={vault.id}>
-              {vault.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset disabled={busy}>
-        <legend>Qué modelos pueden leer estos archivos</legend>
+      <div className="upload-target">
         <label>
-          <input
-            type="checkbox"
-            checked={localOnly}
-            onChange={(event) => setLocalOnly(event.target.checked)}
-          />
-          Solo modelos locales (el texto no sale de este equipo)
+          Base de conocimiento
+          <select
+            value={vaultId}
+            onChange={(event) => setVaultId(event.target.value)}
+            disabled={busy}
+          >
+            {vaults.map((vault) => (
+              <option key={vault.id} value={vault.id}>
+                {vault.name}
+              </option>
+            ))}
+          </select>
         </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={noPaid}
-            onChange={(event) => setNoPaid(event.target.checked)}
-          />
-          Sin proveedores de pago
-        </label>
-        <small className="muted">
-          Elígelo antes de subir: vale para todo lo que se haga después con esos
-          archivos, no solo para la subida.
-        </small>
-      </fieldset>
-      <div
-        className={dragging ? "drop is-over" : "drop"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          void uploadAll([...event.dataTransfer.files]);
-        }}
-      >
-        <button
-          type="button"
-          className="button-primary"
-          onClick={() => input.current?.click()}
-          disabled={busy || !vaultId}
-        >
-          Elegir archivos
-        </button>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={ACCEPTED_UPLOADS}
-          hidden
-          onChange={(event) => {
-            void uploadAll([...(event.target.files ?? [])]);
-            event.target.value = "";
-          }}
-        />
-        <p>También puedes arrastrarlos hasta aquí. Se suben al elegirlos.</p>
-        <p className="muted">{ACCEPTED_UPLOADS_LABEL}.</p>
+        <fieldset disabled={busy}>
+          <legend>Qué modelos pueden leer estos archivos</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={localOnly}
+              onChange={(event) => setLocalOnly(event.target.checked)}
+            />
+            Solo modelos locales (el texto no sale de este equipo)
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={noPaid}
+              onChange={(event) => setNoPaid(event.target.checked)}
+            />
+            Sin proveedores de pago
+          </label>
+          <small className="muted">
+            Elígelo antes de subir: vale para todo lo que se haga después con
+            esos archivos, no solo para la subida.
+          </small>
+        </fieldset>
       </div>
-      {items.length ? (
-        <Rows>
-          {items.map((item) => {
-            const [label, tone] = STATUS[item.status];
-            return (
-              <Row
-                key={item.key}
-                title={item.file.name}
-                status={
-                  <span role="status">
-                    <Status tone={tone}>{label}</Status>
-                  </span>
-                }
-                summary={item.message}
-                meta={[formatBytes(item.file.size)]}
-                action={
-                  item.jobId ? (
-                    <Link
-                      className="button"
-                      href={`/jobs/${encodeURIComponent(item.jobId)}`}
-                    >
-                      Ver progreso
-                    </Link>
-                  ) : null
-                }
-              />
-            );
-          })}
-        </Rows>
-      ) : null}
+      <div className="upload-files">
+        {" "}
+        <div
+          className={dragging ? "drop is-over" : "drop"}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            void uploadAll([...event.dataTransfer.files]);
+          }}
+        >
+          <Icon name="add" size={28} />
+          <p className="drop-title">Arrastra aquí los archivos o elígelos</p>
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => input.current?.click()}
+            disabled={busy || !vaultId}
+          >
+            Elegir archivos
+          </button>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept={ACCEPTED_UPLOADS}
+            hidden
+            onChange={(event) => {
+              void uploadAll([...(event.target.files ?? [])]);
+              event.target.value = "";
+            }}
+          />
+          <p className="muted">
+            Se suben en cuanto los eliges. {ACCEPTED_UPLOADS_LABEL}.
+          </p>
+        </div>
+        {items.length ? (
+          <Rows>
+            {items.map((item) => {
+              const [label, tone] = STATUS[item.status];
+              return (
+                <Row
+                  key={item.key}
+                  title={item.file.name}
+                  status={
+                    <span role="status">
+                      <Status tone={tone}>{label}</Status>
+                    </span>
+                  }
+                  summary={item.message}
+                  meta={[formatBytes(item.file.size)]}
+                  action={
+                    item.jobId ? (
+                      <Link
+                        className="button"
+                        href={`/jobs/${encodeURIComponent(item.jobId)}`}
+                      >
+                        Ver progreso
+                      </Link>
+                    ) : null
+                  }
+                />
+              );
+            })}
+          </Rows>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import { TechDetails } from "../../components/ui";
 import {
   changeCounts,
+  generatedProvenance,
   inlineParts,
   newDocumentText,
   readDocument,
@@ -10,6 +10,7 @@ import {
   type TextBlock,
 } from "../../../lib/proposal-text";
 import { quantity } from "../../../lib/work-labels";
+import { Record, Records } from "../../work/records";
 
 /** Longer proposals show this much and keep the rest one press away. */
 const BLOCKS_AT_FIRST = 60;
@@ -76,43 +77,33 @@ function Block({ block }: { block: TextBlock }): ReactNode {
   }
 }
 
-function NewDocument({ file }: { file: DiffFile }) {
-  const { fields, blocks } = readDocument(newDocumentText(file));
-  const rest = blocks.slice(BLOCKS_AT_FIRST);
+function Blocks({ blocks }: { blocks: TextBlock[] }) {
+  return blocks.map((block, index) => <Block key={index} block={block} />);
+}
+
+function NewDocument({ blocks }: { blocks: TextBlock[] }) {
+  const system = generatedProvenance(blocks);
+  const before = system ? blocks.slice(0, system.from) : [];
+  const text = system ? blocks.slice(system.to) : blocks;
+  const rest = text.slice(BLOCKS_AT_FIRST);
   return (
-    <>
-      <div className="proposal-text">
-        {blocks.slice(0, BLOCKS_AT_FIRST).map((block, index) => (
-          <Block key={index} block={block} />
-        ))}
-        {rest.length ? (
-          <details>
-            <summary>Ver el resto del documento</summary>
-            {rest.map((block, index) => (
-              <Block key={index} block={block} />
-            ))}
-          </details>
-        ) : null}
-        {blocks.length ? null : <p>El documento no tiene texto.</p>}
-      </div>
-      {fields.length ? (
-        <details className="tech">
-          <summary>Datos de la cabecera ({fields.length})</summary>
-          <dl className="facts">
-            {fields.map(([name, value], index) => (
-              <div key={index} style={{ display: "contents" }}>
-                <dt>
-                  <code>{name}</code>
-                </dt>
-                <dd>
-                  <code>{value || "vacío"}</code>
-                </dd>
-              </div>
-            ))}
-          </dl>
+    <div className="proposal-text">
+      <Blocks blocks={before} />
+      {system ? (
+        <details className="proposal-system">
+          <summary>Procedencia que añadió AKP al incorporarlo</summary>
+          <Blocks blocks={blocks.slice(system.from + 1, system.to)} />
         </details>
       ) : null}
-    </>
+      <Blocks blocks={text.slice(0, BLOCKS_AT_FIRST)} />
+      {rest.length ? (
+        <details>
+          <summary>Ver el resto del documento</summary>
+          <Blocks blocks={rest} />
+        </details>
+      ) : null}
+      {blocks.length ? null : <p>El documento no tiene texto.</p>}
+    </div>
   );
 }
 
@@ -164,30 +155,56 @@ function changeText(file: DiffFile): string {
 }
 
 /** The change itself, readable first and exact underneath. */
-export function Proposal({ files, diff }: { files: DiffFile[]; diff: string }) {
-  return (
-    <>
-      {files.map((file, index) => (
-        <article className="proposal" key={`${file.path}-${index}`}>
-          <p className="proposal-change">{changeText(file)}</p>
-          {file.change === "NEW" ? (
-            <NewDocument file={file} />
-          ) : (
-            <EditedDocument file={file} />
-          )}
-          <TechDetails
-            summary="Ubicación del documento"
+export function Proposal({
+  files,
+  diff,
+  note,
+}: {
+  files: DiffFile[];
+  diff: string;
+  note?: string | null;
+}) {
+  return files.map((file, index) => {
+    const document =
+      file.change === "NEW" ? readDocument(newDocumentText(file)) : null;
+    const id = `review-change-${index}`;
+    return (
+      <section
+        className="sheet"
+        key={`${file.path}-${index}`}
+        aria-labelledby={id}
+      >
+        <h2 className="sheet-kind" id={id}>
+          {changeText(file)}
+        </h2>
+        {note ? <p className="sheet-note">{note}</p> : null}
+        {document ? (
+          <NewDocument blocks={document.blocks} />
+        ) : (
+          <EditedDocument file={file} />
+        )}
+        <Records summary="Cabecera, ubicación y comparación exacta">
+          <Record
+            title="Ubicación"
             items={[
               ["Ruta", file.path],
               ["Ruta anterior", file.previousPath],
             ]}
           />
-        </article>
-      ))}
-      <details className="tech">
-        <summary>Comparación exacta, línea por línea</summary>
-        <pre>{diff}</pre>
-      </details>
-    </>
-  );
+          <Record
+            title="Datos de la cabecera"
+            items={(document?.fields ?? []).map(([name, value]) => [
+              name || "sin nombre",
+              value || "vacío",
+            ])}
+          />
+          {index === 0 ? (
+            <Record title="Comparación exacta, línea por línea" wide>
+              <pre>{diff}</pre>
+            </Record>
+          ) : null}
+        </Records>
+      </section>
+    );
+  });
 }

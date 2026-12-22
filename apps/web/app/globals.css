@@ -755,32 +755,6 @@ tbody tr:hover {
 }
 
 /* Form controls inside tables */
-table form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 140px;
-}
-
-table select {
-  height: 32px;
-  padding: 0 24px 0 8px;
-  font-size: 0.78rem;
-  background-size: 10px;
-  background-position: right 8px center;
-}
-
-table input {
-  height: 32px;
-  padding: 0 8px;
-  font-size: 0.78rem;
-}
-
-table button {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 0.78rem;
-}
 
 /* Findings Table Column Layout */
 .findings-table {

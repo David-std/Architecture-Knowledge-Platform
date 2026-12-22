@@ -6,8 +6,10 @@ import { Fragment, useEffect, useState } from "react";
 import { relativeTime } from "../../lib/labels";
 import { areaForPath, navigation, parentForPath } from "../../lib/navigation";
 import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
+import { usePreference, type Preference } from "../../lib/preferences";
 import { AccountMenu, type Account } from "./account-menu";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
+import { Switch } from "./switch";
 import { Status } from "./ui";
 
 type NavData = {
@@ -107,6 +109,77 @@ function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
         </span>
       ) : null}
     </Link>
+  );
+}
+
+/** A personal option with the steps it changes, on and off. */
+function Pin({
+  preference,
+  title,
+  steps,
+  when,
+  on,
+  off,
+}: {
+  preference: Preference;
+  title: string;
+  steps: [IconName, IconName, IconName];
+  when: string;
+  on: string;
+  off: string;
+}) {
+  const [checked, setChecked] = usePreference(preference);
+  const id = `pin-${preference}`;
+  return (
+    <li className={checked ? "side-pin" : "side-pin is-off"}>
+      <span className="side-pin-head">
+        <strong>{title}</strong>
+        <Switch
+          checked={checked}
+          onChange={setChecked}
+          label={`${title}, ${when}`}
+          describedBy={id}
+        />
+      </span>
+      <span className="side-pin-foot">
+        <span className="side-steps" aria-hidden="true">
+          {steps.map((step, index) => (
+            <span key={index} data-step={index}>
+              <Icon name={step} size={14} />
+            </span>
+          ))}
+        </span>
+        <small id={id} aria-live="polite">
+          {checked ? on : off}
+        </small>
+      </span>
+    </li>
+  );
+}
+
+function Pins() {
+  return (
+    <section className="side-group" aria-labelledby="side-pins">
+      <h2 id="side-pins">Tus ajustes</h2>
+      <ul className="side-pins">
+        <Pin
+          preference="reviewedOnly"
+          title="Solo lo revisado"
+          steps={["base", "approved", "ask"]}
+          when="al preguntar"
+          on="al preguntar"
+          off="incluye sin revisar"
+        />
+        <Pin
+          preference="localModelsOnly"
+          title="Solo en local"
+          steps={["source", "model", "review"]}
+          when="al añadir archivos"
+          on="al añadir archivos"
+          off="según cada modelo"
+        />
+      </ul>
+    </section>
   );
 }
 
@@ -329,69 +402,78 @@ export function Sidebar({
         </Link>
       )}
 
-      <nav className="side-nav" aria-label={area.label}>
-        {area.groups.map((group, index) => (
-          <div className="side-group" key={group.label ?? index}>
-            {group.label ? <h2>{group.label}</h2> : null}
-            {group.links.map((link) => {
-              const parts = childrenOf(link.href, pathname, data);
-              const total =
-                link.href === "/reviews" ? data?.reviews.pendientes : null;
-              return (
-                <Fragment key={link.href}>
-                  <Link
-                    className="side-link"
-                    href={link.href}
-                    aria-current={current(pathname, link.href)}
-                  >
-                    <Icon name={link.icon} size={18} />
-                    <span>{link.label}</span>
-                    {total && !parts.length ? (
-                      <span className="side-count">
-                        {total}
-                        <span className="visually-hidden"> pendientes</span>
-                      </span>
+      <div className="side-nav">
+        <nav aria-label={area.label}>
+          {area.groups.map((group, index) => (
+            <div className="side-group" key={group.label ?? index}>
+              {group.label ? <h2>{group.label}</h2> : null}
+              {group.links.map((link) => {
+                const parts = childrenOf(link.href, pathname, data);
+                const total =
+                  link.href === "/reviews" ? data?.reviews.pendientes : null;
+                return (
+                  <Fragment key={link.href}>
+                    <Link
+                      className="side-link"
+                      href={link.href}
+                      aria-current={current(pathname, link.href)}
+                    >
+                      <Icon name={link.icon} size={18} />
+                      <span>{link.label}</span>
+                      {total && !parts.length ? (
+                        <span className="side-count">
+                          {total}
+                          <span className="visually-hidden"> pendientes</span>
+                        </span>
+                      ) : null}
+                    </Link>
+                    {parts.length ? (
+                      <ul className="side-tree" aria-label={link.label}>
+                        {parts.map((part) => (
+                          <li key={part.href}>
+                            <Link
+                              href={part.href}
+                              aria-current={
+                                part.href === pathname ||
+                                (grupo && part.href.endsWith(`=${grupo}`))
+                                  ? "true"
+                                  : undefined
+                              }
+                            >
+                              <span>{part.label}</span>
+                              {part.count === null ? null : (
+                                <span>{part.count}</span>
+                              )}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
-                  </Link>
-                  {parts.length ? (
-                    <ul className="side-tree" aria-label={link.label}>
-                      {parts.map((part) => (
-                        <li key={part.href}>
-                          <Link
-                            href={part.href}
-                            aria-current={
-                              part.href === pathname ||
-                              (grupo && part.href.endsWith(`=${grupo}`))
-                                ? "true"
-                                : undefined
-                            }
-                          >
-                            <span>{part.label}</span>
-                            {part.count === null ? null : (
-                              <span>{part.count}</span>
-                            )}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
+                  </Fragment>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        {admin ? null : <Pins />}
+      </div>
 
       <div className="side-bottom">
         {admin ? <DayChart /> : null}
         {!admin && data ? <NextCard pathname={pathname} data={data} /> : null}
-        {admin ? null : (
-          <Link className="side-link" href="/admin/team">
-            <Icon name="settings" size={18} />
-            <span>Administrar</span>
-          </Link>
-        )}
-        <AccountMenu account={data?.account ?? null} />
+        <div className="side-foot">
+          <AccountMenu account={data?.account ?? null} />
+          {admin ? null : (
+            <Link
+              className="side-square"
+              href="/admin/team"
+              aria-label="Administrar"
+              title="Administrar"
+            >
+              <Icon name="settings" size={18} />
+            </Link>
+          )}
+        </div>
       </div>
     </>
   );

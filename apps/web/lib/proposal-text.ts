@@ -237,6 +237,35 @@ export function readDocument(source: string): ProposalDocument {
   return { fields, blocks };
 }
 
+const PROVENANCE_LINES = [
+  "Immutable raw object SHA-256: ",
+  "Stable source reference: ",
+  "Canonical source artifact ID: ",
+  "Extraction status: ",
+];
+
+/**
+ * Where the provenance block that ingestion writes is, so a reader can start
+ * at the document's own words. Only the exact generated block counts: with
+ * one line that ingestion does not write, it is read as any other text.
+ */
+export function generatedProvenance(
+  blocks: readonly TextBlock[],
+): { from: number; to: number } | null {
+  const from = blocks.findIndex(
+    (block) => block.kind === "heading" && block.text === "Provenance",
+  );
+  const list = blocks[from + 1];
+  if (from < 0 || list?.kind !== "list") return null;
+  const after = blocks[from + 2];
+  const generated =
+    list.items.every((item) =>
+      PROVENANCE_LINES.some((start) => item.text.startsWith(start)),
+    ) &&
+    (!after || after.kind === "heading");
+  return generated ? { from, to: from + 2 } : null;
+}
+
 export interface InlinePart {
   kind: "text" | "code" | "strong";
   text: string;

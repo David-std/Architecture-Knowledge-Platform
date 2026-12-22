@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   Notice,
   Row,
@@ -21,6 +20,7 @@ import {
   quantity,
   sentenceList,
 } from "../../../lib/work-labels";
+import { Record, Records } from "../../work/records";
 
 /** A stored value as text; structured values keep their whole content. */
 export function technical(value: unknown): string {
@@ -94,12 +94,14 @@ export function ReviewDetails({
   validation,
   manifest,
   issues,
+  rule,
 }: {
   review: DetailedReview;
   impact: JsonRecord;
   validation: JsonRecord;
   manifest: NormalizedReviewManifest;
   issues: JsonRecord[];
+  rule: Array<[string, string | null | undefined]>;
 }) {
   const {
     identity,
@@ -123,6 +125,7 @@ export function ReviewDetails({
   const reasons = proposedChanges.flatMap((change) =>
     asStrings(change.reasons),
   );
+  const openProbes = probes.filter((probe) => probe.passed !== true);
   const affects =
     impactedIds.length +
     documents.length +
@@ -284,14 +287,14 @@ export function ReviewDetails({
         </Section>
       ) : null}
 
-      {probes.length ? (
+      {openProbes.length ? (
         <Section
           id="review-probes"
           title="Preguntas de comprobación"
           description="Lo que se comprobó automáticamente sobre el texto propuesto."
         >
           <Rows>
-            {probes.map((probe, index) => (
+            {openProbes.map((probe, index) => (
               <Row
                 key={String(probe.id ?? index)}
                 title={technical(
@@ -523,14 +526,14 @@ export function ReviewDetails({
         </Section>
       ) : null}
 
-      <Section id="review-record" title="Versiones y registro">
+      <Records id="registro">
         {empty.length ? (
-          <p className="section-body">
+          <p className="is-wide">
             En esta propuesta no hay {sentenceList(empty)}.
           </p>
         ) : null}
-        <TechDetails
-          summary="Identificadores y versiones"
+        <Record
+          title="Versiones e identificadores"
           items={[
             ["Revisión", review.id],
             ["Autor", review.author_id],
@@ -545,8 +548,9 @@ export function ReviewDetails({
             ],
           ]}
         />
-        <TechDetails
-          summary="Cómo se preparó"
+        <Record title="Regla de revisión" items={rule} />
+        <Record
+          title="Cómo se preparó"
           items={[
             [
               "Resultado",
@@ -584,11 +588,40 @@ export function ReviewDetails({
             ]),
           ]}
         />
-        <details className="tech">
-          <summary>Registro completo (JSON)</summary>
+        {probes.length > openProbes.length ? (
+          <Record
+            title="Preguntas de comprobación superadas"
+            items={probes
+              .filter((probe) => probe.passed === true)
+              .flatMap((probe, index): Array<[string, string]> => [
+                [
+                  `Pregunta ${index + 1}`,
+                  technical(
+                    probe.question ?? probe.description ?? probe.method,
+                  ),
+                ],
+                [
+                  `Evidencia ${index + 1}`,
+                  asStrings(probe.evidenceIds ?? probe.evidence_ids).join(", "),
+                ],
+                [
+                  `Método ${index + 1}`,
+                  [
+                    probe.method ? technical(probe.method) : "",
+                    probe.criticality
+                      ? `importancia ${codeLabel(technical(probe.criticality)).toLowerCase()}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                ],
+              ])}
+          />
+        ) : null}
+        <Record title="Registro completo (JSON)" wide>
           <pre>{JSON.stringify({ impact, validation }, null, 2)}</pre>
-        </details>
-      </Section>
+        </Record>
+      </Records>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { usePreference } from "../../lib/preferences";
 import {
   answerProblem,
   asOfLabel,
@@ -33,7 +34,11 @@ export function AskPanel({
   const [vaultId, setVaultId] = useState(initialVaultId);
   const [question, setQuestion] = useState("");
   const [language, setLanguage] = useState<"es" | "en">("es");
-  const [reviewedOnly, setReviewedOnly] = useState(true);
+  // Starts from the person's setting; a choice made here is for this visit.
+  const [preferReviewed] = usePreference("reviewedOnly");
+  const [reviewedChoice, setReviewedOnly] = useState<boolean | null>(null);
+  const reviewedOnly = reviewedChoice ?? preferReviewed;
+  useEffect(() => setReviewedOnly(null), [preferReviewed]);
   const [asOfDate, setAsOfDate] = useState("");
   const [mode, setMode] = useState<AnswerMode>("STANDARD");
   const [pending, setPending] = useState(false);
@@ -122,13 +127,144 @@ export function AskPanel({
 
   return (
     <>
-      <form className="ask-question" onSubmit={submit}>
+      <section
+        className="answer-result"
+        aria-label="Respuesta"
+        ref={resultRef}
+        tabIndex={-1}
+        aria-live="polite"
+        aria-busy={pending}
+      >
+        {pending ? (
+          <p className="answer-progress">
+            Buscando en {asked?.vaultName} y redactando la respuesta. Han pasado{" "}
+            {elapsed} s.
+          </p>
+        ) : null}
+        {result && asked ? (
+          <>
+            <h2>{asked.question}</h2>
+            <AskedWith asked={asked} result={result} />
+            <div className={sources.length ? "ask-columns" : undefined}>
+              <div>
+                {result.status === "ANSWERED" && numbered ? (
+                  <>
+                    <AnswerNotices result={result} />
+                    <ol className="answer-claims">
+                      {numbered.claims.map((claim, index) => (
+                        <li
+                          key={index}
+                          id={`afirmacion-${index + 1}`}
+                          className={
+                            selected === claim.source
+                              ? "is-selected"
+                              : undefined
+                          }
+                        >
+                          {claim.text}{" "}
+                          <button
+                            type="button"
+                            className="answer-cite"
+                            aria-label={`Ver fuente ${claim.source}`}
+                            aria-pressed={selected === claim.source}
+                            onClick={() =>
+                              show(claim.source, `fuente-${claim.source}`)
+                            }
+                          >
+                            {claim.source}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <NoAnswer
+                    result={result}
+                    searchHref={`/search?${new URLSearchParams({
+                      q: asked.question,
+                      vaultId,
+                      ...(asked.asOfDate ? { asOfDate: asked.asOfDate } : {}),
+                    }).toString()}`}
+                    onStandard={(event) => {
+                      setMode("STANDARD");
+                      void submit(event, { mode: "STANDARD" });
+                    }}
+                    onUnreviewed={
+                      asked.reviewedOnly
+                        ? (event) => {
+                            setReviewedOnly(false);
+                            void submit(event, { reviewedOnly: false });
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {result.warnings?.includes("FLAGGED_SOURCES_EXCLUDED") ? (
+                  <p className="muted">
+                    Se dejaron fuera documentos marcados por intentar dar
+                    órdenes a agentes.
+                  </p>
+                ) : null}
+                <TechDetails
+                  summary="Cómo se obtuvo"
+                  items={[["Resultado", result.status]]}
+                >
+                  {result.timings ? (
+                    <p className="muted">
+                      Tardó {(result.timings.totalMs / 1000).toFixed(1)} s.
+                      {result.timings.writerCalls > 1
+                        ? " Se reintentó con el documento principal."
+                        : ""}
+                    </p>
+                  ) : null}
+                  {result.warnings?.length ? (
+                    <p className="muted">
+                      Avisos: <code>{result.warnings.join(", ")}</code>
+                    </p>
+                  ) : null}
+                </TechDetails>
+              </div>
+              {sources.length && numbered ? (
+                <aside
+                  className="answer-sources side-panel"
+                  aria-labelledby="answer-sources"
+                >
+                  <h3 id="answer-sources">Fuentes citadas</h3>
+                  <ol>
+                    {sources.map((source) => (
+                      <Source
+                        key={source.number}
+                        source={source}
+                        historical={Boolean(result.asOf)}
+                        selected={selected === source.number}
+                        claims={numbered.claims.flatMap((claim, index) =>
+                          claim.source === source.number ? [index + 1] : [],
+                        )}
+                        onShowClaim={(claim) =>
+                          show(source.number, `afirmacion-${claim}`)
+                        }
+                      />
+                    ))}
+                  </ol>
+                </aside>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+      </section>
+
+      <form
+        className={
+          result || pending ? "ask-question is-following" : "ask-question"
+        }
+        onSubmit={submit}
+      >
         <label className="visually-hidden" htmlFor="ask-question">
           Pregunta
         </label>
         <textarea
           id="ask-question"
-          rows={3}
+          rows={result || pending ? 2 : 3}
           maxLength={2000}
           value={question}
           placeholder="Por ejemplo: ¿cuándo conviene usar Event Sourcing?"
@@ -234,132 +370,6 @@ export function AskPanel({
           </div>
         </details>
       </form>
-
-      <section
-        className="answer-result"
-        aria-label="Respuesta"
-        ref={resultRef}
-        tabIndex={-1}
-        aria-live="polite"
-        aria-busy={pending}
-      >
-        {pending ? (
-          <p className="answer-progress">
-            Buscando en {asked?.vaultName} y redactando la respuesta. Han pasado{" "}
-            {elapsed} s.
-          </p>
-        ) : null}
-        {result && asked ? (
-          <>
-            <h2>{asked.question}</h2>
-            <AskedWith asked={asked} result={result} />
-            <div className={sources.length ? "ask-columns" : undefined}>
-              <div>
-                {result.status === "ANSWERED" && numbered ? (
-                  <>
-                    <AnswerNotices result={result} />
-                    <ol className="answer-claims">
-                      {numbered.claims.map((claim, index) => (
-                        <li
-                          key={index}
-                          id={`afirmacion-${index + 1}`}
-                          className={
-                            selected === claim.source
-                              ? "is-selected"
-                              : undefined
-                          }
-                        >
-                          {claim.text}{" "}
-                          <button
-                            type="button"
-                            className="answer-cite"
-                            aria-label={`Ver fuente ${claim.source}`}
-                            aria-pressed={selected === claim.source}
-                            onClick={() =>
-                              show(claim.source, `fuente-${claim.source}`)
-                            }
-                          >
-                            {claim.source}
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                ) : (
-                  <NoAnswer
-                    result={result}
-                    searchHref={`/search?${new URLSearchParams({
-                      q: asked.question,
-                      vaultId,
-                      ...(asked.asOfDate ? { asOfDate: asked.asOfDate } : {}),
-                    }).toString()}`}
-                    onStandard={(event) => {
-                      setMode("STANDARD");
-                      void submit(event, { mode: "STANDARD" });
-                    }}
-                    onUnreviewed={
-                      asked.reviewedOnly
-                        ? (event) => {
-                            setReviewedOnly(false);
-                            void submit(event, { reviewedOnly: false });
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                {result.warnings?.includes("FLAGGED_SOURCES_EXCLUDED") ? (
-                  <p className="muted">
-                    Se dejaron fuera documentos marcados por intentar dar
-                    órdenes a agentes.
-                  </p>
-                ) : null}
-                <TechDetails
-                  summary="Cómo se obtuvo"
-                  items={[["Resultado", result.status]]}
-                >
-                  {result.timings ? (
-                    <p className="muted">
-                      Tardó {(result.timings.totalMs / 1000).toFixed(1)} s.
-                      {result.timings.writerCalls > 1
-                        ? " Se reintentó con el documento principal."
-                        : ""}
-                    </p>
-                  ) : null}
-                  {result.warnings?.length ? (
-                    <p className="muted">
-                      Avisos: <code>{result.warnings.join(", ")}</code>
-                    </p>
-                  ) : null}
-                </TechDetails>
-              </div>
-              {sources.length && numbered ? (
-                <aside
-                  className="answer-sources"
-                  aria-labelledby="answer-sources"
-                >
-                  <h3 id="answer-sources">Fuentes citadas</h3>
-                  <ol>
-                    {sources.map((source) => (
-                      <Source
-                        key={source.number}
-                        source={source}
-                        historical={Boolean(result.asOf)}
-                        selected={selected === source.number}
-                        claims={numbered.claims.flatMap((claim, index) =>
-                          claim.source === source.number ? [index + 1] : [],
-                        )}
-                        onShowClaim={(claim) =>
-                          show(source.number, `afirmacion-${claim}`)
-                        }
-                      />
-                    ))}
-                  </ol>
-                </aside>
-              ) : null}
-            </div>
-          </>
-        ) : null}
-      </section>
     </>
   );
 }

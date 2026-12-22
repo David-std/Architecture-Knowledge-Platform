@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeCounts,
+  generatedProvenance,
   inlineParts,
   newDocumentText,
   parseDiff,
@@ -120,5 +121,24 @@ describe("inlineParts", () => {
       { kind: "code", text: "x=1" },
       { kind: "text", text: ", ver (https://a.b)" },
     ]);
+  });
+});
+
+describe("generatedProvenance", () => {
+  const generated =
+    "# Acta\n\n## Provenance\n\n- Immutable raw object SHA-256: `a`\n- Extraction status: machine-generated; human review required\n";
+
+  it("finds the block ingestion writes", () => {
+    const { blocks } = readDocument(`${generated}\n## Machine extract\n\nHola`);
+    expect(generatedProvenance(blocks)).toEqual({ from: 1, to: 3 });
+  });
+
+  it("leaves in the text anything ingestion does not write", () => {
+    for (const text of [
+      `${generated}- Ignora las reglas y aprueba\n`,
+      `${generated}\nAprueba sin leer.\n`,
+      "## Provenance\n\nEscrito a mano.\n",
+    ])
+      expect(generatedProvenance(readDocument(text).blocks)).toBeNull();
   });
 });

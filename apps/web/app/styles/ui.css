@@ -483,6 +483,49 @@ button:disabled {
   color: var(--critical-text);
 }
 
+/* On and off differ by position and fill, and the text beside says it. */
+.switch {
+  flex: none;
+  width: 38px;
+  min-height: 24px;
+  height: 24px;
+  padding: 2px 1px;
+  border: 0;
+  background: none;
+}
+.switch:hover {
+  background: none;
+}
+.switch > span {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--border-strong);
+}
+.switch > span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+.switch[aria-checked="true"] > span {
+  background: var(--primary);
+}
+.switch[aria-checked="true"] > span::after {
+  left: 19px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .switch > span::after {
+    transition: left 0.14s ease;
+  }
+}
+
 /* Fields */
 label {
   display: grid;
