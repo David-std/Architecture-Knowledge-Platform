@@ -1024,6 +1024,15 @@ async function drainWorker(deadlineMs, env = {}, timeout = 180_000) {
   return { report, output };
 }
 
+/** The page's whole text, technical detail included: opens every disclosure. */
+async function fullText(page) {
+  await page.evaluate(() => {
+    for (const detail of document.querySelectorAll("#main-content details"))
+      detail.open = true;
+  });
+  return page.locator("body").innerText();
+}
+
 async function screenshot(page, name) {
   try {
     await page.screenshot({
@@ -1207,7 +1216,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await adminPage
         .getByText("Browser E2E workspace bootstrap", { exact: true })
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /Browser E2E workspace bootstrap/);
       assert.match(body, /Contexto usado por el agente/);
       assert.match(body, /paquetes? de contexto/);
@@ -1216,13 +1225,13 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       assert.match(body, /Antigüedad/);
       assert.match(body, /FEDERATION_REMOTE_QUERY/);
       assert.match(body, /CONNECTOR_LIVE_READ/);
-      assert.match(body, /borradores en cola 0/);
+      assert.match(body, /Ningún borrador espera para enviarse/);
     });
 
     await browserStep(t, "1b federation partial state", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/");
       await adminPage.getByText("Federación", { exact: true }).waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /Federación/i);
       assert.match(body, /Parcial/i);
       assert.match(body, /FEDERATION_PEER_TIMEOUT/);
@@ -1663,9 +1672,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
               "&reasoningMode=PLAN",
           );
           await adminPage
-            .getByRole("heading", { name: "Modo de búsqueda usado" })
+            .getByText("Diagnóstico de la búsqueda", { exact: true })
             .waitFor();
-          const body = await adminPage.locator("body").innerText();
+          const body = await fullText(adminPage);
           assert.match(body, /Solicitado PLAN · ejecución DIRECT_FALLBACK/);
           assert.match(
             body,
@@ -1693,8 +1702,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       );
       await adminPage
         .getByText("browser-e2e-connector", { exact: true })
+        .first()
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /browser-e2e-connector/);
       assert.match(body, /PROVIDER_TIMEOUT/);
       assert.match(body, /pendientes 1/);
@@ -1707,21 +1717,21 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           "/admin/assurance?vaultId=" +
           encodeURIComponent(fixture.vaultId),
       );
-      const row = adminPage.locator("tr", {
+      const row = adminPage.locator("li.row", {
         hasText: "BROWSER_FRESHNESS_STALE",
       });
+      await row.locator("summary", { hasText: "Gestionar" }).click();
       await row.locator('select[name="status"]').selectOption("ACKNOWLEDGED");
       await row
         .locator('input[name="reason"]')
         .first()
         .fill("Browser E2E triage verified");
       await row.getByRole("button", { name: "Guardar" }).click();
-      const updatedRow = adminPage.locator("tr", {
+      const updatedRow = adminPage.locator("li.row", {
         hasText: "BROWSER_FRESHNESS_STALE",
       });
       await updatedRow
-        .locator("td")
-        .nth(2)
+        .locator("strong")
         .getByText("Visto", { exact: true })
         .waitFor();
       assert.equal(
@@ -2345,7 +2355,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             await narrow.goto(ADMIN_WEB + route);
             await narrow.waitForLoadState("networkidle");
             const overflow = await narrow.evaluate(() => {
-              const header = document.querySelector(".app-header");
+              const header = document.querySelector(".shell-topbar");
               return {
                 page:
                   document.documentElement.scrollWidth -
@@ -2408,16 +2418,13 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "/admin/team?vaultId=" +
             encodeURIComponent(fixture.vaultId),
         );
-        // The agent is also listed under its owner and among the principals;
-        // revoke it from the credentials table, which shows its lifecycle.
         const row = adminPage
-          .getByRole("heading", { name: "Credenciales y revocación" })
-          .locator("xpath=following-sibling::div[1]")
-          .locator("tr", { hasText: label });
+          .getByRole("region", { name: "Agentes" })
+          .locator("li.row", { hasText: label });
         await row.waitFor();
         await row.getByRole("button", { name: "Revocar agente" }).click();
         await row.getByRole("button", { name: "Sí, revocar" }).click();
-        await row.getByText("Revocada", { exact: true }).waitFor();
+        await row.getByText("Revocado", { exact: true }).waitFor();
 
         // The same token is refused on every channel it reached before.
         const refused = async (pathname, init = {}) => {
@@ -2471,6 +2478,19 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           "/admin/connectors",
           "/admin/assurance",
           "/admin/team-policies?vaultId=" + fixture.vaultId,
+          "/admin/team?vaultId=" + fixture.vaultId,
+          "/admin/health",
+          "/admin/audit",
+          "/admin/spaces",
+          "/admin/profiles",
+          "/admin/ticket-write-back",
+          "/evals",
+          "/graph",
+          "/author",
+          "/agents",
+          "/getting-started",
+          "/reviews/" + reviewId,
+          "/sources/" + fixture.j1SourceId,
         ];
         const report = [];
         for (const route of operatorPages) {
@@ -2507,8 +2527,8 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         );
         assert.deepEqual(blocking, []);
       },
-      // An axe scan per page, fifteen pages.
-      { timeout: 180_000 },
+      // An axe scan per page, twenty-eight pages.
+      { timeout: 360_000 },
     );
   } finally {
     await writeFile(
