@@ -2516,6 +2516,20 @@ table button {
 
 /* At phone widths the header keeps the brand mark, the session trigger and
    the menu button inside the viewport: the CORE tag and spacing give way. */
+/* The risk acknowledgement sits between two controls; its box keeps the
+   24 px target size. */
+.policy-risk-ack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.policy-risk-ack input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
 @media (max-width: 420px) {
   .app-header {
     gap: 8px;
@@ -2528,6 +2542,51 @@ table button {
 
   .header-actions {
     gap: 6px;
+  }
+
+  /* The home page's actions wrap and its columns may shrink below their
+     content's preferred width instead of widening the page. */
+  .home-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .operational-layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operational-panel,
+  .side-card {
+    min-width: 0;
+    padding: 16px;
+  }
+
+  .kpi-compact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A closed help bubble takes no room, so it cannot widen the page. */
+  .info-tooltip-bubble {
+    display: none;
+    max-width: calc(100vw - 32px);
+  }
+
+  .info-tooltip-wrap:hover .info-tooltip-bubble,
+  .info-tooltip-wrap:focus .info-tooltip-bubble,
+  .info-tooltip-wrap:focus-within .info-tooltip-bubble {
+    display: block;
+  }
+
+  /* A table or preformatted block wider than the screen scrolls on its own,
+     not the whole page. */
+  #main-content pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  #main-content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
   }
 }
 

@@ -259,7 +259,7 @@ function PolicyForm({
         </select>
       </label>{" "}
       {action.action === "PERSON_TOKEN_GOVERNANCE" ? (
-        <label>
+        <label className="policy-risk-ack">
           <input type="checkbox" name="acknowledgeRisk" value="yes" /> Entiendo
           el riesgo de permitirlo
         </label>
