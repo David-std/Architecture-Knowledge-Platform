@@ -13,11 +13,11 @@ Approved Markdown in managed Git is canonical knowledge. PostgreSQL, lexical/vec
 
 > **AKP is the context workspace between systems of record and AI agents.** It connects authorized work activity to approved knowledge, code structure, runtime evidence and decisions without turning retrieval output into authority.
 
-The current [core redesign roadmap](docs/architecture/core-redesign-roadmap.md) and [agent execution specification](docs/architecture/core-redesign-execution-spec.md) prioritize the shared engineering knowledge and agent-coordination workflow, a smaller supported provider surface and enforceable [repository architecture standards](docs/architecture/repository-standards.md). Optional graph/RAG integrations are not evidence of superior retrieval until evaluated against a plain vault baseline.
+AKP is pre-1.0. The [product status](docs/status.md) lists what is on by default, what is optional or beta, and the limits of each; the [evidence index](docs/evidence.md) links the measurements behind it. Optional graph and model integrations stay off until a measurement on held-out questions shows they help.
 
 ## Architecture at a glance
 
-The current system (2026-12-19). Tags give each part's status: `default` is on without configuration, `optional` is implemented and off until an operator configures it, `planned` is not implemented. `measured` links to a recorded run in the [capability status](docs/status.md#capability-status-2026-12-19); everything else is tested but unmeasured.
+Tags give each part's status: `default` is on without configuration, `optional` is implemented and off until an operator configures it, and `beta` is optional with a narrower measured result. `measured` means a recorded run on held-out questions or a live run supports it ([capabilities](docs/status.md#capabilities)); everything else is tested but its benefit is not measured.
 
 ```text
  Person (Web: password sign-in default, OIDC optional)     Coding agents (MCP / CLI, one agent principal per member)
@@ -44,10 +44,10 @@ The current system (2026-12-19). Tags give each part's status: `default` is on w
  Worker: ingestion, compilation, indexing, connectors
    extractor: deterministic + Tesseract (default) · Docling (optional, measured) · visual extra (optional)
    Jira Cloud · Linear · GitHub read connectors (optional, live verified)
-   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub issue and pull request write-back (optional, off by default, simulated only)
+   governed write-back to Jira, Linear and GitHub (optional, off by default, live verified)
 ```
 
-The entity graph (beta) is an option of each knowledge base, off by default. It helps questions that chain several documents, modestly: on a sealed public set, passage recall in the first ten rose from 0.507 to 0.538. It is not measured on ordinary questions, in Spanish or for answer correctness. The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
+The entity graph (beta) is an option of each knowledge base, off by default. It modestly helps questions that chain several documents; it is not measured on ordinary questions, in Spanish or for answer correctness. The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
 
 The graph domains remain distinct on purpose: a catalog declaration, static code edge, runtime observation, temporal fact and approved knowledge assertion are different evidence classes even when they describe the same system.
 
@@ -56,15 +56,15 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Versioned Knowledge Profiles, including a first-party Software Delivery Workspace Profile.
 - Shared Team Context with pinned revisions, scoped human/agent principals, work claims, lease/fencing, structured handoffs and offline snapshots.
 - Permission-aware exact, lexical and optional semantic retrieval with bounded ContextPackets, progressive disclosure and retrieval traces.
-- Specialized Epistemic, Software Catalog, Code, Runtime, Temporal, Work and Community graph domains instead of one ambiguous everything-graph.
+- Specialized Epistemic, Software Catalog, Code, Runtime, Temporal and Work graph domains instead of one ambiguous everything-graph.
 - Deterministic code intelligence through a bounded Graphify adapter, plus symbol, path, callers/callees, impact, change-impact, test and evidence queries.
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
 - Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
 - Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.
-- Overview answers (beta, off by default; measured and not recommended, abstaining on 17 of 36 test questions): broad questions answered from model-written theme reports over the entity graph, cited through the original passages.
+- Overview answers (beta, off by default; measured and not recommended because it declines to answer too often): broad questions answered from model-written theme reports over the entity graph, cited through the original passages.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.
-- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; each write needs a person's approval unless the team policy allows it), each verified against a live sandbox.
+- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed write-back to all three (off by default; each write needs a person's approval unless the team policy allows it), verified against live sandbox projects.
 - Interactive Web sign-in (local password, optional OIDC) and agent principals that each team member issues and owns over a shared vault.
 - Role-aware model routing and residency enforcement with explicit degraded behavior.
 - Continuous Assurance, operator diagnostics, OpenTelemetry, backup/restore and reproducible evaluation workflows.
@@ -288,25 +288,38 @@ pnpm test:integration
 
 Runtime, provider and recovery changes also use the relevant maintained benchmark, resilience and restore workflows. A green typecheck alone is not capability evidence.
 
+## Defaults, options and limits
+
+A deployment that configures nothing runs exact, alias and lexical retrieval with the document length prior, the query router, deterministic extraction with Tesseract OCR, local password sign-in, per-member agents and the team policies with their secure defaults. Everything else is an explicit choice: the vector channel, query translation, the Evidence Reader, Docling, model roles (Writer, screening, classification, relation extraction), OIDC, connectors and write-back. The entity graph and overview answers are beta. Each capability, its switch and its evidence are listed in the [product status](docs/status.md#capabilities).
+
+The main limits: authorization is enforced in the application, not by database row-level security; the default deployment binds to loopback and needs extra controls before facing the internet; federation is bounded and not multi-region high availability; the public evaluation corpora are small; and hosted-model evaluations used an agent subagent standing in for the hosted model, so a real provider's latency and cost are not measured. The full list is in [release limitations](docs/status.md#v04-release-limitations) and [known operational limits](docs/status.md#known-operational-limits).
+
 ## Documentation
 
-Start with:
+Understand the product:
 
-- [Architecture](ARCHITECTURE.md)
-- [Current capabilities and limits](docs/status.md)
+- [Architecture](ARCHITECTURE.md) and its [C4 views](docs/architecture/c4.md)
+- [Product status: defaults, options and limits](docs/status.md)
 - [Workspace Operating Model](docs/guides/workspace-operating-model.md)
-- [Software Delivery Workspace Profile](docs/guides/software-delivery-workspace-profile.md)
-- [Coordination Plane](docs/guides/coordination-plane.md)
-- [Connector Contract](docs/guides/connector-contract.md)
-- [Retrieval & Context Engineering](docs/guides/retrieval-context-engineering.md)
-- [Graph Model](docs/guides/graph-model.md)
-- [Temporal Truth](docs/guides/temporal-truth.md)
-- [Agent Integration](docs/guides/agent-integration.md)
-- [Federation](docs/guides/federation.md)
-- [Operations & Recovery](docs/guides/operations-recovery.md)
+- [Team Context](docs/guides/team-context.md) and [Coordination Plane](docs/guides/coordination-plane.md)
+- [Retrieval & Context Engineering](docs/guides/retrieval-context-engineering.md), [Graph Model](docs/guides/graph-model.md) and [Temporal Truth](docs/guides/temporal-truth.md)
 - [Threat model](docs/security/threat-model.md)
-- [Contributing](CONTRIBUTING.md)
+
+Install, configure and operate:
+
+- [Local operations runbook](docs/runbooks/local-operations.md)
+- [Operations & Recovery](docs/guides/operations-recovery.md) and [Enterprise Deployment](docs/guides/enterprise-deployment.md)
+- [Knowledge Profiles](docs/guides/knowledge-profiles.md) and the [Software Delivery Workspace Profile](docs/guides/software-delivery-workspace-profile.md)
+- [Connector Contract](docs/guides/connector-contract.md), [Assurance and connectors](docs/guides/assurance-connectors.md) and [Federation](docs/guides/federation.md)
+- [Recorrido guiado de la consola Web](docs/guides/web-walkthrough-es.md) (Spanish)
+
+Integrate agents and contribute:
+
+- [Agent Integration](docs/guides/agent-integration.md) and [Code Context](docs/guides/code-context.md)
+- [Contributor and reviewer guide](docs/guides/contributor-reviewer.md) and [Contributing](CONTRIBUTING.md)
 - [Release history](CHANGELOG.md)
+
+Measurements, evaluation protocols and the redesign history are collected in the [evidence index](docs/evidence.md).
 
 ## License
 

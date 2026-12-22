@@ -69,6 +69,7 @@ target is deliberately the node's own database under another name, such as the
 | ------------------------------------ | --------------------------------------------------------------------------------- |
 | `akp-operator db migrate`            | Applies append-only migrations under an advisory lock; checksums guard edits.     |
 | `akp-operator token provision`       | Bootstraps the first API credential, so no API credential exists yet.             |
+| `akp-operator user add`              | Adds a person to a space with a role, creating the account when it is new.        |
 | `akp-operator user set-password`     | Sets a person's Web console password; no one can sign in before it is set.        |
 | `akp-operator user link-oidc`        | Binds an identity provider subject to an existing user for OIDC sign-in.          |
 | `akp-operator vault import`          | Reads a vault on the node's filesystem read-only and registers it.                |
@@ -252,15 +253,16 @@ $env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
 # Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile.
 ```
 
-Optional cross-encoder reranking of Search candidates, measured to raise the
-share of questions whose evidence reaches the Writer:
+Optional cross-encoder reranking of Search candidates raises the share of
+questions whose evidence reaches the Writer
+([evidence](../evidence.md#retrieval)):
 
 ```powershell
 $env:AKP_BGE_RERANK_ENABLED = 'true'
 $env:AKP_BGE_RERANK_MAX_CANDIDATES = '32'
-# With the reranker on, BM25 candidates displace vector candidates from the 32
-# reranked ones; measured evidence reaching the Writer drops slightly
-# (117 -> 115 of 120 and 40 -> 39 of 43), so turn BM25 off for this profile.
+# With the reranker on, BM25 candidates displace vector candidates from the
+# reranked ones and slightly less evidence reaches the Writer, so turn BM25 off
+# for this profile.
 $env:AKP_LEXICAL_BM25_ENABLED = 'false'
 ```
 
@@ -306,9 +308,10 @@ or changed documents on idle ticks (`AKP_SOURCE_ANALYSIS_INTERVAL_MS`, default
 is screened again, and failed attempts are retried after an hour. Results are
 listed per base under **Seguridad**, where a reviewer can record that a flagged
 document is not an attempt. Answers cite flagged documents with a warning, or
-leave them out when the base sets **Documentos marcados → Dejarlos fuera**. The
-measured local 7B screener misses more than half of the holdout attempts;
-prefer a hosted screener where the space's model residency allows it.
+leave them out when the base sets **Documentos marcados → Dejarlos fuera**. A
+local 7B screener misses more than half of the attempts in the held-out
+evaluation ([evidence](../evidence.md#ingestion-classification-and-security)),
+so prefer a hosted screener where the space's model residency allows it.
 
 Both changes need unrestricted admin on the space or base and are audited
 (`space.model_role.update`, `space.model_role.reset`,
@@ -349,7 +352,10 @@ come from the active profile of the source's vault: several kinds, or none.
 Proposals run in the same idle pass as source screening
 (`AKP_SOURCE_ANALYSIS_INTERVAL_MS`). Each source page shows the proposal with
 its confidences, and a reviewer confirms or corrects it; the decision is
-audited and never changes the document's trust. Profiles may describe each
+audited and never changes the document's trust. A worker started in drain mode
+(`AKP_WORKER_DRAIN=true`) never reaches an idle tick; set
+`AKP_SOURCE_ANALYSIS_RUN_ONCE=true` to run one screening and classification
+pass after the drain, for example in a scripted import. Profiles may describe each
 kind in one line (`knowledgeKinds.<kind>.description`), which the classifier
 sees.
 
@@ -529,6 +535,66 @@ node scripts/report-deployment-provider-usage.mjs --env-file .env --extractor-ur
 ```
 
 The report lands in `reports/local/deployment-provider-usage.{json,md}` (ignored by Git) and holds names, counts and local/remote endpoint classes only. API counters reset when the API restarts; extraction counts come from the job history. See [provider activation](../architecture/provider-activation.md).
+
+## Team node
+
+A team shares one node: one API, one worker and one Web console over one
+database, object store and managed repository. Every person and agent reaches
+it over HTTP or MCP; nobody runs a second writable copy of the database or the
+indexes. The node claims its database under a stable identity, and a second
+node with another identity refuses to start against it
+(`CONTEXT_FABRIC_NODE_CONFLICT`); a replica of the same node may serve.
+
+Start the node from a checkout on the host that will serve it:
+
+```powershell
+$env:AKP_CONTEXT_FABRIC_NODE_ID = 'team-node-1'
+$env:AKP_RAW_SECRET_KEY = '<private random secret>'
+$env:AKP_EXTRACTOR_TOKEN = '<private random token>'
+docker compose -f docker-compose.yml -f docker-compose.team-node.yml up -d --build --wait api worker web
+```
+
+The `migrate` service applies migrations once before the API and worker
+start. `AKP_API_PORT` and `AKP_WEB_PORT` choose the published ports (8080
+and 3000 by default, bound to `127.0.0.1`; put a TLS reverse proxy in front
+for other machines). Operator commands run inside the node:
+
+```powershell
+$node = @('compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.team-node.yml', 'exec', '-T', 'api',
+          'node_modules/.bin/tsx', 'apps/cli/src/operator/main.ts', '--allow-remote-database')
+docker @node user add --email ana@example.org --name 'Ana' --space-id <space> --role ARCHITECT
+docker @node vault grant-access --user-id <ana user id> --vault-id <vault> --role ARCHITECT
+docker @node user set-password --email ana@example.org   # prompts without echo
+```
+
+Repeat for each person. `user add` creates the account when the e-mail is
+new and records the space role; vault access is a separate grant, and the
+person cannot sign in until a password is set (or OIDC is configured). Roles:
+`VIEWER` reads, `CONTRIBUTOR` and `CURATOR` also add sources and propose,
+`REVIEWER` reads and reviews, `ARCHITECT` proposes and reviews, `ADMIN` also
+administers the space.
+
+Each person then signs in to the console and issues their own agent under
+**Mis agentes** (or `POST /v1/sessions/{id}/agent-processes`). An agent can
+do no more than its owner, is listed with its owner, and is revoked when its
+owner leaves the vault. Agents of different members coordinate in a shared
+session: one claims a task, records findings and hands the claim to another
+member's agent, whose inbox shows it with a new fencing token, so the first
+agent can no longer write to it. Proposals go to review, and a person
+approves them in the console.
+
+Check a running node with:
+
+```powershell
+$env:AKP_API_URL = 'http://127.0.0.1:8080'
+$env:AKP_API_TOKEN = '<a token with knowledge:read>'
+node scripts/verify-team-node.mjs
+```
+
+It checks readiness of every dependency, the `TEAM_NODE` mode, the node's
+claim on its database and the Web console. Back up a team node as described
+below, with the database and the managed repository taken from the node's
+volumes.
 
 ## Backup and managed-Git restore
 

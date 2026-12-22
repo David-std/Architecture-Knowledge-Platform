@@ -3482,6 +3482,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/evidence.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/guides/agent-integration.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -5498,6 +5503,11 @@
     },
     {
       "path": "packages/postgres/test/source-connectors.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/space-members.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

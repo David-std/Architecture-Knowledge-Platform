@@ -107,7 +107,7 @@ converges to the rollback revision through the normal durable lifecycle.
 
 ## Retrieval and ContextPacket
 
-The orchestration below runs in `@akp/retrieval-engine`; the API resolves the principal and authorized scope before it and runs the post-inference and packet revision checks after it. Labels give each step's status: **default** (on without configuration), **optional** (off until configured), and whether its benefit is **measured** (see [capability status](../status.md#capability-status-2026-12-19)).
+The orchestration below runs in `@akp/retrieval-engine`; the API resolves the principal and authorized scope before it and runs the post-inference and packet revision checks after it. Labels give each step's status: **default** (on without configuration), **optional** (off until configured), and whether its benefit is **measured** (see [capability status](../status.md#capabilities)).
 
 ```mermaid
 flowchart TD

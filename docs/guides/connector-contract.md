@@ -94,19 +94,19 @@ A point read that fails (transport error, HTTP failure, identity mismatch) still
 
 CI exercises provider reads, pagination, provenance and the verification primitives with simulated responses. A claim of live Jira or Linear integration additionally requires a sandbox/account run with deployment credentials; simulated-provider coverage is not treated as that evidence.
 
-## Live sandbox evidence (2026-12-14)
+### Verified against live providers
 
-The read-only adapters were run against an owner-provided Jira Cloud project and a Linear team (sandbox workspaces with test issues; credentials referenced by environment-variable name, never logged), using the product's provider-pull sync on a disposable database. Each scenario was performed in the provider's own UI and observed through one sync:
+The read adapters were run against Jira Cloud and Linear sandbox workspaces with the product's provider-pull sync on a disposable database, credentials referenced by variable name and never logged. Each change was made in the provider's own UI and observed through one sync:
 
 | Scenario                       | Jira Cloud                          | Linear                                         |
 | ------------------------------ | ----------------------------------- | ---------------------------------------------- |
-| First sync of existing issues  | 9 of 9 imported                     | 10 of 10 imported                              |
+| First sync of existing issues  | all imported                        | all imported                                   |
 | Title edit                     | one event, applied                  | one event, applied                             |
 | Issue deleted / moved to trash | `WITHHELD` (no longer served)       | `DELETED_TOMBSTONE`, title and content removed |
 | Issue restored from trash      | —                                   | back to `ACTIVE` with current content          |
 | Health and checkpoint          | `AVAILABLE`, advancing on every run | `AVAILABLE`, advancing on every run            |
 
-The live runs found three defects the simulated tests had not: the first Linear sync imported nothing (an `updatedAt > null` filter) and then advanced its checkpoint past every existing issue; a Jira JQL with its own `ORDER BY` was accepted at registration and failed every sync with HTTP 400; and deletions never propagated (a trashed Linear issue looked present, a deleted Jira issue kept being served and stalled the connector), and a Linear restore from trash keeps the issue's earlier `updatedAt`, so only a point read can see it. All four are fixed and covered by tests.
+The live runs found defects simulated responses had not (a first Linear sync that skipped existing issues, a Jira query with its own `ORDER BY` accepted at registration, deletions that never propagated); all are fixed and covered by tests.
 
 ## GitHub read-only adapter
 
@@ -125,9 +125,9 @@ It uses the same provider-pull sync, inbox, apply order, recheck rotation and li
 
 CI covers the adapter with simulated GitHub responses (first sync, incremental reads, pagination, rate limits, 404/410/403/301 handling, issue versus pull request mapping) and the lifecycle through the shared sync on a fresh database. A live claim additionally requires a sandbox run: `scripts/github-connector-live-check.ts` registers a connector on a disposable database with `AKP_GITHUB_CREDENTIAL` as the credential reference and `AKP_GITHUB_REPOSITORY` as the repository list, runs one sync per invocation and prints the sync result and projections (titles hashed unless `--show-titles`); the token is never printed.
 
-### GitHub live sandbox evidence (2026-12-14)
+### Verified against GitHub
 
-The GitHub adapter ran against an owner-provided private repository with a fine-grained read-only token (Issues, Pull requests, Metadata) referenced by environment-variable name, on a disposable database (`scripts/github-connector-live-check.ts`). The first sync imported all five objects (four issues and one pull request) with type, status, `private` visibility and body. After the owner edited one title, closed one issue, merged the pull request and deleted one issue in GitHub, the next sync (with an immediate recheck) applied the new title, the `closed` and `merged` statuses with the objects still `ACTIVE`, and a `DELETED_TOMBSTONE` with title and content removed for the deleted issue (GitHub answered 410). Health stayed `AVAILABLE` and the checkpoint advanced on both runs.
+The adapter was run against a private sandbox repository with a fine-grained read-only token (`scripts/github-connector-live-check.ts`). The first sync imported every issue and pull request with type, status, visibility and body. After a title edit, a closed issue, a merged pull request and a deleted issue in GitHub, the next sync applied the new title, the `closed` and `merged` statuses with the objects still `ACTIVE`, and a `DELETED_TOMBSTONE` for the deleted issue (GitHub answered 410). Health stayed `AVAILABLE` and the checkpoint advanced.
 
 ## Governed ticket write-back
 
@@ -191,9 +191,9 @@ Before each write the worker re-reads the issue or pull request (state, merged, 
 
 The approvals page (`/admin/ticket-write-back`) shows GitHub intents with what they do: label an issue or pull request as in progress, comment, close an issue as completed, label a pull request as done, or run a requested action with its parameters.
 
-Evidence: simulated tests cover the request mapping, label creation and refusal, the comment marker across pages, mention neutralization, conflicts (closed by someone else, reassigned, merged), reviewer requests, pull request merge (allowed, blocked, pending, moved head) and close, issue creation and its marker, and rate limits with an injected transport, and the claim → label, handoff → comment, completion → approval → close lifecycle for an issue and a pull request on Postgres with a simulated GitHub. The claim label, handoff comment and completion ran live on 2026-12-20 on the owner's sandbox repository. The label swap on issue close and the requested actions are **not yet verified live**: they need a run of `scripts/ticket-write-back-live-check.ts --provider github --repository <owner/repo> --ticket <number> --credential-env <NAME>` (dry run by default, `--execute` to send; `--steps create-issue,request-reviewers,merge,close-pr` for the requested actions) on a sandbox repository with a write token.
+**Verification.** Simulated tests cover the request mapping, label creation and refusal, the comment marker across pages, mention neutralization, conflicts (closed by someone else, reassigned, merged), reviewer requests, pull request merge (allowed, blocked, pending, moved head) and close, issue creation and rate limits, and the claim → label, handoff → comment, completion → approval → close lifecycle on PostgreSQL with a simulated GitHub. The claim label, handoff comment and approved completion also ran live on a sandbox repository with a separate write token. The label swap on issue close and the requested actions are covered by simulated tests only; to check them live, run `scripts/ticket-write-back-live-check.ts --provider github --repository <owner/repo> --ticket <number> --credential-env <NAME>` (dry run by default, `--execute` to send; `--steps create-issue,request-reviewers,merge,close-pr` for the requested actions) on a sandbox repository.
 
-Live sandbox run (2026-12-14, owner Jira Cloud and Linear sandboxes, separate write credentials referenced by name): on a not-started Jira issue and a backlog Linear issue, the transition to in progress (Jira 204, "En curso"; Linear "In Progress"), the handoff comment (Jira 201; a re-read found the intent marker, so a retry is skipped) and the approved close (Jira "Finalizada", Linear "Done") all succeeded. Re-running on the closed Jira issue recorded `CONFLICT ALREADY_DONE` for the transition and `SKIPPED` for the close; it still posted the comment, which led to the rule above: a comment on a ticket someone else closed is now a conflict.
+Jira Cloud and Linear write-back ran live on sandbox issues with separate write credentials: the transition to in progress, the handoff comment (a re-read found the intent marker, so a retry is skipped) and the approved close all succeeded. A re-run on an already closed issue recorded `CONFLICT ALREADY_DONE` for the transition and `SKIPPED` for the close, and a comment on a ticket someone else closed is now also a conflict.
 
 ## Limitations
 

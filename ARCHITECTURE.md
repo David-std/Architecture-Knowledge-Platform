@@ -26,7 +26,7 @@ Approved Markdown in managed Git is canonical knowledge. Immutable source bytes 
         │                                │                                │
         └───────────────────────┬────────┴─────────┬──────────────────────┘
                                 │                  │
-                           PPR / paths       Community / global index
+                           PPR / paths       Community / entity themes
                                 │                  │
                                 └────────┬─────────┘
                                          │
@@ -43,9 +43,9 @@ Approved Markdown in managed Git is canonical knowledge. Immutable source bytes 
        Web / API / MCP / IDE agents / coding agents / human workflows
 ```
 
-This is the target, not the current system: the Runtime and Temporal graph domains and community/PPR orientation are not proven to improve retrieval, and the [current system](docs/architecture/c4.md) with the [capability status](docs/status.md#capability-status-2026-12-19) says what is on by default, optional, simulated, measured or unmeasured today. The target is one governed context workspace over several explicit representations, not one universal graph. Every derived path still terminates in an evidence-aware, revision-bearing ContextPacket.
+This is the target, not the current system: the Runtime and Temporal graph domains are not proven to improve retrieval, and document communities and global retrieval modes were measured and removed. The [current system](docs/architecture/c4.md) and the [product status](docs/status.md#capabilities) say what is on by default, optional, beta, measured or unmeasured today. The target is one governed context workspace over several explicit representations, not one universal graph. Every derived path still terminates in an evidence-aware, revision-bearing ContextPacket.
 
-The maintainability contract and staged reduction plan are documented in [repository standards](docs/architecture/repository-standards.md), [ADR 0004](docs/adr/0004-core-product-scope-and-simplification.md) and the [core redesign roadmap](docs/architecture/core-redesign-roadmap.md). The priority is shared team/agent workflow and accurate, fresh evidence; token savings and optional graph/LLM providers are separate measured capabilities, not product goals by themselves.
+The maintainability contract and product scope are documented in [repository standards](docs/architecture/repository-standards.md) and [ADR 0004](docs/adr/0004-core-product-scope-and-simplification.md). The priority is shared team/agent workflow and accurate, fresh evidence; token savings and optional graph/LLM providers are separate measured capabilities, not product goals by themselves.
 
 ## Product planes
 
@@ -90,7 +90,7 @@ AKP deliberately avoids one semantically ambiguous graph. The federated graph su
 - **Runtime** — observed service calls, deployments, test/runtime evidence and incidents.
 - **Temporal** — facts and events with valid-time and recorded-time semantics.
 - **Work** — goals, work items, pull requests, sessions, people/agents and activity.
-- **Community** — rebuildable community, centrality, PPR and derived-summary projections.
+- **Community** — rebuildable groupings and derived summaries, such as the entity themes behind overview answers (beta).
 
 Cross-domain relations are typed and provenance-bearing. Catalog declaration, static code structure and runtime observation may disagree; AKP preserves that disagreement instead of flattening it.
 
@@ -271,3 +271,4 @@ Projection IDs may change after rebuild when they are explicitly derived, but de
 - [Threat model](docs/security/threat-model.md)
 - [Architecture decisions](docs/adr/)
 - [Current product status](docs/status.md)
+- [Evidence and decision records](docs/evidence.md)
