@@ -5,6 +5,7 @@ import {
   resultMessage,
   type ModelRolesResponse,
 } from "../../../lib/settings";
+import { Empty, Notice, PageHeader, Section } from "../../components/ui";
 import { RoleSection } from "./role-section";
 
 interface Vault {
@@ -41,47 +42,43 @@ export default async function ModelsPage({
   const message = resultMessage(query.result);
 
   return (
-    <main id="main-content" className="settings-page">
-      <header className="settings-header">
-        <h1>Modelos</h1>
-        <p>
-          Qué proveedor y modelo usa cada equipo para cada tarea. Las claves
-          nunca se guardan aquí: se indica el nombre de la variable de entorno
-          del servidor que la contiene.
-        </p>
-      </header>
-
-      {spaceIds.length > 1 ? (
-        <nav className="settings-spaces" aria-label="Espacios">
-          {spaceIds.map((id) => (
-            <Link
-              key={id}
-              href={`/admin/models?space=${encodeURIComponent(id)}`}
-              aria-current={id === spaceId ? "page" : undefined}
-            >
-              {spaceName(id)}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+    <main className="admin-page">
+      <PageHeader
+        title="Modelos"
+        description="Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio."
+        state={
+          spaceIds.length > 1 ? (
+            <nav className="base-switcher" aria-label="Espacios">
+              {spaceIds.map((id) => (
+                <Link
+                  key={id}
+                  href={`/admin/models?space=${encodeURIComponent(id)}`}
+                  aria-current={id === spaceId ? "page" : undefined}
+                >
+                  {spaceName(id)}
+                </Link>
+              ))}
+            </nav>
+          ) : spaceId ? (
+            <span>Bases de este espacio: {spaceName(spaceId)}</span>
+          ) : null
+        }
+      />
 
       {message ? (
-        <p
+        <Notice
+          tone={isSuccessCode(query.result) ? "ok" : "critical"}
           role="status"
-          className={
-            isSuccessCode(query.result)
-              ? "settings-result is-ok"
-              : "settings-result is-error"
-          }
         >
-          {message}
-        </p>
+          <p>{message}</p>
+        </Notice>
       ) : null}
 
       {!view ? (
-        <p className="settings-empty">
-          No hay espacios visibles para su cuenta.
-        </p>
+        <Empty>
+          Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien
+          administra el equipo.
+        </Empty>
       ) : (
         view.roles.map((role) => (
           <RoleSection
@@ -94,15 +91,16 @@ export default async function ModelsPage({
         ))
       )}
 
-      <section className="settings-section" aria-labelledby="fixed-roles">
-        <h2 id="fixed-roles">Fijados por el despliegue</h2>
-        <p className="settings-help">
-          El reordenador y el extractor de documentos se configuran al
-          desplegar. El modelo de embeddings y el resto de la recuperación se
-          eligen en cada base, en su pestaña{" "}
-          <Link href="/knowledge-bases">Configuración</Link>.
+      <Section id="fixed-roles" title="Lo que no se elige aquí">
+        <p>
+          El reordenador de resultados y el lector de documentos los configura
+          quien opera el servidor. El modelo de búsqueda por significado se
+          elige en la pestaña Configuración de cada{" "}
+          <Link href="/knowledge-bases">base de conocimiento</Link>. Las claves
+          de los servicios externos nunca se guardan en AKP: aquí solo se indica
+          el nombre de la variable del servidor que las contiene.
         </p>
-      </section>
+      </Section>
     </main>
   );
 }

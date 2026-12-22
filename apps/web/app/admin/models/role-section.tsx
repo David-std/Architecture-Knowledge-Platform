@@ -5,6 +5,7 @@ import {
   type ModelRoleView,
   type ModelRolesResponse,
 } from "../../../lib/settings";
+import { Notice, Status, TechDetails } from "../../components/ui";
 import { resetModelRole, saveModelRole, verifyModelRole } from "./actions";
 
 /**
@@ -34,68 +35,20 @@ export function RoleSection({
   const endpoint =
     current?.providerKind === "OPENAI_COMPATIBLE" ? current : null;
   const isReader = role.role === "EVIDENCE_READER";
-  return (
-    <section className="settings-section" aria-labelledby={`role-${role.role}`}>
-      <h2 id={`role-${role.role}`}>{info.label}</h2>
-      <p className="settings-help">{info.description}</p>
-      <dl className="settings-current">
-        <dt>En uso</dt>
-        <dd>
-          {current ? (
-            <>
-              {providerLabel(current)} · <code>{current.model}</code>
-              {current.providerKind !== "OLLAMA_LOCAL" ? (
-                <>
-                  {" "}
-                  · credencial <code>{current.credentialEnv}</code>{" "}
-                  {role.credentialPresent ? (
-                    <span className="settings-badge is-ok">definida</span>
-                  ) : (
-                    <span className="settings-badge is-error">no definida</span>
-                  )}
-                </>
-              ) : null}
-            </>
-          ) : role.source === "DEPLOYMENT" &&
-            role.role === "EVIDENCE_READER" &&
-            deployment.evidenceReader ? (
-            <>
-              Modelo del despliegue ·{" "}
-              <code>{deployment.evidenceReader.model}</code>
-            </>
-          ) : role.source === "DEPLOYMENT" && deployment.answerWriter ? (
-            <>
-              Modelo del despliegue ·{" "}
-              <code>{deployment.answerWriter.model}</code>
-            </>
-          ) : role.role === "ANSWER_WRITER" ? (
-            "Respuestas desactivadas en este despliegue"
-          ) : (
-            "Desactivado: elija un modelo para empezar"
-          )}
-        </dd>
-        <dt>Origen</dt>
-        <dd>
-          {role.source === "SPACE"
-            ? "Elegido por este espacio"
-            : role.source === "DEPLOYMENT"
-              ? "Predeterminado del despliegue"
-              : "Sin modelo asignado"}
-        </dd>
-      </dl>
-      {role.residencyAllowed === false ? (
-        <p className="settings-result is-error">
-          La política del espacio exige procesar los textos en local, así que
-          este modelo alojado no se usará. Elija un modelo local.
-        </p>
-      ) : null}
-
-      <div className="settings-providers">
+  const fallback =
+    role.source === "DEPLOYMENT"
+      ? role.role === "EVIDENCE_READER"
+        ? (deployment.evidenceReader?.model ?? deployment.answerWriter?.model)
+        : deployment.answerWriter?.model
+      : undefined;
+  const forms = (
+    <>
+      <div className="model-options">
         <ProviderForm
           title="Modelo local (Ollama)"
           note={
             role.role === "SOURCE_SCREENING"
-              ? "El texto no sale de este servidor. Medido en 60 documentos: un modelo local de 7B detectó 13 de 30 intentos; úselo solo si la política exige procesar en local."
+              ? "El texto no sale de este servidor. Medido en 60 documentos: un modelo local de 7B detectó 13 de 30 intentos; úsalo solo si la política exige procesar en local."
               : "El texto no sale de este servidor. El modelo queda fijado por su huella."
           }
           spaceId={spaceId}
@@ -113,7 +66,7 @@ export function RoleSection({
             />
           </label>
           <label>
-            Digest del modelo
+            Huella del modelo (digest)
             <input
               name="modelDigest"
               required
@@ -187,7 +140,7 @@ export function RoleSection({
           </ProviderForm>
         ) : hostedAllowed ? (
           <ProviderForm
-            title="Anthropic (alojado)"
+            title="Anthropic (servicio externo)"
             note={
               role.role !== "ANSWER_WRITER"
                 ? "El texto completo de cada documento se envía al proveedor. Requiere que el operador defina la variable en el servidor."
@@ -208,7 +161,7 @@ export function RoleSection({
               />
             </label>
             <label>
-              Variable de credencial
+              Nombre de la variable con la clave
               <input
                 name="credentialEnv"
                 pattern="ANTHROPIC_API_KEY|AKP_[A-Z0-9_]+_API_KEY"
@@ -226,9 +179,9 @@ export function RoleSection({
             </label>
           </ProviderForm>
         ) : (
-          <div className="settings-provider">
-            <h3>Modelo alojado</h3>
-            <p className="settings-help">
+          <div className="model-option">
+            <h3>Servicio externo</h3>
+            <p className="muted">
               No disponible: la política de este espacio exige que los textos se
               procesen en local.
             </p>
@@ -237,14 +190,92 @@ export function RoleSection({
       </div>
 
       {current ? (
-        <form action={resetModelRole} className="settings-reset">
+        <form action={resetModelRole}>
           <input type="hidden" name="spaceId" value={spaceId} />
           <input type="hidden" name="role" value={role.role} />
           <input type="hidden" name="returnTo" value={returnTo ?? ""} />
-          <button type="submit" className="settings-secondary">
-            Volver al modelo del despliegue
-          </button>
+          <button type="submit">Volver al modelo del servidor</button>
         </form>
+      ) : null}
+    </>
+  );
+  return (
+    <section
+      className="section model-role"
+      aria-labelledby={`role-${role.role}`}
+    >
+      <h2 id={`role-${role.role}`}>{info.label}</h2>
+      <p className="model-state">
+        {current || fallback ? (
+          <>
+            En uso: <strong>{current?.model ?? fallback}</strong>
+            <Status tone="ok">
+              {role.source === "SPACE"
+                ? "Elegido por este espacio"
+                : "Predeterminado del servidor"}
+            </Status>
+          </>
+        ) : (
+          <>
+            <strong>Sin modelo</strong>
+            <Status tone="quiet">
+              {role.role === "ANSWER_WRITER"
+                ? "Las respuestas están desactivadas"
+                : "Esta tarea no se hace"}
+            </Status>
+          </>
+        )}
+      </p>
+      <p className="muted">{info.description}</p>
+      {current ? (
+        <p className="muted">
+          {current.providerKind === "OLLAMA_LOCAL"
+            ? "El texto no sale de este servidor."
+            : "El texto se envía a un servicio externo."}
+        </p>
+      ) : null}
+      {current &&
+      current.providerKind !== "OLLAMA_LOCAL" &&
+      !role.credentialPresent ? (
+        <Notice tone="critical" title="Falta la clave del servicio externo">
+          <p>
+            Esta tarea fallará hasta que quien opera el servidor defina la
+            variable <code>{current.credentialEnv}</code>.
+          </p>
+        </Notice>
+      ) : null}
+      {role.residencyAllowed === false ? (
+        <Notice tone="critical" title="Este modelo no se usará">
+          <p>
+            La política del espacio exige procesar los textos en local. Elige un
+            modelo local.
+          </p>
+        </Notice>
+      ) : null}
+      {returnTo ? (
+        forms
+      ) : (
+        <details className="tech">
+          <summary>
+            {current || fallback ? "Cambiar de modelo" : "Elegir un modelo"}
+            <span className="visually-hidden"> para {info.label}</span>
+          </summary>
+          {forms}
+        </details>
+      )}
+      {current ? (
+        <TechDetails
+          items={[
+            ["Proveedor", providerLabel(current)],
+            ["Modelo", current.model],
+            ["Huella", local?.modelDigest],
+            ["Servidor", local?.baseUrl ?? endpoint?.baseUrl],
+            [
+              "Variable con la clave",
+              hosted?.credentialEnv ?? endpoint?.credentialEnv,
+            ],
+          ]}
+        />
       ) : null}
     </section>
   );
@@ -268,22 +299,20 @@ function ProviderForm({
   children: React.ReactNode;
 }) {
   return (
-    <form action={saveModelRole} className="settings-provider">
+    <form action={saveModelRole} className="model-option">
       <h3>{title}</h3>
-      <p className="settings-help">{note}</p>
+      <p className="muted">{note}</p>
       <input type="hidden" name="spaceId" value={spaceId} />
       <input type="hidden" name="role" value={role} />
       <input type="hidden" name="returnTo" value={returnTo ?? ""} />
       <input type="hidden" name="providerKind" value={providerKind} />
       {children}
-      <div className="settings-actions">
-        <button type="submit">Usar este modelo</button>
-        <button
-          type="submit"
-          formAction={verifyModelRole}
-          className="settings-secondary"
-        >
-          Verificar
+      <div className="actions">
+        <button type="submit" className="button-primary">
+          Usar este modelo
+        </button>
+        <button type="submit" formAction={verifyModelRole}>
+          Comprobar sin guardar
         </button>
       </div>
     </form>

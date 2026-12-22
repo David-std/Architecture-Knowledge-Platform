@@ -40,12 +40,12 @@ const FINDINGS: Readonly<Record<string, [title: string, impact: string]>> = {
     "Nadie tiene ya ese trabajo reservado; otra persona o agente puede tomarlo.",
   ],
   STALE_WORKSPACE_HANDOFF: [
-    "Un traspaso sigue sin recogerse",
-    "El trabajo se entregó, pero no consta que alguien lo haya continuado.",
+    "Un traspaso se escribió con conocimiento anterior",
+    "Quien lo reciba debe comprobar si lo que dice sigue siendo válido.",
   ],
   ORPHAN_ACTIVE_WORK: [
-    "Trabajo abierto sin responsable",
-    "Sigue abierto y nadie lo tiene asignado.",
+    "Una reserva sigue puesta en trabajo ya cerrado",
+    "El trabajo terminó o se abandonó, pero sigue reservado; conviene liberar la reserva.",
   ],
   DEPENDENCY_SOURCE_REMOVED: [
     "Se retiró una fuente que se estaba usando",
@@ -94,6 +94,74 @@ const FINDINGS: Readonly<Record<string, [title: string, impact: string]>> = {
   GRAPH_ORPHAN_NODE: [
     "Un elemento del mapa no tiene relaciones",
     "Aparece aislado al explorar relaciones.",
+  ],
+  PROJECTION_REVISION_STALE: [
+    "La búsqueda o el mapa van por detrás de lo aprobado",
+    "Los últimos cambios aprobados pueden no aparecer todavía.",
+  ],
+  PROFILE_CHANGED_AFTER_PROJECTION: [
+    "El perfil cambió después de preparar la búsqueda",
+    "Hay que volver a preparar la búsqueda para que use el perfil actual.",
+  ],
+  THEMES_BEHIND_ENTITY_GRAPH: [
+    "Los temas proceden de un mapa anterior",
+    "No habrá respuestas de panorama general hasta volver a detectarlos.",
+  ],
+  AMBIGUOUS_KNOWLEDGE_IDENTITY: [
+    "Varios documentos comparten nombre, ruta o alias",
+    "Una consulta por ese nombre puede encontrar el documento equivocado.",
+  ],
+  GRAPH_REVISION_MISMATCH: [
+    "El mapa de relaciones no corresponde a la versión actual",
+    "Puede mostrar relaciones que ya no existen o no mostrar las nuevas.",
+  ],
+  STALE_GRAPH_RELATION: [
+    "Una relación procede de otra versión del mapa",
+    "Puede que ya no sea cierta.",
+  ],
+  FORBIDDEN_CROSS_VAULT_EDGE: [
+    "Una relación une dos bases sin permiso",
+    "Podría dar a conocer algo de una base a quien solo ve la otra.",
+  ],
+  UNRESOLVED_CODE_BRIDGE_TARGET: [
+    "Un documento apunta a código que ya no está en el mapa",
+    "El enlace entre la explicación y el código está roto.",
+  ],
+  TEMPORAL_TRUTH_HEAD_MISMATCH: [
+    "El registro de vigencia no coincide con su última versión",
+    "Las consultas por fecha pueden no ser fiables hasta corregirlo.",
+  ],
+  INCOMPATIBLE_VALIDITY_OVERLAP: [
+    "Dos hechos incompatibles valen en las mismas fechas",
+    "Una consulta por fecha puede devolver cualquiera de los dos.",
+  ],
+  IMPOSSIBLE_FACT_SUPERSESSION: [
+    "Un hecho sustituye a otro que no le corresponde",
+    "El historial de ese hecho no es coherente.",
+  ],
+  STALE_RUNTIME_EVIDENCE: [
+    "Los datos de ejecución son antiguos o de otra versión del código",
+    "No sirven para afirmar cómo se comporta la versión actual.",
+  ],
+  CODE_GRAPH_EXTRACTOR_FAILED: [
+    "La última lectura del código falló o quedó incompleta",
+    "Las consultas de impacto pueden dejar cosas fuera.",
+  ],
+  CODE_GRAPH_REPO_SHA_MISMATCH: [
+    "El mapa del código es de otra versión del repositorio",
+    "Las consultas de impacto pueden no corresponder al código actual.",
+  ],
+  SYNTHESIS_CANDIDATE: [
+    "Un tema aparece en varios documentos",
+    "Podría merecer un documento que lo resuma.",
+  ],
+  MULTIPLE_ACTIVE_GRAPH_REVISIONS: [
+    "Hay dos mapas de relaciones activos a la vez",
+    "No está claro cuál de los dos se está consultando.",
+  ],
+  UNSUPPORTED_CAUSALITY: [
+    "Se afirma una causa sin respaldo",
+    "Falta evidencia de que una cosa provoque la otra.",
   ],
 };
 

@@ -3,9 +3,21 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { akp, akpOptional } from "../../../lib/api";
 import { agentsByOwner } from "../../../lib/agent-owners";
-import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import { codeLabel, dateTimeLabel, roleLabel } from "../../../lib/labels";
+import { ROLE_EFFECT, VAULT_ROLES, abilities } from "../../../lib/roles";
 import { ConfirmSubmit } from "../../components/confirm-submit";
+import {
+  Empty,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
 import { AGENT_ACTION_LABELS } from "../../agents/agent-types";
+import { BaseSwitcher } from "../base-switcher";
 
 type Scope = {
   spaceId: string;
@@ -106,13 +118,6 @@ type TeamResponse = {
 };
 
 type WorkspaceHome = {
-  pendingReviews: Array<{
-    id: string;
-    vault_id: string;
-    status: string;
-    created_at: string;
-    updated_at: string;
-  }>;
   activeSessions: Array<{
     id: string;
     vault_id: string;
@@ -121,56 +126,6 @@ type WorkspaceHome = {
     pinned_at: string | null;
     updated_at: string;
   }>;
-};
-
-type Health = {
-  indexes: Array<{
-    vault_id: string;
-    corpus_revision: string | null;
-    lexical_revision: string | null;
-    vector_revision: string | null;
-    graph_revision: string | null;
-    context_pack_revision: string | null;
-    status: string;
-    warnings: string[];
-  }>;
-  connectors: Array<{
-    id: string;
-    vault_id: string;
-    connector_key: string;
-    source_system: string;
-    state: string;
-    applied_sequence: number | string;
-    pending_events: number;
-    gap_events: number;
-    uncertain_acl_objects: number;
-    tombstones: number;
-    last_event_at: string | null;
-  }>;
-  assurance: {
-    openFindings: Array<{
-      id: string;
-      vault_id: string;
-      severity: string;
-      detector: string;
-      code: string;
-      summary: string;
-      status: string;
-      last_seen_at: string;
-    }>;
-  };
-};
-
-type ProfilesResponse = {
-  active: {
-    source: string;
-    revisionId: string | null;
-    profileId: string;
-    version: string;
-    profileHash: string;
-    status: string;
-  };
-  revisions: Array<{ id: string; status: string }>;
 };
 
 type FederationResponse = {
@@ -188,27 +143,61 @@ type FederationResponse = {
   boundary: string;
 };
 
-function short(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : "—";
+const DESCRIPTION =
+  "Quién entra en cada base, qué puede hacer y qué agentes actúan en su nombre.";
+
+const TRUST: Readonly<Record<string, string>> = {
+  DISCOVERED: "Sin aprobar",
+  APPROVED: "Aprobado",
+  DISABLED: "Desactivado",
+};
+
+const DISCOVERY: Readonly<Record<string, string>> = {
+  CATALOG_ONLY: "Solo se ve su catálogo",
+  REMOTE_QUERY: "Se le puede consultar",
+  MIRROR_BUNDLE: "Comparte copias",
+};
+
+const STATE_NOUN: Readonly<Record<string, string>> = {
+  ACTIVE: "en activo",
+  REVOKED: "sin acceso (revocado)",
+};
+
+/** Ended agents kept in view; the rest stay one press away. */
+const ENDED_SHOWN = 3;
+
+/** Whether a credential still opens anything, in words. */
+function lifecycle(credential: {
+  revokedAt: string | null;
+  expiresAt: string | null;
+  principalState?: string;
+}): "ACTIVE" | "REVOKED" | "EXPIRED" {
+  if (
+    credential.revokedAt ||
+    (credential.principalState && credential.principalState !== "ACTIVE")
+  )
+    return "REVOKED";
+  return credential.expiresAt && new Date(credential.expiresAt) <= new Date()
+    ? "EXPIRED"
+    : "ACTIVE";
 }
 
-const VAULT_ROLES = [
-  "VIEWER",
-  "CONTRIBUTOR",
-  "CURATOR",
-  "REVIEWER",
-  "ARCHITECT",
-  "ADMIN",
-] as const;
+const actionNames = (actions: readonly string[]) =>
+  actions
+    .map((action) =>
+      action === "*"
+        ? "Todas las acciones"
+        : (AGENT_ACTION_LABELS[action] ?? action),
+    )
+    .join(", ");
 
-function scopeLabel(scopes: Scope[]): string {
-  if (!scopes.length) return "—";
+function scopeText(scopes: Scope[]): string {
   return scopes
     .map(
       (scope) =>
-        `${short(scope.spaceId)}:${scope.pathPrefix ?? "*"} [${scope.permissions.join(", ")}]`,
+        `${scope.spaceId}: ${scope.pathPrefix ?? "todas las carpetas"} (${scope.permissions.join(", ")})`,
     )
-    .join(" · ");
+    .join("; ");
 }
 
 export default async function TeamAdminPage({
@@ -220,34 +209,33 @@ export default async function TeamAdminPage({
   const team = await akpOptional<TeamResponse>("/v1/operator/team");
   if (!team) {
     return (
-      <main>
-        <h1>Administración de equipo</h1>
-        <div className="card">
-          Esta vista requiere permiso de administración sobre todo el espacio.
-        </div>
+      <main className="admin-page">
+        <PageHeader title="Equipo" description={DESCRIPTION} />
+        <Empty
+          action={
+            <Link className="button" href="/agents">
+              Ver mis agentes
+            </Link>
+          }
+        >
+          Esta página es para quien administra todo el espacio. Si necesitas
+          cambiar un acceso, pídeselo a esa persona.
+        </Empty>
       </main>
     );
   }
 
   const selected =
     team.vaults.find((vault) => vault.id === query.vaultId) ?? team.vaults[0];
-
-  let home: WorkspaceHome | null = null;
-  let health: Health | null = null;
-  let profiles: ProfilesResponse | null = null;
-  let federation: FederationResponse | null = null;
-  if (selected) {
-    [home, health, profiles, federation] = await Promise.all([
-      akp<WorkspaceHome>("/v1/operator/workspace-home"),
-      akp<Health>("/v1/operator/health"),
-      akp<ProfilesResponse>(
-        `/v1/schema/profiles?spaceId=${encodeURIComponent(selected.space_id)}&vaultId=${encodeURIComponent(selected.id)}`,
-      ),
-      akp<FederationResponse>(
-        `/v1/context-fabric/peers?spaceId=${encodeURIComponent(selected.space_id)}&vaultId=${encodeURIComponent(selected.id)}`,
-      ),
-    ]);
-  }
+  const [{ actor }, home, federation] = await Promise.all([
+    akp<{ actor: { id: string } | null }>("/v1/auth/session"),
+    selected ? akpOptional<WorkspaceHome>("/v1/operator/workspace-home") : null,
+    selected
+      ? akpOptional<FederationResponse>(
+          `/v1/context-fabric/peers?spaceId=${encodeURIComponent(selected.space_id)}&vaultId=${encodeURIComponent(selected.id)}`,
+        )
+      : null,
+  ]);
 
   async function revokeCredential(formData: FormData) {
     "use server";
@@ -288,342 +276,198 @@ export default async function TeamAdminPage({
   }
 
   const vaultName = (id: string | null | undefined) =>
-    team.vaults.find((vault) => vault.id === id)?.name ?? short(id);
-  const actionNames = (actions: readonly string[]) =>
-    actions
-      .map((action) =>
-        action === "*" ? "Todas" : (AGENT_ACTION_LABELS[action] ?? action),
-      )
-      .join(" · ") || "—";
+    team.vaults.find((vault) => vault.id === id)?.name ??
+    (id ? `Base ${id.slice(0, 8)}` : null);
+  const spaceName = (id: string) =>
+    team.spaces.find((space) => space.id === id)?.name ??
+    `Espacio ${id.slice(0, 8)}`;
+  const sessionLink = (id: string | null) =>
+    id ? (
+      <Link href={`/sessions/${id}`}>
+        {home?.activeSessions.find((session) => session.id === id)?.purpose ??
+          "Ver su sesión de trabajo"}
+      </Link>
+    ) : null;
 
-  const ownerGroups = agentsByOwner(team.principalCredentials);
-  const vaultMembers =
-    team.vaultMemberships?.filter(
-      (membership) => membership.vault_id === selected?.id,
-    ) ?? [];
+  const members = (team.vaultMemberships ?? []).filter(
+    (membership) => membership.vault_id === selected?.id,
+  );
+  const withoutGrant = team.memberships.filter(
+    (membership) =>
+      membership.space_id === selected?.space_id &&
+      !members.some((member) => member.user_id === membership.user_id),
+  );
+  const owners = agentsByOwner(team.principalCredentials);
+  const agents = owners.flatMap((group) => group.agents);
+  const working = agents.filter((agent) => lifecycle(agent) === "ACTIVE");
+  const credentials = [
+    ...team.apiCredentials,
+    ...team.principalCredentials.filter(
+      (credential) => credential.principalKind !== "AGENT_PROCESS",
+    ),
+  ];
+  const peers = federation?.peers ?? [];
 
-  const pendingReviews =
-    home?.pendingReviews.filter((review) => review.vault_id === selected?.id) ??
-    [];
-  const sessions =
-    home?.activeSessions.filter(
-      (session) => session.vault_id === selected?.id,
-    ) ?? [];
-  const indexes =
-    health?.indexes.filter((index) => index.vault_id === selected?.id) ?? [];
-  const connectors =
-    health?.connectors.filter(
-      (connector) => connector.vault_id === selected?.id,
-    ) ?? [];
-  const findings =
-    health?.assurance.openFindings.filter(
-      (finding) => finding.vault_id === selected?.id,
-    ) ?? [];
+  const revokeForm = (
+    credential: { id: string; kind: string },
+    label: string,
+    name: string,
+  ) => (
+    <form action={revokeCredential}>
+      <input type="hidden" name="credentialId" value={credential.id} />
+      <input type="hidden" name="kind" value={credential.kind} />
+      <ConfirmSubmit
+        label={label}
+        question={`¿Revocar «${name}»? Dejará de funcionar al momento y no se puede deshacer.`}
+        confirmLabel="Sí, revocar"
+      />
+    </form>
+  );
+
+  const agentRow = (agent: (typeof agents)[number]) => {
+    const state = lifecycle(agent);
+    return (
+      <Row
+        key={agent.id}
+        title={agent.principalName}
+        status={
+          <Status tone={state === "ACTIVE" ? "ok" : "quiet"}>
+            {codeLabel(state)}
+          </Status>
+        }
+        summary={
+          state === "ACTIVE" ? actionNames(agent.allowedActions) || null : null
+        }
+        meta={[
+          vaultName(agent.vaultId),
+          state === "REVOKED"
+            ? agent.revokedAt
+              ? `Revocado el ${dateTimeLabel(agent.revokedAt)}`
+              : null
+            : state === "EXPIRED"
+              ? `Venció el ${dateTimeLabel(agent.expiresAt)}`
+              : `Funciona hasta el ${dateTimeLabel(agent.expiresAt)}`,
+          state === "ACTIVE" ? sessionLink(agent.sessionId) : null,
+          agent.crossScope ? "También sirve en otros espacios" : null,
+        ]}
+        detail={
+          <TechDetails
+            items={[
+              ["Agente", agent.principalId],
+              ["Credencial", agent.id],
+              ["Nombre de la credencial", agent.label],
+              ["Sesión", agent.sessionId],
+              ["Acciones", agent.allowedActions.join(", ")],
+              ["Alcance", scopeText(agent.scopes)],
+              ["Versión de la política", String(agent.policyRevision)],
+              ["Creada el", dateTimeLabel(agent.createdAt)],
+            ]}
+          />
+        }
+        action={
+          !agent.revokedAt && agent.revocable ? (
+            revokeForm(agent, "Revocar agente", agent.principalName)
+          ) : !agent.revokedAt ? (
+            <span className="muted">No se puede revocar desde aquí</span>
+          ) : null
+        }
+      />
+    );
+  };
 
   return (
-    <main>
-      <p className="muted">
-        Personas, agentes, credenciales y estado de cada base de conocimiento
-      </p>
-      <h1>Equipo</h1>
-      {query.notice ? <p className="card">{query.notice}</p> : null}
-
-      <div className="kpi-compact-grid">
-        <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Espacios que administras</span>
-          <span className="kpi-compact-value">{team.spaces.length}</span>
-        </section>
-        <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Personas</span>
-          <span className="kpi-compact-value">{team.memberships.length}</span>
-        </section>
-        <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Identidades</span>
-          <span className="kpi-compact-value">{team.principals.length}</span>
-        </section>
-        <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Credenciales visibles</span>
-          <span className="kpi-compact-value">
-            {team.apiCredentials.length + team.principalCredentials.length}
-          </span>
-        </section>
-      </div>
-
-      <h2>Espacios</h2>
-      <section className="card">
-        {team.spaces.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Espacio</th>
-                <th>Visibilidad</th>
-                <th>Bases de conocimiento</th>
-              </tr>
-            </thead>
-            <tbody>
-              {team.spaces.map((space) => (
-                <tr key={space.id}>
-                  <td data-label="Espacio">
-                    <strong>{space.name}</strong>
-                    <br />
-                    <code>{short(space.id)}</code> · {space.slug}
-                  </td>
-                  <td data-label="Visibilidad">
-                    {codeLabel(space.visibility)}
-                  </td>
-                  <td data-label="Bases de conocimiento">
-                    {team.vaults
-                      .filter((vault) => vault.space_id === space.id)
-                      .map((vault) => (
-                        <span key={vault.id}>
-                          <Link href={`/admin/team?vaultId=${vault.id}`}>
-                            {vault.name}
-                          </Link>{" "}
-                          <code>{short(vault.current_revision)}</code>
-                          <br />
-                        </span>
-                      ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No administras ningún espacio completo.</p>
-        )}
-      </section>
-
-      <h2>Personas por espacio</h2>
-      <section className="card">
-        <table className="stack-table">
-          <thead>
-            <tr>
-              <th>Persona</th>
-              <th>Espacio</th>
-              <th>Rol</th>
-              <th>Carpetas</th>
-            </tr>
-          </thead>
-          <tbody>
-            {team.memberships.map((membership) => (
-              <tr key={membership.id}>
-                <td data-label="Persona">
-                  {membership.display_name}
-                  <br />
-                  <small>{membership.email}</small>
-                </td>
-                <td data-label="Espacio">
-                  {team.spaces.find((space) => space.id === membership.space_id)
-                    ?.name ?? short(membership.space_id)}
-                </td>
-                <td data-label="Rol">{membership.role}</td>
-                <td data-label="Carpetas">
-                  {membership.path_prefix ? (
-                    <code>{membership.path_prefix}</code>
-                  ) : (
-                    "Todas"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <h2>Identidades</h2>
-      <section className="card">
-        <table className="stack-table">
-          <thead>
-            <tr>
-              <th>Identidad</th>
-              <th>Tipo y estado</th>
-              <th>Sesión y base</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {team.principals.map((principal) => (
-              <tr key={principal.id}>
-                <td data-label="Identidad">
-                  {principal.display_name}
-                  <br />
-                  <code>{short(principal.id)}</code>
-                </td>
-                <td data-label="Tipo y estado">
-                  <span className="badge">{codeLabel(principal.kind)}</span>{" "}
-                  <span className="badge">{codeLabel(principal.state)}</span>
-                </td>
-                <td data-label="Sesión y base">
-                  sesión <code>{short(principal.session_id)}</code>
-                  <br />
-                  base {vaultName(principal.vault_id)}
-                </td>
-                <td data-label="Acciones">
-                  <small>{actionNames(principal.allowed_actions)}</small>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <h2>Agentes por miembro</h2>
-      <section className="card">
-        <p className="muted">
-          Cada agente pertenece al miembro que lo emitió y nunca puede hacer más
-          que su propietario en el vault. Si el propietario pierde el acceso al
-          vault, sus agentes quedan revocados.
-        </p>
-        {ownerGroups.length ? (
-          ownerGroups.map((group) => (
-            <div key={group.ownerUserId} className="agent-owner-group">
-              <h3>
-                {group.ownerName}{" "}
-                <small className="muted">
-                  {group.ownerEmail ?? short(group.ownerUserId)} ·{" "}
-                  {group.agents.length}{" "}
-                  {group.agents.length === 1 ? "agente" : "agentes"}
-                </small>
-              </h3>
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Agente</th>
-                    <th>Base y sesión</th>
-                    <th>Acciones</th>
-                    <th>Estado</th>
-                    <th>Acción</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.agents.map((agent) => (
-                    <tr key={agent.id}>
-                      <td data-label="Agente">
-                        {agent.principalName}
-                        <br />
-                        <code>{short(agent.principalId)}</code>
-                      </td>
-                      <td data-label="Base y sesión">
-                        base {vaultName(agent.vaultId)}
-                        <br />
-                        sesión <code>{short(agent.sessionId)}</code>
-                      </td>
-                      <td data-label="Acciones">
-                        <small>{actionNames(agent.allowedActions)}</small>
-                      </td>
-                      <td data-label="Estado">
-                        <span className="badge">
-                          {agent.principalState === "ACTIVE" && !agent.revokedAt
-                            ? "Activo"
-                            : "Revocado"}
-                        </span>
-                        <br />
-                        <small>expira {dateTimeLabel(agent.expiresAt)}</small>
-                      </td>
-                      <td data-label="Acción">
-                        {!agent.revokedAt && agent.revocable ? (
-                          <form action={revokeCredential}>
-                            <input
-                              type="hidden"
-                              name="credentialId"
-                              value={agent.id}
-                            />
-                            <input
-                              type="hidden"
-                              name="kind"
-                              value={agent.kind}
-                            />
-                            <ConfirmSubmit
-                              label="Revocar agente"
-                              question={`¿Revocar «${agent.principalName}»? Dejará de funcionar al momento y no se puede deshacer.`}
-                              confirmLabel="Sí, revocar"
-                            />
-                          </form>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))
-        ) : (
-          <p className="muted">Ningún miembro ha emitido agentes todavía.</p>
-        )}
-      </section>
+    <main className="admin-page">
+      <PageHeader
+        title="Equipo"
+        description={DESCRIPTION}
+        state={
+          <>
+            {selected ? (
+              <BaseSwitcher
+                bases={team.vaults}
+                selected={selected}
+                path="/admin/team"
+              />
+            ) : null}
+            <span>
+              {working.length === 1
+                ? "1 agente en activo"
+                : `${working.length} agentes en activo`}
+            </span>
+          </>
+        }
+        actions={
+          <Link
+            className="button"
+            href={`/admin/team-policies${selected ? `?vaultId=${selected.id}` : ""}`}
+          >
+            Qué pueden decidir los agentes
+          </Link>
+        }
+      />
+      {query.notice ? (
+        <Notice role="status">
+          <p>{query.notice}</p>
+        </Notice>
+      ) : null}
 
       {selected ? (
-        <>
-          <h2>Acceso a la base · {selected.name}</h2>
-          <section className="card">
-            <p className="muted">
-              Reducir el rol de un miembro reduce a sus agentes en la siguiente
-              petición; quitarle el acceso revoca sus agentes en este vault.
-            </p>
-            {vaultMembers.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Miembro</th>
-                    <th>Rol</th>
-                    <th>Permisos</th>
-                    <th>Cambiar acceso</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {vaultMembers.map((membership) => (
-                    <tr key={membership.id}>
-                      <td data-label="Miembro">
-                        {membership.display_name}
-                        <br />
-                        <small>{membership.email}</small>
-                      </td>
-                      <td data-label="Rol">
-                        {membership.enabled ? membership.role : "Sin acceso"}
-                        {membership.path_prefix ? (
-                          <>
-                            <br />
-                            <code>{membership.path_prefix}</code>
-                          </>
-                        ) : null}
-                      </td>
-                      <td data-label="Permisos">
-                        <small>
-                          {membership.enabled
-                            ? membership.permissions.join(" · ") || "—"
-                            : "—"}
-                        </small>
-                      </td>
-                      <td data-label="Cambiar acceso">
-                        <form action={changeVaultMemberAccess}>
-                          <input
-                            type="hidden"
-                            name="vaultId"
-                            value={selected.id}
-                          />
-                          <input
-                            type="hidden"
-                            name="userId"
-                            value={membership.user_id}
-                          />
-                          <input type="hidden" name="action" value="access" />
-                          <select
-                            name="role"
-                            defaultValue={membership.role}
-                            aria-label={`Rol de ${membership.display_name}`}
+        <Section
+          id="team-people"
+          title={`Personas en ${selected.name}`}
+          description="Reducir el rol de una persona reduce también a sus agentes en la siguiente petición. Quitarle el acceso los revoca."
+        >
+          {members.length || withoutGrant.length ? (
+            <Rows>
+              {members.map((member) => (
+                <Row
+                  key={member.id}
+                  title={member.display_name}
+                  status={
+                    <Status tone="quiet">
+                      {member.enabled ? roleLabel(member.role) : "Sin acceso"}
+                    </Status>
+                  }
+                  summary={
+                    member.enabled
+                      ? abilities(member.permissions)
+                      : "Se le quitó el acceso a esta base."
+                  }
+                  meta={[
+                    member.email,
+                    member.path_prefix ? (
+                      <>
+                        Solo la carpeta <code>{member.path_prefix}</code>
+                      </>
+                    ) : null,
+                  ]}
+                  detail={
+                    member.user_id === actor?.id ? (
+                      <p className="row-meta">
+                        Eres tú. Tu propio acceso lo tiene que cambiar otra
+                        persona que administre la base.
+                      </p>
+                    ) : (
+                      <details>
+                        <summary>
+                          Cambiar acceso
+                          <span className="visually-hidden">
+                            {" "}
+                            de {member.display_name}
+                          </span>
+                        </summary>
+                        <div className="form-stack">
+                          <p className="muted">
+                            El rol nuevo sustituye a los permisos actuales al
+                            momento
+                            {member.path_prefix
+                              ? " y vale para toda la base: se pierde el límite de carpeta."
+                              : ", en toda la base."}
+                          </p>
+                          <form
+                            action={changeVaultMemberAccess}
+                            className="form-line"
                           >
-                            {VAULT_ROLES.map((role) => (
-                              <option key={role} value={role}>
-                                {role}
-                              </option>
-                            ))}
-                          </select>{" "}
-                          <button type="submit">Aplicar rol</button>
-                        </form>
-                        {membership.enabled ? (
-                          <form action={changeVaultMemberAccess}>
                             <input
                               type="hidden"
                               name="vaultId"
@@ -632,367 +476,382 @@ export default async function TeamAdminPage({
                             <input
                               type="hidden"
                               name="userId"
-                              value={membership.user_id}
+                              value={member.user_id}
                             />
-                            <input type="hidden" name="action" value="remove" />
-                            <ConfirmSubmit
-                              label="Quitar acceso"
-                              question={`¿Quitar a ${membership.display_name} el acceso a ${selected.name}? Sus agentes en esta base quedan revocados.`}
-                              confirmLabel="Sí, quitar"
-                            />
+                            <input type="hidden" name="action" value="access" />
+                            <label>
+                              Rol
+                              <select
+                                name="role"
+                                defaultValue={member.role}
+                                aria-label={`Rol de ${member.display_name}`}
+                              >
+                                {VAULT_ROLES.map((role) => (
+                                  <option key={role} value={role}>
+                                    {roleLabel(role)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <button type="submit">Aplicar rol</button>
                           </form>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">
-                Ningún miembro tiene una concesión explícita en este vault.
-              </p>
-            )}
-          </section>
-        </>
-      ) : null}
-
-      <h2>Credenciales y revocación</h2>
-      <div className="card">
-        <p className="muted">
-          Nunca se devuelven tokens en claro ni sus hashes. Las credenciales que
-          exceden el alcance visible se recortan a ese alcance y no se pueden
-          revocar aquí.
-        </p>
-        <table className="stack-table">
-          <thead>
-            <tr>
-              <th>Credencial</th>
-              <th>Propietario</th>
-              <th>Alcances visibles</th>
-              <th>Ciclo de vida</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...team.apiCredentials, ...team.principalCredentials].map(
-              (credential) => (
-                <tr key={credential.id}>
-                  <td data-label="Credencial">
-                    <span className="badge">{codeLabel(credential.kind)}</span>
-                    <br />
-                    {credential.label}
-                    <br />
-                    <code>{short(credential.id)}</code>
-                  </td>
-                  <td data-label="Propietario">
-                    {"principalName" in credential
-                      ? credential.principalName
-                      : credential.displayName}
-                    <br />
-                    <code>
-                      {short(
-                        "principalId" in credential
-                          ? credential.principalId
-                          : credential.userId,
+                          {member.enabled ? (
+                            <form action={changeVaultMemberAccess}>
+                              <input
+                                type="hidden"
+                                name="vaultId"
+                                value={selected.id}
+                              />
+                              <input
+                                type="hidden"
+                                name="userId"
+                                value={member.user_id}
+                              />
+                              <input
+                                type="hidden"
+                                name="action"
+                                value="remove"
+                              />
+                              <ConfirmSubmit
+                                label="Quitar acceso"
+                                question={`¿Quitar a ${member.display_name} el acceso a ${selected.name}? Sus agentes en esta base quedan revocados y eso no se puede deshacer. El acceso se le puede volver a dar.`}
+                                confirmLabel="Sí, quitar"
+                              />
+                            </form>
+                          ) : null}
+                        </div>
+                      </details>
+                    )
+                  }
+                />
+              ))}
+              {withoutGrant.map((membership) => (
+                <Row
+                  key={membership.id}
+                  title={membership.display_name}
+                  status={
+                    <Status tone="quiet">Sin acceso propio a esta base</Status>
+                  }
+                  summary={`Pertenece al espacio ${spaceName(membership.space_id)} con el rol ${roleLabel(membership.role)}. Lo que ve aquí depende de ese rol.`}
+                  meta={[
+                    membership.email,
+                    membership.path_prefix ? (
+                      <>
+                        Solo la carpeta <code>{membership.path_prefix}</code>
+                      </>
+                    ) : null,
+                  ]}
+                />
+              ))}
+            </Rows>
+          ) : (
+            <Empty>Nadie tiene acceso propio a esta base todavía.</Empty>
+          )}
+          <details className="tech">
+            <summary>Qué permite cada rol</summary>
+            <dl className="facts">
+              {VAULT_ROLES.map((role) => (
+                <div key={role} style={{ display: "contents" }}>
+                  <dt>{roleLabel(role)}</dt>
+                  <dd>{ROLE_EFFECT[role]}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+          <details className="tech">
+            <summary>Rol de cada persona en sus espacios</summary>
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th>Persona</th>
+                  <th>Espacio</th>
+                  <th>Rol</th>
+                  <th>Carpetas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {team.memberships.map((membership) => (
+                  <tr key={membership.id}>
+                    <td data-label="Persona">
+                      {membership.display_name}
+                      <br />
+                      <small>{membership.email}</small>
+                    </td>
+                    <td data-label="Espacio">
+                      {spaceName(membership.space_id)}
+                    </td>
+                    <td data-label="Rol">{roleLabel(membership.role)}</td>
+                    <td data-label="Carpetas">
+                      {membership.path_prefix ? (
+                        <code>{membership.path_prefix}</code>
+                      ) : (
+                        "Todas"
                       )}
-                    </code>
-                  </td>
-                  <td data-label="Alcances visibles">
-                    <small>{scopeLabel(credential.scopes)}</small>
-                  </td>
-                  <td data-label="Ciclo de vida">
-                    {credential.revokedAt ? (
-                      <span className="badge">Revocada</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </Section>
+      ) : (
+        <Empty>No administras ninguna base de conocimiento.</Empty>
+      )}
+
+      <Section
+        id="team-agents"
+        title="Agentes"
+        description="Cada agente pertenece a quien lo creó y nunca puede hacer más que esa persona. Si la persona pierde el acceso a la base, sus agentes quedan revocados."
+      >
+        {owners.length ? (
+          owners.map((group) => {
+            const current = group.agents.filter(
+              (agent) => lifecycle(agent) === "ACTIVE",
+            );
+            const ended = group.agents
+              .filter((agent) => lifecycle(agent) !== "ACTIVE")
+              .sort((left, right) =>
+                (right.revokedAt ?? right.expiresAt).localeCompare(
+                  left.revokedAt ?? left.expiresAt,
+                ),
+              );
+            return (
+              <div key={group.ownerUserId} className="owner-group">
+                <h3>
+                  De {group.ownerName}
+                  {group.ownerEmail && group.ownerEmail !== group.ownerName ? (
+                    <small className="muted"> {group.ownerEmail}</small>
+                  ) : null}
+                </h3>
+                <Rows>
+                  {[...current, ...ended.slice(0, ENDED_SHOWN)].map(agentRow)}
+                </Rows>
+                {ended.length > ENDED_SHOWN ? (
+                  <details className="tech">
+                    <summary>
+                      {ended.length - ENDED_SHOWN === 1
+                        ? "Ver otro agente que ya no funciona"
+                        : `Ver otros ${ended.length - ENDED_SHOWN} agentes que ya no funcionan`}
+                    </summary>
+                    <Rows>{ended.slice(ENDED_SHOWN).map(agentRow)}</Rows>
+                  </details>
+                ) : null}
+              </div>
+            );
+          })
+        ) : (
+          <Empty
+            action={
+              <Link className="button" href="/agents">
+                Crear un agente
+              </Link>
+            }
+          >
+            Nadie ha creado agentes todavía.
+          </Empty>
+        )}
+      </Section>
+
+      <Section
+        id="team-credentials"
+        title="Otras credenciales"
+        description="Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra."
+      >
+        {credentials.length ? (
+          <Rows>
+            {credentials.map((credential) => {
+              const state = lifecycle(credential);
+              const token = credential.kind === "API_TOKEN";
+              const owner = token
+                ? (credential as TeamResponse["apiCredentials"][number])
+                    .displayName
+                : (credential as TeamResponse["principalCredentials"][number])
+                    .principalName;
+              const permissions = [
+                ...new Set(
+                  credential.scopes.flatMap((scope) => scope.permissions),
+                ),
+              ];
+              return (
+                <Row
+                  key={credential.id}
+                  title={credential.label}
+                  status={
+                    <Status tone={state === "ACTIVE" ? "ok" : "quiet"}>
+                      {state === "ACTIVE"
+                        ? "Activa"
+                        : state === "REVOKED"
+                          ? "Revocada"
+                          : "Vencida"}
+                    </Status>
+                  }
+                  summary={`${codeLabel(credential.kind)} de ${owner}. ${abilities(permissions)}`}
+                  meta={[
+                    state === "REVOKED"
+                      ? credential.revokedAt
+                        ? `Revocada el ${dateTimeLabel(credential.revokedAt)}`
+                        : null
+                      : credential.expiresAt
+                        ? `${state === "EXPIRED" ? "Venció" : "Funciona hasta"} el ${dateTimeLabel(credential.expiresAt)}`
+                        : "No caduca",
+                    credential.crossScope
+                      ? "También sirve en otros espacios"
+                      : null,
+                  ]}
+                  detail={
+                    <TechDetails
+                      items={[
+                        ["Credencial", credential.id],
+                        [
+                          "Titular",
+                          "userId" in credential
+                            ? credential.userId
+                            : credential.principalId,
+                        ],
+                        ["Alcance visible", scopeText(credential.scopes)],
+                        ["Creada el", dateTimeLabel(credential.createdAt)],
+                      ]}
+                    />
+                  }
+                  action={
+                    credential.revokedAt ? null : credential.revocable ? (
+                      revokeForm(
+                        credential,
+                        token ? "Revocar token" : "Revocar credencial",
+                        credential.label,
+                      )
                     ) : (
-                      <span className="badge">Activa</span>
-                    )}
+                      <span className="muted">
+                        Llega más allá de lo que administras
+                      </span>
+                    )
+                  }
+                />
+              );
+            })}
+          </Rows>
+        ) : (
+          <Empty>No hay otras credenciales.</Empty>
+        )}
+        <TechDetails summary="Todas las identidades registradas">
+          <table className="stack-table">
+            <thead>
+              <tr>
+                <th>Identidad</th>
+                <th>Tipo y estado</th>
+                <th>Base y sesión</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {team.principals.map((principal) => (
+                <tr key={principal.id}>
+                  <td data-label="Identidad">
+                    {principal.display_name}
                     <br />
-                    <small>
-                      {credential.expiresAt
-                        ? `expira ${dateTimeLabel(credential.expiresAt)}`
-                        : "sin caducidad"}
-                    </small>
-                    {credential.crossScope ? (
+                    <code>{principal.id}</code>
+                  </td>
+                  <td data-label="Tipo y estado">
+                    {codeLabel(principal.kind)},{" "}
+                    {STATE_NOUN[principal.state] ?? principal.state}
+                  </td>
+                  <td data-label="Base y sesión">
+                    {vaultName(principal.vault_id) ?? "Sin base"}
+                    {principal.session_id ? (
                       <>
                         <br />
-                        <small>También sirve en otros espacios</small>
+                        <code>{principal.session_id}</code>
                       </>
                     ) : null}
                   </td>
-                  <td data-label="Acción">
-                    {!credential.revokedAt && credential.revocable ? (
-                      <form action={revokeCredential}>
-                        <input
-                          type="hidden"
-                          name="credentialId"
-                          value={credential.id}
-                        />
-                        <input
-                          type="hidden"
-                          name="kind"
-                          value={credential.kind}
-                        />
-                        <ConfirmSubmit
-                          label={
-                            "principalId" in credential
-                              ? "Revocar agente"
-                              : "Revocar token"
-                          }
-                          question={`¿Revocar «${credential.label}»? Dejará de funcionar al momento y no se puede deshacer.`}
-                          confirmLabel="Sí, revocar"
-                        />
-                      </form>
-                    ) : (
-                      <span className="muted">
-                        {credential.revokedAt
-                          ? "Ya revocada"
-                          : "No revocable en este alcance"}
-                      </span>
-                    )}
+                  <td data-label="Acciones">
+                    {actionNames(principal.allowed_actions) || "Ninguna"}
                   </td>
                 </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {selected && home && health && profiles && federation ? (
-        <>
-          <h2>Gobierno · {selected.name}</h2>
-          <div className="grid">
-            <section className="card">
-              <h3>Revisiones pendientes</h3>
-              <p className="metric">{pendingReviews.length}</p>
-              {pendingReviews.slice(0, 5).map((review) => (
-                <p key={review.id}>
-                  <Link href={`/reviews/${review.id}`}>
-                    {short(review.id)} · {codeLabel(review.status)}
-                  </Link>
-                </p>
               ))}
-            </section>
+            </tbody>
+          </table>
+        </TechDetails>
+      </Section>
 
-            <section className="card">
-              <h3>Perfil de conocimiento activo</h3>
-              <p className="metric">{profiles.active.version}</p>
-              <p>
-                {profiles.active.profileId} · {profiles.active.source}
-                <br />
-                <code>{short(profiles.active.profileHash)}</code>
-              </p>
-              <Link href={`/admin/profiles?vaultId=${selected.id}`}>
-                Ver los perfiles
+      {selected && federation ? (
+        <Section
+          id="team-peers"
+          title="Otros servidores conectados"
+          description={`Instalaciones de AKP que ${selected.name} puede consultar.`}
+        >
+          {peers.length ? (
+            <Rows>
+              {peers.map((peer) => (
+                <Row
+                  key={peer.id}
+                  title={peer.displayName}
+                  status={
+                    <Status
+                      tone={peer.trustState === "APPROVED" ? "ok" : "quiet"}
+                    >
+                      {TRUST[peer.trustState] ?? peer.trustState}
+                    </Status>
+                  }
+                  meta={[
+                    DISCOVERY[peer.discoveryMode] ?? peer.discoveryMode,
+                    peer.lastSeenAt
+                      ? `Último contacto el ${dateTimeLabel(peer.lastSeenAt)}`
+                      : "Sin contacto todavía",
+                  ]}
+                  detail={
+                    <TechDetails
+                      items={[
+                        ["Clave", peer.peerKey],
+                        ["Identificador", peer.id],
+                        ["Versión", peer.revision],
+                      ]}
+                    />
+                  }
+                />
+              ))}
+            </Rows>
+          ) : (
+            <Empty>No hay otros servidores conectados.</Empty>
+          )}
+        </Section>
+      ) : null}
+
+      {selected ? (
+        <Section id="team-more" title={`Más sobre ${selected.name}`}>
+          <ul className="link-list">
+            <li>
+              <Link href="/admin/health">
+                Si funciona y si la búsqueda está al día
               </Link>
-            </section>
-
-            <section className="card">
-              <h3>Nodos conectados</h3>
-              <p className="metric">{federation.peers.length}</p>
-              <p className="muted">
-                Otros nodos AKP que esta base puede consultar.
-              </p>
-            </section>
-          </div>
-
-          <h2>Nodos conectados</h2>
-          <section className="card">
-            {federation.peers.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Nodo</th>
-                    <th>Confianza</th>
-                    <th>Conexión</th>
-                    <th>Versión y último contacto</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {federation.peers.map((peer) => (
-                    <tr key={peer.id}>
-                      <td data-label="Nodo">
-                        {peer.displayName}
-                        <br />
-                        <code>{peer.peerKey}</code>
-                      </td>
-                      <td data-label="Confianza">{peer.trustState}</td>
-                      <td data-label="Conexión">{peer.discoveryMode}</td>
-                      <td data-label="Versión y último contacto">
-                        <code>{short(peer.revision)}</code>
-                        <br />
-                        <small>{dateTimeLabel(peer.lastSeenAt)}</small>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">No hay nodos conectados.</p>
-            )}
-          </section>
-
-          <h2>Conectores</h2>
-          <section className="card">
-            {connectors.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Conector</th>
-                    <th>Estado</th>
-                    <th>Último punto aplicado</th>
-                    <th>Pendientes, perdidos y permisos dudosos</th>
-                    <th>Último evento</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {connectors.map((connector) => (
-                    <tr key={connector.id}>
-                      <td data-label="Conector">
-                        {connector.connector_key}
-                        <br />
-                        <small>{connector.source_system}</small>
-                      </td>
-                      <td data-label="Estado">{codeLabel(connector.state)}</td>
-                      <td data-label="Último punto aplicado">
-                        {String(connector.applied_sequence)}
-                      </td>
-                      <td data-label="Pendientes, perdidos y permisos dudosos">
-                        {connector.pending_events} / {connector.gap_events} /{" "}
-                        {connector.uncertain_acl_objects}
-                      </td>
-                      <td data-label="Último evento">
-                        {dateTimeLabel(connector.last_event_at)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">Esta base no tiene conectores.</p>
-            )}
-          </section>
-
-          <h2>Sesiones activas</h2>
-          <section className="card">
-            {sessions.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Sesión</th>
-                    <th>Versión fijada</th>
-                    <th>Fijada el</th>
-                    <th>Actualizada</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((session) => (
-                    <tr key={session.id}>
-                      <td data-label="Sesión">
-                        <Link href={`/sessions/${session.id}`}>
-                          {session.purpose}
-                        </Link>
-                      </td>
-                      <td data-label="Versión fijada">
-                        <code>{short(session.revision_set_hash)}</code>
-                      </td>
-                      <td data-label="Fijada el">
-                        {session.pinned_at
-                          ? dateTimeLabel(session.pinned_at)
-                          : "Sin fijar"}
-                      </td>
-                      <td data-label="Actualizada">
-                        {dateTimeLabel(session.updated_at)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">No hay sesiones activas.</p>
-            )}
-          </section>
-
-          <h2>Versiones de los índices</h2>
-          <section className="card">
-            {indexes.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Estado</th>
-                    <th>Documentos</th>
-                    <th>Palabras</th>
-                    <th>Semántico</th>
-                    <th>Grafo</th>
-                    <th>Contexto</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {indexes.map((index) => (
-                    <tr key={index.vault_id}>
-                      <td data-label="Estado">{codeLabel(index.status)}</td>
-                      <td data-label="Documentos">
-                        <code>{short(index.corpus_revision)}</code>
-                      </td>
-                      <td data-label="Palabras">
-                        <code>{short(index.lexical_revision)}</code>
-                      </td>
-                      <td data-label="Semántico">
-                        <code>{short(index.vector_revision)}</code>
-                      </td>
-                      <td data-label="Grafo">
-                        <code>{short(index.graph_revision)}</code>
-                      </td>
-                      <td data-label="Contexto">
-                        <code>{short(index.context_pack_revision)}</code>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">Esta base todavía no está indexada.</p>
-            )}
-          </section>
-
-          <h2>Hallazgos de los controles de calidad</h2>
-          <section className="card">
-            {findings.length ? (
-              <table className="stack-table">
-                <thead>
-                  <tr>
-                    <th>Gravedad</th>
-                    <th>Comprobación</th>
-                    <th>Código</th>
-                    <th>Hallazgo</th>
-                    <th>Visto por última vez</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {findings.map((finding) => (
-                    <tr key={finding.id}>
-                      <td data-label="Gravedad">
-                        {codeLabel(finding.severity)}
-                      </td>
-                      <td data-label="Comprobación">{finding.detector}</td>
-                      <td data-label="Código">
-                        <code>{finding.code}</code>
-                      </td>
-                      <td data-label="Hallazgo">{finding.summary}</td>
-                      <td data-label="Visto por última vez">
-                        {dateTimeLabel(finding.last_seen_at)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">No hay hallazgos abiertos.</p>
-            )}
-          </section>
-        </>
-      ) : (
-        <p className="card">No administras ninguna base de conocimiento.</p>
-      )}
+            </li>
+            <li>
+              <Link href={`/admin/assurance?vaultId=${selected.id}`}>
+                Problemas de calidad del conocimiento
+              </Link>
+            </li>
+            <li>
+              <Link href={`/admin/connectors?vaultId=${selected.id}`}>
+                Conectores con otras herramientas
+              </Link>
+            </li>
+            <li>
+              <Link href="/reviews">Revisiones pendientes</Link>
+            </li>
+            <li>
+              <Link href="/">Sesiones de trabajo activas</Link>
+            </li>
+            <li>
+              <Link href={`/admin/profiles?vaultId=${selected.id}`}>
+                Perfil de conocimiento en uso
+              </Link>
+            </li>
+            <li>
+              <Link href="/admin/spaces">Espacios y versiones publicadas</Link>
+            </li>
+          </ul>
+        </Section>
+      ) : null}
     </main>
   );
 }

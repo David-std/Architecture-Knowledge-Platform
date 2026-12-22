@@ -1,5 +1,23 @@
 import Link from "next/link";
 import { akp } from "../../../lib/api";
+import { dateTimeLabel } from "../../../lib/labels";
+import {
+  ticketProvider,
+  ticketReason,
+  ticketResult,
+  ticketStatus,
+} from "../../../lib/tickets";
+import {
+  Empty,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import { BaseSwitcher, NO_BASES } from "../base-switcher";
 import { decideTicketWrite } from "./actions";
 
 type Vault = { id: string; space_id: string; vault_key: string; name: string };
@@ -37,10 +55,10 @@ type Intent = {
 };
 
 const ACTION_LABEL: Record<Intent["actionType"], string> = {
-  COMMENT: "Comentario de handoff",
+  COMMENT: "Comentar el traspaso",
   TRANSITION: "Pasar a en curso",
   CLOSE: "Cerrar ticket",
-  CREATE_ISSUE: "Crear un issue",
+  CREATE_ISSUE: "Crear un ticket",
   REQUEST_REVIEWERS: "Pedir revisores en el pull request",
   MERGE_PULL_REQUEST: "Fusionar el pull request",
   CLOSE_PULL_REQUEST: "Cerrar el pull request sin fusionar",
@@ -61,17 +79,20 @@ function actionLabel(intent: Intent): string {
   if (intent.actionType === "TRANSITION") {
     return pullRequest
       ? "Etiquetar el pull request como en curso"
-      : "Etiquetar el issue como en curso";
+      : "Etiquetar la incidencia como en curso";
   }
   if (intent.actionType === "CLOSE") {
     return pullRequest
       ? "Etiquetar el pull request como terminado (sin cerrarlo ni fusionarlo)"
-      : "Cerrar el issue como completado";
+      : "Cerrar la incidencia como completada";
   }
   return pullRequest
-    ? "Comentario de handoff en el pull request"
-    : "Comentario de handoff en el issue";
+    ? "Comentar el traspaso en el pull request"
+    : "Comentar el traspaso en la incidencia";
 }
+
+const DESCRIPTION =
+  "Lo que AKP quiere escribir en Jira, Linear o GitHub: comentarios, cambios de estado y cierres.";
 
 export default async function TicketWriteBackPage({
   searchParams,
@@ -85,9 +106,9 @@ export default async function TicketWriteBackPage({
     vaultResponse.vaults[0];
   if (!selected) {
     return (
-      <main>
-        <h1>Escritura en tickets</h1>
-        <div className="card">No hay vaults visibles para esta identidad.</div>
+      <main className="admin-page">
+        <PageHeader title="Escritura en tickets" description={DESCRIPTION} />
+        <Empty>{NO_BASES}</Empty>
       </main>
     );
   }
@@ -108,163 +129,198 @@ export default async function TicketWriteBackPage({
     unavailable = error instanceof Error ? error.message : "REQUEST_FAILED";
   }
 
+  const result = query.result ? ticketResult(query.result) : null;
+  const history = recent.filter(
+    (intent) => intent.status !== "PENDING_APPROVAL",
+  );
+
   return (
-    <main>
-      <p className="muted">
-        Jira, Linear y GitHub: comentarios, transiciones, etiquetas y cierres
-        que AKP propone
-      </p>
-      <h1>Escritura en tickets</h1>
-      {query.result ? (
-        <p className="card">
-          Resultado: <code>{query.result}</code>
-        </p>
+    <main className="admin-page">
+      <PageHeader
+        title="Escritura en tickets"
+        description={DESCRIPTION}
+        state={
+          <>
+            <BaseSwitcher
+              bases={vaultResponse.vaults}
+              selected={selected}
+              path="/admin/ticket-write-back"
+            />
+            {unavailable ? null : (
+              <Status tone={pending.length ? "attention" : "ok"}>
+                {pending.length
+                  ? `${pending.length} ${pending.length === 1 ? "espera" : "esperan"} tu decisión`
+                  : "Nada espera tu decisión"}
+              </Status>
+            )}
+          </>
+        }
+        actions={
+          <Link
+            className="button"
+            href={`/admin/team-policies?vaultId=${selected.id}`}
+          >
+            Qué se permite sin preguntar
+          </Link>
+        }
+      />
+      {result ? (
+        <Notice tone={result.ok ? "ok" : "critical"} role="status">
+          <p>{result.text}</p>
+        </Notice>
       ) : null}
-      <div className="card">
-        <strong>Vault</strong>
-        <p>
-          {vaultResponse.vaults.map((vault, index) => (
-            <span key={vault.id}>
-              {index > 0 ? " · " : ""}
-              <Link href={`/admin/ticket-write-back?vaultId=${vault.id}`}>
-                {vault.name}
-              </Link>
-            </span>
-          ))}
-        </p>
-        <p className="muted">
-          AKP solo escribe con un conector habilitado y una credencial de
-          escritura propia. Las{" "}
-          <Link href={`/admin/team-policies?vaultId=${selected.id}`}>
-            políticas del equipo
-          </Link>{" "}
-          deciden qué acciones se permiten, requieren aprobación o se deniegan.
-          Antes de escribir, AKP relee el ticket y registra un conflicto si
-          cambió. Un pull request solo se fusiona si GitHub confirma checks y
-          revisiones; AKP nunca sube código.
-        </p>
-      </div>
       {unavailable ? (
-        <div className="card">
-          Requiere permiso de administración sobre todo el vault.{" "}
-          <code>{unavailable.slice(0, 200)}</code>
-        </div>
+        <>
+          <Empty>
+            Solo quien administra toda la base puede ver y decidir estas
+            escrituras.
+          </Empty>
+          <TechDetails items={[["Respuesta", unavailable]]} />
+        </>
       ) : (
         <>
-          <h2>Pendientes de aprobación ({pending.length})</h2>
-          {pending.length ? (
-            pending.map((intent) => (
-              <section className="card" key={intent.id}>
-                <strong>
-                  {actionLabel(intent)} · {intent.provider} {intent.ticketKey}
-                </strong>
-                <p className="muted">
-                  {intent.reason} · agente{" "}
-                  <code>{intent.agentPrincipalId?.slice(0, 8) ?? "—"}</code> ·
-                  evidencias {intent.evidenceRefs.length} · {intent.createdAt}
-                </p>
-                {intent.commentBody ? <pre>{intent.commentBody}</pre> : null}
-                {intent.actionParameters.title ? (
-                  <pre>
-                    {intent.actionParameters.title}
-                    {"\n\n"}
-                    {intent.actionParameters.body}
-                  </pre>
-                ) : null}
-                {intent.actionParameters.reviewers?.length ? (
-                  <p>
-                    Revisores: {intent.actionParameters.reviewers.join(", ")}
-                  </p>
-                ) : null}
-                {intent.actionParameters.expectedHeadSha ? (
-                  <p>
-                    Commit esperado:{" "}
-                    <code>{intent.actionParameters.expectedHeadSha}</code>
-                  </p>
-                ) : null}
-                <form action={decideTicketWrite}>
-                  <input type="hidden" name="intentId" value={intent.id} />
-                  <input type="hidden" name="vaultId" value={selected.id} />
-                  <label>
-                    Motivo{" "}
-                    <input
-                      name="reason"
-                      required
-                      maxLength={2000}
-                      placeholder="Por qué apruebas o rechazas"
+          <Section
+            id="ticket-pending"
+            title="Pendientes de aprobación"
+            description="Al aprobar, AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si cambió, lo anota como conflicto y no escribe."
+          >
+            {pending.length ? (
+              <Rows>
+                {pending.map((intent) => (
+                  <Row
+                    key={intent.id}
+                    title={`${actionLabel(intent)}: ${ticketProvider(intent.provider)} ${intent.ticketKey}`}
+                    summary={ticketReason(intent.reason)}
+                    meta={[
+                      `Pedida el ${dateTimeLabel(intent.createdAt)}`,
+                      `${intent.evidenceRefs.length} ${intent.evidenceRefs.length === 1 ? "evidencia" : "evidencias"}`,
+                    ]}
+                    detail={
+                      <PendingIntent intent={intent} vaultId={selected.id} />
+                    }
+                  />
+                ))}
+              </Rows>
+            ) : (
+              <Empty>
+                No hay nada que aprobar. Cuando la política pida aprobación, la
+                petición aparecerá aquí.
+              </Empty>
+            )}
+          </Section>
+
+          <Section id="ticket-history" title="Historial">
+            {history.length ? (
+              <Rows>
+                {history.map((intent) => {
+                  const [label, tone] = ticketStatus(intent.status);
+                  return (
+                    <Row
+                      key={intent.id}
+                      title={`${actionLabel(intent)}: ${ticketProvider(intent.provider)} ${intent.ticketKey}`}
+                      status={<Status tone={tone}>{label}</Status>}
+                      summary={ticketReason(intent.reason)}
+                      meta={[
+                        dateTimeLabel(intent.createdAt),
+                        intent.executionMode === "DRY_RUN"
+                          ? "Modo de prueba"
+                          : null,
+                      ]}
+                      detail={<IntentDetails intent={intent} />}
                     />
-                  </label>{" "}
-                  <button type="submit" name="decision" value="APPROVE">
-                    Aprobar
-                  </button>{" "}
-                  <button type="submit" name="decision" value="REJECT">
-                    Rechazar
-                  </button>
-                </form>
-              </section>
-            ))
-          ) : (
-            <p className="card">No hay escrituras pendientes.</p>
-          )}
-          <h2>Historial</h2>
-          {recent.length ? (
-            <div className="card">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ticket</th>
-                    <th>Acción</th>
-                    <th>Estado</th>
-                    <th>Resultado</th>
-                    <th>Petición al proveedor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recent.map((intent) => (
-                    <tr key={intent.id}>
-                      <td>
-                        {intent.provider} {intent.ticketKey}
-                        <br />
-                        <small>{intent.createdAt}</small>
-                      </td>
-                      <td>
-                        {actionLabel(intent)}
-                        <br />
-                        <small>
-                          {intent.reason} · política {intent.policyDecision}
-                        </small>
-                      </td>
-                      <td>
-                        {intent.status}
-                        <br />
-                        <small>{intent.executionMode ?? "—"}</small>
-                      </td>
-                      <td>
-                        <code>{intent.outcomeCode ?? "—"}</code>
-                        {intent.providerStatusCode ? (
-                          <small> HTTP {intent.providerStatusCode}</small>
-                        ) : null}
-                      </td>
-                      <td>
-                        {intent.providerRequest ? (
-                          <small>
-                            {String(intent.providerRequest.method)}{" "}
-                            {String(intent.providerRequest.url)}
-                          </small>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="card">Sin escrituras registradas.</p>
-          )}
+                  );
+                })}
+              </Rows>
+            ) : (
+              <Empty>Todavía no se ha escrito en ningún ticket.</Empty>
+            )}
+          </Section>
+
+          <Section id="ticket-limits" title="Límites que siempre se cumplen">
+            <ul>
+              <li>
+                AKP solo escribe con un conector habilitado y una credencial de
+                escritura propia.
+              </li>
+              <li>
+                Un pull request solo se fusiona si GitHub confirma las
+                comprobaciones y revisiones.
+              </li>
+              <li>AKP nunca sube código.</li>
+            </ul>
+          </Section>
         </>
       )}
     </main>
+  );
+}
+
+function PendingIntent({
+  intent,
+  vaultId,
+}: {
+  intent: Intent;
+  vaultId: string;
+}) {
+  const { title, body, reviewers } = intent.actionParameters;
+  return (
+    <>
+      {intent.commentBody ? (
+        <pre className="is-wrapped">{intent.commentBody}</pre>
+      ) : null}
+      {title ? (
+        <pre className="is-wrapped">
+          {title}
+          {"\n\n"}
+          {body}
+        </pre>
+      ) : null}
+      {reviewers?.length ? <p>Revisores: {reviewers.join(", ")}</p> : null}
+      <form action={decideTicketWrite} className="form-line">
+        <input type="hidden" name="intentId" value={intent.id} />
+        <input type="hidden" name="vaultId" value={vaultId} />
+        <label className="is-wide">
+          Motivo de tu decisión
+          <input name="reason" required maxLength={2000} />
+        </label>
+        <button
+          type="submit"
+          name="decision"
+          value="APPROVE"
+          className="button-primary"
+        >
+          Aprobar
+        </button>
+        <button type="submit" name="decision" value="REJECT">
+          Rechazar
+        </button>
+      </form>
+      <IntentDetails intent={intent} />
+    </>
+  );
+}
+
+function IntentDetails({ intent }: { intent: Intent }) {
+  const request = intent.providerRequest;
+  return (
+    <TechDetails
+      items={[
+        ["Petición", intent.id],
+        ["Agente", intent.agentPrincipalId],
+        ["Commit esperado", intent.actionParameters.expectedHeadSha],
+        ["Política aplicada", intent.policyDecision],
+        ["Estado", intent.status],
+        ["Modo", intent.executionMode],
+        ["Resultado", intent.outcomeCode],
+        [
+          "Respuesta HTTP",
+          intent.providerStatusCode ? String(intent.providerStatusCode) : null,
+        ],
+        [
+          "Enviado a la herramienta",
+          request ? `${String(request.method)} ${String(request.url)}` : null,
+        ],
+      ]}
+    />
   );
 }

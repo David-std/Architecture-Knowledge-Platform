@@ -241,22 +241,22 @@ export const MODEL_ROLE_INFO: Record<
   EVIDENCE_READER: {
     label: "Lector de evidencia",
     description:
-      "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el despliegue tiene activada la admisión con lector; un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+      "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el servidor tiene activada la comprobación con Lector; un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
   },
   DOCUMENT_CLASSIFIER: {
     label: "Clasificador de documentos",
     description:
-      "Propone los tipos de conocimiento de cada documento ingerido según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
+      "Propone los tipos de conocimiento de cada documento incorporado según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
   },
   RELATION_EXTRACTOR: {
     label: "Extractor de relaciones",
     description:
-      "Propone en el borrador de cada documento ingerido las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
+      "Propone en el borrador de cada documento incorporado las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
   },
   COMMUNITY_SUMMARY: {
     label: "Redactor de temas (beta)",
     description:
-      "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+      "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
   },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",
@@ -269,8 +269,8 @@ export function providerLabel(setting: ModelRoleSetting): string {
   return setting.providerKind === "OLLAMA_LOCAL"
     ? "Modelo local (Ollama)"
     : setting.providerKind === "OPENAI_COMPATIBLE"
-      ? "Endpoint compatible con OpenAI (alojado)"
-      : "Anthropic (alojado)";
+      ? "Servidor externo compatible con OpenAI"
+      : "Anthropic (servicio externo)";
 }
 
 const RESULT_MESSAGES: Record<string, string> = {
@@ -280,31 +280,32 @@ const RESULT_MESSAGES: Record<string, string> = {
   REINDEX_STARTED:
     "Reindexado en curso. El índice nuevo se activa cuando esté completo.",
   EMBEDDING_MODEL_DIMENSIONS_MISMATCH:
-    "El modelo responde con vectores de otro tamaño. Revise las dimensiones.",
-  RESET: "El rol vuelve a usar el modelo del despliegue.",
+    "El modelo responde con vectores de otro tamaño. Revisa las dimensiones.",
+  RESET: "La tarea vuelve a usar el modelo predeterminado del servidor.",
   CREDENTIAL_PRESENT: "La variable de credencial está definida en el servidor.",
   CREDENTIAL_MISSING:
     "La variable de credencial no está definida en el servidor. Las respuestas de este espacio fallarán hasta que el operador la configure.",
   MODEL_DIGEST_MATCHES: "El modelo está instalado y su huella coincide.",
   MODEL_DIGEST_MISMATCH:
-    "El modelo instalado tiene otra huella. Revise el digest o vuelva a descargar el modelo.",
+    "El modelo instalado tiene otra huella. Revisa la huella o vuelve a descargar el modelo.",
   MODEL_NOT_INSTALLED: "El modelo no está instalado en ese servidor local.",
-  PROVIDER_UNREACHABLE: "No se pudo contactar al servidor local del modelo.",
+  PROVIDER_UNREACHABLE:
+    "No se pudo contactar con el servidor local del modelo.",
   INVALID_MODEL_ROLE_SETTING:
-    "Valores no válidos. Revise el nombre del modelo, el digest de 64 caracteres y la variable de credencial.",
+    "Valores no válidos. Revisa el nombre del modelo, la huella de 64 caracteres y la variable de credencial.",
   INVALID_RETRIEVAL_SETTINGS: "Valores fuera de los límites permitidos.",
   SPACE_NOT_FOUND: "Solo un administrador de todo el espacio puede cambiarlo.",
   VAULT_NOT_FOUND:
     "Solo un administrador de toda la base puede cambiar su configuración.",
-  PERMISSION_DENIED: "Su cuenta no tiene permiso de administración.",
+  PERMISSION_DENIED: "Tu cuenta no tiene permiso de administración.",
   MODEL_RESIDENCY_FORBIDS_PROVIDER:
-    "La política del espacio exige procesar los textos en local; elija un modelo local.",
+    "La política del espacio exige procesar los textos en local; elige un modelo local.",
   ENDPOINT_NOT_ALLOWED:
-    "El despliegue no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
+    "El servidor no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
   MODEL_ROLE_PROVIDER_NOT_SUPPORTED:
     "Esa tarea no puede usar ese tipo de proveedor.",
   EVIDENCE_READER_NOT_DEPLOYED:
-    "Este despliegue no usa Lector de evidencia, así que no hay modelo que probar.",
+    "Este servidor no usa Lector de evidencia, así que no hay modelo que probar.",
   SETTINGS_TEST_FORBIDDEN:
     "Solo un administrador de toda la base puede probar su configuración; para probar otro Lector, de todo el espacio.",
   INVALID_SEARCH_REQUEST:
@@ -315,7 +316,7 @@ const RESULT_MESSAGES: Record<string, string> = {
   INVALID_CLASSIFICATION_DECISION: "Escribe una nota de hasta 500 caracteres.",
   SOURCE_NOT_FOUND:
     "Solo un revisor de todo el espacio puede decidir los tipos.",
-  INVALID_SCREENING_OVERRIDE: "Escriba una nota de hasta 500 caracteres.",
+  INVALID_SCREENING_OVERRIDE: "Escribe una nota de hasta 500 caracteres.",
   DOCUMENT_NOT_FOUND: "Solo un revisor con acceso al documento puede decidir.",
 };
 

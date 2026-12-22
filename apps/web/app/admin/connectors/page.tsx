@@ -1,5 +1,17 @@
 import Link from "next/link";
 import { akp } from "../../../lib/api";
+import { connectorState, retryText } from "../../../lib/connectors";
+import { dateTimeLabel } from "../../../lib/labels";
+import {
+  Empty,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import { BaseSwitcher, NO_BASES } from "../base-switcher";
 
 type Vault = {
   id: string;
@@ -51,6 +63,9 @@ type HealthResponse = {
   connectors: Connector[];
 };
 
+const DESCRIPTION =
+  "Traen a una base los cambios de otras herramientas. Aquí se ve si están al día y qué hacer cuando algo falla.";
+
 export default async function ConnectorsPage({
   searchParams,
 }: {
@@ -67,198 +82,180 @@ export default async function ConnectorsPage({
 
   if (!selected) {
     return (
-      <main>
-        <p className="muted">Fuentes que se sincronizan solas</p>
-        <h1>Conectores</h1>
-        <div className="card">No hay vaults visibles para esta identidad.</div>
+      <main className="admin-page">
+        <PageHeader title="Conectores" description={DESCRIPTION} />
+        <Empty>{NO_BASES}</Empty>
       </main>
     );
   }
 
-  const connectors = health.connectors.filter(
-    (connector) => connector.vault_id === selected.id,
-  );
-  const pending = connectors.reduce(
-    (total, connector) => total + Number(connector.pending_events ?? 0),
-    0,
-  );
-  const gaps = connectors.reduce(
-    (total, connector) => total + Number(connector.gap_events ?? 0),
-    0,
-  );
-  const uncertainAcl = connectors.reduce(
-    (total, connector) => total + Number(connector.uncertain_acl_objects ?? 0),
-    0,
-  );
-  const rejected = connectors.reduce(
-    (total, connector) => total + Number(connector.rejected_events ?? 0),
-    0,
-  );
+  const connectors = health.connectors
+    .filter((connector) => connector.vault_id === selected.id)
+    .map((connector) => ({ connector, state: connectorState(connector) }));
+  const late = connectors.filter(({ state }) => state.problems.length).length;
+  const yesNo = (value: boolean | undefined) => (value ? "sí" : "no");
 
   return (
-    <main>
-      <p className="muted">
-        Qué fuentes se sincronizan, si están al día, sus permisos y los borrados
-      </p>
-      <h1>Conectores</h1>
+    <main className="admin-page">
+      <PageHeader
+        title="Conectores"
+        description={DESCRIPTION}
+        state={
+          <>
+            <BaseSwitcher
+              bases={vaultResponse.vaults}
+              selected={selected}
+              path="/admin/connectors"
+            />
+            {connectors.length ? (
+              <Status tone={late ? "attention" : "ok"}>
+                {late
+                  ? `${late} de ${connectors.length} ${late === 1 ? "necesita" : "necesitan"} atención`
+                  : "Nada que resolver"}
+              </Status>
+            ) : null}
+          </>
+        }
+      />
 
-      <div className="card">
-        <strong>Vault</strong>
-        <p>
-          {selected.name} <span className="muted">({selected.vault_key})</span>
-        </p>
-        <p>
-          {vaultResponse.vaults.map((vault, index) => (
-            <span key={vault.id}>
-              {index > 0 ? " · " : ""}
-              <Link href={`/admin/connectors?vaultId=${vault.id}`}>
-                {vault.name}
-              </Link>
-            </span>
-          ))}
-        </p>
-      </div>
-
-      <div className="grid">
-        <section className="card">
-          <span className="muted">Conectores</span>
-          <p className="metric">{connectors.length}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Eventos pendientes</span>
-          <p className="metric">{pending}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Eventos perdidos en la secuencia</span>
-          <p className="metric">{gaps}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Objetos con permisos dudosos</span>
-          <p className="metric">{uncertainAcl}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Eventos rechazados</span>
-          <p className="metric">{rejected}</p>
-        </section>
-      </div>
-
-      {connectors.length ? (
-        <div className="card">
-          <table>
-            <thead>
-              <tr>
-                <th>Conector</th>
-                <th>Estado y último punto aplicado</th>
-                <th>Sincronización y reintentos</th>
-                <th>Permisos</th>
-                <th>Objetos</th>
-                <th>Avisos y borrados</th>
-              </tr>
-            </thead>
-            <tbody>
-              {connectors.map((connector) => (
-                <tr key={connector.id}>
-                  <td>
-                    <strong>{connector.connector_key}</strong>
-                    <br />
-                    <small>{connector.source_system}</small>
-                    <br />
-                    <code>{connector.id.slice(0, 12)}</code>
-                  </td>
-                  <td>
-                    {connector.state}
-                    <br />
-                    punto aplicado {String(connector.applied_sequence)}
-                    <br />
-                    <small>
-                      actualizado {connector.checkpoint_updated_at ?? "—"}
-                    </small>
-                    {connector.connector_mode === "PROVIDER_PULL" ? (
-                      <>
-                        <br />
-                        <small>
-                          proveedor {connector.provider_health ?? "UNKNOWN"} ·{" "}
-                          último OK {connector.provider_last_success_at ?? "—"}
-                        </small>
-                        {connector.provider_last_error_code ? (
+      <Section id="connectors" title={`Conectados a ${selected.name}`}>
+        {connectors.length ? (
+          <Rows>
+            {connectors.map(({ connector, state }) => (
+              <Row
+                key={connector.id}
+                title={<span>{connector.connector_key}</span>}
+                status={<Status tone={state.tone}>{state.label}</Status>}
+                summary={state.problems.length ? null : state.summary}
+                meta={[
+                  `Trae cambios de ${connector.source_system}`,
+                  connector.last_event_at
+                    ? `Último cambio el ${dateTimeLabel(connector.last_event_at)}`
+                    : "Todavía no consta ningún cambio aplicado",
+                  `${connector.active_objects} ${Number(connector.active_objects) === 1 ? "elemento disponible" : "elementos disponibles"}`,
+                ]}
+                detail={
+                  <>
+                    {state.problems.map((problem, index) => (
+                      <dl className="facts" key={problem.what}>
+                        <dt>Qué falla</dt>
+                        <dd>
+                          <strong>{problem.what}</strong>
+                        </dd>
+                        <dt>Qué supone</dt>
+                        <dd>{problem.means}</dd>
+                        {index === 0 && retryText(connector) ? (
                           <>
-                            <br />
-                            <code>{connector.provider_last_error_code}</code>
+                            <dt>Próximo intento</dt>
+                            <dd>{retryText(connector)}</dd>
                           </>
                         ) : null}
-                      </>
-                    ) : null}
-                  </td>
-                  <td>
-                    último evento {connector.last_event_at ?? "—"}
-                    <br />
-                    <small>
-                      pendientes {connector.pending_events} · perdidos{" "}
-                      {connector.gap_events} · reintentos{" "}
-                      {connector.retry_events}
-                    </small>
-                    <br />
-                    <small>
-                      intentos {connector.total_apply_attempts} · rechazados{" "}
-                      {connector.rejected_events}
-                    </small>
-                    {connector.last_error_code ? (
-                      <>
-                        <br />
-                        <code>{connector.last_error_code}</code>
-                      </>
-                    ) : null}
-                  </td>
-                  <td>
-                    {connector.descriptor.permissionFidelity ?? "—"}
-                    <br />
-                    <small>
-                      permisos dudosos: {connector.uncertain_acl_objects}
-                    </small>
-                    <br />
-                    <small>
-                      residencia {connector.descriptor.dataResidency ?? "—"}
-                    </small>
-                  </td>
-                  <td>
-                    activos {connector.active_objects}
-                    <br />
-                    <small>
-                      réplica {connector.descriptor.replication ?? "—"} ·
-                      confianza {connector.descriptor.contentTrust ?? "—"}
-                    </small>
-                    <br />
-                    <small>
-                      actualizar cada{" "}
-                      {connector.descriptor.freshnessSlaSeconds
-                        ? `${connector.descriptor.freshnessSlaSeconds}s`
-                        : "sin plazo declarado"}
-                    </small>
-                  </td>
-                  <td>
-                    {connector.webhook_status}
-                    <br />
-                    <small>
-                      lectura incremental{" "}
-                      {connector.descriptor.incremental?.cursor ? "sí" : "no"} ·
-                      avisos (webhook){" "}
-                      {connector.descriptor.incremental?.webhook ? "sí" : "no"}
-                    </small>
-                    <br />
-                    <small>
-                      {connector.descriptor.deletionPropagation ?? "—"} ·
-                      borrados registrados {connector.tombstones} · retenidos{" "}
-                      {connector.withheld_objects ?? 0}
-                    </small>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="card">No hay conectores registrados para este vault.</p>
-      )}
+                        <dt>Qué hacer</dt>
+                        <dd>{problem.next}</dd>
+                      </dl>
+                    ))}
+                    <ConnectorDetails connector={connector} yesNo={yesNo} />
+                  </>
+                }
+              />
+            ))}
+          </Rows>
+        ) : (
+          <Empty
+            action={
+              <Link className="button" href="/ingest">
+                Añadir fuentes a mano
+              </Link>
+            }
+          >
+            Esta base no tiene conectores. Los registra quien opera el servidor.
+          </Empty>
+        )}
+      </Section>
     </main>
+  );
+}
+
+function ConnectorDetails({
+  connector,
+  yesNo,
+}: {
+  connector: Connector;
+  yesNo: (value: boolean | undefined) => string;
+}) {
+  const { descriptor } = connector;
+  const pull = connector.connector_mode === "PROVIDER_PULL";
+  return (
+    <TechDetails
+      items={[
+        ["Conector", connector.id],
+        ["Error del último cambio", connector.last_error_code],
+        ["Error de la última lectura", connector.provider_last_error_code],
+      ]}
+    >
+      <dl className="facts">
+        <dt>Cambios</dt>
+        <dd>
+          pendientes {connector.pending_events}, en espera de uno anterior{" "}
+          {connector.gap_events}, reintentos {connector.retry_events},
+          rechazados {connector.rejected_events}, intentos en total{" "}
+          {connector.total_apply_attempts}
+        </dd>
+        <dt>Último punto aplicado</dt>
+        <dd>
+          {String(connector.applied_sequence)}, anotado el{" "}
+          {dateTimeLabel(connector.checkpoint_updated_at)}
+        </dd>
+        {pull ? (
+          <>
+            <dt>Lectura de la herramienta</dt>
+            <dd>
+              {connector.provider_health ?? "Sin datos"}, última correcta:{" "}
+              {dateTimeLabel(connector.provider_last_success_at)}
+            </dd>
+            <dt>Punto de lectura</dt>
+            <dd>
+              {connector.provider_checkpoint_kind ?? "Sin datos"}{" "}
+              {connector.provider_checkpoint_value ? (
+                <code>{connector.provider_checkpoint_value}</code>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
+        <dt>Estado</dt>
+        <dd>
+          <code>{connector.state}</code>, avisos automáticos{" "}
+          <code>{connector.webhook_status}</code>
+        </dd>
+        <dt>Cómo recibe cambios</dt>
+        <dd>
+          Lectura por partes: {yesNo(descriptor.incremental?.cursor)}. Avisos
+          automáticos: {yesNo(descriptor.incremental?.webhook)}.
+        </dd>
+        <dt>Fidelidad de los permisos</dt>
+        <dd>
+          <code>{descriptor.permissionFidelity ?? "—"}</code>,{" "}
+          {connector.uncertain_acl_objects} con permisos dudosos
+        </dd>
+        <dt>Copia del contenido</dt>
+        <dd>
+          <code>{descriptor.replication ?? "—"}</code>, alojado en{" "}
+          <code>{descriptor.dataResidency ?? "—"}</code>, confianza{" "}
+          <code>{descriptor.contentTrust ?? "—"}</code>
+        </dd>
+        <dt>Borrados</dt>
+        <dd>
+          <code>{descriptor.deletionPropagation ?? "—"}</code>,{" "}
+          {connector.tombstones} registrados, {connector.withheld_objects ?? 0}{" "}
+          retenidos
+        </dd>
+        <dt>Plazo de actualización</dt>
+        <dd>
+          {descriptor.freshnessSlaSeconds
+            ? `${descriptor.freshnessSlaSeconds} segundos`
+            : "Sin plazo declarado"}
+        </dd>
+      </dl>
+    </TechDetails>
   );
 }

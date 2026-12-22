@@ -54,14 +54,15 @@ export const ACTION_INFO: Record<
   }
 > = {
   COMMENT: {
-    label: "Comentar un handoff",
+    label: "Comentar un traspaso",
     description: "Publica en el ticket el resumen de un traspaso de trabajo.",
     risk: "el comentario se publica sin que nadie lo lea antes.",
   },
   TRANSITION: {
     label: "Pasar a en curso",
-    description: "Mueve el ticket reclamado a en curso; en GitHub, etiqueta.",
-    risk: "un reclamo cambia el estado del ticket sin revisión.",
+    description:
+      "Mueve el ticket reservado a «en curso»; en GitHub solo le pone una etiqueta.",
+    risk: "una reserva cambia el estado del ticket sin revisión.",
   },
   CLOSE: {
     label: "Cerrar el ticket al completar",
@@ -70,9 +71,9 @@ export const ACTION_INFO: Record<
     risk: "el ticket se cierra sin que una persona confirme que está hecho.",
   },
   CREATE_ISSUE: {
-    label: "Crear issues",
+    label: "Crear tickets",
     description:
-      "Abre issues en los proyectos, equipos o repositorios configurados.",
+      "Abre tickets o incidencias en los proyectos, equipos o repositorios configurados.",
     risk: "un agente desorientado puede llenar el tablero.",
   },
   REQUEST_REVIEWERS: {
@@ -83,7 +84,7 @@ export const ACTION_INFO: Record<
   MERGE_PULL_REQUEST: {
     label: "Fusionar un pull request",
     description:
-      "Fusiona solo si GitHub confirma checks y revisiones requeridas; nunca fuerza.",
+      "Fusiona solo si GitHub confirma las comprobaciones y revisiones que exige; nunca lo fuerza.",
     risk: "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.",
   },
   CLOSE_PULL_REQUEST: {
@@ -95,13 +96,13 @@ export const ACTION_INFO: Record<
     label: "Aprobar o rechazar revisiones de conocimiento",
     description:
       "Permite decidir a los agentes. Sin esta política solo deciden personas. El agente necesita además la acción «Decidir revisiones».",
-    risk: "lo que un agente aprueba pasa a ser conocimiento canónico.",
+    risk: "lo que un agente aprueba pasa a ser conocimiento aprobado.",
   },
   REVIEW_SELF_APPROVAL: {
     label: "Un agente aprueba propuestas de su propio lado",
     description:
       "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación. Lo que puede hacer una persona con lo suyo lo decide la política siguiente.",
-    risk: "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento canónico.",
+    risk: "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento aprobado.",
   },
   REVIEW_PERSON_SELF_APPROVAL: {
     label: "Una persona aprueba sus propias propuestas",
@@ -109,13 +110,13 @@ export const ACTION_INFO: Record<
       "Permite que una persona apruebe una propuesta escrita por ella misma o por uno de sus agentes. Si la deniegas, tiene que aprobarla otra persona (o el agente de otra persona, si los agentes pueden decidir), y sus agentes tampoco pueden aprobarla por ella aunque la política anterior lo permita: gana la regla más estricta. Rechazar y solicitar cambios siempre se puede.",
     risk: "",
     denyWarning:
-      "si este vault tiene una sola persona que revisa, nadie podrá aprobar sus propuestas. Comprueba antes que haya al menos otra persona con permiso de revisión.",
+      "si esta base tiene una sola persona que revisa, nadie podrá aprobar sus propuestas. Comprueba antes que haya al menos otra persona con permiso de revisión.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     label: "Gobernar con el token de API de una persona",
     description:
-      "Permite que CLI, scripts y MCP decidan, ingieran y reindexen con el token de una persona. Solo vale si todos los espacios del token lo permiten.",
-    risk: "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propio principal.",
+      "Permite que la línea de comandos, los programas y las herramientas conectadas por MCP decidan revisiones, añadan fuentes y actualicen la búsqueda con el token de una persona. Solo vale si todos los espacios del token lo permiten.",
+    risk: "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propia identidad.",
   },
 };
 
@@ -123,7 +124,7 @@ export const ACTION_INFO: Record<
 export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
   {
     REVIEW_PERSON_SELF_APPROVAL_DENIED: {
-      why: "Esta propuesta la escribiste tú o uno de tus agentes, y la política de este vault no permite que una persona apruebe sus propias propuestas. Este intento no ha registrado ninguna aprobación.",
+      why: "Esta propuesta la escribiste tú o uno de tus agentes, y la política de esta base no permite que una persona apruebe sus propias propuestas. Este intento no ha registrado ninguna aprobación.",
       next: "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
     },
   };
@@ -135,7 +136,7 @@ export const FIXED_RULE_INFO: Record<
   NO_ACTION_FROM_UNTRUSTED_TEXT: {
     label: "Ninguna acción sale del texto de un ticket o documento",
     description:
-      "AKP solo escribe a partir de sus propios registros de coordinación o de una petición tipada de una identidad autenticada.",
+      "AKP solo escribe a partir de sus propios registros de coordinación o de una petición con formato fijo de una identidad autenticada.",
   },
   EVERY_ACTION_AUDITED: {
     label: "Todo queda auditado",
@@ -150,9 +151,31 @@ export const FIXED_RULE_INFO: Record<
   AUTHORIZATION_SCOPE: {
     label: "El alcance de permisos siempre se comprueba",
     description:
-      "Una política concede una acción, nunca acceso a un espacio, vault o ruta que la identidad no tenga. AKP no sube código, commits ni ramas.",
+      "Una política concede una acción, nunca acceso a un espacio, una base o una carpeta que la identidad no tenga. AKP no sube código, commits ni ramas.",
   },
 };
+
+const POLICY_RESULTS: Record<string, string> = {
+  SAVED: "Política guardada. Se aplica desde la siguiente petición.",
+  RESET: "Regla quitada. Se aplica la regla de la base o el valor por defecto.",
+  TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED:
+    "No se ha cambiado nada: marca «Entiendo el riesgo de permitirlo» para poder permitirlo.",
+  INVALID_TEAM_POLICY: "No se ha cambiado nada: esa combinación no es válida.",
+  SPACE_ACCESS_DENIED:
+    "No se ha cambiado nada: hace falta administrar todo el espacio.",
+  VAULT_ACCESS_DENIED:
+    "No se ha cambiado nada: hace falta administrar toda la base.",
+};
+
+/** The outcome of saving a policy; an unknown code is kept in the text. */
+export function policyResult(code: string): { ok: boolean; text: string } {
+  return {
+    ok: code === "SAVED" || code === "RESET",
+    text: Object.hasOwn(POLICY_RESULTS, code)
+      ? POLICY_RESULTS[code]!
+      : `No se pudo completar (${code}).`,
+  };
+}
 
 const PROVIDER_NAMES: Record<string, string> = {
   jira: "Jira",

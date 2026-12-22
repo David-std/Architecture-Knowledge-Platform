@@ -2,6 +2,26 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { akp } from "../../../lib/api";
+import {
+  CATEGORY_LABELS,
+  DETECTOR_LABELS,
+  FINDING_ACTIONS,
+  RUN_TRIGGER,
+  wording,
+} from "../../../lib/assurance";
+import { describeFinding } from "../../../lib/findings";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import {
+  Empty,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+  type Tone,
+} from "../../components/ui";
+import { BaseSwitcher, NO_BASES } from "../base-switcher";
 
 type Vault = {
   id: string;
@@ -53,20 +73,6 @@ const STATUS_LABELS: Record<AssuranceFinding["status"], string> = {
   FALSE_POSITIVE: "Falso positivo",
 };
 
-const SEVERITY_LABELS: Record<string, string> = {
-  CRITICAL: "Crítica",
-  HIGH: "Alta",
-  MEDIUM: "Media",
-  LOW: "Baja",
-  INFO: "Informativa",
-};
-
-const ACTION_LABELS: Record<string, string> = {
-  PROMOTION: "Solicitar propuesta de cambio",
-  RECOMPILE: "Solicitar recompilación",
-  REINDEX: "Solicitar reindexado",
-};
-
 const FINDING_STATUSES = Object.keys(STATUS_LABELS) as Array<
   AssuranceFinding["status"]
 >;
@@ -77,6 +83,28 @@ type Capabilities = {
   findingAuthority: string;
   externalContentTrust: string;
 };
+
+const FINDING_TONE: Readonly<Record<string, Tone>> = {
+  CRITICAL: "critical",
+  HIGH: "attention",
+};
+
+const RUN_STATUS: Readonly<Record<string, [string, Tone]>> = {
+  PENDING: ["En cola", "quiet"],
+  RUNNING: ["En curso", "quiet"],
+  COMPLETED: ["Terminada", "ok"],
+  FAILED: ["Falló", "critical"],
+  CANCELLED: ["Cancelada", "quiet"],
+};
+
+const RUNS_SHOWN = 5;
+
+const DESCRIPTION =
+  "Comprobaciones automáticas que buscan problemas en el conocimiento. Solo avisan: no cambian lo aprobado.";
+
+/** The document a finding is about, when the detector recorded its path. */
+const subjectPath = (finding: AssuranceFinding): string | null =>
+  typeof finding.metadata?.path === "string" ? finding.metadata.path : null;
 
 export default async function AssurancePage({
   searchParams,
@@ -97,10 +125,9 @@ export default async function AssurancePage({
 
   if (!selected) {
     return (
-      <main>
-        <p className="muted">Revisión automática del conocimiento</p>
-        <h1>Controles de calidad</h1>
-        <div className="card">No hay vaults visibles para esta identidad.</div>
+      <main className="admin-page">
+        <PageHeader title="Controles de calidad" description={DESCRIPTION} />
+        <Empty>{NO_BASES}</Empty>
       </main>
     );
   }
@@ -180,293 +207,390 @@ export default async function AssurancePage({
     revalidatePath("/admin/assurance");
   }
 
-  const openCritical = findingResponse.findings.filter(
+  const { findings } = findingResponse;
+  const { runs } = runResponse;
+  const filtered = Boolean(
+    query.status || query.severity || query.category || query.detector,
+  );
+  const urgent = findings.filter(
     (finding) =>
       finding.status === "OPEN" &&
       ["CRITICAL", "HIGH"].includes(finding.severity),
   ).length;
+  const categories = Object.keys(CATEGORY_LABELS);
+  if (query.category && !categories.includes(query.category))
+    categories.push(query.category);
 
   return (
-    <main>
-      <p className="muted">
-        Comprobaciones automáticas que detectan problemas en el conocimiento.
-        Sus hallazgos son diagnósticos: no cambian el conocimiento aprobado.
-      </p>
-      <h1>Controles de calidad</h1>
+    <main className="admin-page">
+      <PageHeader
+        title="Controles de calidad"
+        description={DESCRIPTION}
+        state={
+          <>
+            <BaseSwitcher
+              bases={vaultResponse.vaults}
+              selected={selected}
+              path="/admin/assurance"
+            />
+            {filtered ? null : (
+              <Status tone={urgent ? "attention" : "ok"}>
+                {urgent
+                  ? `${urgent} ${urgent === 1 ? "abierto de gravedad alta o crítica" : "abiertos de gravedad alta o crítica"}`
+                  : "Nada grave abierto"}
+              </Status>
+            )}
+            {runs[0] ? (
+              <span>
+                Última comprobación el {dateTimeLabel(runs[0].created_at)}
+              </span>
+            ) : null}
+          </>
+        }
+        actions={
+          <form action={runAssurance}>
+            <input type="hidden" name="spaceId" value={selected.space_id} />
+            <input type="hidden" name="vaultId" value={selected.id} />
+            <input
+              type="hidden"
+              name="idempotencyKey"
+              value={`web-assurance-${randomUUID()}`}
+            />
+            <button type="submit" className="button-primary">
+              Comprobar ahora
+            </button>
+          </form>
+        }
+      />
 
-      <div className="card">
-        <strong>Vault</strong>
-        <p>
-          {selected.name} <span className="muted">({selected.vault_key})</span>
-        </p>
-        <p>
-          {vaultResponse.vaults.map((vault, index) => (
-            <span key={vault.id}>
-              {index > 0 ? " · " : ""}
-              <Link href={`/admin/assurance?vaultId=${vault.id}`}>
-                {vault.name}
+      <Section
+        id="findings"
+        title="Hallazgos"
+        description="Marca como «Visto» lo que ya conoces y como «Resuelto» lo que ya se arregló. El cambio queda en la auditoría y no modifica ningún documento."
+      >
+        <details className="tech" open={filtered}>
+          <summary>
+            {filtered ? "Filtros aplicados" : "Filtrar la lista"}
+          </summary>
+          <form method="get" className="form-line">
+            <input type="hidden" name="vaultId" value={selected.id} />
+            <label>
+              Estado
+              <select name="status" defaultValue={query.status ?? ""}>
+                <option value="">Todos</option>
+                {FINDING_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Gravedad
+              <select name="severity" defaultValue={query.severity ?? ""}>
+                <option value="">Todas</option>
+                {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map(
+                  (severity) => (
+                    <option key={severity} value={severity}>
+                      {codeLabel(severity)}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label>
+              Comprobación
+              <select name="detector" defaultValue={query.detector ?? ""}>
+                <option value="">Todas</option>
+                {capabilities.implementedDetectors.map((detector) => (
+                  <option key={detector} value={detector}>
+                    {wording(DETECTOR_LABELS, detector)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tema
+              <select name="category" defaultValue={query.category ?? ""}>
+                <option value="">Todos</option>
+                {categories.map((category) => (
+                  <option key={category} value={category}>
+                    {wording(CATEGORY_LABELS, category)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit">Filtrar</button>
+            {filtered ? (
+              <Link
+                className="button"
+                href={`/admin/assurance?vaultId=${selected.id}`}
+              >
+                Quitar filtros
               </Link>
-            </span>
-          ))}
-        </p>
-      </div>
+            ) : null}
+          </form>
+        </details>
 
-      <div className="grid">
-        <section className="card">
-          <span className="muted">Ejecuciones recientes</span>
-          <p className="metric">{runResponse.runs.length}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Hallazgos visibles</span>
-          <p className="metric">{findingResponse.findings.length}</p>
-        </section>
-        <section className="card">
-          <span className="muted">Abiertos de gravedad crítica o alta</span>
-          <p className="metric">{openCritical}</p>
-        </section>
-      </div>
-
-      <form action={runAssurance} className="card" style={{ marginTop: 16 }}>
-        <input type="hidden" name="spaceId" value={selected.space_id} />
-        <input type="hidden" name="vaultId" value={selected.id} />
-        <input
-          type="hidden"
-          name="idempotencyKey"
-          value={`web-assurance-${randomUUID()}`}
-        />
-        <strong>Comprobar ahora</strong>
-        <p className="muted">
-          Ejecuta todas las comprobaciones disponibles. Los hallazgos siguen
-          siendo diagnósticos y no publican conocimiento.
-        </p>
-        <button type="submit">Ejecutar controles de calidad</button>
-      </form>
-
-      <h2>Hallazgos</h2>
-      <form method="get" className="card">
-        <input type="hidden" name="vaultId" value={selected.id} />
-        <label>
-          Estado{" "}
-          <select name="status" defaultValue={query.status ?? ""}>
-            <option value="">Todos</option>
-            {FINDING_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Severidad{" "}
-          <select name="severity" defaultValue={query.severity ?? ""}>
-            <option value="">Todas</option>
-            {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map((severity) => (
-              <option key={severity} value={severity}>
-                {SEVERITY_LABELS[severity]}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Comprobación{" "}
-          <select name="detector" defaultValue={query.detector ?? ""}>
-            <option value="">Todos</option>
-            {capabilities.implementedDetectors.map((detector) => (
-              <option key={detector} value={detector}>
-                {detector}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Categoría{" "}
-          <input name="category" defaultValue={query.category ?? ""} />
-        </label>{" "}
-        <button type="submit">Filtrar</button>
-      </form>
-
-      {findingResponse.findings.length ? (
-        <div className="card">
-          <table>
-            <thead>
-              <tr>
-                <th>Severidad</th>
-                <th>Comprobación</th>
-                <th>Estado</th>
-                <th>Afecta a / evidencia</th>
-                <th>Hallazgo</th>
-                <th>Gestionar</th>
-              </tr>
-            </thead>
-            <tbody>
-              {findingResponse.findings.map((finding) => (
-                <tr key={finding.id}>
-                  <td>
-                    <span className="badge">
-                      {SEVERITY_LABELS[finding.severity] ?? finding.severity}
-                    </span>
-                  </td>
-                  <td>
-                    {finding.detector}
-                    <br />
-                    <small>
-                      v{finding.detector_version} · {finding.category}
-                    </small>
-                    <br />
-                    <code>{finding.code}</code>
-                  </td>
-                  <td>{STATUS_LABELS[finding.status] ?? finding.status}</td>
-                  <td>
-                    <small>afecta a</small>
-                    <br />
-                    {finding.target_ids.length
-                      ? finding.target_ids.map((id) => (
-                          <code key={id}>{id.slice(0, 28)} </code>
-                        ))
-                      : "—"}
-                    <br />
-                    <small>
-                      evidencias {finding.evidence_ids.length} · conjuntos de
-                      apoyo {finding.support_set_ids.length}
-                    </small>
-                    {finding.evidence_ids.length ? (
-                      <details>
-                        <summary>Ver identificadores de la evidencia</summary>
-                        <pre>
-                          {JSON.stringify(finding.evidence_ids, null, 2)}
-                        </pre>
+        {findings.length ? (
+          <Rows>
+            {findings.map((finding) => {
+              const about = describeFinding(finding.code, finding.summary);
+              const path = subjectPath(finding);
+              const action = finding.proposed_action
+                ? FINDING_ACTIONS[finding.proposed_action]
+                : undefined;
+              const requestable =
+                action?.button &&
+                ["OPEN", "ACKNOWLEDGED"].includes(finding.status);
+              return (
+                <Row
+                  key={finding.id}
+                  title={about.title}
+                  status={
+                    <Status tone={FINDING_TONE[finding.severity] ?? "quiet"}>
+                      Gravedad {codeLabel(finding.severity).toLowerCase()}
+                    </Status>
+                  }
+                  summary={about.impact}
+                  meta={[
+                    <strong key="state">
+                      {STATUS_LABELS[finding.status] ?? finding.status}
+                    </strong>,
+                    path ? `Documento ${path}` : null,
+                    `Detectado por última vez el ${dateTimeLabel(finding.last_seen_at)}`,
+                  ]}
+                  detail={
+                    <>
+                      {finding.proposed_action && !action ? (
+                        <p className="row-summary">
+                          Qué hacer: {finding.proposed_action}
+                        </p>
+                      ) : action ? (
+                        <p className="row-summary">Qué hacer: {action.next}</p>
+                      ) : null}
+                      <details className="tech">
+                        <summary>
+                          Gestionar
+                          <span className="visually-hidden">
+                            {" "}
+                            el hallazgo «{about.title}»
+                          </span>
+                        </summary>
+                        <div className="form-stack is-wide">
+                          <form action={updateFinding} className="form-line">
+                            <input
+                              type="hidden"
+                              name="findingId"
+                              value={finding.id}
+                            />
+                            <label>
+                              Estado
+                              <select
+                                key={`${finding.id}:${finding.status}`}
+                                name="status"
+                                defaultValue={finding.status}
+                                aria-label="Estado del hallazgo"
+                              >
+                                {FINDING_STATUSES.map((status) => (
+                                  <option key={status} value={status}>
+                                    {STATUS_LABELS[status]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="is-wide">
+                              Motivo (opcional)
+                              <input
+                                name="reason"
+                                aria-label="Motivo del cambio de estado (opcional)"
+                                maxLength={2000}
+                              />
+                            </label>
+                            <button type="submit">Guardar estado</button>
+                          </form>
+                          {requestable ? (
+                            <form
+                              action={requestFindingAction}
+                              className="form-line"
+                            >
+                              <input
+                                type="hidden"
+                                name="findingId"
+                                value={finding.id}
+                              />
+                              <input
+                                type="hidden"
+                                name="action"
+                                value={finding.proposed_action ?? ""}
+                              />
+                              <label className="is-wide">
+                                Motivo de la solicitud
+                                <input name="reason" maxLength={2000} />
+                              </label>
+                              <button type="submit">{action.button}</button>
+                              <p className="muted">
+                                Solo deja constancia de la petición en el
+                                hallazgo. Alguien tiene que hacer el trabajo.
+                              </p>
+                            </form>
+                          ) : null}
+                        </div>
                       </details>
-                    ) : null}
-                  </td>
-                  <td>
-                    {finding.summary}
-                    {finding.proposed_action ? (
-                      <>
-                        <br />
-                        <small>
-                          Acción propuesta: {finding.proposed_action}
-                        </small>
-                      </>
-                    ) : null}
+                      <TechDetails
+                        items={[
+                          ["Código", finding.code],
+                          ["Mensaje original", finding.summary],
+                          [
+                            "Comprobación",
+                            `${finding.detector} ${finding.detector_version}`,
+                          ],
+                          ["Tema", finding.category],
+                          ["Acción propuesta", finding.proposed_action],
+                          ["Hallazgo", finding.id],
+                          ["Ejecución", finding.run_id],
+                          ["Afecta a", finding.target_ids.join(", ")],
+                          ["Evidencias", finding.evidence_ids.join(", ")],
+                          [
+                            "Conjuntos de apoyo",
+                            finding.support_set_ids.join(", "),
+                          ],
+                          ["Primera vez", dateTimeLabel(finding.first_seen_at)],
+                          [
+                            "Resuelto el",
+                            finding.resolved_at
+                              ? dateTimeLabel(finding.resolved_at)
+                              : null,
+                          ],
+                        ]}
+                      />
+                    </>
+                  }
+                />
+              );
+            })}
+          </Rows>
+        ) : filtered ? (
+          <Empty>Ningún hallazgo cumple esos filtros.</Empty>
+        ) : (
+          <Empty>
+            {runs.length
+              ? "Las comprobaciones no han encontrado problemas."
+              : "Todavía no se ha comprobado esta base. Pulsa «Comprobar ahora»."}
+          </Empty>
+        )}
+      </Section>
+
+      <Section id="assurance-runs" title="Comprobaciones realizadas">
+        {runs.length ? (
+          <RunTable runs={runs.slice(0, RUNS_SHOWN)} />
+        ) : (
+          <Empty>Todavía no se ha hecho ninguna en esta base.</Empty>
+        )}
+        {runs.length > RUNS_SHOWN ? (
+          <details className="tech">
+            <summary>Ver {runs.length - RUNS_SHOWN} anteriores</summary>
+            <RunTable runs={runs.slice(RUNS_SHOWN)} />
+          </details>
+        ) : null}
+        <TechDetails
+          summary="Cómo se tratan los hallazgos"
+          items={[
+            ["Autoridad", capabilities.findingAuthority],
+            ["Contenido externo", capabilities.externalContentTrust],
+            ["Clave de la base", selected.vault_key],
+          ]}
+        />
+        {runs.length ? (
+          <TechDetails summary="Identificadores de las comprobaciones">
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th>Ejecución</th>
+                  <th>Origen y estado</th>
+                  <th>Qué se comprobó</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((run) => (
+                  <tr key={run.id}>
+                    <td data-label="Ejecución">
+                      <code>{run.id}</code>
+                    </td>
+                    <td data-label="Origen y estado">
+                      <code>
+                        {run.trigger} {run.status}
+                      </code>
+                    </td>
+                    <td data-label="Qué se comprobó">
+                      <code>{run.detectors.join(", ")}</code>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TechDetails>
+        ) : null}
+      </Section>
+    </main>
+  );
+}
+
+function RunTable({ runs }: { runs: AssuranceRun[] }) {
+  return (
+    <table className="stack-table">
+      <thead>
+        <tr>
+          <th>Cuándo</th>
+          <th>Por qué</th>
+          <th>Estado</th>
+          <th>Terminó</th>
+          <th>Comprobaciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {runs.map((run) => {
+          const [label, tone] = RUN_STATUS[run.status] ?? [
+            run.status,
+            "quiet" as const,
+          ];
+          const waits =
+            ["PENDING", "RUNNING"].includes(run.status) &&
+            run.next_attempt_at &&
+            new Date(run.next_attempt_at) > new Date();
+          return (
+            <tr key={run.id}>
+              <td data-label="Cuándo">{dateTimeLabel(run.created_at)}</td>
+              <td data-label="Por qué">{wording(RUN_TRIGGER, run.trigger)}</td>
+              <td data-label="Estado">
+                <Status tone={tone}>{label}</Status>
+                {run.attempts > 1 ? (
+                  <>
                     <br />
                     <small>
-                      visto por primera vez {finding.first_seen_at} · última{" "}
-                      {finding.last_seen_at}
+                      Intento {run.attempts} de {run.max_attempts}
                     </small>
-                  </td>
-                  <td>
-                    <form action={updateFinding}>
-                      <input
-                        type="hidden"
-                        name="findingId"
-                        value={finding.id}
-                      />
-                      <select
-                        key={`${finding.id}:${finding.status}`}
-                        name="status"
-                        defaultValue={finding.status}
-                        aria-label="Estado del hallazgo"
-                      >
-                        {FINDING_STATUSES.map((status) => (
-                          <option key={status} value={status}>
-                            {STATUS_LABELS[status]}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        name="reason"
-                        placeholder="Motivo opcional"
-                        aria-label="Motivo del cambio de estado (opcional)"
-                        maxLength={2000}
-                      />
-                      <button type="submit">Guardar estado</button>
-                    </form>
-                    {finding.proposed_action &&
-                    ["PROMOTION", "RECOMPILE", "REINDEX"].includes(
-                      finding.proposed_action,
-                    ) &&
-                    ["OPEN", "ACKNOWLEDGED"].includes(finding.status) ? (
-                      <form
-                        action={requestFindingAction}
-                        style={{ marginTop: 8 }}
-                      >
-                        <input
-                          type="hidden"
-                          name="findingId"
-                          value={finding.id}
-                        />
-                        <input
-                          type="hidden"
-                          name="action"
-                          value={finding.proposed_action}
-                        />
-                        <input
-                          name="reason"
-                          placeholder="Motivo de la solicitud"
-                          aria-label="Motivo de la solicitud"
-                          maxLength={2000}
-                        />
-                        <button type="submit">
-                          {ACTION_LABELS[finding.proposed_action]}
-                        </button>
-                      </form>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="card">No hay hallazgos para los filtros seleccionados.</p>
-      )}
-
-      <h2>Historial de ejecuciones</h2>
-      {runResponse.runs.length ? (
-        <div className="card">
-          <table>
-            <thead>
-              <tr>
-                <th>Ejecución</th>
-                <th>Origen</th>
-                <th>Estado</th>
-                <th>Comprobaciones</th>
-                <th>Intentos</th>
-                <th>Creado / completado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runResponse.runs.map((run) => (
-                <tr key={run.id}>
-                  <td>
-                    <code>{run.id.slice(0, 12)}</code>
-                  </td>
-                  <td>{run.trigger}</td>
-                  <td>{run.status}</td>
-                  <td>{run.detectors.length}</td>
-                  <td>
-                    {run.attempts}/{run.max_attempts}
-                  </td>
-                  <td>
-                    {run.created_at}
+                  </>
+                ) : null}
+                {waits ? (
+                  <>
                     <br />
-                    <small>{run.completed_at ?? "—"}</small>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="card">
-          No hay ejecuciones de los controles de calidad para este vault.
-        </p>
-      )}
-
-      <p className="muted">
-        Autoridad de los hallazgos: {capabilities.findingAuthority} · contenido
-        externo: {capabilities.externalContentTrust}
-      </p>
-    </main>
+                    <small>
+                      Próximo intento el {dateTimeLabel(run.next_attempt_at)}
+                    </small>
+                  </>
+                ) : null}
+              </td>
+              <td data-label="Terminó">
+                {run.completed_at
+                  ? dateTimeLabel(run.completed_at)
+                  : "Todavía no"}
+              </td>
+              <td data-label="Comprobaciones">{run.detectors.length}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

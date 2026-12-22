@@ -49,16 +49,6 @@ export function AccountMenu() {
         buttonRef.current?.focus();
       }}
     >
-      {open ? (
-        <div className="shell-account-menu" id="account-menu">
-          {me?.email ? <p>{me.email}</p> : null}
-          <Link href="/login">Entrar con otra cuenta</Link>
-          <form action="/api/auth/session" method="post">
-            <input type="hidden" name="action" value="logout" />
-            <button type="submit">Cerrar sesión</button>
-          </form>
-        </div>
-      ) : null}
       <button
         ref={buttonRef}
         type="button"
@@ -73,6 +63,16 @@ export function AccountMenu() {
         </span>
         <Icon name="updown" />
       </button>
+      {open ? (
+        <div className="shell-account-menu" id="account-menu">
+          {me?.email ? <p>{me.email}</p> : null}
+          <Link href="/login">Entrar con otra cuenta</Link>
+          <form action="/api/auth/session" method="post">
+            <input type="hidden" name="action" value="logout" />
+            <button type="submit">Cerrar sesión</button>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }
