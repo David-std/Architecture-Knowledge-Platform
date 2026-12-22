@@ -247,7 +247,7 @@ describe("TestComparison", () => {
     expect(html).toContain("<strong>Nuevo</strong>");
     expect(html).toContain("<li>notes/c.md</li>");
     expect(html).toContain("<dd>1 de 3 pasajes</dd>");
-    expect(html).toContain("5,4 s (admitir pasajes: 1,2 s)");
+    expect(html).toContain("5,4 s (confirmar pasajes: 1,2 s)");
     expect(html).toContain("candidate-reader (en prueba), hasta 4 pasajes");
     expect(html).toContain("no se pudo usar aquí");
     expect(html).toContain("no participa en esta prueba");

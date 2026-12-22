@@ -13,10 +13,9 @@ export default async function AuthorPage() {
   if (!result.vaults.length) {
     return (
       <main>
-        <p className="muted">Authoring</p>
-        <h1>Nuevo conocimiento</h1>
+        <h1>Proponer conocimiento</h1>
         <div className="card">
-          No hay vaults visibles para esta identidad. El editor no amplía scope.
+          No tienes acceso a ninguna base de conocimiento.
         </div>
       </main>
     );
@@ -25,7 +24,7 @@ export default async function AuthorPage() {
   return (
     <main>
       <p className="muted">
-        Flujo gobernado: Recovery local · Commit de draft · Revisión autorizada
+        Escribes un borrador, lo envías a revisión y se publica al aprobarse.
       </p>
       <h1>Proponer conocimiento</h1>
       <AuthoringForm vaults={result.vaults} />

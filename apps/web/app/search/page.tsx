@@ -1,3 +1,4 @@
+import { noAnswerText } from "../../lib/labels";
 import { asOfFromDate, asOfLabel } from "../../lib/answer";
 import Link from "next/link";
 import { akp, akpOptional } from "../../lib/api";
@@ -254,16 +255,16 @@ export default async function SearchPage({
   return (
     <main>
       <p className="muted">
-        Recupera documentos y evidencia autorizados. Esta vista encuentra
-        fuentes; no genera ni simula una respuesta final del modelo.
+        Encuentra documentos y pasajes a los que tienes acceso. Para una
+        respuesta redactada con citas, usa Preguntar.
       </p>
       <h1>Encontrar fuentes</h1>
       <form className="card search-form-card">
         <div className="search-form-grid">
           <label className="form-field-label">
             <span className="form-label-title">
-              Vault
-              <InfoTooltip text="Repositorio de conocimiento autorizado donde se ejecutará la recuperación híbrida." />
+              Base de conocimiento
+              <InfoTooltip text="Base en la que se busca." />
             </span>
             <select
               name="vaultId"
@@ -271,7 +272,7 @@ export default async function SearchPage({
               required
               className="form-select"
             >
-              <option value="">Selecciona un vault autorizado</option>
+              <option value="">Elige una base</option>
               {(registry.vaults ?? []).map((vault) => (
                 <option key={vault.id} value={vault.id}>
                   {vault.name} ({vault.vault_key})
@@ -297,16 +298,16 @@ export default async function SearchPage({
               </select>
             </label>
             <label className="form-field-label">
-              <span className="form-label-title">
-                Ejecución de razonamiento
-              </span>
+              <span className="form-label-title">Modo de búsqueda</span>
               <select
                 name="reasoningMode"
                 defaultValue={requestedReasoningMode}
                 className="form-select"
               >
-                <option value="DIRECT">Directa determinista</option>
-                <option value="PLAN">Planner acotado con fallback</option>
+                <option value="DIRECT">Directa</option>
+                <option value="PLAN">
+                  Por pasos, con vuelta a la directa si falla
+                </option>
               </select>
             </label>
             <label className="form-field-label">
@@ -328,14 +329,14 @@ export default async function SearchPage({
         <div className="search-input-block">
           <label className="form-field-label">
             <span className="form-label-title">
-              Consulta de conocimiento
-              <InfoTooltip text="Escribe una pregunta en lenguaje natural o un identificador canónico exacto (ej: RULE-AUTH-001) para recuperar evidencia contextual." />
+              Qué buscas
+              <InfoTooltip text="Una pregunta, unas palabras o el identificador exacto de un documento (por ejemplo, RULE-AUTH-001)." />
             </span>
             <div className="search-input-row">
               <input
                 name="q"
                 defaultValue={query}
-                placeholder="Pregunta en lenguaje natural o ID canónico de documento…"
+                placeholder="Pregunta, palabras o identificador"
                 aria-label="Consulta"
                 className="search-query-input"
               />
@@ -348,8 +349,8 @@ export default async function SearchPage({
             </div>
           </label>
           <small className="muted form-field-example">
-            Ejemplo sustancial: &quot;¿Cuáles son las políticas de idempotencia
-            y outbox?&quot; o por ID estable <code>RULE-EVENT-001</code>
+            Ejemplo: «¿Cuántas veces se reintenta una entrega?» o{" "}
+            <code>RULE-EVENT-001</code>
           </small>
         </div>
       </form>
@@ -383,36 +384,36 @@ export default async function SearchPage({
           </h2>
           <p>
             {result.degraded
-              ? "La recuperación tuvo cobertura parcial. Revisa los límites antes de usar estas fuentes."
-              : "Estas fuentes son candidatos autorizados para inspección; su posición no equivale a verdad o aprobación."}
+              ? "La búsqueda fue parcial: alguna parte del índice no estaba disponible. Revisa los límites antes de usar estas fuentes."
+              : "Ordenadas por parecido con tu búsqueda. El orden no indica que estén aprobadas ni que respondan."}
           </p>
         </section>
       ) : null}
 
       {result ? (
         <details className="card" style={{ marginTop: 16 }}>
-          <summary>Inspeccionar diagnóstico técnico de recuperación</summary>
+          <summary>Ver el diagnóstico técnico de la búsqueda</summary>
           <div className="grid" style={{ marginTop: 12 }}>
             <div className="card">
               <span className="muted">Consulta</span>
               <p>{query}</p>
             </div>
             <div className="card">
-              <span className="muted">Intent efectivo</span>
+              <span className="muted">Tipo de consulta</span>
               <p>{result.intent}</p>
               <small>
                 {requestedIntent
                   ? `Solicitado: ${requestedIntent}`
-                  : "Detectado por planner"}
+                  : "Detectado automáticamente"}
               </small>
             </div>
             <div className="card">
-              <span className="muted">Canales efectivos</span>
+              <span className="muted">Canales usados</span>
               <p>{result.channels.join(" · ") || "—"}</p>
             </div>
             <div className="card">
               <span className="muted">Estado técnico</span>
-              <p>{result.degraded ? "DEGRADED" : "SUPPORTED"}</p>
+              <p>{result.degraded ? "Parcial" : "Completo"}</p>
               <small>
                 {result.warnings.join(" · ") || "Sin degradaciones"}
               </small>
@@ -423,43 +424,43 @@ export default async function SearchPage({
 
       {result?.noAnswer ? (
         <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Conocimiento insuficiente</h2>
-          <strong>{result.noAnswer.reason}</strong>
-          <p>{result.noAnswer.guidance}</p>
-          {(result.noAnswer.gaps ?? []).map((gap) => (
-            <p className="muted" key={gap}>
-              Gap: {gap}
+          <h2>{noAnswerText(result.noAnswer).title}</h2>
+          <p>{noAnswerText(result.noAnswer).meaning}</p>
+          <p>{noAnswerText(result.noAnswer).action}</p>
+          <details>
+            <summary>Detalle técnico</summary>
+            <p>
+              <code>{result.noAnswer.reason}</code>
             </p>
-          ))}
-          {(result.noAnswer.recommendedActions ?? []).map((action) => (
-            <p key={action}>Acción recomendada: {action}</p>
-          ))}
+            {(result.noAnswer.gaps ?? []).map((gap) => (
+              <p className="muted" key={gap}>
+                {gap}
+              </p>
+            ))}
+          </details>
         </section>
       ) : null}
 
       {presentation?.outcome === "EXPLORATORY_ONLY" &&
       exploratoryHits.length > 0 ? (
         <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Coincidencias exploratorias</h2>
+          <h2>Pasajes sin confirmar</h2>
           <p>
-            Se recuperaron candidatos autorizados, pero no alcanzaron el nivel
-            de soporte necesario para tratarlos como evidencia de una respuesta.
-            Puedes abrir una fuente para inspeccionarla o reformular la
-            búsqueda; estas coincidencias no verifican la respuesta.
+            Se parecen a tu búsqueda, pero no se pudo comprobar que la
+            respondan. Ábrelos para leerlos antes de usarlos.
           </p>
           {exploratoryHits.map((hit, index) => (
             <article
               key={`exploratory-${hit.documentId}`}
               style={{ marginTop: index === 0 ? 12 : 20 }}
             >
-              <p className="muted">Coincidencia exploratoria {index + 1}</p>
+              <p className="muted">Pasaje sin confirmar {index + 1}</p>
               <h3>
                 <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
               </h3>
               <p>{hit.excerpt}</p>
               <small className="muted">
-                No es evidencia aprobada para responder · score{" "}
-                {hit.score.toFixed(4)}
+                Sin confirmar · puntuación {hit.score.toFixed(4)}
                 {hit.fusionContributions?.length
                   ? ` · canales ${hit.fusionContributions
                       .map((entry) => entry.channel)
@@ -494,8 +495,8 @@ export default async function SearchPage({
             <details>
               <summary>Por qué apareció esta fuente</summary>
               <p className="muted">
-                score {hit.score.toFixed(4)} · type {hit.type} · trust{" "}
-                {hit.trust} · lifecycle {hit.lifecycle} · freshness{" "}
+                puntuación {hit.score.toFixed(4)} · tipo {hit.type} · confianza{" "}
+                {hit.trust} · estado {hit.lifecycle} · vigencia{" "}
                 {hit.refreshStatus}
               </p>
               <p className="muted">{hit.reasons.join(" · ")}</p>
@@ -504,9 +505,9 @@ export default async function SearchPage({
                   <thead>
                     <tr>
                       <th>Canal</th>
-                      <th>Rank</th>
+                      <th>Puesto</th>
                       <th>Peso</th>
-                      <th>Razón RRF</th>
+                      <th>Motivo</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -522,11 +523,11 @@ export default async function SearchPage({
                 </table>
               ) : null}
               {hit.warnings?.length ? (
-                <p className="muted">Warnings: {hit.warnings.join(" · ")}</p>
+                <p className="muted">Avisos: {hit.warnings.join(" · ")}</p>
               ) : null}
             </details>
             <div>
-              <strong>Citaciones/evidencia:</strong>
+              <strong>Fuentes que lo respaldan:</strong>
               {(evidence?.evidence.length ?? 0) > 0 ||
               (evidence?.locators.length ?? 0) > 0 ? (
                 <>
@@ -573,7 +574,7 @@ export default async function SearchPage({
 
       {packet?.retrievalConfiguration?.reasoning ? (
         <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Estado del reasoning planner</h2>
+          <h2>Modo de búsqueda usado</h2>
           <p>
             Solicitado{" "}
             <strong>
@@ -588,14 +589,11 @@ export default async function SearchPage({
           {packet.retrievalConfiguration.reasoning.execution ===
           "DIRECT_FALLBACK" ? (
             <p>
-              Reasoning planner unavailable or failed. La consulta continuó con
-              el fallback directo determinista y este resultado no debe
-              interpretarse como ejecución del plan solicitado.
+              La búsqueda por pasos no estaba disponible o falló, así que se
+              hizo la directa. Este resultado no procede del modo pedido.
             </p>
           ) : (
-            <p className="muted">
-              No se activó degradación del planner para este ContextPacket.
-            </p>
+            <p className="muted">Se usó el modo pedido.</p>
           )}
         </section>
       ) : null}
@@ -616,9 +614,9 @@ export default async function SearchPage({
 
       {packet ? (
         <details className="card" style={{ marginTop: 16 }}>
-          <summary>Inspeccionar ContextPacket técnico</summary>
+          <summary>Ver el paquete de contexto (técnico)</summary>
           <section style={{ marginTop: 12 }}>
-            <h2>ContextPacket</h2>
+            <h2>Paquete de contexto</h2>
             <div className="grid">
               <div className="card">
                 <span className="muted">Estado</span>
@@ -672,7 +670,7 @@ export default async function SearchPage({
 
             <div className="grid" style={{ marginTop: 16 }}>
               <div className="card">
-                <h3>Gaps</h3>
+                <h3>Lo que falta</h3>
                 {(packet.gaps ?? []).length ? (
                   <ul>
                     {packet.gaps?.map((gap) => (
@@ -680,7 +678,7 @@ export default async function SearchPage({
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted">Sin gaps reportados.</p>
+                  <p className="muted">No falta nada conocido.</p>
                 )}
               </div>
               <div className="card">
@@ -715,7 +713,7 @@ export default async function SearchPage({
             ) : null}
 
             <details style={{ marginTop: 16 }}>
-              <summary>Inspeccionar JSON del ContextPacket</summary>
+              <summary>Ver el JSON del paquete</summary>
               <pre>{JSON.stringify(packet, null, 2)}</pre>
             </details>
           </section>

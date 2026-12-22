@@ -2,6 +2,8 @@ import { akpOptional } from "../../lib/api";
 import { revokeOwnAgent } from "./actions";
 import { AGENT_ACTION_LABELS, type OwnedAgentsResponse } from "./agent-types";
 import { IssueAgentForm } from "./issue-agent-form";
+import { ConfirmSubmit } from "../components/confirm-submit";
+import { dateTimeLabel } from "../../lib/labels";
 
 function short(value: string | null | undefined): string {
   return value ? value.slice(0, 12) : "—";
@@ -79,7 +81,7 @@ export default async function MyAgentsPage() {
                     </small>
                   </td>
                   <td>
-                    <small>{agent.expiresAt ?? "—"}</small>
+                    <small>{dateTimeLabel(agent.expiresAt)}</small>
                   </td>
                   <td>
                     <form action={revokeOwnAgent}>
@@ -88,7 +90,11 @@ export default async function MyAgentsPage() {
                         name="principalId"
                         value={agent.id}
                       />
-                      <button type="submit">Revocar</button>
+                      <ConfirmSubmit
+                        label="Revocar"
+                        question="¿Revocar este agente? Dejará de funcionar al momento y no se puede deshacer."
+                        confirmLabel="Sí, revocar"
+                      />
                     </form>
                   </td>
                 </tr>

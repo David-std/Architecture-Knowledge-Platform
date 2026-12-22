@@ -82,7 +82,7 @@ export default async function KnowledgeBasesPage() {
                   </td>
                   <td>
                     {vault.read_only
-                      ? "Importado (solo lectura)"
+                      ? "Se publica por revisión; la carpeta de origen no se modifica"
                       : "Gestionado"}
                   </td>
                   <td>{formatDate(vault.last_imported_at)}</td>

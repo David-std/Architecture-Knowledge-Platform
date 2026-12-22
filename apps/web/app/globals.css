@@ -780,7 +780,7 @@ h3 {
 }
 
 .metric-status-badge.ok::before {
-  background: var(--accent);
+  background: var(--success-text);
 }
 
 .metric-status-badge.warning {
@@ -3563,6 +3563,12 @@ table button {
   border-color: var(--accent);
   background: var(--accent-light);
 }
+/* Focus is a thick dark ring inside the scrolling list, where an outer
+   outline would be clipped; the selected fragment keeps its tinted fill. */
+.source-fragments button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: -3px;
+}
 .source-fragment-meta {
   color: var(--text-muted);
   font-size: 0.75rem;
@@ -3640,4 +3646,51 @@ table button {
   align-items: center;
   gap: 6px;
   font-weight: 400;
+}
+
+/* A highlight belongs to its page image: hidden until that image loads. */
+.source-region-page[aria-busy="true"] .source-region-box {
+  visibility: hidden;
+}
+
+.confirm-submit {
+  display: grid;
+  gap: 8px;
+  max-width: 280px;
+}
+.confirm-submit p {
+  margin: 0;
+}
+
+/* On phones each row becomes a block and each cell names its column, so
+   nothing scrolls sideways and identifiers are not split across lines. */
+@media (max-width: 640px) {
+  #main-content table.stack-table {
+    display: block;
+    overflow-x: visible;
+  }
+  .stack-table thead {
+    display: none;
+  }
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: auto;
+  }
+  .stack-table tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .stack-table td {
+    padding: 4px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
 }

@@ -1224,9 +1224,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await adminPage.getByText("Federación", { exact: true }).waitFor();
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /Federación/i);
-      assert.match(body, /PARTIAL/);
+      assert.match(body, /Parcial/i);
       assert.match(body, /FEDERATION_PEER_TIMEOUT/);
-      assert.match(body, /circuitos abiertos 1/);
+      assert.match(body, /conexiones en pausa 1/);
     });
 
     await browserStep(t, "7 agent claim and handoff", pages, async () => {
@@ -1312,11 +1312,11 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "utf8",
           );
           await adminPage
-            .getByRole("button", { name: "Save: crear draft Git" })
+            .getByRole("button", { name: "Guardar borrador" })
             .click();
           await adminPage
             .getByRole("alert")
-            .getByText(/Save rechazado:/)
+            .getByText(/No se pudo guardar:/)
             .waitFor();
         } finally {
           await rm(MANAGED_REPO, { recursive: true, force: true });
@@ -1390,9 +1390,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "A governed browser proposal must require human review.",
           ].join("\n"),
         );
-      await adminPage
-        .getByRole("button", { name: "Save: crear draft Git" })
-        .click();
+      await adminPage.getByRole("button", { name: "Guardar borrador" }).click();
       await adminPage
         .getByRole("heading", { name: "Draft Git guardado", exact: true })
         .waitFor();
@@ -1408,9 +1406,11 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       assert.match(reviewId, /^[0-9a-f-]{36}$/i);
 
       await seedReviewEvidence(db, reviewId);
-      await adminPage.getByRole("button", { name: "Submit review" }).click();
       await adminPage
-        .getByText(/Review enviado\./)
+        .getByRole("button", { name: "Enviar a revisión" })
+        .click();
+      await adminPage
+        .getByText(/Enviado a revisión\./)
         .first()
         .waitFor();
     });
@@ -1435,7 +1435,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await adminPage
         .getByRole("button", { name: "Aprobar y publicar" })
         .click();
-      await adminPage.getByText("APPROVED", { exact: true }).first().waitFor();
+      await adminPage.getByText("Aprobada", { exact: true }).first().waitFor();
     });
 
     let deniedReviewId = "";
@@ -1667,7 +1667,10 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             .waitFor();
           const body = await adminPage.locator("body").innerText();
           assert.match(body, /Solicitado PLAN · ejecución DIRECT_FALLBACK/);
-          assert.match(body, /Reasoning planner unavailable or failed/);
+          assert.match(
+            body,
+            /La búsqueda por pasos no estaba disponible o falló/,
+          );
         } finally {
           await db.query(
             "insert into vault_index_revisions(" +
@@ -1881,7 +1884,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         await tabTo(approve, "the approve button", 5);
         await adminPage.keyboard.press("Enter");
         await adminPage
-          .getByText("APPROVED", { exact: true })
+          .getByText("Aprobada", { exact: true })
           .first()
           .waitFor();
 
@@ -2413,7 +2416,8 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           .locator("tr", { hasText: label });
         await row.waitFor();
         await row.getByRole("button", { name: "Revocar agente" }).click();
-        await row.getByText("REVOKED", { exact: true }).waitFor();
+        await row.getByRole("button", { name: "Sí, revocar" }).click();
+        await row.getByText("Revocada", { exact: true }).waitFor();
 
         // The same token is refused on every channel it reached before.
         const refused = async (pathname, init = {}) => {

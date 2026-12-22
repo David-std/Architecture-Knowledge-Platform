@@ -1,5 +1,6 @@
 "use client";
 
+import { dateTimeLabel } from "../../lib/labels";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { saveAuthorDraft, submitAuthorReview } from "./actions";
@@ -61,7 +62,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
   );
   const [recoveredAt, setRecoveredAt] = useState<string | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState(
-    "Autosave local listo. Este estado no es conocimiento canónico.",
+    "Lo que escribes se guarda en este navegador. Todavía no se ha enviado nada.",
   );
   const [saveState, saveAction, saving] = useActionState(
     saveAuthorDraft,
@@ -86,14 +87,14 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     if (!vaults.some((vault) => vault.id === recovered.vaultId)) {
       window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
       setRecoveryNotice(
-        "Se descartó un recovery local cuyo vault ya no está autorizado.",
+        "Se descartó un borrador de este navegador porque ya no tienes acceso a su base.",
       );
       return;
     }
     setDraft(recovered);
     setRecoveredAt(recovered.updatedAt);
     setRecoveryNotice(
-      "Recovery local restaurado. Todavía no se ha guardado ni publicado en AKP.",
+      "Se recuperó el borrador de este navegador. Todavía no se ha guardado en AKP.",
     );
   }, [vaults]);
 
@@ -112,7 +113,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
       const parsed = parseAuthorRecovery(serialized);
       setRecoveredAt(parsed?.updatedAt ?? null);
       setRecoveryNotice(
-        "Recovery local actualizado. No crea commits, reviews ni publicaciones.",
+        "Copia guardada en este navegador. Todavía no se ha enviado nada.",
       );
     }, 250);
     return () => window.clearTimeout(timeout);
@@ -123,7 +124,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
     setRecoveredAt(null);
     setRecoveryNotice(
-      "Recovery local limpiado: el contenido ya tiene un draft Git gobernado.",
+      "El borrador ya está guardado en AKP; se borró la copia de este navegador.",
     );
   }, [saveState.phase]);
 
@@ -156,29 +157,29 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     setDraft(initialDraft(selectedVault));
     setRecoveredAt(null);
     setRecoveryNotice(
-      "Recovery local descartado. No se eliminó ningún draft Git ni review.",
+      "Copia de este navegador descartada. No se eliminó ningún borrador guardado ni revisión.",
     );
   }
 
   return (
     <div>
       <section className="card">
-        <strong>Fronteras del flujo</strong>
+        <strong>Cómo se publica</strong>
         <ol>
           <li>
-            <strong>Autosave:</strong> recovery local del navegador; no
-            canónico.
+            <strong>Escribir:</strong> el texto se guarda solo en este
+            navegador.
           </li>
           <li>
-            <strong>Save:</strong> valida y crea un commit Git de draft aislado.
+            <strong>Guardar borrador:</strong> AKP lo valida y lo guarda aparte
+            del conocimiento publicado.
           </li>
           <li>
-            <strong>Submit review:</strong> registra el envío al flujo de
-            revisión.
+            <strong>Enviar a revisión:</strong> avisa a quien puede aprobarlo.
           </li>
           <li>
-            <strong>Publish:</strong> solo ocurre por una decisión autorizada en
-            Review Workspace.
+            <strong>Aprobar y publicar:</strong> lo decide una persona
+            autorizada en Revisiones.
           </li>
         </ol>
       </section>
@@ -189,14 +190,15 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
         aria-live="polite"
       >
         <div className="recovery-notice-info">
-          <span className="recovery-status-pill">Recovery local</span>
+          <span className="recovery-status-pill">Copia local</span>
           <span className="recovery-notice-text">
             {recoveryNotice}
             {recoveredAt ? (
               <>
                 {" "}
-                Último recovery:{" "}
-                <time dateTime={recoveredAt}>{recoveredAt}</time>.
+                Última copia:{" "}
+                <time dateTime={recoveredAt}>{dateTimeLabel(recoveredAt)}</time>
+                .
               </>
             ) : null}
           </span>
@@ -208,7 +210,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               onClick={discardRecovery}
               className="action-button-secondary-compact"
             >
-              Descartar recovery local
+              Descartar la copia local
             </button>
           </div>
         ) : null}
@@ -224,8 +226,8 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
         <div className="author-grid-2col">
           <label>
             <span className="form-label-title">
-              Vault
-              <InfoTooltip text="Repositorio canónico de conocimiento autorizado donde se alojará este documento." />
+              Base de conocimiento
+              <InfoTooltip text="Base donde se publicará este documento cuando se apruebe." />
             </span>
             <select
               name="vaultId"
@@ -243,8 +245,8 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
 
           <label>
             <span className="form-label-title">
-              Path gobernado
-              <InfoTooltip text="Ruta relativa del archivo Markdown (.md) dentro del repositorio Git, según el espacio de nombres permitido por tu perfil." />
+              Ruta del documento
+              <InfoTooltip text="Carpeta y nombre del archivo Markdown (.md) dentro de la base." />
             </span>
             <input
               name="path"
@@ -253,21 +255,19 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               required
               onChange={(event) => update("path", event.target.value)}
               aria-describedby="author-path-help"
-              placeholder="20-knowledge/rules/mi-regla.md"
+              placeholder="reglas/mi-regla.md"
             />
           </label>
         </div>
         <small id="author-path-help" className="muted form-field-example">
-          Ejemplo sustancial:{" "}
-          <code>20-knowledge/rules/database-schema-conventions.md</code> (path
-          relativo Markdown autorizado).
+          Ejemplo: <code>reglas/convenciones-de-base-de-datos.md</code>
         </small>
 
         <div className="author-field-block">
           <label>
             <span className="form-label-title">
               Resumen del cambio
-              <InfoTooltip text="Descripción estructurada y concisa del cambio propuesto. Explica qué conocimiento se agrega, altera o deroga." />
+              <InfoTooltip text="Una frase: qué se añade, cambia o retira." />
             </span>
             <textarea
               name="summary"
@@ -279,21 +279,19 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               rows={3}
               className="form-textarea-summary"
               onChange={(event) => update("summary", event.target.value)}
-              placeholder="Describe con precisión qué conocimiento se propone incorporar, actualizar o derogar…"
+              placeholder="Qué se añade, cambia o retira"
             />
           </label>
           <small className="muted form-field-example">
-            Ejemplo sustancial: &quot;Actualización de política de consistencia
-            de esquemas Postgres ante migraciones idempotentes en réplicas de
-            lectura.&quot;
+            Ejemplo: «Los certificados se renuevan quince días antes de vencer.»
           </small>
         </div>
 
         <div className="author-field-block">
           <label>
             <span className="form-label-title">
-              Razón / Justificación arquitectónica
-              <InfoTooltip text="Justificación técnica o de negocio. Explica por qué es necesario este cambio y cuál es el impacto de no aplicarlo." />
+              Motivo
+              <InfoTooltip text="Por qué hace falta este cambio." />
             </span>
             <textarea
               name="reason"
@@ -304,21 +302,19 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               rows={2}
               className="form-textarea-reason"
               onChange={(event) => update("reason", event.target.value)}
-              placeholder="Explica la causa técnica, incidente o decisión que motiva este cambio gobernado…"
+              placeholder="El problema, incidente o decisión que lo motiva"
             />
           </label>
           <small className="muted form-field-example">
-            Ejemplo sustancial: &quot;Prevenir fallos de replicación asegurando
-            que todas las mutaciones apliquen con cláusulas IF NOT EXISTS
-            conforme a ADR-042.&quot;
+            Ejemplo: «Un certificado vencido detuvo doce entregas.»
           </small>
         </div>
 
         <div className="author-field-block">
           <label>
             <span className="form-label-title">
-              Documento Markdown canónico
-              <InfoTooltip text="Contenido completo del documento en formato Markdown con frontmatter YAML (id, type, title, status, knowledge_layer)." />
+              Documento
+              <InfoTooltip text="Texto completo en Markdown. El bloque entre --- identifica el documento: id, tipo, título, estado y capa." />
             </span>
             <textarea
               name="content"
@@ -332,8 +328,8 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
             />
           </label>
           <small id="author-content-help" className="muted form-field-hint">
-            El servidor valida frontmatter, KnowledgeProfile, trust boundary y
-            path antes de crear el draft Git.
+            Al guardar se comprueban los datos del documento, tu acceso y la
+            ruta.
           </small>
         </div>
 
@@ -344,7 +340,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               disabled={saving}
               className="action-button-primary"
             >
-              {saving ? "Guardando…" : "Save: crear draft Git"}
+              {saving ? "Guardando…" : "Guardar borrador"}
             </button>
           </div>
         ) : null}
@@ -352,25 +348,25 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
 
       {saveState.phase === "ERROR" ? (
         <div className="card" role="alert">
-          Save rechazado: {saveState.message}
+          No se pudo guardar: {saveState.message}
         </div>
       ) : null}
 
       {saveState.phase === "SAVED" && saveState.reviewId ? (
         <section className="card" style={{ marginTop: 16 }}>
-          <h2>Draft Git guardado</h2>
+          <h2>Borrador guardado</h2>
           <p>{saveState.message}</p>
           <p>
-            Review <code>{saveState.reviewId}</code>
+            Revisión <code>{saveState.reviewId}</code>
           </p>
           <p>
-            Commit de draft{" "}
+            Versión del borrador{" "}
             <code>{saveState.headCommit?.slice(0, 12) ?? "—"}</code>
           </p>
           <form action={submitAction}>
             <input type="hidden" name="reviewId" value={saveState.reviewId} />
             <button type="submit" disabled={submitting}>
-              {submitting ? "Enviando…" : "Submit review"}
+              {submitting ? "Enviando…" : "Enviar a revisión"}
             </button>
           </form>
         </section>
@@ -378,19 +374,19 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
 
       {submitState.phase === "ERROR" ? (
         <div className="card" role="alert">
-          Submit rechazado: {submitState.message}
+          No se pudo enviar: {submitState.message}
         </div>
       ) : null}
 
       {submitState.phase === "SUBMITTED" && activeReviewId ? (
         <section className="card" style={{ marginTop: 16 }}>
-          <h2>Review enviado</h2>
+          <h2>Enviado a revisión</h2>
           <p>{submitState.message}</p>
           <Link
             href={"/reviews/" + activeReviewId}
             className="action-button-outline"
           >
-            Abrir Review Workspace
+            Abrir la revisión
           </Link>
         </section>
       ) : null}

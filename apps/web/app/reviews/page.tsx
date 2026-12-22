@@ -1,3 +1,4 @@
+import { codeLabel } from "../../lib/labels";
 import Link from "next/link";
 import { akp } from "../../lib/api";
 
@@ -23,6 +24,9 @@ function asRecord(value: unknown): Record<string, unknown> {
 function reviewTitle(review: ReviewRow): string {
   const impact = asRecord(review.impact_manifest);
   if (typeof impact.summary === "string" && impact.summary.trim()) {
+    // Ingestion without a compiler stores this fixed English summary.
+    if (impact.summary.startsWith("Create a provenance-preserving"))
+      return "Incorporar un documento subido";
     return impact.summary.trim();
   }
   const changes = Array.isArray(impact.proposedChanges)
@@ -70,7 +74,7 @@ export default async function ReviewsPage() {
               <tr>
                 <th>Propuesta</th>
                 <th>Estado</th>
-                <th>Vault</th>
+                <th>Base</th>
                 <th>Autor</th>
                 <th>Actualizada</th>
                 <th>Acción</th>
@@ -88,10 +92,10 @@ export default async function ReviewsPage() {
                     </small>
                   </td>
                   <td>
-                    <span className="badge">{review.status}</span>
+                    <span className="badge">{codeLabel(review.status)}</span>
                   </td>
                   <td>
-                    {review.vault_name ?? "Vault autorizado"}
+                    {review.vault_name ?? "Base autorizada"}
                     <br />
                     <small className="muted">
                       {review.vault_key ??

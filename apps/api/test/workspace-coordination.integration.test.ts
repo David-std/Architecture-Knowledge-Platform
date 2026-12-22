@@ -296,6 +296,17 @@ describe("workspace coordination integration", () => {
       payload: { userId: actorBId },
     });
     expect(joined.statusCode).toBe(201);
+    // The state names people and identities, so nobody has to read ids.
+    const namedState = await app.inject({
+      method: "GET",
+      url: `/v1/sessions/${sessionId}/state`,
+      headers: actorAHeaders,
+    });
+    for (const list of ["participants", "principals"] as const) {
+      const rows = namedState.json()[list] as Array<{ display_name: string }>;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.display_name.length > 0)).toBe(true);
+    }
 
     const visibleToB = await app.inject({
       method: "GET",

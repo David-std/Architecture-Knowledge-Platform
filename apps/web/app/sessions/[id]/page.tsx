@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { akp } from "../../../lib/api";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { linkProviderReference } from "./actions";
 import {
   eventPayload,
@@ -27,6 +28,7 @@ type Participant = {
   user_id: string;
   role: string;
   joined_at: string;
+  display_name: string;
 };
 
 type Principal = {
@@ -37,6 +39,7 @@ type Principal = {
   policy_revision: number;
   state: string;
   created_at: string;
+  display_name: string;
 };
 
 type Claim = {
@@ -165,6 +168,19 @@ function scalar(value: unknown): string {
   return "—";
 }
 
+function texts(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function claimState(claim: Claim): string {
+  return claim.status === "ACTIVE" &&
+    new Date(claim.leaseExpiresAt).valueOf() < Date.now()
+    ? "Vencido"
+    : codeLabel(claim.status);
+}
+
 function captureTitle(event: SessionEvent): string {
   const payload = eventPayload(event.payload);
   return scalar(payload.title) !== "—"
@@ -194,6 +210,15 @@ export default async function SessionObjectPage({
     akp<OperatorMe>("/v1/operator/me"),
   ]);
   const grouped = sessionObjectGroups(state.events);
+  const principalNames = new Map(
+    state.principals.map((principal) => [principal.id, principal.display_name]),
+  );
+  const personNames = new Map(
+    state.participants.map((person) => [person.user_id, person.display_name]),
+  );
+  // Someone who left the session has no name here; the id still tells them apart.
+  const principalName = (id: string | null | undefined) =>
+    (id && principalNames.get(id)) || short(id);
   const workRefs = refsResponse.refs.filter(
     (ref) => ref.workObjectClass !== null,
   );
@@ -235,10 +260,10 @@ export default async function SessionObjectPage({
       <div className="grid">
         <section className="card">
           <p className="muted">Estado del trabajo</p>
-          <p className="metric">{state.session.workStatus}</p>
+          <p className="metric">{codeLabel(state.session.workStatus)}</p>
           <p>
             Sesión <code>{short(state.session.id)}</code> · tu rol{" "}
-            {state.session.role}
+            {codeLabel(state.session.role)}
           </p>
           <p>
             <small className="muted">
@@ -255,7 +280,7 @@ export default async function SessionObjectPage({
 
         <section className="card">
           <p className="muted">Versión del conocimiento usada</p>
-          <p className="metric">{state.contextRevision.status}</p>
+          <p className="metric">{codeLabel(state.contextRevision.status)}</p>
           <p>
             Fijada al empezar{" "}
             <code>
@@ -295,7 +320,7 @@ export default async function SessionObjectPage({
             {state.offlineStatus.unavailableLiveChannels.join(" · ") || "—"}
           </p>
           <small className="muted">
-            Copiada el {state.offlineStatus.capturedAt} ·{" "}
+            Copiada el {dateTimeLabel(state.offlineStatus.capturedAt)} ·{" "}
             {state.offlineStatus.mustRevalidateOnReconnect
               ? "hay que volver a validarla al reconectar"
               : "no hace falta volver a validarla al reconectar"}
@@ -324,10 +349,11 @@ export default async function SessionObjectPage({
             <ul>
               {state.participants.map((participant) => (
                 <li key={participant.user_id}>
-                  <code>{short(participant.user_id)}</code> · {participant.role}
+                  <strong>{participant.display_name}</strong> ·{" "}
+                  {codeLabel(participant.role)}
                   <br />
                   <small className="muted">
-                    se unió el {participant.joined_at}
+                    se unió el {dateTimeLabel(participant.joined_at)}
                   </small>
                 </li>
               ))}
@@ -346,15 +372,15 @@ export default async function SessionObjectPage({
             <ul>
               {state.principals.map((principal) => (
                 <li key={principal.id}>
-                  <span className="badge">{principal.kind}</span>{" "}
-                  <span className="badge">{principal.state}</span>{" "}
-                  <code>{short(principal.id)}</code>
+                  <strong>{principal.display_name}</strong>{" "}
+                  <span className="badge">{codeLabel(principal.kind)}</span>{" "}
+                  <span className="badge">{codeLabel(principal.state)}</span>
                   <br />
                   <small className="muted">
-                    política {principal.policy_revision}
                     {principal.parent_principal_id
-                      ? ` · actúa en nombre de ${short(principal.parent_principal_id)}`
+                      ? `actúa en nombre de ${principalName(principal.parent_principal_id)} · `
                       : ""}
+                    id {short(principal.id)}
                   </small>
                 </li>
               ))}
@@ -368,7 +394,7 @@ export default async function SessionObjectPage({
       <h2>Elementos de trabajo</h2>
       <section className="card">
         {workRefs.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>Elemento</th>
@@ -381,7 +407,7 @@ export default async function SessionObjectPage({
             <tbody>
               {workRefs.map((ref) => (
                 <tr key={ref.id}>
-                  <td>
+                  <td data-label="Elemento">
                     <Link
                       href={
                         ref.workObjectClass === "SERVICE"
@@ -394,10 +420,10 @@ export default async function SessionObjectPage({
                     <br />
                     <small className="muted">{ref.objectType}</small>
                   </td>
-                  <td>{ref.workObjectClass}</td>
-                  <td>{ref.provider}</td>
-                  <td>{ref.authority}</td>
-                  <td>
+                  <td data-label="Tipo">{ref.workObjectClass}</td>
+                  <td data-label="Herramienta">{ref.provider}</td>
+                  <td data-label="Autoridad">{ref.authority}</td>
+                  <td data-label="Versión">
                     <code>{short(ref.sourceRevision)}</code>
                   </td>
                 </tr>
@@ -420,7 +446,7 @@ export default async function SessionObjectPage({
           lo aprueba como conocimiento.
         </p>
         {providerResponse.objects.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>Elemento</th>
@@ -434,7 +460,7 @@ export default async function SessionObjectPage({
             <tbody>
               {providerResponse.objects.map((item) => (
                 <tr key={`${item.connectorId}:${item.objectId}`}>
-                  <td>
+                  <td data-label="Elemento">
                     {item.canonicalUrl ? (
                       <a
                         href={item.canonicalUrl}
@@ -449,11 +475,11 @@ export default async function SessionObjectPage({
                     <br />
                     <small className="muted">{item.objectType}</small>
                   </td>
-                  <td>{item.provider}</td>
-                  <td>
+                  <td data-label="Herramienta">{item.provider}</td>
+                  <td data-label="Versión">
                     <code>{short(item.sourceRevision)}</code>
                   </td>
-                  <td>
+                  <td data-label="Estado de la integración">
                     <span className="badge">{item.providerHealth}</span>
                     {item.providerLastErrorCode ? (
                       <>
@@ -462,8 +488,8 @@ export default async function SessionObjectPage({
                       </>
                     ) : null}
                   </td>
-                  <td>{item.observedAt}</td>
-                  <td>
+                  <td data-label="Visto">{item.observedAt}</td>
+                  <td data-label="Vincular">
                     {canPropose ? (
                       <form action={linkProviderReference}>
                         <input
@@ -512,7 +538,7 @@ export default async function SessionObjectPage({
           cuándo.
         </p>
         {state.claims.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>Trabajo</th>
@@ -525,15 +551,21 @@ export default async function SessionObjectPage({
             <tbody>
               {state.claims.map((claim) => (
                 <tr key={claim.id}>
-                  <td>
+                  <td data-label="Trabajo">
                     <code>{claim.workKey}</code>
                   </td>
-                  <td>
-                    <code>{short(claim.ownerPrincipalId)}</code>
+                  <td data-label="Reservado por">
+                    {principalName(claim.ownerPrincipalId)}
+                    <br />
+                    <small className="muted">
+                      id {short(claim.ownerPrincipalId)}
+                    </small>
                   </td>
-                  <td>{claim.status}</td>
-                  <td>{claim.fencingToken}</td>
-                  <td>{claim.leaseExpiresAt}</td>
+                  <td data-label="Estado">{claimState(claim)}</td>
+                  <td data-label="Turno">{claim.fencingToken}</td>
+                  <td data-label="Reservado hasta">
+                    {dateTimeLabel(claim.leaseExpiresAt)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -557,7 +589,7 @@ export default async function SessionObjectPage({
                     : null;
                 return (
                   <li key={String(event.id)}>
-                    <span className="badge">{event.event_type}</span>{" "}
+                    <span className="badge">{codeLabel(event.event_type)}</span>{" "}
                     {decisionId ? (
                       <Link
                         href={`/decisions/${decisionId}?sessionId=${state.session.id}`}
@@ -569,7 +601,8 @@ export default async function SessionObjectPage({
                     )}
                     <br />
                     <small className="muted">
-                      evento {event.id} · versión {event.session_version ?? "—"}
+                      {principalName(event.actor_principal_id)} · evento{" "}
+                      {event.id}
                     </small>
                   </li>
                 );
@@ -588,14 +621,43 @@ export default async function SessionObjectPage({
             <ul>
               {grouped.handoffs.map((event) => {
                 const payload = eventPayload(event.payload);
+                const toUser =
+                  typeof payload.toUserId === "string"
+                    ? personNames.get(payload.toUserId)
+                    : undefined;
+                const recipient =
+                  (typeof payload.toPrincipalId === "string"
+                    ? principalNames.get(payload.toPrincipalId)
+                    : undefined) ??
+                  toUser ??
+                  "alguien que ya no está en la sesión";
+                const details = [
+                  ["Hecho", texts(payload.completed)],
+                  ["Falta", texts(payload.remaining)],
+                  ["Bloqueos", texts(payload.blockers)],
+                  ["Preguntas", texts(payload.questions)],
+                ] as const;
                 return (
                   <li key={String(event.id)}>
-                    <strong>{scalar(payload.summary)}</strong>
-                    <br />
-                    <small className="muted">
-                      evento {event.id} · entregado por{" "}
-                      {short(event.actor_principal_id)}
-                    </small>
+                    <p>
+                      De{" "}
+                      <strong>{principalName(event.actor_principal_id)}</strong>{" "}
+                      a <strong>{recipient}</strong>
+                      {typeof payload.workKey === "string" ? (
+                        <>
+                          {" "}
+                          · <code>{payload.workKey}</code>
+                        </>
+                      ) : null}
+                    </p>
+                    <p>{scalar(payload.summary)}</p>
+                    {details.map(([label, items]) =>
+                      items.length ? (
+                        <p key={label}>
+                          <strong>{label}:</strong> {items.join(" · ")}
+                        </p>
+                      ) : null,
+                    )}
                   </li>
                 );
               })}
@@ -613,7 +675,7 @@ export default async function SessionObjectPage({
                 const payload = eventPayload(event.payload);
                 return (
                   <li key={String(event.id)}>
-                    <span className="badge">{event.event_type}</span>{" "}
+                    <span className="badge">{codeLabel(event.event_type)}</span>{" "}
                     {scalar(payload.summary) !== "—"
                       ? scalar(payload.summary)
                       : scalar(payload.message)}
@@ -703,7 +765,7 @@ export default async function SessionObjectPage({
       <h2>Historial de la sesión</h2>
       <section className="card">
         {state.events.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>Versión</th>
@@ -715,12 +777,12 @@ export default async function SessionObjectPage({
             <tbody>
               {state.events.map((event) => (
                 <tr key={String(event.id)}>
-                  <td>{event.session_version ?? "—"}</td>
-                  <td>{event.event_type}</td>
-                  <td>
-                    <code>{short(event.actor_principal_id)}</code>
+                  <td data-label="Versión">{event.session_version ?? "—"}</td>
+                  <td data-label="Tipo">{codeLabel(event.event_type)}</td>
+                  <td data-label="Identidad">
+                    {principalName(event.actor_principal_id)}
                   </td>
-                  <td>{event.created_at ?? "—"}</td>
+                  <td data-label="Fecha">{dateTimeLabel(event.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -738,7 +800,7 @@ export default async function SessionObjectPage({
             este espacio.
           </p>
         ) : auditResponse.events.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>Acción</th>
@@ -751,15 +813,16 @@ export default async function SessionObjectPage({
             <tbody>
               {auditResponse.events.map((event) => (
                 <tr key={String(event.id)}>
-                  <td>{event.action}</td>
-                  <td>
-                    <code>{short(event.principal_id)}</code>
+                  <td data-label="Acción">{event.action}</td>
+                  <td data-label="Identidad">
+                    {principalName(event.principal_id)}
                   </td>
-                  <td>
-                    <code>{short(event.actor_id)}</code>
+                  <td data-label="Usuario">
+                    {(event.actor_id && personNames.get(event.actor_id)) ||
+                      short(event.actor_id)}
                   </td>
-                  <td>{event.created_at}</td>
-                  <td>
+                  <td data-label="Fecha">{dateTimeLabel(event.created_at)}</td>
+                  <td data-label="Traza">
                     <code>{short(event.trace_id)}</code>
                   </td>
                 </tr>

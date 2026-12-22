@@ -1,3 +1,4 @@
+import { codeLabel } from "../../../lib/labels";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -206,15 +207,13 @@ export default async function ReviewPage({
 
   return (
     <main>
-      <p className="muted">
-        Evidencia, diff, impacto, probes y decisión humana
-      </p>
+      <p className="muted">Qué cambia, en qué se apoya y quién lo aprueba</p>
       <h1>Revisión {id}</h1>
       <p>
-        <span className="badge">{review.status}</span>
-        <span className="badge">
-          {String(impact.disposition ?? "UNSPECIFIED")}
-        </span>
+        <span className="badge">{codeLabel(review.status)}</span>{" "}
+        {impact.disposition ? (
+          <span className="badge">{String(impact.disposition)}</span>
+        ) : null}
       </p>
 
       {origin ? (
@@ -242,19 +241,19 @@ export default async function ReviewPage({
 
       <div className="grid">
         <div className="card">
-          <span className="muted">Base</span>
+          <span className="muted">Versión de partida</span>
           <p>
             <code>{review.base_commit ?? "—"}</code>
           </p>
         </div>
         <div className="card">
-          <span className="muted">Head propuesto</span>
+          <span className="muted">Versión propuesta</span>
           <p>
             <code>{review.head_commit ?? "—"}</code>
           </p>
         </div>
         <div className="card">
-          <span className="muted">Merge publicado</span>
+          <span className="muted">Versión publicada</span>
           <p>
             <code>{review.merged_commit ?? "No publicado"}</code>
           </p>
@@ -356,7 +355,7 @@ export default async function ReviewPage({
           {!canApprove ? (
             <p className="muted">
               La aprobación requiere acceso de revisión sin restricción de path;
-              el servidor vuelve a validar el scope.
+              el servidor vuelve a comprobar tu acceso.
             </p>
           ) : null}
         </form>
@@ -368,17 +367,17 @@ export default async function ReviewPage({
 
       {review.status === "APPROVED" && canRollback ? (
         <form action={rollback} className="card" style={{ marginTop: 16 }}>
-          <h2>Rollback gobernado</h2>
+          <h2>Deshacer la publicación</h2>
           <input
             type="hidden"
             name="idempotencyKey"
             value={`web-rollback-${id}-${randomUUID()}`}
           />
           <label>
-            Motivo del rollback
+            Motivo
             <input name="reason" required minLength={3} />
           </label>{" "}
-          <button type="submit">Ejecutar rollback</button>
+          <button type="submit">Deshacer la publicación</button>
         </form>
       ) : null}
 
@@ -405,12 +404,11 @@ export default async function ReviewPage({
         <p className="card muted">No hay comentarios registrados.</p>
       )}
 
-      <h2>Propuesta de compilación</h2>
+      <h2>Cómo se preparó la propuesta</h2>
       {!hasCompilerContext ? (
         <p className="card muted">
-          Esta revisión no conserva el contexto estructurado del compiler. Se
-          muestran los campos históricos disponibles sin reconstruir ni inferir
-          información ausente.
+          Esta propuesta la escribió una persona o un agente, no el compilador
+          de documentos, así que algunos apartados están vacíos.
         </p>
       ) : null}
       <div className="grid">
@@ -462,7 +460,7 @@ export default async function ReviewPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">Sin evidencia estructurada persistida.</p>
+            <p className="muted">No hay evidencia registrada.</p>
           )}
         </section>
         <section className="card">
@@ -480,7 +478,7 @@ export default async function ReviewPage({
         </section>
       </div>
 
-      <h2>Excerpts y locators de evidencia</h2>
+      <h2>Pasajes que la respaldan</h2>
       {evidenceDetails.length ? (
         <div className="card">
           {evidenceDetails.map((entry, index) => (
@@ -504,13 +502,13 @@ export default async function ReviewPage({
         </div>
       ) : (
         <p className="card muted">
-          No hay excerpts persistidos para los evidence IDs de esta revisión.
+          No hay pasajes registrados para esta revisión.
         </p>
       )}
 
       {warnings.length ? (
         <section className="card" style={{ marginTop: 16 }}>
-          <h3>Warnings del compiler</h3>
+          <h3>Avisos del compilador</h3>
           <ul>
             {warnings.map((warning) => (
               <li key={warning}>{warning}</li>
@@ -527,8 +525,8 @@ export default async function ReviewPage({
               <tr>
                 <th>Documento</th>
                 <th>Tipo</th>
-                <th>Trust</th>
-                <th>Score</th>
+                <th>Confianza</th>
+                <th>Puntuación</th>
                 <th>Razones</th>
               </tr>
             </thead>
@@ -598,7 +596,7 @@ export default async function ReviewPage({
           );
         })
       ) : (
-        <p className="muted">Sin candidatos de conocimiento persistidos.</p>
+        <p className="muted">No hay candidatos registrados.</p>
       )}
 
       <h2>Cambios de archivo</h2>
@@ -607,7 +605,7 @@ export default async function ReviewPage({
           <thead>
             <tr>
               <th>Operación</th>
-              <th>Path</th>
+              <th>Ruta</th>
               <th>Razones</th>
               <th>Evidencia</th>
             </tr>
@@ -704,7 +702,7 @@ export default async function ReviewPage({
           )}
         </section>
         <section className="card">
-          <h2>Probes</h2>
+          <h2>Preguntas de comprobación</h2>
           {probes.length ? (
             <ul>
               {probes.map((probe, index) => (
@@ -727,15 +725,15 @@ export default async function ReviewPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">Sin probes registrados.</p>
+            <p className="muted">No hay preguntas registradas.</p>
           )}
         </section>
       </div>
 
-      <h2>Impacto integrado</h2>
+      <h2>A qué afecta</h2>
       <div className="grid">
         <section className="card">
-          <h3>Graph impact</h3>
+          <h3>Documentos relacionados</h3>
           {graphImpact.length ? (
             <ul>
               {graphImpact.map((edge, index) => (
@@ -750,14 +748,13 @@ export default async function ReviewPage({
             </ul>
           ) : (
             <p className="muted">
-              No hay relaciones de conocimiento persistidas para los documentos
-              impactados.
+              No hay documentos relacionados con los que cambian.
             </p>
           )}
         </section>
 
         <section className="card">
-          <h3>Temporal impact</h3>
+          <h3>Vigencia</h3>
           <p>
             Truth head:{" "}
             <code>
@@ -781,14 +778,13 @@ export default async function ReviewPage({
             </ul>
           ) : (
             <p className="muted">
-              No hay hechos temporales enlazados por la evidencia de esta
-              revisión.
+              Ningún hecho con fecha depende de esta revisión.
             </p>
           )}
         </section>
 
         <section className="card">
-          <h3>Code blast radius</h3>
+          <h3>Código relacionado</h3>
           {codeImpact.length ? (
             <ul>
               {codeImpact.map((link, index) => (
@@ -803,8 +799,7 @@ export default async function ReviewPage({
             </ul>
           ) : (
             <p className="muted">
-              No hay bridges de conocimiento a código aprobados para esta
-              revisión o sus documentos impactados.
+              No hay código vinculado a los documentos que cambian.
             </p>
           )}
         </section>
@@ -826,9 +821,7 @@ export default async function ReviewPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">
-              No hay tests vinculados por bridges CODE revisados.
-            </p>
+            <p className="muted">No hay tests vinculados.</p>
           )}
         </section>
 
@@ -848,7 +841,7 @@ export default async function ReviewPage({
             </ul>
           ) : (
             <p className="muted">
-              No hay eval run durable enlazado a esta revisión todavía.
+              Ninguna evaluación usa todavía esta revisión.
             </p>
           )}
         </section>
@@ -872,19 +865,19 @@ export default async function ReviewPage({
             </ul>
           ) : (
             <p className="muted">
-              No hay findings OPEN/ACKNOWLEDGED relacionados por target.
+              No hay hallazgos abiertos sobre estos documentos.
             </p>
           )}
         </section>
       </div>
 
-      <h2>Validación determinista</h2>
+      <h2>Validación automática</h2>
       {issues.length ? (
         <table>
           <thead>
             <tr>
               <th>Severidad</th>
-              <th>Path</th>
+              <th>Ruta</th>
               <th>Mensaje</th>
             </tr>
           </thead>
@@ -899,11 +892,11 @@ export default async function ReviewPage({
           </tbody>
         </table>
       ) : (
-        <p className="card">Validación sin issues reportados.</p>
+        <p className="card">Sin problemas.</p>
       )}
 
-      <h2>Diff Git</h2>
-      <pre>{review.diff || "Sin diff disponible."}</pre>
+      <h2>Cambios en el texto</h2>
+      <pre>{review.diff || "No hay cambios que mostrar."}</pre>
 
       {review.decision_reason ? (
         <p className="card">
@@ -912,7 +905,7 @@ export default async function ReviewPage({
       ) : null}
 
       <details>
-        <summary>Inspeccionar manifest/validation JSON</summary>
+        <summary>Ver los datos técnicos (JSON)</summary>
         <pre>{JSON.stringify({ impact, validation }, null, 2)}</pre>
       </details>
     </main>

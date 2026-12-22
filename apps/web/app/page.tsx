@@ -1,3 +1,4 @@
+import { codeLabel } from "../lib/labels";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { akpOptional } from "../lib/api";
@@ -321,13 +322,13 @@ export default async function Home() {
                 federationPartial ? "warning" : "ok"
               }`}
             >
-              {federationPartial ? "PARTIAL" : "HEALTHY"}
+              {federationPartial ? "Parcial" : "Al día"}
             </span>
           </div>
           <div className="metric-value-row">
             <span className="metric-number">{federationDegraded}</span>
             <span className="metric-context">
-              peer(s) con fallo reciente · circuitos abiertos{" "}
+              nodos con fallo reciente · conexiones en pausa{" "}
               {federationCircuitOpen}
             </span>
           </div>
@@ -392,7 +393,7 @@ export default async function Home() {
                           Revisión {review.id.slice(0, 8)}
                         </span>
                         <span className="item-status-pill">
-                          {review.status.toLowerCase()}
+                          {codeLabel(review.status)}
                         </span>
                       </div>
                       <p className="item-meta">

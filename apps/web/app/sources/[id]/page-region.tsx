@@ -1,3 +1,6 @@
+"use client";
+
+import { useCallback, useState } from "react";
 import { boxStyle, type HighlightPassage } from "../../../lib/source-geometry";
 
 /**
@@ -15,13 +18,25 @@ export function PageRegion({
   onImageError?: () => void;
 }) {
   const captionId = `region-${passage.key}`;
+  // The boxes belong to one page image: they appear only once it has loaded.
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const imageRef = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image?.complete && image.naturalWidth) setLoadedUrl(imageUrl);
+    },
+    [imageUrl],
+  );
+  const loaded = loadedUrl === imageUrl;
   return (
     <figure className="source-region" aria-labelledby={captionId}>
-      <div className="source-region-page">
+      <div className="source-region-page" aria-busy={!loaded}>
         {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin page image, not a static asset */}
         <img
+          key={imageUrl}
+          ref={imageRef}
           src={imageUrl}
           alt={`Página ${passage.page} del original`}
+          onLoad={() => setLoadedUrl(imageUrl)}
           onError={onImageError}
         />
         {passage.boxes.map((box, index) => (

@@ -1649,17 +1649,22 @@ export async function workspaceSessionSnapshot(
       return null;
     }
     const participants = await client.query<Record<string, unknown>>(
-      `select user_id,role,joined_at
-         from workspace_session_participants
-        where session_id=$1 and left_at is null
-        order by joined_at,user_id`,
+      `select participant.user_id,participant.role,participant.joined_at,
+              account.display_name
+         from workspace_session_participants participant
+         join users account on account.id=participant.user_id
+        where participant.session_id=$1 and participant.left_at is null
+        order by participant.joined_at,participant.user_id`,
       [sessionId],
     );
     const principals = await client.query<Record<string, unknown>>(
       `select principal.id,principal.kind,principal.user_id,
               principal.parent_principal_id,principal.policy_revision,
-              principal.state,principal.created_at
+              principal.state,principal.created_at,
+              coalesce(account.display_name,principal.display_name) display_name
          from principals principal
+         left join users account
+           on principal.kind='HUMAN' and account.id=principal.user_id
         where (
           principal.kind='HUMAN'
           and exists(

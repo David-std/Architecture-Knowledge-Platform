@@ -289,6 +289,16 @@ export function TestComparison({
         </>
       ) : null}
       <p className="settings-help">
+        «Confirmado» significa que AKP comprobó que el pasaje contiene la
+        respuesta.{" "}
+        {saved.report.models.evidenceReader ||
+        edited.report.models.evidenceReader
+          ? "Lo decide el modelo Lector leyendo cada pasaje."
+          : "Sin un modelo Lector lo decide una regla estricta que compara las palabras de la pregunta, y a menudo deja sin confirmar pasajes que sí responden."}{" "}
+        Los pasajes sin confirmar también llegan al Redactor, que solo responde
+        si puede citarlos; los agentes los reciben marcados como exploratorios.
+      </p>
+      <p className="settings-help">
         La primera búsqueda puede tardar más si el servidor tiene que cargar los
         modelos; repite la prueba antes de comparar tiempos.
       </p>
@@ -324,10 +334,10 @@ function RunColumn({
       <dl className="settings-current">
         <dt>Tiempo</dt>
         <dd>
-          {seconds(latencyMs.total)} (admitir pasajes:{" "}
+          {seconds(latencyMs.total)} (confirmar pasajes:{" "}
           {seconds(latencyMs.admission)})
         </dd>
-        <dt>Admitidos</dt>
+        <dt>Confirmados</dt>
         <dd>
           {admitted} de {run.hits.length} pasajes
         </dd>
@@ -351,7 +361,7 @@ function RunColumn({
             ? "No se usó"
             : reader.available
               ? `${reader.model} (${READER_SOURCE[reader.source]}), hasta ${reader.readPassages} pasajes`
-              : `${reader.model}: no se pudo usar aquí, así que no admitió nada`}
+              : `${reader.model}: no se pudo usar aquí, así que no confirmó nada`}
         </dd>
         <dt>Redactor</dt>
         <dd>
@@ -379,7 +389,7 @@ function RunColumn({
                   >
                     {hit.path ?? hit.title}
                   </Link>
-                  <span>{hit.admitted ? "Admitido" : "No admitido"}</span>
+                  <span>{hit.admitted ? "Confirmado" : "Sin confirmar"}</span>
                   {move ? <strong>{movementLabel(move)}</strong> : null}
                 </div>
                 <p className="kb-excerpt">{hit.excerpt}</p>

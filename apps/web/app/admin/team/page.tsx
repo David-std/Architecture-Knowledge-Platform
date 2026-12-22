@@ -3,6 +3,9 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { akp, akpOptional } from "../../../lib/api";
 import { agentsByOwner } from "../../../lib/agent-owners";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import { ConfirmSubmit } from "../../components/confirm-submit";
+import { AGENT_ACTION_LABELS } from "../../agents/agent-types";
 
 type Scope = {
   spaceId: string;
@@ -218,10 +221,9 @@ export default async function TeamAdminPage({
   if (!team) {
     return (
       <main>
-        <p className="muted">Team Admin</p>
         <h1>Administración de equipo</h1>
         <div className="card">
-          Esta vista requiere permiso administrativo sin restricción de path.
+          Esta vista requiere permiso de administración sobre todo el espacio.
         </div>
       </main>
     );
@@ -285,6 +287,15 @@ export default async function TeamAdminPage({
     revalidatePath("/admin/team");
   }
 
+  const vaultName = (id: string | null | undefined) =>
+    team.vaults.find((vault) => vault.id === id)?.name ?? short(id);
+  const actionNames = (actions: readonly string[]) =>
+    actions
+      .map((action) =>
+        action === "*" ? "Todas" : (AGENT_ACTION_LABELS[action] ?? action),
+      )
+      .join(" · ") || "—";
+
   const ownerGroups = agentsByOwner(team.principalCredentials);
   const vaultMembers =
     team.vaultMemberships?.filter(
@@ -312,53 +323,55 @@ export default async function TeamAdminPage({
   return (
     <main>
       <p className="muted">
-        Scopes, identities, credentials, governance and operational context
+        Personas, agentes, credenciales y estado de cada base de conocimiento
       </p>
-      <h1>Team Admin</h1>
+      <h1>Equipo</h1>
       {query.notice ? <p className="card">{query.notice}</p> : null}
 
       <div className="kpi-compact-grid">
         <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Spaces administrables</span>
+          <span className="kpi-compact-label">Espacios que administras</span>
           <span className="kpi-compact-value">{team.spaces.length}</span>
         </section>
         <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Memberships</span>
+          <span className="kpi-compact-label">Personas</span>
           <span className="kpi-compact-value">{team.memberships.length}</span>
         </section>
         <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Principals</span>
+          <span className="kpi-compact-label">Identidades</span>
           <span className="kpi-compact-value">{team.principals.length}</span>
         </section>
         <section className="kpi-compact-card">
-          <span className="kpi-compact-label">Credentials visibles</span>
+          <span className="kpi-compact-label">Credenciales visibles</span>
           <span className="kpi-compact-value">
             {team.apiCredentials.length + team.principalCredentials.length}
           </span>
         </section>
       </div>
 
-      <h2>Scopes / spaces</h2>
+      <h2>Espacios</h2>
       <section className="card">
         {team.spaces.length ? (
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
-                <th>Space</th>
-                <th>Visibility</th>
-                <th>Vaults</th>
+                <th>Espacio</th>
+                <th>Visibilidad</th>
+                <th>Bases de conocimiento</th>
               </tr>
             </thead>
             <tbody>
               {team.spaces.map((space) => (
                 <tr key={space.id}>
-                  <td>
+                  <td data-label="Espacio">
                     <strong>{space.name}</strong>
                     <br />
                     <code>{short(space.id)}</code> · {space.slug}
                   </td>
-                  <td>{space.visibility}</td>
-                  <td>
+                  <td data-label="Visibilidad">
+                    {codeLabel(space.visibility)}
+                  </td>
+                  <td data-label="Bases de conocimiento">
                     {team.vaults
                       .filter((vault) => vault.space_id === space.id)
                       .map((vault) => (
@@ -376,35 +389,40 @@ export default async function TeamAdminPage({
             </tbody>
           </table>
         ) : (
-          <p className="muted">No unrestricted admin scopes.</p>
+          <p className="muted">No administras ningún espacio completo.</p>
         )}
       </section>
 
-      <h2>Memberships</h2>
+      <h2>Personas por espacio</h2>
       <section className="card">
-        <table>
+        <table className="stack-table">
           <thead>
             <tr>
-              <th>User</th>
-              <th>Space</th>
-              <th>Role</th>
-              <th>Path scope</th>
+              <th>Persona</th>
+              <th>Espacio</th>
+              <th>Rol</th>
+              <th>Carpetas</th>
             </tr>
           </thead>
           <tbody>
             {team.memberships.map((membership) => (
               <tr key={membership.id}>
-                <td>
+                <td data-label="Persona">
                   {membership.display_name}
                   <br />
                   <small>{membership.email}</small>
                 </td>
-                <td>
-                  <code>{short(membership.space_id)}</code>
+                <td data-label="Espacio">
+                  {team.spaces.find((space) => space.id === membership.space_id)
+                    ?.name ?? short(membership.space_id)}
                 </td>
-                <td>{membership.role}</td>
-                <td>
-                  <code>{membership.path_prefix ?? "*"}</code>
+                <td data-label="Rol">{membership.role}</td>
+                <td data-label="Carpetas">
+                  {membership.path_prefix ? (
+                    <code>{membership.path_prefix}</code>
+                  ) : (
+                    "Todas"
+                  )}
                 </td>
               </tr>
             ))}
@@ -412,38 +430,36 @@ export default async function TeamAdminPage({
         </table>
       </section>
 
-      <h2>Human / service / agent principals</h2>
+      <h2>Identidades</h2>
       <section className="card">
-        <table>
+        <table className="stack-table">
           <thead>
             <tr>
-              <th>Principal</th>
-              <th>Kind / state</th>
-              <th>Session / vault</th>
-              <th>Policy / actions</th>
+              <th>Identidad</th>
+              <th>Tipo y estado</th>
+              <th>Sesión y base</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             {team.principals.map((principal) => (
               <tr key={principal.id}>
-                <td>
+                <td data-label="Identidad">
                   {principal.display_name}
                   <br />
                   <code>{short(principal.id)}</code>
                 </td>
-                <td>
-                  <span className="badge">{principal.kind}</span>{" "}
-                  <span className="badge">{principal.state}</span>
+                <td data-label="Tipo y estado">
+                  <span className="badge">{codeLabel(principal.kind)}</span>{" "}
+                  <span className="badge">{codeLabel(principal.state)}</span>
                 </td>
-                <td>
-                  session <code>{short(principal.session_id)}</code>
+                <td data-label="Sesión y base">
+                  sesión <code>{short(principal.session_id)}</code>
                   <br />
-                  vault <code>{short(principal.vault_id)}</code>
+                  base {vaultName(principal.vault_id)}
                 </td>
-                <td>
-                  revision {principal.policy_revision}
-                  <br />
-                  <small>{principal.allowed_actions.join(" · ") || "—"}</small>
+                <td data-label="Acciones">
+                  <small>{actionNames(principal.allowed_actions)}</small>
                 </td>
               </tr>
             ))}
@@ -469,11 +485,11 @@ export default async function TeamAdminPage({
                   {group.agents.length === 1 ? "agente" : "agentes"}
                 </small>
               </h3>
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
                     <th>Agente</th>
-                    <th>Vault / sesión</th>
+                    <th>Base y sesión</th>
                     <th>Acciones</th>
                     <th>Estado</th>
                     <th>Acción</th>
@@ -482,29 +498,29 @@ export default async function TeamAdminPage({
                 <tbody>
                   {group.agents.map((agent) => (
                     <tr key={agent.id}>
-                      <td>
+                      <td data-label="Agente">
                         {agent.principalName}
                         <br />
                         <code>{short(agent.principalId)}</code>
                       </td>
-                      <td>
-                        vault <code>{short(agent.vaultId)}</code>
+                      <td data-label="Base y sesión">
+                        base {vaultName(agent.vaultId)}
                         <br />
                         sesión <code>{short(agent.sessionId)}</code>
                       </td>
-                      <td>
-                        <small>{agent.allowedActions.join(" · ") || "—"}</small>
+                      <td data-label="Acciones">
+                        <small>{actionNames(agent.allowedActions)}</small>
                       </td>
-                      <td>
+                      <td data-label="Estado">
                         <span className="badge">
                           {agent.principalState === "ACTIVE" && !agent.revokedAt
-                            ? "ACTIVO"
-                            : "REVOCADO"}
+                            ? "Activo"
+                            : "Revocado"}
                         </span>
                         <br />
-                        <small>expira {agent.expiresAt}</small>
+                        <small>expira {dateTimeLabel(agent.expiresAt)}</small>
                       </td>
-                      <td>
+                      <td data-label="Acción">
                         {!agent.revokedAt && agent.revocable ? (
                           <form action={revokeCredential}>
                             <input
@@ -517,7 +533,11 @@ export default async function TeamAdminPage({
                               name="kind"
                               value={agent.kind}
                             />
-                            <button type="submit">Revocar agente</button>
+                            <ConfirmSubmit
+                              label="Revocar agente"
+                              question={`¿Revocar «${agent.principalName}»? Dejará de funcionar al momento y no se puede deshacer.`}
+                              confirmLabel="Sí, revocar"
+                            />
                           </form>
                         ) : (
                           <span className="muted">—</span>
@@ -536,14 +556,14 @@ export default async function TeamAdminPage({
 
       {selected ? (
         <>
-          <h2>Acceso al vault · {selected.name}</h2>
+          <h2>Acceso a la base · {selected.name}</h2>
           <section className="card">
             <p className="muted">
               Reducir el rol de un miembro reduce a sus agentes en la siguiente
               petición; quitarle el acceso revoca sus agentes en este vault.
             </p>
             {vaultMembers.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
                     <th>Miembro</th>
@@ -555,13 +575,13 @@ export default async function TeamAdminPage({
                 <tbody>
                   {vaultMembers.map((membership) => (
                     <tr key={membership.id}>
-                      <td>
+                      <td data-label="Miembro">
                         {membership.display_name}
                         <br />
                         <small>{membership.email}</small>
                       </td>
-                      <td>
-                        {membership.enabled ? membership.role : "SIN ACCESO"}
+                      <td data-label="Rol">
+                        {membership.enabled ? membership.role : "Sin acceso"}
                         {membership.path_prefix ? (
                           <>
                             <br />
@@ -569,14 +589,14 @@ export default async function TeamAdminPage({
                           </>
                         ) : null}
                       </td>
-                      <td>
+                      <td data-label="Permisos">
                         <small>
                           {membership.enabled
                             ? membership.permissions.join(" · ") || "—"
                             : "—"}
                         </small>
                       </td>
-                      <td>
+                      <td data-label="Cambiar acceso">
                         <form action={changeVaultMemberAccess}>
                           <input
                             type="hidden"
@@ -615,7 +635,11 @@ export default async function TeamAdminPage({
                               value={membership.user_id}
                             />
                             <input type="hidden" name="action" value="remove" />
-                            <button type="submit">Quitar del vault</button>
+                            <ConfirmSubmit
+                              label="Quitar acceso"
+                              question={`¿Quitar a ${membership.display_name} el acceso a ${selected.name}? Sus agentes en esta base quedan revocados.`}
+                              confirmLabel="Sí, quitar"
+                            />
                           </form>
                         ) : null}
                       </td>
@@ -639,11 +663,11 @@ export default async function TeamAdminPage({
           exceden el alcance visible se recortan a ese alcance y no se pueden
           revocar aquí.
         </p>
-        <table>
+        <table className="stack-table">
           <thead>
             <tr>
               <th>Credencial</th>
-              <th>Propietario / principal</th>
+              <th>Propietario</th>
               <th>Alcances visibles</th>
               <th>Ciclo de vida</th>
               <th>Acción</th>
@@ -653,14 +677,14 @@ export default async function TeamAdminPage({
             {[...team.apiCredentials, ...team.principalCredentials].map(
               (credential) => (
                 <tr key={credential.id}>
-                  <td>
-                    <span className="badge">{credential.kind}</span>
+                  <td data-label="Credencial">
+                    <span className="badge">{codeLabel(credential.kind)}</span>
                     <br />
                     {credential.label}
                     <br />
                     <code>{short(credential.id)}</code>
                   </td>
-                  <td>
+                  <td data-label="Propietario">
                     {"principalName" in credential
                       ? credential.principalName
                       : credential.displayName}
@@ -673,25 +697,29 @@ export default async function TeamAdminPage({
                       )}
                     </code>
                   </td>
-                  <td>
+                  <td data-label="Alcances visibles">
                     <small>{scopeLabel(credential.scopes)}</small>
                   </td>
-                  <td>
+                  <td data-label="Ciclo de vida">
                     {credential.revokedAt ? (
-                      <span className="badge">REVOKED</span>
+                      <span className="badge">Revocada</span>
                     ) : (
-                      <span className="badge">ACTIVE</span>
+                      <span className="badge">Activa</span>
                     )}
                     <br />
-                    <small>expira {credential.expiresAt ?? "—"}</small>
+                    <small>
+                      {credential.expiresAt
+                        ? `expira ${dateTimeLabel(credential.expiresAt)}`
+                        : "sin caducidad"}
+                    </small>
                     {credential.crossScope ? (
                       <>
                         <br />
-                        <small>CROSS_SCOPE</small>
+                        <small>También sirve en otros espacios</small>
                       </>
                     ) : null}
                   </td>
-                  <td>
+                  <td data-label="Acción">
                     {!credential.revokedAt && credential.revocable ? (
                       <form action={revokeCredential}>
                         <input
@@ -704,15 +732,21 @@ export default async function TeamAdminPage({
                           name="kind"
                           value={credential.kind}
                         />
-                        <button type="submit">
-                          {"principalId" in credential
-                            ? "Revocar agente"
-                            : "Revocar token"}
-                        </button>
+                        <ConfirmSubmit
+                          label={
+                            "principalId" in credential
+                              ? "Revocar agente"
+                              : "Revocar token"
+                          }
+                          question={`¿Revocar «${credential.label}»? Dejará de funcionar al momento y no se puede deshacer.`}
+                          confirmLabel="Sí, revocar"
+                        />
                       </form>
                     ) : (
                       <span className="muted">
-                        No revocable en este alcance
+                        {credential.revokedAt
+                          ? "Ya revocada"
+                          : "No revocable en este alcance"}
                       </span>
                     )}
                   </td>
@@ -725,22 +759,22 @@ export default async function TeamAdminPage({
 
       {selected && home && health && profiles && federation ? (
         <>
-          <h2>Governance · {selected.name}</h2>
+          <h2>Gobierno · {selected.name}</h2>
           <div className="grid">
             <section className="card">
-              <h3>Promotion queue</h3>
+              <h3>Revisiones pendientes</h3>
               <p className="metric">{pendingReviews.length}</p>
               {pendingReviews.slice(0, 5).map((review) => (
                 <p key={review.id}>
                   <Link href={`/reviews/${review.id}`}>
-                    {short(review.id)} · {review.status}
+                    {short(review.id)} · {codeLabel(review.status)}
                   </Link>
                 </p>
               ))}
             </section>
 
             <section className="card">
-              <h3>Active KnowledgeProfile</h3>
+              <h3>Perfil de conocimiento activo</h3>
               <p className="metric">{profiles.active.version}</p>
               <p>
                 {profiles.active.profileId} · {profiles.active.source}
@@ -748,155 +782,167 @@ export default async function TeamAdminPage({
                 <code>{short(profiles.active.profileHash)}</code>
               </p>
               <Link href={`/admin/profiles?vaultId=${selected.id}`}>
-                Open profile governance
+                Ver los perfiles
               </Link>
             </section>
 
             <section className="card">
-              <h3>Federation peers</h3>
+              <h3>Nodos conectados</h3>
               <p className="metric">{federation.peers.length}</p>
-              <p className="muted">{federation.boundary}</p>
+              <p className="muted">
+                Otros nodos AKP que esta base puede consultar.
+              </p>
             </section>
           </div>
 
-          <h2>Federation peers</h2>
+          <h2>Nodos conectados</h2>
           <section className="card">
             {federation.peers.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Peer</th>
-                    <th>Trust</th>
-                    <th>Discovery</th>
-                    <th>Revision / last seen</th>
+                    <th>Nodo</th>
+                    <th>Confianza</th>
+                    <th>Conexión</th>
+                    <th>Versión y último contacto</th>
                   </tr>
                 </thead>
                 <tbody>
                   {federation.peers.map((peer) => (
                     <tr key={peer.id}>
-                      <td>
+                      <td data-label="Nodo">
                         {peer.displayName}
                         <br />
                         <code>{peer.peerKey}</code>
                       </td>
-                      <td>{peer.trustState}</td>
-                      <td>{peer.discoveryMode}</td>
-                      <td>
+                      <td data-label="Confianza">{peer.trustState}</td>
+                      <td data-label="Conexión">{peer.discoveryMode}</td>
+                      <td data-label="Versión y último contacto">
                         <code>{short(peer.revision)}</code>
                         <br />
-                        <small>{peer.lastSeenAt ?? "—"}</small>
+                        <small>{dateTimeLabel(peer.lastSeenAt)}</small>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No federation peers.</p>
+              <p className="muted">No hay nodos conectados.</p>
             )}
           </section>
 
-          <h2>Connector status</h2>
+          <h2>Conectores</h2>
           <section className="card">
             {connectors.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Connector</th>
-                    <th>State</th>
-                    <th>Checkpoint</th>
-                    <th>Pending / gaps / ACL</th>
-                    <th>Last event</th>
+                    <th>Conector</th>
+                    <th>Estado</th>
+                    <th>Último punto aplicado</th>
+                    <th>Pendientes, perdidos y permisos dudosos</th>
+                    <th>Último evento</th>
                   </tr>
                 </thead>
                 <tbody>
                   {connectors.map((connector) => (
                     <tr key={connector.id}>
-                      <td>
+                      <td data-label="Conector">
                         {connector.connector_key}
                         <br />
                         <small>{connector.source_system}</small>
                       </td>
-                      <td>{connector.state}</td>
-                      <td>{String(connector.applied_sequence)}</td>
-                      <td>
+                      <td data-label="Estado">{codeLabel(connector.state)}</td>
+                      <td data-label="Último punto aplicado">
+                        {String(connector.applied_sequence)}
+                      </td>
+                      <td data-label="Pendientes, perdidos y permisos dudosos">
                         {connector.pending_events} / {connector.gap_events} /{" "}
                         {connector.uncertain_acl_objects}
                       </td>
-                      <td>{connector.last_event_at ?? "—"}</td>
+                      <td data-label="Último evento">
+                        {dateTimeLabel(connector.last_event_at)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No connectors for this vault.</p>
+              <p className="muted">Esta base no tiene conectores.</p>
             )}
           </section>
 
-          <h2>Context revision health</h2>
+          <h2>Sesiones activas</h2>
           <section className="card">
             {sessions.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Session</th>
-                    <th>Pinned revision</th>
-                    <th>Pinned at</th>
-                    <th>Updated</th>
+                    <th>Sesión</th>
+                    <th>Versión fijada</th>
+                    <th>Fijada el</th>
+                    <th>Actualizada</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sessions.map((session) => (
                     <tr key={session.id}>
-                      <td>
+                      <td data-label="Sesión">
                         <Link href={`/sessions/${session.id}`}>
                           {session.purpose}
                         </Link>
                       </td>
-                      <td>
+                      <td data-label="Versión fijada">
                         <code>{short(session.revision_set_hash)}</code>
                       </td>
-                      <td>{session.pinned_at ?? "LEGACY_UNPINNED"}</td>
-                      <td>{session.updated_at}</td>
+                      <td data-label="Fijada el">
+                        {session.pinned_at
+                          ? dateTimeLabel(session.pinned_at)
+                          : "Sin fijar"}
+                      </td>
+                      <td data-label="Actualizada">
+                        {dateTimeLabel(session.updated_at)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No active sessions.</p>
+              <p className="muted">No hay sesiones activas.</p>
             )}
           </section>
 
-          <h2>Graph / index revisions</h2>
+          <h2>Versiones de los índices</h2>
           <section className="card">
             {indexes.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Status</th>
-                    <th>Corpus</th>
-                    <th>Lexical</th>
-                    <th>Vector</th>
-                    <th>Graph</th>
-                    <th>Context</th>
+                    <th>Estado</th>
+                    <th>Documentos</th>
+                    <th>Palabras</th>
+                    <th>Semántico</th>
+                    <th>Grafo</th>
+                    <th>Contexto</th>
                   </tr>
                 </thead>
                 <tbody>
                   {indexes.map((index) => (
                     <tr key={index.vault_id}>
-                      <td>{index.status}</td>
-                      <td>
+                      <td data-label="Estado">{codeLabel(index.status)}</td>
+                      <td data-label="Documentos">
                         <code>{short(index.corpus_revision)}</code>
                       </td>
-                      <td>
+                      <td data-label="Palabras">
                         <code>{short(index.lexical_revision)}</code>
                       </td>
-                      <td>
+                      <td data-label="Semántico">
                         <code>{short(index.vector_revision)}</code>
                       </td>
-                      <td>
+                      <td data-label="Grafo">
                         <code>{short(index.graph_revision)}</code>
                       </td>
-                      <td>
+                      <td data-label="Contexto">
                         <code>{short(index.context_pack_revision)}</code>
                       </td>
                     </tr>
@@ -904,46 +950,48 @@ export default async function TeamAdminPage({
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No index revision state.</p>
+              <p className="muted">Esta base todavía no está indexada.</p>
             )}
           </section>
 
           <h2>Hallazgos de los controles de calidad</h2>
           <section className="card">
             {findings.length ? (
-              <table>
+              <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Severity</th>
-                    <th>Detector</th>
-                    <th>Code</th>
-                    <th>Finding</th>
-                    <th>Last seen</th>
+                    <th>Gravedad</th>
+                    <th>Comprobación</th>
+                    <th>Código</th>
+                    <th>Hallazgo</th>
+                    <th>Visto por última vez</th>
                   </tr>
                 </thead>
                 <tbody>
                   {findings.map((finding) => (
                     <tr key={finding.id}>
-                      <td>{finding.severity}</td>
-                      <td>{finding.detector}</td>
-                      <td>
+                      <td data-label="Gravedad">
+                        {codeLabel(finding.severity)}
+                      </td>
+                      <td data-label="Comprobación">{finding.detector}</td>
+                      <td data-label="Código">
                         <code>{finding.code}</code>
                       </td>
-                      <td>{finding.summary}</td>
-                      <td>{finding.last_seen_at}</td>
+                      <td data-label="Hallazgo">{finding.summary}</td>
+                      <td data-label="Visto por última vez">
+                        {dateTimeLabel(finding.last_seen_at)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No open assurance findings.</p>
+              <p className="muted">No hay hallazgos abiertos.</p>
             )}
           </section>
         </>
       ) : (
-        <p className="card">
-          No authorized vault is available for operational governance panels.
-        </p>
+        <p className="card">No administras ninguna base de conocimiento.</p>
       )}
     </main>
   );
