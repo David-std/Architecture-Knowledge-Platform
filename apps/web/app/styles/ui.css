@@ -646,8 +646,7 @@ button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
-.button-primary,
-.action-button-primary {
+.button-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -660,8 +659,7 @@ button:disabled {
   font-size: 0.875rem;
   font-weight: 600;
 }
-.button-primary:hover,
-.action-button-primary:hover {
+.button-primary:hover {
   border-color: var(--primary-hover);
   background: var(--primary-hover);
   color: #ffffff;
@@ -815,11 +813,6 @@ td:last-child {
 .grid > * {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.badge {
-  color: var(--text-secondary);
-  font-size: var(--type-small);
-  font-weight: 600;
 }
 
 @media (max-width: 1100px) {
