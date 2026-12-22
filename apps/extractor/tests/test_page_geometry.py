@@ -111,6 +111,24 @@ def test_text_layer_pdf_units_carry_one_box_per_line_on_their_page(tmp_path: Pat
     assert len(on_first.locator.page_boxes) == 1
 
 
+def test_page_level_transform_of_a_browser_pdf_places_the_boxes(tmp_path: Path) -> None:
+    source = tmp_path / "browser.pdf"
+    # Browsers print with a page-wide scale and vertical flip before any q or BT.
+    source.write_bytes(
+        _pdf(
+            ".5 0 0 -.5 0 792 cm q 1 0 0 1 0 0 cm "
+            "BT /F1 24 Tf 1 0 0 -1 144 304 Tm (Printed from a browser.) Tj ET Q"
+        )
+    )
+    artifact = DeterministicTextAdapter().extract(_request(source, "application/pdf"))
+
+    (box,) = artifact.paragraphs[0].locator.page_boxes
+    # 144 and 304 page units at half scale: 72 pt from the left, 152 pt from the top.
+    assert box.x == pytest.approx(72 / PAGE_WIDTH, abs=1e-3)
+    assert box.y < 152 / PAGE_HEIGHT < box.y + box.height
+    assert box.height == pytest.approx(12 * 1.15 / PAGE_HEIGHT, abs=1e-3)
+
+
 def test_unit_text_absent_from_the_text_layer_gets_no_box() -> None:
     line = TextLine(text="Retrypolicy", box=PageBox(x=0.1, y=0.1, width=0.2, height=0.02))
     body = TextLine(text="Bodytext", box=PageBox(x=0.1, y=0.2, width=0.2, height=0.02))

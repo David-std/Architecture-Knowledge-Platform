@@ -67,6 +67,21 @@ function summary(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** The review rule in words; its hashes stay in the technical JSON below. */
+function policyText(policy: Record<string, unknown> | undefined): string {
+  if (!policy) return "No reportada";
+  const minimum = Number(policy.minimumApprovals ?? 0);
+  const roles = Array.isArray(policy.allowedRoles)
+    ? policy.allowedRoles.map(String).join(", ")
+    : "";
+  const needed = !policy.required
+    ? "No exige aprobación"
+    : minimum === 1
+      ? "Exige 1 aprobación"
+      : `Exige ${minimum} aprobaciones`;
+  return roles ? `${needed}. Pueden aprobar: ${roles}.` : `${needed}.`;
+}
+
 function locatorSummary(value: unknown): string {
   const locator = asRecord(value);
   const parts = [
@@ -259,7 +274,7 @@ export default async function ReviewPage({
         <div className="grid">
           <div>
             <span className="muted">Política</span>
-            <p>{summary(review.reviewPolicy ?? "No reportada")}</p>
+            <p>{policyText(review.reviewPolicy)}</p>
           </div>
           <div>
             <span className="muted">Aprobaciones</span>
@@ -270,9 +285,11 @@ export default async function ReviewPage({
             </p>
             {review.approvalProgress ? (
               <small>
-                round {review.approvalProgress.reviewRound} · remaining{" "}
+                Ronda {review.approvalProgress.reviewRound} · faltan{" "}
                 {review.approvalProgress.remainingApprovals} ·{" "}
-                {review.approvalProgress.pinned ? "pinned" : "dynamic"}
+                {review.approvalProgress.pinned
+                  ? "reglas fijadas al abrir la revisión"
+                  : "reglas vigentes ahora"}
               </small>
             ) : null}
           </div>

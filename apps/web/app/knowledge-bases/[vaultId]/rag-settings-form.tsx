@@ -435,7 +435,7 @@ export function RagSettingsForm({
                 "Subir los que confirma y bajar los que descarta",
               ],
             ],
-            "Sin medir: todavía no se sabe si ordenar así mejora los resultados.",
+            "Medido: con un modelo potente, subir los pasajes confirmados acierta más a la primera; con uno local de 7B la mejora es menor.",
           )}
         </fieldset>
 

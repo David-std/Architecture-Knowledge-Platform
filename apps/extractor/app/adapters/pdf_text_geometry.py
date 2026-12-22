@@ -61,6 +61,9 @@ def _text_groups(page: Any) -> list[dict[str, Any]]:
             groups.extend(dict(group) for group in found)
         elif operator == b"Tf":
             state.set_font(resolve_font(fonts, operands[0]), operands[1])
+        elif operator == b"cm":
+            # Browsers scale and flip the whole page before the first q or BT.
+            state.add_cm(*operands)
         else:
             state.set_state_param(operator, operands)
     return groups

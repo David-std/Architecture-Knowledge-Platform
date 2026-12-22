@@ -110,7 +110,9 @@ describe("RagSettingsForm", () => {
 
   it("says what is unmeasured and what this deployment cannot run", () => {
     const html = form({});
-    expect(html).toContain("Sin medir: todavía no se sabe si ordenar así");
+    expect(html).toContain(
+      "Medido: con un modelo potente, subir los pasajes confirmados",
+    );
     expect(html).toContain("no tiene reordenador cargado");
     expect(html).toContain("no tiene traductor de preguntas");
   });

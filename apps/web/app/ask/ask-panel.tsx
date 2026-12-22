@@ -135,7 +135,8 @@ export function AskPanel({
           </label>
           <small id="ask-mode-help">
             Panorama general responde desde los temas de la base y sus pasajes;
-            cita siempre los pasajes. Sin medir.
+            cita siempre los pasajes. En las pruebas dejó sin responder casi la
+            mitad de las preguntas.
           </small>
         </fieldset>
         <div className="ask-controls">

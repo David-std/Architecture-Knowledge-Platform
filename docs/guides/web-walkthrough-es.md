@@ -91,7 +91,7 @@ La correspondencia entre cada paso, su página y la evidencia automática está 
 3. En **Políticas del equipo** (`/admin/team-policies`), elige la base de conocimiento y busca, en «Revisiones», las dos reglas de autoaprobación:
    - «Un agente aprueba propuestas de su propio lado» muestra una advertencia.
    - «Una persona aprueba sus propias propuestas» está en «Permitir (por defecto)» y explica qué pasa antes de denegarla.
-   - Cambia la primera a **Denegar**, guarda y comprueba que el ajuste actual pasa a «Denegar». Pulsa **Volver al valor por defecto** para dejarla como estaba.
+   - La primera viene en «Denegar (por defecto)». Cámbiala a **Permitir**, guarda y comprueba que el ajuste actual pasa a «Permitir». Pulsa **Volver al valor por defecto** para dejarla como estaba.
 4. En **Equipo** (`/admin/team`), localiza la credencial de un agente en «Credenciales y revocación» y pulsa **Revocar agente**.
    - La fila pasa a `REVOKED`. Cualquier llamada con el token de ese agente a la API responde 401 o 403.
 5. Reduce la ventana del navegador al ancho de un teléfono (unos 320 px) y recorre Inicio, Revisiones y Políticas del equipo.
