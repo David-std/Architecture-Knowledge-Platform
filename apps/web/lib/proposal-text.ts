@@ -240,6 +240,31 @@ export function readDocument(source: string): ProposalDocument {
   return { fields, blocks };
 }
 
+/**
+ * Rejoins a sentence the page's width broke in two: a line that does not end
+ * a sentence, followed by one that starts in lower case. For display only.
+ */
+export function joinBrokenLines(text: string): string {
+  return text.replace(/([^\s.:;!?])[ \t]*\n(?=\p{Ll})/gu, "$1 ");
+}
+
+export interface ExtractPage {
+  /** Page of the original, when the extractor recorded it. */
+  page: string | null;
+  blocks: TextBlock[];
+}
+
+/** The text read from a document, one entry per page of the original. */
+export function extractPages(blocks: readonly TextBlock[]): ExtractPage[] {
+  const pages: ExtractPage[] = [];
+  for (const block of blocks) {
+    if (block.kind === "page") pages.push({ page: block.text, blocks: [] });
+    else if (pages.length) pages.at(-1)!.blocks.push(block);
+    else pages.push({ page: null, blocks: [block] });
+  }
+  return pages;
+}
+
 const POSITION =
   /^akp-locator: (?:(?:page|slide|table|row|column|line)=\d+(?:; |$))+$/u;
 

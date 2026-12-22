@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractPages,
+  joinBrokenLines,
   generatedClosing,
   changeCounts,
   generatedProvenance,
@@ -165,5 +167,31 @@ describe("marks that ingestion writes", () => {
     expect(
       generatedClosing(readDocument(`Text\n\n${note} Except this.`).blocks),
     ).toBe(-1);
+  });
+});
+
+describe("text read from an original", () => {
+  it("rejoins only sentences broken by the width of the page", () => {
+    expect(
+      joinBrokenLines("que un receptor no\naceptó.\nRegla general\nCada vez"),
+    ).toBe("que un receptor no aceptó.\nRegla general\nCada vez");
+    expect(joinBrokenLines("Fin.\notra cosa")).toBe("Fin.\notra cosa");
+  });
+
+  it("keeps pages apart, the empty ones too", () => {
+    const { blocks } = readDocument(
+      "Antes\n\n<!-- akp-locator: page=1 -->\nA\n\n<!-- akp-locator: page=2 -->\n<!-- akp-locator: page=3 -->\nC",
+    );
+    expect(
+      extractPages(blocks).map(({ page, blocks: inside }) => [
+        page,
+        inside.length,
+      ]),
+    ).toEqual([
+      [null, 1],
+      ["1", 1],
+      ["2", 0],
+      ["3", 1],
+    ]);
   });
 });

@@ -1134,12 +1134,42 @@ td .cell-note,
 }
 .excerpt {
   margin: 0;
-  padding: 2px 0 2px 18px;
-  border-left: 2px solid var(--border-hover);
-  color: var(--text-secondary);
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--text);
   font-size: 0.9063rem;
   line-height: 1.65;
   overflow-wrap: anywhere;
+}
+/* Text read from an original: one sheet per page, its number outside. */
+.extract {
+  margin-top: 26px;
+}
+.proposal-text .extract + p {
+  margin-top: 20px;
+}
+.extract h4 {
+  margin: 0;
+}
+.extract-page {
+  margin-top: 16px;
+}
+.extract-page > p:first-child {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.extract-page > div {
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.extract-page > div > :first-child {
+  margin-top: 0;
+}
+.extract-page > div > :last-child {
+  margin-bottom: 0;
 }
 .excerpt p,
 .excerpt ul {

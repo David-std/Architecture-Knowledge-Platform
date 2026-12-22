@@ -1,8 +1,10 @@
 import { Fragment, type ReactNode } from "react";
 import {
   changeCounts,
+  extractPages,
   generatedClosing,
   generatedProvenance,
+  joinBrokenLines,
   inlineParts,
   newDocumentText,
   readDocument,
@@ -72,7 +74,7 @@ function Block({ block }: { block: TextBlock }): ReactNode {
     case "paragraph":
       return (
         <p>
-          <Inline text={block.text} />
+          <Inline text={joinBrokenLines(block.text)} />
         </p>
       );
   }
@@ -80,6 +82,42 @@ function Block({ block }: { block: TextBlock }): ReactNode {
 
 function Blocks({ blocks }: { blocks: TextBlock[] }) {
   return blocks.map((block, index) => <Block key={index} block={block} />);
+}
+
+const PAGES_AT_FIRST = 6;
+
+/** What was read from the original, set apart from what AKP wrote. */
+function Extract({ blocks }: { blocks: TextBlock[] }) {
+  const pages = extractPages(blocks).map(({ page, blocks: inside }, index) => (
+    <section
+      className="extract-page"
+      key={index}
+      aria-label={page ? `Página ${page} del original` : "Texto del original"}
+    >
+      {page ? <p>Página {page}</p> : null}
+      <div>
+        {inside.length ? (
+          <Blocks blocks={inside} />
+        ) : (
+          <p className="muted">No se leyó texto en esta página.</p>
+        )}
+      </div>
+    </section>
+  ));
+  return (
+    <div className="extract">
+      <h4>Texto leído del original</h4>
+      {pages.slice(0, PAGES_AT_FIRST)}
+      {pages.length > PAGES_AT_FIRST ? (
+        <details>
+          <summary>
+            Ver las {pages.length - PAGES_AT_FIRST} páginas restantes
+          </summary>
+          {pages.slice(PAGES_AT_FIRST)}
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 function NewDocument({ blocks }: { blocks: TextBlock[] }) {
@@ -90,6 +128,10 @@ function NewDocument({ blocks }: { blocks: TextBlock[] }) {
     system ? system.to : 0,
     closing < 0 ? undefined : closing,
   );
+  // After the provenance, ingestion opens the text it read with a heading.
+  const first = text[0];
+  const extracted =
+    system && first?.kind === "heading" && first.text === "Machine extract";
   const rest = text.slice(BLOCKS_AT_FIRST);
   return (
     <div className="proposal-text">
@@ -100,8 +142,12 @@ function NewDocument({ blocks }: { blocks: TextBlock[] }) {
           <Blocks blocks={blocks.slice(system.from + 1, system.to)} />
         </details>
       ) : null}
-      <Blocks blocks={text.slice(0, BLOCKS_AT_FIRST)} />
-      {rest.length ? (
+      {extracted ? (
+        <Extract blocks={text.slice(1)} />
+      ) : (
+        <Blocks blocks={text.slice(0, BLOCKS_AT_FIRST)} />
+      )}
+      {!extracted && rest.length ? (
         <details>
           <summary>Ver el resto del documento</summary>
           <Blocks blocks={rest} />

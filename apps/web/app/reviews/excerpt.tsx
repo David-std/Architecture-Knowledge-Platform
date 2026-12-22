@@ -1,5 +1,6 @@
 import { akpOptional } from "../../lib/api";
 import { proposalExcerpt } from "../../lib/proposal-excerpt";
+import { joinBrokenLines } from "../../lib/proposal-text";
 
 /** The opening of a proposed document, read from the proposal itself. */
 export async function ProposalExcerpt({
@@ -34,7 +35,7 @@ export async function ProposalExcerpt({
             ))}
           </ul>
         ) : "text" in block ? (
-          <p key={index}>{block.text}</p>
+          <p key={index}>{joinBrokenLines(block.text)}</p>
         ) : null,
       )}
       {excerpt.more ? <p className="muted">El texto continúa.</p> : null}
