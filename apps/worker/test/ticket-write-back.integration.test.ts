@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SourceConnectorObject, SourceConnectorPort } from "@akp/domain";
 import {
+  TICKET_WRITE_ACTIONS,
+  resolveTicketActionSettings,
+  ticketActionSupported,
+} from "@akp/contracts";
+import {
   Postgres,
   appendWorkspaceEvent,
   claimWorkspaceWork,
@@ -13,7 +18,7 @@ import {
   listTicketWriteIntents,
   registerSourceConnector,
   updateWorkspaceWorkContext,
-  upsertTicketWritePolicy,
+  upsertTeamGovernancePolicy,
   type OutboxEventRecord,
   type TicketWriteIntentRecord,
 } from "@akp/postgres";
@@ -31,6 +36,12 @@ const JIRA = "https://sandbox.atlassian.net";
 const READ_REF = "AKP_TEST_JIRA_READ_TOKEN";
 const WRITE_REF = "AKP_TEST_JIRA_WRITE_TOKEN";
 const environment = { [WRITE_REF]: "writer@example.test:write-secret" };
+const WRITE_SETTINGS = {
+  actionSettings: resolveTicketActionSettings("jira", null),
+  supportedActions: TICKET_WRITE_ACTIONS.filter((action) =>
+    ticketActionSupported(action, "jira"),
+  ),
+};
 const WRITE_AUTHORIZATION = `Basic ${Buffer.from(environment[WRITE_REF]).toString("base64")}`;
 
 type FakeIssue = {
@@ -374,7 +385,7 @@ describeDb("governed ticket write-back on Postgres", () => {
       vaultId,
     ]);
     await db.pool.query(
-      "delete from ticket_write_back_policies where vault_id=$1",
+      "delete from team_governance_policies where vault_id=$1",
       [vaultId],
     );
     await db.pool.query("delete from external_object_refs where vault_id=$1", [
@@ -393,6 +404,7 @@ describeDb("governed ticket write-back on Postgres", () => {
   it("keeps write-back off by default and requires a separate write credential", async () => {
     await expect(
       configureTicketWriteBack(db, {
+        ...WRITE_SETTINGS,
         connectorId,
         enabled: true,
         mode: "LIVE",
@@ -424,6 +436,7 @@ describeDb("governed ticket write-back on Postgres", () => {
     expect(await intentsFor(work.sessionId)).toEqual([]);
 
     const enabled = await configureTicketWriteBack(db, {
+      ...WRITE_SETTINGS,
       connectorId,
       enabled: true,
       mode: "LIVE",
@@ -438,25 +451,14 @@ describeDb("governed ticket write-back on Postgres", () => {
       [connectorId],
     );
     expect(registration.rows[0]?.credential_ref).toBe(READ_REF);
-    await expect(
-      upsertTicketWritePolicy(db, {
-        spaceId,
-        vaultId,
-        agentPrincipalId: null,
-        actionType: "CLOSE",
-        decision: "ALLOW",
-        actorUserId: operator,
-        actorPrincipalId: operatorPrincipalId,
-      }),
-    ).rejects.toMatchObject({ code: "TICKET_CLOSE_REQUIRES_APPROVAL" });
   });
 
   it("runs claim → transition, handoff → comment and completion → approval → close", async () => {
-    await upsertTicketWritePolicy(db, {
+    await upsertTeamGovernancePolicy(db, {
       spaceId,
       vaultId,
       agentPrincipalId: null,
-      actionType: "TRANSITION",
+      action: "TRANSITION",
       decision: "ALLOW",
       actorUserId: operator,
       actorPrincipalId: operatorPrincipalId,
@@ -632,7 +634,7 @@ describeDb("governed ticket write-back on Postgres", () => {
         "update ticket_write_intents set status='READY' where id=$1",
         [close.id],
       ),
-    ).rejects.toThrow(/close_requires_decision/u);
+    ).rejects.toThrow(/approval_requires_decision/u);
     expect(await execute()).toMatchObject({ leased: 0 });
     expect(issue.status).toBe("In Progress");
 
@@ -721,6 +723,7 @@ describeDb("governed ticket write-back on Postgres", () => {
 
   it("shows the exact request without sending it in dry-run mode", async () => {
     await configureTicketWriteBack(db, {
+      ...WRITE_SETTINGS,
       connectorId,
       enabled: true,
       mode: "DRY_RUN",
@@ -765,6 +768,7 @@ describeDb("governed ticket write-back on Postgres", () => {
 
   it("denies an unverified completion and stops writes when write-back is disabled", async () => {
     await configureTicketWriteBack(db, {
+      ...WRITE_SETTINGS,
       connectorId,
       enabled: true,
       mode: "LIVE",
@@ -782,11 +786,11 @@ describeDb("governed ticket write-back on Postgres", () => {
       summary: "Fourth ticket",
     };
     const work = await workSession("10004", issue);
-    await upsertTicketWritePolicy(db, {
+    await upsertTeamGovernancePolicy(db, {
       spaceId,
       vaultId,
       agentPrincipalId: work.agentA,
-      actionType: "TRANSITION",
+      action: "TRANSITION",
       decision: "DENY",
       actorUserId: operator,
       actorPrincipalId: operatorPrincipalId,
@@ -837,6 +841,7 @@ describeDb("governed ticket write-back on Postgres", () => {
     });
     await deliver(other.sessionId);
     const disabled = await configureTicketWriteBack(db, {
+      ...WRITE_SETTINGS,
       connectorId,
       enabled: false,
       mode: "LIVE",

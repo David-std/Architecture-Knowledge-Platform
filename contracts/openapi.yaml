@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Architecture Knowledge Platform API
-  version: 0.6.0
+  version: 0.11.0
   x-akp-write-idempotency: >
     Mutating POST operations accept Idempotency-Key and MCP write tools require
     it. The sign-in routes (POST /v1/auth/sign-in/password and the OIDC
@@ -563,6 +563,8 @@ paths:
                   properties:
                     decidedKinds:
                       { $ref: "#/components/schemas/DecidedKindsFilter" }
+                    settingsTest:
+                      { $ref: "#/components/schemas/RetrievalSettingsTest" }
       responses:
         "200":
           description: Retrieval plan, active channels, index revisions and ranked hits
@@ -603,10 +605,12 @@ paths:
                     type: array
                     items: { type: string }
                   fusion: { $ref: "#/components/schemas/HybridFusion" }
+                  settingsTest:
+                    { $ref: "#/components/schemas/RetrievalSettingsTestReport" }
                   correctiveRetrieval:
                     type: object
                     description: >-
-                      Present when AKP_QUERY_TRANSFORM_MODE=on-weak-retrieval
+                      Present when the transformer runs only on weak retrieval
                       and the original query admitted nothing, so Search ran
                       a second pass with the configured query transformer.
                       supported reports whether that pass admitted evidence.
@@ -735,6 +739,20 @@ paths:
                     8601 time or managed Git commit; quotes are checked against,
                     and cite, that revision, and the response reports it
                     under asOf (ADR 0007).
+                mode:
+                  type: string
+                  enum: [STANDARD, OVERVIEW]
+                  default: STANDARD
+                  description: >-
+                    STANDARD answers from the top-ranked passages. OVERVIEW
+                    (beta) answers from the supporting passages of the
+                    knowledge base's theme reports that the question's hits
+                    touch, or of every broad theme when they touch none.
+                    Statements cite those passages, never a report. A report
+                    statement is used only when the caller can read every
+                    passage that supports it. OVERVIEW is never chosen
+                    automatically and never falls back to STANDARD: when it
+                    cannot run, status is OVERVIEW_UNAVAILABLE with a reason.
       responses:
         "200":
           description: Cited answer, abstention or no candidates
@@ -746,8 +764,62 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum: [ANSWERED, ABSTAINED, NO_CANDIDATES, WRITER_REJECTED]
-                  reason: { type: string }
+                    enum:
+                      [
+                        ANSWERED,
+                        ABSTAINED,
+                        NO_CANDIDATES,
+                        WRITER_REJECTED,
+                        OVERVIEW_UNAVAILABLE,
+                      ]
+                  reason:
+                    type: string
+                    description: >-
+                      For WRITER_REJECTED, why the Writer's output was
+                      rejected. For OVERVIEW_UNAVAILABLE one of
+                      OVERVIEW_DISABLED, OVERVIEW_NEEDS_ONE_KNOWLEDGE_BASE,
+                      OVERVIEW_AS_OF_UNSUPPORTED, OVERVIEW_THEMES_NOT_BUILT,
+                      OVERVIEW_THEMES_STALE, OVERVIEW_NO_REPORTS or
+                      OVERVIEW_NOTHING_READABLE.
+                  message:
+                    type: string
+                    description: >-
+                      With OVERVIEW_UNAVAILABLE, the reason in the request
+                      language, offering the STANDARD mode.
+                  alternativeMode: { type: string, enum: [STANDARD] }
+                  mode: { type: string, enum: [STANDARD, OVERVIEW] }
+                  overview:
+                    type: object
+                    description: >-
+                      With an OVERVIEW answer: the themes it read, whether it
+                      covered all of them and all of their statements, and a
+                      sentence saying so in the request language. A title is
+                      null when part of the theme's report was withheld from
+                      the caller.
+                    required: [selection, coverage, themes, themesNotRead, note]
+                    properties:
+                      selection: { type: string, enum: [MATCHED, ALL_BROAD] }
+                      coverage: { type: string, enum: [ALL, PARTIAL] }
+                      themesNotRead: { type: integer, minimum: 0 }
+                      note: { type: string }
+                      themes:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            [
+                              themeKey,
+                              level,
+                              title,
+                              statementsUsed,
+                              statementsWithheld,
+                            ]
+                          properties:
+                            themeKey: { type: string }
+                            level: { type: string, enum: [BROAD, SUB] }
+                            title: { type: [string, "null"] }
+                            statementsUsed: { type: integer, minimum: 0 }
+                            statementsWithheld: { type: integer, minimum: 0 }
                   answer: { type: [string, "null"] }
                   claims:
                     type: array
@@ -1626,6 +1698,8 @@ paths:
                       - workspace:event:append
                       - knowledge:read
                       - knowledge:propose
+                      - knowledge:review
+                      - tickets:write
       responses:
         "201":
           description: Newly issued principal metadata plus one-time raw bearer token.
@@ -1874,7 +1948,14 @@ paths:
         Credentials are never accepted. A hosted provider names the server
         environment variable that holds its key (ANTHROPIC_API_KEY or
         AKP_*_API_KEY) and keeps its official endpoint; a local provider is
-        limited to loopback Ollama ports and pinned by digest.
+        limited to loopback Ollama ports and pinned by digest. The Evidence
+        Reader (EVIDENCE_READER) runs a loopback Ollama or an
+        OPENAI_COMPATIBLE endpoint the deployment lists in
+        AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS (ENDPOINT_NOT_ALLOWED otherwise);
+        other roles refuse OPENAI_COMPATIBLE
+        (MODEL_ROLE_PROVIDER_NOT_SUPPORTED). A hosted Reader never reads
+        passages whose space or sources do not allow external or paid
+        processing.
       requestBody:
         required: true
         content:
@@ -2089,6 +2170,153 @@ paths:
         "400": { description: Invalid settings }
         "403": { description: No admin permission }
         "404": { description: Vault not found or not administrable as a whole }
+  /v1/vaults/{vaultId}/themes:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Retrieval]
+      operationId: listEntityThemes
+      x-akp-permission: knowledge:read
+      description: >-
+        Beta. The themes of the knowledge base's entity graph with the
+        statements of their reports that the caller may read: a statement
+        appears only when the caller can read every passage that supports it,
+        and a title only when no statement was withheld. Themes are a derived
+        index for orientation, never evidence: read and cite the passages.
+        With overview answers off, or no current themes or reports, themes is
+        empty and unavailable says why.
+      responses:
+        "200":
+          description: Visible themes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [themes, derivedIndex]
+                properties:
+                  derivedIndex: { type: boolean, enum: [true] }
+                  unavailable: { type: string }
+                  themes:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          themeKey,
+                          level,
+                          parentKey,
+                          title,
+                          statements,
+                          withheldStatements,
+                        ]
+                      properties:
+                        themeKey: { type: string }
+                        level: { type: string, enum: [BROAD, SUB] }
+                        parentKey: { type: [string, "null"] }
+                        title: { type: [string, "null"] }
+                        withheldStatements: { type: integer, minimum: 0 }
+                        statements:
+                          type: array
+                          items:
+                            type: object
+                            required: [text, passages]
+                            properties:
+                              text: { type: string }
+                              passages:
+                                type: array
+                                items:
+                                  type: object
+                                  required: [documentId, unitId, path]
+                                  properties:
+                                    documentId: { type: string, format: uuid }
+                                    unitId: { type: string, format: uuid }
+                                    path: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: Vault not found }
+  /v1/vaults/{vaultId}/entity-graph/nodes:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: findEntityGraphNodes
+      summary: Find entity and concept nodes of the knowledge base's entity graph by name
+      description: >-
+        Links the query to nodes by the share of each name's tokens it
+        contains. Only nodes visible through an authorized fact or mention
+        are returned. The graph is a derived index for navigation, never
+        evidence.
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 500 },
+          }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 50, default: 20 },
+          }
+      responses:
+        "200":
+          description: Matching nodes, best linked first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityGraphNodeList" }
+        "400": { description: Invalid query }
+        "404": { description: Vault not found or not readable }
+  /v1/vaults/{vaultId}/entity-graph/nodes/{nodeId}:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: nodeId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Knowledge]
+      operationId: getEntityGraphNode
+      summary: One entity or concept node with its definition quote, neighbours and source passages
+      description: >-
+        Every part is read through the caller's vault and path scope and an
+        agent's trust and screening floor. The definition is a sentence
+        copied verbatim from a document and is citable only through its
+        source passage.
+      parameters:
+        - {
+            name: neighbours,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+        - {
+            name: passages,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        "200":
+          description: The node
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntityGraphNodeDetail" }
+        "400": { description: Invalid node id or limits }
+        "404": { description: Vault or node not found or not readable }
   /v1/vaults/{vaultId}/documents:
     get:
       tags: [Knowledge]
@@ -2838,7 +3066,22 @@ paths:
       tags: [Reviews]
       operationId: decideReview
       x-akp-permission: knowledge:review
+      x-akp-principal-action: knowledge:review
       x-akp-governance-action: review:decide
+      description: >
+        Approve, reject or request changes on a pending review. An agent
+        principal needs the knowledge:review action its owner issued, the
+        review must be in its vault, and the team policy REVIEW_DECISION must
+        allow it (default DENY, 403 TEAM_POLICY_DENIED). Unless the team
+        policy REVIEW_SELF_APPROVAL allows it (default DENY, 403
+        REVIEW_SELF_APPROVAL_DENIED), an agent cannot approve a proposal
+        written by itself, its owner or another agent of the same owner; it
+        may still reject it or request changes. While the team policy
+        REVIEW_PERSON_SELF_APPROVAL is DENY (default ALLOW), a person cannot
+        approve a proposal written by themselves or by any of their agents,
+        and neither can those agents, even where REVIEW_SELF_APPROVAL allows
+        it (403 REVIEW_PERSON_SELF_APPROVAL_DENIED). A person and their agents
+        count as one approval in the review quorum, whatever the policy.
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -4823,9 +5066,10 @@ paths:
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
       description: >
-        Governed ticket write-back state of a Jira or Linear provider
+        Governed ticket write-back state of a Jira, Linear or GitHub provider
         connector: whether it is enabled, its DRY_RUN or LIVE mode, the write
-        credential reference name and the declared writeBack capability.
+        credential reference name, the declared writeBack capability and, for
+        GitHub, the work-state labels.
       parameters:
         - $ref: "#/components/parameters/UuidId"
       responses:
@@ -4845,12 +5089,21 @@ paths:
       x-akp-requires-vault-scope: true
       description: >
         Enable or disable bounded ticket write-back (comment, transition to the
-        in-progress category, close) for one provider connector. Off by
+        in-progress category, close, create issue; on GitHub also request
+        reviewers, merge and close a pull request) for one provider connector. Off by
         default. writeCredentialRef names an operator-owned secret and must
         differ from the connector's read credentialRef; the read path stays
         read-only. The connector's declared writeBack capability becomes
         BOUNDED_ACTIONS only while enabled. mode defaults to DRY_RUN, which
-        records the exact provider request without sending it.
+        records the exact provider request without sending it. A GitHub
+        connector writes with a BEARER fine-grained token (Issues and Pull
+        requests read/write) and marks AKP work state with labels
+        (workStateLabels, default akp:in-progress and akp:done); a claim adds
+        the in-progress label, a handoff comments, and a verified completion
+        closes an issue as completed (swapping the in-progress label for the
+        completed one) but only relabels a pull request. The team policy
+        (/v1/team-policies) decides each action. Merging additionally needs
+        Contents read/write on the token. AKP never pushes code.
       parameters:
         - $ref: "#/components/parameters/UuidId"
       requestBody:
@@ -4871,7 +5124,48 @@ paths:
                   }
                 mode: { type: string, enum: [DRY_RUN, LIVE], default: DRY_RUN }
                 authorizationScheme:
-                  { type: string, enum: [RAW, BASIC, BEARER] }
+                  {
+                    type: string,
+                    enum: [RAW, BASIC, BEARER],
+                    description: "Defaults to BASIC for Jira, BEARER for GitHub (the only scheme accepted there) and RAW for Linear.",
+                  }
+                workStateLabels:
+                  type: object
+                  additionalProperties: false
+                  description: "GitHub connectors only (422 TICKET_WRITE_LABELS_GITHUB_ONLY otherwise). Labels AKP applies for its work state; a missing label is created in the repository when the token may, otherwise the write fails with GITHUB_LABEL_CREATE_FORBIDDEN."
+                  properties:
+                    inProgress:
+                      {
+                        type: string,
+                        pattern: "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$",
+                        default: "akp:in-progress",
+                      }
+                    completed:
+                      {
+                        type: string,
+                        pattern: "^[A-Za-z0-9][A-Za-z0-9:._/-]{0,49}$",
+                        default: "akp:done",
+                      }
+                actionSettings:
+                  type: object
+                  additionalProperties: false
+                  description: "Settings of the requested actions; omitted keeps the stored ones."
+                  properties:
+                    createIssueTargets:
+                      {
+                        type: array,
+                        maxItems: 50,
+                        items: { type: string, minLength: 1, maxLength: 160 },
+                        description: "Where issues may be created: Jira project keys, Linear team ids, GitHub owner/repo. Empty: every configured repository on GitHub, none on Jira and Linear.",
+                      }
+                    jiraIssueType:
+                      { type: string, maxLength: 60, default: Task }
+                    mergeMethod:
+                      {
+                        type: string,
+                        enum: [merge, squash, rebase],
+                        default: merge,
+                      }
       responses:
         "200":
           description: Write-back configuration after the change
@@ -4884,7 +5178,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference.",
+            description: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER: the write credential reference equals the read credential reference. TICKET_WRITE_GITHUB_BEARER_REQUIRED, TICKET_WRITE_LABELS_MUST_DIFFER, TICKET_WRITE_LABELS_GITHUB_ONLY: invalid GitHub write-back settings. TICKET_CREATE_TARGET_INVALID, TICKET_JIRA_ISSUE_TYPE_INVALID: invalid action settings.",
             content:
               {
                 application/json:
@@ -4892,17 +5186,19 @@ paths:
               },
           }
 
-  /v1/ticket-write-back/policies:
+  /v1/team-policies:
     get:
-      tags: [Sources]
-      operationId: listTicketWritePolicies
+      tags: [Governance]
+      operationId: getTeamPolicies
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
-      x-akp-requires-vault-scope: true
       description: >
-        Ticket write policy of one vault: the stored per-vault and
-        per-principal rules and the vault defaults that apply to a principal
-        without its own rule. Without rules every action requires approval.
+        Every governed action with its secure default, the team's current
+        setting and the decisions it supports, for a space and optionally one
+        vault; per-agent rules, the vault's active agent principals, and the
+        fixed rules no policy changes. Without vaultId only space actions
+        (PERSON_TOKEN_GOVERNANCE) are listed. With vaultId, admin over the
+        whole vault is required.
       parameters:
         - {
             name: spaceId,
@@ -4913,25 +5209,33 @@ paths:
         - {
             name: vaultId,
             in: query,
-            required: true,
+            required: false,
             schema: { type: string, format: uuid },
           }
       responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "200":
+          description: Governed actions and their settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamPolicies" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
     put:
-      tags: [Sources]
-      operationId: upsertTicketWritePolicy
+      tags: [Governance]
+      operationId: setTeamPolicy
       x-akp-permission: admin
+      x-akp-governance-action: team-policy:update
       x-akp-requires-unrestricted-space: true
-      x-akp-requires-vault-scope: true
       description: >
-        Set ALLOW, REQUIRE_APPROVAL or DENY for one action type in a vault,
-        optionally for one agent principal (a principal rule wins over the
-        vault rule). CLOSE cannot be ALLOW: closing a ticket always needs a
-        human decision.
+        Set the decision for one governed action. Vault actions take a vaultId
+        and optionally an agentPrincipalId (an agent rule wins over the vault
+        rule, which wins over the default); PERSON_TOKEN_GOVERNANCE is a space
+        setting and takes neither. REVIEW_PERSON_SELF_APPROVAL is a rule about
+        people and takes no agentPrincipalId. REVIEW_DECISION,
+        REVIEW_SELF_APPROVAL, REVIEW_PERSON_SELF_APPROVAL and
+        PERSON_TOKEN_GOVERNANCE are ALLOW or DENY. Allowing
+        PERSON_TOKEN_GOVERNANCE requires acknowledgeRisk. The change is audited with the previous decision.
       requestBody:
         required: true
         content:
@@ -4939,23 +5243,145 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [spaceId, vaultId, actionType, decision]
+              required: [spaceId, action, decision]
               properties:
                 spaceId: { type: string, format: uuid }
-                vaultId: { type: string, format: uuid }
+                vaultId: { type: [string, "null"], format: uuid }
                 agentPrincipalId: { type: [string, "null"], format: uuid }
-                actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+                action: { $ref: "#/components/schemas/GovernedAction" }
                 decision:
                   { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+                acknowledgeRisk: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           {
-            description: "TICKET_CLOSE_REQUIRES_APPROVAL: CLOSE cannot be allowed without approval.",
+            description: "GOVERNANCE_DECISION_NOT_SUPPORTED, GOVERNANCE_VAULT_REQUIRED, GOVERNANCE_SPACE_SCOPE_REQUIRED, GOVERNANCE_AGENT_RULE_NOT_SUPPORTED: the rule does not fit the action. TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: the response carries the warning to acknowledge.",
+            content:
+              {
+                application/json:
+                  { schema: { $ref: "#/components/schemas/Error" } },
+              },
+          }
+    delete:
+      tags: [Governance]
+      operationId: resetTeamPolicy
+      x-akp-permission: admin
+      x-akp-governance-action: team-policy:update
+      x-akp-requires-unrestricted-space: true
+      description: >
+        Remove one stored rule, so the vault rule or the default applies
+        again. Audited with the removed decision.
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: false,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: agentPrincipalId,
+            in: query,
+            required: false,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: action,
+            in: query,
+            required: true,
+            schema: { $ref: "#/components/schemas/GovernedAction" },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
+
+  /v1/sessions/{id}/ticket-actions:
+    post:
+      tags: [Workspace]
+      operationId: requestTicketAction
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: tickets:write
+      x-akp-governance-action: ticket-write:request
+      description: >
+        Request a governed ticket action from a workspace session: create an
+        issue in a configured target (Jira project key, Linear team id, GitHub
+        owner/repo) or, on a server-linked GitHub pull request
+        (externalRefId), request reviewers, merge it or close it. The team
+        policy for the principal decides: ALLOW queues the write,
+        REQUIRE_APPROVAL (default) holds it for a person, DENY (default for
+        MERGE_PULL_REQUEST) records it as DENIED. A merge runs only when
+        GitHub reports the pull request mergeable with checks and required
+        reviews passing, pinned to the head commit just read, and is never
+        forced. An agent principal needs the tickets:write action; a person
+        needs knowledge:propose. Issue text is sanitized and attributed. A
+        repeated Idempotency-Key returns the first intent. AKP never pushes
+        code, commits or branches.
+      parameters:
+        - $ref: "#/components/parameters/UuidId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [connectorId, action]
+              properties:
+                connectorId: { type: string, format: uuid }
+                action:
+                  type: string
+                  enum:
+                    [
+                      CREATE_ISSUE,
+                      REQUEST_REVIEWERS,
+                      MERGE_PULL_REQUEST,
+                      CLOSE_PULL_REQUEST,
+                    ]
+                externalRefId: { type: string, format: uuid }
+                target: { type: string, minLength: 1, maxLength: 160 }
+                title: { type: string, maxLength: 400 }
+                body: { type: string, maxLength: 12000 }
+                reviewers:
+                  type: array
+                  maxItems: 15
+                  items: { type: string, maxLength: 39 }
+                expectedHeadSha:
+                  {
+                    type: string,
+                    pattern: "^[0-9a-f]{40}$",
+                    description: "MERGE_PULL_REQUEST: refuse (CONFLICT HEAD_MOVED) if the head is another commit.",
+                  }
+      responses:
+        "200":
+          description: The intent an earlier request with this key created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "201":
+          description: The new write intent with its policy decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TicketWriteIntent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          {
+            description: "TICKET_ACTION_NOT_SUPPORTED_BY_PROVIDER, TICKET_CREATE_TARGET_NOT_ALLOWED, TICKET_ACTION_REQUIRES_PULL_REQUEST, TICKET_ISSUE_TITLE_INVALID, TICKET_REVIEWERS_INVALID, TICKET_EXPECTED_HEAD_SHA_INVALID.",
             content:
               {
                 application/json:
@@ -5048,7 +5474,7 @@ paths:
       description: >
         Approve or reject a PENDING_APPROVAL write intent. Requires a human
         principal with admin over the whole vault; agent principals are
-        refused. An approved intent is executed by the worker after a fresh
+        refused (an admin who wants an action unattended sets it to ALLOW). An approved intent is executed by the worker after a fresh
         conflict check.
       parameters:
         - $ref: "#/components/parameters/UuidId"
@@ -5987,7 +6413,8 @@ components:
         Permission, space or path scope denied. A governance action (marked
         x-akp-governance-action) is also refused with
         PERSON_TOKEN_GOVERNANCE_DENIED when the credential is a person's API
-        token: a person runs it in a Web session and an agent with its own
+        token, unless every space it reaches allows the team policy
+        PERSON_TOKEN_GOVERNANCE (off by default): a person runs it in a Web session and an agent with its own
         principal (POST /v1/sessions/{id}/agent-processes), whose route
         allowlist still applies.
       content:
@@ -6063,18 +6490,113 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    GovernedAction:
+      type: string
+      enum:
+        [
+          COMMENT,
+          TRANSITION,
+          CLOSE,
+          CREATE_ISSUE,
+          REQUEST_REVIEWERS,
+          MERGE_PULL_REQUEST,
+          CLOSE_PULL_REQUEST,
+          REVIEW_DECISION,
+          REVIEW_SELF_APPROVAL,
+          REVIEW_PERSON_SELF_APPROVAL,
+          PERSON_TOKEN_GOVERNANCE,
+        ]
+    TeamPolicies:
+      type: object
+      required: [spaceId, vaultId, actions, agentRules, agents, fixedRules]
+      properties:
+        spaceId: { type: string, format: uuid }
+        vaultId: { type: [string, "null"], format: uuid }
+        actions:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                action,
+                group,
+                scope,
+                perAgent,
+                decisions,
+                defaultDecision,
+                currentDecision,
+                effectiveDecision,
+              ]
+            properties:
+              action: { $ref: "#/components/schemas/GovernedAction" }
+              group:
+                { type: string, enum: [TICKET_WRITE_BACK, REVIEW, CREDENTIALS] }
+              scope: { type: string, enum: [VAULT, SPACE] }
+              perAgent: { type: boolean }
+              decisions:
+                type: array
+                items: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              defaultDecision:
+                { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              currentDecision:
+                {
+                  type: [string, "null"],
+                  enum: [ALLOW, REQUIRE_APPROVAL, DENY, null],
+                  description: "The stored vault or space rule; null when the default applies.",
+                }
+              effectiveDecision:
+                { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              providers:
+                type: array
+                items: { type: string, enum: [jira, linear, github] }
+              relaxationRisk: { type: string }
+              updatedAt: { type: [string, "null"], format: date-time }
+        agentRules:
+          type: array
+          items:
+            type: object
+            required: [agentPrincipalId, action, decision]
+            properties:
+              agentPrincipalId: { type: string, format: uuid }
+              action: { $ref: "#/components/schemas/GovernedAction" }
+              decision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
+              updatedAt: { type: string, format: date-time }
+        agents:
+          type: array
+          items:
+            type: object
+            required: [id, displayName]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
+              userId: { type: [string, "null"], format: uuid }
+        fixedRules:
+          type: array
+          items:
+            type: object
+            required: [code, description]
+            properties:
+              code: { type: string }
+              description: { type: string }
     TicketWriteBackConfig:
       type: object
       required: [connectorId, provider, writeBack, enabled]
       properties:
         connectorId: { type: string, format: uuid }
-        provider: { type: string, enum: [jira, linear] }
+        provider: { type: string, enum: [jira, linear, github] }
         writeBack: { type: string, enum: [NONE, BOUNDED_ACTIONS] }
         enabled: { type: boolean }
         mode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
         writeCredentialRef: { type: [string, "null"] }
         authorizationScheme:
           { type: [string, "null"], enum: [RAW, BASIC, BEARER, null] }
+        workStateLabels:
+          type: [object, "null"]
+          description: "GitHub only: the labels AKP applies for its work state; null for Jira and Linear."
+          required: [inProgress, completed]
+          properties:
+            inProgress: { type: string }
+            completed: { type: string }
     TicketWriteIntent:
       type: object
       required:
@@ -6093,11 +6615,28 @@ components:
         spaceId: { type: string, format: uuid }
         vaultId: { type: string, format: uuid }
         connectorId: { type: string, format: uuid }
-        provider: { type: string, enum: [jira, linear] }
+        provider: { type: string, enum: [jira, linear, github] }
         ticketKey: { type: string }
-        objectId: { type: string }
+        objectId:
+          {
+            type: string,
+            description: "Provider object identity; for GitHub owner/repo#number of an issue or pull request. For CREATE_ISSUE the target project, team or repository.",
+          }
         externalRefId: { type: [string, "null"], format: uuid }
-        actionType: { type: string, enum: [COMMENT, TRANSITION, CLOSE] }
+        actionType:
+          {
+            type: string,
+            enum:
+              [
+                COMMENT,
+                TRANSITION,
+                CLOSE,
+                CREATE_ISSUE,
+                REQUEST_REVIEWERS,
+                MERGE_PULL_REQUEST,
+                CLOSE_PULL_REQUEST,
+              ],
+          }
         targetCategory:
           { type: [string, "null"], enum: [IN_PROGRESS, DONE, null] }
         commentBody:
@@ -6106,7 +6645,15 @@ components:
             description: "Sanitized comment built only from AKP's structured handoff record.",
           }
         reason:
-          { type: string, enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION] }
+          {
+            type: string,
+            enum: [CLAIM_ACQUIRED, HANDOFF, VERIFIED_COMPLETION, AGENT_REQUEST],
+          }
+        actionParameters:
+          {
+            type: object,
+            description: "Typed parameters of a requested action: title and body of an issue (sanitized, attributed), reviewers, expectedHeadSha. Empty for planned writes.",
+          }
         sessionId: { type: [string, "null"], format: uuid }
         claimId: { type: [string, "null"], format: uuid }
         workspaceEventId: { type: [string, "null"] }
@@ -6131,14 +6678,14 @@ components:
         observed:
           {
             type: object,
-            description: "Ticket version, status and assignee AKP observed when it planned the write.",
+            description: "Ticket version, status and assignee AKP observed when it planned the write; for GitHub also kind (ISSUE or PULL_REQUEST), with assignees as sorted comma-joined ids.",
           }
         executionMode: { type: [string, "null"], enum: [DRY_RUN, LIVE, null] }
         attempts: { type: integer, minimum: 0 }
         providerRequest:
           {
             type: [object, "null"],
-            description: "Exact provider request (method, url, body) without the authorization header.",
+            description: "Exact provider request (method, url, body) without the authorization header. GitHub label writes may add before (create a missing repository label) and after (remove the replaced work-state label) steps.",
           }
         providerResponse: { type: [object, "null"] }
         providerStatusCode: { type: [integer, "null"] }
@@ -6842,6 +7389,8 @@ components:
           SOURCE_SCREENING,
           DOCUMENT_CLASSIFIER,
           RELATION_EXTRACTOR,
+          EVIDENCE_READER,
+          COMMUNITY_SUMMARY,
         ]
     ModelRoleSetting:
       oneOf:
@@ -6866,6 +7415,23 @@ components:
               type: string
               pattern: "^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$"
             effort: { type: string, enum: [low, medium, high] }
+        - type: object
+          additionalProperties: false
+          description: >-
+            A hosted chat-completions endpoint, Evidence Reader only. It runs
+            only when the deployment allows this exact endpoint.
+          required: [providerKind, model, baseUrl, credentialEnv]
+          properties:
+            providerKind: { type: string, enum: [OPENAI_COMPATIBLE] }
+            model:
+              { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$" }
+            baseUrl:
+              type: string
+              maxLength: 512
+              pattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$"
+            credentialEnv:
+              { type: string, pattern: "^AKP_[A-Z0-9_]{1,48}_API_KEY$" }
+            timeoutMs: { type: integer, minimum: 1000, maximum: 600000 }
       discriminator: { propertyName: providerKind }
     SpaceModelRolesResponse:
       type: object
@@ -6908,6 +7474,14 @@ components:
               type: [object, "null"]
               properties:
                 id: { type: string }
+                model: { type: string }
+            evidenceReader:
+              type: [object, "null"]
+              description: >-
+                The deployment Evidence Reader, or null when the deployment
+                runs no Reader admission (a space's EVIDENCE_READER choice
+                applies only where it does)
+              properties:
                 model: { type: string }
     VaultRetrievalSettings:
       type: object
@@ -6961,6 +7535,27 @@ components:
                 - { $ref: "#/components/schemas/TrustTier" }
             focusedRetry: { type: boolean }
             flaggedSources: { type: string, enum: [WARN, EXCLUDE] }
+            expandedDocuments:
+              type: integer
+              minimum: 1
+              maximum: 8
+              description: >-
+                Distinct documents the Writer receives expanded to their own
+                sections; 1 expands only the leading one.
+            contextChars:
+              type: integer
+              minimum: 4000
+              maximum: 48000
+              description: Characters the expanded documents share.
+        queryTransform:
+          type: string
+          enum: [OFF, ALWAYS, ON_WEAK_RETRIEVAL]
+          description: >-
+            When one-vault requests use the deployment's query transformer
+            (translation or decomposition); it changes nothing where the
+            deployment has none. ON_WEAK_RETRIEVAL runs a second Search pass
+            only when the original question admitted nothing; Context has no
+            second pass and transforms every question.
         agents:
           type: object
           additionalProperties: false
@@ -6990,10 +7585,18 @@ components:
             documentLengthPrior (0-2, default 0.2) lowers documents split
             into many more units than the other candidates, whose best unit
             otherwise looks strong by chance alone; 0 turns it off.
+            entityGraph (beta, default off) adds entity graph retrieval as
+            its own fused list: the question is linked to entity and concept
+            nodes by name and passages are ranked by Personalized PageRank
+            from them and from the entities of the first passages found. It
+            needs a space RELATION_EXTRACTOR model, which runs once per
+            ingested document. Settings stored before 0.10.0 may hold a
+            weights.graph; it is ignored on read and rejected on write.
           properties:
             fusion: { type: string, enum: [RRF, WEIGHTED_RRF] }
             adaptiveAlpha: { type: boolean }
             documentLengthPrior: { type: number, minimum: 0, maximum: 2 }
+            entityGraph: { type: boolean }
             weights:
               type: object
               additionalProperties: false
@@ -7001,7 +7604,122 @@ components:
                 exact: { $ref: "#/components/schemas/HybridChannelWeight" }
                 lexical: { $ref: "#/components/schemas/HybridChannelWeight" }
                 vector: { $ref: "#/components/schemas/HybridChannelWeight" }
-                graph: { $ref: "#/components/schemas/HybridChannelWeight" }
+        reader:
+          type: object
+          additionalProperties: false
+          description: >-
+            The Evidence Reader of this knowledge base, where the deployment
+            runs Reader admission. rankingMode (default OFF, or the
+            deployment's AKP_EVIDENCE_READER_RANKING_MODE) lets Reader
+            verdicts reorder candidates: PROMOTE_CONFIRMED moves passages the
+            Reader confirmed ahead of the others, PROMOTE_AND_DEMOTE also
+            moves passages it judged not to answer behind the unjudged ones;
+            fused order is kept within each group, and a Reader error keeps
+            the fused order with a READER_RANKING_DEGRADED warning.
+            readPassages (1-16, default the deployment's) is how many
+            passages the Reader reads per question; each costs a model call
+            (two with quote confirmation).
+          properties:
+            rankingMode:
+              {
+                type: string,
+                enum: [OFF, PROMOTE_CONFIRMED, PROMOTE_AND_DEMOTE],
+              }
+            readPassages: { type: integer, minimum: 1, maximum: 16 }
+        overview:
+          type: object
+          additionalProperties: false
+          description: >-
+            Overview answers (beta, default off): the themes of the entity
+            graph and a short report of each, written in the background by
+            the space's COMMUNITY_SUMMARY model (one call per theme whose
+            material changed). Answer requests with mode OVERVIEW then answer
+            from the reports' supporting passages.
+          properties:
+            enabled: { type: boolean }
+    EntityGraphNodeKind:
+      type: string
+      enum: [ENTITY, CONCEPT]
+      description: ENTITY is a named thing; CONCEPT a defined idea, method, theory or principle.
+    EntityGraphPassageSource:
+      type: object
+      required: [documentId, unitId, path, title, headingPath]
+      properties:
+        documentId: { type: string, format: uuid }
+        unitId: { type: string, format: uuid }
+        path: { type: string }
+        title: { type: string }
+        headingPath: { type: array, items: { type: string } }
+        locator: { type: [object, "null"] }
+    EntityGraphNodeList:
+      type: object
+      required: [nodes, derivedIndex]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, mentionCount, coverage]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+              mentionCount: { type: integer }
+              coverage: { type: number, minimum: 0, maximum: 1 }
+        derivedIndex: { type: boolean, const: true }
+    EntityGraphNodeDetail:
+      type: object
+      required: [node, definition, neighbours, passages, derivedIndex]
+      properties:
+        node:
+          type: object
+          required:
+            [id, vaultId, name, aliases, kind, mentionCount, graphRevision]
+          properties:
+            id: { type: string, format: uuid }
+            vaultId: { type: string, format: uuid }
+            name: { type: string }
+            aliases: { type: array, items: { type: string } }
+            kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+            mentionCount: { type: integer }
+            graphRevision: { type: string }
+        definition:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [quote, source]
+              properties:
+                quote: { type: string }
+                source:
+                  { $ref: "#/components/schemas/EntityGraphPassageSource" }
+        neighbours:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, relation, direction, source]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              kind: { $ref: "#/components/schemas/EntityGraphNodeKind" }
+              relation: { type: string }
+              direction: { type: string, enum: [OUTGOING, INCOMING] }
+              source:
+                type: object
+                required: [documentId, path]
+                properties:
+                  documentId: { type: string, format: uuid }
+                  path: { type: string }
+        passages:
+          type: array
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/EntityGraphPassageSource" }
+              - type: object
+                required: [excerpt, statesFact]
+                properties:
+                  excerpt: { type: string }
+                  statesFact: { type: boolean }
+        derivedIndex: { type: boolean, const: true }
     HybridChannelWeight:
       type: number
       exclusiveMinimum: 0
@@ -7022,15 +7740,87 @@ components:
             (0.5 is neutral, lower favours exact words).
         weights:
           type: object
-          required: [exact, lexical, vector, graph]
+          required: [exact, lexical, vector]
           properties:
             exact: { type: number }
             lexical: { type: number }
             vector: { type: number }
-            graph: { type: number }
+    RetrievalSettingsTest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Runs one single-vault Search as a settings test and adds a
+        settingsTest report to the FULL response. Nothing is stored. Needs
+        admin on the whole vault, and on the whole space for evidenceReader
+        (403 SETTINGS_TEST_FORBIDDEN). Access, scope, residency, the allowed
+        Reader endpoints and the agent floor stay the stored ones. An empty
+        object tests the stored settings. The answer trust and flagged-source
+        defaults under test apply to the search, as they would to an answer.
+      properties:
+        settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
+        evidenceReader: { $ref: "#/components/schemas/ModelRoleSetting" }
+    RetrievalSettingsTestReport:
+      type: object
+      description: >-
+        Present only for a settings test. A model is null when that step did
+        not run. The warning SETTINGS_TEST_EMBEDDING_NOT_APPLIED says the
+        tested embedding model needs a re-index first.
+      required: [source, latencyMs, models, answer]
+      properties:
+        source: { type: string, enum: [SAVED, EDITED] }
+        latencyMs:
+          type: object
+          required: [total, admission]
+          properties:
+            total: { type: integer, minimum: 0 }
+            admission: { type: integer, minimum: 0 }
+        models:
+          type: object
+          required: [embedding, reranker, evidenceReader, queryTransformer]
+          properties:
+            embedding:
+              type: [object, "null"]
+              properties:
+                provider: { type: string }
+                model: { type: string }
+            reranker:
+              type: [object, "null"]
+              properties:
+                model: { type: string }
+                candidates: { type: integer }
+            evidenceReader:
+              type: [object, "null"]
+              properties:
+                model: { type: string }
+                source: { type: string, enum: [TEST, SPACE, DEPLOYMENT] }
+                available:
+                  type: boolean
+                  description: >-
+                    False when the chosen Reader cannot run here; it then
+                    admits nothing.
+                rankingMode: { type: string }
+                readPassages: { type: integer }
+            queryTransformer:
+              type: [object, "null"]
+              properties:
+                id: { type: string }
+        answer:
+          type: object
+          description: What the Answer Writer would receive.
+          properties:
+            contextPassages: { type: integer }
+            expandedDocuments: { type: integer }
+            contextChars: { type: integer }
+            focusedRetry: { type: boolean }
+    EmbeddingModelDescriptor:
+      type: [object, "null"]
+      properties:
+        provider: { type: string }
+        model: { type: string }
+        dimensions: { type: integer }
     VaultRetrievalSettingsResponse:
       type: object
-      required: [settings, capabilities]
+      required: [settings, capabilities, indexedEmbedding, entityGraph]
       properties:
         settings: { $ref: "#/components/schemas/VaultRetrievalSettings" }
         capabilities:
@@ -7041,6 +7831,96 @@ components:
             deploymentLexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
             deploymentRerankCandidates: { type: [integer, "null"] }
             deploymentHybrid: { $ref: "#/components/schemas/HybridFusion" }
+            deployment:
+              type: object
+              description: >-
+                Effective values the deployment fixes or defaults. Model names
+                only; endpoints, credentials and their variables are never
+                included.
+              properties:
+                vectorSearch: { type: boolean }
+                embedding:
+                  { $ref: "#/components/schemas/EmbeddingModelDescriptor" }
+                queryTransform:
+                  type: [object, "null"]
+                  properties:
+                    kind:
+                      {
+                        type: string,
+                        enum: [TRANSLATION, DECOMPOSITION, CUSTOM],
+                      }
+                    mode: { type: string, enum: [ALWAYS, ON_WEAK_RETRIEVAL] }
+                    model: { type: [string, "null"] }
+                    languages: { type: array, items: { type: string } }
+                reader:
+                  type: [object, "null"]
+                  properties:
+                    model: { type: string }
+                    rankingMode: { type: string }
+                    readPassages: { type: integer }
+                    confirmQuote: { type: boolean }
+                    admissionTimeoutMs: { type: integer }
+                admissionMode:
+                  {
+                    type: string,
+                    enum: [DETERMINISTIC, SHADOW, ENFORCE, LAYERED],
+                  }
+                answer:
+                  type: object
+                  properties:
+                    enabled: { type: boolean }
+                    expandedDocuments: { type: integer }
+                    contextChars: { type: integer }
+                visualPages: { type: boolean }
+                entityGraph:
+                  type: boolean
+                  description: >-
+                    Whether entity graph retrieval (beta) runs where a
+                    knowledge base sets no value.
+                maxUnitsPerDocument: { type: [integer, "null"] }
+        indexedEmbedding:
+          description: The embedding model the current index was built with.
+          allOf:
+            - { $ref: "#/components/schemas/EmbeddingModelDescriptor" }
+        entityGraph:
+          type: [object, "null"]
+          description: >-
+            The entity graph (beta) this knowledge base has built, or null when
+            it has none; then entityGraph retrieval adds nothing. It is used
+            only while current.
+          required: [entities, facts, mentions, builtAt, current]
+          properties:
+            entities: { type: integer }
+            facts: { type: integer }
+            mentions: { type: integer }
+            builtAt: { type: string, format: date-time }
+            current: { type: boolean }
+        overview:
+          type: object
+          description: >-
+            Overview answers (beta): whether the themes describe the current
+            entity graph (READY, STALE or NOT_BUILT), how many theme reports
+            are written, empty, failed, withheld by a source policy or
+            pending, and whether the space chose a COMMUNITY_SUMMARY model.
+          required: [themes, reports, summaryModel]
+          properties:
+            themes: { type: string, enum: [READY, STALE, NOT_BUILT] }
+            summaryModel: { type: boolean }
+            reports:
+              type: object
+              required:
+                [themes, ready, empty, failed, withheld, pending, detectedAt]
+              properties:
+                themes: { type: integer }
+                ready: { type: integer }
+                empty: { type: integer }
+                failed: { type: integer }
+                withheld: { type: integer }
+                pending: { type: integer }
+                detectedAt: { type: [string, "null"], format: date-time }
+        reindexRequired:
+          type: boolean
+          description: Present on a save that changed the embedding model.
     DecidedKindsFilter:
       type: array
       minItems: 1
@@ -7258,6 +8138,21 @@ components:
             postRank: { type: integer, minimum: 1 }
             preScore: { type: number }
             postScore: { type: number }
+        readerRanking:
+          type: object
+          additionalProperties: false
+          description: >-
+            Where Evidence Reader ranking moved this candidate: CONFIRMED
+            passages first, REJECTED ones last under PROMOTE_AND_DEMOTE,
+            UNJUDGED ones keep their place. Ranks are 1-based positions in
+            the candidate pool.
+          required: [mode, verdict, preRank, postRank]
+          properties:
+            mode:
+              { type: string, enum: [PROMOTE_CONFIRMED, PROMOTE_AND_DEMOTE] }
+            verdict: { type: string, enum: [CONFIRMED, UNJUDGED, REJECTED] }
+            preRank: { type: integer, minimum: 1 }
+            postRank: { type: integer, minimum: 1 }
         finalSelectionReason:
           type: string
           minLength: 1

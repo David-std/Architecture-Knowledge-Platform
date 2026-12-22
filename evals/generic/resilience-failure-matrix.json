@@ -103,9 +103,9 @@
       "evidence": "apps/worker/test/compilation-stage.test.ts"
     },
     {
-      "id": "community-build-failure",
-      "expectedOutcome": "A failure while writing a replacement community index rolls back the whole transaction, including the attempted stale transition of the prior active revision.",
-      "evidence": "packages/indexing/test/community-index.integration.test.ts"
+      "id": "theme-report-failure",
+      "expectedOutcome": "A failed theme report model call is recorded with an error code only, is retried a bounded number of times, and leaves the other themes' reports in place.",
+      "evidence": "apps/worker/test/theme-reports.integration.test.ts"
     },
     {
       "id": "ppr-cancellation",

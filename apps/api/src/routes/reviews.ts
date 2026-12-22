@@ -5,6 +5,11 @@ import {
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
+  REVIEW_PERSON_SELF_APPROVAL_DENIED,
+  REVIEW_SELF_APPROVAL_DENIED,
+  resolveGovernedActionDecision,
+} from "@akp/contracts";
+import {
   acquireRepositoryPublicationLock,
   advanceVaultCurrentRevision,
   approvePublishingReview,
@@ -17,6 +22,7 @@ import {
   insertReviewComment,
   listReviewComments,
   listReviews,
+  vaultGovernancePolicyRules,
   persistPublicationCompensation,
   persistRollbackRecovery,
   readReview,
@@ -614,6 +620,14 @@ async function canAccessReview(
   permission:
     "knowledge:read" | "knowledge:propose" | "knowledge:review" | "admin",
 ): Promise<boolean> {
+  // An agent principal is bound to one vault and sees no other vault's
+  // reviews, whatever its owner may see.
+  if (
+    actor?.principalKind === "AGENT_PROCESS" &&
+    String(review.vault_id) !== actor.principalVaultId
+  ) {
+    return false;
+  }
   const access = await reviewVaultAccess(db, actor, review, permission);
   if (!access) return false;
   const spaceId = String(review.space_id);
@@ -625,7 +639,12 @@ async function canAccessReview(
 }
 
 function reviewPolicyDecisionHttpStatus(code: string): 403 | 409 | null {
-  if (code === "REVIEW_ROLE_NOT_ALLOWED") return 403;
+  if (
+    code === "REVIEW_ROLE_NOT_ALLOWED" ||
+    code === REVIEW_SELF_APPROVAL_DENIED ||
+    code === REVIEW_PERSON_SELF_APPROVAL_DENIED
+  )
+    return 403;
   if (
     [
       "REVIEW_PROFILE_STALE",
@@ -1397,6 +1416,30 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           .send({ code: "REVIEW_ALREADY_DECIDED", status: review.status });
       }
       const actor = actorOf(request);
+      // Agents decide reviews only when the team policy grants it to them
+      // (REVIEW_DECISION, default DENY: people decide).
+      if (actor?.principalKind === "AGENT_PROCESS") {
+        const granted = resolveGovernedActionDecision(
+          await vaultGovernancePolicyRules(db.pool, String(review.vault_id)),
+          "REVIEW_DECISION",
+          actor.principalId,
+        );
+        if (granted !== "ALLOW") {
+          await audit(
+            db,
+            request,
+            "review.agent_decision_denied",
+            "review",
+            request.params.id,
+            { vaultId: String(review.vault_id), decision },
+            String(review.space_id),
+          );
+          return reply.code(403).send({
+            code: "TEAM_POLICY_DENIED",
+            action: "REVIEW_DECISION",
+          });
+        }
+      }
       if (decision === "APPROVE") {
         if (
           !hasUnrestrictedPathAccess(
@@ -1426,6 +1469,26 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           });
         } catch (error) {
           const code = error instanceof Error ? error.message : String(error);
+          if (
+            code === REVIEW_SELF_APPROVAL_DENIED ||
+            code === REVIEW_PERSON_SELF_APPROVAL_DENIED
+          ) {
+            await audit(
+              db,
+              request,
+              code === REVIEW_SELF_APPROVAL_DENIED
+                ? "review.agent_self_approval_denied"
+                : "review.person_self_approval_denied",
+              "review",
+              request.params.id,
+              {
+                vaultId: String(review.vault_id),
+                authorId: review.author_id ?? null,
+                authorPrincipalId: review.author_principal_id ?? null,
+              },
+              String(review.space_id),
+            );
+          }
           const status = reviewPolicyDecisionHttpStatus(code);
           if (status) return reply.code(status).send({ code });
           throw error;
@@ -1443,6 +1506,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             minimumApprovals: approval.minimumApprovals,
             duplicate: approval.duplicate,
             reviewRound: approval.reviewRound,
+            ...(approval.selfApproval === "AGENT"
+              ? { agentSelfApproval: true }
+              : {}),
+            ...(approval.selfApproval === "PERSON"
+              ? { personSelfApproval: true }
+              : {}),
           },
           String(review.space_id),
         );

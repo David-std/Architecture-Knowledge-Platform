@@ -169,12 +169,11 @@ describe("query planner", () => {
       channels: ["exact", "lexical"],
       maxGraphHops: 0,
       requireEvidence: true,
-      omittedChannels: ["graph", "raw"],
+      omittedChannels: ["raw"],
     });
     expect(plan.capabilities).toEqual({
       vectorAvailable: false,
       graphConsistent: false,
-      communityAvailable: false,
       rawAllowed: false,
       codeAdapterAvailable: false,
       contextPackAvailable: false,
@@ -225,7 +224,6 @@ describe("query planner", () => {
     const capabilities = {
       vectorAvailable: true,
       graphConsistent: true,
-      communityAvailable: true,
       rawAllowed: true,
       codeAdapterAvailable: true,
       contextPackAvailable: true,
@@ -296,9 +294,13 @@ describe("query planner", () => {
   });
 
   it("uses multi-hop query shape to raise only an already-permitted graph budget", () => {
+    const single = planQuery("requested information", "SOURCE_VERIFICATION", {
+      graphConsistent: true,
+    });
+    expect(single.maxGraphHops).toBe(0);
     const plan = planQuery(
       "verify the source chain and trace the dependency path",
-      "SOURCE_VERIFICATION",
+      "IMPACT_ANALYSIS",
       {
         graphConsistent: true,
         rawAllowed: false,
@@ -310,36 +312,39 @@ describe("query planner", () => {
       sourceVerification: true,
     });
     expect(plan.channels).toEqual(["exact", "lexical", "graph"]);
-    expect(plan.omittedChannels).toContain("raw");
     expect(plan.maxGraphHops).toBe(3);
   });
 
-  it("selects global, drift and associative strategies only when their capabilities exist", () => {
-    expect(
-      planQuery("global architecture synthesis", "GLOBAL_SYNTHESIS", {
-        vectorAvailable: true,
-        graphConsistent: true,
-        communityAvailable: true,
-      }).strategy,
-    ).toBe("GLOBAL");
-
-    expect(
-      planQuery("explain the retry concept", "CONCEPTUAL", {
-        communityAvailable: true,
-      }).strategy,
-    ).toBe("DRIFT");
-
-    expect(
-      planQuery("trace the dependency impact", "IMPACT_ANALYSIS", {
-        graphConsistent: true,
-      }).strategy,
-    ).toBe("ASSOCIATIVE");
-
-    expect(
-      planQuery("global architecture synthesis", "GLOBAL_SYNTHESIS", {
-        communityAvailable: false,
-      }).strategy,
-    ).toBe("LOCAL");
+  it("traverses document relations only for impact analysis", () => {
+    const capabilities = {
+      vectorAvailable: true,
+      graphConsistent: true,
+      rawAllowed: true,
+      codeAdapterAvailable: true,
+      contextPackAvailable: true,
+    };
+    for (const intent of [
+      "EXACT_LOOKUP",
+      "CONCEPTUAL",
+      "COMPARISON",
+      "WORKFLOW_EXECUTION",
+      "SOURCE_VERIFICATION",
+      "PROJECT_CODE",
+      "GLOBAL_SYNTHESIS",
+    ] as const) {
+      const plan = planQuery("requested information", intent, capabilities);
+      expect(plan.channels, intent).not.toContain("graph");
+      expect(plan.omittedChannels, intent).not.toContain("graph");
+      expect(plan.maxGraphHops, intent).toBe(0);
+    }
+    const impact = planQuery("requested information", {
+      requestedIntent: "IMPACT_ANALYSIS",
+      capabilities,
+    });
+    expect(impact.channels).toContain("graph");
+    expect(impact.maxGraphHops).toBe(3);
+    // The retired community and PageRank strategies left no planner output.
+    expect(impact).not.toHaveProperty("strategy");
   });
 
   it("keeps exact and lexical as deterministic first-class fallbacks", () => {
@@ -364,7 +369,7 @@ describe("query planner", () => {
 
     expect(plan.channels).toEqual(["exact", "lexical"]);
     expect(plan.maxGraphHops).toBe(0);
-    expect(plan.omittedChannels).toEqual(["vector", "graph"]);
+    expect(plan.omittedChannels).toEqual(["vector"]);
   });
 
   it("accepts a capabilities-only options shorthand", () => {
@@ -386,7 +391,7 @@ describe("query planner", () => {
 
     expect(plan.intent).toBe("PROJECT_CODE");
     expect(plan.channels).toEqual(["exact", "lexical"]);
-    expect(plan.omittedChannels).toEqual(["context-pack", "graph", "code"]);
+    expect(plan.omittedChannels).toEqual(["context-pack", "code"]);
   });
 
   it("does not let query heuristics override an explicit intent", () => {
@@ -409,6 +414,6 @@ describe("query planner", () => {
     expect(first).toEqual(second);
     expect(first.capabilities).toEqual(DEFAULT_QUERY_PLANNER_CAPABILITIES);
     expect(first.channels).toEqual(["exact", "lexical"]);
-    expect(first.omittedChannels).toEqual(["vector", "graph"]);
+    expect(first.omittedChannels).toEqual(["vector"]);
   });
 });

@@ -172,9 +172,17 @@ try {
     "akp_analyze_code_change_impact",
     "akp_find_code_tests",
     "akp_explain_code_path",
+    "akp_submit_source",
     "akp_ingest_status",
     "akp_propose_knowledge_change",
     "akp_validate_draft",
+    "akp_submit_review",
+    "akp_revise_review",
+    "akp_approve_review",
+    "akp_reject_review",
+    "akp_run_eval",
+    "akp_reindex",
+    "akp_benchmark_retrieval",
     "akp_export_audit_bundle",
   ];
   const resources = await client.listResources();
@@ -223,22 +231,6 @@ try {
   const missing = required.filter((name) => !names.has(name));
   if (missing.length)
     throw new Error(`Missing MCP tools: ${missing.join(", ")}`);
-  // Contract 0.6.0: no MCP credential may run a governance action, so the
-  // server offers no governance tool.
-  const governanceTools = [
-    "akp_submit_source",
-    "akp_submit_review",
-    "akp_revise_review",
-    "akp_approve_review",
-    "akp_reject_review",
-    "akp_run_eval",
-    "akp_reindex",
-    "akp_benchmark_retrieval",
-  ].filter((name) => names.has(name));
-  if (governanceTools.length)
-    throw new Error(
-      `MCP offers governance tools: ${governanceTools.join(", ")}`,
-    );
   const facadeStatus = await client.callTool({
     name: "akp_context",
     arguments: { action: "STATUS" },

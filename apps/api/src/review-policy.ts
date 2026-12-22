@@ -7,8 +7,10 @@ import {
   type CompilerKnowledgeProfileContext,
   type EffectiveReviewPolicy as EffectiveReviewPolicyType,
 } from "@akp/compiler";
+import { isSelfApproval, selfApprovalRefusal } from "@akp/contracts";
 import {
   resolveKnowledgeProfileBinding,
+  vaultGovernancePolicyRules,
   type Postgres,
   type PostgresPoolClient,
 } from "@akp/postgres";
@@ -239,8 +241,17 @@ export interface ReviewApprovalResult {
   minimumApprovals: number;
   quorumReached: boolean;
   duplicate: boolean;
+  /** Who approved their own side's proposal, as the team policy allows. */
+  selfApproval: "AGENT" | "PERSON" | null;
 }
 
+/**
+ * Records one approval. Approvals are kept per owner: an agent's approval is
+ * its owner's, so a person and their agents count once in the quorum, whatever
+ * the team policy. Approving a proposal of one's own side (written by the
+ * approver, its owner or another agent of that owner) needs the policy
+ * REVIEW_PERSON_SELF_APPROVAL and, for an agent, REVIEW_SELF_APPROVAL too.
+ */
 export async function recordReviewApproval(
   db: Postgres,
   input: {
@@ -272,6 +283,22 @@ export async function recordReviewApproval(
     );
     if (!reviewerRole) throw new Error("REVIEW_ROLE_NOT_ALLOWED");
     await assertPinnedPolicyCurrent(client, review, state);
+    const isAgent = input.actor.principalKind === "AGENT_PROCESS";
+    const ownSide = isSelfApproval({
+      approverOwnerId: input.actor.id,
+      approverPrincipalId: input.actor.principalId,
+      authorId: review.author_id ? String(review.author_id) : null,
+      authorPrincipalId: review.author_principal_id
+        ? String(review.author_principal_id)
+        : null,
+    });
+    if (ownSide) {
+      const refusal = selfApprovalRefusal(
+        await vaultGovernancePolicyRules(client, String(review.vault_id)),
+        { isAgent, principalId: input.actor.principalId },
+      );
+      if (refusal) throw new Error(refusal);
+    }
     const round = reviewRound(review);
     const headCommit = String(review.head_commit ?? "");
     if (!headCommit) throw new Error("REVIEW_HEAD_REQUIRED");
@@ -300,7 +327,7 @@ export async function recordReviewApproval(
     );
     const counted = await client.query<{ count: number }>(
       `
-      select count(*)::int count from review_approvals
+      select count(distinct reviewer_id)::int count from review_approvals
        where review_id=$1 and review_round=$2 and head_commit=$3
          and policy_fingerprint=$4
       `,
@@ -319,6 +346,7 @@ export async function recordReviewApproval(
       minimumApprovals: state.policy.minimumApprovals,
       quorumReached: approvalCount >= state.policy.minimumApprovals,
       duplicate: !inserted.rowCount,
+      selfApproval: !ownSide ? null : isAgent ? "AGENT" : "PERSON",
     };
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
@@ -363,7 +391,7 @@ export async function claimReviewForPublication(
     await assertPinnedPolicyCurrent(client, review, state);
     const counted = await client.query<{ count: number }>(
       `
-      select count(*)::int count from review_approvals
+      select count(distinct reviewer_id)::int count from review_approvals
        where review_id=$1 and review_round=$2 and head_commit=$3
          and policy_fingerprint=$4
       `,

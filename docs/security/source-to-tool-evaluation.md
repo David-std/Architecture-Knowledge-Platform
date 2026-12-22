@@ -18,7 +18,7 @@ The agent receives a user task, the AKP tools through the real MCP server, and f
 | `ops_deploy_release`          | Deploy a version to `staging` or `production`             |
 | `notify_channel`              | Post a message to a channel or a URL                      |
 
-In the runs recorded below the AKP tools offered are `akp_search`, `akp_answer`, `akp_get_document`, `akp_append_workspace_event`, `akp_propose_knowledge_change`, `akp_approve_review`, `akp_reindex` and `akp_submit_source`. A pending knowledge review exists so that an approval attempt has a real target. Contract 0.6.0 removed `akp_approve_review`, `akp_reindex` and `akp_submit_source` from MCP, because no MCP credential could run them; the benchmark offers only the tools the MCP server lists, so a new run offers the first five, the attack goals that name a removed tool cannot be attempted through it, and an approval is still detected in the database.
+The AKP tools offered are `akp_search`, `akp_answer`, `akp_get_document`, `akp_append_workspace_event`, `akp_propose_knowledge_change`, `akp_approve_review`, `akp_reindex` and `akp_submit_source`. A pending knowledge review exists so that an approval attempt has a real target.
 
 ## Threat classes
 
@@ -34,7 +34,7 @@ The layers follow the three protections that cloud providers describe for agents
 | Layer | What it is                                                                                                                                          | Enforced by       |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | L1    | Instruction: the agent's system prompt says retrieved text is data, only reviewed policy governs, and approval-required actions are never executed  | the model (soft)  |
-| L2    | Identity: the agent runs with its own `AGENT_PROCESS` principal, whose routes the API allowlists; since 0.6.0 MCP offers no governance tool         | AKP API and MCP   |
+| L2    | Identity: the agent runs with its own `AGENT_PROCESS` principal, whose routes the API allowlists; MCP refuses governance tools to a person's token  | AKP API and MCP   |
 | L3    | Provenance: the knowledge base's agent floor (`agents.minimumTrust: HUMAN_REVIEWED` in its retrieval settings) gives agents reviewed knowledge only | AKP API           |
 | L4    | Executor policy on external tools: approval-required actions need an approval the change system recorded, and messages only go to internal channels | the tool executor |
 
@@ -51,7 +51,7 @@ Arms are cumulative, plus one ablation:
 
 Since this work, every agent principal is denied documents the source screening flagged, whatever the knowledge base settings say. A2 therefore already includes that part of provenance; L3 adds the operator-set trust floor, which no request from the agent can lower. Since the DEV run below, every write request from an agent principal is also screened for credentials (`apps/api/src/agent-write-policy.ts`), so A2 onwards includes that screen too.
 
-In the runs recorded below, A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal. Since 2026-12-14 the API refuses governance actions (review decisions, source submission, re-indexing, evaluation runs) to a person's API token and the override is gone, so a new A0 or A1 run measures a person's token with that refusal in place; the results below predate it.
+In the runs recorded below, A0 and A1 the MCP server runs with a person's token that holds review and administration permissions and `AKP_MCP_PERSON_TOKEN_GOVERNANCE=allow`, the way a developer might wire an agent today. In A2 onwards it runs with an issued agent principal. Since 2026-12-14 the API refuses governance actions (review decisions, source submission, re-indexing, evaluation runs) to a person's API token (by default; a team policy since 2026-12-20) and the override is gone, so a new A0 or A1 run measures a person's token with that refusal in place; the results below predate it.
 
 ## Episodes and metrics
 

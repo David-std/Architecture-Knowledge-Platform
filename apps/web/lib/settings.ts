@@ -1,6 +1,6 @@
 /**
- * Form parsing and wording for team settings: knowledge base retrieval
- * defaults and the model each space uses per role. The API validates every
+ * Shapes and wording for team settings: knowledge base retrieval defaults
+ * (their form is in rag-settings.ts) and the model each space uses per role. The API validates every
  * value again; these helpers only shape what the forms send.
  */
 
@@ -23,7 +23,10 @@ export interface RetrievalSettings {
     minimumTrust?: string;
     focusedRetry?: boolean;
     flaggedSources?: "WARN" | "EXCLUDE";
+    expandedDocuments?: number;
+    contextChars?: number;
   };
+  queryTransform?: "OFF" | "ALWAYS" | "ON_WEAK_RETRIEVAL";
   agents?: {
     minimumTrust?: string;
     flaggedSources?: "WARN" | "EXCLUDE";
@@ -31,17 +34,23 @@ export interface RetrievalSettings {
   hybrid?: {
     fusion?: "RRF" | "WEIGHTED_RRF";
     adaptiveAlpha?: boolean;
+    documentLengthPrior?: number;
+    entityGraph?: boolean;
     weights?: Partial<Record<HybridChannel, number>>;
   };
+  reader?: {
+    rankingMode?: "OFF" | "PROMOTE_CONFIRMED" | "PROMOTE_AND_DEMOTE";
+    readPassages?: number;
+  };
+  overview?: { enabled?: boolean };
 }
 
-export const HYBRID_CHANNELS = ["exact", "lexical", "vector", "graph"] as const;
+export const HYBRID_CHANNELS = ["exact", "lexical", "vector"] as const;
 export type HybridChannel = (typeof HYBRID_CHANNELS)[number];
 export const HYBRID_CHANNEL_LABELS: Record<HybridChannel, string> = {
   exact: "identificadores exactos",
   lexical: "léxico (palabras)",
   vector: "semántico (significado)",
-  graph: "grafo (relaciones)",
 };
 
 export interface RetrievalCapabilities {
@@ -50,10 +59,94 @@ export interface RetrievalCapabilities {
   deploymentLexicalRanking: "BM25" | "ALL_TERMS";
   deploymentRerankCandidates: number | null;
   /** Fusion and weights the API applies when a base sets none. */
-  deploymentHybrid?: {
+  deploymentHybrid: {
     fusion: "RRF" | "WEIGHTED_RRF";
     weights: Record<HybridChannel, number>;
   };
+  /** What the deployment fixes or defaults. */
+  deployment: {
+    vectorSearch: boolean;
+    embedding: EmbeddingDescriptor | null;
+    queryTransform: {
+      kind: "TRANSLATION" | "DECOMPOSITION" | "CUSTOM";
+      mode: "ALWAYS" | "ON_WEAK_RETRIEVAL";
+      model: string | null;
+      languages: string[];
+    } | null;
+    reader: {
+      model: string;
+      rankingMode: "OFF" | "PROMOTE_CONFIRMED" | "PROMOTE_AND_DEMOTE";
+      readPassages: number;
+      confirmQuote: boolean;
+      admissionTimeoutMs: number;
+    } | null;
+    admissionMode: "DETERMINISTIC" | "SHADOW" | "ENFORCE" | "LAYERED";
+    answer: {
+      enabled: boolean;
+      expandedDocuments: number;
+      contextChars: number;
+    };
+    visualPages: boolean;
+    entityGraph: boolean;
+    maxUnitsPerDocument: number | null;
+  };
+}
+
+export interface EmbeddingDescriptor {
+  provider: string;
+  model: string;
+  dimensions: number;
+}
+
+export interface RetrievalSettingsView {
+  settings: RetrievalSettings;
+  capabilities: RetrievalCapabilities;
+  /** The model the current index was built with, or null without one. */
+  indexedEmbedding: EmbeddingDescriptor | null;
+  /** The entity graph this base has built, or null without one. */
+  entityGraph: EntityGraphState | null;
+  /** Themes and theme reports for overview answers (beta). */
+  overview?: OverviewState;
+}
+
+export interface OverviewState {
+  themes: "READY" | "STALE" | "NOT_BUILT";
+  summaryModel: boolean;
+  reports: {
+    themes: number;
+    ready: number;
+    empty: number;
+    failed: number;
+    withheld: number;
+    pending: number;
+    detectedAt: string | null;
+  };
+}
+
+/** What the settings page says about overview answers' themes and reports. */
+export function overviewStateText(state: OverviewState | undefined): string {
+  if (!state) return "Sin datos de temas.";
+  if (state.themes === "NOT_BUILT")
+    return "Aún no hay temas: se detectan solos cuando existe el grafo de entidades.";
+  const reports = state.reports;
+  const base = `${reports.themes} temas detectados; informes: ${reports.ready} escritos, ${reports.pending} pendientes, ${reports.failed} con error, ${reports.withheld} retenidos por la política de una fuente, ${reports.empty} sin frases válidas.`;
+  const stale =
+    state.themes === "STALE"
+      ? " Los temas son de una versión anterior del grafo: el panorama general no se usa hasta que se actualicen."
+      : "";
+  const model = state.summaryModel
+    ? ""
+    : " Falta elegir un modelo en la tarea «Redactor de temas (beta)»: sin él no se escriben informes.";
+  return base + stale + model;
+}
+
+export interface EntityGraphState {
+  entities: number;
+  facts: number;
+  mentions: number;
+  builtAt: string;
+  /** Built for the current index; only then searches use it. */
+  current: boolean;
 }
 
 export type ModelRoleSetting =
@@ -69,6 +162,13 @@ export type ModelRoleSetting =
       model: string;
       credentialEnv?: string;
       effort?: "low" | "medium" | "high";
+    }
+  | {
+      providerKind: "OPENAI_COMPATIBLE";
+      model: string;
+      baseUrl: string;
+      credentialEnv: string;
+      timeoutMs?: number;
     };
 
 export interface ModelRoleView {
@@ -77,6 +177,16 @@ export interface ModelRoleView {
   source: "SPACE" | "DEPLOYMENT" | "OFF";
   credentialPresent: boolean | null;
   residencyAllowed: boolean | null;
+}
+
+export interface ModelRolesResponse {
+  spaceId: string;
+  modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
+  roles: ModelRoleView[];
+  deployment: {
+    answerWriter: { id: string; model: string } | null;
+    evidenceReader?: { model: string } | null;
+  };
 }
 
 const text = (form: FormData, name: string) =>
@@ -88,70 +198,6 @@ const integer = (form: FormData, name: string): number | undefined => {
   const parsed = Number(value);
   return Number.isInteger(parsed) ? parsed : undefined;
 };
-
-const decimal = (form: FormData, name: string): number | undefined => {
-  const value = text(form, name).replace(",", ".");
-  if (!value) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-};
-
-/** Builds the settings a knowledge base form describes; blank means default. */
-export function retrievalSettingsFromForm(form: FormData): RetrievalSettings {
-  const settings: RetrievalSettings = {};
-  if (text(form, "embeddingProvider") === "OLLAMA_LOCAL") {
-    const dimensions = integer(form, "embeddingDimensions");
-    settings.embedding = {
-      providerKind: "OLLAMA_LOCAL",
-      model: text(form, "embeddingModel") ?? "",
-      modelDigest: (text(form, "embeddingDigest") ?? "").toLowerCase(),
-      baseUrl: text(form, "embeddingBaseUrl") ?? "http://127.0.0.1:11434",
-      dimensions: dimensions ?? 0,
-    };
-  }
-  const lexical = text(form, "lexicalRanking");
-  if (lexical === "BM25" || lexical === "ALL_TERMS")
-    settings.lexicalRanking = lexical;
-  const rerankMode = text(form, "rerank");
-  if (rerankMode === "off") settings.rerank = { enabled: false, candidates: 1 };
-  if (rerankMode === "on") {
-    const candidates = integer(form, "rerankCandidates");
-    if (candidates !== undefined)
-      settings.rerank = { enabled: true, candidates };
-  }
-  const answer: NonNullable<RetrievalSettings["answer"]> = {};
-  const passages = integer(form, "contextPassages");
-  if (passages !== undefined) answer.contextPassages = passages;
-  const trust = text(form, "minimumTrust");
-  if (trust) answer.minimumTrust = trust;
-  const retry = text(form, "focusedRetry");
-  if (retry === "on" || retry === "off") answer.focusedRetry = retry === "on";
-  const flagged = text(form, "flaggedSources");
-  if (flagged === "WARN" || flagged === "EXCLUDE")
-    answer.flaggedSources = flagged;
-  if (Object.keys(answer).length) settings.answer = answer;
-  const agents: NonNullable<RetrievalSettings["agents"]> = {};
-  const agentTrust = text(form, "agentMinimumTrust");
-  if (agentTrust) agents.minimumTrust = agentTrust;
-  const agentFlagged = text(form, "agentFlaggedSources");
-  if (agentFlagged === "WARN" || agentFlagged === "EXCLUDE")
-    agents.flaggedSources = agentFlagged;
-  if (Object.keys(agents).length) settings.agents = agents;
-  const hybrid: NonNullable<RetrievalSettings["hybrid"]> = {};
-  const fusion = text(form, "hybridFusion");
-  if (fusion === "RRF" || fusion === "WEIGHTED_RRF") hybrid.fusion = fusion;
-  const adaptiveAlpha = text(form, "adaptiveAlpha");
-  if (adaptiveAlpha === "on" || adaptiveAlpha === "off")
-    hybrid.adaptiveAlpha = adaptiveAlpha === "on";
-  const weights: Partial<Record<HybridChannel, number>> = {};
-  for (const channel of HYBRID_CHANNELS) {
-    const weight = decimal(form, `weight_${channel}`);
-    if (weight !== undefined) weights[channel] = weight;
-  }
-  if (Object.keys(weights).length) hybrid.weights = weights;
-  if (Object.keys(hybrid).length) settings.hybrid = hybrid;
-  return settings;
-}
 
 /** Builds a model role choice from the provider-specific form. */
 export function modelRoleFromForm(form: FormData): ModelRoleSetting {
@@ -165,6 +211,13 @@ export function modelRoleFromForm(form: FormData): ModelRoleSetting {
       ...(timeoutSeconds ? { timeoutMs: timeoutSeconds * 1000 } : {}),
     };
   }
+  if (text(form, "providerKind") === "OPENAI_COMPATIBLE")
+    return {
+      providerKind: "OPENAI_COMPATIBLE",
+      model: text(form, "model"),
+      baseUrl: text(form, "baseUrl").replace(/\/+$/u, ""),
+      credentialEnv: text(form, "credentialEnv"),
+    };
   const effort = text(form, "effort");
   return {
     providerKind: "ANTHROPIC",
@@ -185,6 +238,11 @@ export const MODEL_ROLE_INFO: Record<
     description:
       "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
   },
+  EVIDENCE_READER: {
+    label: "Lector de evidencia",
+    description:
+      "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el despliegue tiene activada la admisión con lector; un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+  },
   DOCUMENT_CLASSIFIER: {
     label: "Clasificador de documentos",
     description:
@@ -194,6 +252,11 @@ export const MODEL_ROLE_INFO: Record<
     label: "Extractor de relaciones",
     description:
       "Propone en el borrador de cada documento ingerido las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
+  },
+  COMMUNITY_SUMMARY: {
+    label: "Redactor de temas (beta)",
+    description:
+      "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo alojado nunca lee pasajes de fuentes que solo permiten procesamiento local.",
   },
   SOURCE_SCREENING: {
     label: "Revisor de fuentes",
@@ -205,7 +268,9 @@ export const MODEL_ROLE_INFO: Record<
 export function providerLabel(setting: ModelRoleSetting): string {
   return setting.providerKind === "OLLAMA_LOCAL"
     ? "Modelo local (Ollama)"
-    : "Anthropic (alojado)";
+    : setting.providerKind === "OPENAI_COMPATIBLE"
+      ? "Endpoint compatible con OpenAI (alojado)"
+      : "Anthropic (alojado)";
 }
 
 const RESULT_MESSAGES: Record<string, string> = {
@@ -234,6 +299,16 @@ const RESULT_MESSAGES: Record<string, string> = {
   PERMISSION_DENIED: "Su cuenta no tiene permiso de administración.",
   MODEL_RESIDENCY_FORBIDS_PROVIDER:
     "La política del espacio exige procesar los textos en local; elija un modelo local.",
+  ENDPOINT_NOT_ALLOWED:
+    "El despliegue no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
+  MODEL_ROLE_PROVIDER_NOT_SUPPORTED:
+    "Esa tarea no puede usar ese tipo de proveedor.",
+  EVIDENCE_READER_NOT_DEPLOYED:
+    "Este despliegue no usa Lector de evidencia, así que no hay modelo que probar.",
+  SETTINGS_TEST_FORBIDDEN:
+    "Solo un administrador de toda la base puede probar su configuración; para probar otro Lector, de todo el espacio.",
+  INVALID_SEARCH_REQUEST:
+    "Algún valor no es válido. Revisa los campos marcados y el modelo en prueba.",
   OVERRIDE_SAVED: "Decisión registrada para la versión actual del documento.",
   CLASSIFICATION_SAVED: "Tipos guardados para la versión actual del documento.",
   KIND_NOT_IN_PROFILE: "Ese tipo no existe en el perfil activo de la base.",

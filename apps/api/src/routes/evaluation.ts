@@ -198,8 +198,6 @@ async function executeAuthorizedBenchmarkRetrieval(
     channels?: RetrievalExecutionOptions["channels"];
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
-    associativePpr?: boolean;
-    communityGlobal?: boolean;
     queryDecomposition?: boolean;
   },
 ) {
@@ -229,21 +227,6 @@ async function executeAuthorizedBenchmarkRetrieval(
       ? {}
       : { allowVectorForBenchmark: configuration.allowVectorForBenchmark }),
     ...(configuration.deterministicRerank ? { deterministicRerank: true } : {}),
-    ...(configuration.associativePpr
-      ? {
-          retrievalPolicy: {
-            graphMode: "ASSOCIATIVE" as const,
-            channels: { GRAPH_PPR: { enabled: true, weight: 1.1 } },
-          },
-        }
-      : configuration.communityGlobal
-        ? {
-            retrievalPolicy: {
-              graphMode: "GLOBAL" as const,
-              channels: { COMMUNITY: { enabled: true, weight: 1.1 } },
-            },
-          }
-        : {}),
     ...(configuration.queryDecomposition
       ? { queryTransformer: new DeterministicQueryDecomposer() }
       : {}),
@@ -257,8 +240,6 @@ export async function runEvaluation(
     channels?: RetrievalExecutionOptions["channels"];
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
-    associativePpr?: boolean;
-    communityGlobal?: boolean;
     queryDecomposition?: boolean;
   },
   packName: string,
@@ -522,15 +503,9 @@ export async function runEvaluation(
     corpusRevision: String(corpusRevision ?? "unknown"),
     retrievalConfigJson: JSON.stringify({
       name: configuration.name ?? "default",
-      channels: configuration.channels ?? [
-        "context-pack",
-        "exact",
-        "lexical",
-        "graph",
-      ],
+      channels: configuration.channels ?? ["context-pack", "exact", "lexical"],
       vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
       deterministicRerank: Boolean(configuration.deterministicRerank),
-      associativePpr: Boolean(configuration.associativePpr),
       k: 10,
     }),
     metricsJson: JSON.stringify({ ...metrics, diagnosticMetrics, results }),
@@ -567,8 +542,6 @@ export async function runRetrievalBenchmark(
     channels: NonNullable<RetrievalExecutionOptions["channels"]>;
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
-    associativePpr?: boolean;
-    communityGlobal?: boolean;
     queryDecomposition?: boolean;
   }> = RETRIEVAL_BENCHMARK_MATRIX.map((configuration) => ({
     name: configuration.name,
@@ -581,12 +554,6 @@ export async function runRetrievalBenchmark(
     ...(configuration.deterministicRerank === undefined
       ? {}
       : { deterministicRerank: configuration.deterministicRerank }),
-    ...(configuration.associativePpr === undefined
-      ? {}
-      : { associativePpr: configuration.associativePpr }),
-    ...(configuration.communityGlobal === undefined
-      ? {}
-      : { communityGlobal: configuration.communityGlobal }),
     ...(configuration.queryDecomposition === undefined
       ? {}
       : { queryDecomposition: configuration.queryDecomposition }),
@@ -659,8 +626,6 @@ export async function runRetrievalBenchmark(
       channels: [...configuration.channels],
       vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
       rerank: Boolean(configuration.deterministicRerank),
-      associativePpr: Boolean(configuration.associativePpr),
-      communityGlobal: Boolean(configuration.communityGlobal),
       queryDecomposition: Boolean(configuration.queryDecomposition),
     })),
     datasetSlices,

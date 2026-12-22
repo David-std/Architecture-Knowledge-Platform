@@ -43,7 +43,7 @@ AKP has two command-line entry points with different authority:
   client module imports `@akp/postgres`, `@akp/vault-importer`,
   `@akp/git-store` or `@akp/object-store` (`cli-client-must-use-api` in
   `dependency-cruiser.cjs`).
-  A person's API token never runs a governance action: review submission,
+  By default a person's API token does not run a governance action: review submission,
   revision and decisions (`akp review <id> --decision`), source submission and upload
   (`akp ingest`), re-indexing and evaluation or benchmark runs (`akp eval`)
   return `403 PERSON_TOKEN_GOVERNANCE_DENIED`. A person runs them in the Web
@@ -51,7 +51,8 @@ AKP has two command-line entry points with different authority:
   an agent uses its own principal
   (`POST /v1/sessions/{id}/agent-processes`, see the
   [agent integration guide](../guides/agent-integration.md#issue-an-agent-principal)),
-  which may read, work in its session and propose, not decide reviews. Reads
+  which may read, work in its session and propose. A team can change both
+  defaults ([team policies](../guides/agent-integration.md#what-the-team-policy-decides)). Reads
   and other writes with the CLI are unchanged.
 - `pnpm akp-operator ...` (`apps/cli/src/operator/`) is the node operator's
   entry point for work that intentionally needs the node's own database or
@@ -274,14 +275,29 @@ without restarting the API:
   checks the installed digest or that the variable is set, without sending
   knowledge. If the variable is missing, answers in that space return 503
   `ANSWER_WRITER_UNAVAILABLE` rather than falling back to another provider.
-- **Bases de conocimiento → Configuración** sets one base's lexical ranking,
-  reranking, hybrid fusion and channel weights (exact, lexical, vector, graph),
-  per-question weights (`hybrid.adaptiveAlpha`, off by default), passages per answer, minimum source trust, focused retry and the agent floor
+- **Bases de conocimiento → Configuración** holds every setting of one base in
+  pipeline order: embedding model, query translation, lexical ranking, fusion
+  and channel weights (with `hybrid.adaptiveAlpha` and
+  `hybrid.documentLengthPrior`), reranker, Evidence Reader, answer passages,
+  expanded documents, focused retry, source trust and the agent floor
   (`PUT /v1/vaults/{vaultId}/retrieval-settings`). Search, Context and Answer
   apply them alike, and Search and Context report the fusion they ran with
-  (with `alpha` when per-question weights applied).
-  Values a request sets still win, except that an agent can never go below the
-  agent floor.
+  (with `alpha` when per-question weights applied). Values a request sets
+  still win, except that an agent can never go below the agent floor.
+  - The profiles **Equilibrado**, **Máxima precisión** and **Rápido** fill the
+    fields; every field stays editable and the page says **Personalizado**
+    when the values differ. Their times quote the
+    [capability review](../architecture/rag-capability-review.md) or say
+    "Sin medir".
+  - **Probar antes de guardar** runs one question with the stored and the
+    edited values (`settingsTest` on `POST /v1/search`) and shows order,
+    movement, admitted passages, models and time. Nothing is stored. It needs
+    the same rights as saving, and keeps the stored access, residency,
+    endpoint and agent rules. A new embedding model is not part of the test.
+  - The same page assigns the space's model to each task and lists what stays
+    with the deployment, and why: loading the embedding, reranker, translation
+    and visual models; evidence admission, its time limit and quote
+    confirmation; enabling written answers; the per-document unit cap.
 
 **Source screening.** Assigning a model to **Revisor de fuentes** on the
 Modelos page turns on advisory screening for that space. The worker screens new
@@ -297,8 +313,9 @@ prefer a hosted screener where the space's model residency allows it.
 Both changes need unrestricted admin on the space or base and are audited
 (`space.model_role.update`, `space.model_role.reset`,
 `vault.retrieval_settings.update`). Agent principals can read them, not change
-them. Embeddings, reranker and extractor stay deployment settings because
-changing them requires reindexing.
+them. A base can use its own local embedding model; saving one asks for a
+re-index, and the current index serves until the new one is complete. The
+reranker and the extractor are loaded by the deployment.
 
 The Search answerability gate is not an evidence veto for this route; citation
 binding and post-inference reauthorization are. The hosted Writer is validated
@@ -353,7 +370,7 @@ model to classify them. Compare options with
 ## Rebuild derived projections
 
 Re-indexing is a governance action, so it runs in a Web session, not with
-an API token (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
+an API token unless the team policy allows it (`PERSON_TOKEN_GOVERNANCE_DENIED`), and an API token cannot open
 a Web session. Use the console's rebuild action, or sign in as the admin person
 with their password, as the console does, and use the session and CSRF tokens:
 
@@ -553,7 +570,7 @@ derived projection is rebuilt by the same code that maintains it day to day.
 | Imported vault documents                                                                                                                                                                                         | The operator's read-only vault files | Re-import with `reimportVault: true` on `POST /v1/reindex` (or `akp-operator vault import`).                                                                                                             |
 | Work state: reviews, sources and artifacts, workspace sessions, claims and handoffs, connector registrations, events, objects and tombstones, checkpoints, classifications and screenings (including `WITHHELD`) | PostgreSQL dump                      | Restored as-is; the rebuild writes none of it.                                                                                                                                                           |
 | Raw source bytes                                                                                                                                                                                                 | MinIO archive                        | Restored as-is.                                                                                                                                                                                          |
-| Knowledge units (superseded editions, source attribution), relations, lexical and BM25 columns, the index marker, vector generations, communities, context packets                                               | Derived                              | `REBUILD_DERIVED_PROJECTIONS`. Source attribution comes from the frontmatter artifact, else from the published review that changed only that document, so it survives even when every unit row was lost. |
+| Knowledge units (superseded editions, source attribution), relations, lexical and BM25 columns, the index marker, vector generations, entity graph, entity themes, context packets                               | Derived                              | `REBUILD_DERIVED_PROJECTIONS`. Source attribution comes from the frontmatter artifact, else from the published review that changed only that document, so it survives even when every unit row was lost. |
 
 A rebuild advances the vault's index revisions, so workspace sessions pinned
 before it must refresh their context before a handoff or promotion (the API

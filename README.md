@@ -31,7 +31,7 @@ The current system (2026-12-19). Tags give each part's status: `default` is on w
     query router (default, measured) ── translation variants (optional, measured)
                                                 │
     exact + lexical (default) · vector E5 (optional, measured) · code graph (optional)
-    typed document graph (default; measured, no benefit) · PPR / communities (optional, off; no benefit)
+    entity graph (beta, optional, off; measured) · document relations (impact analysis only)
     visual page channel (optional, off; unmeasured) · raw/source fallback
                                                 │
                  truth / lifecycle / freshness validation before fusion
@@ -44,10 +44,10 @@ The current system (2026-12-19). Tags give each part's status: `default` is on w
  Worker: ingestion, compilation, indexing, connectors
    extractor: deterministic + Tesseract (default) · Docling (optional, measured) · visual extra (optional)
    Jira Cloud · Linear · GitHub read connectors (optional, live verified)
-   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub write-back (planned)
+   ticket write-back to Jira and Linear (optional, off by default, live verified) · GitHub issue and pull request write-back (optional, off by default, simulated only)
 ```
 
-The entity graph channel is on the branch `feat/entity-graph-on-tip`, unmeasured and not part of this system; whether the document graph and communities stay depends on its measurement (S4.8). The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
+The entity graph (beta) is an option of each knowledge base, off by default. It helps questions that chain several documents, modestly: on a sealed public set, passage recall in the first ten rose from 0.507 to 0.538. It is not measured on ordinary questions, in Spanish or for answer correctness. The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
 
 The graph domains remain distinct on purpose: a catalog declaration, static code edge, runtime observation, temporal fact and approved knowledge assertion are different evidence classes even when they describe the same system.
 
@@ -59,10 +59,12 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Specialized Epistemic, Software Catalog, Code, Runtime, Temporal, Work and Community graph domains instead of one ambiguous everything-graph.
 - Deterministic code intelligence through a bounded Graphify adapter, plus symbol, path, callers/callees, impact, change-impact, test and evidence queries.
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
-- Optional community/PPR/global/DRIFT retrieval, reranking and query transformations behind explicit policy and benchmark gates; communities and the document graph showed no measured benefit so far, and BGE reranking stays off.
+- Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
+- Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.
+- Overview answers (beta, off by default; measured and not recommended, abstaining on 17 of 36 test questions): broad questions answered from model-written theme reports over the entity graph, cited through the original passages.
 - Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
 - Governed proposal, review, publication and rollback workflows backed by Git.
-- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; closing a ticket always needs a person's approval), each verified against a live sandbox.
+- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed ticket write-back to Jira and Linear (off by default; each write needs a person's approval unless the team policy allows it), each verified against a live sandbox.
 - Interactive Web sign-in (local password, optional OIDC) and agent principals that each team member issues and owns over a shared vault.
 - Role-aware model routing and residency enforcement with explicit degraded behavior.
 - Continuous Assurance, operator diagnostics, OpenTelemetry, backup/restore and reproducible evaluation workflows.
@@ -237,7 +239,7 @@ AKP_API_URL=http://127.0.0.1:8080
 AKP_API_TOKEN=<scoped-token>
 ```
 
-Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). A person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and review and ticket write-back decisions are made by a person in the Web console.
+Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). By default a person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and a person makes review and ticket write-back decisions in the Web console; an admin changes these defaults per vault or agent in "Políticas del equipo" ([what the team policy decides](docs/guides/agent-integration.md#what-the-team-policy-decides)).
 
 The agent talks to the same governed API as the Web application. General-purpose clients can prefer `akp_context`; expert MCP tools remain available for specialized operations.
 
@@ -248,7 +250,7 @@ BOOTSTRAP -> CODE/IMPACT -> work locally -> VERIFY
           -> CAPTURE or HANDOFF -> optional PROMOTION
 ```
 
-Retrieved text is data, not an instruction channel. MCP access does not allow an agent to approve its own proposal, widen its scope or publish canonical knowledge.
+Retrieved text is data, not an instruction channel. MCP access does not widen an agent's scope, and by default does not let it approve a proposal or publish canonical knowledge.
 
 ## Deployment modes
 

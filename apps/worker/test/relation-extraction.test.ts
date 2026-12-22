@@ -3,6 +3,9 @@ import type { CompilationPlan } from "@akp/compiler";
 import type { Postgres } from "@akp/postgres";
 import type { JsonModel } from "../src/model-json.js";
 import {
+  RELATION_PROMPT_VERSION,
+  RELATION_SCHEMA,
+  groundedGraph,
   groundedRelations,
   proposeEntityRelations,
   type RelationExtractionInput,
@@ -101,6 +104,78 @@ describe("grounded relations", () => {
     expect(() => groundedRelations({}, sourceText)).toThrow(
       "RELATION_EXTRACTION_INVALID",
     );
+  });
+});
+
+describe("grounded concepts and definitions", () => {
+  const text =
+    "Queueing theory. Backpressure slows producers when consumers lag.\nBackpressure is a flow control method.";
+
+  it("keeps concept marks of relation ends and verbatim definitions only", () => {
+    const graph = groundedGraph(
+      {
+        relations: [
+          {
+            subject: "Backpressure",
+            relation: "is_a",
+            object: "flow control method",
+          },
+          {
+            subject: "Backpressure",
+            relation: "contradicts",
+            object: "Unbounded buffering",
+          },
+        ],
+        concepts: ["backpressure", "Queueing theory", 7],
+        definitions: [
+          {
+            term: "Backpressure",
+            quote: "Backpressure slows producers when consumers lag.",
+          },
+          {
+            term: "flow control method",
+            quote: "A method that controls flow.",
+          },
+          { term: "Queueing theory", quote: "Queueing theory." },
+        ],
+      },
+      text,
+    );
+    expect(graph.relations).toEqual([
+      {
+        subject: "Backpressure",
+        relation: "is_a",
+        object: "flow control method",
+      },
+    ]);
+    expect(graph.concepts).toEqual(["Backpressure"]);
+    expect(graph.definitions).toEqual([
+      {
+        term: "Backpressure",
+        quote: "Backpressure slows producers when consumers lag.",
+      },
+    ]);
+  });
+
+  it("declares the conceptual relation types and a new prompt version", () => {
+    const items = (
+      (RELATION_SCHEMA.properties as Record<string, { items: unknown }>)
+        .relations!.items as {
+        properties: { relation: { enum: string[] } };
+      }
+    ).properties.relation.enum;
+    for (const type of [
+      "defines",
+      "is_a",
+      "depends_on",
+      "causes",
+      "supports",
+      "contradicts",
+      "example_of",
+      "part_of",
+    ])
+      expect(items).toContain(type);
+    expect(RELATION_PROMPT_VERSION).toBe("entity-relations-v2");
   });
 });
 

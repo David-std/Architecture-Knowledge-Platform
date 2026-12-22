@@ -27,7 +27,6 @@ function revisions(): ContextRevisionSet {
         vectorRevision: "corpus-1",
         graphRevision: "corpus-1",
         contextPackRevision: "corpus-1",
-        communityRevision: "community-1",
       },
     ],
     retrievalConfigurationVersion: "rrf-v1",
@@ -101,7 +100,6 @@ function capabilities(intent: QueryIntent) {
   return {
     vectorAvailable: intent === "COMPARISON",
     graphConsistent: intent === "IMPACT_ANALYSIS",
-    communityAvailable: false,
     rawAllowed: intent === "SOURCE_VERIFICATION",
     codeAdapterAvailable: intent === "PROJECT_CODE",
     contextPackAvailable: true,

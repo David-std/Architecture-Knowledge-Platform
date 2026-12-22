@@ -29,8 +29,7 @@ describe("retrieval candidate policy", () => {
       enabled: true,
       weight: 1.4,
     });
-    expect(policy.channels.GRAPH_PPR.enabled).toBe(false);
-    expect(policy.channels.COMMUNITY.enabled).toBe(false);
+    expect(policy.channels.ENTITY_GRAPH.enabled).toBe(false);
     expect(policy.channels.LATE_INTERACTION.enabled).toBe(false);
     expect(runtimeChannelEnabled(policy, "vector")).toBe(true);
     expect(candidateChannelForRuntimeChannel("context-pack")).toBe(
@@ -106,11 +105,30 @@ describe("retrieval candidate policy", () => {
     });
   });
 
+  it("rejects candidates of the retired community and PageRank channels", () => {
+    const policy = resolveRetrievalPolicy();
+    expect(policy).not.toHaveProperty("graphMode");
+    for (const retired of ["COMMUNITY", "GRAPH_PPR"]) {
+      expect(policy.channels).not.toHaveProperty(retired);
+      expect(() =>
+        retrievalCandidatesToRankedChannels(
+          [
+            {
+              ...baseCandidate,
+              channel: retired as RetrievalCandidate["channel"],
+            },
+          ],
+          policy,
+        ),
+      ).toThrow("candidate channel is invalid");
+    }
+  });
+
   it("filters policy-disabled channels before fusion", () => {
     const policy = resolveRetrievalPolicy({
       channels: {
         VECTOR: { enabled: false },
-        GRAPH_PPR: { enabled: true, weight: 0.75 },
+        ENTITY_GRAPH: { enabled: true, weight: 0.75 },
       },
     });
     const ranked = retrievalCandidatesToRankedChannels(
@@ -118,8 +136,8 @@ describe("retrieval candidate policy", () => {
         baseCandidate,
         {
           ...baseCandidate,
-          candidateId: "graph-ppr-node",
-          channel: "GRAPH_PPR",
+          candidateId: "entity-graph-node",
+          channel: "ENTITY_GRAPH",
           rawScore: 0.42,
           selectionReason: { seed: "policy" },
         },
@@ -129,13 +147,13 @@ describe("retrieval candidate policy", () => {
 
     expect(ranked).toEqual([
       {
-        channel: "graph-ppr",
+        channel: "entity-graph",
         channelWeight: 0.75,
         items: [
           {
-            id: "graph-ppr-node",
+            id: "entity-graph-node",
             rank: 1,
-            reason: "graph-ppr:structured-reason",
+            reason: "entity-graph:structured-reason",
             rawScore: 0.42,
             candidateRevision: "revision-1",
           },

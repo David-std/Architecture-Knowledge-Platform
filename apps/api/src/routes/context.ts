@@ -13,7 +13,6 @@ import {
   UUID_PATTERN,
   evidenceLocatorAllowed,
   sanitizeEvidenceLocator,
-  activeCommunityIndexAvailable,
   activeVectorProviderAvailable,
   vectorChannelDisabledByConfiguration,
   channelsConsistentWithIndex,
@@ -32,6 +31,8 @@ import {
   telemetry,
   TRUST_RANK,
   admissionModeOf,
+  applyReaderRanking,
+  retrievalDependenciesForRequest,
   assessCandidateAnswerability,
   evidenceVerifierDegradationWarnings,
   recordAnswerabilityDiagnostics,
@@ -70,7 +71,7 @@ import {
   readPrincipalPolicyState,
   readStoredContextContinuation,
   readStoredContextPacket,
-  readVaultIndexRevisionsWithCommunity,
+  readVaultIndexRevisions,
   withPostgresTransaction,
   type CurrentContextDocumentRow,
   type Postgres,
@@ -411,7 +412,7 @@ export function registerContextRoutes(
             : "PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED";
         return reply.code(404).send({ code });
       }
-      const indexRows = await readVaultIndexRevisionsWithCommunity(db, {
+      const indexRows = await readVaultIndexRevisions(db, {
         spaceId: requestedSpace,
         vaultIds,
       });
@@ -421,11 +422,6 @@ export function registerContextRoutes(
           db,
           requestedSpace,
           vaultIds,
-        ),
-        communityAvailable: await activeCommunityIndexAvailable(
-          db,
-          requestedSpace,
-          indexRows,
         ),
         rawAllowed:
           parsed.data.mode !== "COMPILED_ONLY" && rawScopes.length > 0,
@@ -478,15 +474,21 @@ export function registerContextRoutes(
         },
         dependencies,
       );
+      // The space's Reader model and the knowledge base's Reader and
+      // query-transform settings.
+      const requestDependencies = await retrievalDependenciesForRequest(
+        dependencies,
+        { spaceId: requestedSpace, settings: vaultSettings },
+      );
 
       const sharedRetrieval = {
         vaultIds,
         graphScopes,
         rawScopes,
         loadCodeCandidates: projectCode?.loadCandidates,
-        transformer: dependencies.queryTransformer
+        transformer: requestDependencies.queryTransformer
           ? {
-              port: dependencies.queryTransformer,
+              port: requestDependencies.queryTransformer,
               actorId: actor.id,
               traceId: request.id,
             }
@@ -725,11 +727,10 @@ export function registerContextRoutes(
                 if (!sameGraphScopeSet(rawScopes, currentRawScopes)) {
                   return false;
                 }
-                const currentIndexRows =
-                  await readVaultIndexRevisionsWithCommunity(db, {
-                    spaceId: requestedSpace,
-                    vaultIds,
-                  });
+                const currentIndexRows = await readVaultIndexRevisions(db, {
+                  spaceId: requestedSpace,
+                  vaultIds,
+                });
                 if (currentIndexRows.length !== vaultIds.length) {
                   return false;
                 }
@@ -850,13 +851,10 @@ export function registerContextRoutes(
               throw new Error("REASONING_TRACE_PERSIST_FAILED");
             }
 
-            const finalIndexRows = await readVaultIndexRevisionsWithCommunity(
-              db,
-              {
-                spaceId: requestedSpace,
-                vaultIds,
-              },
-            );
+            const finalIndexRows = await readVaultIndexRevisions(db, {
+              spaceId: requestedSpace,
+              vaultIds,
+            });
             if (finalIndexRows.length !== vaultIds.length) {
               throw new Error("CONTEXT_REVISION_CHANGED");
             }
@@ -927,23 +925,21 @@ export function registerContextRoutes(
           (reasoningExecutionMode === "PLAN" &&
             hits.some((hit) =>
               (hit.fusionContributions ?? []).some(
-                (contribution) =>
-                  contribution.channel === "graph" ||
-                  contribution.channel === "graph-ppr",
+                (contribution) => contribution.channel === "graph",
               ),
             )),
         comparisonHits: answerabilityPool,
       };
       const admissionStart = performance.now();
       const answerability = await assessCandidateAnswerability(
-        dependencies,
+        requestDependencies,
         answerabilityPool,
         parsed.data.query,
         answerabilityContext,
       );
       notifyAdmissionObservation(dependencies.admissionObservationSink, {
         surface: "context",
-        mode: admissionModeOf(dependencies),
+        mode: admissionModeOf(requestDependencies),
         query: parsed.data.query,
         authorizedVaultIds: vaultIds,
         pool: answerabilityPool,
@@ -973,7 +969,14 @@ export function registerContextRoutes(
           reason: answerability.reason,
           surface: "context",
         });
-        const supportedPool = answerabilityPool.filter((hit) =>
+        // Reader-informed ranking (opt-in): confirmed passages first.
+        const readerRanked = applyReaderRanking(
+          requestDependencies,
+          answerabilityPool,
+          answerability,
+        );
+        retrievalWarnings.push(...readerRanked.warnings);
+        const supportedPool = readerRanked.hits.filter((hit) =>
           supportedCandidateKeys.has(retrievalAnswerabilityCandidateKey(hit)),
         );
         hits = supportedPool.slice(0, scopedRequest.limit);
@@ -1398,7 +1401,7 @@ export function registerContextRoutes(
       // section. A revoked vault, narrowed path or changed SOURCE scope must
       // never leave a persistently retrievable stale ContextPacket.
       // Original object-store revision is separately checked by SOURCE Writer.
-      if (admissionModeOf(dependencies) === "LAYERED") {
+      if (admissionModeOf(requestDependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,

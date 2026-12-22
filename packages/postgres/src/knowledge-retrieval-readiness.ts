@@ -1,12 +1,6 @@
 import type { Postgres } from "./index.js";
 import type { ActiveEmbeddingGenerationRow } from "./knowledge-retrieval-vector.js";
 
-/** An active community index revision and the graph revision it was built on. */
-export interface ActiveCommunityGraphRevisionRow {
-  vault_id: string;
-  graph_revision: string;
-}
-
 /**
  * One active embedding generation per distinct model configuration across
  * every space, so each query embedding model can be loaded once.
@@ -22,23 +16,6 @@ export async function readDistinctActiveEmbeddingConfigurations(
               runtime,configuration_hash
          from embedding_generations
         where status='ACTIVE'`,
-  );
-  return result.rows;
-}
-
-/** The graph revision of each vault's active, non-stale community index. */
-export async function readActiveCommunityGraphRevisions(
-  db: Postgres,
-  input: { spaceId: string; vaultIds: readonly string[] },
-): Promise<ActiveCommunityGraphRevisionRow[]> {
-  const result = await db.pool.query<ActiveCommunityGraphRevisionRow>(
-    `
-      select vault_id,graph_revision
-        from community_index_revisions
-       where space_id=$1 and vault_id=any($2::uuid[])
-         and status='ACTIVE' and stale=false
-      `,
-    [input.spaceId, input.vaultIds],
   );
   return result.rows;
 }

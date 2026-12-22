@@ -114,7 +114,7 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 ## Runtime components
 
 - `apps/api` — authenticated use cases (interactive Web sign-in, API tokens, per-member agent principals), authorization, the authorized retrieval scope, revision checks and policy enforcement.
-- `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear; off by default) and event consumers with leases/fencing/retry.
+- `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear, GitHub; off by default) and event consumers with leases/fencing/retry.
 - `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional (Marker and Chunkr removed).
 - `apps/web` — human workspace and operator surfaces.
 - `apps/mcp` and `apps/cli` — bounded clients of the same application rules.
@@ -161,8 +161,9 @@ permitted candidate channels                                    (@akp/retrieval-
             ▼
 exact · lexical                                                 default
 vector (E5)                                                     optional, measured
-typed document graph                                            default; measured, no benefit
-PPR · community · GLOBAL · DRIFT                                optional, off; measured, no benefit
+entity graph (beta)                                             optional, off; measured
+overview answers from entity themes (beta)                      optional, off; measured, not recommended
+typed document graph                                            impact analysis only
 code (with a project) · raw · context pack                      default; unmeasured
 temporal channel                                                optional, off
 visual page                                                     optional, off; unmeasured
@@ -185,9 +186,9 @@ bounded Evidence-aware ContextPacket
 final revision-set verification                                 (API)
 ```
 
-Authorization, lifecycle, temporal validity and truth support are correctness boundaries. Optional reranking, PPR or community scores can only reorder or discover candidates that remain valid under those boundaries.
+Authorization, lifecycle, temporal validity and truth support are correctness boundaries. Optional reranking or entity graph scores can only reorder or discover candidates that remain valid under those boundaries.
 
-Normal retrieval resolves the principal and permitted scope before candidate expansion. It may combine exact/alias, lexical, optional dense, code/symbol, typed graph, temporal, PPR/community and raw/source channels. Truth/freshness validation happens before fusion/rerank.
+Normal retrieval resolves the principal and permitted scope before candidate expansion. It may combine exact/alias, lexical, optional dense, code/symbol, entity graph, temporal and raw/source channels. Truth/freshness validation happens before fusion/rerank.
 
 Reasoning uses a typed, bounded plan with allowlisted operators. Provider output is untrusted input to that plan; it is not an executable command language.
 

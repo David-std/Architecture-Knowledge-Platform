@@ -6,7 +6,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import { ModelRoleSetting, type ModelRole } from "@akp/contracts";
-import { modelRoleResidency } from "@akp/contracts";
+import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
 import {
   saveModelRole,
   spaceModelResidency,
@@ -23,6 +23,7 @@ import {
   MODEL_ROLES,
   credentialPresent,
   loadModelRoles,
+  modelRoleRejection,
   residencyAllows,
   verifyModelRole,
 } from "../model-roles.js";
@@ -30,6 +31,13 @@ import {
 export interface DeploymentModelRoles {
   /** The deployment Writer, or null when answers are not enabled. */
   answerWriter: { id: string; model: string } | null;
+  /**
+   * The deployment Evidence Reader model, or null when the deployment runs
+   * no Reader admission (a space's EVIDENCE_READER choice applies only then).
+   */
+  evidenceReader?: { model: string } | null;
+  /** Hosted Reader endpoints a space may choose; never sent to clients. */
+  readerAllowedEndpoints?: readonly string[];
 }
 
 const isRole = (role: string): role is ModelRole =>
@@ -56,7 +64,8 @@ export function registerModelRoleRoutes(
           // space assigns a model.
           source: setting
             ? "SPACE"
-            : role === "ANSWER_WRITER" && deployment.answerWriter
+            : (role === "ANSWER_WRITER" && deployment.answerWriter) ||
+                (role === "EVIDENCE_READER" && deployment.evidenceReader)
               ? "DEPLOYMENT"
               : "OFF",
           credentialPresent: setting ? credentialPresent(setting) : null,
@@ -65,7 +74,10 @@ export function registerModelRoleRoutes(
             : null,
         };
       }),
-      deployment,
+      deployment: {
+        answerWriter: deployment.answerWriter,
+        evidenceReader: deployment.evidenceReader ?? null,
+      },
     };
   };
   const isAdmin = (request: Parameters<typeof actorOf>[0], spaceId: string) =>
@@ -101,15 +113,11 @@ export function registerModelRoleRoutes(
       const parsed = ModelRoleSetting.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
-      if (
-        !residencyAllows(
-          await spaceModelResidency(db, spaceId),
-          modelRoleResidency(parsed.data),
-        )
-      )
-        return reply
-          .code(400)
-          .send({ code: "MODEL_RESIDENCY_FORBIDS_PROVIDER" });
+      const rejection = modelRoleRejection(role, parsed.data, {
+        residency: await spaceModelResidency(db, spaceId),
+        allowedEndpoints: deployment.readerAllowedEndpoints ?? [],
+      });
+      if (rejection) return reply.code(400).send({ code: rejection });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       await saveModelRole(db, spaceId, role, parsed.data, actorOf(request)!.id);
       await audit(
@@ -161,7 +169,18 @@ export function registerModelRoleRoutes(
       const parsed = ModelRoleSetting.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
-      return { role, ...(await verifyModelRole(parsed.data, fetchImpl)) };
+      if (!modelRoleAcceptsProvider(role, parsed.data.providerKind))
+        return reply
+          .code(400)
+          .send({ code: "MODEL_ROLE_PROVIDER_NOT_SUPPORTED" });
+      return {
+        role,
+        ...(await verifyModelRole(
+          parsed.data,
+          fetchImpl,
+          deployment.readerAllowedEndpoints ?? [],
+        )),
+      };
     },
   );
 }

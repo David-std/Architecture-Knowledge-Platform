@@ -5,12 +5,23 @@
  * knowledge:read on the vault; changing needs unrestricted admin on it, and
  * every change is audited.
  */
-import { createOllamaEmbeddingProvider } from "@akp/retrieval";
+import {
+  createConfiguredEmbeddingProvider,
+  createOllamaEmbeddingProvider,
+} from "@akp/retrieval";
 import { verifyModelRole } from "../model-roles.js";
 import type { FastifyInstance } from "fastify";
-import { VaultRetrievalSettings } from "@akp/contracts";
 import {
+  VaultRetrievalSettings,
+  storedVaultRetrievalSettings,
+} from "@akp/contracts";
+import {
+  readCurrentActiveEmbeddingGenerations,
   readEnabledVaultSpaceId,
+  readEntityGraphState,
+  readOverviewThemeState,
+  readThemeReportProgress,
+  listModelRoleAssignments,
   readVaultRetrievalSettings,
   resolveAuthorizedVaultScope,
   writeVaultRetrievalSettings,
@@ -29,7 +40,6 @@ const HYBRID_CHANNELS = {
   exact: "EXACT",
   lexical: "LEXICAL",
   vector: "VECTOR",
-  graph: "GRAPH_TYPED",
 } as const satisfies Record<string, RetrievalCandidateChannel>;
 
 export interface EffectiveHybridFusion {
@@ -76,6 +86,8 @@ export function hybridRetrievalPolicy(
     const weight = hybrid.weights?.[name as keyof typeof HYBRID_CHANNELS];
     if (weight !== undefined) channels[channel] = { weight };
   }
+  if (hybrid.entityGraph !== undefined)
+    channels.ENTITY_GRAPH = { enabled: hybrid.entityGraph };
   const alpha = adaptiveHybridAlpha(settings, query);
   if (alpha) {
     const base = resolveRetrievalPolicy({ channels }).channels;
@@ -138,6 +150,93 @@ export interface RetrievalCapabilities {
   deploymentRerankCandidates: number | null;
   /** Fusion and weights applied when a knowledge base sets none. */
   deploymentHybrid: EffectiveHybridFusion;
+  /** What the deployment fixes or defaults, for the settings page. */
+  deployment: DeploymentRetrievalSettings;
+}
+
+/**
+ * Effective deployment values behind a knowledge base's settings. Model names
+ * only: endpoints, credentials and their variables are never included.
+ */
+export interface DeploymentRetrievalSettings {
+  /** Vector search on, and the embedding model bases use by default. */
+  vectorSearch: boolean;
+  embedding: { provider: string; model: string; dimensions: number } | null;
+  /** The query transformer, or null when the deployment has none. */
+  queryTransform: {
+    kind: "TRANSLATION" | "DECOMPOSITION" | "CUSTOM";
+    mode: "ALWAYS" | "ON_WEAK_RETRIEVAL";
+    model: string | null;
+    languages: string[];
+  } | null;
+  /** The Evidence Reader that admits passages, or null when none does. */
+  reader: {
+    model: string;
+    rankingMode: "OFF" | "PROMOTE_CONFIRMED" | "PROMOTE_AND_DEMOTE";
+    readPassages: number;
+    confirmQuote: boolean;
+    admissionTimeoutMs: number;
+  } | null;
+  admissionMode: "DETERMINISTIC" | "SHADOW" | "ENFORCE" | "LAYERED";
+  answer: {
+    enabled: boolean;
+    expandedDocuments: number;
+    contextChars: number;
+  };
+  visualPages: boolean;
+  /** Entity graph retrieval where a knowledge base sets no value. */
+  entityGraph: boolean;
+  maxUnitsPerDocument: number | null;
+}
+
+/** The deployment's embedding model, or null when none is configured. */
+export function deploymentEmbedding(): DeploymentRetrievalSettings["embedding"] {
+  try {
+    const descriptor = createConfiguredEmbeddingProvider()?.descriptor;
+    return descriptor
+      ? {
+          provider: descriptor.provider,
+          model: descriptor.model,
+          dimensions: descriptor.dimensions,
+        }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether two settings index with different embedding models. */
+export function embeddingChoiceChanged(
+  before: VaultRetrievalSettings,
+  after: VaultRetrievalSettings,
+): boolean {
+  // An absent choice and DEPLOYMENT_DEFAULT are the same model.
+  const choice = (settings: VaultRetrievalSettings) =>
+    JSON.stringify(
+      settings.embedding?.providerKind === "OLLAMA_LOCAL"
+        ? settings.embedding
+        : null,
+    );
+  return choice(before) !== choice(after);
+}
+
+/** The embedding model of the index a knowledge base is searched with. */
+async function indexedEmbedding(
+  db: Postgres,
+  spaceId: string,
+  vaultId: string,
+): Promise<DeploymentRetrievalSettings["embedding"]> {
+  const [row] = await readCurrentActiveEmbeddingGenerations(db, {
+    spaceId,
+    vaultIds: [vaultId],
+  });
+  return row
+    ? {
+        provider: String(row.provider),
+        model: String(row.model),
+        dimensions: Number(row.dimensions),
+      }
+    : null;
 }
 
 /** Ranking options a knowledge base's settings contribute to one retrieval. */
@@ -199,18 +298,21 @@ export function vaultRetrievalDefaults(
   };
 }
 
-/** Settings of one vault; invalid or absent stored values read as empty. */
+/** Settings of one vault, whichever contract version stored them. */
 export async function loadVaultRetrievalSettings(
   db: Postgres,
   vaultId: string,
 ): Promise<VaultRetrievalSettings> {
-  const parsed = VaultRetrievalSettings.safeParse(
-    (await readVaultRetrievalSettings(db, vaultId)) ?? {},
+  return storedVaultRetrievalSettings(
+    await readVaultRetrievalSettings(db, vaultId),
   );
-  return parsed.success ? parsed.data : {};
 }
 
-async function canAccess(
+/**
+ * Whether the person may read a vault's settings, or change them (which
+ * needs admin on the whole vault).
+ */
+export async function canAccessVaultSettings(
   db: Postgres,
   userId: string,
   spaceId: string,
@@ -249,7 +351,7 @@ export function registerRetrievalSettingsRoutes(
       const spaceId = await readEnabledVaultSpaceId(db, request.params.vaultId);
       if (
         !spaceId ||
-        !(await canAccess(
+        !(await canAccessVaultSettings(
           db,
           actor.id,
           spaceId,
@@ -261,6 +363,25 @@ export function registerRetrievalSettingsRoutes(
       return {
         settings: await loadVaultRetrievalSettings(db, request.params.vaultId),
         capabilities,
+        indexedEmbedding: await indexedEmbedding(
+          db,
+          spaceId,
+          request.params.vaultId,
+        ),
+        entityGraph: await readEntityGraphState(db, {
+          spaceId,
+          vaultId: request.params.vaultId,
+        }),
+        // Overview answers (beta): theme detection and report progress, and
+        // whether the space chose the model that writes the reports.
+        overview: {
+          themes: (await readOverviewThemeState(db, request.params.vaultId))
+            .status,
+          reports: await readThemeReportProgress(db, request.params.vaultId),
+          summaryModel: (
+            await listModelRoleAssignments(db, "COMMUNITY_SUMMARY")
+          ).some((assignment) => assignment.spaceId === spaceId),
+        },
       };
     },
   );
@@ -277,16 +398,14 @@ export function registerRetrievalSettingsRoutes(
       const spaceId = await readEnabledVaultSpaceId(db, vaultId);
       if (
         !spaceId ||
-        !(await canAccess(db, actor.id, spaceId, vaultId, "admin"))
+        !(await canAccessVaultSettings(db, actor.id, spaceId, vaultId, "admin"))
       )
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
       const before = await loadVaultRetrievalSettings(db, vaultId);
       // A knowledge base's own embedding model must be installed with the
       // pinned digest and produce vectors of the declared size before it is
       // stored; using it then needs a re-index of the knowledge base.
-      const embeddingChanged =
-        JSON.stringify(before.embedding ?? null) !==
-        JSON.stringify(parsed.data.embedding ?? null);
+      const embeddingChanged = embeddingChoiceChanged(before, parsed.data);
       const embedding = parsed.data.embedding;
       if (embeddingChanged && embedding?.providerKind === "OLLAMA_LOCAL") {
         const installed = await verifyModelRole({
@@ -323,6 +442,7 @@ export function registerRetrievalSettingsRoutes(
       return {
         settings: parsed.data,
         capabilities,
+        indexedEmbedding: await indexedEmbedding(db, spaceId, vaultId),
         ...(embeddingChanged ? { reindexRequired: true } : {}),
       };
     },

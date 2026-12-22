@@ -2013,6 +2013,7 @@ test("critical browser workflows", { timeout: 420_000 }, async (t) => {
           "/ingest",
           "/reviews",
           "/knowledge-bases",
+          "/knowledge-bases/" + fixture.vaultId + "?tab=settings",
           "/decisions",
           "/sessions/" + session.id,
           "/jobs",

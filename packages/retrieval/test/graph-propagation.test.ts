@@ -94,9 +94,9 @@ describe("propagateGraphRelevance", () => {
           ],
         },
         {
-          channel: "community",
+          channel: "other",
           weight: 0.5,
-          reason: "community",
+          reason: "other",
           paths: [
             { seedDocumentId: "a", targetDocumentId: "b", graphScore: 0.5 },
             { seedDocumentId: "seed", targetDocumentId: "a", graphScore: 0.5 },

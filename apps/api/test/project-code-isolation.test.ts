@@ -19,7 +19,6 @@ const identity = projectCodeGraphIdentity(vaultId, "billing");
 const capabilities = {
   vectorAvailable: true,
   graphConsistent: true,
-  communityAvailable: true,
   rawAllowed: true,
   codeAdapterAvailable: true,
   contextPackAvailable: true,

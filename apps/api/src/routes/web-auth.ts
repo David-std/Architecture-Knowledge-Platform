@@ -24,6 +24,7 @@ import {
   actorOf,
   audit,
   auditSignedInPerson,
+  personTokenGovernanceAllowedFor,
   membershipScopesForUser,
 } from "../auth.js";
 import {
@@ -374,6 +375,11 @@ export function registerWebAuthRoutes(
 
   app.get("/v1/auth/session", async (request) => {
     const actor = actorOf(request);
+    // Whether this person's API token may run governance actions under the
+    // team policy; clients (the MCP server) apply the same rule before a call.
+    const personTokenGovernanceAllowed = actor
+      ? await personTokenGovernanceAllowedFor(db, actor)
+      : false;
     return {
       authenticated: true,
       actor: actor
@@ -390,6 +396,7 @@ export function registerWebAuthRoutes(
             principalVaultId: actor.principalVaultId,
             principalAllowedActions: actor.principalAllowedActions,
             principalPolicyRevision: actor.principalPolicyRevision,
+            personTokenGovernanceAllowed,
           }
         : null,
     };

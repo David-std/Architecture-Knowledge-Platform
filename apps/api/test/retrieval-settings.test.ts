@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  VaultRetrievalSettings,
+  storedVaultRetrievalSettings,
+} from "@akp/contracts";
+import {
   reciprocalRankFusion,
   resolveRetrievalPolicy,
   retrievalCandidatesToRankedChannels,
@@ -8,6 +12,7 @@ import {
 import {
   adaptiveHybridAlpha,
   effectiveHybridFusion,
+  embeddingChoiceChanged,
   hybridRetrievalPolicy,
   mergeRetrievalPolicy,
   vaultRetrievalDefaults,
@@ -77,7 +82,7 @@ describe("knowledge base hybrid settings", () => {
     expect(hybridRetrievalPolicy({})).toBeUndefined();
     expect(effectiveHybridFusion(undefined)).toEqual({
       fusion: "WEIGHTED_RRF",
-      weights: { exact: 3, lexical: 1.5, vector: 1, graph: 1.4 },
+      weights: { exact: 3, lexical: 1.5, vector: 1 },
     });
   });
 
@@ -88,7 +93,7 @@ describe("knowledge base hybrid settings", () => {
       ),
     ).toEqual({
       fusion: "WEIGHTED_RRF",
-      weights: { exact: 3, lexical: 1.5, vector: 2.5, graph: 1.4 },
+      weights: { exact: 3, lexical: 1.5, vector: 2.5 },
     });
   });
 
@@ -96,14 +101,12 @@ describe("knowledge base hybrid settings", () => {
     const merged = mergeRetrievalPolicy(
       hybridRetrievalPolicy({ hybrid: { weights: { lexical: 0.5 } } }),
       {
-        graphMode: "ASSOCIATIVE",
-        channels: { GRAPH_PPR: { enabled: true, weight: 1.1 } },
+        channels: { GRAPH_TYPED: { weight: 1.1 } },
       },
     );
     const policy = resolveRetrievalPolicy(merged);
     expect(policy.channels.LEXICAL.weight).toBe(0.5);
-    expect(policy.channels.GRAPH_PPR).toEqual({ enabled: true, weight: 1.1 });
-    expect(policy.graphMode).toBe("ASSOCIATIVE");
+    expect(policy.channels.GRAPH_TYPED).toEqual({ enabled: true, weight: 1.1 });
   });
   it("leaves weights alone unless adaptive alpha is switched on", () => {
     const question = "What does alarm AL-305 on oven H2 mean?";
@@ -126,7 +129,6 @@ describe("knowledge base hybrid settings", () => {
     expect(identifier.channels.EXACT.weight).toBe(6);
     expect(identifier.channels.LEXICAL.weight).toBe(3);
     expect(identifier.channels.VECTOR.weight).toBe(1);
-    expect(identifier.channels.GRAPH_TYPED.weight).toBe(1.4);
 
     const neutral = resolveRetrievalPolicy(
       hybridRetrievalPolicy(settings, "When does the library open?"),
@@ -169,7 +171,7 @@ describe("knowledge base hybrid settings", () => {
     ).toEqual({
       fusion: "WEIGHTED_RRF",
       alpha: 0.2,
-      weights: { exact: 6, lexical: 3, vector: 0.5, graph: 1.4 },
+      weights: { exact: 6, lexical: 3, vector: 0.5 },
     });
     expect(
       adaptiveHybridAlpha(
@@ -183,6 +185,59 @@ describe("knowledge base hybrid settings", () => {
         question,
       ),
     ).toEqual({ fusion: "RRF" });
+  });
+});
+
+describe("settings stored by an older version", () => {
+  it("loads them without the retired document graph weight", () => {
+    const weights = { exact: 2, lexical: 1 };
+    const rest = {
+      lexicalRanking: "BM25",
+      rerank: { enabled: true, candidates: 8 },
+      answer: { minimumTrust: "HUMAN_REVIEWED" },
+    };
+    const stored = {
+      ...rest,
+      hybrid: { fusion: "WEIGHTED_RRF", weights: { ...weights, graph: 1.4 } },
+    };
+    expect(storedVaultRetrievalSettings(stored)).toEqual({
+      ...rest,
+      hybrid: { fusion: "WEIGHTED_RRF", weights },
+    });
+    // Reading never edits the stored value, and a new write is refused.
+    expect(stored.hybrid.weights.graph).toBe(1.4);
+    expect(VaultRetrievalSettings.safeParse(stored).success).toBe(false);
+    expect(
+      storedVaultRetrievalSettings({ hybrid: { weights: { graph: 1 } } }),
+    ).toEqual({ hybrid: { weights: {} } });
+  });
+
+  it("reads absent or invalid settings as none", () => {
+    expect(storedVaultRetrievalSettings(undefined)).toEqual({});
+    expect(storedVaultRetrievalSettings({ rerank: "yes" })).toEqual({});
+  });
+});
+
+describe("embeddingChoiceChanged", () => {
+  const own = {
+    embedding: {
+      providerKind: "OLLAMA_LOCAL" as const,
+      model: "bge-m3:latest",
+      modelDigest: "a".repeat(64),
+      baseUrl: "http://127.0.0.1:11434" as const,
+      dimensions: 1024,
+    },
+  };
+  it("asks for a re-index only when the model really changes", () => {
+    expect(
+      embeddingChoiceChanged(
+        {},
+        { embedding: { providerKind: "DEPLOYMENT_DEFAULT" } },
+      ),
+    ).toBe(false);
+    expect(embeddingChoiceChanged(own, own)).toBe(false);
+    expect(embeddingChoiceChanged({}, own)).toBe(true);
+    expect(embeddingChoiceChanged(own, {})).toBe(true);
   });
 });
 

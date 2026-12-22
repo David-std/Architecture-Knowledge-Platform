@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { Postgres } from "@akp/postgres";
+import { spaceGovernancePolicyDecisions, type Postgres } from "@akp/postgres";
 import {
   PERSON_TOKEN_GOVERNANCE_DENIED,
   governanceRouteAction,
   mayRunGovernanceActions,
+  personTokenGovernanceAllowed,
   personTokenGovernanceDetail,
 } from "@akp/contracts";
 import {
@@ -577,7 +578,7 @@ export function requirePermission(
   };
 }
 
-export function agentProcessRouteAction(
+function agentProcessRouteAction(
   method: string,
   requestPath: string,
 ): string | null {
@@ -708,7 +709,43 @@ export function agentProcessRouteAction(
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
+  // Issued only on request; the team policy (REVIEW_DECISION) still decides
+  // whether the agent may decide, and the review must be in its vault.
+  if (
+    (requestPath === "/v1/reviews" && method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+$/.test(requestPath) && method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+\/decision$/.test(requestPath) && method === "POST")
+  ) {
+    return "knowledge:review";
+  }
+  if (
+    /^\/v1\/sessions\/[^/]+\/ticket-actions$/.test(requestPath) &&
+    method === "POST"
+  ) {
+    return "tickets:write";
+  }
   return null;
+}
+
+/**
+ * Whether the team policy lets this person's API token run governance
+ * actions: every space the token reaches must allow
+ * PERSON_TOKEN_GOVERNANCE. Any other credential: false (it does not apply).
+ */
+export async function personTokenGovernanceAllowedFor(
+  db: Postgres,
+  actor: Pick<Actor, "principalKind" | "authenticationKind" | "spaceIds">,
+): Promise<boolean> {
+  if (
+    actor.principalKind !== "HUMAN" ||
+    actor.authenticationKind !== "API_TOKEN"
+  )
+    return false;
+  const decisions = await spaceGovernancePolicyDecisions(db.pool, {
+    spaceIds: actor.spaceIds,
+    action: "PERSON_TOKEN_GOVERNANCE",
+  });
+  return personTokenGovernanceAllowed(decisions, actor.spaceIds);
 }
 
 /**
@@ -997,15 +1034,26 @@ export function registerAuthentication(
       });
       return;
     }
-    // Owner decision 2026-12-14: a person's API token (HTTP or CLI) never
-    // runs a governance action; the shared rule is the one the MCP server
+    // Owner decision 2026-12-14: a person's API token (HTTP or CLI) does not
+    // run a governance action; the shared rule is the one the MCP server
     // applies. A person runs these in a Web session, an agent with its own
-    // principal (limited above by its route allowlist).
+    // principal (limited above by its route allowlist). Owner decision
+    // 2026-12-20: a team may allow person tokens (PERSON_TOKEN_GOVERNANCE).
     const governanceAction = governanceRouteAction(
       request.method,
       request.url.split("?")[0] ?? request.url,
     );
-    if (governanceAction && !mayRunGovernanceActions(actor)) {
+    if (
+      governanceAction &&
+      !mayRunGovernanceActions({
+        principalKind: actor.principalKind,
+        authenticationKind: actor.authenticationKind,
+        personTokenGovernanceAllowed: await personTokenGovernanceAllowedFor(
+          db,
+          actor,
+        ),
+      })
+    ) {
       await reply.code(403).send({
         code: PERSON_TOKEN_GOVERNANCE_DENIED,
         action: governanceAction,

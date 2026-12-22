@@ -8,7 +8,7 @@ export interface GraphPropagationPath {
   graphScore: number;
 }
 
-/** One relation source, such as typed relations or community membership. */
+/** One relation source, such as the typed document relations. */
 export interface GraphPropagationChannel {
   channel: string;
   /** Scales the propagated relevance; the policy's channel weight. */

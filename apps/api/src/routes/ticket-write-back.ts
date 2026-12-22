@@ -1,31 +1,46 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
+  GITHUB_MERGE_METHODS,
+  GITHUB_WORK_STATE_LABEL_PATTERN,
+  REQUESTED_TICKET_ACTIONS,
+  TICKET_WRITE_PLANNING_RULES,
   TICKET_WRITE_ACTIONS,
-  TICKET_WRITE_DECISIONS,
   TICKET_WRITE_INTENT_STATUSES,
   TicketWritePolicyError,
-  assertTicketWritePolicyRule,
-  resolveTicketWriteDecision,
+  parseTicketActionParameters,
+  resolveGitHubWorkStateLabels,
+  resolveTicketActionSettings,
+  ticketActionSupported,
+  type TicketWriteProvider,
 } from "@akp/contracts";
 import {
   configureTicketWriteBack,
   decideTicketWriteIntent,
   getTicketWriteIntent,
   listTicketWriteIntents,
-  listTicketWritePolicies,
   readTicketWriteConnector,
+  requestTicketAction,
   resolveAuthorizedVaultScope,
-  upsertTicketWritePolicy,
   type Postgres,
   type TicketWriteIntentRecord,
 } from "@akp/postgres";
-import { actorOf, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+  requirePrincipalAction,
+} from "../auth.js";
+import { authorizedSession } from "./sessions.js";
 
 /**
- * Operator surface for governed ticket write-back. Every route needs admin
- * permission over the whole vault; deciding an intent additionally needs a
- * human principal, so an agent can never approve its own write.
+ * Governed ticket write-back. Operator routes need admin permission over the
+ * whole vault; deciding an intent additionally needs a human principal, so
+ * an agent never approves a write held for approval (the team policy may
+ * instead ALLOW an action). A session participant (an agent principal with
+ * `tickets:write`, or a person who may propose) requests the actions that
+ * have no coordination record (create an issue; on GitHub request
+ * reviewers, merge or close a pull request); the team policy decides each.
  */
 
 const UUID = z.string().guid();
@@ -37,20 +52,45 @@ const WriteBackBody = z
     writeCredentialRef: CREDENTIAL_REF,
     mode: z.enum(["DRY_RUN", "LIVE"]).default("DRY_RUN"),
     authorizationScheme: z.enum(["RAW", "BASIC", "BEARER"]).optional(),
+    // GitHub connectors only: the labels AKP applies for its work state.
+    workStateLabels: z
+      .object({
+        inProgress: z
+          .string()
+          .regex(GITHUB_WORK_STATE_LABEL_PATTERN)
+          .optional(),
+        completed: z.string().regex(GITHUB_WORK_STATE_LABEL_PATTERN).optional(),
+      })
+      .strict()
+      .optional(),
+    // Requested actions: issue-creation targets, Jira issue type, GitHub
+    // merge method.
+    actionSettings: z
+      .object({
+        createIssueTargets: z
+          .array(z.string().min(1).max(160))
+          .max(50)
+          .optional(),
+        jiraIssueType: z.string().min(1).max(60).optional(),
+        mergeMethod: z.enum(GITHUB_MERGE_METHODS).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
-const PolicyBody = z
+const TicketActionBody = z
   .object({
-    spaceId: UUID,
-    vaultId: UUID,
-    agentPrincipalId: UUID.nullable().default(null),
-    actionType: z.enum(TICKET_WRITE_ACTIONS),
-    decision: z.enum(TICKET_WRITE_DECISIONS),
+    connectorId: UUID,
+    action: z.enum(REQUESTED_TICKET_ACTIONS),
+    externalRefId: UUID.optional(),
+    target: z.string().min(1).max(160).optional(),
+    title: z.string().max(400).optional(),
+    body: z.string().max(12000).optional(),
+    reviewers: z.array(z.string().max(39)).max(15).optional(),
+    expectedHeadSha: z.string().max(40).optional(),
   })
   .strict();
-
-const VaultQuery = z.object({ spaceId: UUID, vaultId: UUID }).strict();
 
 const IntentQuery = z
   .object({
@@ -136,6 +176,7 @@ function intentView(intent: TicketWriteIntentRecord): Record<string, unknown> {
     actionType: intent.actionType,
     targetCategory: intent.targetCategory,
     commentBody: intent.commentBody,
+    actionParameters: intent.actionParameters,
     reason: intent.reason,
     sessionId: intent.sessionId,
     claimId: intent.claimId,
@@ -194,6 +235,8 @@ export function registerTicketWriteBackRoutes(
         mode: connector.config?.mode ?? null,
         writeCredentialRef: connector.config?.writeCredentialRef ?? null,
         authorizationScheme: connector.config?.authorizationScheme ?? null,
+        workStateLabels: connector.config?.workStateLabels ?? null,
+        actionSettings: connector.config?.actionSettings ?? null,
       };
     },
   );
@@ -228,7 +271,17 @@ export function registerTicketWriteBackRoutes(
         return;
       }
       const actor = actorOf(request)!;
+      const github = connector.provider === "github";
+      if (!github && parsed.data.workStateLabels) {
+        return reply
+          .code(422)
+          .send({ code: "TICKET_WRITE_LABELS_GITHUB_ONLY" });
+      }
       try {
+        const actionSettings = resolveTicketActionSettings(
+          connector.provider as TicketWriteProvider,
+          parsed.data.actionSettings ?? connector.config?.actionSettings,
+        );
         const result = await configureTicketWriteBack(db, {
           connectorId: connector.id,
           enabled: parsed.data.enabled,
@@ -236,7 +289,19 @@ export function registerTicketWriteBackRoutes(
           writeCredentialRef: parsed.data.writeCredentialRef,
           authorizationScheme:
             parsed.data.authorizationScheme ??
-            (connector.provider === "jira" ? "BASIC" : "RAW"),
+            (connector.provider === "jira"
+              ? "BASIC"
+              : github
+                ? "BEARER"
+                : "RAW"),
+          // GitHub takes the default labels unless the operator names them.
+          workStateLabels: github
+            ? resolveGitHubWorkStateLabels(parsed.data.workStateLabels)
+            : null,
+          actionSettings,
+          supportedActions: TICKET_WRITE_ACTIONS.filter((action) =>
+            ticketActionSupported(action, connector.provider),
+          ),
           actorUserId: actor.id,
           actorPrincipalId: actor.principalId,
         });
@@ -248,6 +313,8 @@ export function registerTicketWriteBackRoutes(
           mode: result.config.mode,
           writeCredentialRef: result.config.writeCredentialRef,
           authorizationScheme: result.config.authorizationScheme,
+          workStateLabels: result.config.workStateLabels,
+          actionSettings: result.config.actionSettings,
         };
       } catch (error) {
         return errorReply(reply, error);
@@ -255,60 +322,80 @@ export function registerTicketWriteBackRoutes(
     },
   );
 
-  app.get(
-    "/v1/ticket-write-back/policies",
-    { preHandler: requirePermission("admin") },
-    async (request, reply) => {
-      const parsed = VaultQuery.safeParse(request.query);
-      if (!parsed.success) {
-        return reply.code(400).send({
-          code: "INVALID_TICKET_WRITE_POLICY_QUERY",
-          issues: parsed.error.issues,
-        });
-      }
-      const { spaceId, vaultId } = parsed.data;
-      if (!(await requireWholeVaultAdmin(db, request, reply, spaceId, vaultId)))
-        return;
-      const rules = await listTicketWritePolicies(db, { spaceId, vaultId });
-      return {
-        spaceId,
-        vaultId,
-        // What applies to a principal without its own rule.
-        vaultDefaults: Object.fromEntries(
-          TICKET_WRITE_ACTIONS.map((action) => [
-            action,
-            resolveTicketWriteDecision(rules, action, null),
-          ]),
-        ),
-        rules: rules.map((rule) => ({
-          ...rule,
-          updatedAt: rule.updatedAt.toISOString(),
-        })),
-      };
+  app.post<{ Params: { id: string } }>(
+    "/v1/sessions/:id/ticket-actions",
+    {
+      preHandler: [
+        requirePermission("knowledge:read"),
+        requirePrincipalAction("tickets:write"),
+      ],
     },
-  );
-
-  app.put(
-    "/v1/ticket-write-back/policies",
-    { preHandler: requirePermission("admin") },
     async (request, reply) => {
-      const parsed = PolicyBody.safeParse(request.body);
+      const parsed = TicketActionBody.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
-          code: "INVALID_TICKET_WRITE_POLICY",
+          code: "INVALID_TICKET_ACTION",
           issues: parsed.error.issues,
         });
       }
-      const { spaceId, vaultId } = parsed.data;
-      if (!(await requireWholeVaultAdmin(db, request, reply, spaceId, vaultId)))
-        return;
+      const keyHeader = request.headers["idempotency-key"];
+      const clientKey = Array.isArray(keyHeader) ? keyHeader[0] : keyHeader;
+      if (!clientKey) {
+        return reply.code(400).send({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+      }
+      const session = await authorizedSession(
+        db,
+        request,
+        reply,
+        request.params.id,
+      );
+      if (!session) return;
       const actor = actorOf(request)!;
+      // A person requests with propose permission; an agent needs the
+      // `tickets:write` action its owner issued (checked above).
+      if (
+        actor.principalKind !== "AGENT_PROCESS" &&
+        !hasUnrestrictedPathAccess(actor, session.spaceId, "knowledge:propose")
+      ) {
+        return reply
+          .code(403)
+          .send({ code: "PERMISSION_DENIED", permission: "knowledge:propose" });
+      }
+      const body = parsed.data;
+      let parameters: Record<string, unknown>;
       try {
-        assertTicketWritePolicyRule(parsed.data);
-        return await upsertTicketWritePolicy(db, {
-          ...parsed.data,
-          actorUserId: actor.id,
-          actorPrincipalId: actor.principalId,
+        parameters = parseTicketActionParameters(body.action, {
+          title: body.title,
+          body: body.body,
+          reviewers: body.reviewers,
+          expectedHeadSha: body.expectedHeadSha,
+        });
+      } catch (error) {
+        return errorReply(reply, error);
+      }
+      try {
+        const { intent, replayed } = await requestTicketAction(
+          db,
+          {
+            sessionId: session.id,
+            connectorId: body.connectorId,
+            action: body.action,
+            externalRefId: body.externalRefId ?? null,
+            target: body.target ?? null,
+            parameters,
+            clientKey,
+            actorUserId: actor.id,
+            actorPrincipalId: actor.principalId,
+            agentPrincipalId:
+              actor.principalKind === "AGENT_PROCESS"
+                ? actor.principalId
+                : null,
+          },
+          TICKET_WRITE_PLANNING_RULES,
+        );
+        return reply.code(replayed ? 200 : 201).send({
+          ...intentView(intent),
+          replayed,
         });
       } catch (error) {
         return errorReply(reply, error);
@@ -381,7 +468,7 @@ export function registerTicketWriteBackRoutes(
         });
       }
       const actor = actorOf(request)!;
-      // A write AKP proposes on behalf of an agent is approved by a person.
+      // A write the team policy held for approval is decided by a person.
       if (actor.principalKind !== "HUMAN") {
         return reply
           .code(403)

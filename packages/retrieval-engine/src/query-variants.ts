@@ -49,7 +49,6 @@ export async function transformedRetrievalQueries(input: {
   db: Postgres;
   originalQuery: string;
   intent: string;
-  strategy: string;
   spaceId: string;
   vaultIds: string[];
   graphScopes: GraphScope[];
@@ -90,7 +89,6 @@ export async function transformedRetrievalQueries(input: {
         .update(transformed.originalQuery)
         .digest("hex"),
       intent: input.intent,
-      strategy: input.strategy,
       transformerId: transformed.transformerId,
       transformKind: transformed.kind,
       variantsJson: JSON.stringify(transformed.variants),

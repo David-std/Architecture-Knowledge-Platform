@@ -449,6 +449,18 @@ export class OpenAICompatibleEvidenceReader implements EvidenceReader {
   }
 }
 
+/**
+ * Reasons of a Reader that read a passage and judged it does not answer:
+ * it found no answer at all, or the quote it cited did not answer on its
+ * own (a partial passage). Errors, unread and unshortlisted candidates and
+ * structural refusals are not judgments and are not listed.
+ */
+export const READER_NEGATIVE_JUDGMENT_REASONS: readonly string[] =
+  Object.freeze([
+    "READER_FOUND_NO_ANSWER",
+    "READER_QUOTE_SUFFICIENCY_NOT_DEMONSTRATED",
+  ]);
+
 /** Scores candidates so only the most promising ones reach the reader. */
 export interface EvidenceShortlistScorer {
   readonly id: string;

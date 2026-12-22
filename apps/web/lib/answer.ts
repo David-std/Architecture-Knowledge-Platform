@@ -6,6 +6,7 @@ export type AnswerStatus =
   | "NO_CANDIDATES"
   | "WRITER_REJECTED"
   | "WRITER_UNAVAILABLE"
+  | "OVERVIEW_UNAVAILABLE"
   | "ACCESS_DENIED"
   | "FAILED";
 
@@ -39,7 +40,21 @@ export interface AnswerResult {
   timings?: { totalMs: number; writerCalls: number };
   /** Present when the answer read the knowledge as of an earlier time. */
   asOf?: { requested: string; revision: string; committedAt: string };
+  /** With OVERVIEW_UNAVAILABLE: why, in the question's language. */
+  message?: string;
+  /** With an overview answer: the themes it read and how much it covered. */
+  overview?: {
+    coverage: "ALL" | "PARTIAL";
+    note: string;
+    themes: {
+      themeKey: string;
+      title: string | null;
+      statementsUsed: number;
+    }[];
+  };
 }
+
+export type AnswerMode = "STANDARD" | "OVERVIEW";
 
 export interface NumberedSource extends AnswerCitation {
   number: number;
@@ -111,6 +126,8 @@ export function statusMessage(status: AnswerStatus): string {
       return "El modelo devolvió una respuesta que no cumple el formato citado; se descarta en lugar de mostrarla sin citas.";
     case "WRITER_UNAVAILABLE":
       return "El modelo que redacta las respuestas no está disponible o tardó demasiado. Revisa Integraciones › Modelos.";
+    case "OVERVIEW_UNAVAILABLE":
+      return "El panorama general no está disponible en esta base. Puedes hacer una pregunta puntual.";
     case "ACCESS_DENIED":
       return "No tienes acceso a esta base de conocimiento.";
     case "FAILED":

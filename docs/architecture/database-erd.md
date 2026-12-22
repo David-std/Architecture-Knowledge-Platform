@@ -87,7 +87,7 @@ flowchart TD
   Graph --> CodeLink["code_knowledge_links"]
   Space --> Truth["truth_revisions / truth_revision_heads<br/>source_episodes / truth_support_sets<br/>temporal_facts / withdrawals / invalidations"]
   Truth --> Derived["derived_truth_projection_revisions / items"]
-  Graph --> Community["community_index_revisions<br/>communities / memberships"]
+  Space --> Themes["knowledge_entity_themes / knowledge_theme_builds<br/>knowledge_theme_reports"]
   Space --> Retrieval["retrieval_query_traces<br/>reasoning_execution_traces"]
   Space --> Assurance["assurance_runs / assurance_findings"]
   Space --> Connector["source_connector_registrations<br/>checkpoints / events / objects"]

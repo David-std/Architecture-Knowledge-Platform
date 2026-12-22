@@ -11,7 +11,6 @@ import {
   searchVisualPages,
 } from "../src/knowledge-retrieval-visual.js";
 import {
-  readActiveCommunityGraphRevisions,
   readCurrentActiveEmbeddingGenerations,
   readDistinctActiveEmbeddingConfigurations,
 } from "../src/knowledge-retrieval-readiness.js";
@@ -118,16 +117,6 @@ describe("knowledge retrieval channel queries", () => {
 });
 
 describe("knowledge retrieval readiness, packet and visual queries", () => {
-  it("binds readiness reads to the space and vaults", async () => {
-    const { db, calls } = recordingDb();
-    await readActiveCommunityGraphRevisions(db, {
-      spaceId: scope.spaceId,
-      vaultIds: [vaultId],
-    });
-    expect(calls[0]?.values).toEqual([scope.spaceId, [vaultId]]);
-    expect(calls[0]?.sql).toContain("status='ACTIVE' and stale=false");
-  });
-
   it("reads only active embedding generations", async () => {
     const { db, calls } = recordingDb();
     await readDistinctActiveEmbeddingConfigurations(db);

@@ -12,8 +12,6 @@ export type QueryIntent =
 export type RetrievalChannel =
   "context-pack" | "exact" | "lexical" | "vector" | "graph" | "raw" | "code";
 
-export type RetrievalStrategy = "LOCAL" | "GLOBAL" | "DRIFT" | "ASSOCIATIVE";
-
 export interface QueryShape {
   exactIdentifier: boolean;
   naturalLanguageConceptual: boolean;
@@ -39,7 +37,6 @@ export interface QueryShape {
 export interface QueryPlannerCapabilities {
   vectorAvailable: boolean;
   graphConsistent: boolean;
-  communityAvailable: boolean;
   rawAllowed: boolean;
   codeAdapterAvailable: boolean;
   contextPackAvailable: boolean;
@@ -60,7 +57,6 @@ export interface QueryPlannerOptions extends Partial<QueryPlannerCapabilities> {
 export interface QueryPlan {
   intent: QueryIntent;
   shape: QueryShape;
-  strategy: RetrievalStrategy;
   channels: RetrievalChannel[];
   maxGraphHops: number;
   requireEvidence: boolean;
@@ -134,7 +130,6 @@ const QUERY_INTENTS: ReadonlySet<QueryIntent> = new Set([
 export const DEFAULT_QUERY_PLANNER_CAPABILITIES: QueryPlannerCapabilities = {
   vectorAvailable: false,
   graphConsistent: false,
-  communityAvailable: false,
   rawAllowed: false,
   codeAdapterAvailable: false,
   contextPackAvailable: false,
@@ -153,10 +148,6 @@ function normalizeCapabilities(
     graphConsistent: capability(
       input?.graphConsistent,
       DEFAULT_QUERY_PLANNER_CAPABILITIES.graphConsistent,
-    ),
-    communityAvailable: capability(
-      input?.communityAvailable,
-      DEFAULT_QUERY_PLANNER_CAPABILITIES.communityAvailable,
     ),
     rawAllowed: capability(
       input?.rawAllowed,
@@ -186,9 +177,12 @@ function intentChannels(
       ? ["exact", "lexical", "vector"]
       : ["exact", "lexical"],
     WORKFLOW_EXECUTION: ["context-pack", "exact", "lexical"],
-    SOURCE_VERIFICATION: ["exact", "lexical", "graph", "raw"],
-    PROJECT_CODE: ["context-pack", "exact", "lexical", "graph", "code"],
-    GLOBAL_SYNTHESIS: ["lexical", "vector", "graph"],
+    SOURCE_VERIFICATION: ["exact", "lexical", "raw"],
+    PROJECT_CODE: ["context-pack", "exact", "lexical", "code"],
+    GLOBAL_SYNTHESIS: ["lexical", "vector"],
+    // The only intent that traverses document relations: there they are the
+    // answer, while on ordinary questions they lowered the ranking
+    // (rag-capability-review.md, seventh sealed set).
     IMPACT_ANALYSIS: ["exact", "graph"],
     NO_RETRIEVAL_REQUIRED: [],
   };
@@ -363,10 +357,6 @@ export function planQuery(
       directCapabilities.graphConsistent =
         requestedIntentOrOptions.graphConsistent;
     }
-    if (requestedIntentOrOptions.communityAvailable !== undefined) {
-      directCapabilities.communityAvailable =
-        requestedIntentOrOptions.communityAvailable;
-    }
     if (requestedIntentOrOptions.rawAllowed !== undefined) {
       directCapabilities.rawAllowed = requestedIntentOrOptions.rawAllowed;
     }
@@ -411,19 +401,9 @@ export function planQuery(
       ? 3
       : 1
     : 0;
-  const strategy: RetrievalStrategy =
-    intent === "IMPACT_ANALYSIS" && capabilities.graphConsistent
-      ? "ASSOCIATIVE"
-      : intent === "GLOBAL_SYNTHESIS" && capabilities.communityAvailable
-        ? "GLOBAL"
-        : (intent === "CONCEPTUAL" || intent === "COMPARISON") &&
-            capabilities.communityAvailable
-          ? "DRIFT"
-          : "LOCAL";
   return {
     intent,
     shape,
-    strategy,
     channels,
     maxGraphHops,
     requireEvidence: intent === "SOURCE_VERIFICATION",

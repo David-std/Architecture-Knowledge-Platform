@@ -31,6 +31,8 @@ describe("API runtime configuration", () => {
       evidenceAdmissionMinDistinctDocuments: 1,
       evidenceAdmissionAbstainOnConflict: false,
       evidenceReader: null,
+      readerRankingMode: "OFF",
+      readerAllowedEndpoints: [],
       queryTransformProvider: "disabled",
       bgeRerankEnabled: false,
       modelWarmUp: true,
@@ -43,6 +45,30 @@ describe("API runtime configuration", () => {
     expect(
       loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: "240", PORT: "9090" }),
     ).toMatchObject({ rateLimitMax: 240, port: 9090 });
+  });
+
+  it("keeps Reader ranking off by default and validates its benchmark switches", () => {
+    expect(
+      loadApiRuntimeConfig({
+        AKP_EVIDENCE_READER_RANKING_MODE: "PROMOTE_AND_DEMOTE",
+        AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS:
+          "https://models.example.test/v1/, https://other.example.test",
+      }),
+    ).toMatchObject({
+      readerRankingMode: "PROMOTE_AND_DEMOTE",
+      readerAllowedEndpoints: [
+        "https://models.example.test/v1",
+        "https://other.example.test",
+      ],
+    });
+    expect(() =>
+      loadApiRuntimeConfig({ AKP_EVIDENCE_READER_RANKING_MODE: "ON" }),
+    ).toThrow("AKP_EVIDENCE_READER_RANKING_MODE");
+    expect(() =>
+      loadApiRuntimeConfig({
+        AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS: "http://models.example.test",
+      }),
+    ).toThrow("AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS");
   });
 
   it("warms retrieval models up by default outside tests, unless disabled", () => {

@@ -7,6 +7,10 @@ const RECOVERY_HINTS: Readonly<Record<string, string>> = {
     "pass a single vaultId, or set federated to true to search several.",
   PRINCIPAL_VAULT_SCOPE_DENIED:
     "this agent token is bound to one knowledge base; omit vaultId or pass that one.",
+  REVIEW_SELF_APPROVAL_DENIED:
+    "a person or an agent of another owner must approve this proposal; you may still reject it.",
+  REVIEW_PERSON_SELF_APPROVAL_DENIED:
+    "this team requires another person to approve it: neither its author nor any agent of its author may; you may still reject it.",
 };
 
 export function recoveryHint(body: unknown): string | undefined {

@@ -62,7 +62,6 @@ export interface RetrievalQueryTraceRecord {
   originalQuery: string;
   originalQueryHash: string;
   intent: string;
-  strategy: string;
   transformerId: string;
   transformKind: string;
   /** jsonb array of the variants. */
@@ -85,11 +84,11 @@ export async function recordRetrievalQueryTrace(
     `
       insert into retrieval_query_traces(
         space_id,actor_id,trace_id,original_query,original_query_hash,
-        intent,strategy,transformer_id,transform_kind,variants,variant_count,
+        intent,transformer_id,transform_kind,variants,variant_count,
         assisted_channels,vault_ids,scope,truth_snapshot
       ) values(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::text[],$13::uuid[],
-        $14::jsonb,$15::jsonb
+        $1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::text[],$12::uuid[],
+        $13::jsonb,$14::jsonb
       )
       returning id
       `,
@@ -100,7 +99,6 @@ export async function recordRetrievalQueryTrace(
       record.originalQuery,
       record.originalQueryHash,
       record.intent,
-      record.strategy,
       record.transformerId,
       record.transformKind,
       record.variantsJson,
@@ -126,37 +124,6 @@ export async function readVaultIndexRevisions(
        from vault_index_revisions
       where space_id=$1 and vault_id=any($2::uuid[])
       order by vault_id`,
-    [input.spaceId, input.vaultIds],
-  );
-  return result.rows;
-}
-
-/**
- * The projection revisions of the vaults, each with the revision of its
- * active community index built on the vault's current graph revision.
- */
-export async function readVaultIndexRevisionsWithCommunity(
-  db: Postgres,
-  input: { spaceId: string; vaultIds: readonly string[] },
-): Promise<VaultIndexRevisionRow[]> {
-  const result = await db.pool.query<VaultIndexRevisionRow>(
-    `
-        select i.vault_id,i.corpus_revision,i.lexical_revision,i.vector_revision,
-               i.graph_revision,i.context_pack_revision,i.status,i.warnings,
-               i.retrieval_configuration_version,
-               (
-                 select c.community_revision
-                   from community_index_revisions c
-                  where c.space_id=i.space_id and c.vault_id=i.vault_id
-                    and c.status='ACTIVE' and c.stale=false
-                    and c.graph_revision=i.graph_revision
-                  order by c.activated_at desc nulls last,c.updated_at desc
-                  limit 1
-               ) community_revision
-          from vault_index_revisions i
-         where i.space_id=$1 and i.vault_id=any($2::uuid[])
-         order by i.vault_id
-        `,
     [input.spaceId, input.vaultIds],
   );
   return result.rows;

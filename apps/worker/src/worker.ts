@@ -93,6 +93,7 @@ import {
 } from "./ticket-write-back.js";
 import { runSourceScreeningPass } from "./source-screening.js";
 import { runSourceClassificationPass } from "./source-classification.js";
+import { runThemeDetectionPass, runThemeReportPass } from "./theme-reports.js";
 import {
   assertClaimedIngestJob,
   transitionClaimedIngestJob,
@@ -167,6 +168,7 @@ const lintIntervalMs = runtimeConfig.lintIntervalMs;
 let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
 let nextSourceAnalysisAt = 0;
+let nextThemesAt = 0;
 let nextTicketWriteBackAt = 0;
 
 /** Governed ticket write-back: executes approved or allowed intents. */
@@ -205,6 +207,35 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     classification.classified + classification.unknown >= 5
   )
     nextSourceAnalysisAt = 0;
+}
+
+/**
+ * Entity themes and their reports (beta), on idle ticks after the entity
+ * graph is built: detection uses no model; reports run only where a
+ * knowledge base turned overview answers on and its space chose a
+ * COMMUNITY_SUMMARY model. Neither blocks ingestion, publication or indexing.
+ */
+async function runThemesIfDue(): Promise<void> {
+  if (Date.now() < nextThemesAt) return;
+  nextThemesAt = Date.now() + runtimeConfig.sourceAnalysisIntervalMs;
+  const detection = await runThemeDetectionPass(db);
+  const reports = await runThemeReportPass(db, {
+    workerId: `${workerId}:themes`,
+  });
+  if (
+    detection.vaults ||
+    reports.written ||
+    reports.failed ||
+    reports.unavailable
+  )
+    process.stderr.write(
+      `${JSON.stringify({ level: reports.failed || reports.unavailable ? "warn" : "info", code: "ENTITY_THEMES_PASS", ...detection, reports })}\n`,
+    );
+  if (
+    detection.vaults >= 2 ||
+    reports.written + reports.empty + reports.failed >= 3
+  )
+    nextThemesAt = 0;
 }
 
 async function runProviderSyncIfDue(force = false): Promise<void> {
@@ -1244,6 +1275,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
       await runProviderSyncIfDue();
       await runTicketWriteBackIfDue();
       await runSourceAnalysisIfDue();
+      await runThemesIfDue();
       if (eventHandled) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

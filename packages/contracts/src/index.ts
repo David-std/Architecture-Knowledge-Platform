@@ -106,17 +106,32 @@ export const GraphRelationType = z.enum([
 ]);
 export type GraphRelationType = z.infer<typeof GraphRelationType>;
 
-export const ContextRevisionEntry = z
-  .object({
-    vaultId: z.string().guid(),
-    corpusRevision: z.string().min(1),
-    lexicalRevision: z.string().min(1).nullable().optional(),
-    vectorRevision: z.string().min(1).nullable().optional(),
-    graphRevision: z.string().min(1).nullable().optional(),
-    contextPackRevision: z.string().min(1).nullable().optional(),
-    communityRevision: z.string().min(1).nullable().optional(),
-  })
-  .strict();
+/**
+ * Index revisions of one vault that a context was built from. Sets written
+ * before contract 0.11.0 also carried `communityRevision` (the retired
+ * document community index); it is dropped on read.
+ */
+export const ContextRevisionEntry = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    const { communityRevision: _retired, ...rest } = value as Record<
+      string,
+      unknown
+    >;
+    return rest;
+  },
+  z
+    .object({
+      vaultId: z.string().guid(),
+      corpusRevision: z.string().min(1),
+      lexicalRevision: z.string().min(1).nullable().optional(),
+      vectorRevision: z.string().min(1).nullable().optional(),
+      graphRevision: z.string().min(1).nullable().optional(),
+      contextPackRevision: z.string().min(1).nullable().optional(),
+    })
+    .strict(),
+);
 export type ContextRevisionEntry = z.infer<typeof ContextRevisionEntry>;
 
 export const ContextRevisionSet = z
@@ -350,6 +365,14 @@ export type LexicalRanking = z.infer<typeof LexicalRanking>;
 /** One channel's weight in weighted reciprocal-rank fusion. */
 export const HybridChannelWeight = z.number().gt(0).max(10);
 
+/** Whether and how Evidence Reader verdicts reorder retrieval candidates. */
+export const ReaderRankingMode = z.enum([
+  "OFF",
+  "PROMOTE_CONFIRMED",
+  "PROMOTE_AND_DEMOTE",
+]);
+export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
+
 /**
  * The embedding model a knowledge base indexes and searches with (like a
  * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
@@ -372,6 +395,18 @@ export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
     .strict(),
 ]);
 export type VaultEmbeddingModel = z.infer<typeof VaultEmbeddingModel>;
+
+/**
+ * When the deployment's query transformer (translation or decomposition)
+ * adds variants of a question: never, always, or only for a second pass when
+ * the original question admitted nothing.
+ */
+export const VaultQueryTransformMode = z.enum([
+  "OFF",
+  "ALWAYS",
+  "ON_WEAK_RETRIEVAL",
+]);
+export type VaultQueryTransformMode = z.infer<typeof VaultQueryTransformMode>;
 
 export const VaultRetrievalSettings = z
   .object({
@@ -401,9 +436,22 @@ export const VaultRetrievalSettings = z
          * WARN cites them with a warning, EXCLUDE keeps them from the Writer.
          */
         flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+        /**
+         * How many distinct documents the Writer receives expanded to their
+         * own sections (1 = only the leading one), and the characters they
+         * share. Absent values keep the deployment's.
+         */
+        expandedDocuments: z.number().int().min(1).max(8).optional(),
+        contextChars: z.number().int().min(4_000).max(48_000).optional(),
       })
       .strict()
       .optional(),
+    /**
+     * Use of the deployment's query transformer by one-vault requests; it
+     * cannot add one where the deployment has none. Context has no second
+     * pass, so ON_WEAK_RETRIEVAL transforms every question there.
+     */
+    queryTransform: VaultQueryTransformMode.optional(),
     /**
      * Floor for agent principals, enforced by the server on Search, Context
      * and Answer: an agent's request may ask for stricter content, never
@@ -437,21 +485,56 @@ export const VaultRetrievalSettings = z
      * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
      * many more units than the other candidates, whose best unit otherwise
      * looks strong by chance alone; 0 turns the correction off.
+     * `entityGraph` (beta, default off) adds entity graph retrieval as its
+     * own fused list: the question is linked to entity and concept nodes by
+     * name and passages are ranked by Personalized PageRank from them and
+     * from the entities of the first passages found. It needs a space
+     * RELATION_EXTRACTOR model, which runs once per ingested document.
      */
     hybrid: z
       .object({
         fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
         adaptiveAlpha: z.boolean().optional(),
         documentLengthPrior: z.number().min(0).max(2).optional(),
+        entityGraph: z.boolean().optional(),
         weights: z
           .object({
             exact: HybridChannelWeight.optional(),
             lexical: HybridChannelWeight.optional(),
             vector: HybridChannelWeight.optional(),
-            graph: HybridChannelWeight.optional(),
           })
           .strict()
           .optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * The Evidence Reader of this knowledge base, where the deployment runs
+     * Reader admission. `rankingMode` (default OFF) lets the Reader's
+     * verdicts reorder the candidates: PROMOTE_CONFIRMED moves passages it
+     * confirmed ahead of the others, PROMOTE_AND_DEMOTE also moves passages
+     * it judged not to answer behind the unjudged ones; fused order is kept
+     * within each group. `readPassages` (1-16, default the deployment's)
+     * is how many passages the Reader reads per question; each one costs a
+     * model call (two with quote confirmation).
+     */
+    reader: z
+      .object({
+        rankingMode: ReaderRankingMode.optional(),
+        readPassages: z.number().int().min(1).max(16).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Overview answers (beta, default off): the themes of the entity graph
+     * and a short report of each, written in the background by the space's
+     * COMMUNITY_SUMMARY model (one call per theme whose material changed).
+     * An Answer request with mode OVERVIEW then answers from the reports'
+     * supporting passages; citations are always those passages.
+     */
+    overview: z
+      .object({
+        enabled: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -460,16 +543,37 @@ export const VaultRetrievalSettings = z
 export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
 
 /**
+ * Reads settings stored by any contract version. Versions before 0.10.0 had a
+ * `hybrid.weights.graph`; document relations no longer rank ordinary
+ * questions, so it is dropped here and disappears with the next save.
+ * Anything else that does not validate reads as no settings.
+ */
+export function storedVaultRetrievalSettings(
+  stored: unknown,
+): VaultRetrievalSettings {
+  const settings = structuredClone(stored ?? {}) as {
+    hybrid?: { weights?: Record<string, unknown> };
+  };
+  delete settings.hybrid?.weights?.graph;
+  const parsed = VaultRetrievalSettings.safeParse(settings);
+  return parsed.success ? parsed.data : {};
+}
+
+/**
  * Model-backed jobs a team space can assign to a provider: writing cited
  * answers, screening ingested sources for attempts to control agents, and
  * proposing the knowledge kinds of ingested documents and the relations
- * between the entities they name.
+ * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
+ * report of each theme of a knowledge base's entity graph, for overview
+ * answers.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
   "RELATION_EXTRACTOR",
+  "EVIDENCE_READER",
+  "COMMUNITY_SUMMARY",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -480,6 +584,9 @@ export const LOCAL_MODEL_BASE_URLS = [
  * A space's provider choice for one role. Keys are never accepted: a hosted
  * provider names the server variable that holds its key and keeps its
  * official endpoint; a local provider is a loopback Ollama pinned by digest.
+ * OPENAI_COMPATIBLE (Evidence Reader only) is a hosted chat-completions
+ * endpoint; the server runs it only when the deployment lists that exact
+ * endpoint as allowed, so a setting cannot send a key anywhere else.
  */
 export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
   z
@@ -502,8 +609,36 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
       effort: z.enum(["low", "medium", "high"]).optional(),
     })
     .strict(),
+  z
+    .object({
+      providerKind: z.literal("OPENAI_COMPATIBLE"),
+      model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u),
+      baseUrl: z
+        .string()
+        .max(512)
+        .regex(
+          /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
+        ),
+      credentialEnv: z.string().regex(/^AKP_[A-Z0-9_]{1,48}_API_KEY$/u),
+      timeoutMs: z.number().int().min(1000).max(600000).optional(),
+    })
+    .strict(),
 ]);
 export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
+
+/**
+ * Provider kinds each role can run: the Evidence Reader speaks the
+ * chat-completions protocol (a loopback Ollama or an allowed hosted
+ * endpoint); the other roles use a loopback Ollama or Anthropic.
+ */
+export function modelRoleAcceptsProvider(
+  role: ModelRole,
+  providerKind: ModelRoleSetting["providerKind"],
+): boolean {
+  return role === "EVIDENCE_READER"
+    ? providerKind === "OLLAMA_LOCAL" || providerKind === "OPENAI_COMPATIBLE"
+    : providerKind === "OLLAMA_LOCAL" || providerKind === "ANTHROPIC";
+}
 
 /**
  * Where a provider choice processes text: a loopback model stays local, a
@@ -546,16 +681,28 @@ export function modelRoleFromStored(
             ? { timeoutMs: options.timeoutMs }
             : {}),
         }
-      : {
-          providerKind: row.providerKind,
-          model: row.model,
-          credentialEnv: row.credentialEnv ?? undefined,
-          ...(typeof options.effort === "string"
-            ? { effort: options.effort }
-            : {}),
-        },
+      : row.providerKind === "OPENAI_COMPATIBLE"
+        ? {
+            providerKind: row.providerKind,
+            model: row.model,
+            baseUrl: row.baseUrl ?? undefined,
+            credentialEnv: row.credentialEnv ?? undefined,
+            ...(typeof options.timeoutMs === "number"
+              ? { timeoutMs: options.timeoutMs }
+              : {}),
+          }
+        : {
+            providerKind: row.providerKind,
+            model: row.model,
+            credentialEnv: row.credentialEnv ?? undefined,
+            ...(typeof options.effort === "string"
+              ? { effort: options.effort }
+              : {}),
+          },
   );
-  return role.success && setting.success
+  return role.success &&
+    setting.success &&
+    modelRoleAcceptsProvider(role.data, setting.data.providerKind)
     ? { role: role.data, setting: setting.data, updatedAt: row.updatedAt }
     : null;
 }
@@ -643,6 +790,22 @@ export const DecidedKindsFilter = z
   .max(12);
 export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
 
+/**
+ * Runs one Search as a settings test of one knowledge base, for its
+ * administrators: with `settings` in place of the stored ones and, when
+ * given, `evidenceReader` in place of the space's Reader model. Nothing is
+ * stored. Access, residency, endpoint rules and the agent floor stay the
+ * stored ones. The response reports the models used and the time taken. A
+ * different embedding model is not applied: it needs a re-index first.
+ */
+export const RetrievalSettingsTest = z
+  .object({
+    settings: VaultRetrievalSettings.optional(),
+    evidenceReader: ModelRoleSetting.optional(),
+  })
+  .strict();
+export type RetrievalSettingsTest = z.infer<typeof RetrievalSettingsTest>;
+
 export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
   includeSourceCandidates: z.boolean().default(false),
   decidedKinds: DecidedKindsFilter.optional(),
@@ -666,6 +829,7 @@ export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
    * Exploratory hits only fill what supported hits leave of the limit.
    */
   view: z.enum(["FULL", "BRIEF"]).default("FULL"),
+  settingsTest: RetrievalSettingsTest.optional(),
 });
 export type SearchWithSourceCandidatesRequest = z.infer<
   typeof SearchWithSourceCandidatesRequest
@@ -782,6 +946,21 @@ export const RetrievalTrace = z
         postRank: z.number().int().positive(),
         preScore: z.number().finite(),
         postScore: z.number().finite(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Where Evidence Reader ranking moved this candidate: CONFIRMED passages
+     * go first, REJECTED ones (the Reader found no answer, or its quote did
+     * not answer alone) last under PROMOTE_AND_DEMOTE, UNJUDGED ones keep
+     * their place between. Ranks are 1-based positions in the candidate pool.
+     */
+    readerRanking: z
+      .object({
+        mode: ReaderRankingMode.exclude(["OFF"]),
+        verdict: z.enum(["CONFIRMED", "UNJUDGED", "REJECTED"]),
+        preRank: z.number().int().positive(),
+        postRank: z.number().int().positive(),
       })
       .strict()
       .optional(),
@@ -1778,3 +1957,4 @@ export * from "./federated-graph.js";
 export * from "./source-markdown-renderer.js";
 export * from "./document-artifact-sections.js";
 export * from "./ticket-write-back.js";
+export * from "./team-governance-policy.js";

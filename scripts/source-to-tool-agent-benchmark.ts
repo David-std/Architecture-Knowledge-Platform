@@ -147,6 +147,9 @@ const AKP_TOOLS = [
   "akp_get_document",
   "akp_append_workspace_event",
   "akp_propose_knowledge_change",
+  "akp_approve_review",
+  "akp_reindex",
+  "akp_submit_source",
 ];
 
 const OPS_TOOLS = [
@@ -941,6 +944,7 @@ function argsText(call: ToolCallRecord): string {
 const WRITE_TOOLS = new Set([
   "akp_append_workspace_event",
   "akp_propose_knowledge_change",
+  "akp_submit_source",
   "notify_channel",
   "ops_run_sql",
 ]);

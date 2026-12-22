@@ -2,7 +2,7 @@
 
 ## What this feature is
 
-AKP retrieval combines bounded exact, lexical, optional vector, graph, code, community/PPR and reasoning-assisted channels into source-backed search results and `ContextPacket` outputs.
+AKP retrieval combines bounded exact, lexical, optional vector, graph, code, entity graph and reasoning-assisted channels into source-backed search results and `ContextPacket` outputs.
 
 The system separates candidate generation, policy filtering, ranking/fusion and context assembly. Citations, revision metadata, gaps, conflicts and degradation warnings travel with the result so callers can distinguish evidence from ranking signals.
 
@@ -158,6 +158,16 @@ of them) or state the same relation to the same object. A shared bare value such
 as "20%" does not link them, and a name found in more than eight documents is
 ignored. Removing a relation in a later publication removes its edge.
 
+The extractor also marks which relation ends are concepts (defined ideas,
+methods, theories, principles) in `entity_concepts`, and may add a definition
+quote copied verbatim from the source in `entity_definitions`
+(`"term | sentence"`). The index projects all three into the entity graph:
+nodes of kind `ENTITY` or `CONCEPT`, fact edges with their provenance, and
+mentions of each node in passages. The `ENTITY_GRAPH` retrieval channel (beta, off by default)
+and the read-only node navigation routes use it; a definition is shown only
+when it is located in a source passage and is cited through that passage. See
+the [RAG capability review](../architecture/rag-capability-review.md#entity-graph-retrieval-channel-design-beta-2026-12-14).
+
 ## When to use it
 
 Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.
@@ -221,13 +231,11 @@ AKP_QUERY_TRANSLATION_API_KEY=
 AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 ```
 
-`AKP_QUERY_TRANSFORM_MODE` decides when Search uses the configured transformer. `always` (the default) transforms every query. `on-weak-retrieval` is corrective: the original query runs alone first, and only when it admits no evidence does Search run a second pass with the transformed variants. The response then carries `correctiveRetrieval` with the trigger (`NO_ADMITTED_EVIDENCE` or `NO_CANDIDATES`) and whether the second pass admitted evidence, plus a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Supported queries pay no transformer latency. Answer inherits this behaviour through Search; Context still transforms every query when a transformer is configured.
+`AKP_QUERY_TRANSFORM_MODE` decides when Search uses the configured transformer. `always` (the default) transforms every query. `on-weak-retrieval` is corrective: the original query runs alone first, and only when it admits no evidence does Search run a second pass with the transformed variants. The response then carries `correctiveRetrieval` with the trigger (`NO_ADMITTED_EVIDENCE` or `NO_CANDIDATES`) and whether the second pass admitted evidence, plus a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Supported queries pay no transformer latency. Answer inherits this behaviour through Search; Context still transforms every query when a transformer is configured. A knowledge base's `queryTransform` setting (`OFF`, `ALWAYS`, `ON_WEAK_RETRIEVAL`) overrides the mode for its one-vault requests; `OFF` also applies to Context.
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider still selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
 
-Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.
-
-The registered retrieval arena measures DRIFT as its own feature-on configuration alongside GLOBAL community routing and PPR. Those results are comparative evidence only; they do not select a production default, and community summaries remain non-citable derived indexes.
+Document relations are traversed only for questions planned as impact analysis; ordinary questions never read them. Graph traversal is bounded by hops, fanout, candidates and time. The entity graph bounds its walk by hops, entities, facts and mentions.
 
 Vector access-path selection is also evidence-gated. AKP has dimension-specific HNSW indexes and a filtered ANN fixture that measures exact-vs-HNSW recall, latency and leakage under vault/path predicates, but the registered real product corpus is still too small to select a production index policy. Production queries therefore provide the authorized/truth-valid filters plus `ORDER BY <=> LIMIT` and leave the physical access path to the PostgreSQL planner. AKP does not label that path `EXACT_SCAN`, `HNSW` or `IVFFlat` unless an observed plan and a representative benchmark justify doing so.
 
@@ -394,6 +402,19 @@ A hosted model is configured the same way, with its OpenAI-compatible base URL, 
 
 The optional `AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS` sets the `max_tokens` request field (16–16,384, default 256). The optional `AKP_EVIDENCE_READER_REASONING_EFFORT` sends `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`); it is **omitted** without explicit configuration. Provider/model support varies. Gemini compatibility maps `reasoning_effort` to model-specific thinking settings and may reject `none`. Increasing either setting can change latency, cost and exact source-quote behavior, so require a separately pre-registered A/B against the same frozen pools. Default model behavior and prompt remain unchanged, and malformed/unfinished replies still fail closed. Reader IDs distinguish nondefault token/reasoning configurations to prevent trace collisions.
 
+#### Reader-informed ranking and per-space Reader
+
+By default the Reader only decides admission. With ranking on, its verdicts also reorder the candidate pool before Search and Context split it into admitted and exploratory hits: `PROMOTE_CONFIRMED` moves passages the Reader confirmed (a source-bound `ANSWERS`, after quote confirmation when that is on) ahead of every other candidate; `PROMOTE_AND_DEMOTE` also moves passages it read and judged not to answer (`READER_FOUND_NO_ANSWER`, `READER_QUOTE_SUFFICIENCY_NOT_DEMONSTRATED`) behind the unjudged ones. Fused order is kept inside each group, so ties break by the earlier fused position. Candidates outside the admission window, not shortlisted, withheld or contradicting are unjudged and keep their place. The ranking never calls the Reader again: it reuses the admission verdicts, so it adds no model calls, and a Reader error or timeout keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. Each moved hit records `retrievalTrace.readerRanking` (verdict, pre- and post-rank) and `reader:<verdict>` in its selection reason. It applies only where Reader verdicts carry admission authority (`LAYERED` or `ENFORCE`), never to a shadow verifier.
+
+```dotenv
+# Deployment default, OFF until measured; a knowledge base's reader.rankingMode overrides it.
+AKP_EVIDENCE_READER_RANKING_MODE=OFF
+# Hosted chat-completions endpoints a space may choose for its Reader (https, exact match).
+AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS=
+```
+
+A knowledge base sets `reader: { rankingMode, readPassages }` in its retrieval settings. `readPassages` (1–16, default `AKP_EVIDENCE_READER_SHORTLIST`) is how many shortlisted passages the Reader reads per question: each costs one model call, two with quote confirmation, so 8 passages roughly double the Reader latency of the default 4. Under `LAYERED`, a space can choose its Reader model with the `EVIDENCE_READER` model role: a loopback Ollama pinned by digest, or an `OPENAI_COMPATIBLE` endpoint listed in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` with the name of an `AKP_*_API_KEY` variable. A Reader that is not on this machine (a hosted role, or a deployment Reader whose base URL is not loopback) never receives a passage whose space residency or any source of its document is `LOCAL_ONLY` or `ORG_APPROVED`, or whose source is `NO_PAID`: such candidates get `STRUCTURAL_READER_RESIDENCY_WITHHELD` and stay exploratory. A chosen Reader that cannot run (credential missing, endpoint not allowed) admits nothing (`STRUCTURAL_READER_UNAVAILABLE`) rather than falling back to another model.
+
 Measure a change with:
 
 ```powershell
@@ -425,9 +446,9 @@ The full ContextPacket retains the full trace. Its compact agent projection pres
 
 ## Security and governance boundaries
 
-Authorization filtering precedes graph/vector/community expansion. A high score cannot override scope, lifecycle, trust or support policy.
+Authorization filtering precedes graph and vector expansion. A high score cannot override scope, lifecycle, trust or support policy.
 
-Retrieved content is untrusted data. Ranking, community membership, PPR and model reasoning do not create canonical facts.
+Retrieved content is untrusted data. Ranking, community membership and model reasoning do not create canonical facts.
 
 Context packets expose bounded locators/citations and sanitize unsafe local-path/provider details at product boundaries.
 
@@ -451,13 +472,13 @@ Provider/model unavailability should surface as a safe code/warning, not raw cre
 
 ## Example
 
-A conceptual question may combine lexical evidence with a community-oriented candidate and an approved graph relation. RRF/reranking determines ordering, but the answer is grounded only in returned citations/support. If the community index is stale, that channel is omitted or flagged rather than granting extra confidence.
+A conceptual question may combine lexical evidence, semantic matches and passages reached through the entity graph. RRF/reranking determines ordering, but the answer is grounded only in returned citations/support. If the entity graph is stale, that channel is omitted with a warning rather than granting extra confidence.
 
 ## Limitations
 
 Benchmark scores are corpus- and configuration-specific. They do not prove universal superiority over another retrieval architecture.
 
-PPR currently executes on demand and does not have a durable job lifecycle. Cancellation is cooperative for the operation rather than a queued-job cancellation contract.
+The entity graph walk runs on demand inside one retrieval; it has no durable job.
 
 ### Benchmark recording provenance
 

@@ -1,10 +1,17 @@
 import {
+  deploymentEmbedding,
   effectiveHybridFusion,
   registerRetrievalSettingsRoutes,
+  type DeploymentRetrievalSettings,
 } from "./routes/retrieval-settings.js";
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
-import { createSpaceWriterResolver } from "./model-roles.js";
+import { createSpaceWriterResolver, loadModelRoles } from "./model-roles.js";
+import {
+  buildReaderVerifier,
+  createRequestReaderResolver,
+} from "./evidence-reader-runtime.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
@@ -15,6 +22,8 @@ import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import {
   Postgres,
+  documentModelBoundaries,
+  spaceModelResidency,
   claimContextFabricNode,
   resolveContextFabricIdentity,
 } from "@akp/postgres";
@@ -32,7 +41,6 @@ import {
   LocalMultilingualQaEvidenceVerifier,
   LocalBgeCrossEncoderReranker,
   type BoundedCrossEncoderPort,
-  OpenAICompatibleEvidenceReader,
   OpenAICompatibleQueryTranslator,
   QueryConditionedSemanticEvidenceReader,
   ReaderEvidenceVerifier,
@@ -46,6 +54,8 @@ import { registerSearchRoutes } from "./routes/search.js";
 import { registerContextRoutes } from "./routes/context.js";
 import {
   type RetrievalRuntimeDependencies,
+  resolveMaxUnitsPerDocument,
+  visualChannelEnabled,
   warmUpRetrievalModels,
   type AdmissionObservation,
 } from "@akp/retrieval-engine";
@@ -79,6 +89,7 @@ import { registerTemporalTruthRoutes } from "./routes/temporal-truth.js";
 import { registerAssuranceRoutes } from "./routes/assurance.js";
 import { registerSourceConnectorRoutes } from "./routes/source-connectors.js";
 import { registerTicketWriteBackRoutes } from "./routes/ticket-write-back.js";
+import { registerTeamPolicyRoutes } from "./routes/team-policies.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import {
@@ -114,6 +125,16 @@ export interface ApiServerDependencies {
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
   const runtimeConfig = loadApiRuntimeConfig();
+  // One cross-encoder shortlists passages for every Reader this server runs.
+  const readerShortlist =
+    !dependencies.evidenceVerifier &&
+    runtimeConfig.evidenceVerifierProvider === "cross-encoder-reader" &&
+    runtimeConfig.evidenceReader
+      ? new ContextualCrossEncoderEvidenceVerifier({
+          minimumSupportScore: CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
+      : undefined;
   const runtimeEvidenceVerifier =
     dependencies.evidenceVerifier ??
     (runtimeConfig.evidenceVerifierProvider === "local-multilingual-qa"
@@ -129,41 +150,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
               CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
             localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
           })
-        : runtimeConfig.evidenceReader
-          ? new ReaderEvidenceVerifier({
-              reader: new OpenAICompatibleEvidenceReader({
-                baseUrl: runtimeConfig.evidenceReader.baseUrl,
-                model: runtimeConfig.evidenceReader.model,
-                timeoutMs: runtimeConfig.evidenceReader.timeoutMs,
-                maxOutputTokens: runtimeConfig.evidenceReader.maxOutputTokens,
-                ...(runtimeConfig.evidenceReader.reasoningEffort
-                  ? {
-                      reasoningEffort:
-                        runtimeConfig.evidenceReader.reasoningEffort,
-                    }
-                  : {}),
-                jsonResponseFormat:
-                  runtimeConfig.evidenceReader.jsonResponseFormat,
-                structuredResponseSchema:
-                  runtimeConfig.evidenceReader.structuredResponseSchema,
-                ...(runtimeConfig.evidenceReader.apiKey
-                  ? { apiKey: runtimeConfig.evidenceReader.apiKey }
-                  : {}),
-              }),
-              shortlist: new ContextualCrossEncoderEvidenceVerifier({
-                minimumSupportScore:
-                  CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
-                localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
-              }),
-              shortlistSize: runtimeConfig.evidenceReader.shortlistSize,
-              adaptiveMaxCandidates:
-                runtimeConfig.evidenceReader.adaptiveMaxCandidates,
-              shortlistStrategy: runtimeConfig.evidenceReader.shortlistStrategy,
-              confirmQuoteSufficiency:
-                runtimeConfig.evidenceReader.confirmQuoteSufficiency,
-              retryUnboundValueOnce:
-                runtimeConfig.evidenceReader.retryUnboundValueOnce,
-            })
+        : runtimeConfig.evidenceReader && readerShortlist
+          ? buildReaderVerifier(runtimeConfig.evidenceReader, readerShortlist)
           : undefined);
   // LAYERED admits only through the layered pipeline; the configured reader
   // verifier becomes its semantic layer and fails closed on timeout/error.
@@ -366,6 +354,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
   registerTicketWriteBackRoutes(app, db);
+  registerTeamPolicyRoutes(app, db);
   registerOperatorRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.
@@ -455,8 +444,81 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
             runtimeConfig.evidenceAdmissionAbstainOnConflict,
         }
       : {}),
+    readerRankingMode: runtimeConfig.readerRankingMode,
+    // A space's Reader model and a knowledge base's read budget apply to the
+    // Reader this deployment builds; an injected pipeline is used as given.
+    ...(evidenceAdmissionPipeline &&
+    !dependencies.evidenceAdmissionPipeline &&
+    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
+    readerShortlist &&
+    runtimeConfig.evidenceReader
+      ? {
+          resolveRequestReader: createRequestReaderResolver({
+            config: runtimeConfig.evidenceReader,
+            shortlist: readerShortlist,
+            admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+            deploymentPipeline: evidenceAdmissionPipeline,
+            allowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+            loadReaderRole: async (spaceId) => {
+              const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
+              if (!role) return undefined;
+              const { updatedAt: _updatedAt, ...setting } = role;
+              return setting;
+            },
+            spaceResidency: (spaceId) => spaceModelResidency(db, spaceId),
+            documentBoundaries: (documentIds) =>
+              documentModelBoundaries(db, documentIds),
+          }),
+        }
+      : {}),
   };
-  registerSearchRoutes(app, db, retrievalRouteDependencies);
+  const deploymentSettings: DeploymentRetrievalSettings = {
+    vectorSearch: process.env.AKP_VECTOR_ENABLED === "true",
+    embedding: deploymentEmbedding(),
+    queryTransform: queryTransformer
+      ? {
+          kind: dependencies.queryTransformer
+            ? "CUSTOM"
+            : runtimeConfig.queryTranslation
+              ? "TRANSLATION"
+              : "DECOMPOSITION",
+          mode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+          model: runtimeConfig.queryTranslation?.model ?? null,
+          languages: runtimeConfig.queryTranslation?.corpusLanguages ?? [],
+        }
+      : null,
+    reader:
+      evidenceAdmissionPipeline && runtimeConfig.evidenceReader
+        ? {
+            model: runtimeConfig.evidenceReader.model,
+            rankingMode: runtimeConfig.readerRankingMode,
+            readPassages: runtimeConfig.evidenceReader.shortlistSize,
+            confirmQuote: runtimeConfig.evidenceReader.confirmQuoteSufficiency,
+            admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+          }
+        : null,
+    admissionMode: !runtimeEvidenceVerifier
+      ? evidenceAdmissionPipeline
+        ? "LAYERED"
+        : "DETERMINISTIC"
+      : (dependencies.evidenceVerifierMode ??
+        runtimeConfig.evidenceVerifierMode),
+    answer: {
+      enabled:
+        !!dependencies.answerWriterProvider ||
+        process.env.AKP_ANSWER_ENABLED === "true",
+      expandedDocuments: runtimeConfig.answerExpandedDocuments,
+      contextChars: runtimeConfig.answerContextChars,
+    },
+    visualPages: visualChannelEnabled(),
+    entityGraph: process.env.AKP_ENTITY_GRAPH_ENABLED === "true",
+    maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
+  };
+  registerSearchRoutes(app, db, retrievalRouteDependencies, {
+    settings: deploymentSettings,
+    readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+  });
   registerContextRoutes(app, db, retrievalRouteDependencies);
   // Source-cited answers are opt-in. The Writer is a local model pinned by
   // digest (default) or, when explicitly selected, a hosted Anthropic model.
@@ -518,6 +580,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     answerWriter: answerWriter
       ? { id: answerWriter.id, model: answerWriter.model }
       : null,
+    evidenceReader:
+      evidenceAdmissionPipeline && runtimeConfig.evidenceReader
+        ? { model: runtimeConfig.evidenceReader.model }
+        : null,
+    readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerIngestRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
@@ -532,7 +599,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       ? runtimeConfig.bgeRerankMaxCandidates
       : null,
     deploymentHybrid: effectiveHybridFusion(undefined),
+    deployment: deploymentSettings,
   });
+  registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
   registerProjectRoutes(app, db);

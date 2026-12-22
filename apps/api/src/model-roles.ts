@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import {
   ModelRole,
   isModelResidencyCompatible,
+  modelRoleAcceptsProvider,
   modelRoleFromStored,
   modelRoleResidency,
   type ModelRoleSetting,
@@ -56,6 +57,48 @@ export function residencyAllows(
   );
 }
 
+/**
+ * Whether a hosted Reader endpoint is one the deployment allows; compared
+ * without trailing slashes, never by prefix.
+ */
+export function readerEndpointAllowed(
+  baseUrl: string,
+  allowed: readonly string[],
+): boolean {
+  const normalized = baseUrl.replace(/\/+$/u, "");
+  return allowed.some((entry) => entry.replace(/\/+$/u, "") === normalized);
+}
+
+/**
+ * Why a space cannot use a choice for a role, or null when it can: the role
+ * must run that provider, a hosted endpoint must be one the deployment
+ * allows, and the space's residency must allow the provider. Saving a choice
+ * and testing an unsaved one apply the same rules.
+ */
+export function modelRoleRejection(
+  role: ModelRole,
+  setting: ModelRoleSetting,
+  space: {
+    residency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
+    allowedEndpoints: readonly string[];
+  },
+):
+  | "MODEL_ROLE_PROVIDER_NOT_SUPPORTED"
+  | "ENDPOINT_NOT_ALLOWED"
+  | "MODEL_RESIDENCY_FORBIDS_PROVIDER"
+  | null {
+  if (!modelRoleAcceptsProvider(role, setting.providerKind))
+    return "MODEL_ROLE_PROVIDER_NOT_SUPPORTED";
+  if (
+    setting.providerKind === "OPENAI_COMPATIBLE" &&
+    !readerEndpointAllowed(setting.baseUrl, space.allowedEndpoints)
+  )
+    return "ENDPOINT_NOT_ALLOWED";
+  return residencyAllows(space.residency, modelRoleResidency(setting))
+    ? null
+    : "MODEL_RESIDENCY_FORBIDS_PROVIDER";
+}
+
 /** Whether the role's credential is present, without revealing it. */
 export function credentialPresent(setting: ModelRoleSetting): boolean {
   return setting.providerKind === "OLLAMA_LOCAL"
@@ -86,6 +129,7 @@ export function createSpaceWriterResolver(
     }
     const { updatedAt: _updatedAt, ...choice } = setting;
     if (
+      choice.providerKind === "OPENAI_COMPATIBLE" ||
       !credentialPresent(choice) ||
       !residencyAllows(residency, modelRoleResidency(choice))
     )
@@ -123,7 +167,15 @@ export function createSpaceWriterResolver(
 export async function verifyModelRole(
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
+  allowedReaderEndpoints: readonly string[] = [],
 ): Promise<{ ok: boolean; code: string }> {
+  if (setting.providerKind === "OPENAI_COMPATIBLE") {
+    if (!readerEndpointAllowed(setting.baseUrl, allowedReaderEndpoints))
+      return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
+    return credentialPresent(setting)
+      ? { ok: true, code: "CREDENTIAL_PRESENT" }
+      : { ok: false, code: "CREDENTIAL_MISSING" };
+  }
   if (setting.providerKind === "ANTHROPIC")
     return credentialPresent(setting)
       ? { ok: true, code: "CREDENTIAL_PRESENT" }

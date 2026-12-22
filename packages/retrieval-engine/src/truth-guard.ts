@@ -1,6 +1,5 @@
 import {
   PostgresTemporalTruthStore,
-  type CommunityCandidateRow,
   type DocumentChannelRow,
   type Postgres,
   type TruthSnapshot,
@@ -17,15 +16,11 @@ import type { VectorSearchRow } from "./channel-rows.js";
 export function vectorTruthRef(row: VectorSearchRow): string {
   return `vector:${row.generation_id}:${row.unit_id}`;
 }
-export function communityTruthRef(row: CommunityCandidateRow): string {
-  return `community:${row.community_revision}:${row.community_key}`;
-}
 export function contextFragmentTruthRef(row: DocumentChannelRow): string {
   return `context-fragment:${row.id}:${row.document_revision}`;
 }
 
-export type DerivedTruthStoreKind =
-  "VECTOR" | "COMMUNITY_REPORT" | "CONTEXT_FRAGMENT";
+export type DerivedTruthStoreKind = "VECTOR" | "CONTEXT_FRAGMENT";
 type DerivedTraceState = "SUPPORTED" | "DISPUTED" | "UNANNOTATED";
 export interface DerivedTruthTrace {
   state: DerivedTraceState;
@@ -34,7 +29,7 @@ export interface DerivedTruthTrace {
 
 /**
  * The truth snapshot of one retrieval: captured before any channel runs,
- * applied to every derived candidate (vector, community report, context
+ * applied to every derived candidate (vector, context
  * fragment), and checked again before results leave the engine.
  */
 export interface RetrievalTruthGuard {
@@ -47,9 +42,9 @@ export interface RetrievalTruthGuard {
     input: {
       derivedStoreKind: DerivedTruthStoreKind;
       ref: (row: T) => string;
-      warningKind: "VECTOR" | "COMMUNITY" | "CONTEXT_FRAGMENT";
+      warningKind: "VECTOR" | "CONTEXT_FRAGMENT";
       warningId: (row: T) => string;
-      telemetryChannel: "vector" | "community" | "context-pack";
+      telemetryChannel: "vector" | "context-pack";
     },
   ): Promise<T[]>;
   /** The recorded truth state of an accepted derived row. */

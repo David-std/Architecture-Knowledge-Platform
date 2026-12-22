@@ -1,18 +1,38 @@
 import { randomUUID } from "node:crypto";
 import type { Postgres, PostgresPoolClient } from "./index.js";
 import { appendOutboxEvent, type OutboxEventRecord } from "./outbox.js";
+import {
+  vaultGovernancePolicyRules,
+  type GovernanceDecisionName,
+  type StoredGovernancePolicyRule,
+} from "./team-governance-policies.js";
 
 /**
- * Persistence for governed ticket write-back: operator configuration, the
- * per-vault/per-principal policy, and the durable write intents planned from
- * coordination events. The decision rules live in `@akp/contracts` and reach
- * this module through `TicketWritePlanningRules`, so persistence stays
- * structurally compatible without importing them; this module keeps the
- * decisions transactional and audited.
+ * Persistence for governed ticket write-back: operator configuration and the
+ * durable write intents planned from coordination events or requested by a
+ * principal. Each intent is decided by the team governance policy
+ * (`team-governance-policies.ts`). The decision rules live in
+ * `@akp/contracts` and reach this module through `TicketWritePlanningRules`,
+ * so persistence stays structurally compatible without importing them; this
+ * module keeps the decisions transactional and audited.
  */
 
-export type TicketWriteAction = "COMMENT" | "TRANSITION" | "CLOSE";
-export type TicketWriteDecision = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
+export type TicketWriteAction =
+  | "COMMENT"
+  | "TRANSITION"
+  | "CLOSE"
+  | "CREATE_ISSUE"
+  | "REQUEST_REVIEWERS"
+  | "MERGE_PULL_REQUEST"
+  | "CLOSE_PULL_REQUEST";
+export type RequestedTicketWriteAction = Extract<
+  TicketWriteAction,
+  | "CREATE_ISSUE"
+  | "REQUEST_REVIEWERS"
+  | "MERGE_PULL_REQUEST"
+  | "CLOSE_PULL_REQUEST"
+>;
+type TicketWriteDecision = GovernanceDecisionName;
 export type TicketWriteIntentStatus =
   | "PENDING_APPROVAL"
   | "READY"
@@ -25,18 +45,25 @@ export type TicketWriteIntentStatus =
   | "DENIED"
   | "REJECTED";
 export type TicketWriteMode = "DRY_RUN" | "LIVE";
-export type TicketWriteProvider = "jira" | "linear";
+export type TicketWriteProvider = "jira" | "linear" | "github";
 
-export interface TicketWritePolicyRule {
-  actionType: TicketWriteAction;
-  decision: TicketWriteDecision;
-  agentPrincipalId: string | null;
+/** GitHub work-state labels of a write-back connector. */
+export interface TicketWorkStateLabels {
+  inProgress: string;
+  completed: string;
+}
+
+/** Per-connector settings of the requested actions. */
+export interface TicketActionSettingsRecord {
+  createIssueTargets: string[];
+  jiraIssueType: string;
+  mergeMethod: "merge" | "squash" | "rebase";
 }
 
 /** The pure write-back rules the planner applies (from `@akp/contracts`). */
 export interface TicketWritePlanningRules {
   resolveDecision(
-    rules: readonly TicketWritePolicyRule[],
+    rules: readonly StoredGovernancePolicyRule[],
     action: TicketWriteAction,
     agentPrincipalId: string | null,
   ): TicketWriteDecision;
@@ -61,10 +88,22 @@ export interface TicketWritePlanningRules {
     agentPrincipalLabel: string;
     intentId: string;
   }): string;
+  requestedIssue(input: {
+    title: string;
+    body: string;
+    requesterLabel: string;
+    intentId: string;
+  }): { title: string; body: string };
+  supportsAction(action: TicketWriteAction, provider: string): boolean;
+  allowedCreateTargets(input: {
+    provider: TicketWriteProvider;
+    settings: TicketActionSettingsRecord;
+    repositories: readonly string[];
+  }): string[];
 }
 
 export type TicketWriteReason =
-  "CLAIM_ACQUIRED" | "HANDOFF" | "VERIFIED_COMPLETION";
+  "CLAIM_ACQUIRED" | "HANDOFF" | "VERIFIED_COMPLETION" | "AGENT_REQUEST";
 
 export interface TicketWriteBackConfig {
   connectorId: string;
@@ -72,6 +111,9 @@ export interface TicketWriteBackConfig {
   mode: TicketWriteMode;
   writeCredentialRef: string;
   authorizationScheme: "RAW" | "BASIC" | "BEARER";
+  /** GitHub connectors only; null for Jira and Linear. */
+  workStateLabels: TicketWorkStateLabels | null;
+  actionSettings: TicketActionSettingsRecord;
   updatedAt: Date;
 }
 
@@ -87,6 +129,8 @@ export interface TicketWriteIntentRecord {
   actionType: TicketWriteAction;
   targetCategory: "IN_PROGRESS" | "DONE" | null;
   commentBody: string | null;
+  /** Typed parameters of a requested action; empty for planned ones. */
+  actionParameters: Record<string, unknown>;
   sessionId: string | null;
   claimId: string | null;
   workspaceEventId: string | null;
@@ -155,6 +199,7 @@ export function normalizeTicketWriteIntent(
     targetCategory: (text(row.target_category) ?? null) as
       "IN_PROGRESS" | "DONE" | null,
     commentBody: typeof row.comment_body === "string" ? row.comment_body : null,
+    actionParameters: record(row.action_parameters),
     sessionId: text(row.session_id),
     claimId: text(row.claim_id),
     workspaceEventId:
@@ -193,6 +238,26 @@ export function normalizeTicketWriteIntent(
   };
 }
 
+function workStateLabelsOf(value: unknown): TicketWorkStateLabels | null {
+  const labels = record(value);
+  const inProgress = text(labels.inProgress);
+  const completed = text(labels.completed);
+  return inProgress && completed ? { inProgress, completed } : null;
+}
+
+function actionSettingsOf(value: unknown): TicketActionSettingsRecord {
+  const settings = record(value);
+  const mergeMethod = text(settings.mergeMethod);
+  return {
+    createIssueTargets: stringArray(settings.createIssueTargets),
+    jiraIssueType: text(settings.jiraIssueType) ?? "Task",
+    mergeMethod:
+      mergeMethod === "squash" || mergeMethod === "rebase"
+        ? mergeMethod
+        : "merge",
+  };
+}
+
 function normalizeConfig(row: Record<string, unknown>): TicketWriteBackConfig {
   return {
     connectorId: String(row.connector_id),
@@ -201,6 +266,8 @@ function normalizeConfig(row: Record<string, unknown>): TicketWriteBackConfig {
     writeCredentialRef: String(row.write_credential_ref),
     authorizationScheme: String(row.authorization_scheme) as
       "RAW" | "BASIC" | "BEARER",
+    workStateLabels: workStateLabelsOf(row.work_state_labels),
+    actionSettings: actionSettingsOf(row.action_settings),
     updatedAt: new Date(String(row.updated_at)),
   };
 }
@@ -275,11 +342,16 @@ async function emitIntentUpdated(
 
 // --- Operator configuration -----------------------------------------------
 
+const TICKET_WRITE_PROVIDERS = ["jira", "linear", "github"];
+
 /**
  * Enables or disables bounded write-back for one provider connector. The
  * write credential reference must differ from the read credential reference:
  * the read path stays read-only. The connector's declared capability moves
- * between `NONE` and `BOUNDED_ACTIONS` with the configuration.
+ * between `NONE` and `BOUNDED_ACTIONS` with the configuration. A GitHub
+ * connector writes with a Bearer fine-grained token and carries its
+ * work-state labels (already resolved and validated by the caller); the
+ * other providers take no labels.
  */
 export async function configureTicketWriteBack(
   db: Postgres,
@@ -289,6 +361,11 @@ export async function configureTicketWriteBack(
     mode: TicketWriteMode;
     writeCredentialRef: string;
     authorizationScheme: "RAW" | "BASIC" | "BEARER";
+    workStateLabels?: TicketWorkStateLabels | null;
+    /** Already validated by the caller (`resolveTicketActionSettings`). */
+    actionSettings: TicketActionSettingsRecord;
+    /** Actions the provider supports, for the connector descriptor. */
+    supportedActions: readonly TicketWriteAction[];
     actorUserId: string;
     actorPrincipalId: string | null;
   },
@@ -319,23 +396,37 @@ export async function configureTicketWriteBack(
     if (
       !row ||
       row.connector_mode !== "PROVIDER_PULL" ||
-      !["jira", "linear"].includes(row.source_system)
+      !TICKET_WRITE_PROVIDERS.includes(row.source_system)
     ) {
       throw ticketWriteError("TICKET_WRITE_CONNECTOR_UNSUPPORTED", 404);
     }
     if (row.credential_ref === input.writeCredentialRef) {
       throw ticketWriteError("TICKET_WRITE_CREDENTIAL_MUST_DIFFER", 422);
     }
+    const github = row.source_system === "github";
+    if (github && input.authorizationScheme !== "BEARER") {
+      throw ticketWriteError("TICKET_WRITE_GITHUB_BEARER_REQUIRED", 422);
+    }
+    if (github && !input.workStateLabels) {
+      throw ticketWriteError("TICKET_WRITE_LABELS_REQUIRED", 422);
+    }
+    if (!github && input.workStateLabels) {
+      throw ticketWriteError("TICKET_WRITE_LABELS_GITHUB_ONLY", 422);
+    }
+    const workStateLabels = github ? input.workStateLabels! : null;
     const saved = await client.query<Record<string, unknown>>(
       `insert into ticket_write_back_connectors(
          connector_id,enabled,mode,write_credential_ref,authorization_scheme,
-         configured_by_user_id,configured_by_principal_id
-       ) values($1,$2,$3,$4,$5,$6,$7)
+         configured_by_user_id,configured_by_principal_id,work_state_labels,
+         action_settings
+       ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
        on conflict(connector_id) do update
          set enabled=excluded.enabled,
              mode=excluded.mode,
              write_credential_ref=excluded.write_credential_ref,
              authorization_scheme=excluded.authorization_scheme,
+             work_state_labels=excluded.work_state_labels,
+             action_settings=excluded.action_settings,
              configured_by_user_id=excluded.configured_by_user_id,
              configured_by_principal_id=excluded.configured_by_principal_id,
              updated_at=now()
@@ -348,6 +439,8 @@ export async function configureTicketWriteBack(
         input.authorizationScheme,
         input.actorUserId,
         input.actorPrincipalId,
+        workStateLabels ? JSON.stringify(workStateLabels) : null,
+        JSON.stringify(input.actionSettings),
       ],
     );
     const { writeBackActions: _previousActions, ...baseDescriptor } = record(
@@ -357,7 +450,7 @@ export async function configureTicketWriteBack(
       ...baseDescriptor,
       writeBack: input.enabled ? "BOUNDED_ACTIONS" : "NONE",
       ...(input.enabled
-        ? { writeBackActions: ["COMMENT", "TRANSITION", "CLOSE"] }
+        ? { writeBackActions: [...input.supportedActions] }
         : {}),
     };
     await client.query(
@@ -380,132 +473,12 @@ export async function configureTicketWriteBack(
         mode: input.mode,
         writeCredentialRef: input.writeCredentialRef,
         writeBack: descriptor.writeBack,
+        actionSettings: input.actionSettings,
+        ...(workStateLabels ? { workStateLabels } : {}),
       },
     });
     await client.query("commit");
     return { config: normalizeConfig(saved.rows[0]!), descriptor };
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-// --- Policy -----------------------------------------------------------------
-
-async function vaultPolicyRules(
-  queryable: Pick<PostgresPoolClient, "query">,
-  vaultId: string,
-): Promise<TicketWritePolicyRule[]> {
-  const result = await queryable.query<{
-    action_type: TicketWriteAction;
-    decision: TicketWriteDecision;
-    agent_principal_id: string | null;
-  }>(
-    `select action_type,decision,agent_principal_id
-       from ticket_write_back_policies
-      where vault_id=$1`,
-    [vaultId],
-  );
-  return result.rows.map((row) => ({
-    actionType: row.action_type,
-    decision: row.decision,
-    agentPrincipalId: row.agent_principal_id,
-  }));
-}
-
-export async function listTicketWritePolicies(
-  db: Postgres,
-  input: { spaceId: string; vaultId: string },
-): Promise<Array<TicketWritePolicyRule & { updatedAt: Date }>> {
-  const result = await db.pool.query<Record<string, unknown>>(
-    `select action_type,decision,agent_principal_id,updated_at
-       from ticket_write_back_policies
-      where space_id=$1 and vault_id=$2
-      order by agent_principal_id nulls first,action_type`,
-    [input.spaceId, input.vaultId],
-  );
-  return result.rows.map((row) => ({
-    actionType: String(row.action_type) as TicketWriteAction,
-    decision: String(row.decision) as TicketWriteDecision,
-    agentPrincipalId: text(row.agent_principal_id),
-    updatedAt: new Date(String(row.updated_at)),
-  }));
-}
-
-export async function upsertTicketWritePolicy(
-  db: Postgres,
-  input: {
-    spaceId: string;
-    vaultId: string;
-    agentPrincipalId: string | null;
-    actionType: TicketWriteAction;
-    decision: TicketWriteDecision;
-    actorUserId: string;
-    actorPrincipalId: string | null;
-  },
-): Promise<TicketWritePolicyRule> {
-  if (input.actionType === "CLOSE" && input.decision === "ALLOW") {
-    throw ticketWriteError("TICKET_CLOSE_REQUIRES_APPROVAL", 422);
-  }
-  const client = await db.pool.connect();
-  try {
-    await client.query("begin");
-    if (input.agentPrincipalId) {
-      const principal = await client.query(
-        `select 1 from principals
-          where id=$1 and state='ACTIVE'
-            and (vault_id is null or vault_id=$2)`,
-        [input.agentPrincipalId, input.vaultId],
-      );
-      if (!principal.rowCount) {
-        throw ticketWriteError("TICKET_WRITE_PRINCIPAL_NOT_FOUND", 404);
-      }
-    }
-    const conflictTarget = input.agentPrincipalId
-      ? "(vault_id,agent_principal_id,action_type) where agent_principal_id is not null"
-      : "(vault_id,action_type) where agent_principal_id is null";
-    await client.query(
-      `insert into ticket_write_back_policies(
-         space_id,vault_id,agent_principal_id,action_type,decision,
-         updated_by_user_id,updated_by_principal_id
-       ) values($1,$2,$3,$4,$5,$6,$7)
-       on conflict ${conflictTarget} do update
-         set decision=excluded.decision,
-             updated_by_user_id=excluded.updated_by_user_id,
-             updated_by_principal_id=excluded.updated_by_principal_id,
-             updated_at=now()`,
-      [
-        input.spaceId,
-        input.vaultId,
-        input.agentPrincipalId,
-        input.actionType,
-        input.decision,
-        input.actorUserId,
-        input.actorPrincipalId,
-      ],
-    );
-    await auditTicketWrite(client, {
-      spaceId: input.spaceId,
-      vaultId: input.vaultId,
-      actorUserId: input.actorUserId,
-      actorPrincipalId: input.actorPrincipalId,
-      action: "ticket_write_back.policy",
-      resourceType: "ticket_write_back_policy",
-      resourceId: `${input.vaultId}:${input.agentPrincipalId ?? "*"}:${input.actionType}`,
-      metadata: {
-        agentPrincipalId: input.agentPrincipalId,
-        actionType: input.actionType,
-        decision: input.decision,
-      },
-    });
-    await client.query("commit");
-    return {
-      actionType: input.actionType,
-      decision: input.decision,
-      agentPrincipalId: input.agentPrincipalId,
-    };
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -548,7 +521,7 @@ async function linkedWritableTickets(
         and reg.vault_id=$2
         and reg.state='ACTIVE'
         and reg.connector_mode='PROVIDER_PULL'
-        and reg.source_system in ('jira','linear')
+        and reg.source_system in ('jira','linear','github')
         and w.enabled
         and o.lifecycle='ACTIVE'
       order by r.id`,
@@ -560,10 +533,17 @@ async function linkedWritableTickets(
 function observationOf(ticket: LinkedTicket): Record<string, unknown> {
   // Only the conflict-detection fields are kept; ticket text is not.
   const metadata = record(ticket.metadata);
+  // GitHub lists several assignees: the sorted, comma-joined ids.
+  const assignees = stringArray(metadata.assigneeIds).sort();
   return {
     sourceVersion: ticket.source_version,
     status: text(metadata.status),
-    assigneeId: text(metadata.assigneeAccountId) ?? text(metadata.assigneeId),
+    assigneeId:
+      text(metadata.assigneeAccountId) ??
+      text(metadata.assigneeId) ??
+      (assignees.length ? assignees.join(",") : null),
+    // GitHub: whether the object is an issue or a pull request.
+    ...(text(metadata.kind) ? { kind: text(metadata.kind) } : {}),
   };
 }
 
@@ -746,7 +726,7 @@ export async function planTicketWriteIntentsForWorkspaceEvent(
       await client.query("commit");
       return [];
     }
-    const rules = await vaultPolicyRules(client, scope.vault_id);
+    const rules = await vaultGovernancePolicyRules(client, scope.vault_id);
     const decision = planning.resolveDecision(
       rules,
       planned.action,
@@ -852,6 +832,211 @@ export async function planTicketWriteIntentsForWorkspaceEvent(
     }
     await client.query("commit");
     return created;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// --- Requested actions --------------------------------------------------------
+
+export interface RequestTicketActionInput {
+  sessionId: string;
+  connectorId: string;
+  action: RequestedTicketWriteAction;
+  /** Pull request actions: the linked external reference to act on. */
+  externalRefId: string | null;
+  /** CREATE_ISSUE: Jira project key, Linear team id or GitHub owner/repo. */
+  target: string | null;
+  /** Typed parameters, already validated (`parseTicketActionParameters`). */
+  parameters: Record<string, unknown>;
+  /** The requester's own key; a repeated request returns the first intent. */
+  clientKey: string;
+  actorUserId: string;
+  actorPrincipalId: string | null;
+  /** The agent principal the policy resolves for; null for a person. */
+  agentPrincipalId: string | null;
+}
+
+/**
+ * Records a principal's explicit request for a governed ticket action
+ * (create an issue; on GitHub request reviewers, merge or close a pull
+ * request) as a write intent decided by the team policy. The target must be
+ * a configured creation target of an enabled write-back connector in the
+ * session's vault, or a server-established provider link of that connector;
+ * nothing is read from ticket text. A repeated request with the same client
+ * key returns the first intent.
+ */
+export async function requestTicketAction(
+  db: Postgres,
+  input: RequestTicketActionInput,
+  planning: TicketWritePlanningRules,
+): Promise<{ intent: TicketWriteIntentRecord; replayed: boolean }> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const session = await client.query<{ space_id: string; vault_id: string }>(
+      "select space_id,vault_id from agent_sessions where id=$1",
+      [input.sessionId],
+    );
+    const scope = session.rows[0];
+    if (!scope?.vault_id) throw ticketWriteError("SESSION_NOT_FOUND", 404);
+    const connector = await client.query<Record<string, unknown>>(
+      `select r.id,r.source_system,r.provider_config,w.connector_id,w.enabled,
+              w.mode,w.write_credential_ref,w.authorization_scheme,
+              w.work_state_labels,w.action_settings,w.updated_at
+         from source_connector_registrations r
+         join ticket_write_back_connectors w on w.connector_id=r.id
+        where r.id=$1 and r.vault_id=$2 and r.state='ACTIVE'
+          and r.connector_mode='PROVIDER_PULL'
+          and r.source_system in ('jira','linear','github')`,
+      [input.connectorId, scope.vault_id],
+    );
+    const connectorRow = connector.rows[0];
+    if (!connectorRow || connectorRow.enabled !== true) {
+      throw ticketWriteError("TICKET_WRITE_CONNECTOR_NOT_ENABLED", 404);
+    }
+    const provider = String(connectorRow.source_system) as TicketWriteProvider;
+    if (!planning.supportsAction(input.action, provider)) {
+      throw ticketWriteError("TICKET_ACTION_NOT_SUPPORTED_BY_PROVIDER", 422);
+    }
+    let objectId: string;
+    let ticketKey: string;
+    let externalRefId: string | null = null;
+    let observed: Record<string, unknown> = {};
+    if (input.action === "CREATE_ISSUE") {
+      const settings = actionSettingsOf(connectorRow.action_settings);
+      const providerConfig = record(connectorRow.provider_config);
+      const target =
+        provider === "github"
+          ? (input.target ?? "").trim().toLowerCase()
+          : (input.target ?? "").trim();
+      const allowed = planning.allowedCreateTargets({
+        provider,
+        settings,
+        repositories: stringArray(providerConfig.repositories),
+      });
+      if (!target || !allowed.includes(target)) {
+        throw ticketWriteError("TICKET_CREATE_TARGET_NOT_ALLOWED", 422);
+      }
+      objectId = target;
+      ticketKey = target;
+    } else {
+      if (!input.externalRefId) {
+        throw ticketWriteError("TICKET_ACTION_TARGET_REQUIRED", 400);
+      }
+      const ticket = (
+        await linkedWritableTickets(client, scope.vault_id, [
+          input.externalRefId,
+        ])
+      ).find((candidate) => candidate.connector_id === input.connectorId);
+      if (!ticket)
+        throw ticketWriteError("TICKET_ACTION_TARGET_NOT_FOUND", 404);
+      observed = observationOf(ticket);
+      if (observed.kind !== undefined && observed.kind !== "PULL_REQUEST") {
+        throw ticketWriteError("TICKET_ACTION_REQUIRES_PULL_REQUEST", 422);
+      }
+      objectId = ticket.object_id;
+      ticketKey = ticket.ticket_key;
+      externalRefId = ticket.external_ref_id;
+    }
+    const idempotencyKey = planning.idempotencyKey({
+      action: input.action,
+      workspaceEventId: `request:${input.actorPrincipalId ?? input.actorUserId}:${input.clientKey}`,
+      connectorId: input.connectorId,
+      objectId,
+    });
+    const existing = await client.query<Record<string, unknown>>(
+      "select * from ticket_write_intents where idempotency_key=$1",
+      [idempotencyKey],
+    );
+    if (existing.rows[0]) {
+      await client.query("commit");
+      return {
+        intent: normalizeTicketWriteIntent(existing.rows[0]),
+        replayed: true,
+      };
+    }
+    const rules = await vaultGovernancePolicyRules(client, scope.vault_id);
+    const decision = planning.resolveDecision(
+      rules,
+      input.action,
+      input.agentPrincipalId,
+    );
+    const status = planning.initialStatus(decision);
+    const id = randomUUID();
+    let actionParameters: Record<string, unknown> = { ...input.parameters };
+    delete actionParameters.action;
+    if (input.action === "CREATE_ISSUE") {
+      const issue = planning.requestedIssue({
+        title: String(input.parameters.title ?? ""),
+        body: String(input.parameters.body ?? ""),
+        requesterLabel: await principalLabel(client, input.actorPrincipalId),
+        intentId: id,
+      });
+      actionParameters = { title: issue.title, body: issue.body };
+    }
+    const inserted = await client.query<Record<string, unknown>>(
+      `insert into ticket_write_intents(
+         id,space_id,vault_id,connector_id,provider,object_id,ticket_key,
+         external_ref_id,action_type,target_category,comment_body,
+         session_id,agent_user_id,agent_principal_id,reason,policy_decision,
+         status,idempotency_key,observed,outcome_code,action_parameters
+       ) values(
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,null,$11,$12,$13,'AGENT_REQUEST',$14,
+         $15,$16,$17::jsonb,$18,$19::jsonb
+       )
+       returning *`,
+      [
+        id,
+        scope.space_id,
+        scope.vault_id,
+        input.connectorId,
+        provider,
+        objectId,
+        ticketKey,
+        externalRefId,
+        input.action,
+        planning.targetCategory(input.action),
+        input.sessionId,
+        input.actorUserId,
+        input.actorPrincipalId,
+        decision,
+        status,
+        idempotencyKey,
+        JSON.stringify(observed),
+        status === "DENIED" ? "POLICY_DENIED" : null,
+        JSON.stringify(actionParameters),
+      ],
+    );
+    const intent = normalizeTicketWriteIntent(inserted.rows[0]!);
+    await auditTicketWrite(client, {
+      spaceId: intent.spaceId,
+      vaultId: intent.vaultId,
+      actorUserId: input.actorUserId,
+      actorPrincipalId: input.actorPrincipalId,
+      action: "ticket_write_intent.request",
+      resourceType: "ticket_write_intent",
+      resourceId: intent.id,
+      metadata: {
+        provider: intent.provider,
+        ticketKey: intent.ticketKey,
+        actionType: intent.actionType,
+        reason: intent.reason,
+        policyDecision: intent.policyDecision,
+        status: intent.status,
+        outcomeCode: intent.outcomeCode,
+        sessionId: intent.sessionId,
+        ...(input.action === "REQUEST_REVIEWERS"
+          ? { reviewers: actionParameters.reviewers }
+          : {}),
+      },
+    });
+    await emitIntentUpdated(client, intent);
+    await client.query("commit");
+    return { intent, replayed: false };
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -1032,7 +1217,7 @@ export async function leaseDueTicketWriteIntents(
   const connectors = await db.pool.query<Record<string, unknown>>(
     `select r.id,r.state,r.provider_config,w.connector_id w_connector_id,
             w.enabled,w.mode,w.write_credential_ref,w.authorization_scheme,
-            w.updated_at
+            w.work_state_labels,w.updated_at
        from source_connector_registrations r
        left join ticket_write_back_connectors w on w.connector_id=r.id
       where r.id=any($1::uuid[])`,
@@ -1068,7 +1253,7 @@ export async function akpResultingTicketStatuses(
        from ticket_write_intents
       where connector_id=$1 and object_id=$2
         and status='SUCCEEDED'
-        and action_type in ('TRANSITION','CLOSE')
+        and action_type in ('TRANSITION','CLOSE','MERGE_PULL_REQUEST','CLOSE_PULL_REQUEST')
         and provider_response ? 'resultingStatus'`,
     [input.connectorId, input.objectId],
   );
@@ -1205,7 +1390,8 @@ export async function readTicketWriteConnector(
     `select r.id,r.space_id,r.vault_id,r.source_system,r.connector_mode,
             r.state,r.descriptor->>'writeBack' write_back,
             w.connector_id w_connector_id,w.enabled,w.mode,
-            w.write_credential_ref,w.authorization_scheme,w.updated_at
+            w.write_credential_ref,w.authorization_scheme,
+            w.work_state_labels,w.updated_at
        from source_connector_registrations r
        left join ticket_write_back_connectors w on w.connector_id=r.id
       where r.id=$1`,

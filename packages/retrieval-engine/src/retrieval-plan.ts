@@ -11,6 +11,7 @@ import {
   type KnowledgeRetrievalScope,
 } from "@akp/postgres";
 import { TRUST_RANK } from "./document-policy.js";
+import { withEntityGraphDeploymentDefault } from "./entity-graph-channel.js";
 import {
   reconcilePlanWithSearchMode,
   plannerCapabilitiesForIndex,
@@ -18,7 +19,6 @@ import {
   channelsConsistentWithIndex,
   channelAllowedByMode,
   channelAllowedByCapabilities,
-  activeCommunityIndexAvailable,
 } from "./index-readiness.js";
 import type {
   RetrievalExecutionOptions,
@@ -58,11 +58,6 @@ export async function planRetrievalRequest(
     vectorProviderAvailable:
       process.env.AKP_VECTOR_ENABLED === "true" ||
       Boolean(options.allowVectorForBenchmark),
-    communityAvailable: await activeCommunityIndexAvailable(
-      db,
-      spaceId,
-      indexRows,
-    ),
     // Direct library callers do not carry an actor. Raw retrieval therefore
     // fails closed unless they explicitly request RAW_ONLY or inject policy.
     rawAllowed: input.mode === "RAW_ONLY",
@@ -94,10 +89,8 @@ export async function planRetrievalRequest(
       }),
     input.mode,
   );
-  const effectiveStrategy = options.retrievalPolicy?.graphMode ?? plan.strategy;
   const retrievalPolicy = resolveRetrievalPolicy({
-    ...(options.retrievalPolicy ?? {}),
-    graphMode: effectiveStrategy,
+    ...(withEntityGraphDeploymentDefault(options.retrievalPolicy) ?? {}),
     truthValidation: truthConsistency,
   });
   const effectiveCapabilities = options.plan?.capabilities ?? capabilities;
@@ -188,7 +181,6 @@ export async function planRetrievalRequest(
     index,
     indexRevisionByVault,
     plan,
-    effectiveStrategy,
     retrievalPolicy,
     effectiveCapabilities,
     graphPolicy,

@@ -37,8 +37,7 @@ export interface AdmissionObservation {
     admittedByApplication: boolean;
     /** Sanitized first-stage provenance only; relevance never implies support. */
     retrievalChannelRanks: Array<{
-      channel:
-        "exact" | "lexical" | "vector" | "graph" | "graph-ppr" | "community";
+      channel: "exact" | "lexical" | "vector" | "graph" | "entity-graph";
       rank: number;
     }>;
     passageSupportReason: string | null;
@@ -72,8 +71,7 @@ const TRACEABLE_CHANNELS = [
   "lexical",
   "vector",
   "graph",
-  "graph-ppr",
-  "community",
+  "entity-graph",
 ] as const;
 type TraceableChannel = (typeof TRACEABLE_CHANNELS)[number];
 

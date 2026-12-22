@@ -172,9 +172,12 @@ $rebuildableProjectionTables = @(
   "unit_embeddings",
   "federated_graph_nodes",
   "federated_graph_edges",
-  "community_index_revisions",
-  "community_index_communities",
-  "community_index_memberships",
+  "knowledge_entities",
+  "knowledge_entity_facts",
+  "knowledge_entity_mentions",
+  "knowledge_entity_graph_builds",
+  "knowledge_entity_themes",
+  "knowledge_theme_builds",
   "context_packets"
 )
 docker exec $PostgresContainer pg_dump -U akp -d $PostgresDatabase -Fc --exclude-table-data=repository_publication_locks -f /tmp/akp-backup.dump

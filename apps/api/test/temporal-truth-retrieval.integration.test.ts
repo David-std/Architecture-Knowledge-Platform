@@ -1128,112 +1128,35 @@ describe.skipIf(!databaseUrl)("truth-valid vector retrieval", () => {
     ]);
   });
 
-  it("rejects a stale community summary before fusion while the physical community remains", async () => {
+  it("rejects a derived community report after its support is withdrawn", async () => {
     const fixture = await seedFixture("Community derived truth");
-    const revisionId = randomUUID();
-    const communityRevision = `truth-community-${randomUUID()}`;
-    const communityKey = `community:temporal-${randomUUID()}`;
-    await db.pool.query(
-      `insert into community_index_revisions(
-         id,space_id,vault_id,scope_id,community_revision,graph_revision,
-         algorithm,algorithm_version,objective,resolution,random_seed,quality,
-         hierarchy,lifecycle,status,stale,activated_at
-       ) values(
-         $1,$2,$3,$4,$5,$6,'LEIDEN','temporal-test','CPM',0.5,7,1,
-         '{}'::jsonb,'DERIVED_INDEX','ACTIVE',false,now()
-       )`,
-      [
-        revisionId,
-        fixture.spaceId,
-        fixture.vaultId,
-        `vault:${fixture.vaultId}`,
-        communityRevision,
-        fixture.corpusRevision,
-      ],
-    );
-    await db.pool.query(
-      `insert into community_index_communities(
-         revision_id,community_key,ordinal,member_count,summary,
-         summary_lifecycle,citable,support_set,hierarchy
-       ) values(
-         $1,$2,0,1,$3,'DERIVED_INDEX',false,'{}'::jsonb,'{}'::jsonb
-       )`,
-      [revisionId, communityKey, "panoramic omega support"],
-    );
-    await db.pool.query(
-      `insert into community_index_memberships(
-         revision_id,document_id,community_key,hierarchy
-       ) values($1,$2,$3,'{}'::jsonb)`,
-      [revisionId, fixture.documentId, communityKey],
-    );
+    const derivedItemRef = `community:${randomUUID()}:theme`;
     await fixture.store.registerDerivedDependency({
       spaceId: fixture.spaceId,
       vaultId: fixture.vaultId,
       derivedStoreKind: "COMMUNITY_REPORT",
-      derivedItemRef: `community:${communityRevision}:${communityKey}`,
+      derivedItemRef,
       supportSetId: fixture.supportSetId,
       truthRevisionHash: fixture.preWithdrawalRevisionHash,
-      projectionRevision: communityRevision,
+      projectionRevision: fixture.corpusRevision,
     });
-
-    const request = {
-      ...searchInput(fixture.spaceId, fixture.vaultId),
-      query: "panoramic omega support",
-    };
-    const plan = planQuery(request.query, "GLOBAL_SYNTHESIS", {
-      vectorAvailable: false,
-      graphConsistent: true,
-      communityAvailable: true,
-    });
-    const before = await queryKnowledge(db, request, {
-      vaultIds: [fixture.vaultId],
-      plan,
-      graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: null }],
-      retrievalPolicy: {
-        channels: { COMMUNITY: { enabled: true, weight: 1.1 } },
-      },
-    });
-    expect(
-      before.some((hit) =>
-        hit.fusionContributions?.some(
-          (contribution) => contribution.channel === "community",
-        ),
-      ),
-    ).toBe(true);
-
+    const valid = async () =>
+      (
+        await fixture.store.validateDerivedItems({
+          spaceId: fixture.spaceId,
+          vaultId: fixture.vaultId,
+          derivedStoreKind: "COMMUNITY_REPORT",
+          derivedItemRefs: [derivedItemRef],
+        })
+      )[0]?.valid;
+    expect(await valid()).toBe(true);
     await fixture.store.withdrawSourceEpisode({
       spaceId: fixture.spaceId,
       vaultId: fixture.vaultId,
       sourceEpisodeId: fixture.sourceEpisodeId,
-      reason: "Community summary support withdrawn",
+      reason: "Community report support withdrawn",
     });
-    const warnings: string[] = [];
-    const after = await queryKnowledge(db, request, {
-      vaultIds: [fixture.vaultId],
-      plan,
-      graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: null }],
-      retrievalPolicy: {
-        channels: { COMMUNITY: { enabled: true, weight: 1.1 } },
-      },
-      warningSink: warnings,
-    });
-    expect(
-      after.some((hit) =>
-        hit.fusionContributions?.some(
-          (contribution) => contribution.channel === "community",
-        ),
-      ),
-    ).toBe(false);
-    expect(warnings).toContain(
-      `TRUTH_SUPPORT_REJECTED:COMMUNITY:${communityKey}`,
-    );
-    const physical = await db.pool.query<{ count: string }>(
-      `select count(*)::text count
-         from community_index_communities
-        where revision_id=$1 and community_key=$2`,
-      [revisionId, communityKey],
-    );
-    expect(physical.rows[0]?.count).toBe("1");
+    expect(await valid()).toBe(false);
   });
 
   it("rejects a stale context fragment before fusion while the document remains", async () => {

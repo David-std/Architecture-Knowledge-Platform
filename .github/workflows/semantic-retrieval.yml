@@ -514,8 +514,6 @@ jobs:
             "ADD_DENSE",
             "ADD_TYPED_GRAPH",
             "ADD_RERANK",
-            "ADD_PPR",
-            "ADD_COMMUNITY",
           ]);
           for (const entry of ablation?.entries ?? []) {
             if (!requiredStages.delete(entry.stage)) {

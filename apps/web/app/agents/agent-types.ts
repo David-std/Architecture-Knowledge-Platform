@@ -44,4 +44,6 @@ export const AGENT_ACTION_LABELS: Record<string, string> = {
   "workspace:event:append": "Registrar hallazgos",
   "knowledge:read": "Leer conocimiento",
   "knowledge:propose": "Proponer cambios",
+  "knowledge:review": "Decidir revisiones (si la política lo permite)",
+  "tickets:write": "Pedir acciones en tickets (según la política)",
 };
