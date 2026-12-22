@@ -1353,7 +1353,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         );
 
         await adminPage
-          .getByRole("button", { name: "Descartar recovery local" })
+          .getByRole("button", { name: "Descartar la copia local" })
           .click();
       },
     );
@@ -1392,7 +1392,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         );
       await adminPage.getByRole("button", { name: "Guardar borrador" }).click();
       await adminPage
-        .getByRole("heading", { name: "Draft Git guardado", exact: true })
+        .getByRole("heading", { name: "Borrador guardado", exact: true })
         .waitFor();
       const codes = await adminPage.locator("code").allTextContents();
       reviewId =
@@ -1663,7 +1663,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
               "&reasoningMode=PLAN",
           );
           await adminPage
-            .getByRole("heading", { name: "Estado del reasoning planner" })
+            .getByRole("heading", { name: "Modo de búsqueda usado" })
             .waitFor();
           const body = await adminPage.locator("body").innerText();
           assert.match(body, /Solicitado PLAN · ejecución DIRECT_FALLBACK/);
