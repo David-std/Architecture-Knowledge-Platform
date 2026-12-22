@@ -105,10 +105,7 @@ export default async function DocumentPage({
               ))}
             </ul>
           ) : (
-            <p className="muted">
-              Ningún documento está enlazado con este. Las relaciones salen de
-              los enlaces y campos que declaran los propios documentos.
-            </p>
+            <p className="muted">Ningún documento está enlazado con este.</p>
           )}
           {document.vault_id ? (
             <p>

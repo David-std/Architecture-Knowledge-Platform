@@ -104,7 +104,7 @@ pre {
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3) var(--space-5);
   margin-bottom: var(--space-5);
@@ -449,7 +449,6 @@ details > summary:hover {
 .drawer-open {
   gap: 7px;
   min-height: 32px;
-  margin: 10px 8px 0 -8px;
   padding: 0 8px;
   background: transparent;
   color: var(--text-secondary);
@@ -460,9 +459,6 @@ details > summary:hover {
 }
 .drawer-open {
   justify-self: start;
-}
-.page-reference > .drawer-open {
-  margin: 0;
 }
 .drawer-open:hover {
   background: var(--fill);
@@ -1279,6 +1275,7 @@ strong {
   vertical-align: middle;
 }
 .help-mark {
+  flex: none;
   width: 24px;
   min-height: 24px;
   padding: 0;
@@ -1289,8 +1286,6 @@ strong {
   font-size: 0.75rem;
   font-weight: 550;
   cursor: help;
-  /* The mark looks small; its 24 px target does not. */
-  scale: 0.84;
 }
 .help-mark:hover,
 .help-mark:focus-visible {
@@ -1462,4 +1457,12 @@ strong {
   font-weight: 600;
   letter-spacing: 0.08em;
   line-height: 1.4;
+}
+
+/* Its icon lines up with the text above, whatever it sits in. */
+button.drawer-open.drawer-open {
+  margin: 10px 8px 0 -8px;
+}
+.page-reference > button.drawer-open.drawer-open {
+  margin: 0 8px 0 -8px;
 }

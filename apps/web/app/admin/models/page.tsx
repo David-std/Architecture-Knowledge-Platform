@@ -100,16 +100,7 @@ export default async function ModelsPage({
         </div>
       )}
 
-      <footer className="page-reference">
-        <p>
-          El reordenador de resultados y el lector de documentos los configura
-          quien opera el servidor. El modelo de búsqueda por significado se
-          elige en la pestaña Configuración de cada{" "}
-          <Link href="/knowledge-bases">base de conocimiento</Link>. Las claves
-          de los servicios externos nunca se guardan en AKP: aquí solo se indica
-          el nombre de la variable del servidor que las contiene.
-        </p>
-      </footer>
+      <footer className="page-reference"></footer>
     </main>
   );
 }

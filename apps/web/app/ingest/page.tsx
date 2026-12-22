@@ -2,10 +2,19 @@ import { Field } from "../components/field";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
-import { akp } from "../../lib/api";
+import { akp, akpOptional } from "../../lib/api";
+import { dateText, mediaLabel } from "../../lib/knowledge-words";
+import { timeAgo } from "../../lib/labels";
 import type { VaultOption } from "../../lib/vault-scope";
-import { Empty, PageHeader } from "../components/ui";
+import { Empty, PageHeader, Section } from "../components/ui";
 import { UploadPanel } from "./upload-panel";
+
+interface SourceRow {
+  id: string;
+  title?: string | null;
+  media_type?: string | null;
+  created_at?: unknown;
+}
 
 export default async function IngestPage({
   searchParams,
@@ -15,6 +24,11 @@ export default async function IngestPage({
   const { vaultId: initialVaultId } = await searchParams;
   const response = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
   const vaults = response.vaults ?? [];
+  const sources = await akpOptional<{ sources: SourceRow[] }>("/v1/sources");
+  const recent = (sources?.sources ?? [])
+    .map((source) => ({ ...source, at: dateText(source.created_at) }))
+    .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))
+    .slice(0, 6);
   async function submit(formData: FormData) {
     "use server";
     const sourceUri = String(formData.get("sourceUri") ?? "").trim();
@@ -60,13 +74,33 @@ export default async function IngestPage({
           el equipo.
         </Empty>
       )}
+      {recent.length ? (
+        <Section
+          id="ingest-recent"
+          title="Lo último que se añadió"
+          action={<Link href="/sources">Ver todas</Link>}
+        >
+          <table className="data stack-table">
+            <tbody>
+              {recent.map((source) => (
+                <tr key={source.id}>
+                  <td data-label="Documento">
+                    <Link className="cell-title" href={`/sources/${source.id}`}>
+                      {source.title ?? "Fuente sin título"}
+                    </Link>
+                  </td>
+                  <td data-label="Tipo">{mediaLabel(source.media_type)}</td>
+                  <td className="is-number" data-label="Añadida">
+                    {source.at ? timeAgo(source.at) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      ) : null}
       <details className="server-path">
         <summary>Añadir un archivo que ya está en el servidor</summary>
-        <p className="muted">
-          Para quien administra el servidor. La ruta tiene que existir en el
-          servidor, dentro de una carpeta autorizada. Un archivo que solo está
-          en tu equipo se sube arriba.
-        </p>
         <form action={submit}>
           <input
             type="hidden"
@@ -83,34 +117,44 @@ export default async function IngestPage({
               ))}
             </select>
           </Field>
-          <label>
-            Ruta en el servidor
+          <Field
+            label="Ruta en el servidor"
+            help="Tiene que existir en el servidor, dentro de una de las carpetas que autoriza AKP_INGEST_ROOTS."
+          >
             <input
               name="sourceUri"
               required
               placeholder="/data/akp-ingest/oauth-spec.pdf"
             />
-            <small>
-              La lista de carpetas autorizadas está en la variable
-              AKP_INGEST_ROOTS del servidor.
-            </small>
-          </label>
-          <label>
-            Título (opcional)
-            <input
-              name="title"
-              placeholder="Especificación de los flujos de autorización"
-            />
-            <small>Con el que se reconocerá en la lista de fuentes.</small>
-          </label>
-          <label>
-            Tipo de archivo (opcional)
-            <input name="mediaType" placeholder="application/pdf" />
-            <small>
-              Vacío: se deduce del propio archivo. Si lo escribes, usa su código
-              MIME.
-            </small>
-          </label>
+          </Field>
+          <Field
+            label="Título"
+            optional
+            help="Con el que se reconocerá en la lista de fuentes."
+          >
+            <input name="title" maxLength={200} />
+          </Field>
+          <Field label="Tipo de archivo">
+            <select name="mediaType" defaultValue="">
+              <option value="">El que indique el archivo</option>
+              <option value="application/pdf">PDF</option>
+              <option value="application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                Word
+              </option>
+              <option value="application/vnd.openxmlformats-officedocument.presentationml.presentation">
+                PowerPoint
+              </option>
+              <option value="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+                Excel
+              </option>
+              <option value="text/markdown">Markdown</option>
+              <option value="text/plain">Texto</option>
+              <option value="text/html">HTML</option>
+              <option value="text/csv">CSV</option>
+              <option value="image/png">Imagen PNG</option>
+              <option value="image/jpeg">Imagen JPEG</option>
+            </select>
+          </Field>
           <button type="submit">Añadir desde el servidor</button>
         </form>
       </details>

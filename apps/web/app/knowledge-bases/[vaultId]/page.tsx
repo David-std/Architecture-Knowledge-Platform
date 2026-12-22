@@ -1,3 +1,4 @@
+import { Help } from "../../components/help";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { akp, akpOptional } from "../../../lib/api";
@@ -338,10 +339,6 @@ async function RetrievalTest({
     : [];
   return (
     <>
-      <p>
-        Escribe una pregunta y verás qué pasajes se encontrarían, en qué orden y
-        cómo. No redacta una respuesta ni cambia nada.
-      </p>
       <form className="search-line" action={base} method="get">
         <input type="hidden" name="tab" value="retrieval" />
         <label className="visually-hidden" htmlFor="kb-test">
@@ -449,12 +446,14 @@ async function Security({
   const pending = summary.documents - summary.screened;
   return (
     <>
-      <p>
-        Un modelo lee cada documento nuevo o modificado y marca el texto que
-        intenta dar órdenes a los agentes que lo lean. Marcar no borra ni cambia
-        nada: las respuestas citan esos documentos con aviso o, si así se elige
-        en Configuración, los dejan fuera.
-      </p>
+      <div className="with-help">
+        <h2>Textos que intentan dar órdenes a los agentes</h2>
+        <Help about="la revisión de seguridad">
+          Un modelo lee cada documento nuevo o modificado y marca esos intentos.
+          Marcar no borra ni cambia nada: en Configuración, Confianza se decide
+          si se citan con aviso o se dejan fuera.
+        </Help>
+      </div>
       {message ? (
         <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
           <p>{message}</p>

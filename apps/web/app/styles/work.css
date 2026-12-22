@@ -1449,3 +1449,7 @@ td .cell-note,
     grid-row: 2;
   }
 }
+
+.session .with-help > h2 {
+  font-size: 1rem;
+}

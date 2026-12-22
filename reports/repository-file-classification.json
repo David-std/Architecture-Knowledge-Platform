@@ -737,6 +737,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/local-models.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/multi-vault-publication.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -878,6 +883,11 @@
     },
     {
       "path": "apps/api/test/review-publication.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/role-permissions.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1702,6 +1712,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/brand.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/confirm-submit.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1727,7 +1742,27 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/field.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/help.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/icons.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/list-field.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/mark.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2137,6 +2172,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/artwork.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/web/lib/artwork.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2252,12 +2292,27 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/known-references.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/labels.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "apps/web/lib/labels.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/list-field.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/list-field.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2388,6 +2443,16 @@
     },
     {
       "path": "apps/web/lib/source-geometry.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/suggest.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/suggest.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

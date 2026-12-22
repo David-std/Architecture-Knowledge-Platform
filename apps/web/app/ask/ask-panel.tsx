@@ -1,5 +1,7 @@
 "use client";
 
+import { documentTypeLabel } from "../../lib/knowledge-words";
+import { Help } from "../components/help";
 import { readableExcerpt } from "../search/search-result";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
@@ -27,12 +29,20 @@ interface VaultChoice {
   name: string;
 }
 
+export interface Topic {
+  title: string;
+  type?: string | undefined;
+}
+
 export function AskPanel({
   vaults,
   initialVaultId,
+  topics = {},
 }: {
   vaults: VaultChoice[];
   initialVaultId: string;
+  /** What each base has, to start a question from. */
+  topics?: Readonly<Record<string, Topic[]>>;
 }) {
   const [vaultId, setVaultId] = useState(initialVaultId);
   const [question, setQuestion] = useState("");
@@ -270,7 +280,7 @@ export function AskPanel({
           rows={result || pending ? 2 : 3}
           maxLength={2000}
           value={question}
-          placeholder="Por ejemplo: ¿cuándo conviene usar Event Sourcing?"
+          placeholder="¿Qué quieres saber?"
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
@@ -322,15 +332,14 @@ export function AskPanel({
                   name="ask-mode"
                   checked={mode === "OVERVIEW"}
                   onChange={() => setMode("OVERVIEW")}
-                  aria-describedby="ask-mode-help"
                 />
                 Panorama general (beta)
               </label>
-              <small id="ask-mode-help">
-                El panorama general responde desde los temas de la base y cita
-                siempre los pasajes. Sirve para preguntas amplias y puede dejar
-                más preguntas sin responder que el modo puntual.
-              </small>
+              <Help about="el panorama general">
+                Para preguntas amplias. Responde desde los temas de la base y
+                cita siempre los pasajes; puede dejar más preguntas sin
+                responder.
+              </Help>
             </fieldset>
             <div className="search-options">
               <label>
@@ -359,18 +368,38 @@ export function AskPanel({
                   type="checkbox"
                   checked={reviewedOnly}
                   onChange={(e) => setReviewedOnly(e.target.checked)}
-                  aria-describedby="ask-reviewed-help"
                 />
                 Solo conocimiento revisado
               </label>
-              <small id="ask-reviewed-help">
+              <Help about="solo conocimiento revisado">
                 Si lo quitas, la respuesta también puede apoyarse en documentos
                 que nadie ha revisado. Se avisará.
-              </small>
+              </Help>
             </div>
           </div>
         </details>
       </form>
+      {!result && !pending && topics[vaultId]?.length ? (
+        <section className="topics" aria-labelledby="ask-topics">
+          <h2 id="ask-topics">Hay conocimiento sobre</h2>
+          <ul>
+            {topics[vaultId]!.map(({ title, type }) => (
+              <li key={title}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuestion(`¿Qué dice «${title}»?`);
+                    document.getElementById("ask-question")?.focus();
+                  }}
+                >
+                  <strong>{title}</strong>
+                  <small>{type ? documentTypeLabel(type) : "Documento"}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }

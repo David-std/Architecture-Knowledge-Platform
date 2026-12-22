@@ -1,3 +1,5 @@
+import { ConfirmSubmit } from "../../components/confirm-submit";
+import { Help } from "../../components/help";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
@@ -92,8 +94,8 @@ function approvers(policy: Record<string, unknown> | undefined): string {
 function approvalEffect(progress: ReviewResponse["approvalProgress"]): string {
   const remaining = progress?.remainingApprovals ?? 0;
   return remaining > 1
-    ? `Tu aprobación queda registrada. La propuesta se publicará como conocimiento aprobado cuando reúna las ${remaining} aprobaciones que faltan.`
-    : "La propuesta se publica como conocimiento aprobado: las respuestas y los agentes podrán citarla en cuanto la búsqueda se actualice.";
+    ? `Se publicará cuando reúna las ${remaining} aprobaciones que faltan.`
+    : "Las respuestas y los agentes podrán citarla enseguida.";
 }
 
 export default async function ReviewPage({
@@ -444,17 +446,9 @@ export default async function ReviewPage({
                 value={`web-review-${id}-${randomUUID()}`}
               />
               <label>
-                Razón
-                <input
-                  name="reason"
-                  required
-                  minLength={3}
-                  aria-describedby="reason-hint"
-                />
+                Motivo
+                <input name="reason" required minLength={3} />
               </label>
-              <p className="muted" id="reason-hint">
-                Obligatoria: queda guardada con la decisión.
-              </p>
               {own ? (
                 <p className="muted">
                   La propuesta está a tu nombre. Las políticas del equipo pueden
@@ -477,31 +471,21 @@ export default async function ReviewPage({
                 </>
               ) : (
                 <p className="muted">
-                  Para aprobar hace falta permiso de revisión sobre toda la
-                  base, no solo sobre una parte. Sí puedes pedir cambios o
-                  rechazarla.
+                  Aprobar exige permiso de revisión sobre toda la base.
                 </p>
               )}
               <div className="actions">
-                <button
-                  name="decision"
-                  value="REQUEST_CHANGES"
-                  aria-describedby="other-effects"
-                >
+                <button name="decision" value="REQUEST_CHANGES">
                   Solicitar cambios
                 </button>
-                <button
+                <ConfirmSubmit
                   name="decision"
                   value="REJECT"
-                  aria-describedby="other-effects"
-                >
-                  Rechazar
-                </button>
+                  label="Rechazar"
+                  question="¿Rechazar la propuesta? Se cierra sin publicar y no se puede deshacer."
+                  confirmLabel="Sí, rechazar"
+                />
               </div>
-              <p className="muted" id="other-effects">
-                Solicitar cambios la devuelve a su autor para que la corrija.
-                Rechazar la cierra sin publicar nada y no se puede deshacer.
-              </p>
             </form>
           ) : pending ? (
             <p>Esta sesión puede leer la revisión, pero no decidirla.</p>
@@ -542,12 +526,15 @@ export default async function ReviewPage({
           ) : null}
           {review.status === "APPROVED" && canRollback ? (
             <form action={rollback} className="review-form review-rollback">
-              <h3>Deshacer la publicación</h3>
+              <div className="with-help">
+                <h3>Deshacer la publicación</h3>
+                <Help about="deshacer la publicación">
+                  El historial se conserva y las demás propuestas no se tocan.
+                  Para volver a publicarlo hará falta otra propuesta.
+                </Help>
+              </div>
               <p className="muted">
-                Publica una versión nueva que retira los cambios de esta
-                propuesta. El historial se conserva y las demás propuestas no se
-                tocan. La búsqueda se actualiza después. Desde aquí no se puede
-                volver a publicar: haría falta otra propuesta.
+                Retira estos cambios con una versión nueva.
               </p>
               <input
                 type="hidden"

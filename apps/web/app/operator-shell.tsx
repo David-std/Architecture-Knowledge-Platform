@@ -51,8 +51,9 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
       </a>
 
       <header className="shell-topbar">
-        <Link className="side-brand" href="/" aria-label="AKP, ir al inicio">
+        <Link className="side-brand" href="/">
           <Brand />
+          <span className="visually-hidden">, ir al inicio</span>
         </Link>
         <Link className="button" href="/search">
           <Icon name="search" />

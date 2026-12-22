@@ -939,7 +939,7 @@ main:has(> .answer-result > h2) > .page-head p {
   display: grid;
   gap: var(--space-4);
 }
-.draft-side button {
+.draft-side button:not(.help-mark) {
   width: 100%;
   margin: 0;
 }
@@ -1473,4 +1473,77 @@ td.is-action {
 .settings-side nav button[aria-current] {
   background: var(--selected);
   color: var(--text);
+}
+.draft-editor textarea {
+  min-height: 120px;
+}
+.draft-editor .field:has(> textarea[rows="12"]) textarea {
+  min-height: 300px;
+}
+
+/* What a base knows about: a way into the first question. */
+.topics {
+  max-width: clamp(760px, 56vw, 960px);
+  margin: 36px auto 0;
+}
+.topics h2 {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.topics ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.topics button {
+  display: grid;
+  gap: 4px;
+  align-content: space-between;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  height: 100%;
+  min-height: 84px;
+  padding: 14px 16px;
+  border-color: var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.topics button:hover {
+  border-color: var(--border-strong);
+}
+.topics small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* A page with nothing yet: the ways to get the first one. */
+.start ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.start li {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.start li > svg {
+  color: var(--accent);
+}
+.start li div {
+  display: grid;
+  gap: 6px;
 }

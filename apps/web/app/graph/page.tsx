@@ -1,3 +1,4 @@
+import { Icon } from "../components/icons";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
@@ -134,8 +135,38 @@ export default async function GraphPage({
               </p>
             </Notice>
           ) : null}
-          {graph.nodes.length ? (
+          {graph.nodes.length &&
+          (graph.edges.length ||
+            graph.asOf ||
+            graph.nodes.some((node) => node.nodeSource !== "KNOWLEDGE")) ? (
             <GraphExplorer graph={graph} />
+          ) : graph.nodes.length ? (
+            <section className="start" aria-labelledby="graph-start">
+              <h2 id="graph-start">Cómo aparecen las relaciones</h2>
+              <ul>
+                <li>
+                  <Icon name="draft" />
+                  <div>
+                    <strong>Un documento enlaza con otro</strong>
+                    <Link href="/author">Proponer uno que cite a otro</Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="model" />
+                  <div>
+                    <strong>Un modelo las lee en los textos</strong>
+                    <Link href="/admin/models">Elegir el extractor</Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="connector" />
+                  <div>
+                    <strong>Llegan de tu código y tus herramientas</strong>
+                    <Link href="/admin/connectors">Ver los conectores</Link>
+                  </div>
+                </li>
+              </ul>
+            </section>
           ) : (
             <Empty
               action={

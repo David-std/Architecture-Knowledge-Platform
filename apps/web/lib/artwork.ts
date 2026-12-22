@@ -62,35 +62,96 @@ function cypress(x: number, ground: number, height: number): string {
   );
 }
 
-export const ARTWORK_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">',
-  rect(0, 0, 1200, 800, "#ecdac0"),
-  `<circle cx="905" cy="215" r="96" fill="${OCHRE}"/>`,
-  '<path d="M0 430L210 300L430 410L640 330L900 420L1200 290V620H0Z" fill="#dcbd98"/>',
-  '<path d="M0 500L260 420L560 500L860 440L1200 490V640H0Z" fill="#c89f79"/>',
-  // Upper volume with a long lit window.
-  rect(400, 214, 430, 126, OXIDE),
-  rect(430, 246, 370, 62, GLOW),
-  ...[492, 554, 616, 678, 740].map((x) => rect(x, 246, 6, 62, OXIDE)),
-  // Roof, ground floor and the slab it stands on.
-  rect(120, 340, 960, 24, INK),
-  rect(160, 364, 880, 206, "#5a3a26"),
-  bay(462, 372, 168, 198),
-  bay(646, 372, 168, 198),
-  louvers(172, 452, 364, 206),
-  louvers(828, 1036, 364, 206),
-  rect(90, 570, 1020, 18, INK),
-  // Still water with the light of the bays on it.
-  rect(0, 588, 1200, 212, "#6d4c37"),
-  rect(462, 600, 352, 10, GLOW, ' opacity=".75"'),
-  rect(486, 624, 300, 7, GLOW, ' opacity=".5"'),
-  rect(520, 648, 236, 6, GLOW, ' opacity=".34"'),
-  rect(558, 676, 160, 5, GLOW, ' opacity=".22"'),
-  rect(150, 604, 260, 6, INK, ' opacity=".35"'),
-  rect(860, 612, 210, 6, INK, ' opacity=".35"'),
-  // Cypresses at the sides give the building its scale.
-  cypress(58, 588, 330),
-  cypress(1108, 588, 390),
-  cypress(1166, 588, 270),
-  "</svg>",
-].join("");
+/** The place at four times of the day: sky, sun, hills, wall and water. */
+const LIGHTS = {
+  dawn: [
+    "#f0dccb",
+    "#d98a5b",
+    250,
+    300,
+    "#dfb9a0",
+    "#c79a86",
+    "#64463a",
+    "#7b5a4c",
+  ],
+  day: [
+    "#dfe3d4",
+    "#e3b65a",
+    905,
+    150,
+    "#c9cba9",
+    "#a3a681",
+    "#5a3a26",
+    "#6f7a6b",
+  ],
+  dusk: [
+    "#ecdac0",
+    OCHRE,
+    905,
+    215,
+    "#dcbd98",
+    "#c89f79",
+    "#5a3a26",
+    "#6d4c37",
+  ],
+  night: [
+    "#3c4048",
+    "#e9dcc0",
+    960,
+    170,
+    "#343740",
+    "#2c2d33",
+    "#33251c",
+    "#26282e",
+  ],
+} as const;
+export type Light = keyof typeof LIGHTS;
+export const isLight = (value: unknown): value is Light =>
+  typeof value === "string" && Object.hasOwn(LIGHTS, value);
+
+/** Which light goes with an hour of the day. */
+export const lightAt = (hour: number): Light =>
+  hour < 6 || hour >= 21
+    ? "night"
+    : hour < 10
+      ? "dawn"
+      : hour < 17
+        ? "day"
+        : "dusk";
+
+export function artwork(light: Light = "dusk"): string {
+  const [sky, sun, sunX, sunY, far, near, wall, water] = LIGHTS[light];
+  const parts = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">',
+    rect(0, 0, 1200, 800, sky),
+    `<circle cx="${sunX}" cy="${sunY}" r="${light === "night" ? 58 : 96}" fill="${sun}"/>`,
+    `<path d="M0 430L210 300L430 410L640 330L900 420L1200 290V620H0Z" fill="${far}"/>`,
+    `<path d="M0 500L260 420L560 500L860 440L1200 490V640H0Z" fill="${near}"/>`,
+    // Upper volume with a long lit window.
+    rect(400, 214, 430, 126, OXIDE),
+    rect(430, 246, 370, 62, GLOW),
+    ...[492, 554, 616, 678, 740].map((x) => rect(x, 246, 6, 62, OXIDE)),
+    // Roof, ground floor and the slab it stands on.
+    rect(120, 340, 960, 24, INK),
+    rect(160, 364, 880, 206, wall),
+    bay(462, 372, 168, 198),
+    bay(646, 372, 168, 198),
+    louvers(172, 452, 364, 206),
+    louvers(828, 1036, 364, 206),
+    rect(90, 570, 1020, 18, INK),
+    // Still water with the light of the bays on it.
+    rect(0, 588, 1200, 212, water),
+    rect(462, 600, 352, 10, GLOW, ' opacity=".75"'),
+    rect(486, 624, 300, 7, GLOW, ' opacity=".5"'),
+    rect(520, 648, 236, 6, GLOW, ' opacity=".34"'),
+    rect(558, 676, 160, 5, GLOW, ' opacity=".22"'),
+    rect(150, 604, 260, 6, INK, ' opacity=".35"'),
+    rect(860, 612, 210, 6, INK, ' opacity=".35"'),
+    // Cypresses at the sides give the building its scale.
+    cypress(58, 588, 330),
+    cypress(1108, 588, 390),
+    cypress(1166, 588, 270),
+    "</svg>",
+  ];
+  return parts.join("");
+}

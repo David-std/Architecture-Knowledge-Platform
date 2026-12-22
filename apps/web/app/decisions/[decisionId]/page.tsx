@@ -556,10 +556,7 @@ export default async function DecisionPage({
             {readiness.captureReady && !candidate.capturedEventId ? (
               <form action={captureDecision} className="work-form">
                 {hidden}
-                <p className="work-hint">
-                  Guarda la decisión tal como está como evidencia de la sesión.
-                  No la publica como conocimiento aprobado.
-                </p>
+                <p className="work-hint">No la publica todavía.</p>
                 <button type="submit" className="button-primary">
                   Guardar como evidencia
                 </button>
@@ -843,9 +840,6 @@ export default async function DecisionPage({
                 rows={18}
               />
             </Field>
-            <p className="work-hint">
-              Debe cumplir el perfil de conocimiento activo de la base.
-            </p>
             <Field label="Motivo">
               <textarea
                 name="reason"

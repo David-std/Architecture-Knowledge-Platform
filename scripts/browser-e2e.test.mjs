@@ -1996,6 +1996,12 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
 
       await vaultSelect.focus();
       await adminPage.keyboard.press("Tab");
+      // The question mark between them explains who may read the files.
+      await adminPage
+        .getByRole("tooltip")
+        .getByText(/no sale/u)
+        .waitFor();
+      await adminPage.keyboard.press("Tab");
       assert.equal(await focused(localOnly), true, "Tab reaches local-only");
       await adminPage.keyboard.press("Space");
       assert.equal(await localOnly.isChecked(), true);

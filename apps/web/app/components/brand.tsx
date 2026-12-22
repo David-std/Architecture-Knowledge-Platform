@@ -32,9 +32,7 @@ export function Brand() {
         <rect x="53.5" y="3" width="4.5" height="8.5" rx="1" fill="#181615" />
         <rect x="45" y="8.5" width="10" height="3.5" rx="0.5" fill="#c9882f" />
       </svg>
-      <span className="brand-tag" aria-hidden="true">
-        CORE
-      </span>
+      <span className="brand-tag">CORE</span>
     </span>
   );
 }

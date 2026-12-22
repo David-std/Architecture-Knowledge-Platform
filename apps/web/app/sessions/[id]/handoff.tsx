@@ -68,8 +68,7 @@ export function Handoff({
       ) : null}
       <p className="handoff-foot">
         {handoff.workKey ? `Trabajo: ${handoff.workKey}. ` : ""}
-        Es lo que se escribió al entregarlo: AKP no registra si después se
-        resolvió. Movimiento nº {handoff.id}.
+        Movimiento nº {handoff.id}.
       </p>
     </article>
   );

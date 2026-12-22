@@ -315,10 +315,6 @@ export function TestComparison({
           </ul>
         </>
       ) : null}
-      <p className="muted">
-        La primera búsqueda puede tardar más si el servidor tiene que cargar los
-        modelos. Repite la prueba antes de comparar tiempos.
-      </p>
     </>
   );
 }

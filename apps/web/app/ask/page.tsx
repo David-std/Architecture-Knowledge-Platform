@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { akp } from "../../lib/api";
+import { akp, akpOptional } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
 import { Empty, PageHeader } from "../components/ui";
-import { AskPanel } from "./ask-panel";
+import { AskPanel, type Topic } from "./ask-panel";
 
 export default async function AskPage({
   searchParams,
@@ -11,6 +11,19 @@ export default async function AskPage({
 }) {
   const { vaultId } = await searchParams;
   const { vaults } = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const topics = Object.fromEntries(
+    await Promise.all(
+      vaults.slice(0, 12).map(async (vault) => {
+        const list = await akpOptional<{ documents: Topic[] }>(
+          `/v1/vaults/${encodeURIComponent(vault.id)}/documents?limit=6`,
+        );
+        return [
+          vault.id,
+          (list?.documents ?? []).map(({ title, type }) => ({ title, type })),
+        ] as const;
+      }),
+    ),
+  );
   return (
     <main>
       <PageHeader
@@ -31,6 +44,7 @@ export default async function AskPage({
       ) : (
         <AskPanel
           vaults={vaults.map(({ id, name }) => ({ id, name }))}
+          topics={topics}
           initialVaultId={
             vaults.find((vault) => vault.id === vaultId)?.id ?? vaults[0]!.id
           }

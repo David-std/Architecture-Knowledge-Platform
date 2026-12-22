@@ -1,5 +1,6 @@
 "use client";
 
+import { Help } from "../components/help";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePreference } from "../../lib/preferences";
@@ -126,14 +127,23 @@ export function UploadPanel({
           </select>
         </label>
         <fieldset disabled={busy}>
-          <legend>Qué modelos pueden leer estos archivos</legend>
+          <legend>
+            <span className="with-help">
+              Quién puede leerlos
+              <Help about="qué modelos pueden leerlos">
+                Con «solo modelos locales» el texto no sale de este servidor.
+                Vale para la subida y para todo lo que se haga después con esos
+                archivos.
+              </Help>
+            </span>
+          </legend>
           <label>
             <input
               type="checkbox"
               checked={localOnly}
               onChange={(event) => setLocalOnly(event.target.checked)}
             />
-            Solo modelos locales (el texto no sale de este equipo)
+            Solo modelos locales
           </label>
           <label>
             <input
@@ -143,10 +153,6 @@ export function UploadPanel({
             />
             Sin proveedores de pago
           </label>
-          <small className="muted">
-            Elígelo antes de subir: vale para todo lo que se haga después con
-            esos archivos, no solo para la subida.
-          </small>
         </fieldset>
       </div>
       <div className="upload-files">
@@ -185,9 +191,7 @@ export function UploadPanel({
               event.target.value = "";
             }}
           />
-          <p className="muted">
-            Se suben en cuanto los eliges. {ACCEPTED_UPLOADS_LABEL}.
-          </p>
+          <p className="muted">{ACCEPTED_UPLOADS_LABEL}.</p>
         </div>
         {items.length ? (
           <Rows>

@@ -1,3 +1,4 @@
+import { Help } from "../../components/help";
 import Link from "next/link";
 import { Notice, PageHeader, Status } from "../../components/ui";
 import { akp, akpPage } from "../../../lib/api";
@@ -273,12 +274,6 @@ export default async function SessionObjectPage({
     (claim) => claim.status === "ACTIVE" && !heldNow(claim),
   ).length;
   const handoffText = openHandoffText(pending);
-  const handoffLink = pending.openHandoff ? (
-    <>
-      {handoffText}{" "}
-      <a href={`#traspaso-${pending.openHandoff.id}`}>Ver ese traspaso</a>
-    </>
-  ) : null;
   const [latest, ...earlier] = pending.handoffs;
   const history = [...state.events].reverse();
   const showHandoff = (handoff: HandoffView, isLatest: boolean) => (
@@ -385,9 +380,13 @@ export default async function SessionObjectPage({
 
           <div className="session-scopes">
             <section aria-labelledby="session-questions">
-              <h2 id="session-questions">
-                Preguntas y bloqueos registrados aparte
-              </h2>
+              <div className="with-help">
+                <h2 id="session-questions">Preguntas y bloqueos aparte</h2>
+                <Help about="las preguntas y bloqueos aparte">
+                  Los que alguien registró en la sesión fuera de un traspaso.
+                  AKP no registra si se respondieron o se resolvieron.
+                </Help>
+              </div>
               {pending.recorded.length ? (
                 <>
                   <ul>
@@ -402,17 +401,19 @@ export default async function SessionObjectPage({
                       </li>
                     ))}
                   </ul>
-                  <p>AKP no registra si se respondieron o se resolvieron.</p>
                 </>
               ) : (
-                <p>
-                  No se registró ninguna pregunta ni bloqueo aparte en la
-                  sesión. {handoffLink}
-                </p>
+                <p>Ninguna.</p>
               )}
             </section>
             <section aria-labelledby="session-followups">
-              <h2 id="session-followups">Pendientes de la sesión completa</h2>
+              <div className="with-help">
+                <h2 id="session-followups">Pendientes de la sesión</h2>
+                <Help about="los pendientes de la sesión">
+                  Los que alguien anotó para toda la sesión, aparte de los
+                  traspasos. AKP no registra cuáles se terminaron.
+                </Help>
+              </div>
               {pending.followUps.length ? (
                 <>
                   <ul>
@@ -420,16 +421,9 @@ export default async function SessionObjectPage({
                       <li key={index}>{item}</li>
                     ))}
                   </ul>
-                  <p>
-                    Se escriben al actualizar toda la sesión. AKP no registra
-                    cuáles se han terminado.
-                  </p>
                 </>
               ) : (
-                <p>
-                  Nadie ha anotado pendientes para la sesión completa.{" "}
-                  {handoffLink}
-                </p>
+                <p>Ninguno.</p>
               )}
             </section>
           </div>

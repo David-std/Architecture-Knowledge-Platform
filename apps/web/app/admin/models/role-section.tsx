@@ -1,3 +1,4 @@
+import { Help } from "../../components/help";
 import { Field } from "../../components/field";
 import {
   localModelValue,
@@ -225,8 +226,10 @@ export function RoleSection({
       aria-labelledby={`role-${role.role}`}
     >
       <div>
-        <h2 id={`role-${role.role}`}>{info.label}</h2>
-        <p>{info.description}</p>
+        <div className="with-help">
+          <h2 id={`role-${role.role}`}>{info.label}</h2>
+          <Help about={info.label}>{info.description}</Help>
+        </div>
         {current &&
         current.providerKind !== "OLLAMA_LOCAL" &&
         !role.credentialPresent ? (
@@ -322,8 +325,10 @@ function ProviderForm({
 }) {
   return (
     <form action={saveModelRole} className="model-option">
-      <h3>{title}</h3>
-      <p className="muted">{note}</p>
+      <div className="with-help">
+        <h3>{title}</h3>
+        <Help about={title}>{note}</Help>
+      </div>
       <input type="hidden" name="spaceId" value={spaceId} />
       <input type="hidden" name="role" value={role} />
       <input type="hidden" name="returnTo" value={returnTo ?? ""} />

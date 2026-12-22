@@ -41,6 +41,8 @@ La correspondencia entre cada paso, su página y la evidencia automática está 
 
 **Cómo está organizada la consola.** La barra lateral reúne lo de cada día: Inicio, Revisiones, Decisiones, Mis agentes y, bajo «Conocimiento», Bases de conocimiento, Fuentes, Relaciones, Proponer y Procesamiento. **Añadir fuentes** es el botón **+** de arriba. La administración se abre con el botón de ajustes que está junto a tu cuenta, abajo; «Administrar», arriba, vuelve a lo de cada día. En pantallas estrechas todo está en **Menú**. Los identificadores, versiones y registros no ocupan la página: se abren al lado con los botones «Detalles técnicos», y Escape los cierra.
 
+Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el ratón, púlsalo o llega con el tabulador.
+
 **Qué anotar en todo el recorrido:** para cada paso, «OK» o una frase con lo que viste, lo que esperabas y, si puedes, una captura. Anota también cualquier palabra que no entiendas o que parezca pensada solo para agentes.
 
 ## J1 · Subir y leer un documento (15 minutos)
@@ -67,7 +69,7 @@ La correspondencia entre cada paso, su página y la evidencia automática está 
 
 ## J2 · Conocimiento compartido y respuestas citadas (8 minutos)
 
-1. Entra en **Proponer** (`/author`), escribe una regla corta y guárdala. Se guarda como borrador.
+1. Entra en **Proponer** (`/author`), pon un título, elige qué es y escribe una regla corta y guárdala. Se guarda como borrador.
 2. Envíala a revisión y ábrela en **Revisiones** (`/reviews`).
    - El texto leído de un original aparece sobre un fondo propio, página a página; lo que añade AKP queda fuera de ese fondo.
 3. Escribe un motivo y pulsa **Aprobar y publicar**. El estado pasa a aprobado.

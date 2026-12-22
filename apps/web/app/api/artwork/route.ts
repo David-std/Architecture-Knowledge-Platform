@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
-import { ARTWORK_SVG } from "../../../lib/artwork";
+import { artwork, isLight } from "../../../lib/artwork";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const light = new URL(request.url).searchParams.get("luz");
   const customPath = process.env.AKP_ARTWORK_PATH;
   if (customPath) {
     try {
@@ -21,7 +22,7 @@ export async function GET() {
     }
   }
 
-  return new NextResponse(ARTWORK_SVG, {
+  return new NextResponse(artwork(isLight(light) ? light : undefined), {
     headers: {
       "Content-Type": "image/svg+xml",
       "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",

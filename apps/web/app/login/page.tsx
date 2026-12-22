@@ -107,11 +107,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             type="password"
             required
             autoComplete="current-password"
-            aria-describedby="password-hint"
           />
-          <p className="muted" id="password-hint">
-            La de tu cuenta local, de 12 caracteres como mínimo.
-          </p>
           <button type="submit" className="button-primary">
             Entrar a la consola
           </button>

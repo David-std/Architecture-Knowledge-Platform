@@ -255,11 +255,8 @@ export default async function EvalsPage() {
 
       <aside className="page-note" aria-labelledby="eval-limits">
         <h2 id="eval-limits">Qué demuestran y qué no</h2>
-        <p>
-          Cada resultado vale solo para su juego de preguntas y para la versión
-          de los documentos que se usó. Que una evaluación pase no demuestra por
-          sí solo calidad en el uso real, ni sustituye una prueba con documentos
-          reales y preguntas que no se hayan usado para ajustar.
+        <p className="muted">
+          Que pase no garantiza la calidad en el uso real.
         </p>
       </aside>
     </main>

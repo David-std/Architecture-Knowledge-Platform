@@ -539,10 +539,7 @@ function FindingView({
                   <input name="reason" maxLength={2000} />
                 </Field>
                 <button type="submit">Dejar constancia</button>
-                <p className="muted">
-                  Solo deja constancia de la petición en el hallazgo. Alguien
-                  tiene que hacer el trabajo.
-                </p>
+                <p className="muted">Queda anotado para que alguien lo haga.</p>
               </form>
             </details>
           ) : null}
@@ -573,10 +570,6 @@ function FindingView({
           />
         </Field>
         <button type="submit">Guardar estado</button>
-        <p className="muted">
-          Marca como «Visto» lo que ya conoces y como «Resuelto» lo que ya se
-          arregló. Queda en la auditoría y no modifica ningún documento.
-        </p>
       </form>
       <TechDetails
         items={[

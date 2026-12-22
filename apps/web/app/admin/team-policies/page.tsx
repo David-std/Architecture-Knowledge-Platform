@@ -1,3 +1,4 @@
+import { Help } from "../../components/help";
 import { Field } from "../../components/field";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
@@ -98,13 +99,6 @@ export default async function TeamPoliciesPage({
         </>
       ) : (
         <>
-          <p className="page-lead">
-            Permitir significa que se hace sin preguntar; requerir aprobación,
-            que espera a una persona; denegar, que no se hace. La regla de un
-            agente gana a la de la base, y la de la base gana al valor por
-            defecto. Cada cambio queda en la{" "}
-            <Link href="/admin/audit">auditoría</Link>.
-          </p>
           {GROUPS.map((group) => (
             <Section
               key={group}
@@ -167,17 +161,19 @@ function ActionCard({
   return (
     <article className="card setting policy">
       <div>
-        <h3>{info?.label ?? action.action}</h3>
-        <p>
-          {info?.description}
-          {providers ? ` Vale para ${providers}.` : ""}
-        </p>
-        {info?.risk ? (
-          <p className={warning ? "notice is-attention" : "policy-risk"}>
-            <span>
-              <strong>Riesgo al relajarla:</strong> {info.risk}
-            </span>
-          </p>
+        <div className="with-help">
+          <h3>{info?.label ?? action.action}</h3>
+          <Help about={info?.label ?? action.action}>
+            {info?.description}
+            {providers ? ` Vale para ${providers}.` : ""}
+          </Help>
+        </div>
+        {info?.risk && warning ? (
+          <Notice tone="attention">
+            <p>{info.risk}</p>
+          </Notice>
+        ) : info?.risk ? (
+          <p className="policy-risk">Si la relajas, {info.risk}</p>
         ) : null}
         {info?.denyWarning ? (
           <Notice tone="attention">

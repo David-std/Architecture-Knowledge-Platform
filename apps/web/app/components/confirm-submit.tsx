@@ -11,10 +11,15 @@ export function ConfirmSubmit({
   label,
   question,
   confirmLabel,
+  name,
+  value,
 }: {
   label: string;
   question: string;
   confirmLabel: string;
+  /** Sent with the form, when it has more than one way to submit. */
+  name?: string;
+  value?: string;
 }) {
   const [asking, setAsking] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -44,7 +49,7 @@ export function ConfirmSubmit({
       }}
     >
       <p>{question}</p>
-      <button type="submit" disabled={pending}>
+      <button type="submit" name={name} value={value} disabled={pending}>
         {pending ? "Un momento…" : confirmLabel}
       </button>
       <button
