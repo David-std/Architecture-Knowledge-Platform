@@ -57,8 +57,6 @@ export function DateField({
   const [day, setDay] = useState(max);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const labelId = useId();
-  const valueId = useId();
   const monthId = useId();
 
   useEffect(() => {
@@ -109,16 +107,14 @@ export function DateField({
         ref={buttonRef}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-labelledby={`${labelId} ${valueId}`}
         onClick={() => {
           setOpen(!open);
           if (!open) focusDay(isDay(value) ? value.slice(0, 10) : max);
         }}
       >
-        <span className="field-name" id={labelId}>
-          {label}
-        </span>
-        <span id={valueId}>{value ? dayLabel(value) : empty}</span>
+        {/* The space keeps the two words apart when they are read aloud. */}
+        <span className="field-name">{label}</span>{" "}
+        <span>{value ? dayLabel(value) : empty}</span>
         <Icon name="calendar" size={16} />
       </button>
       {open ? (
