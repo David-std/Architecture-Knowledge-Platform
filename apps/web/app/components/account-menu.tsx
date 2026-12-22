@@ -5,27 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { roleLabel } from "../../lib/labels";
 import { Icon } from "./icon";
 
-type Me = { email: string | null; roles: string[] };
+export type Account = { email: string; roles: string[] };
 
 /** The signed-in account, its role and how to leave. */
-export function AccountMenu() {
-  const [me, setMe] = useState<Me | null>(null);
+export function AccountMenu({ account }: { account: Account | null }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/me")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: Me | null) => {
-        if (active) setMe(body);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -36,10 +22,9 @@ export function AccountMenu() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open]);
 
-  const roles = me?.roles.map(roleLabel).join(", ");
   return (
     <div
-      className="shell-account"
+      className="side-account"
       ref={rootRef}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
@@ -52,20 +37,24 @@ export function AccountMenu() {
       <button
         ref={buttonRef}
         type="button"
-        className="shell-account-button"
+        className="side-account-button"
         aria-expanded={open}
-        aria-controls="account-menu"
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="shell-account-text">
-          <span>{me?.email ?? "Tu sesión"}</span>
-          <small>{roles || "Cuenta y salida"}</small>
+        <span className="side-avatar" aria-hidden="true">
+          {(account?.email ?? "?").slice(0, 1).toUpperCase()}
+        </span>
+        <span className="side-account-text">
+          <span>{account?.email ?? "Tu sesión"}</span>
+          <small>
+            {account?.roles.map(roleLabel).join(", ") || "Cuenta y salida"}
+          </small>
         </span>
         <Icon name="updown" />
       </button>
       {open ? (
-        <div className="shell-account-menu" id="account-menu">
-          {me?.email ? <p>{me.email}</p> : null}
+        <div className="side-account-menu">
+          <Link href="/getting-started">Primeros pasos</Link>
           <Link href="/login">Entrar con otra cuenta</Link>
           <form action="/api/auth/session" method="post">
             <input type="hidden" name="action" value="logout" />

@@ -174,19 +174,53 @@ pre {
 }
 
 /* Rows: the shape of every list of things with a state and a next step. */
+.section {
+  container-type: inline-size;
+}
 .rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  column-gap: 28px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .row {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--space-5);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  padding: 14px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--border);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.row-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0 24px;
+}
+.row-detail > details[open] {
+  flex-basis: 100%;
+}
+@container (max-width: 560px) {
+  .rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    row-gap: 8px;
+  }
+  .row-status:empty,
+  .row-action:empty {
+    display: none;
+  }
 }
 .row-main {
   min-width: 0;
@@ -225,6 +259,32 @@ pre {
 }
 .row-action {
   justify-self: end;
+}
+@container (max-width: 560px) {
+  .row-action {
+    justify-self: start;
+  }
+}
+
+/* Settings: what it does on the left, the control that changes it on the
+   right, one rule between settings. */
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr);
+  gap: 8px 48px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border);
+}
+.setting:last-child {
+  border-bottom: 0;
+}
+.setting p {
+  margin: 4px 0 0;
+}
+@container (max-width: 680px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* States: always a word; the shape in front repeats it for quick scanning. */
@@ -536,13 +596,6 @@ td:last-child {
 @media (max-width: 640px) {
   :root {
     --type-title: 1.5rem;
-  }
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  .row-action {
-    justify-self: start;
   }
   .facts {
     grid-template-columns: minmax(0, 1fr);

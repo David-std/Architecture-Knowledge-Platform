@@ -1,53 +1,42 @@
-/** Destinations grouped by the task they serve, not by subsystem. */
-export const navigation = [
+import type { IconName } from "../app/components/icon";
+
+type NavLink = { href: string; label: string; icon: IconName };
+type NavArea = {
+  id: "daily" | "admin";
+  label: string;
+  groups: Array<{ label: string | null; links: NavLink[] }>;
+};
+
+/**
+ * What people use every day is always in view; administration opens in its
+ * place, so neither list has to be long.
+ */
+export const navigation: readonly NavArea[] = [
   {
-    id: "work",
-    label: "Trabajo",
-    home: "/",
+    id: "daily",
+    label: "Consola",
     groups: [
       {
-        label: "Lo que te toca",
+        label: null,
         links: [
-          { href: "/", label: "Inicio" },
-          { href: "/reviews", label: "Revisiones" },
-          { href: "/decisions", label: "Decisiones" },
+          { href: "/", label: "Inicio", icon: "home" },
+          { href: "/reviews", label: "Revisiones", icon: "review" },
+          { href: "/decisions", label: "Decisiones", icon: "decision" },
+          { href: "/agents", label: "Mis agentes", icon: "agent" },
         ],
       },
       {
-        label: "Agentes y ayuda",
+        label: "Conocimiento",
         links: [
-          { href: "/agents", label: "Mis agentes" },
-          { href: "/getting-started", label: "Primeros pasos" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "knowledge",
-    label: "Conocimiento",
-    home: "/ask",
-    groups: [
-      {
-        label: "Consultar",
-        links: [
-          { href: "/ask", label: "Preguntar" },
-          { href: "/search", label: "Buscar" },
-          { href: "/graph", label: "Relaciones" },
-        ],
-      },
-      {
-        label: "Contenido",
-        links: [
-          { href: "/knowledge-bases", label: "Bases de conocimiento" },
-          { href: "/sources", label: "Fuentes" },
-          { href: "/author", label: "Proponer conocimiento" },
-        ],
-      },
-      {
-        label: "Incorporar",
-        links: [
-          { href: "/ingest", label: "Añadir fuentes" },
-          { href: "/jobs", label: "Procesamiento" },
+          {
+            href: "/knowledge-bases",
+            label: "Bases de conocimiento",
+            icon: "base",
+          },
+          { href: "/sources", label: "Fuentes", icon: "source" },
+          { href: "/graph", label: "Relaciones", icon: "relations" },
+          { href: "/author", label: "Proponer conocimiento", icon: "draft" },
+          { href: "/jobs", label: "Procesamiento", icon: "processing" },
         ],
       },
     ],
@@ -55,53 +44,76 @@ export const navigation = [
   {
     id: "admin",
     label: "Administrar",
-    home: "/admin/team",
     groups: [
       {
         label: "Personas y permisos",
         links: [
-          { href: "/admin/team", label: "Equipo" },
-          { href: "/admin/team-policies", label: "Políticas del equipo" },
-          { href: "/admin/spaces", label: "Espacios" },
+          { href: "/admin/team", label: "Equipo", icon: "people" },
+          {
+            href: "/admin/team-policies",
+            label: "Políticas del equipo",
+            icon: "policy",
+          },
+          { href: "/admin/spaces", label: "Espacios", icon: "space" },
         ],
       },
       {
         label: "Estado y calidad",
         links: [
-          { href: "/admin/health", label: "Salud" },
-          { href: "/admin/assurance", label: "Controles de calidad" },
-          { href: "/evals", label: "Evaluaciones" },
-          { href: "/admin/audit", label: "Auditoría" },
+          { href: "/admin/health", label: "Salud", icon: "health" },
+          {
+            href: "/admin/assurance",
+            label: "Controles de calidad",
+            icon: "quality",
+          },
+          { href: "/evals", label: "Evaluaciones", icon: "evaluation" },
+          { href: "/admin/audit", label: "Auditoría", icon: "audit" },
         ],
       },
       {
         label: "Modelos y conexiones",
         links: [
-          { href: "/admin/models", label: "Modelos" },
-          { href: "/admin/profiles", label: "Perfiles" },
-          { href: "/admin/connectors", label: "Conectores" },
-          { href: "/admin/ticket-write-back", label: "Escritura en tickets" },
+          { href: "/admin/models", label: "Modelos", icon: "model" },
+          { href: "/admin/profiles", label: "Perfiles", icon: "profile" },
+          { href: "/admin/connectors", label: "Conectores", icon: "connector" },
+          {
+            href: "/admin/ticket-write-back",
+            label: "Escritura en tickets",
+            icon: "ticket",
+          },
         ],
       },
     ],
   },
-] as const;
+];
 
-const links = navigation.flatMap((area) =>
-  area.groups.flatMap((group) =>
-    group.links.map((link) => ({ ...link, area: area.id })),
+/** Reached from their own controls in the sidebar instead of the lists. */
+export const shortcuts: readonly NavLink[] = [
+  { href: "/ask", label: "Preguntar", icon: "ask" },
+  { href: "/search", label: "Buscar", icon: "search" },
+  { href: "/ingest", label: "Añadir fuentes", icon: "add" },
+  { href: "/getting-started", label: "Primeros pasos", icon: "help" },
+];
+
+const links = [
+  ...navigation.flatMap((area) =>
+    area.groups.flatMap((group) =>
+      group.links.map((link) => ({ ...link, area: area.id })),
+    ),
   ),
-);
+  ...shortcuts.map((link) => ({ ...link, area: "daily" as const })),
+];
 
 const within = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : `${pathname}/`.startsWith(`${href}/`);
 
-export function areaForPath(pathname: string): string | null {
+/** Which of the two lists the sidebar shows; null outside the console. */
+export function areaForPath(pathname: string): NavArea["id"] | null {
   const direct = links.find((link) => within(pathname, link.href));
   if (direct) return direct.area;
-  if (/^\/(work|services|sessions)(\/|$)/.test(pathname)) return "work";
-  if (/^\/(documents|knowledge)(\/|$)/.test(pathname)) return "knowledge";
-  return null;
+  return /^\/(work|services|sessions|documents|knowledge)(\/|$)/.test(pathname)
+    ? "daily"
+    : null;
 }
 
 /** The list a detail page belongs to; null on the lists themselves. */

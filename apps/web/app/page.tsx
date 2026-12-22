@@ -1,18 +1,13 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { akp, akpOptional } from "../lib/api";
 import { describeFinding } from "../lib/findings";
-import { codeLabel, dateTimeLabel } from "../lib/labels";
+import { codeLabel, relativeTime } from "../lib/labels";
 import { describeReview } from "../lib/review-title";
-import {
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-  TechDetails,
-} from "./components/ui";
+import { Icon, type IconName } from "./components/icon";
+import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
+import { ProposalExcerpt } from "./reviews/excerpt";
 
 type ReviewRow = {
   id: string;
@@ -76,7 +71,7 @@ type WorkspaceHome = {
   recentHandoffs: Array<{
     id: string | number;
     session_id: string;
-    payload?: { summary?: unknown };
+    payload?: { summary?: unknown; remaining?: unknown; questions?: unknown };
   }>;
   freshness: Freshness[];
   connectors: Array<{ attention: number }>;
@@ -114,6 +109,21 @@ function revisionParity(item: Freshness): boolean {
 
 const count = (total: number, one: string, many: string) =>
   `${total} ${total === 1 ? one : many}`;
+
+type Task = {
+  key: string;
+  icon: IconName;
+  href: string;
+  title: string;
+  why: string | null;
+  state: ReactNode;
+  when: string | null;
+};
+
+const texts = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
 
 export default async function Home() {
   let home: WorkspaceHome | null = null;
@@ -189,241 +199,226 @@ export default async function Home() {
     ...home.pullRequests,
     ...home.incidentsAndDeployments,
   ];
-  const attention =
-    pending.length +
-    urgent.length +
-    (connectorAttention > 0 ? 1 : 0) +
-    (unhealthy.length > 0 ? 1 : 0);
+  const [first, ...rest] = [...pending].sort((left, right) =>
+    left.updated_at.localeCompare(right.updated_at),
+  );
+  const tasks: Task[] = [
+    ...rest.map((review): Task => {
+      const about = describeReview(review);
+      return {
+        key: review.id,
+        icon: "review",
+        href: `/reviews/${review.id}`,
+        title: about.title,
+        why: about.reason ?? "Espera que alguien decida si se publica.",
+        state: <Status tone="attention">Por revisar</Status>,
+        when: review.updated_at,
+      };
+    }),
+    ...(unhealthy.length
+      ? [
+          {
+            key: "indexes",
+            icon: "health" as const,
+            href: "/admin/health",
+            title: count(
+              unhealthy.length,
+              "base no tiene la búsqueda al día",
+              "bases no tienen la búsqueda al día",
+            ),
+            why: "Los últimos cambios aprobados pueden no aparecer en las búsquedas.",
+            state: <Status tone="attention">Desactualizada</Status>,
+            when: null,
+          },
+        ]
+      : []),
+    ...(connectorAttention > 0
+      ? [
+          {
+            key: "connectors",
+            icon: "connector" as const,
+            href: "/admin/connectors",
+            title: count(
+              connectorAttention,
+              "aviso de un conector sin aplicar",
+              "avisos de conectores sin aplicar",
+            ),
+            why: "La información de esa herramienta externa puede estar anticuada.",
+            state: <Status tone="attention">Pendiente</Status>,
+            when: null,
+          },
+        ]
+      : []),
+    ...urgent.map(({ finding, count: times }): Task => {
+      const about = describeFinding(finding.code, finding.summary);
+      return {
+        key: finding.code,
+        icon: "quality",
+        href: "/admin/assurance",
+        title: times > 1 ? `${about.title} (${times})` : about.title,
+        why: about.impact,
+        state: (
+          <Status
+            tone={finding.severity === "CRITICAL" ? "critical" : "attention"}
+          >
+            Gravedad {codeLabel(finding.severity).toLowerCase()}
+          </Status>
+        ),
+        when: finding.last_seen_at,
+      };
+    }),
+  ];
+  const total = tasks.length + (first ? 1 : 0);
+  const lead = first ? describeReview(first) : null;
 
   return (
     <main>
       <PageHeader
         title="Inicio"
         description={
-          attention
-            ? `${count(attention, "asunto necesita", "asuntos necesitan")} tu atención.`
+          total
+            ? `${count(total, "asunto espera", "asuntos esperan")} una decisión o un arreglo.`
             : "No hay nada pendiente. Puedes consultar o proponer conocimiento."
-        }
-        actions={
-          <>
-            <Link className="button" href="/author">
-              Proponer conocimiento
-            </Link>
-            <Link className="button-primary" href="/ask">
-              Preguntar
-            </Link>
-          </>
         }
       />
 
-      <div className="columns">
-        <div>
-          <Section
-            id="attention-reviews"
-            title="Por revisar"
-            description="Nada de esto se publica hasta que una persona lo aprueba."
-            action={<Link href="/reviews">Todas las revisiones</Link>}
-          >
-            {pending.length ? (
-              <Rows>
-                {pending.slice(0, 6).map((review) => {
-                  const about = describeReview(review);
-                  return (
-                    <Row
-                      key={review.id}
-                      title={
-                        <Link href={`/reviews/${review.id}`}>
-                          {about.title}
-                        </Link>
-                      }
-                      summary={about.reason}
-                      meta={[
-                        about.kind,
-                        review.author_name,
-                        dateTimeLabel(review.updated_at),
-                      ]}
-                      action={
-                        <Link
-                          className="button"
-                          href={`/reviews/${review.id}`}
-                          aria-label={`Revisar: ${about.title}`}
-                        >
-                          Revisar
-                        </Link>
-                      }
-                    />
-                  );
-                })}
-              </Rows>
-            ) : (
-              <Empty>No hay propuestas esperando revisión.</Empty>
-            )}
-          </Section>
-
-          <Section
-            id="attention-problems"
-            title="Por resolver"
-            description="Problemas que pueden hacer que una consulta falle o quede sin respaldo."
-            action={<Link href="/admin/assurance">Controles de calidad</Link>}
-          >
-            {urgent.length || connectorAttention > 0 || unhealthy.length ? (
-              <Rows>
-                {unhealthy.length ? (
-                  <Row
-                    title={
-                      <Link href="/admin/health">
-                        {count(
-                          unhealthy.length,
-                          "base no tiene la búsqueda al día",
-                          "bases no tienen la búsqueda al día",
-                        )}
-                      </Link>
-                    }
-                    status={<Status tone="attention">Desactualizada</Status>}
-                    summary="Los últimos cambios aprobados pueden no aparecer todavía en las búsquedas."
-                    action={
-                      <Link className="button" href="/admin/health">
-                        Ver salud
-                      </Link>
-                    }
-                  />
-                ) : null}
-                {connectorAttention > 0 ? (
-                  <Row
-                    title={
-                      <Link href="/admin/connectors">
-                        {count(
-                          connectorAttention,
-                          "aviso de un conector sin aplicar",
-                          "avisos de conectores sin aplicar",
-                        )}
-                      </Link>
-                    }
-                    status={<Status tone="attention">Pendiente</Status>}
-                    summary="La información de esa herramienta externa puede estar anticuada."
-                    action={
-                      <Link className="button" href="/admin/connectors">
-                        Ver conectores
-                      </Link>
-                    }
-                  />
-                ) : null}
-                {urgent.slice(0, 5).map(({ finding, count: times }) => {
-                  const about = describeFinding(finding.code, finding.summary);
-                  return (
-                    <Row
-                      key={finding.code}
-                      title={<Link href="/admin/assurance">{about.title}</Link>}
-                      status={
-                        <Status
-                          tone={
-                            finding.severity === "CRITICAL"
-                              ? "critical"
-                              : "attention"
-                          }
-                        >
-                          Gravedad {codeLabel(finding.severity).toLowerCase()}
-                        </Status>
-                      }
-                      summary={about.impact}
-                      meta={[
-                        times > 1 ? `${times} casos` : null,
-                        `Visto el ${dateTimeLabel(finding.last_seen_at)}`,
-                      ]}
-                      action={
-                        <Link
-                          className="button"
-                          href="/admin/assurance"
-                          aria-label={`Examinar: ${about.title}`}
-                        >
-                          Examinar
-                        </Link>
-                      }
-                    />
-                  );
-                })}
-              </Rows>
-            ) : (
-              <Empty>No hay problemas de gravedad alta abiertos.</Empty>
-            )}
-          </Section>
-        </div>
-
-        <div>
-          <Section id="home-sessions" title="En marcha">
-            {home.activeSessions.length ? (
-              <Rows>
-                {home.activeSessions.slice(0, 4).map((session) => {
-                  const handoff = home.recentHandoffs.find(
-                    (item) => item.session_id === session.id,
-                  );
-                  return (
-                    <Row
-                      key={session.id}
-                      title={
-                        <Link href={`/sessions/${session.id}`}>
-                          {session.purpose}
-                        </Link>
-                      }
-                      summary={
-                        typeof handoff?.payload?.summary === "string"
-                          ? `Último traspaso: ${handoff.payload.summary}`
-                          : null
-                      }
-                      meta={[
-                        count(
-                          session.active_participants,
-                          "participante",
-                          "participantes",
-                        ),
-                        dateTimeLabel(session.updated_at),
-                      ]}
-                    />
-                  );
-                })}
-              </Rows>
-            ) : (
-              <Empty>No hay sesiones de trabajo abiertas.</Empty>
-            )}
-          </Section>
-
-          {work.length ? (
-            <Section id="home-work" title="Trabajo vinculado">
-              <Rows>
-                {work.slice(0, 5).map((item) => (
-                  <Row
-                    key={item.id}
-                    title={
-                      <Link href={`/work/${item.id}`}>{workTitle(item)}</Link>
-                    }
-                    meta={[item.provider]}
-                  />
-                ))}
-              </Rows>
-            </Section>
+      <div className="home">
+        <div className="home-main">
+          {first && lead ? (
+            <section className="lead" aria-labelledby="lead-title">
+              <p className="lead-kind">
+                Lo primero: decidir si se publica
+                <span>
+                  {lead.kind}, hace {relativeTime(first.updated_at)}
+                </span>
+              </p>
+              <h2 id="lead-title">
+                <Link href={`/reviews/${first.id}`}>{lead.title}</Link>
+              </h2>
+              <ProposalExcerpt reviewId={first.id} limit={1} />
+              <div className="lead-foot">
+                <Link className="button-primary" href={`/reviews/${first.id}`}>
+                  Leer y decidir
+                </Link>
+                <Link className="button" href="/reviews">
+                  Ver las {pending.length} pendientes
+                </Link>
+              </div>
+            </section>
           ) : null}
 
-          <Section
-            id="home-system"
-            title="Sistema"
-            action={<Link href="/admin/health">Ver salud</Link>}
-          >
-            <dl className="facts">
+          {tasks.length ? (
+            <section className="queue" aria-labelledby="queue-title">
+              <h2 id="queue-title">{first ? "Después" : "Por atender"}</h2>
+              <ul>
+                {tasks.map((task) => (
+                  <li key={task.key}>
+                    <Link href={task.href}>
+                      <Icon name={task.icon} size={18} />
+                      <span className="queue-text">
+                        <strong>{task.title}</strong>
+                        {task.why ? <span>{task.why}</span> : null}
+                      </span>
+                      {task.state}
+                      <time dateTime={task.when ?? undefined}>
+                        {task.when ? relativeTime(task.when) : ""}
+                      </time>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : first ? null : (
+            <Empty
+              action={
+                <Link className="button" href="/author">
+                  Proponer conocimiento
+                </Link>
+              }
+            >
+              No hay propuestas por revisar ni problemas de gravedad alta.
+            </Empty>
+          )}
+        </div>
+
+        <aside className="home-side" aria-label="En marcha y sistema">
+          <section aria-labelledby="home-sessions">
+            <h2 id="home-sessions">En marcha</h2>
+            {home.activeSessions.length ? (
+              home.activeSessions.slice(0, 3).map((session) => {
+                const payload = home.recentHandoffs.find(
+                  (item) => item.session_id === session.id,
+                )?.payload;
+                const open = [
+                  ...texts(payload?.remaining),
+                  ...texts(payload?.questions),
+                ];
+                return (
+                  <article className="home-session" key={session.id}>
+                    <h3>
+                      <Link href={`/sessions/${session.id}`}>
+                        {session.purpose}
+                      </Link>
+                    </h3>
+                    {typeof payload?.summary === "string" ? (
+                      <p>{payload.summary}</p>
+                    ) : null}
+                    {open.length ? (
+                      <>
+                        <p className="muted">
+                          El último traspaso dejó abierto:
+                        </p>
+                        <ul>
+                          {open.map((item, index) => (
+                            <li key={index}>{item}</li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                    <p className="muted">
+                      {count(
+                        session.active_participants,
+                        "participante",
+                        "participantes",
+                      )}
+                      , actividad hace {relativeTime(session.updated_at)}
+                    </p>
+                  </article>
+                );
+              })
+            ) : (
+              <p className="muted">No hay sesiones de trabajo abiertas.</p>
+            )}
+          </section>
+
+          {work.length ? (
+            <section aria-labelledby="home-work">
+              <h2 id="home-work">Trabajo vinculado</h2>
+              <ul className="home-links">
+                {work.slice(0, 5).map((item) => (
+                  <li key={item.id}>
+                    <Link href={`/work/${item.id}`}>{workTitle(item)}</Link>
+                    <span className="muted">{item.provider}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="home-system">
+            <h2 id="home-system">
+              <Link href="/admin/health">Sistema</Link>
+            </h2>
+            <dl className="home-system">
               <dt>Búsqueda</dt>
               <dd>
                 {unhealthy.length ? (
                   <Status tone="attention">
                     {home.freshness.length - unhealthy.length} de{" "}
-                    {home.freshness.length} bases al día
+                    {home.freshness.length} al día
                   </Status>
                 ) : (
-                  <Status tone="ok">
-                    {count(
-                      home.freshness.length,
-                      "base al día",
-                      "bases al día",
-                    )}
-                  </Status>
+                  <Status tone="ok">Al día</Status>
                 )}
               </dd>
               <dt>Federación</dt>
@@ -431,24 +426,20 @@ export default async function Home() {
                 {!home.federation.length ? (
                   <Status tone="quiet">Sin otros nodos</Status>
                 ) : degraded > 0 || paused > 0 ? (
-                  <>
-                    <Status tone="attention">Parcial</Status>
-                    <br />
-                    <small>
-                      {count(degraded, "nodo con fallo", "nodos con fallo")},
-                      conexiones en pausa {paused}
-                    </small>
-                    <TechDetails
-                      items={[["Códigos", failureCodes.join(", ")]]}
-                    />
-                  </>
+                  <Status tone="attention">Parcial</Status>
                 ) : (
                   <Status tone="ok">Al día</Status>
                 )}
               </dd>
             </dl>
-          </Section>
-        </div>
+            {degraded > 0 || paused > 0 ? (
+              <TechDetails
+                summary={`${count(degraded, "nodo con fallo", "nodos con fallo")}, conexiones en pausa ${paused}`}
+                items={[["Códigos", failureCodes.join(", ")]]}
+              />
+            ) : null}
+          </section>
+        </aside>
       </div>
     </main>
   );

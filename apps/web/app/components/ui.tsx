@@ -76,10 +76,7 @@ export function Row({
   return (
     <li className="row">
       <div className="row-main">
-        <p className="row-title">
-          {title}
-          {status}
-        </p>
+        <p className="row-title">{title}</p>
         {summary ? <p className="row-summary">{summary}</p> : null}
         {facts.length ? (
           <p className="row-meta">
@@ -88,9 +85,10 @@ export function Row({
             ))}
           </p>
         ) : null}
-        {detail}
       </div>
-      {action ? <div className="row-action">{action}</div> : null}
+      <div className="row-status">{status}</div>
+      <div className="row-action">{action}</div>
+      {detail ? <div className="row-detail">{detail}</div> : null}
     </li>
   );
 }

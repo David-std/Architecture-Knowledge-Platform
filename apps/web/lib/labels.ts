@@ -76,6 +76,16 @@ export function dateTimeLabel(value: string | null | undefined): string {
       }).format(date)} UTC`;
 }
 
+/** "hace 5 min": for lists that are read again on every visit. */
+export function relativeTime(value: string, now = Date.now()): string {
+  const minutes = Math.round((now - new Date(value).valueOf()) / 60_000);
+  if (!Number.isFinite(minutes)) return "";
+  if (minutes < 1) return "ahora";
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h`;
+  return `${Math.round(minutes / 1440)} d`;
+}
+
 type NoAnswer = { reason: string };
 
 /** What an abstention means and what to do next, by its reason code. */
