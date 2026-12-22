@@ -150,6 +150,4 @@ export function connectorState(
 
 /** When a failed change is tried again, as far as this page can know. */
 export const retryText = (connector: ConnectorState): string | null =>
-  Number(connector.retry_events)
-    ? "Programado. Esta página no recibe la hora exacta."
-    : null;
+  Number(connector.retry_events) ? "Programado, sin hora conocida" : null;

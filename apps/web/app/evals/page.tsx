@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { akp } from "../../lib/api";
-import { dateTimeLabel } from "../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../lib/labels";
 import {
   Empty,
-  Notice,
   PageHeader,
-  Row,
-  Rows,
   Section,
   Status,
   TechDetails,
   type Tone,
 } from "../components/ui";
+import { Facts } from "../admin/facts";
+import { ItemRow } from "../admin/item-row";
 
 interface EvalRun {
   id: string;
@@ -127,18 +126,29 @@ export default async function EvalsPage() {
         }
       />
 
-      <Notice title="Qué demuestran y qué no">
-        <p>
-          Cada resultado vale solo para su juego de preguntas y para la versión
-          de los documentos que se usó. Que una evaluación pase no demuestra por
-          sí solo calidad en el uso real, ni sustituye una prueba con documentos
-          reales y preguntas que no se hayan usado para ajustar.
-        </p>
-      </Notice>
-
       <Section id="eval-runs" title="Evaluaciones registradas">
         {runs.length ? (
-          <Rows>
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Base</th>
+                <th>Estado</th>
+                {finished.length ? (
+                  <>
+                    <th className="is-number">Superadas</th>
+                    <th className="is-number">Encuentra lo correcto</th>
+                    <th className="is-number">Citas correctas</th>
+                    <th className="is-number">Sin respaldo</th>
+                  </>
+                ) : (
+                  <th>Resultado</th>
+                )}
+                <th className="is-number">Pedida hace</th>
+                <th>
+                  <span className="visually-hidden">Acciones</span>
+                </th>
+              </tr>
+            </thead>
             {runs.map((run) => {
               const [label, tone] = STATUS[run.status] ?? [
                 run.status,
@@ -146,48 +156,86 @@ export default async function EvalsPage() {
               ];
               const values = measures(run.metrics);
               return (
-                <Row
+                <ItemRow
                   key={run.id}
-                  title={baseName(run.vault_id)}
-                  status={<Status tone={tone}>{label}</Status>}
-                  summary={
-                    measured(run.metrics.cases)
-                      ? `${run.metrics.passed ?? 0} de ${run.metrics.cases} preguntas superadas, ${run.metrics.criticalFailures ?? 0} fallos críticos.`
-                      : run.status === "REQUESTED"
-                        ? "Quedó pedida al cambiar la base. Todavía no hay nada que comparar."
-                        : "No guardó resultados."
-                  }
-                  meta={[
-                    dateTimeLabel(run.created_at),
-                    `Juego de preguntas: ${run.eval_pack}`,
-                  ]}
-                  detail={
+                  name={`${baseName(run.vault_id)}, ${dateTimeLabel(run.created_at)}`}
+                  toggle="Detalle"
+                  columns={finished.length ? 8 : 5}
+                  cells={
                     <>
-                      {values.length ? (
-                        <dl className="facts">
-                          {values.map(([name, value]) => (
-                            <div key={name} style={{ display: "contents" }}>
-                              <dt>{name}</dt>
-                              <dd>{value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      ) : null}
-                      <TechDetails
-                        items={[
-                          ["Evaluación", run.id],
-                          ["Versión de los documentos", run.corpus_revision],
-                          ["Estado", run.status],
-                        ]}
-                      >
-                        <pre>{JSON.stringify(run, null, 2)}</pre>
-                      </TechDetails>
+                      <td className="item-name">
+                        <strong>{baseName(run.vault_id)}</strong>
+                        <small>Juego de preguntas {run.eval_pack}</small>
+                      </td>
+                      <td data-label="Estado">
+                        <Status tone={tone}>{label}</Status>
+                      </td>
+                      {finished.length ? (
+                        <>
+                          <td data-label="Superadas" className="is-number">
+                            {measured(run.metrics.cases)
+                              ? `${run.metrics.passed ?? 0} de ${run.metrics.cases}`
+                              : "—"}
+                          </td>
+                          <td data-label="Encuentra" className="is-number">
+                            {percentage(run.metrics.meanRecallAt10) ?? "—"}
+                          </td>
+                          <td data-label="Citas" className="is-number">
+                            {percentage(run.metrics.meanCitationPrecision) ??
+                              "—"}
+                          </td>
+                          <td data-label="Sin respaldo" className="is-number">
+                            {percentage(run.metrics.unsupportedAnswerRate) ??
+                              "—"}
+                          </td>
+                        </>
+                      ) : (
+                        <td data-label="Resultado">
+                          {run.status === "REQUESTED"
+                            ? "Quedó pedida al cambiar la base. Aún no hay nada que comparar."
+                            : "No guardó resultados."}
+                        </td>
+                      )}
+                      <td data-label="Hace" className="is-number">
+                        {relativeTime(run.created_at)}
+                      </td>
                     </>
                   }
-                />
+                >
+                  {measured(run.metrics.criticalFailures) ? (
+                    <p>
+                      {run.metrics.criticalFailures}{" "}
+                      {run.metrics.criticalFailures === 1
+                        ? "fallo crítico"
+                        : "fallos críticos"}
+                      .
+                    </p>
+                  ) : null}
+                  {values.length ? (
+                    <dl className="facts">
+                      {values.map(([name, value]) => (
+                        <div key={name} style={{ display: "contents" }}>
+                          <dt>{name}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : null}
+                  <Facts
+                    items={[
+                      ["Evaluación", run.id],
+                      ["Pedida el", dateTimeLabel(run.created_at)],
+                      ["Versión de los documentos", run.corpus_revision],
+                      ["Estado", run.status],
+                    ]}
+                  />
+                  <TechDetails summary="Registro completo (JSON)">
+                    <pre>{JSON.stringify(run, null, 2)}</pre>
+                  </TechDetails>
+                </ItemRow>
               );
             })}
-          </Rows>
+          </table>
         ) : (
           <Empty
             action={
@@ -201,6 +249,16 @@ export default async function EvalsPage() {
           </Empty>
         )}
       </Section>
+
+      <aside className="page-note" aria-labelledby="eval-limits">
+        <h2 id="eval-limits">Qué demuestran y qué no</h2>
+        <p>
+          Cada resultado vale solo para su juego de preguntas y para la versión
+          de los documentos que se usó. Que una evaluación pase no demuestra por
+          sí solo calidad en el uso real, ni sustituye una prueba con documentos
+          reales y preguntas que no se hayan usado para ajustar.
+        </p>
+      </aside>
     </main>
   );
 }

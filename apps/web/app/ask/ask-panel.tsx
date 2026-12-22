@@ -16,6 +16,7 @@ import {
   type AskedQuestion,
   type NumberedSource,
 } from "../../lib/answer";
+import { joinBrokenLines } from "../../lib/proposal-text";
 import { nameFromPath, validityState } from "../../lib/knowledge-words";
 import { Authority, Notice, Status, TechDetails } from "../components/ui";
 
@@ -527,7 +528,7 @@ function Source({
         </Link>
       </p>
       {source.text ? (
-        <blockquote>{source.text}</blockquote>
+        <blockquote>{joinBrokenLines(source.text)}</blockquote>
       ) : (
         <p className="muted">
           {historical

@@ -1,18 +1,10 @@
 import Link from "next/link";
-import {
-  Authority,
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-  TechDetails,
-} from "../components/ui";
+import { Empty, PageHeader, Status, TechDetails } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
-import { formatBytes } from "../../lib/ingest";
+import { artifactFragments, formatBytes } from "../../lib/ingest";
+import { joinBrokenLines } from "../../lib/proposal-text";
 import { dateText, mediaLabel, sourceState } from "../../lib/knowledge-words";
-import { dateTimeLabel } from "../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../lib/labels";
 
 interface SourceRow {
   id: string;
@@ -31,8 +23,26 @@ interface ReviewRow {
   impact_manifest?: { sourceId?: unknown } | null;
 }
 
-export default async function SourcesPage() {
-  const [{ sources }, reviews, registry] = await Promise.all([
+interface SourceDetail {
+  source: SourceRow;
+  artifacts: Array<{
+    document_artifact?: Parameters<typeof artifactFragments>[0];
+  }>;
+  descendants: Array<{ id: string; title: string }>;
+}
+
+/** Fragments of the reading shown beside the list, enough to recognise it. */
+const PREVIEW = 6;
+
+const nameOf = (source: SourceRow) => source.title || "Documento sin título";
+
+export default async function SourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ver?: string }>;
+}) {
+  const [{ ver }, { sources }, reviews, registry] = await Promise.all([
+    searchParams,
     akp<{ sources: SourceRow[] }>("/v1/sources"),
     akpOptional<{ reviews: ReviewRow[] }>("/v1/reviews"),
     akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
@@ -45,107 +55,238 @@ export default async function SourcesPage() {
   const bases = new Map(
     (registry?.vaults ?? []).map((vault) => [vault.id, vault.name]),
   );
+  const groups = [
+    {
+      id: "sources-pending",
+      title: "Con propuesta por revisar",
+      items: sources.filter((source) => pendingReview.has(source.id)),
+    },
+    {
+      id: "sources-rest",
+      title: "Las demás",
+      items: sources.filter((source) => !pendingReview.has(source.id)),
+    },
+  ].filter((group) => group.items.length);
+  const chosen =
+    sources.find((source) => source.id === ver) ?? groups[0]?.items[0];
+  const detail = chosen
+    ? await akpOptional<SourceDetail>(
+        `/v1/operator/sources/${encodeURIComponent(chosen.id)}`,
+      )
+    : null;
+
   return (
     <main>
       <PageHeader
         title="Fuentes"
-        description="Los documentos originales que se han añadido. Se guardan sin cambios y no son conocimiento aprobado: de cada uno sale una propuesta que alguien revisa."
+        description="Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa."
         actions={
-          <Link className="button-primary" href="/ingest">
+          <Link className="button" href="/ingest">
             Añadir fuentes
           </Link>
         }
       />
-      <Section
-        id="sources-list"
-        title={`Añadidas (${sources.length})`}
-        description={
-          sources.length >= 100
-            ? "Se muestran las 100 más recientes."
-            : "Primero las más recientes."
-        }
-      >
-        {sources.length ? (
-          <Rows>
-            {sources.map((source) => {
-              const state = sourceState(source.status);
-              const review = pendingReview.get(source.id);
-              const added = dateText(source.created_at);
-              const name = source.title || "Documento sin título";
-              const href = `/sources/${encodeURIComponent(source.id)}`;
-              return (
-                <Row
-                  key={source.id}
-                  title={<Link href={href}>{name}</Link>}
-                  status={
-                    <>
-                      <Authority kind="source" />
-                      {review ? (
-                        <Status tone="attention">
-                          Su propuesta espera revisión
-                        </Status>
-                      ) : (
-                        <Status tone={state.tone}>{state.label}</Status>
-                      )}
-                    </>
-                  }
-                  meta={[
-                    mediaLabel(source.media_type),
-                    source.vault_id ? bases.get(source.vault_id) : null,
-                    added ? `Añadida el ${dateTimeLabel(added)}` : null,
-                  ]}
-                  detail={
-                    <TechDetails
-                      items={[
-                        ["Identificador", source.id],
-                        ["Tipo de archivo", source.media_type],
-                        [
-                          "Tamaño",
-                          Number(source.byte_size)
-                            ? `${formatBytes(Number(source.byte_size))} (${source.byte_size} bytes)`
-                            : null,
-                        ],
-                        ["Huella SHA-256", source.sha256],
-                        ["Estado", source.status],
-                      ]}
+      {chosen ? (
+        <div className="split">
+          <div className="split-list">
+            {groups.map((group) => (
+              <section key={group.id} aria-labelledby={group.id}>
+                <h2 id={group.id}>
+                  {group.title} <span>{group.items.length}</span>
+                </h2>
+                <ul>
+                  {group.items.map((source) => (
+                    <Entry
+                      key={source.id}
+                      source={source}
+                      selected={source.id === chosen.id}
                     />
-                  }
-                  action={
-                    <span className="actions">
-                      <Link
-                        className="button"
-                        href={href}
-                        aria-label={`Leer: ${name}`}
-                      >
-                        Leer
-                      </Link>
-                      {review ? (
-                        <Link
-                          className="button"
-                          href={`/reviews/${encodeURIComponent(review)}`}
-                          aria-label={`Revisar la propuesta de ${name}`}
-                        >
-                          Revisar la propuesta
-                        </Link>
-                      ) : null}
-                    </span>
-                  }
-                />
-              );
-            })}
-          </Rows>
-        ) : (
-          <Empty
-            action={
-              <Link className="button" href="/ingest">
-                Añadir la primera
-              </Link>
-            }
-          >
-            Todavía no hay fuentes en las bases a las que tienes acceso.
-          </Empty>
-        )}
-      </Section>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {sources.length >= 100 ? (
+              <p className="muted">Se muestran las 100 más recientes.</p>
+            ) : null}
+          </div>
+          <Preview
+            source={{ ...chosen, ...detail?.source }}
+            detail={detail}
+            base={chosen.vault_id ? bases.get(chosen.vault_id) : undefined}
+            review={pendingReview.get(chosen.id)}
+          />
+        </div>
+      ) : (
+        <Empty
+          action={
+            <Link className="button-primary" href="/ingest">
+              Añadir la primera
+            </Link>
+          }
+        >
+          Todavía no hay fuentes en las bases a las que tienes acceso.
+        </Empty>
+      )}
     </main>
+  );
+}
+
+function Entry({ source, selected }: { source: SourceRow; selected: boolean }) {
+  const added = dateText(source.created_at);
+  const state = sourceState(source.status);
+  const content = (
+    <>
+      <strong>{nameOf(source)}</strong>
+      <span className="pick-meta">
+        <span>{mediaLabel(source.media_type)}</span>
+        {source.status !== "ACTIVE" ? (
+          <Status tone={state.tone}>{state.label}</Status>
+        ) : null}
+        {added ? <time dateTime={added}>{relativeTime(added)}</time> : null}
+      </span>
+    </>
+  );
+  return (
+    <li>
+      <Link
+        className="pick pick-wide"
+        href={`/sources?ver=${encodeURIComponent(source.id)}`}
+        aria-current={selected ? "true" : undefined}
+        scroll={false}
+      >
+        {content}
+      </Link>
+      <Link
+        className="pick pick-narrow"
+        href={`/sources/${encodeURIComponent(source.id)}`}
+      >
+        {content}
+      </Link>
+    </li>
+  );
+}
+
+function Preview({
+  source,
+  detail,
+  base,
+  review,
+}: {
+  source: SourceRow;
+  detail: SourceDetail | null;
+  base: string | undefined;
+  review: string | undefined;
+}) {
+  const state = sourceState(source.status);
+  const added = dateText(source.created_at);
+  const fragments = artifactFragments(
+    detail?.artifacts[0]?.document_artifact ?? {},
+  );
+  const href = `/sources/${encodeURIComponent(source.id)}`;
+  const size = Number(source.byte_size);
+  return (
+    <section
+      className="split-view source-preview"
+      aria-labelledby="source-preview"
+    >
+      <div className="split-view-head">
+        <h2 id="source-preview">{nameOf(source)}</h2>
+        <span className="actions">
+          <Link className={review ? "button" : "button-primary"} href={href}>
+            Leer el original
+          </Link>
+          {review ? (
+            <Link
+              className="button-primary"
+              href={`/reviews/${encodeURIComponent(review)}`}
+            >
+              Revisar la propuesta
+            </Link>
+          ) : null}
+        </span>
+      </div>
+      <dl className="split-facts">
+        <div>
+          <dt>Propuesta</dt>
+          <dd>
+            {review ? (
+              <Status tone="attention">Espera revisión</Status>
+            ) : (
+              <Status tone="quiet">Ninguna pendiente</Status>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Original</dt>
+          <dd>
+            <Status tone={state.tone}>{state.label}</Status>
+          </dd>
+        </div>
+        <div>
+          <dt>Tipo</dt>
+          <dd>
+            {mediaLabel(source.media_type)}
+            {size ? `, ${formatBytes(size)}` : ""}
+          </dd>
+        </div>
+        {base ? (
+          <div>
+            <dt>Base</dt>
+            <dd>{base}</dd>
+          </div>
+        ) : null}
+        {added ? (
+          <div>
+            <dt>Añadida</dt>
+            <dd>{dateTimeLabel(added)}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {detail?.descendants.length ? (
+        <p>
+          La usan:{" "}
+          {detail.descendants.map((document, index) => (
+            <span key={document.id}>
+              {index ? ", " : ""}
+              <Link href={`/documents/${encodeURIComponent(document.id)}`}>
+                {document.title}
+              </Link>
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <h3>Lo que se leyó</h3>
+      {fragments.length ? (
+        <blockquote className="excerpt">
+          {fragments.slice(0, PREVIEW).map((fragment) => (
+            <p
+              key={fragment.key}
+              className={
+                fragment.kind === "heading" ? "excerpt-heading" : undefined
+              }
+            >
+              {joinBrokenLines(fragment.text)}
+            </p>
+          ))}
+          {fragments.length > PREVIEW ? (
+            <p className="muted">El texto continúa.</p>
+          ) : null}
+        </blockquote>
+      ) : (
+        <p className="muted">
+          Todavía no hay texto. La lectura sigue en curso o falló: su estado
+          está en <Link href="/jobs">Procesamiento</Link>.
+        </p>
+      )}
+      <TechDetails
+        items={[
+          ["Identificador", source.id],
+          ["Tipo de archivo", source.media_type],
+          ["Tamaño en bytes", size ? String(size) : null],
+          ["Huella SHA-256", source.sha256],
+          ["Estado", source.status],
+        ]}
+      />
+    </section>
   );
 }

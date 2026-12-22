@@ -1,5 +1,9 @@
 import {
+  extractPages,
+  generatedClosing,
+  generatedProvenance,
   inlineParts,
+  joinBrokenLines,
   type ProposalDocument,
   type TextBlock,
 } from "../../../lib/proposal-text";
@@ -53,13 +57,48 @@ function Block({ block }: { block: TextBlock }) {
     default:
       return (
         <p>
-          <Inline text={block.text} />
+          <Inline text={joinBrokenLines(block.text)} />
         </p>
       );
   }
 }
 
-/** The body of a document as text; its own title is the page's heading. */
+function Blocks({ blocks }: { blocks: readonly TextBlock[] }) {
+  return blocks.map((block, index) => <Block key={index} block={block} />);
+}
+
+/** What was read from an original, page by page, apart from what AKP wrote. */
+function Extract({ blocks }: { blocks: readonly TextBlock[] }) {
+  return (
+    <div className="extract">
+      <h2>Texto leído del original</h2>
+      {extractPages(blocks).map(({ page, blocks: inside }, index) => (
+        <section
+          className="extract-page"
+          key={index}
+          aria-label={
+            page ? `Página ${page} del original` : "Texto del original"
+          }
+        >
+          {page ? <p>Página {page}</p> : null}
+          <div>
+            {inside.length ? (
+              <Blocks blocks={inside} />
+            ) : (
+              <p className="muted">No se leyó texto en esta página.</p>
+            )}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The body of a document as text; its own title is the page's heading. In a
+ * document made from a source, the provenance and the closing note that
+ * ingestion writes are folded, and the text it read is set apart.
+ */
 export function DocumentText({
   document,
   title,
@@ -67,16 +106,41 @@ export function DocumentText({
   document: ProposalDocument;
   title: string;
 }) {
-  const [first, ...rest] = document.blocks;
+  const [head] = document.blocks;
   const blocks =
-    first?.kind === "heading" && first.text.trim() === title.trim()
-      ? rest
+    head?.kind === "heading" && head.text.trim() === title.trim()
+      ? document.blocks.slice(1)
       : document.blocks;
+  const system = generatedProvenance(blocks);
+  const closing = generatedClosing(blocks);
+  const text = blocks.slice(
+    system ? system.to : 0,
+    closing < 0 ? undefined : closing,
+  );
+  const first = text[0];
+  // After the provenance, ingestion opens the text it read with a heading.
+  const extracted =
+    system && first?.kind === "heading" && first.text === "Machine extract";
   return (
     <div className="document">
-      {blocks.map((block, index) => (
-        <Block key={index} block={block} />
-      ))}
+      {system ? <Blocks blocks={blocks.slice(0, system.from)} /> : null}
+      {extracted ? (
+        <Extract blocks={text.slice(1)} />
+      ) : (
+        <Blocks blocks={text} />
+      )}
+      {system ? (
+        <details>
+          <summary>Procedencia que añadió AKP al incorporarlo</summary>
+          <Blocks blocks={blocks.slice(system.from + 1, system.to)} />
+        </details>
+      ) : null}
+      {closing < 0 ? null : (
+        <p className="muted">
+          AKP cierra el documento con una nota fija, en inglés: conserva el
+          texto leído y su origen, y no lo da por comprobado.
+        </p>
+      )}
     </div>
   );
 }

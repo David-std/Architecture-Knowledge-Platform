@@ -84,7 +84,7 @@ function graphLayout(nodes: GraphNode[]): Map<string, Position> {
   if (!nodes.length) return result;
   const centerX = 480;
   const centerY = 340;
-  const radius = Math.max(180, Math.min(270, nodes.length * 15));
+  const radius = Math.max(230, Math.min(270, nodes.length * 15));
   nodes.forEach((node, index) => {
     if (index === 0) {
       result.set(node.id, { x: centerX, y: centerY });
@@ -248,7 +248,15 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     };
     add(selectedId);
     add(targetId);
-    let frontier = [selectedId];
+    // Nothing chosen yet: draw the elements with most relations.
+    if (!selectedId) {
+      const degree = new Map<string, number>();
+      for (const edge of filteredEdges)
+        for (const id of [edge.from, edge.to])
+          degree.set(id, (degree.get(id) ?? 0) + 1);
+      for (const [id] of [...degree].sort((a, b) => b[1] - a[1])) add(id);
+    }
+    let frontier = selectedId ? [selectedId] : [];
     for (
       let depth = 0;
       depth < 2 && ordered.length < VISUAL_NODE_LIMIT;
@@ -369,309 +377,316 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     freshness !== "ALL";
 
   return (
-    <>
-      {selected ? (
-        <p className="graph-from">
-          <span>
-            Partes de <strong>{selected.title}</strong>
-          </span>
-          <button
-            type="button"
-            ref={changeRef}
-            onClick={() => {
-              setSelectedId("");
-              setTargetId("");
-            }}
-          >
-            Elegir otro
-          </button>
-        </p>
-      ) : (
-        <Section
-          id="graph-start"
-          title="Elige por dónde empezar"
-          description="Busca un documento o un elemento de código y verás con qué está relacionado."
-        >
-          <div className="section-body">
-            <label className="graph-search">
-              Buscar por título, código o ruta
-              <input
-                type="search"
-                value={catalogQuery}
-                onChange={(event) => {
-                  setCatalogQuery(event.target.value);
-                  setCatalogPage(1);
+    <div className={graph.edges.length ? "graph" : "graph is-plain"}>
+      <div className="graph-main">
+        {selected ? (
+          <p className="graph-from">
+            <span>
+              Partes de <strong>{selected.title}</strong>
+            </span>
+            <button
+              type="button"
+              ref={changeRef}
+              onClick={() => {
+                setSelectedId("");
+                setTargetId("");
+              }}
+            >
+              Elegir otro
+            </button>
+          </p>
+        ) : null}
+        {visualEdges.length ? (
+          <div className="graph-canvas">
+            <div className="actions">
+              <button
+                type="button"
+                aria-label="Acercar el dibujo"
+                onClick={() => setZoom((value) => clamp(value * 1.2, 0.4, 2.5))}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                aria-label="Alejar el dibujo"
+                onClick={() => setZoom((value) => clamp(value / 1.2, 0.4, 2.5))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
                 }}
-              />
-            </label>
-            {catalogNodes.length ? (
-              <>
-                <table className="stack-table">
-                  <thead>
-                    <tr>
-                      <th>Elemento</th>
-                      <th>Qué es</th>
-                      <th>Relaciones</th>
-                      <th>Vigencia</th>
-                      <th>
-                        <span className="visually-hidden">Elegir</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {catalogNodes.map((node) => {
-                      const validity = validityState(
-                        node.lifecycle,
-                        node.refresh_status,
-                      );
-                      return (
-                        <tr key={node.id}>
-                          <td data-label="Elemento">
-                            <strong>{node.title}</strong>
-                          </td>
-                          <td data-label="Qué es">{kindOf(node)}</td>
-                          <td data-label="Relaciones">
-                            {relationCounts.get(node.id) ?? 0}
-                          </td>
-                          <td data-label="Vigencia">
-                            <Status tone={validity.tone}>
-                              {validity.label}
-                            </Status>
-                          </td>
-                          <td data-label="">
-                            <button
-                              type="button"
-                              aria-label={`Seleccionar: ${node.title}`}
-                              onClick={() => choose(node.id)}
-                            >
-                              Seleccionar
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <div className="pager">
-                  <button
-                    type="button"
-                    disabled={effectiveCatalogPage <= 1}
-                    onClick={() =>
-                      setCatalogPage(Math.max(1, effectiveCatalogPage - 1))
-                    }
-                  >
-                    Anterior
-                  </button>
-                  <span>
-                    {matchingCatalogNodes.length}{" "}
-                    {matchingCatalogNodes.length === 1
-                      ? "elemento"
-                      : "elementos"}
-                    , página {effectiveCatalogPage} de {catalogPageCount}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={effectiveCatalogPage >= catalogPageCount}
-                    onClick={() =>
-                      setCatalogPage(
-                        Math.min(catalogPageCount, effectiveCatalogPage + 1),
-                      )
-                    }
-                  >
-                    Siguiente
-                  </button>
-                </div>
-              </>
+              >
+                Centrar
+              </button>
+              <span className="muted" aria-live="polite">
+                {Math.round(zoom * 100)} %
+              </span>
+            </div>
+            <svg
+              viewBox="0 0 960 680"
+              preserveAspectRatio="xMidYMid slice"
+              role="group"
+              aria-label="Dibujo de las relaciones cercanas"
+              aria-describedby="graph-render-status"
+              onPointerDown={(event) => {
+                dragging.current = {
+                  x: event.clientX,
+                  y: event.clientY,
+                  panX: pan.x,
+                  panY: pan.y,
+                };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const origin = dragging.current;
+                if (!origin) return;
+                setPan({
+                  x: origin.panX + (event.clientX - origin.x) / zoom,
+                  y: origin.panY + (event.clientY - origin.y) / zoom,
+                });
+              }}
+              onPointerUp={(event) => {
+                dragging.current = null;
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }}
+            >
+              <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+                {visualEdges.map((edge) => {
+                  const from = positions.get(edge.from);
+                  const to = positions.get(edge.to);
+                  if (!from || !to) return null;
+                  const onPath = path.edges.has(edge.id);
+                  return (
+                    <line
+                      key={edge.id}
+                      x1={from.x}
+                      y1={from.y}
+                      x2={to.x}
+                      y2={to.y}
+                      className={
+                        onPath
+                          ? "is-path"
+                          : impact.has(edge.from) && impact.has(edge.to)
+                            ? "is-reached"
+                            : undefined
+                      }
+                    />
+                  );
+                })}
+                {visualNodes.map((node) => {
+                  const position = positions.get(node.id);
+                  if (!position) return null;
+                  const isSelected = node.id === selectedId;
+                  const onPath = path.nodes.has(node.id);
+                  const labelled =
+                    isSelected || onPath || visualNodes.length <= 9;
+                  return (
+                    <g
+                      key={node.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Seleccionar ${node.title}`}
+                      className={
+                        isSelected
+                          ? "is-selected"
+                          : onPath
+                            ? "is-path"
+                            : impact.has(node.id)
+                              ? "is-reached"
+                              : undefined
+                      }
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => choose(node.id)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        choose(node.id);
+                      }}
+                    >
+                      <title>{node.title}</title>
+                      <circle
+                        cx={position.x}
+                        cy={position.y}
+                        r={isSelected ? 17 : 12}
+                      />
+                      {labelled ? (
+                        <text x={position.x} y={position.y + 40}>
+                          {node.title.length > 28
+                            ? `${node.title.slice(0, 26)}…`
+                            : node.title}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </g>
+            </svg>
+            <p id="graph-render-status" className="muted" role="status">
+              Se dibujan {visualNodes.length}{" "}
+              {visualNodes.length === 1 ? "elemento" : "elementos"} cercanos y{" "}
+              {visualEdges.length}{" "}
+              {visualEdges.length === 1 ? "relación" : "relaciones"}
+              {visualNodes.length >= VISUAL_NODE_LIMIT
+                ? `. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
+                : ""}
+              {selected
+                ? ". El punto grande es el de partida; los rellenos, aquellos a los que se llega desde él. "
+                : ". Los demás están en la lista de abajo. "}
+              Pulsa cualquiera para partir de él.
+            </p>
+          </div>
+        ) : null}
+        {selected && targetId ? (
+          <Section id="graph-path" title="Por qué están conectados">
+            {pathEdges.length ? (
+              <EdgeList edges={pathEdges} names={names} />
             ) : (
-              <p role="status">
-                Ningún elemento coincide
-                {filtered
-                  ? " con la búsqueda y los filtros"
-                  : " con la búsqueda"}
-                .
+              <p>
+                No hay un camino en ese sentido con los filtros actuales. Prueba
+                a partir del otro elemento.
               </p>
             )}
-          </div>
-        </Section>
-      )}
-
-      {selected ? (
-        <Section
-          id="graph-relations"
-          title={`Relaciones de «${selected.title}»`}
-          action={
-            selected.nodeSource === "KNOWLEDGE" ? (
-              <Link href={`/documents/${selected.entityId}`}>
-                Abrir documento
-              </Link>
-            ) : null
-          }
-        >
-          <SelectedElement node={selected} />
-          {ownEdges.length ? (
-            <>
-              <div className="graph-canvas">
-                <div className="actions">
-                  <button
-                    type="button"
-                    aria-label="Acercar el dibujo"
-                    onClick={() =>
-                      setZoom((value) => clamp(value * 1.2, 0.4, 2.5))
-                    }
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Alejar el dibujo"
-                    onClick={() =>
-                      setZoom((value) => clamp(value / 1.2, 0.4, 2.5))
-                    }
-                  >
-                    −
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoom(1);
-                      setPan({ x: 0, y: 0 });
-                    }}
-                  >
-                    Centrar
-                  </button>
-                  <span className="muted" aria-live="polite">
-                    {Math.round(zoom * 100)} %
-                  </span>
-                </div>
-                <svg
-                  viewBox="0 0 960 680"
-                  preserveAspectRatio="xMidYMid slice"
-                  role="group"
-                  aria-label="Dibujo de las relaciones cercanas"
-                  aria-describedby="graph-render-status"
-                  onPointerDown={(event) => {
-                    dragging.current = {
-                      x: event.clientX,
-                      y: event.clientY,
-                      panX: pan.x,
-                      panY: pan.y,
-                    };
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                  }}
-                  onPointerMove={(event) => {
-                    const origin = dragging.current;
-                    if (!origin) return;
-                    setPan({
-                      x: origin.panX + (event.clientX - origin.x) / zoom,
-                      y: origin.panY + (event.clientY - origin.y) / zoom,
-                    });
-                  }}
-                  onPointerUp={(event) => {
-                    dragging.current = null;
-                    event.currentTarget.releasePointerCapture(event.pointerId);
-                  }}
-                >
-                  <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-                    {visualEdges.map((edge) => {
-                      const from = positions.get(edge.from);
-                      const to = positions.get(edge.to);
-                      if (!from || !to) return null;
-                      const onPath = path.edges.has(edge.id);
-                      return (
-                        <line
-                          key={edge.id}
-                          x1={from.x}
-                          y1={from.y}
-                          x2={to.x}
-                          y2={to.y}
-                          className={
-                            onPath
-                              ? "is-path"
-                              : impact.has(edge.from) && impact.has(edge.to)
-                                ? "is-reached"
-                                : undefined
-                          }
-                        />
-                      );
-                    })}
-                    {visualNodes.map((node) => {
-                      const position = positions.get(node.id);
-                      if (!position) return null;
-                      const isSelected = node.id === selectedId;
-                      const onPath = path.nodes.has(node.id);
-                      const labelled =
-                        isSelected || onPath || visualNodes.length <= 9;
-                      return (
-                        <g
-                          key={node.id}
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`Seleccionar ${node.title}`}
-                          className={
-                            isSelected
-                              ? "is-selected"
-                              : onPath
-                                ? "is-path"
-                                : impact.has(node.id)
-                                  ? "is-reached"
-                                  : undefined
-                          }
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={() => choose(node.id)}
-                          onKeyDown={(event) => {
-                            if (event.key !== "Enter" && event.key !== " ")
-                              return;
-                            event.preventDefault();
-                            choose(node.id);
-                          }}
-                        >
-                          <title>{node.title}</title>
-                          <circle
-                            cx={position.x}
-                            cy={position.y}
-                            r={isSelected ? 17 : 12}
-                          />
-                          {labelled ? (
-                            <text x={position.x} y={position.y + 40}>
-                              {node.title.length > 28
-                                ? `${node.title.slice(0, 26)}…`
-                                : node.title}
-                            </text>
-                          ) : null}
-                        </g>
-                      );
-                    })}
-                  </g>
-                </svg>
-                <p id="graph-render-status" className="muted" role="status">
-                  Se dibujan {visualNodes.length}{" "}
-                  {visualNodes.length === 1 ? "elemento" : "elementos"} cercanos
-                  y {visualEdges.length}{" "}
-                  {visualEdges.length === 1 ? "relación" : "relaciones"}
-                  {visualNodes.length >= VISUAL_NODE_LIMIT
-                    ? `. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
-                    : ""}
-                  . El punto grande es el de partida; los rellenos, aquellos a
-                  los que se llega desde él. Pulsa cualquiera para partir de él.
-                </p>
-              </div>
+          </Section>
+        ) : null}
+        {selected ? (
+          <Section
+            id="graph-relations"
+            title={`Relaciones de «${selected.title}»`}
+            action={
+              selected.nodeSource === "KNOWLEDGE" ? (
+                <Link href={`/documents/${selected.entityId}`}>
+                  Abrir documento
+                </Link>
+              ) : null
+            }
+          >
+            <SelectedElement node={selected} />
+            {ownEdges.length ? (
               <EdgeList edges={ownEdges} names={names} onChoose={choose} />
-            </>
-          ) : (
-            <p>
-              {filtered
-                ? "No tiene relaciones con los filtros actuales."
-                : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
-            </p>
-          )}
-        </Section>
-      ) : null}
-      <details className="graph-advanced-controls">
-        <summary>
-          Buscar un camino hasta otro elemento o filtrar
-          {filtered ? " (hay filtros puestos)" : ""}
-        </summary>
-        <div className="graph-tools">
+            ) : (
+              <p>
+                {filtered
+                  ? "No tiene relaciones con los filtros actuales."
+                  : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
+              </p>
+            )}
+          </Section>
+        ) : null}
+        {selected ? null : (
+          <Section
+            id="graph-start"
+            title="Elige por dónde empezar"
+            description="Busca un documento o un elemento de código y verás con qué está relacionado."
+          >
+            <div className="section-body">
+              <label className="graph-search">
+                Buscar por título, código o ruta
+                <input
+                  type="search"
+                  value={catalogQuery}
+                  onChange={(event) => {
+                    setCatalogQuery(event.target.value);
+                    setCatalogPage(1);
+                  }}
+                />
+              </label>
+              {catalogNodes.length ? (
+                <>
+                  <table className="stack-table graph-list">
+                    <thead>
+                      <tr>
+                        <th>Elemento</th>
+                        <th>Qué es</th>
+                        <th>Relaciones</th>
+                        <th>Vigencia</th>
+                        <th>
+                          <span className="visually-hidden">Elegir</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {catalogNodes.map((node) => {
+                        const validity = validityState(
+                          node.lifecycle,
+                          node.refresh_status,
+                        );
+                        return (
+                          <tr key={node.id}>
+                            <td data-label="Elemento">
+                              <strong>{node.title}</strong>
+                            </td>
+                            <td data-label="Qué es">{kindOf(node)}</td>
+                            <td data-label="Relaciones">
+                              {relationCounts.get(node.id) ?? 0}
+                            </td>
+                            <td data-label="Vigencia">
+                              <Status tone={validity.tone}>
+                                {validity.label}
+                              </Status>
+                            </td>
+                            <td data-label="">
+                              <button
+                                type="button"
+                                aria-label={`Seleccionar: ${node.title}`}
+                                onClick={() => choose(node.id)}
+                              >
+                                Seleccionar
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <div className="pager">
+                    <button
+                      type="button"
+                      disabled={effectiveCatalogPage <= 1}
+                      onClick={() =>
+                        setCatalogPage(Math.max(1, effectiveCatalogPage - 1))
+                      }
+                    >
+                      Anterior
+                    </button>
+                    <span>
+                      {matchingCatalogNodes.length}{" "}
+                      {matchingCatalogNodes.length === 1
+                        ? "elemento"
+                        : "elementos"}
+                      , página {effectiveCatalogPage} de {catalogPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={effectiveCatalogPage >= catalogPageCount}
+                      onClick={() =>
+                        setCatalogPage(
+                          Math.min(catalogPageCount, effectiveCatalogPage + 1),
+                        )
+                      }
+                    >
+                      Siguiente
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p role="status">
+                  Ningún elemento coincide
+                  {filtered
+                    ? " con la búsqueda y los filtros"
+                    : " con la búsqueda"}
+                  .
+                </p>
+              )}
+            </div>
+          </Section>
+        )}
+      </div>
+      <aside className="graph-side side-panel" aria-label="Controles">
+        {graph.edges.length ? (
           <fieldset>
             <legend>Camino hasta otro elemento</legend>
             <label>
@@ -714,94 +729,88 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                   : `Desde el elemento de partida se llega a ${impact.size - 1} ${impact.size === 2 ? "elemento" : "elementos"}.`}
             </p>
           </fieldset>
-          <fieldset>
-            <legend>Qué elementos se ven</legend>
-            <label>
-              Revisión
-              <select
-                value={trust}
-                onChange={(event) => setTrust(event.target.value)}
-              >
-                <option value="ALL">Todos</option>
-                {trustTiers.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {tier === "DERIVED"
-                      ? "Obtenido automáticamente"
-                      : trustLabel(tier)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Vigencia
-              <select
-                value={freshness}
-                onChange={(event) => setFreshness(event.target.value)}
-              >
-                <option value="ALL">Todos</option>
-                {freshnessStates.map((state) => (
-                  <option key={state} value={state}>
-                    {validityState("ACTIVE", state).label} ({state})
-                  </option>
-                ))}
-              </select>
-            </label>
-            {layers.map((layer) => (
-              <label key={layer}>
-                <input
-                  type="checkbox"
-                  checked={enabledLayers.has(layer)}
-                  onChange={() => toggleLayer(layer)}
-                />
-                {domainLabel(layer)}
+        ) : null}
+        <details className="graph-advanced-controls">
+          <summary>
+            Filtrar lo que se ve{filtered ? " (hay filtros puestos)" : ""}
+          </summary>
+          <div className="graph-tools">
+            <fieldset>
+              <legend>Qué elementos se ven</legend>
+              <label>
+                Revisión
+                <select
+                  value={trust}
+                  onChange={(event) => setTrust(event.target.value)}
+                >
+                  <option value="ALL">Todos</option>
+                  {trustTiers.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {tier === "DERIVED"
+                        ? "Obtenido automáticamente"
+                        : trustLabel(tier)}
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>Qué relaciones se ven</legend>
-            {relationTypes.length ? (
-              relationTypes.map((type) => (
-                <label key={type}>
+              <label>
+                Vigencia
+                <select
+                  value={freshness}
+                  onChange={(event) => setFreshness(event.target.value)}
+                >
+                  <option value="ALL">Todos</option>
+                  {freshnessStates.map((state) => (
+                    <option key={state} value={state}>
+                      {validityState("ACTIVE", state).label} ({state})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {layers.map((layer) => (
+                <label key={layer}>
                   <input
                     type="checkbox"
-                    checked={enabledRelations.has(type)}
-                    onChange={() => toggleRelation(type)}
+                    checked={enabledLayers.has(layer)}
+                    onChange={() => toggleLayer(layer)}
                   />
-                  {relationLabel(type)}
+                  {domainLabel(layer)}
                 </label>
-              ))
-            ) : (
-              <p className="muted">No hay relaciones que filtrar.</p>
-            )}
-            {derivationSummary.length ? (
-              <>
-                <p className="muted">De dónde salen las que se ven:</p>
-                <ul className="muted">
-                  {derivationSummary.map(([derivation, count]) => (
-                    <li key={derivation}>
-                      {derivation}: {count}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </fieldset>
-        </div>
-      </details>
-
-      {selected && targetId ? (
-        <Section id="graph-path" title="Por qué están conectados">
-          {pathEdges.length ? (
-            <EdgeList edges={pathEdges} names={names} />
-          ) : (
-            <p>
-              No hay un camino en ese sentido con los filtros actuales. Prueba a
-              partir del otro elemento.
-            </p>
-          )}
-        </Section>
-      ) : null}
-    </>
+              ))}
+            </fieldset>
+            <fieldset>
+              <legend>Qué relaciones se ven</legend>
+              {relationTypes.length ? (
+                relationTypes.map((type) => (
+                  <label key={type}>
+                    <input
+                      type="checkbox"
+                      checked={enabledRelations.has(type)}
+                      onChange={() => toggleRelation(type)}
+                    />
+                    {relationLabel(type)}
+                  </label>
+                ))
+              ) : (
+                <p className="muted">No hay relaciones que filtrar.</p>
+              )}
+              {derivationSummary.length ? (
+                <>
+                  <p className="muted">De dónde salen las que se ven:</p>
+                  <ul className="muted">
+                    {derivationSummary.map(([derivation, count]) => (
+                      <li key={derivation}>
+                        {derivation}: {count}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </fieldset>
+          </div>
+        </details>
+      </aside>
+    </div>
   );
 }
 

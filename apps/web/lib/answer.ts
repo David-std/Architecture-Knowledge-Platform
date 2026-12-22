@@ -174,7 +174,7 @@ export function answerProblem(
       return {
         title: "No se pudo completar la consulta",
         meaning: "Hubo un error y no se obtuvo respuesta.",
-        action: "Inténtalo de nuevo. Tu pregunta sigue escrita arriba.",
+        action: "Inténtalo de nuevo. Tu pregunta sigue escrita.",
       };
   }
 }

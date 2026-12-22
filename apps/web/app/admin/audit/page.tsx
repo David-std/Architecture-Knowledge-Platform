@@ -1,15 +1,22 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { akpOptional } from "../../../lib/api";
-import { auditAction, auditResource } from "../../../lib/audit";
-import { dateTimeLabel } from "../../../lib/labels";
 import {
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  TechDetails,
-} from "../../components/ui";
+  AUDIT_ACTIONS,
+  AUDIT_RESOURCES,
+  auditAction,
+  auditResource,
+} from "../../../lib/audit";
+import { dateTimeLabel } from "../../../lib/labels";
+import { describeReview } from "../../../lib/review-title";
+import {
+  ACTION_INFO,
+  DECISION_LABELS,
+  type Decision,
+} from "../../../lib/team-policies";
+import { Empty, PageHeader } from "../../components/ui";
+import { Facts } from "../facts";
+import { ItemRow } from "../item-row";
 
 type AuditEvent = {
   id: string;
@@ -30,18 +37,61 @@ type Names = {
   vaults: Array<{ id: string; name: string }>;
 };
 
+const inUtc = (options: Intl.DateTimeFormatOptions) => {
+  const format = new Intl.DateTimeFormat("es", { ...options, timeZone: "UTC" });
+  return (value: string) => format.format(new Date(value));
+};
+const timeLabel = inUtc({ hour: "2-digit", minute: "2-digit" });
+const longDay = inUtc({
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const dayLabel = (value: string) => {
+  const text = longDay(value);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** The known choices plus the one in the address, so it is never hidden. */
+const withCurrent = (
+  known: Readonly<Record<string, string>>,
+  current: string,
+  label: string,
+): Array<[string, string]> =>
+  current && !Object.hasOwn(known, current)
+    ? [...Object.entries(known), [current, label]]
+    : Object.entries(known);
+
 export default async function AuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ before?: string }>;
+  searchParams: Promise<{
+    before?: string;
+    action?: string;
+    resourceType?: string;
+  }>;
 }) {
-  const { before } = await searchParams;
+  const { before, action = "", resourceType = "" } = await searchParams;
   const page = before && /^\d+$/u.test(before) ? before : null;
-  const [result, names] = await Promise.all([
+  const listQuery = (from: string | null) =>
+    new URLSearchParams({
+      ...(action ? { action } : {}),
+      ...(resourceType ? { resourceType } : {}),
+      ...(from ? { before: from } : {}),
+    }).toString();
+  const filtered = Boolean(action || resourceType);
+  const [result, names, reviews, home] = await Promise.all([
     akpOptional<{ events: AuditEvent[]; nextBefore: string | null }>(
-      `/v1/audit-events?limit=100${page ? `&before=${page}` : ""}`,
+      `/v1/audit-events?${listQuery(page)}&limit=100`,
     ),
     akpOptional<Names>("/v1/operator/team"),
+    akpOptional<{
+      reviews: Array<{ id: string; impact_manifest: Record<string, unknown> }>;
+    }>("/v1/reviews"),
+    akpOptional<{ activeSessions: Array<{ id: string; purpose: string }> }>(
+      "/v1/operator/workspace-home",
+    ),
   ]);
 
   const agent = (event: AuditEvent) =>
@@ -50,39 +100,95 @@ export default async function AuditPage({
         principal.id === event.principal_id &&
         principal.kind === "AGENT_PROCESS",
     );
-  const who = (event: AuditEvent) => {
-    const person = names?.memberships.find(
-      (member) => member.user_id === event.actor_id,
-    )?.display_name;
+  const person = (id: unknown) =>
+    names?.memberships.find((member) => member.user_id === id)?.display_name;
+  const word = (event: AuditEvent, key: string) => {
+    const value = event.metadata?.[key];
+    return typeof value === "string" && value ? value : null;
+  };
+  /** What the event was about, by name, and the one datum that explains it. */
+  const target = (
+    event: AuditEvent,
+  ): { name: string | null; more: string | null } => {
+    const reason = word(event, "reason");
+    const id = event.resource_id;
+    switch (event.resource_type) {
+      case "vault_member":
+        return { name: person(id) ?? null, more: reason };
+      case "principal":
+        return {
+          name:
+            names?.principals.find((principal) => principal.id === id)
+              ?.display_name ?? null,
+          more: reason,
+        };
+      case "review": {
+        const review = reviews?.reviews.find((entry) => entry.id === id);
+        return {
+          name: review ? describeReview(review).title : "Ver la revisión",
+          more: reason,
+        };
+      }
+      case "agent_session": {
+        const other = person(
+          event.metadata?.toUserId ?? event.metadata?.userId,
+        );
+        return {
+          name:
+            home?.activeSessions.find((session) => session.id === id)
+              ?.purpose ?? "Ver la sesión",
+          more:
+            [
+              word(event, "workKey"),
+              other && event.metadata?.toUserId ? `para ${other}` : other,
+            ]
+              .filter(Boolean)
+              .join(", ") || reason,
+        };
+      }
+      case "team_governance_policy": {
+        const decision = word(event, "decision") as Decision | null;
+        return {
+          name: ACTION_INFO[word(event, "governedAction") ?? ""]?.label ?? null,
+          more: decision
+            ? `Quedó en: ${DECISION_LABELS[decision] ?? decision}`
+            : reason,
+        };
+      }
+      case "ingest_job":
+        return { name: "Ver el procesamiento", more: reason };
+      case "vault":
+        return {
+          name: names?.vaults.find((vault) => vault.id === id)?.name ?? null,
+          more: reason,
+        };
+      default:
+        return { name: null, more: reason };
+    }
+  };
+
+  const who = (event: AuditEvent): { name: string; more: string | null } => {
+    const owner = person(event.actor_id);
     const process = agent(event)?.display_name;
     if (process)
-      return person ? `${process}, agente de ${person}` : `${process} (agente)`;
-    if (person) return person;
+      return { name: process, more: owner ? `Agente de ${owner}` : "Agente" };
+    if (owner) return { name: owner, more: null };
     return event.actor_id
-      ? `Cuenta ${event.actor_id.slice(0, 8)}, sin nombre visible`
-      : "El sistema";
-  };
-  const target = (event: AuditEvent) => {
-    const name =
-      event.resource_type === "vault_member"
-        ? names?.memberships.find(
-            (member) => member.user_id === event.resource_id,
-          )?.display_name
-        : event.resource_type === "principal"
-          ? names?.principals.find(
-              (principal) => principal.id === event.resource_id,
-            )?.display_name
-          : undefined;
-    const reason = event.metadata?.reason;
-    return [
-      name ? `Afecta a ${name}` : null,
-      typeof reason === "string" && reason ? `Motivo: ${reason}` : null,
-    ]
-      .filter(Boolean)
-      .join(". ");
+      ? {
+          name: "Sin nombre visible",
+          more: `Cuenta ${event.actor_id.slice(0, 8)}`,
+        }
+      : { name: "El sistema", more: null };
   };
 
   const events = result?.events ?? [];
+  const days = events.reduce((groups, event) => {
+    const day = dayLabel(event.created_at);
+    groups.set(day, [...(groups.get(day) ?? []), event]);
+    return groups;
+  }, new Map<string, AuditEvent[]>());
+  const several = new Set(events.map((event) => event.vault_id)).size > 1;
+
   return (
     <main className="admin-page">
       <PageHeader
@@ -94,69 +200,146 @@ export default async function AuditPage({
           Solo quien administra todo el espacio puede ver la auditoría.
         </Empty>
       ) : (
-        <Section
-          id="audit-events"
-          title={page ? "Acciones anteriores" : "Acciones recientes"}
-          action={
-            page ? <Link href="/admin/audit">Ver las últimas</Link> : null
-          }
-        >
+        <div className="section audit">
+          <form method="get" className="audit-filter">
+            <label>
+              Qué se hizo
+              <select name="action" defaultValue={action}>
+                <option value="">Cualquier acción</option>
+                {withCurrent(AUDIT_ACTIONS, action, auditAction(action)).map(
+                  ([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label>
+              Sobre qué
+              <select name="resourceType" defaultValue={resourceType}>
+                <option value="">Todo</option>
+                {withCurrent(AUDIT_RESOURCES, resourceType, resourceType).map(
+                  ([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <button type="submit">Filtrar</button>
+            {filtered || page ? (
+              <Link href="/admin/audit">
+                {filtered ? "Quitar filtros" : "Volver a lo último"}
+              </Link>
+            ) : null}
+          </form>
           {events.length ? (
-            <Rows>
-              {events.map((event) => {
-                const href = auditResource(
-                  event.resource_type,
-                  event.resource_id,
-                );
-                const title = auditAction(event.action);
-                return (
-                  <Row
-                    key={event.id}
-                    title={href ? <Link href={href}>{title}</Link> : title}
-                    summary={target(event) || null}
-                    meta={[
-                      who(event),
-                      dateTimeLabel(event.created_at),
-                      names?.vaults.find((vault) => vault.id === event.vault_id)
-                        ?.name,
-                    ]}
-                    detail={
-                      <TechDetails
-                        items={[
-                          ["Evento", event.id],
-                          ["Acción", event.action],
-                          ["Tipo de recurso", event.resource_type],
-                          ["Recurso", event.resource_id],
-                          ["Cuenta", event.actor_id],
-                          ["Identidad", event.principal_id],
-                          ["Traza", event.trace_id],
-                        ]}
+            <table className="data audit-log">
+              <thead>
+                <tr>
+                  <th>Hora (UTC)</th>
+                  <th>Qué se hizo</th>
+                  <th>Sobre</th>
+                  <th>Quién</th>
+                  <th>
+                    <span className="visually-hidden">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              {[...days].map(([day, entries]) => (
+                <Fragment key={day}>
+                  <tbody className="audit-day">
+                    <tr>
+                      <th colSpan={5} scope="rowgroup">
+                        {day}
+                      </th>
+                    </tr>
+                  </tbody>
+                  {entries.map((event) => {
+                    const href = auditResource(
+                      event.resource_type,
+                      event.resource_id,
+                    );
+                    const title = auditAction(event.action);
+                    const about = target(event);
+                    const actor = who(event);
+                    const base = names?.vaults.find(
+                      (vault) => vault.id === event.vault_id,
+                    )?.name;
+                    return (
+                      <ItemRow
+                        key={event.id}
+                        name={`${title}, ${timeLabel(event.created_at)}`}
+                        toggle="Detalle"
+                        columns={5}
+                        cells={
+                          <>
+                            <td data-label="Hora" className="audit-time">
+                              <time dateTime={event.created_at}>
+                                {timeLabel(event.created_at)}
+                              </time>
+                            </td>
+                            <td data-label="Qué" className="item-name">
+                              <strong>{title}</strong>
+                            </td>
+                            <td data-label="Sobre">
+                              {about.name && href ? (
+                                <Link href={href}>{about.name}</Link>
+                              ) : (
+                                about.name
+                              )}
+                              {about.more ? <small>{about.more}</small> : null}
+                              {several && base ? <small>{base}</small> : null}
+                            </td>
+                            <td data-label="Quién">
+                              {actor.name}
+                              {actor.more ? <small>{actor.more}</small> : null}
+                            </td>
+                          </>
+                        }
                       >
+                        <Facts
+                          items={[
+                            ["Fecha", dateTimeLabel(event.created_at)],
+                            ["Base", base],
+                            ["Evento", event.id],
+                            ["Acción", event.action],
+                            ["Tipo de recurso", event.resource_type],
+                            ["Recurso", event.resource_id],
+                            ["Cuenta", event.actor_id],
+                            ["Identidad", event.principal_id],
+                            ["Traza", event.trace_id],
+                          ]}
+                        />
                         <pre>{JSON.stringify(event, null, 2)}</pre>
-                      </TechDetails>
-                    }
-                  />
-                );
-              })}
-            </Rows>
+                      </ItemRow>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </table>
           ) : (
             <Empty>
-              {page
-                ? "No hay acciones anteriores a esta."
-                : "Todavía no hay acciones registradas."}
+              {filtered
+                ? "Ninguna acción cumple esos filtros."
+                : page
+                  ? "No hay acciones anteriores a esta."
+                  : "Todavía no hay acciones registradas."}
             </Empty>
           )}
           {result.nextBefore ? (
             <p className="page-more">
               <Link
                 className="button"
-                href={`/admin/audit?before=${result.nextBefore}`}
+                href={`/admin/audit?${listQuery(result.nextBefore)}`}
               >
                 Ver acciones anteriores
               </Link>
             </p>
           ) : null}
-        </Section>
+        </div>
       )}
     </main>
   );

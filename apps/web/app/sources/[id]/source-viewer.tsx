@@ -94,7 +94,7 @@ export function SourceViewer({
     setFailedImage(null);
     if (itemPage) setPage(itemPage);
     // In one column the page is above the list and may be out of view.
-    if (window.matchMedia("(max-width: 900px)").matches)
+    if (window.matchMedia("(max-width: 960px)").matches)
       originalRef.current?.scrollIntoView({ block: "start" });
   };
 

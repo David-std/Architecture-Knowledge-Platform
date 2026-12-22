@@ -53,7 +53,7 @@ export default async function GraphPage({
         title="Relaciones"
         description="Con qué está conectado cada documento o elemento de código, y de dónde sale esa conexión."
       />
-      <form className="search-options">
+      <form className="search-options graph-query">
         <label htmlFor="graph-base">
           Base
           <select

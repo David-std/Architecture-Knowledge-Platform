@@ -1,11 +1,7 @@
 import Link from "next/link";
 import {
   Authority,
-  Empty,
   PageHeader,
-  Row,
-  Rows,
-  Section,
   Status,
   TechDetails,
 } from "../../components/ui";
@@ -82,64 +78,71 @@ export default async function DocumentPage({
           </>
         }
       />
-      <DocumentText document={content} title={document.title} />
-      <Section
-        id="document-relations"
-        title={`Relaciones (${relations.length})`}
-        action={
-          document.vault_id ? (
-            <Link
-              href={`/graph?vaultId=${encodeURIComponent(document.vault_id)}`}
-            >
-              Explorar las relaciones de la base
-            </Link>
-          ) : null
-        }
-      >
-        {relations.length ? (
-          <Rows>
-            {relations.map((relation) => (
-              <Row
-                key={`${relation.direction}-${relation.relation_type}-${relation.id}`}
-                title={
+      <div className="reading">
+        <DocumentText document={content} title={document.title} />
+        <aside
+          className="side-panel"
+          aria-label="Relaciones y datos del documento"
+        >
+          <h2>Relaciones</h2>
+          {relations.length ? (
+            <ul className="reading-links">
+              {relations.map((relation) => (
+                <li
+                  key={`${relation.direction}-${relation.relation_type}-${relation.id}`}
+                >
+                  {relation.direction === "outgoing"
+                    ? `${relationLabel(relation.relation_type)} `
+                    : null}
                   <Link href={`/documents/${encodeURIComponent(relation.id)}`}>
                     {relation.title}
                   </Link>
-                }
-                summary={
-                  relation.direction === "outgoing"
-                    ? `Este documento ${relationLabel(relation.relation_type)} «${relation.title}».`
-                    : `«${relation.title}» ${relationLabel(relation.relation_type)} este documento.`
-                }
-                meta={[documentTypeLabel(relation.type)]}
-              />
-            ))}
-          </Rows>
-        ) : (
-          <Empty>
-            Ningún otro documento está enlazado con este. Las relaciones salen
-            de los enlaces y campos que declaran los propios documentos.
-          </Empty>
-        )}
-      </Section>
-      <TechDetails
-        items={[
-          ["Ruta", document.path],
-          ["Identificador", document.id],
-          ["Código del documento", document.external_id],
-          ["Versión", document.current_revision],
-          ["Tipo", document.type],
-          ["Confianza", document.trust_tier],
-        ]}
-      />
-      <TechDetails summary="Texto completo tal como está guardado">
-        <pre>{document.body}</pre>
-      </TechDetails>
-      {relations.length ? (
-        <TechDetails summary="Relaciones con su origen">
-          <pre>{JSON.stringify(relations, null, 2)}</pre>
+                  {relation.direction === "incoming"
+                    ? ` ${relationLabel(relation.relation_type)} este documento`
+                    : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">
+              Ningún documento está enlazado con este. Las relaciones salen de
+              los enlaces y campos que declaran los propios documentos.
+            </p>
+          )}
+          {document.vault_id ? (
+            <p>
+              <Link
+                href={`/graph?vaultId=${encodeURIComponent(document.vault_id)}`}
+              >
+                Explorar las relaciones de la base
+              </Link>
+            </p>
+          ) : null}
+          <h2>Dónde está</h2>
+          <p className="muted">
+            <code>{document.path}</code>
+          </p>
+          <TechDetails
+            items={[
+              ["Identificador", document.id],
+              ["Código del documento", document.external_id],
+              ["Versión", document.current_revision],
+              ["Tipo", document.type],
+              ["Confianza", document.trust_tier],
+            ]}
+          />
+        </aside>
+      </div>
+      <div className="row-detail">
+        <TechDetails summary="Texto tal como está guardado">
+          <pre>{document.body}</pre>
         </TechDetails>
-      ) : null}
+        {relations.length ? (
+          <TechDetails summary="Relaciones con su origen">
+            <pre>{JSON.stringify(relations, null, 2)}</pre>
+          </TechDetails>
+        ) : null}
+      </div>
     </main>
   );
 }

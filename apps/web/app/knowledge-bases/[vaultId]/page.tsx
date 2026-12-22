@@ -18,7 +18,7 @@ import {
   documentTypeLabel,
   validityState,
 } from "../../../lib/knowledge-words";
-import { dateTimeLabel } from "../../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import {
   indexState,
   pageNumber,
@@ -212,35 +212,51 @@ async function Documents({
         action={filter ? <Link href={base}>Quitar el filtro</Link> : null}
       >
         {list.documents.length ? (
-          <Rows>
-            {list.documents.map((doc) => {
-              const validity = validityState(doc.lifecycle);
-              const updated = dateText(doc.updated_at);
-              return (
-                <Row
-                  key={doc.id}
-                  title={
-                    <Link href={`/knowledge/${encodeURIComponent(doc.id)}`}>
-                      {doc.title || doc.path}
-                    </Link>
-                  }
-                  status={
-                    <>
-                      <Trust tier={doc.trust_tier} />
+          <table className="stack-table">
+            <thead>
+              <tr>
+                <th>Documento</th>
+                <th>Tipo</th>
+                <th>Estado</th>
+                <th className="is-number">Actualizado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.documents.map((doc) => {
+                const validity = validityState(doc.lifecycle);
+                const updated = dateText(doc.updated_at);
+                return (
+                  <tr key={doc.id}>
+                    <td data-label="Documento">
+                      <Link
+                        className="cell-title"
+                        href={`/knowledge/${encodeURIComponent(doc.id)}`}
+                      >
+                        {doc.title || doc.path}
+                      </Link>
+                      <code className="cell-support">{doc.path}</code>
+                    </td>
+                    <td data-label="Tipo">{documentTypeLabel(doc.type)}</td>
+                    <td data-label="Estado">
+                      <Trust tier={doc.trust_tier} />{" "}
                       {doc.lifecycle !== "ACTIVE" ? (
                         <Status tone={validity.tone}>{validity.label}</Status>
                       ) : null}
-                    </>
-                  }
-                  meta={[
-                    documentTypeLabel(doc.type),
-                    updated ? `Actualizado el ${dateTimeLabel(updated)}` : null,
-                    <code key="path">{doc.path}</code>,
-                  ]}
-                />
-              );
-            })}
-          </Rows>
+                    </td>
+                    <td className="is-number" data-label="Actualizado">
+                      {updated ? (
+                        <time dateTime={updated} title={dateTimeLabel(updated)}>
+                          hace {relativeTime(updated)}
+                        </time>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         ) : filter ? (
           <Empty action={<Link href={base}>Ver todos los documentos</Link>}>
             Ningún documento contiene «{filter}» en su título o ruta.
@@ -352,35 +368,37 @@ async function RetrievalTest({
             <ol className="results">
               {hits.map((hit, index) => (
                 <li
-                  className="result"
+                  className="hit"
                   key={`${hit.documentId}:${hit.unitId ?? index}`}
                 >
-                  <h3>
-                    {index + 1}.{" "}
-                    <Link
-                      href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
-                    >
-                      {hit.title}
-                    </Link>
-                  </h3>
-                  <p className="result-text">{hit.excerpt}</p>
-                  <p className="result-state">
+                  <div>
+                    <h3>
+                      <span>{index + 1}</span>{" "}
+                      <Link
+                        href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
+                      >
+                        {hit.title}
+                      </Link>
+                    </h3>
+                    <p>{hit.excerpt}</p>
+                  </div>
+                  <div className="hit-side">
                     <Trust tier={hit.trust} />
-                    <span>
+                    <p>
                       {retrievalChannels(hit.reasons).length
                         ? `Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
                         : "No consta cómo se encontró"}
-                    </span>
-                  </p>
-                  <TechDetails
-                    items={[
-                      ["Ruta", hit.document?.path],
-                      ["Documento", hit.documentId],
-                      ["Pasaje", hit.unitId],
-                      ["Puntuación", String(hit.score)],
-                      ["Motivos", hit.reasons.join(", ")],
-                    ]}
-                  />
+                    </p>
+                    <TechDetails
+                      items={[
+                        ["Ruta", hit.document?.path],
+                        ["Documento", hit.documentId],
+                        ["Pasaje", hit.unitId],
+                        ["Puntuación", String(hit.score)],
+                        ["Motivos", hit.reasons.join(", ")],
+                      ]}
+                    />
+                  </div>
                 </li>
               ))}
             </ol>

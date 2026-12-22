@@ -93,7 +93,6 @@ export default async function JobPage({
     <main>
       <PageHeader
         title={jobTitle(outbox) ?? "Documento sin título registrado"}
-        description={jobNextStep(job.state, cancelled)}
         state={
           <>
             <Status tone={state.tone}>{state.label}</Status>
@@ -142,116 +141,122 @@ export default async function JobPage({
         </Notice>
       ) : null}
 
-      <dl className="facts">
-        <dt>Lo último que pasó</dt>
-        <dd>
-          {last
-            ? `${jobEventLabel(last.event_type, last.state)}${
-                dateText(last.created_at)
-                  ? `, el ${dateTimeLabel(last.created_at)}`
-                  : ""
-              }`
-            : "No hay pasos registrados."}
-        </dd>
-        {active ? (
-          <>
-            <dt>Ahora</dt>
-            <dd>
-              Se está procesando
-              {signal ? `. Última señal el ${dateTimeLabel(signal)}` : ""}.
-            </dd>
-          </>
-        ) : null}
-        {!failure && retry ? (
-          <>
-            <dt>Siguiente intento</dt>
-            <dd>A partir del {dateTimeLabel(retry)}</dd>
-          </>
-        ) : null}
-        {!failure && job.attempts > 0 ? (
-          <>
-            <dt>Intentos fallidos</dt>
-            <dd>
-              {job.attempts} de {job.max_attempts}
-            </dd>
-          </>
-        ) : null}
-      </dl>
+      <div className="job">
+        <Section id="job-steps" title="Pasos">
+          {events.length ? (
+            <ol className="job-steps">
+              {events.map((event) => (
+                <li key={String(event.id)}>
+                  <span
+                    className={
+                      event.event_type.endsWith("_FAILED") ||
+                      ["FAILED", "QUARANTINED"].includes(event.state)
+                        ? "is-problem"
+                        : undefined
+                    }
+                  >
+                    {jobEventLabel(event.event_type, event.state)}
+                  </span>
+                  {dateText(event.created_at) ? (
+                    <time dateTime={event.created_at}>
+                      {dateTimeLabel(event.created_at)}
+                    </time>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Empty>Todavía no hay pasos registrados.</Empty>
+          )}
+        </Section>
 
-      <Section
-        id="job-steps"
-        title="Pasos"
-        description="En el orden en que ocurrieron."
-      >
-        {events.length ? (
-          <ol className="steps">
-            {events.map((event) => (
-              <li key={String(event.id)}>
-                <span
-                  className={
-                    event.event_type.endsWith("_FAILED") ||
-                    ["FAILED", "QUARANTINED"].includes(event.state)
-                      ? "is-problem"
-                      : undefined
-                  }
-                >
-                  {jobEventLabel(event.event_type, event.state)}
-                </span>
-                {dateText(event.created_at) ? (
-                  <time dateTime={event.created_at}>
-                    {dateTimeLabel(event.created_at)}
-                  </time>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <Empty>Todavía no hay pasos registrados.</Empty>
-        )}
-      </Section>
+        <aside className="side-panel" aria-label="Situación del trabajo">
+          <dl className="aside-facts">
+            <dt>Qué toca ahora</dt>
+            <dd>{jobNextStep(job.state, cancelled)}</dd>
+            <dt>Lo último que pasó</dt>
+            <dd>
+              {last
+                ? `${jobEventLabel(last.event_type, last.state)}${
+                    dateText(last.created_at)
+                      ? `, el ${dateTimeLabel(last.created_at)}`
+                      : ""
+                  }`
+                : "No hay pasos registrados."}
+            </dd>
+            {active ? (
+              <>
+                <dt>Ahora</dt>
+                <dd>
+                  Se está procesando
+                  {signal ? `. Última señal el ${dateTimeLabel(signal)}` : ""}.
+                </dd>
+              </>
+            ) : null}
+            {!failure && retry ? (
+              <>
+                <dt>Siguiente intento</dt>
+                <dd>A partir del {dateTimeLabel(retry)}</dd>
+              </>
+            ) : null}
+            {!failure && job.attempts > 0 ? (
+              <>
+                <dt>Intentos fallidos</dt>
+                <dd>
+                  {job.attempts} de {job.max_attempts}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </aside>
+      </div>
 
       <Section
         id="job-technical"
         title="Datos técnicos"
         description="Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir."
       >
-        <TechDetails
-          summary="Trabajo, reserva y reintentos"
-          items={[
-            ["Trabajo", job.id],
-            ["Estado", job.state],
-            ["Intentos fallidos", `${job.attempts} de ${job.max_attempts}`],
-            ["Procesado por", job.lease_owner],
-            ["Reservado hasta", job.lease_expires_at],
-            ["Última señal", job.heartbeat_at],
-            ["Última modificación", job.updated_at],
-            ["Próximo intento guardado", job.next_attempt_at],
-            ["Cancelado", job.cancelled_at],
-          ]}
-        />
-        {failure ? (
+        <div className="row-detail">
           <TechDetails
-            summary="Error registrado"
+            summary="Reserva y reintentos"
             items={[
-              ["Código", failure.code],
-              ["Etapa", failure.stage],
-              ["Se puede reintentar", failure.retryable],
+              ["Trabajo", job.id],
+              ["Estado", job.state],
+              ["Intentos fallidos", `${job.attempts} de ${job.max_attempts}`],
+              ["Procesado por", job.lease_owner],
+              ["Reservado hasta", job.lease_expires_at],
+              ["Última señal", job.heartbeat_at],
+              ["Última modificación", job.updated_at],
+              ["Próximo intento guardado", job.next_attempt_at],
+              ["Cancelado", job.cancelled_at],
             ]}
-          >
-            <pre>{JSON.stringify(job.error, null, 2)}</pre>
+          />
+          {failure ? (
+            <TechDetails
+              summary="Error registrado"
+              items={[
+                ["Código", failure.code],
+                ["Etapa", failure.stage],
+                ["Se puede reintentar", failure.retryable],
+              ]}
+            >
+              <pre>{JSON.stringify(job.error, null, 2)}</pre>
+            </TechDetails>
+          ) : null}
+          <TechDetails summary={`Pasos con su detalle (${events.length})`}>
+            <pre>{JSON.stringify(events, null, 2)}</pre>
           </TechDetails>
-        ) : null}
-        <TechDetails summary={`Pasos con su detalle (${events.length})`}>
-          <pre>{JSON.stringify(events, null, 2)}</pre>
-        </TechDetails>
-        <TechDetails summary={`Avisos a otros componentes (${outbox.length})`}>
-          {outbox.map((event) => (
-            <OutboxNotice key={event.event_id} event={event} />
-          ))}
-        </TechDetails>
-        <TechDetails summary="Estado completo del trabajo">
-          <pre>{JSON.stringify(result, null, 2)}</pre>
-        </TechDetails>
+          <TechDetails
+            summary={`Avisos a otros componentes (${outbox.length})`}
+          >
+            {outbox.map((event) => (
+              <OutboxNotice key={event.event_id} event={event} />
+            ))}
+          </TechDetails>
+          <TechDetails summary="Todo el trabajo">
+            <pre>{JSON.stringify(result, null, 2)}</pre>
+          </TechDetails>
+        </div>
       </Section>
     </main>
   );

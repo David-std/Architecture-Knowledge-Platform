@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { akp } from "../../../lib/api";
-import { dateTimeLabel } from "../../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import {
   ticketProvider,
   ticketReason,
@@ -11,13 +11,13 @@ import {
   Empty,
   Notice,
   PageHeader,
-  Row,
-  Rows,
   Section,
   Status,
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { Facts } from "../facts";
+import { ItemRow } from "../item-row";
 import { decideTicketWrite } from "./actions";
 
 type Vault = { id: string; space_id: string; vault_key: string; name: string };
@@ -179,76 +179,100 @@ export default async function TicketWriteBackPage({
         </>
       ) : (
         <>
-          <Section
-            id="ticket-pending"
-            title="Pendientes de aprobación"
-            description="Al aprobar, AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si cambió, lo anota como conflicto y no escribe."
-          >
-            {pending.length ? (
-              <Rows>
-                {pending.map((intent) => (
-                  <Row
-                    key={intent.id}
-                    title={`${actionLabel(intent)}: ${ticketProvider(intent.provider)} ${intent.ticketKey}`}
-                    summary={ticketReason(intent.reason)}
-                    meta={[
-                      `Pedida el ${dateTimeLabel(intent.createdAt)}`,
-                      `${intent.evidenceRefs.length} ${intent.evidenceRefs.length === 1 ? "evidencia" : "evidencias"}`,
-                    ]}
-                    detail={
-                      <PendingIntent intent={intent} vaultId={selected.id} />
-                    }
-                  />
-                ))}
-              </Rows>
-            ) : (
-              <Empty>
-                No hay nada que aprobar. Cuando la política pida aprobación, la
-                petición aparecerá aquí.
-              </Empty>
-            )}
-          </Section>
-
-          <Section id="ticket-history" title="Historial">
-            {history.length ? (
-              <Rows>
-                {history.map((intent) => {
-                  const [label, tone] = ticketStatus(intent.status);
-                  return (
-                    <Row
+          <div className="columns">
+            <div>
+              <Section id="ticket-pending" title="Pendientes de aprobación">
+                {pending.length ? (
+                  pending.map((intent) => (
+                    <PendingIntent
                       key={intent.id}
-                      title={`${actionLabel(intent)}: ${ticketProvider(intent.provider)} ${intent.ticketKey}`}
-                      status={<Status tone={tone}>{label}</Status>}
-                      summary={ticketReason(intent.reason)}
-                      meta={[
-                        dateTimeLabel(intent.createdAt),
-                        intent.executionMode === "DRY_RUN"
-                          ? "Modo de prueba"
-                          : null,
-                      ]}
-                      detail={<IntentDetails intent={intent} />}
+                      intent={intent}
+                      vaultId={selected.id}
                     />
-                  );
-                })}
-              </Rows>
-            ) : (
-              <Empty>Todavía no se ha escrito en ningún ticket.</Empty>
-            )}
-          </Section>
-
-          <Section id="ticket-limits" title="Límites que siempre se cumplen">
-            <ul>
-              <li>
-                AKP solo escribe con un conector habilitado y una credencial de
-                escritura propia.
-              </li>
-              <li>
-                Un pull request solo se fusiona si GitHub confirma las
-                comprobaciones y revisiones.
-              </li>
-              <li>AKP nunca sube código.</li>
-            </ul>
-          </Section>
+                  ))
+                ) : (
+                  <Empty>
+                    No hay nada que aprobar. Cuando la política pida aprobación,
+                    la petición aparecerá aquí con el texto que se escribiría.
+                  </Empty>
+                )}
+              </Section>
+              <Section id="ticket-history" title="Historial">
+                {history.length ? (
+                  <table className="data">
+                    <thead>
+                      <tr>
+                        <th>Qué y dónde</th>
+                        <th>Resultado</th>
+                        <th className="is-number">Pedida hace</th>
+                        <th>
+                          <span className="visually-hidden">Acciones</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    {history.map((intent) => {
+                      const [label, tone] = ticketStatus(intent.status);
+                      return (
+                        <ItemRow
+                          key={intent.id}
+                          name={`${intent.provider} ${intent.ticketKey}`}
+                          toggle="Detalle"
+                          columns={4}
+                          cells={
+                            <>
+                              <td className="item-name">
+                                <strong>{actionLabel(intent)}</strong>
+                                <small>
+                                  {ticketProvider(intent.provider)}{" "}
+                                  {intent.ticketKey}
+                                </small>
+                              </td>
+                              <td data-label="Resultado">
+                                <Status tone={tone}>{label}</Status>
+                                {intent.executionMode === "DRY_RUN" ? (
+                                  <small>Modo de prueba</small>
+                                ) : null}
+                              </td>
+                              <td data-label="Hace" className="is-number">
+                                {relativeTime(intent.createdAt)}
+                              </td>
+                            </>
+                          }
+                        >
+                          <p>
+                            {ticketReason(intent.reason)}. Pedida el{" "}
+                            {dateTimeLabel(intent.createdAt)}.
+                          </p>
+                          <Facts items={intentFacts(intent)} />
+                        </ItemRow>
+                      );
+                    })}
+                  </table>
+                ) : (
+                  <Empty>Todavía no se ha escrito en ningún ticket.</Empty>
+                )}
+              </Section>
+            </div>
+            <aside className="page-aside" aria-labelledby="ticket-limits">
+              <h2 id="ticket-limits">Qué pasa al aprobar</h2>
+              <p>
+                AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si
+                cambió, lo anota como conflicto y no escribe.
+              </p>
+              <h2>Límites que siempre se cumplen</h2>
+              <ul>
+                <li>
+                  AKP solo escribe con un conector habilitado y una credencial
+                  de escritura propia.
+                </li>
+                <li>
+                  Un pull request solo se fusiona si GitHub confirma las
+                  comprobaciones y revisiones.
+                </li>
+                <li>AKP nunca sube código.</li>
+              </ul>
+            </aside>
+          </div>
         </>
       )}
     </main>
@@ -264,63 +288,74 @@ function PendingIntent({
 }) {
   const { title, body, reviewers } = intent.actionParameters;
   return (
-    <>
-      {intent.commentBody ? (
-        <pre className="is-wrapped">{intent.commentBody}</pre>
-      ) : null}
-      {title ? (
-        <pre className="is-wrapped">
-          {title}
-          {"\n\n"}
-          {body}
-        </pre>
-      ) : null}
-      {reviewers?.length ? <p>Revisores: {reviewers.join(", ")}</p> : null}
-      <form action={decideTicketWrite} className="form-line">
+    <article className="setting intent">
+      <div>
+        <h3>
+          {actionLabel(intent)}: {ticketProvider(intent.provider)}{" "}
+          {intent.ticketKey}
+        </h3>
+        <p className="muted">
+          {ticketReason(intent.reason)}. Pedida el{" "}
+          {dateTimeLabel(intent.createdAt)}, con {intent.evidenceRefs.length}{" "}
+          {intent.evidenceRefs.length === 1 ? "evidencia" : "evidencias"}.
+        </p>
+        {intent.commentBody ? (
+          <pre className="is-wrapped">{intent.commentBody}</pre>
+        ) : null}
+        {title ? (
+          <pre className="is-wrapped">
+            {title}
+            {"\n\n"}
+            {body}
+          </pre>
+        ) : null}
+        {reviewers?.length ? <p>Revisores: {reviewers.join(", ")}</p> : null}
+        <TechDetails items={intentFacts(intent)} />
+      </div>
+      <form action={decideTicketWrite} className="intent-decision">
         <input type="hidden" name="intentId" value={intent.id} />
         <input type="hidden" name="vaultId" value={vaultId} />
-        <label className="is-wide">
+        <label>
           Motivo de tu decisión
-          <input name="reason" required maxLength={2000} />
+          <textarea name="reason" required maxLength={2000} rows={3} />
         </label>
-        <button
-          type="submit"
-          name="decision"
-          value="APPROVE"
-          className="button-primary"
-        >
-          Aprobar
-        </button>
-        <button type="submit" name="decision" value="REJECT">
-          Rechazar
-        </button>
+        <div className="actions">
+          <button
+            type="submit"
+            name="decision"
+            value="APPROVE"
+            className="button-primary"
+          >
+            Aprobar
+          </button>
+          <button type="submit" name="decision" value="REJECT">
+            Rechazar
+          </button>
+        </div>
       </form>
-      <IntentDetails intent={intent} />
-    </>
+    </article>
   );
 }
 
-function IntentDetails({ intent }: { intent: Intent }) {
+function intentFacts(
+  intent: Intent,
+): Array<[label: string, value: string | null | undefined]> {
   const request = intent.providerRequest;
-  return (
-    <TechDetails
-      items={[
-        ["Petición", intent.id],
-        ["Agente", intent.agentPrincipalId],
-        ["Commit esperado", intent.actionParameters.expectedHeadSha],
-        ["Política aplicada", intent.policyDecision],
-        ["Estado", intent.status],
-        ["Modo", intent.executionMode],
-        ["Resultado", intent.outcomeCode],
-        [
-          "Respuesta HTTP",
-          intent.providerStatusCode ? String(intent.providerStatusCode) : null,
-        ],
-        [
-          "Enviado a la herramienta",
-          request ? `${String(request.method)} ${String(request.url)}` : null,
-        ],
-      ]}
-    />
-  );
+  return [
+    ["Petición", intent.id],
+    ["Agente", intent.agentPrincipalId],
+    ["Commit esperado", intent.actionParameters.expectedHeadSha],
+    ["Política aplicada", intent.policyDecision],
+    ["Estado", intent.status],
+    ["Modo", intent.executionMode],
+    ["Resultado", intent.outcomeCode],
+    [
+      "Respuesta HTTP",
+      intent.providerStatusCode ? String(intent.providerStatusCode) : null,
+    ],
+    [
+      "Enviado a la herramienta",
+      request ? `${String(request.method)} ${String(request.url)}` : null,
+    ],
+  ];
 }

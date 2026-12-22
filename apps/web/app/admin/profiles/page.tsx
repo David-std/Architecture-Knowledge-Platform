@@ -3,13 +3,13 @@ import { dateTimeLabel } from "../../../lib/labels";
 import {
   Empty,
   PageHeader,
-  Row,
-  Rows,
   Section,
   Status,
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { Facts } from "../facts";
+import { ItemRow } from "../item-row";
 import { COMPATIBILITY, PROFILE_STATUS } from "./labels";
 
 type Vault = {
@@ -103,99 +103,129 @@ export default async function ProfilesPage({
               selected={selected}
               path="/admin/profiles"
             />
-            <Status tone={pending.length ? "attention" : "quiet"}>
-              {pending.length
-                ? `${pending.length} ${pending.length === 1 ? "versión pendiente" : "versiones pendientes"} de activar`
-                : "Sin versiones pendientes"}
-            </Status>
           </>
         }
       />
 
-      <Section id="profile-active" title="En uso">
-        <Rows>
-          <Row
-            title={
-              builtIn
-                ? "Perfil incluido en AKP"
-                : `${active.profileId}, versión ${active.version}`
-            }
-            status={<Status tone="ok">En uso</Status>}
-            summary={
-              builtIn
+      <Section id="profile-active" title="Configuración en uso">
+        <div className="setting">
+          <div>
+            <h3>Perfil de la base</h3>
+            <p>
+              {builtIn
                 ? "La base no tiene un perfil propio, así que usa el que trae AKP para bases existentes."
-                : "Se aplica a todo lo que se procesa y revisa en esta base."
-            }
-            detail={
-              <TechDetails
-                items={[
-                  ["Perfil", active.profileId],
-                  ["Versión", active.version],
-                  ["Origen", active.source],
-                  ["Estado", active.status],
-                  ["Huella", active.profileHash],
-                  ["Revisión", active.revisionId],
-                  ["Clave de la base", selected.vault_key],
-                ]}
-              />
-            }
-          />
-        </Rows>
+                : "Se aplica a todo lo que se procesa y revisa en esta base."}
+            </p>
+          </div>
+          <div>
+            <p className="setting-value">
+              <strong>
+                {builtIn
+                  ? "Perfil incluido en AKP"
+                  : `${active.profileId}, versión ${active.version}`}
+              </strong>
+              <Status tone="ok">En uso</Status>
+            </p>
+            <TechDetails
+              items={[
+                ["Perfil", active.profileId],
+                ["Versión", active.version],
+                ["Origen", active.source],
+                ["Estado", active.status],
+                ["Huella", active.profileHash],
+                ["Revisión", active.revisionId],
+                ["Clave de la base", selected.vault_key],
+              ]}
+            />
+          </div>
+        </div>
+        <div className="setting">
+          <div>
+            <h3>Versiones propias</h3>
+            <p>
+              Antes de activar una versión se ensaya, para saber a qué
+              documentos afecta. Desde aquí no se puede activar.
+            </p>
+          </div>
+          <div>
+            <p className="setting-value">
+              <strong>
+                {revisions.length
+                  ? `${revisions.length} ${revisions.length === 1 ? "guardada" : "guardadas"}`
+                  : "Ninguna guardada"}
+              </strong>
+              {pending.length ? (
+                <Status tone="attention">{pending.length} sin activar</Status>
+              ) : null}
+            </p>
+          </div>
+        </div>
       </Section>
 
-      <Section
-        id="profile-history"
-        title="Versiones propias de esta base"
-        description="Antes de activar una versión se ensaya, para saber a qué documentos afecta."
-      >
-        {revisions.length ? (
-          <Rows>
+      {revisions.length ? (
+        <Section id="profile-history" title="Historial de versiones">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Versión</th>
+                <th>Estado</th>
+                <th>Qué supone activarla</th>
+                <th className="is-number">Documentos</th>
+                <th>
+                  <span className="visually-hidden">Acciones</span>
+                </th>
+              </tr>
+            </thead>
             {revisions.map((revision) => {
               const [label, tone] = PROFILE_STATUS[revision.status] ?? [
                 revision.status,
                 "quiet" as const,
               ];
               return (
-                <Row
+                <ItemRow
                   key={revision.id}
-                  title={`Versión ${revision.version}`}
-                  status={<Status tone={tone}>{label}</Status>}
-                  summary={[
-                    revision.compatibility_class
-                      ? (COMPATIBILITY[revision.compatibility_class] ??
-                        revision.compatibility_class)
-                      : null,
-                    nextStep(revision),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  meta={[
-                    revision.affected_document_count === null
-                      ? "Sin ensayar"
-                      : `Afecta a ${revision.affected_document_count} ${revision.affected_document_count === 1 ? "documento" : "documentos"}`,
-                    `Creada el ${dateTimeLabel(revision.created_at)}`,
-                  ]}
-                  detail={
-                    <TechDetails
-                      items={[
-                        ["Revisión", revision.id],
-                        ["Perfil", revision.profile_id],
-                        ["Huella", revision.profile_hash],
-                        ["Compatibilidad", revision.compatibility_class],
-                        ["Sustituye a", revision.supersedes_revision_id],
-                        ["Versión de los documentos", revision.corpus_revision],
-                        ["Último ensayo", revision.latest_dry_run_id],
-                      ]}
-                    />
+                  name={`la versión ${revision.version}`}
+                  toggle="Detalle"
+                  columns={5}
+                  cells={
+                    <>
+                      <td className="item-name">
+                        <strong>{revision.version}</strong>
+                        <small>{dateTimeLabel(revision.created_at)}</small>
+                      </td>
+                      <td data-label="Estado">
+                        <Status tone={tone}>{label}</Status>
+                      </td>
+                      <td data-label="Efecto">
+                        {revision.compatibility_class
+                          ? (COMPATIBILITY[revision.compatibility_class] ??
+                            revision.compatibility_class)
+                          : null}{" "}
+                        {nextStep(revision)}
+                      </td>
+                      <td data-label="Documentos" className="is-number">
+                        {revision.affected_document_count ?? "Sin ensayar"}
+                      </td>
+                    </>
                   }
-                />
+                >
+                  <Facts
+                    items={[
+                      ["Revisión", revision.id],
+                      ["Perfil", revision.profile_id],
+                      ["Huella", revision.profile_hash],
+                      ["Compatibilidad", revision.compatibility_class],
+                      ["Sustituye a", revision.supersedes_revision_id],
+                      ["Versión de los documentos", revision.corpus_revision],
+                      ["Último ensayo", revision.latest_dry_run_id],
+                    ]}
+                  />
+                </ItemRow>
               );
             })}
-          </Rows>
-        ) : (
-          <Empty>Esta base no ha guardado ninguna versión propia.</Empty>
-        )}
-      </Section>
+          </table>
+        </Section>
+      ) : null}
     </main>
   );
 }

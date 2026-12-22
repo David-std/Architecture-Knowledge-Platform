@@ -199,84 +199,92 @@ export function RoleSection({
       ) : null}
     </>
   );
+  const change = (
+    <>
+      {current || fallback ? "Cambiar de modelo" : "Elegir un modelo"}
+      <span className="visually-hidden"> para {info.label}</span>
+    </>
+  );
   return (
     <section
-      className="section model-role"
+      className="setting model-role"
       aria-labelledby={`role-${role.role}`}
     >
-      <h2 id={`role-${role.role}`}>{info.label}</h2>
-      <p className="model-state">
-        {current || fallback ? (
-          <>
-            En uso: <strong>{current?.model ?? fallback}</strong>
-            <Status tone="ok">
-              {role.source === "SPACE"
-                ? "Elegido por este espacio"
-                : "Predeterminado del servidor"}
-            </Status>
-          </>
-        ) : (
-          <>
-            <strong>Sin modelo</strong>
-            <Status tone="quiet">
-              {role.role === "ANSWER_WRITER"
-                ? "Las respuestas están desactivadas"
-                : "Esta tarea no se hace"}
-            </Status>
-          </>
-        )}
-      </p>
-      <p className="muted">{info.description}</p>
-      {current ? (
-        <p className="muted">
-          {current.providerKind === "OLLAMA_LOCAL"
-            ? "El texto no sale de este servidor."
-            : "El texto se envía a un servicio externo."}
+      <div>
+        <h2 id={`role-${role.role}`}>{info.label}</h2>
+        <p>{info.description}</p>
+        {current &&
+        current.providerKind !== "OLLAMA_LOCAL" &&
+        !role.credentialPresent ? (
+          <Notice tone="critical" title="Falta la clave del servicio externo">
+            <p>
+              Esta tarea fallará hasta que quien opera el servidor defina la
+              variable <code>{current.credentialEnv}</code>.
+            </p>
+          </Notice>
+        ) : null}
+        {role.residencyAllowed === false ? (
+          <Notice tone="critical" title="Este modelo no se usará">
+            <p>
+              La política del espacio exige procesar los textos en local. Elige
+              un modelo local.
+            </p>
+          </Notice>
+        ) : null}
+      </div>
+      <div className="model-control">
+        <p className="model-state">
+          {current || fallback ? (
+            <>
+              En uso: <strong>{current?.model ?? fallback}</strong>
+              <Status tone="ok">
+                {role.source === "SPACE"
+                  ? "Elegido por este espacio"
+                  : "Predeterminado del servidor"}
+              </Status>
+            </>
+          ) : (
+            <>
+              <strong>Sin modelo</strong>
+              <Status tone="quiet">
+                {role.role === "ANSWER_WRITER"
+                  ? "Las respuestas están desactivadas"
+                  : "Esta tarea no se hace"}
+              </Status>
+            </>
+          )}
         </p>
-      ) : null}
-      {current &&
-      current.providerKind !== "OLLAMA_LOCAL" &&
-      !role.credentialPresent ? (
-        <Notice tone="critical" title="Falta la clave del servicio externo">
-          <p>
-            Esta tarea fallará hasta que quien opera el servidor defina la
-            variable <code>{current.credentialEnv}</code>.
+        {current ? (
+          <p className="muted">
+            {current.providerKind === "OLLAMA_LOCAL"
+              ? "El texto no sale de este servidor."
+              : "El texto se envía a un servicio externo."}
           </p>
-        </Notice>
-      ) : null}
-      {role.residencyAllowed === false ? (
-        <Notice tone="critical" title="Este modelo no se usará">
-          <p>
-            La política del espacio exige procesar los textos en local. Elige un
-            modelo local.
-          </p>
-        </Notice>
-      ) : null}
-      {returnTo ? (
-        forms
-      ) : (
-        <details className="tech">
-          <summary>
-            {current || fallback ? "Cambiar de modelo" : "Elegir un modelo"}
-            <span className="visually-hidden"> para {info.label}</span>
-          </summary>
-          {forms}
-        </details>
-      )}
-      {current ? (
-        <TechDetails
-          items={[
-            ["Proveedor", providerLabel(current)],
-            ["Modelo", current.model],
-            ["Huella", local?.modelDigest],
-            ["Servidor", local?.baseUrl ?? endpoint?.baseUrl],
-            [
-              "Variable con la clave",
-              hosted?.credentialEnv ?? endpoint?.credentialEnv,
-            ],
-          ]}
-        />
-      ) : null}
+        ) : null}
+        <div className="disclosures">
+          {returnTo ? null : (
+            <details>
+              <summary>{change}</summary>
+              {forms}
+            </details>
+          )}
+          {current ? (
+            <TechDetails
+              items={[
+                ["Proveedor", providerLabel(current)],
+                ["Modelo", current.model],
+                ["Huella", local?.modelDigest],
+                ["Servidor", local?.baseUrl ?? endpoint?.baseUrl],
+                [
+                  "Variable con la clave",
+                  hosted?.credentialEnv ?? endpoint?.credentialEnv,
+                ],
+              ]}
+            />
+          ) : null}
+        </div>
+      </div>
+      {returnTo ? <div className="model-forms">{forms}</div> : null}
     </section>
   );
 }

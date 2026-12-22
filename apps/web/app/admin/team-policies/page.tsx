@@ -97,7 +97,7 @@ export default async function TeamPoliciesPage({
         </>
       ) : (
         <>
-          <p>
+          <p className="page-lead">
             Permitir significa que se hace sin preguntar; requerir aprobación,
             que espera a una persona; denegar, que no se hace. La regla de un
             agente gana a la de la base, y la de la base gana al valor por
@@ -164,82 +164,86 @@ function ActionCard({
   const providers = providersLabel(action.providers);
   const warning = info?.risk.startsWith("ADVERTENCIA");
   return (
-    <article className="card policy">
-      <h3>{info?.label ?? action.action}</h3>
-      <p className="policy-state">
-        Ajuste actual:{" "}
-        <strong>{DECISION_LABELS[action.effectiveDecision]}</strong>
-        {action.currentDecision
-          ? `. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
-          : " (por defecto)"}
-      </p>
-      <p>
-        {info?.description}
-        {providers ? ` Vale para ${providers}.` : ""}
-      </p>
-      {info?.risk ? (
-        <p className={warning ? "notice is-attention" : "muted"}>
-          <span>
-            <strong>Riesgo al relajarla:</strong> {info.risk}
-          </span>
+    <article className="card setting policy">
+      <div>
+        <h3>{info?.label ?? action.action}</h3>
+        <p>
+          {info?.description}
+          {providers ? ` Vale para ${providers}.` : ""}
         </p>
-      ) : null}
-      {info?.denyWarning ? (
-        <Notice tone="attention">
-          <p>
-            <strong>Antes de denegarla:</strong> {info.denyWarning}
+        {info?.risk ? (
+          <p className={warning ? "notice is-attention" : "policy-risk"}>
+            <span>
+              <strong>Riesgo al relajarla:</strong> {info.risk}
+            </span>
           </p>
-        </Notice>
-      ) : null}
-      <PolicyForm
-        action={action}
-        spaceId={view.spaceId}
-        vaultId={vaultId}
-        current={action.effectiveDecision}
-        stored={action.currentDecision !== null}
-      />
-      {action.perAgent ? (
-        <details className="tech" open={agentRules.length > 0}>
-          <summary>
-            {agentRules.length
-              ? `Reglas de agentes concretos (${agentRules.length})`
-              : "Poner una regla distinta a un agente"}
-          </summary>
-          {agentRules.map((rule) => (
-            <div key={rule.agentPrincipalId} className="policy-agent">
-              <p>
-                {agentName(rule.agentPrincipalId)}:{" "}
-                <strong>{DECISION_LABELS[rule.decision]}</strong>
-              </p>
+        ) : null}
+        {info?.denyWarning ? (
+          <Notice tone="attention">
+            <p>
+              <strong>Antes de denegarla:</strong> {info.denyWarning}
+            </p>
+          </Notice>
+        ) : null}
+      </div>
+      <div className="policy-control">
+        <p className="policy-state">
+          Ajuste actual:{" "}
+          <strong>{DECISION_LABELS[action.effectiveDecision]}</strong>
+          {action.currentDecision
+            ? `. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
+            : " (por defecto)"}
+        </p>
+        <PolicyForm
+          action={action}
+          spaceId={view.spaceId}
+          vaultId={vaultId}
+          current={action.effectiveDecision}
+          stored={action.currentDecision !== null}
+        />
+        {action.perAgent ? (
+          <details open={agentRules.length > 0}>
+            <summary>
+              {agentRules.length
+                ? `Reglas de agentes concretos (${agentRules.length})`
+                : "Otra regla para un agente"}
+            </summary>
+            {agentRules.map((rule) => (
+              <div key={rule.agentPrincipalId} className="policy-agent">
+                <p>
+                  {agentName(rule.agentPrincipalId)}:{" "}
+                  <strong>{DECISION_LABELS[rule.decision]}</strong>
+                </p>
+                <PolicyForm
+                  action={action}
+                  spaceId={view.spaceId}
+                  vaultId={vaultId}
+                  agentPrincipalId={rule.agentPrincipalId}
+                  current={rule.decision}
+                  stored
+                />
+              </div>
+            ))}
+            {view.agents.length ? (
               <PolicyForm
                 action={action}
                 spaceId={view.spaceId}
                 vaultId={vaultId}
-                agentPrincipalId={rule.agentPrincipalId}
-                current={rule.decision}
-                stored
+                agents={view.agents.filter(
+                  (agent) =>
+                    !agentRules.some(
+                      (rule) => rule.agentPrincipalId === agent.id,
+                    ),
+                )}
+                current={action.effectiveDecision}
+                stored={false}
               />
-            </div>
-          ))}
-          {view.agents.length ? (
-            <PolicyForm
-              action={action}
-              spaceId={view.spaceId}
-              vaultId={vaultId}
-              agents={view.agents.filter(
-                (agent) =>
-                  !agentRules.some(
-                    (rule) => rule.agentPrincipalId === agent.id,
-                  ),
-              )}
-              current={action.effectiveDecision}
-              stored={false}
-            />
-          ) : (
-            <p className="muted">Esta base no tiene agentes activos.</p>
-          )}
-        </details>
-      ) : null}
+            ) : (
+              <p className="muted">Esta base no tiene agentes activos.</p>
+            )}
+          </details>
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -290,7 +294,7 @@ function PolicyForm({
         />
       )}
       <label>
-        Decisión
+        <span className="visually-hidden">Decisión</span>
         <select name="decision" defaultValue={current}>
           {action.decisions.map((decision) => (
             <option key={decision} value={decision}>

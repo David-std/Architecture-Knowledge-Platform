@@ -105,6 +105,11 @@ export function NumberField(
   return (
     <TextField
       {...props}
+      placeholder={
+        props.field === "embeddingDimensions"
+          ? props.placeholder
+          : `Valor del servidor: ${props.placeholder}`
+      }
       inputMode="decimal"
       help={props.help ?? `De ${min} a ${max}.`}
     />

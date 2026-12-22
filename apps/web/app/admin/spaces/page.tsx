@@ -1,16 +1,10 @@
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
-import {
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-  TechDetails,
-} from "../../components/ui";
+import { Empty, PageHeader, Section, TechDetails } from "../../components/ui";
 import { NO_BASES } from "../base-switcher";
+import { Facts } from "../facts";
+import { ItemRow } from "../item-row";
 
 type Vault = {
   id: string;
@@ -29,9 +23,16 @@ type Space = { id: string; slug: string; name: string; visibility: string };
 export default async function SpacesPage() {
   const [response, team] = await Promise.all([
     akp<{ vaults: Vault[] }>("/v1/vaults"),
-    akpOptional<{ spaces: Space[] }>("/v1/operator/team"),
+    akpOptional<{
+      spaces: Space[];
+      vaultMemberships?: Array<{ vault_id: string; enabled: boolean }>;
+    }>("/v1/operator/team"),
   ]);
   const named = team?.spaces ?? [];
+  const people = (vaultId: string) =>
+    (team?.vaultMemberships ?? []).filter(
+      (member) => member.vault_id === vaultId && member.enabled,
+    ).length;
   const spaceIds = [
     ...new Set([
       ...named.map((space) => space.id),
@@ -44,11 +45,6 @@ export default async function SpacesPage() {
       <PageHeader
         title="Espacios"
         description="Un espacio reúne a un grupo de personas y las bases de conocimiento que comparten. Aquí se consultan; los accesos se cambian en Equipo."
-        actions={
-          <Link className="button" href="/admin/team">
-            Ver personas y accesos
-          </Link>
-        }
       />
       {spaceIds.length ? null : <Empty>{NO_BASES}</Empty>}
       {spaceIds.map((id) => {
@@ -66,72 +62,97 @@ export default async function SpacesPage() {
             }
           >
             {vaults.length ? (
-              <Rows>
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Base de conocimiento</th>
+                    <th>Visibilidad</th>
+                    <th>Última importación</th>
+                    <th className="is-number">Con acceso propio</th>
+                    <th>
+                      <span className="visually-hidden">Acciones</span>
+                    </th>
+                  </tr>
+                </thead>
                 {vaults.map((vault) => (
-                  <Row
+                  <ItemRow
                     key={vault.id}
-                    title={
-                      <Link href={`/knowledge-bases/${vault.id}`}>
-                        {vault.name}
-                      </Link>
-                    }
-                    status={
-                      vault.enabled === false ? (
-                        <Status tone="quiet">Desactivada</Status>
-                      ) : null
-                    }
-                    meta={[
-                      `Visibilidad: ${codeLabel(vault.visibility).toLowerCase()}`,
-                      vault.last_imported_at
-                        ? `Última importación el ${dateTimeLabel(vault.last_imported_at)}`
-                        : null,
-                    ]}
-                    detail={
-                      <TechDetails
-                        items={[
-                          ["Clave", vault.vault_key],
-                          ["Identificador", vault.id],
-                          ["Rama", vault.default_branch],
-                          ["Versión publicada", vault.current_revision],
-                        ]}
-                      />
+                    name={vault.name}
+                    toggle="Detalle"
+                    columns={5}
+                    cells={
+                      <>
+                        <td className="item-name">
+                          <strong>
+                            <Link href={`/knowledge-bases/${vault.id}`}>
+                              {vault.name}
+                            </Link>
+                          </strong>
+                          {vault.enabled === false ? (
+                            <small>Desactivada</small>
+                          ) : null}
+                        </td>
+                        <td data-label="Visibilidad">
+                          {codeLabel(vault.visibility)}
+                        </td>
+                        <td data-label="Importada">
+                          {vault.last_imported_at
+                            ? dateTimeLabel(vault.last_imported_at)
+                            : "No consta"}
+                        </td>
+                        <td data-label="Personas" className="is-number">
+                          {team?.vaultMemberships
+                            ? people(vault.id)
+                            : "Sin permiso"}
+                        </td>
+                      </>
                     }
                     action={
                       <Link
                         className="button"
                         href={`/admin/team?vaultId=${vault.id}`}
-                        aria-label={`Ver quién tiene acceso a ${vault.name}`}
                       >
-                        Quién tiene acceso
+                        Ver personas
+                        <span className="visually-hidden">
+                          {" "}
+                          de {vault.name}
+                        </span>
                       </Link>
                     }
-                  />
+                  >
+                    <Facts
+                      items={[
+                        ["Clave", vault.vault_key],
+                        ["Identificador", vault.id],
+                        ["Rama", vault.default_branch],
+                        ["Versión publicada", vault.current_revision],
+                        ["Espacio", id],
+                        ["Nombre corto del espacio", space?.slug],
+                      ]}
+                    />
+                  </ItemRow>
                 ))}
-              </Rows>
+              </table>
             ) : (
               <Empty>Este espacio no tiene bases que puedas ver.</Empty>
             )}
-            <TechDetails
-              summary="Identificadores del espacio"
-              items={[
-                ["Identificador", id],
-                ["Nombre corto", space?.slug],
-              ]}
-            />
           </Section>
         );
       })}
-      {response.vaults.length ? (
-        <Section
-          id="spaces-tech"
-          title="Datos completos"
-          description="Para diagnóstico."
-        >
-          <TechDetails summary="Todas las bases (JSON)">
-            <pre>{JSON.stringify(response, null, 2)}</pre>
-          </TechDetails>
-        </Section>
-      ) : null}
+      <footer className="page-reference">
+        <TechDetails summary="Datos completos de las bases (JSON)">
+          <pre>{JSON.stringify(response, null, 2)}</pre>
+        </TechDetails>
+        {spaceIds.length ? (
+          <TechDetails
+            summary="Identificadores de los espacios"
+            items={spaceIds.map((id): [string, string] => [
+              named.find((entry) => entry.id === id)?.name ?? "Sin nombre",
+              id,
+            ])}
+          />
+        ) : null}
+      </footer>
     </main>
   );
 }

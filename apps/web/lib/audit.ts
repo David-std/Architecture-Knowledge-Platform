@@ -1,5 +1,5 @@
 /** What each audited action was, for the people reading the log. */
-const ACTIONS: Readonly<Record<string, string>> = {
+export const AUDIT_ACTIONS: Readonly<Record<string, string>> = {
   "agent_process.create": "Creó un agente",
   "agent_process.revoke": "Revocó un agente",
   "agent_session.create": "Creó una sesión de trabajo",
@@ -71,7 +71,24 @@ const ACTIONS: Readonly<Record<string, string>> = {
 
 /** The action in words; one without wording is named by its code. */
 export const auditAction = (code: string): string =>
-  Object.hasOwn(ACTIONS, code) ? ACTIONS[code]! : `Acción ${code}`;
+  Object.hasOwn(AUDIT_ACTIONS, code) ? AUDIT_ACTIONS[code]! : `Acción ${code}`;
+
+/** Kinds of resource worth filtering by. */
+export const AUDIT_RESOURCES: Readonly<Record<string, string>> = {
+  principal: "Agentes",
+  api_token: "Tokens de API",
+  vault_member: "Accesos de personas",
+  team_governance_policy: "Políticas del equipo",
+  review: "Revisiones",
+  knowledge_document: "Conocimiento",
+  source: "Fuentes",
+  ingest_job: "Procesamiento",
+  agent_session: "Sesiones de trabajo",
+  assurance_finding: "Hallazgos de calidad",
+  source_connector: "Conectores",
+  vault: "Bases de conocimiento",
+  web_session: "Sesiones de la consola",
+};
 
 /** Pages that can show the resource an event names. */
 export function auditResource(

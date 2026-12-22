@@ -44,7 +44,7 @@ describe("connectorState", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]!.what).toContain("tardó demasiado");
     expect(problems[0]!.next).toContain("reintentará");
-    expect(retryText(failed)).toContain("no recibe la hora");
+    expect(retryText(failed)).toContain("sin hora conocida");
   });
 
   it("does not guess an unknown error and treats a lost change as critical", () => {

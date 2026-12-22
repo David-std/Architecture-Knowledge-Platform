@@ -5,7 +5,7 @@ import {
   resultMessage,
   type ModelRolesResponse,
 } from "../../../lib/settings";
-import { Empty, Notice, PageHeader, Section } from "../../components/ui";
+import { Empty, Notice, PageHeader } from "../../components/ui";
 import { RoleSection } from "./role-section";
 
 interface Vault {
@@ -80,18 +80,20 @@ export default async function ModelsPage({
           administra el equipo.
         </Empty>
       ) : (
-        view.roles.map((role) => (
-          <RoleSection
-            key={role.role}
-            spaceId={view.spaceId}
-            role={role}
-            deployment={view.deployment}
-            hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
-          />
-        ))
+        <div className="section model-list">
+          {view.roles.map((role) => (
+            <RoleSection
+              key={role.role}
+              spaceId={view.spaceId}
+              role={role}
+              deployment={view.deployment}
+              hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
+            />
+          ))}
+        </div>
       )}
 
-      <Section id="fixed-roles" title="Lo que no se elige aquí">
+      <footer className="page-reference">
         <p>
           El reordenador de resultados y el lector de documentos los configura
           quien opera el servidor. El modelo de búsqueda por significado se
@@ -100,7 +102,7 @@ export default async function ModelsPage({
           de los servicios externos nunca se guardan en AKP: aquí solo se indica
           el nombre de la variable del servidor que las contiene.
         </p>
-      </Section>
+      </footer>
     </main>
   );
 }

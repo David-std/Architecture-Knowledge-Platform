@@ -187,7 +187,7 @@ export default async function SourcePage({
     <main>
       <PageHeader
         title={source.title || "Documento sin título"}
-        description="El original, tal como se añadió, junto a lo que se leyó de él. Una fuente no es conocimiento aprobado por sí misma."
+        description="El original y lo que se leyó de él. No es conocimiento aprobado."
         state={
           <>
             <Authority kind="source" />
@@ -219,105 +219,109 @@ export default async function SourcePage({
         initialHighlight={initialHighlight}
       />
 
-      <Section
-        id="source-uses"
-        title="Qué salió de esta fuente"
-        description="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
-      >
-        {result.reviews.length || result.descendants.length ? (
-          <Rows>
-            {result.reviews.map((review) => (
-              <Row
-                key={review.id}
-                title={
-                  <Link href={`/reviews/${encodeURIComponent(review.id)}`}>
-                    Propuesta para incorporar esta fuente
-                  </Link>
-                }
-                status={
-                  review.status === "PENDING" ? (
-                    <Status tone="attention">Espera revisión</Status>
-                  ) : (
-                    <Status
-                      tone={review.status === "APPROVED" ? "ok" : "quiet"}
-                    >
-                      {codeLabel(review.status)}
-                    </Status>
-                  )
-                }
-                meta={[
-                  dateText(review.created_at)
-                    ? `Creada el ${dateTimeLabel(review.created_at)}`
-                    : null,
-                ]}
-                detail={
-                  <TechDetails
-                    items={[
-                      ["Revisión", review.id],
-                      ["Versión de partida", review.base_commit],
-                      ["Versión propuesta", review.head_commit],
-                      ["Versión publicada", review.merged_commit],
-                    ]}
-                  />
-                }
-              />
-            ))}
-            {result.descendants.map((document) => {
-              const validity = validityState(
-                document.lifecycle,
-                document.refresh_status,
-              );
-              return (
+      <div className={classification ? "source-below" : undefined}>
+        {classification ? (
+          <ClassificationPanel
+            sourceId={source.id}
+            mediaType={source.media_type}
+            view={classification}
+            result={actionResult}
+          />
+        ) : null}
+
+        <Section
+          id="source-uses"
+          title="Qué salió de esta fuente"
+          description="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
+        >
+          {result.reviews.length || result.descendants.length ? (
+            <Rows>
+              {result.reviews.map((review) => (
                 <Row
-                  key={document.id}
+                  key={review.id}
                   title={
-                    <Link href={`/documents/${document.id}`}>
-                      {document.title}
+                    <Link href={`/reviews/${encodeURIComponent(review.id)}`}>
+                      Propuesta para incorporar esta fuente
                     </Link>
                   }
                   status={
-                    <>
-                      <Authority
-                        kind={
-                          isReviewed(document.trust_tier) ? "approved" : "draft"
-                        }
-                        label={
-                          isReviewed(document.trust_tier)
-                            ? undefined
-                            : trustLabel(document.trust_tier)
-                        }
-                      />
-                      <Status tone={validity.tone}>{validity.label}</Status>
-                    </>
+                    review.status === "PENDING" ? (
+                      <Status tone="attention">Espera revisión</Status>
+                    ) : (
+                      <Status
+                        tone={review.status === "APPROVED" ? "ok" : "quiet"}
+                      >
+                        {codeLabel(review.status)}
+                      </Status>
+                    )
                   }
-                  meta={[documentTypeLabel(document.type)]}
+                  meta={[
+                    dateText(review.created_at)
+                      ? `Creada el ${dateTimeLabel(review.created_at)}`
+                      : null,
+                  ]}
                   detail={
                     <TechDetails
                       items={[
-                        ["Documento", document.id],
-                        ["Versión", document.current_revision],
+                        ["Revisión", review.id],
+                        ["Versión de partida", review.base_commit],
+                        ["Versión propuesta", review.head_commit],
+                        ["Versión publicada", review.merged_commit],
                       ]}
                     />
                   }
                 />
-              );
-            })}
-          </Rows>
-        ) : (
-          <p className="muted">
-            Todavía no hay propuestas ni documentos que salgan de ella.
-          </p>
-        )}
-      </Section>
-
-      {classification ? (
-        <ClassificationPanel
-          sourceId={source.id}
-          mediaType={source.media_type}
-          view={classification}
-          result={actionResult}
-        />
-      ) : null}
+              ))}
+              {result.descendants.map((document) => {
+                const validity = validityState(
+                  document.lifecycle,
+                  document.refresh_status,
+                );
+                return (
+                  <Row
+                    key={document.id}
+                    title={
+                      <Link href={`/documents/${document.id}`}>
+                        {document.title}
+                      </Link>
+                    }
+                    status={
+                      <>
+                        <Authority
+                          kind={
+                            isReviewed(document.trust_tier)
+                              ? "approved"
+                              : "draft"
+                          }
+                          label={
+                            isReviewed(document.trust_tier)
+                              ? undefined
+                              : trustLabel(document.trust_tier)
+                          }
+                        />
+                        <Status tone={validity.tone}>{validity.label}</Status>
+                      </>
+                    }
+                    meta={[documentTypeLabel(document.type)]}
+                    detail={
+                      <TechDetails
+                        items={[
+                          ["Documento", document.id],
+                          ["Versión", document.current_revision],
+                        ]}
+                      />
+                    }
+                  />
+                );
+              })}
+            </Rows>
+          ) : (
+            <p className="muted">
+              Todavía no hay propuestas ni documentos que salgan de ella.
+            </p>
+          )}
+        </Section>
+      </div>
 
       <Section
         id="source-reading"
@@ -336,22 +340,24 @@ export default async function SourcePage({
             </p>
           </Notice>
         )}
-        <EvidenceDetails evidence={result.evidence} />
-        <TechDetails
-          summary="Datos del archivo"
-          items={[
-            ["Identificador", source.id],
-            ["Tipo de archivo", source.media_type],
-            [
-              "Tamaño",
-              `${formatBytes(source.byte_size)} (${source.byte_size} bytes)`,
-            ],
-            ["Huella SHA-256", source.sha256],
-            ["Estado", source.status],
-          ]}
-        >
-          <pre>{JSON.stringify(source.metadata ?? {}, null, 2)}</pre>
-        </TechDetails>
+        <div className="row-detail">
+          <EvidenceDetails evidence={result.evidence} />
+          <TechDetails
+            summary="Datos del archivo"
+            items={[
+              ["Identificador", source.id],
+              ["Tipo de archivo", source.media_type],
+              [
+                "Tamaño",
+                `${formatBytes(source.byte_size)} (${source.byte_size} bytes)`,
+              ],
+              ["Huella SHA-256", source.sha256],
+              ["Estado", source.status],
+            ]}
+          >
+            <pre>{JSON.stringify(source.metadata ?? {}, null, 2)}</pre>
+          </TechDetails>
+        </div>
       </Section>
     </main>
   );
@@ -447,7 +453,7 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
         </details>
       ) : null}
       <TechDetails
-        summary="Datos completos de la lectura"
+        summary="Lectura completa"
         items={[
           ["Lectura", artifact.id],
           ["Calidad declarada", artifact.quality],

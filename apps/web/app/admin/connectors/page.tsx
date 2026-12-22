@@ -1,17 +1,10 @@
 import Link from "next/link";
 import { akp } from "../../../lib/api";
 import { connectorState, retryText } from "../../../lib/connectors";
-import { dateTimeLabel } from "../../../lib/labels";
-import {
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-  TechDetails,
-} from "../../components/ui";
+import { dateTimeLabel, relativeTime } from "../../../lib/labels";
+import { Empty, PageHeader, Status, TechDetails } from "../../components/ui";
 import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { Pick } from "../pick-list";
 
 type Vault = {
   id: string;
@@ -69,7 +62,7 @@ const DESCRIPTION =
 export default async function ConnectorsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vaultId?: string }>;
+  searchParams: Promise<{ vaultId?: string; ver?: string }>;
 }) {
   const query = await searchParams;
   const [vaultResponse, health] = await Promise.all([
@@ -93,7 +86,11 @@ export default async function ConnectorsPage({
     .filter((connector) => connector.vault_id === selected.id)
     .map((connector) => ({ connector, state: connectorState(connector) }));
   const late = connectors.filter(({ state }) => state.problems.length).length;
-  const yesNo = (value: boolean | undefined) => (value ? "sí" : "no");
+  const shown =
+    connectors.find(({ connector }) => connector.id === query.ver) ??
+    connectors.find(({ state }) => state.problems.length) ??
+    connectors[0];
+  const here = `/admin/connectors?vaultId=${selected.id}`;
 
   return (
     <main className="admin-page">
@@ -118,71 +115,118 @@ export default async function ConnectorsPage({
         }
       />
 
-      <Section id="connectors" title={`Conectados a ${selected.name}`}>
-        {connectors.length ? (
-          <Rows>
-            {connectors.map(({ connector, state }) => (
-              <Row
-                key={connector.id}
-                title={<span>{connector.connector_key}</span>}
-                status={<Status tone={state.tone}>{state.label}</Status>}
-                summary={state.problems.length ? null : state.summary}
-                meta={[
-                  `Trae cambios de ${connector.source_system}`,
-                  connector.last_event_at
-                    ? `Último cambio el ${dateTimeLabel(connector.last_event_at)}`
-                    : "Todavía no consta ningún cambio aplicado",
-                  `${connector.active_objects} ${Number(connector.active_objects) === 1 ? "elemento disponible" : "elementos disponibles"}`,
-                ]}
-                detail={
-                  <>
-                    {state.problems.map((problem, index) => (
-                      <dl className="facts" key={problem.what}>
-                        <dt>Qué falla</dt>
-                        <dd>
-                          <strong>{problem.what}</strong>
-                        </dd>
-                        <dt>Qué supone</dt>
-                        <dd>{problem.means}</dd>
-                        {index === 0 && retryText(connector) ? (
-                          <>
-                            <dt>Próximo intento</dt>
-                            <dd>{retryText(connector)}</dd>
-                          </>
-                        ) : null}
-                        <dt>Qué hacer</dt>
-                        <dd>{problem.next}</dd>
-                      </dl>
-                    ))}
-                    <ConnectorDetails connector={connector} yesNo={yesNo} />
-                  </>
-                }
-              />
-            ))}
-          </Rows>
-        ) : (
-          <Empty
-            action={
-              <Link className="button" href="/ingest">
-                Añadir fuentes a mano
-              </Link>
-            }
-          >
-            Esta base no tiene conectores. Los registra quien opera el servidor.
-          </Empty>
-        )}
-      </Section>
+      {!shown ? (
+        <Empty
+          action={
+            <Link className="button" href="/ingest">
+              Añadir fuentes a mano
+            </Link>
+          }
+        >
+          Esta base no tiene conectores. Los registra quien opera el servidor.
+        </Empty>
+      ) : connectors.length === 1 ? (
+        <ConnectorView {...shown} />
+      ) : (
+        <div className={query.ver ? "split is-reading" : "split"}>
+          <div className="split-list">
+            <section aria-labelledby="connectors">
+              <h2 id="connectors">
+                Conectores <span>{connectors.length}</span>
+              </h2>
+              <ul>
+                {connectors.map(({ connector, state }) => (
+                  <Pick
+                    key={connector.id}
+                    href={`${here}&ver=${connector.id}`}
+                    selected={connector.id === shown.connector.id}
+                    title={connector.connector_key}
+                  >
+                    <Status tone={state.tone}>{state.label}</Status>
+                    {connector.last_event_at ? (
+                      <time dateTime={connector.last_event_at}>
+                        {relativeTime(connector.last_event_at)}
+                      </time>
+                    ) : null}
+                  </Pick>
+                ))}
+              </ul>
+            </section>
+          </div>
+          <div className="split-view">
+            <Link className="split-back" href={here}>
+              Volver a la lista
+            </Link>
+            <ConnectorView {...shown} />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
 
-function ConnectorDetails({
+/** One connector whole: what is wrong and what to do, then its figures. */
+function ConnectorView({
   connector,
-  yesNo,
+  state,
 }: {
   connector: Connector;
-  yesNo: (value: boolean | undefined) => string;
+  state: ReturnType<typeof connectorState>;
 }) {
+  const retry = retryText(connector);
+  return (
+    <section className="connector" aria-labelledby="connector-title">
+      <div className="connector-main">
+        <Status tone={state.tone}>{state.label}</Status>
+        <h2 id="connector-title">{connector.connector_key}</h2>
+        {state.problems.length ? (
+          state.problems.map((problem) => (
+            <div className="connector-problem" key={problem.what}>
+              <p className="connector-what">{problem.what}</p>
+              <p>{problem.means}</p>
+              <p>
+                <strong>Qué hacer.</strong> {problem.next}
+              </p>
+            </div>
+          ))
+        ) : (
+          <p>{state.summary}</p>
+        )}
+      </div>
+      <dl className="connector-facts">
+        <dt>Herramienta</dt>
+        <dd>{connector.source_system}</dd>
+        <dt>Último cambio</dt>
+        <dd>
+          {connector.last_event_at
+            ? dateTimeLabel(connector.last_event_at)
+            : "Todavía no consta ninguno"}
+        </dd>
+        <dt>Sin aplicar</dt>
+        <dd>{connector.pending_events}</dd>
+        {retry ? (
+          <>
+            <dt>Próximo intento</dt>
+            <dd>{retry}</dd>
+          </>
+        ) : null}
+        <dt>Elementos disponibles</dt>
+        <dd>{connector.active_objects}</dd>
+        {connector.uncertain_acl_objects ? (
+          <>
+            <dt>Ocultos por permisos</dt>
+            <dd>{connector.uncertain_acl_objects}</dd>
+          </>
+        ) : null}
+      </dl>
+      <ConnectorDetails connector={connector} />
+    </section>
+  );
+}
+
+const yesNo = (value: boolean | undefined) => (value ? "sí" : "no");
+
+function ConnectorDetails({ connector }: { connector: Connector }) {
   const { descriptor } = connector;
   const pull = connector.connector_mode === "PROVIDER_PULL";
   return (

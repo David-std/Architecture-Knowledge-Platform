@@ -41,7 +41,7 @@ export default async function IngestPage({
     <main>
       <PageHeader
         title="Añadir fuentes"
-        description="El original se guarda sin cambios y se lee su contenido. De cada archivo sale una propuesta: nada se publica hasta que una persona la apruebe."
+        description="De cada archivo sale una propuesta. Nada se publica hasta que alguien la apruebe."
         actions={
           <Link className="button" href="/jobs">
             Ver el procesamiento

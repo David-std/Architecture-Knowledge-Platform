@@ -60,7 +60,7 @@ export interface ExtractedFragment {
 
 /**
  * Fragments of an extraction in reading order: by page when known, then by
- * the order the extractor emitted them. Tables read as their header row
+ * line when the extractor recorded it, then by the order it emitted them. Tables read as their header row
  * followed by their first rows; empty items are dropped.
  */
 export function artifactFragments(document: {
@@ -75,7 +75,9 @@ export function artifactFragments(document: {
     ["table", document.tables ?? []],
     ["figure", document.figures ?? []],
   ];
-  const fragments: Array<ExtractedFragment & { order: number }> = [];
+  const fragments: Array<
+    ExtractedFragment & { order: number; line: number | null }
+  > = [];
   let order = 0;
   for (const [kind, items] of groups)
     for (const [index, item] of items.entries()) {
@@ -99,13 +101,21 @@ export function artifactFragments(document: {
           ? pageBoxes(item.locator?.page_boxes)
           : [],
         order: order++,
+        line:
+          typeof item.locator?.start_line === "number"
+            ? item.locator.start_line
+            : null,
       });
     }
+  // Lines order headings among paragraphs, but only if every fragment has one.
+  const byLine = fragments.every((fragment) => fragment.line !== null);
   return fragments
     .sort(
       (a, b) =>
         (a.page ?? Number.MAX_SAFE_INTEGER) -
-          (b.page ?? Number.MAX_SAFE_INTEGER) || a.order - b.order,
+          (b.page ?? Number.MAX_SAFE_INTEGER) ||
+        (byLine ? a.line! - b.line! : 0) ||
+        a.order - b.order,
     )
-    .map(({ order: _order, ...fragment }) => fragment);
+    .map(({ order: _order, line: _line, ...fragment }) => fragment);
 }

@@ -240,57 +240,17 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
 
       <form action={saveAction} className="draft-form">
         <input type="hidden" name="spaceId" value={draft.spaceId} />
-        <label>
-          Base de conocimiento
-          <select
-            name="vaultId"
-            value={draft.vaultId}
-            disabled={locked || saving}
-            onChange={(event) => update("vaultId", event.target.value)}
-          >
-            {vaults.map((vault) => (
-              <option key={vault.id} value={vault.id}>
-                {vault.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Qué cambia
-          <textarea
-            name="summary"
-            value={draft.summary}
-            disabled={locked || saving}
-            required
-            minLength={3}
-            maxLength={500}
-            rows={2}
-            onChange={(event) => update("summary", event.target.value)}
-            aria-describedby="author-summary-help"
-          />
-          <small id="author-summary-help">
-            Una frase, como «Los certificados se renuevan quince días antes de
-            vencer». Es lo primero que lee quien revisa.
-          </small>
-        </label>
-        <label>
-          Por qué hace falta
-          <textarea
-            name="reason"
-            value={draft.reason}
-            disabled={locked || saving}
-            required
-            minLength={3}
-            rows={2}
-            onChange={(event) => update("reason", event.target.value)}
-            aria-describedby="author-reason-help"
-          />
-          <small id="author-reason-help">
-            El problema, incidente o decisión que lo motiva, como «Un
-            certificado vencido detuvo doce entregas».
-          </small>
-        </label>
-        <div className="draft-content">
+        <div className="draft-editor">
+          {!locked ? (
+            <>
+              {unfilled.length ? (
+                <p className="draft-missing">
+                  <Status tone="attention">Falta cambiar</Status>
+                  <span className="muted">{unfilled.join(", ")}</span>
+                </p>
+              ) : null}
+            </>
+          ) : null}
           <label>
             Documento completo
             <textarea
@@ -298,7 +258,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               value={draft.content}
               disabled={locked || saving}
               required
-              rows={22}
+              rows={24}
               onChange={(event) => update("content", event.target.value)}
               aria-describedby="author-content-help"
             />
@@ -308,7 +268,9 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
             </small>
           </label>
           <aside className="draft-guide" aria-labelledby="author-guide">
-            <h2 id="author-guide">Qué es el bloque entre guiones</h2>
+            <h2 id="author-guide">
+              Qué es el bloque entre guiones del principio
+            </h2>
             <p>
               Son los datos con los que la base reconoce el documento. Cambia el
               código y el título; lo demás sirve tal cual para una regla.
@@ -349,49 +311,99 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
             </dl>
           </aside>
         </div>
-        <label>
-          Dónde se guarda
-          <input
-            name="path"
-            value={draft.path}
-            disabled={locked || saving}
-            required
-            onChange={(event) => update("path", event.target.value)}
-            aria-describedby="author-path-help"
-          />
-          <small id="author-path-help">
-            Carpeta y nombre del archivo dentro de la base, terminado en .md.
-            Para corregir un documento que ya existe, usa su misma ruta.
-          </small>
-        </label>
-        {!locked ? (
-          <div>
-            {saveState.phase === "ERROR" ? (
-              <Notice
-                tone="critical"
-                title="El borrador no se guardó"
-                role="alert"
-              >
-                <p>No se pudo guardar: {saveState.message}</p>
-                <p>Lo que has escrito sigue en este navegador.</p>
-              </Notice>
-            ) : null}
+        <div className="draft-side side-panel">
+          <label>
+            Qué cambia
+            <textarea
+              name="summary"
+              value={draft.summary}
+              disabled={locked || saving}
+              required
+              minLength={3}
+              maxLength={500}
+              rows={2}
+              onChange={(event) => update("summary", event.target.value)}
+              aria-describedby="author-summary-help"
+            />
+            <small id="author-summary-help">
+              Una frase, como «Los certificados se renuevan quince días antes de
+              vencer». Es lo primero que lee quien revisa.
+            </small>
+          </label>
+          <label>
+            Por qué hace falta
+            <textarea
+              name="reason"
+              value={draft.reason}
+              disabled={locked || saving}
+              required
+              minLength={3}
+              rows={2}
+              onChange={(event) => update("reason", event.target.value)}
+              aria-describedby="author-reason-help"
+            />
+            <small id="author-reason-help">
+              El problema, incidente o decisión que lo motiva, como «Un
+              certificado vencido detuvo doce entregas».
+            </small>
+          </label>
+          <label>
+            Dónde se guarda
+            <input
+              name="path"
+              value={draft.path}
+              disabled={locked || saving}
+              required
+              onChange={(event) => update("path", event.target.value)}
+              aria-describedby="author-path-help"
+            />
+            <small id="author-path-help">
+              Carpeta y nombre del archivo dentro de la base, terminado en .md.
+              Para corregir un documento que ya existe, usa su misma ruta.
+            </small>
+          </label>
+          <label>
+            Base de conocimiento
+            <select
+              name="vaultId"
+              value={draft.vaultId}
+              disabled={locked || saving}
+              onChange={(event) => update("vaultId", event.target.value)}
+            >
+              {vaults.map((vault) => (
+                <option key={vault.id} value={vault.id}>
+                  {vault.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!locked ? (
+            <div>
+              {saveState.phase === "ERROR" ? (
+                <Notice
+                  tone="critical"
+                  title="El borrador no se guardó"
+                  role="alert"
+                >
+                  <p>No se pudo guardar: {saveState.message}</p>
+                  <p>Lo que has escrito sigue en este navegador.</p>
+                </Notice>
+              ) : null}
 
-            {unfilled.length ? (
-              <p className="row-title">
-                <Status tone="attention">Falta cambiar</Status>
-                <span className="muted">{unfilled.join(", ")}</span>
+              <button
+                type="submit"
+                disabled={saving}
+                className="button-primary"
+              >
+                {saving ? "Guardando…" : "Guardar borrador"}
+              </button>
+              <p className="muted">
+                Guardar no lo envía ni lo publica. Después podrás enviarlo a
+                revisión.
               </p>
-            ) : null}
-            <button type="submit" disabled={saving} className="button-primary">
-              {saving ? "Guardando…" : "Guardar borrador"}
-            </button>
-            <p className="muted">
-              Guardar no lo envía ni lo publica. Después podrás enviarlo a
-              revisión.
-            </p>
-          </div>
-        ) : null}
+            </div>
+          ) : null}
+        </div>
       </form>
 
       <div className="draft-local">

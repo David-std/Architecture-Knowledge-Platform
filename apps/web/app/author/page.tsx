@@ -15,7 +15,7 @@ export default async function AuthorPage() {
     <main>
       <PageHeader
         title="Proponer conocimiento"
-        description="Escribe un documento nuevo o la versión corregida de uno. Nadie lo cita hasta que una persona autorizada lo apruebe."
+        description="Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe."
       />
       {result.vaults.length ? (
         <AuthoringForm vaults={result.vaults} />

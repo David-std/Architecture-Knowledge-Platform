@@ -1,11 +1,9 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
+import { Icon, type IconName } from "../../components/icon";
 import {
-  Empty,
   Notice,
   PageHeader,
-  Row,
-  Rows,
-  Section,
   Status,
   TechDetails,
   type Tone,
@@ -13,7 +11,7 @@ import {
 import { akp } from "../../../lib/api";
 import { describeFinding } from "../../../lib/findings";
 import { jobState, waitsForPerson } from "../../../lib/job-state";
-import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import { codeLabel, dateTimeLabel, relativeTime } from "../../../lib/labels";
 
 interface HealthResponse {
   status: string;
@@ -163,6 +161,18 @@ const ADAPTER_STATUS: Record<string, [string, Tone]> = {
   DISABLED: ["Apagado", "quiet"],
 };
 
+/** Something to resolve, whatever part of the system it comes from. */
+type Item = {
+  key: string;
+  icon: IconName;
+  title: string;
+  status: ReactNode;
+  summary: string | null;
+  meta: string[];
+  href?: string;
+  action?: string;
+};
+
 const count = (total: number, one: string, many: string) =>
   `${total} ${total === 1 ? one : many}`;
 
@@ -234,9 +244,114 @@ export default async function HealthPage() {
     connectors.length +
     (quarantined ? 1 : 0);
   const adapters = health.providers?.adapters ?? [];
+  const attention: Item[] = [
+    ...down.map((service): Item => ({
+      key: service.name,
+      icon: "health",
+      title: `${service.name}: no responde`,
+      status: <Status tone="critical">Interrumpido</Status>,
+      summary: service.impact,
+      meta: service.code ? [`Respuesta HTTP ${service.code}`] : [],
+    })),
+    ...outdated.map((index): Item => ({
+      key: index.vault_id,
+      icon: "base",
+      title: `${baseName(index.vault_id)}: búsqueda desactualizada`,
+      status: <Status tone="attention">Desactualizada</Status>,
+      summary: behind(index).length
+        ? `Los últimos cambios aprobados aún no están en la búsqueda por ${behind(index).join(", ")}.`
+        : "El último indexado no terminó bien.",
+      meta: [],
+      href: `/knowledge-bases/${index.vault_id}`,
+      action: "Ver la base",
+    })),
+    ...stuck.map((job): Item => {
+      const state = jobState(job.state);
+      return {
+        key: job.id,
+        icon: "processing",
+        title: `Un documento no avanza en ${baseName(job.vault_id)}`,
+        status: <Status tone={state.tone}>{state.label}</Status>,
+        summary: null,
+        meta: [
+          `Intento ${job.attempts} de ${job.max_attempts}.`,
+          `Última señal el ${dateTimeLabel(job.updated_at)}.`,
+        ],
+        href: `/jobs/${job.id}`,
+        action: "Ver qué pasó",
+      };
+    }),
+    ...connectors.map((connector): Item => ({
+      key: connector.id,
+      icon: "connector",
+      title: `Conector ${connector.connector_key}`,
+      status: <Status tone="attention">Con avisos</Status>,
+      summary: `${
+        [
+          Number(connector.pending_events)
+            ? `${count(Number(connector.pending_events), "cambio", "cambios")} sin aplicar`
+            : null,
+          Number(connector.gap_events)
+            ? `${count(Number(connector.gap_events), "aviso perdido", "avisos perdidos")}`
+            : null,
+          Number(connector.uncertain_acl_objects)
+            ? `${count(Number(connector.uncertain_acl_objects), "elemento oculto", "elementos ocultos")} por permisos dudosos`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(", ") || "No está activo"
+      }.`,
+      meta: [
+        connector.last_event_at
+          ? `Último cambio aplicado el ${dateTimeLabel(connector.last_event_at)}.`
+          : "Todavía no ha aplicado ningún cambio.",
+      ],
+      href: `/admin/connectors?vaultId=${connector.vault_id}&ver=${connector.id}`,
+      action: "Ver conector",
+    })),
+    ...(quarantined
+      ? [
+          {
+            key: "quarantined",
+            icon: "alert" as const,
+            title: count(
+              quarantined,
+              "tarea interna apartada",
+              "tareas internas apartadas",
+            ),
+            status: <Status tone="critical">Apartada</Status>,
+            summary:
+              "Agotó sus reintentos. Quien opera el servidor debe revisarla.",
+            meta: [],
+          },
+        ]
+      : []),
+  ];
+  const [first, ...others] = attention;
+  const rest: Item[] = [
+    ...others,
+    ...(waiting.length
+      ? [
+          {
+            key: "waiting",
+            icon: "review" as const,
+            title: count(
+              waiting.length,
+              "documento espera revisión",
+              "documentos esperan revisión",
+            ),
+            status: <Status tone="quiet">No es un fallo</Status>,
+            summary:
+              "Se procesaron bien. Se publicarán cuando una persona los apruebe.",
+            meta: [],
+            href: "/reviews",
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <main>
+    <main className="admin-page health">
       <PageHeader
         title="Salud"
         description={
@@ -259,199 +374,119 @@ export default async function HealthPage() {
         }
       />
 
-      <Section
-        id="health-attention"
-        title="Qué necesita atención"
-        description="Ordenado por lo que más afecta a quien consulta."
-      >
-        {problems || waiting.length ? (
-          <Rows>
-            {down.map((service) => (
-              <Row
-                key={service.name}
-                title={`${service.name}: no responde`}
-                status={<Status tone="critical">Interrumpido</Status>}
-                summary={service.impact}
-                meta={[service.code ? `Respuesta HTTP ${service.code}` : null]}
-              />
-            ))}
-            {outdated.map((index) => (
-              <Row
-                key={index.vault_id}
-                title={
-                  <Link href={`/knowledge-bases/${index.vault_id}`}>
-                    {baseName(index.vault_id)}: búsqueda desactualizada
-                  </Link>
-                }
-                status={<Status tone="attention">Desactualizada</Status>}
-                summary={
-                  behind(index).length
-                    ? `Los últimos cambios aprobados aún no están en la búsqueda por ${behind(index).join(", ")}.`
-                    : "El último indexado no terminó bien."
-                }
-              />
-            ))}
-            {stuck.map((job) => {
-              const state = jobState(job.state);
-              return (
-                <Row
-                  key={job.id}
-                  title={
-                    <Link href={`/jobs/${job.id}`}>
-                      Un documento no avanza en {baseName(job.vault_id)}
-                    </Link>
-                  }
-                  status={<Status tone={state.tone}>{state.label}</Status>}
-                  meta={[
-                    `Intento ${job.attempts} de ${job.max_attempts}`,
-                    `Última señal el ${dateTimeLabel(job.updated_at)}`,
-                  ]}
-                  action={
-                    <Link className="button" href={`/jobs/${job.id}`}>
-                      Ver qué pasó
-                    </Link>
-                  }
-                />
-              );
-            })}
-            {connectors.map((connector) => (
-              <Row
-                key={connector.id}
-                title={
-                  <Link
-                    href={`/admin/connectors?vaultId=${connector.vault_id}`}
-                  >
-                    Conector {connector.connector_key}
-                  </Link>
-                }
-                status={<Status tone="attention">Con avisos</Status>}
-                summary={[
-                  Number(connector.pending_events)
-                    ? `${count(Number(connector.pending_events), "cambio", "cambios")} sin aplicar`
-                    : null,
-                  Number(connector.gap_events)
-                    ? `${count(Number(connector.gap_events), "aviso perdido", "avisos perdidos")}`
-                    : null,
-                  Number(connector.uncertain_acl_objects)
-                    ? `${count(Number(connector.uncertain_acl_objects), "elemento oculto", "elementos ocultos")} por permisos dudosos`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-                meta={[
-                  connector.last_event_at
-                    ? `Último cambio aplicado el ${dateTimeLabel(connector.last_event_at)}`
-                    : "Todavía no ha aplicado ningún cambio",
-                ]}
-                action={
-                  <Link
-                    className="button"
-                    href={`/admin/connectors?vaultId=${connector.vault_id}`}
-                  >
-                    Ver conector
-                  </Link>
-                }
-              />
-            ))}
-            {quarantined ? (
-              <Row
-                title={count(
-                  quarantined,
-                  "tarea interna apartada",
-                  "tareas internas apartadas",
-                )}
-                status={<Status tone="critical">Apartada</Status>}
-                summary="Agotó sus reintentos. Quien opera el servidor debe revisarla."
-              />
-            ) : null}
-            {waiting.length ? (
-              <Row
-                title={
-                  <Link href="/reviews">
-                    {count(
-                      waiting.length,
-                      "documento espera revisión",
-                      "documentos esperan revisión",
-                    )}
-                  </Link>
-                }
-                status={<Status tone="quiet">No es un fallo</Status>}
-                summary="Se procesaron bien. Se publicarán cuando una persona los apruebe."
-                action={
-                  <Link className="button" href="/reviews">
-                    Revisar
-                  </Link>
-                }
-              />
-            ) : null}
-          </Rows>
-        ) : (
-          <Empty>No hay nada que resolver ahora mismo.</Empty>
-        )}
-      </Section>
-
-      <div className="columns">
+      <dl className="strip" aria-label="Servicios">
+        {services.map((service) => (
+          <div key={service.name}>
+            <dt>{service.name}</dt>
+            <dd>
+              <Status tone={service.ok ? "ok" : "critical"}>
+                {service.ok ? "Responde" : "No responde"}
+              </Status>
+            </dd>
+          </div>
+        ))}
         <div>
-          <Section
-            id="health-bases"
-            title="Búsqueda por base"
-            description="Comprueba que lo aprobado y lo que se busca son la misma versión."
-          >
-            {health.indexes.length ? (
-              <Rows>
-                {health.indexes.map((index) => {
-                  const late = behind(index);
-                  const current = !late.length && index.status === "CONSISTENT";
-                  return (
-                    <Row
-                      key={index.vault_id}
-                      title={baseName(index.vault_id)}
-                      status={
-                        <Status tone={current ? "ok" : "attention"}>
-                          {current ? "Al día" : "Desactualizada"}
-                        </Status>
-                      }
-                      summary={
-                        index.vector_revision
-                          ? null
-                          : "Busca por palabras. La búsqueda por significado no está activada."
-                      }
-                      detail={
-                        <TechDetails
-                          summary="Versiones"
-                          items={[
-                            ["Documentos", index.corpus_revision],
-                            ["Palabras", index.lexical_revision],
-                            ["Significado", index.vector_revision],
-                            ["Relaciones", index.graph_revision],
-                            ["Contexto", index.context_pack_revision],
-                            ["Avisos", index.warnings?.join(", ")],
-                          ]}
-                        />
-                      }
-                    />
-                  );
-                })}
-              </Rows>
+          <dt>Tareas internas</dt>
+          <dd>
+            {queued("PENDING")} en cola, {retrying} reintentándose
+          </dd>
+        </div>
+        <div>
+          <dt>Telemetría</dt>
+          <dd>
+            {!health.observability?.enabled ? (
+              <Status tone="quiet">Apagada</Status>
+            ) : health.observability.started ? (
+              <Status tone="ok">Activa</Status>
             ) : (
-              <Empty>Todavía no hay ninguna base indexada.</Empty>
+              <Status tone="critical">No pudo arrancar</Status>
             )}
-          </Section>
+          </dd>
+        </div>
+      </dl>
 
-          <Section
-            id="health-quality"
-            title="Calidad del conocimiento"
-            action={<Link href="/admin/assurance">Ver todos</Link>}
-          >
+      <div className="home">
+        <div className="home-main">
+          {first ? (
+            <section className="lead" aria-labelledby="health-lead">
+              <p className="lead-kind">
+                Lo primero que resolver
+                {first.status}
+              </p>
+              <h2 id="health-lead">{first.title}</h2>
+              {first.summary ? <p>{first.summary}</p> : null}
+              {first.meta.length ? (
+                <p className="row-meta">
+                  {first.meta.map((fact) => (
+                    <span key={fact}>{fact}</span>
+                  ))}
+                </p>
+              ) : null}
+              {first.href ? (
+                <div className="lead-foot">
+                  <Link className="button-primary" href={first.href}>
+                    {first.action}
+                  </Link>
+                </div>
+              ) : null}
+            </section>
+          ) : (
+            <section className="lead" aria-labelledby="health-lead">
+              <h2 id="health-lead">No hay nada que resolver ahora mismo</h2>
+              <p>
+                Los servicios responden, la búsqueda está al día y no hay tareas
+                atascadas.
+              </p>
+            </section>
+          )}
+
+          {rest.length ? (
+            <section className="queue" aria-labelledby="health-rest">
+              <h2 id="health-rest">{first ? "Después" : "También"}</h2>
+              <ul>
+                {rest.map((item) => (
+                  <li key={item.key}>
+                    <Link href={item.href ?? "/admin/health"}>
+                      <Icon name={item.icon} size={18} />
+                      <span className="queue-text">
+                        <strong>{item.title}</strong>
+                        <span>
+                          {[item.summary, ...item.meta]
+                            .filter(Boolean)
+                            .join(" ")}
+                        </span>
+                      </span>
+                      {item.status}
+                      <span />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="queue" aria-labelledby="health-quality">
+            <h2 id="health-quality">
+              Calidad del conocimiento{" "}
+              <Link href="/admin/assurance">Ver todos</Link>
+            </h2>
             {urgent.length ? (
-              <Rows>
+              <ul>
                 {urgent.slice(0, 5).map((finding) => {
                   const about = describeFinding(finding.code, finding.summary);
                   return (
-                    <Row
-                      key={finding.id}
-                      title={about.title}
-                      status={
+                    <li key={finding.id}>
+                      <Link
+                        href={`/admin/assurance?vaultId=${finding.vault_id}&ver=${finding.id}`}
+                      >
+                        <Icon name="quality" size={18} />
+                        <span className="queue-text">
+                          <strong>
+                            {about.title}
+                            {cases(finding) > 1 ? ` (${cases(finding)})` : ""}
+                          </strong>
+                          <span>{about.impact}</span>
+                        </span>
                         <Status
                           tone={
                             finding.severity === "CRITICAL"
@@ -461,81 +496,95 @@ export default async function HealthPage() {
                         >
                           Gravedad {codeLabel(finding.severity).toLowerCase()}
                         </Status>
-                      }
-                      summary={about.impact}
-                      meta={[
-                        baseName(finding.vault_id),
-                        cases(finding) > 1 ? `${cases(finding)} casos` : null,
-                        `Visto el ${dateTimeLabel(finding.last_seen_at)}`,
-                      ]}
-                    />
+                        <time dateTime={finding.last_seen_at}>
+                          {relativeTime(finding.last_seen_at)}
+                        </time>
+                      </Link>
+                    </li>
                   );
                 })}
-              </Rows>
+              </ul>
             ) : (
-              <Empty>No hay hallazgos de gravedad alta.</Empty>
+              <p className="muted">No hay hallazgos de gravedad alta.</p>
             )}
-          </Section>
+          </section>
         </div>
 
-        <div>
-          <Section id="health-services" title="Servicios">
-            <dl className="facts">
-              {services.map((service) => (
-                <div key={service.name} style={{ display: "contents" }}>
-                  <dt>{service.name}</dt>
-                  <dd>
-                    <Status tone={service.ok ? "ok" : "critical"}>
-                      {service.ok ? "Responde" : "No responde"}
+        <aside className="home-side" aria-label="Búsqueda y lectores">
+          <section aria-labelledby="health-bases">
+            <h2 id="health-bases">Búsqueda por base</h2>
+            {health.indexes.length ? (
+              health.indexes.map((index) => {
+                const late = behind(index);
+                const current = !late.length && index.status === "CONSISTENT";
+                return (
+                  <div className="health-item" key={index.vault_id}>
+                    <strong>{baseName(index.vault_id)}</strong>
+                    <Status tone={current ? "ok" : "attention"}>
+                      {current ? "Al día" : "Desactualizada"}
                     </Status>
-                  </dd>
-                </div>
-              ))}
-              <dt>Tareas internas</dt>
-              <dd>
-                {queued("PENDING")} en cola, {retrying} reintentándose
-              </dd>
-              <dt>Telemetría</dt>
-              <dd>
-                {!health.observability?.enabled ? (
-                  <Status tone="quiet">Apagada</Status>
-                ) : health.observability.started ? (
-                  <Status tone="ok">Activa</Status>
-                ) : (
-                  <Status tone="critical">No pudo arrancar</Status>
-                )}
-              </dd>
-              <dt>Copias de seguridad</dt>
-              <dd>Esta página no sabe cuándo fue la última.</dd>
-            </dl>
-          </Section>
-
-          <Section id="health-readers" title="Lectores de documentos">
-            {adapters.length ? (
-              <Rows>
-                {adapters.map((adapter, index) => {
-                  const [label, tone] = ADAPTER_STATUS[
-                    adapter.status ?? ""
-                  ] ?? [adapter.status ?? "Sin datos", "quiet" as Tone];
-                  return (
-                    <Row
-                      key={`${adapter.adapter}-${index}`}
-                      title={adapter.adapter ?? "Sin nombre"}
-                      status={<Status tone={tone}>{label}</Status>}
-                      meta={[
-                        adapter.local ? "En este equipo" : "Servicio externo",
-                        adapter.ocr ? "Lee escaneados" : null,
-                        adapter.transcription ? "Transcribe audio" : null,
+                    {index.vector_revision ? null : (
+                      <p>
+                        Busca por palabras. La búsqueda por significado no está
+                        activada.
+                      </p>
+                    )}
+                    <TechDetails
+                      summary="Versiones"
+                      items={[
+                        ["Documentos", index.corpus_revision],
+                        ["Palabras", index.lexical_revision],
+                        ["Significado", index.vector_revision],
+                        ["Relaciones", index.graph_revision],
+                        ["Contexto", index.context_pack_revision],
+                        ["Avisos", index.warnings?.join(", ")],
                       ]}
                     />
-                  );
-                })}
-              </Rows>
+                  </div>
+                );
+              })
             ) : (
-              <Empty>El lector no informó de sus capacidades.</Empty>
+              <p className="muted">Todavía no hay ninguna base indexada.</p>
             )}
-          </Section>
-        </div>
+          </section>
+
+          <section aria-labelledby="health-readers">
+            <h2 id="health-readers">Lectores de documentos</h2>
+            {adapters.length ? (
+              adapters.map((adapter, index) => {
+                const [label, tone] = ADAPTER_STATUS[adapter.status ?? ""] ?? [
+                  adapter.status ?? "Sin datos",
+                  "quiet" as Tone,
+                ];
+                return (
+                  <div
+                    className="health-item"
+                    key={`${adapter.adapter}-${index}`}
+                  >
+                    <strong>{adapter.adapter ?? "Sin nombre"}</strong>
+                    <Status tone={tone}>{label}</Status>
+                    <p>
+                      {[
+                        adapter.local ? "En este equipo" : "Servicio externo",
+                        adapter.ocr ? "lee escaneados" : null,
+                        adapter.transcription ? "transcribe audio" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="muted">El lector no informó de sus capacidades.</p>
+            )}
+          </section>
+
+          <section aria-labelledby="health-backups">
+            <h2 id="health-backups">Copias de seguridad</h2>
+            <p className="muted">Esta página no sabe cuándo fue la última.</p>
+          </section>
+        </aside>
       </div>
 
       {health.observability?.lastError ? (
@@ -544,11 +593,8 @@ export default async function HealthPage() {
         </Notice>
       ) : null}
 
-      <Section
-        id="health-tech"
-        title="Diagnóstico"
-        description="Para quien opera el servidor."
-      >
+      <footer className="page-reference">
+        <span>Para quien opera el servidor:</span>
         <TechDetails summary="Uso de proveedores">
           <p className="muted">
             La API cuenta desde{" "}
@@ -618,7 +664,7 @@ export default async function HealthPage() {
         <TechDetails summary="Estado completo (JSON)">
           <pre>{JSON.stringify(health, null, 2)}</pre>
         </TechDetails>
-      </Section>
+      </footer>
     </main>
   );
 }

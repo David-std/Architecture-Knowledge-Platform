@@ -1,24 +1,15 @@
 import Link from "next/link";
-import {
-  Empty,
-  PageHeader,
-  Row,
-  Rows,
-  Section,
-  Status,
-  TechDetails,
-} from "../components/ui";
+import { Empty, PageHeader, Status } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
 import { jobState, waitsForPerson } from "../../lib/job-state";
 import {
   isFinished,
   jobFailure,
-  jobNextStep,
   jobTitle,
   lastSignal,
 } from "../../lib/job-view";
 import { dateText } from "../../lib/knowledge-words";
-import { dateTimeLabel } from "../../lib/labels";
+import { dateTimeLabel, relativeTime } from "../../lib/labels";
 
 interface JobRow {
   id: string;
@@ -42,8 +33,6 @@ interface JobDetail {
 /** Jobs whose document and problem are read one by one; the list has neither. */
 const DETAILED = 25;
 
-const NEEDS_YOU = new Set(["REVIEW_REQUIRED", "FAILED", "QUARANTINED"]);
-
 export default async function JobsPage() {
   const { jobs } = await akp<{ jobs: JobRow[] }>("/v1/ingest");
   const details = new Map(
@@ -61,16 +50,35 @@ export default async function JobsPage() {
         ),
     ),
   );
-  const row = (job: JobRow) => (
-    <JobItem key={job.id} job={job} detail={details.get(job.id) ?? null} />
-  );
-  const needsYou = jobs.filter((job) => NEEDS_YOU.has(job.state));
-  const running = jobs.filter(
-    (job) => !NEEDS_YOU.has(job.state) && !isFinished(job),
-  );
-  const finished = jobs.filter(
-    (job) => !NEEDS_YOU.has(job.state) && isFinished(job),
-  );
+  const groups = [
+    {
+      id: "jobs-problem",
+      title: "Con un problema",
+      jobs: jobs.filter((job) => ["FAILED", "QUARANTINED"].includes(job.state)),
+    },
+    {
+      id: "jobs-review",
+      title: "Esperan revisión",
+      note: "Ya se leyeron y su propuesta está lista: no están atascados.",
+      jobs: jobs.filter((job) => waitsForPerson(job.state)),
+    },
+    {
+      id: "jobs-running",
+      title: "En curso",
+      note: "Avanzan solos.",
+      jobs: jobs.filter(
+        (job) => !waitsForPerson(job.state) && !isFinished(job),
+      ),
+    },
+    {
+      id: "jobs-finished",
+      title: "Terminados",
+      jobs: jobs.filter(
+        (job) =>
+          isFinished(job) && !["FAILED", "QUARANTINED"].includes(job.state),
+      ),
+    },
+  ].filter((group) => group.jobs.length);
   return (
     <main>
       <PageHeader
@@ -84,30 +92,36 @@ export default async function JobsPage() {
       />
       {jobs.length ? (
         <>
-          <Section
-            id="jobs-needs"
-            title={`Necesitan a alguien (${needsYou.length})`}
-            description="Esperan una revisión o tuvieron un problema."
-          >
-            {needsYou.length ? (
-              <Rows>{needsYou.map(row)}</Rows>
-            ) : (
-              <Empty>Ningún documento espera nada de ti.</Empty>
-            )}
-          </Section>
-          {running.length ? (
-            <Section id="jobs-running" title={`En curso (${running.length})`}>
-              <Rows>{running.map(row)}</Rows>
-            </Section>
-          ) : null}
-          {finished.length ? (
-            <Section
-              id="jobs-finished"
-              title={`Terminados (${finished.length})`}
-            >
-              <Rows>{finished.map(row)}</Rows>
-            </Section>
-          ) : null}
+          <table className="stack-table jobs">
+            <thead>
+              <tr>
+                <th>Documento</th>
+                <th>Etapa</th>
+                <th className="is-number">Añadido</th>
+                <th className="is-number">Última actividad</th>
+                <th>
+                  <span className="visually-hidden">Acción</span>
+                </th>
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group.id} aria-labelledby={group.id}>
+                <tr className="table-group">
+                  <th colSpan={5} scope="rowgroup" id={group.id}>
+                    {group.title} <span>{group.jobs.length}</span>
+                    {group.note ? <small>{group.note}</small> : null}
+                  </th>
+                </tr>
+                {group.jobs.map((job) => (
+                  <JobItem
+                    key={job.id}
+                    job={job}
+                    detail={details.get(job.id) ?? null}
+                  />
+                ))}
+              </tbody>
+            ))}
+          </table>
           {jobs.length >= 100 ? (
             <p className="muted">Se muestran los 100 más recientes.</p>
           ) : null}
@@ -140,42 +154,39 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
     title ?? (detail ? "Documento sin título registrado" : `Trabajo ${job.id}`);
   const href = `/jobs/${encodeURIComponent(job.id)}`;
   return (
-    <Row
-      title={<Link href={href}>{name}</Link>}
-      status={<Status tone={state.tone}>{state.label}</Status>}
-      summary={
-        failure?.message
-          ? `Problema: ${failure.message}`
-          : waitsForPerson(job.state)
-            ? "Ya se leyó y su propuesta está lista. No está atascado."
-            : isFinished(job)
-              ? null
-              : jobNextStep(job.state, cancelled)
-      }
-      meta={[
-        added ? `Añadido el ${dateTimeLabel(added)}` : null,
-        signal ? `Última actividad el ${dateTimeLabel(signal)}` : null,
-        job.attempts > 0
-          ? `${job.attempts} de ${job.max_attempts} intentos fallidos`
-          : null,
-      ]}
-      detail={
-        <TechDetails
-          items={[
-            ["Trabajo", job.id],
-            ["Estado", job.state],
-            ["Código del problema", failure?.code],
-          ]}
-        />
-      }
-      action={
-        waitsForPerson(job.state) && typeof review === "string" ? (
+    <tr>
+      <td data-label="Documento">
+        <Link className="cell-title" href={href}>
+          {name}
+        </Link>
+        {failure ? (
+          <span className="cell-support is-problem">
+            {failure.message ?? "No quedó registrado el motivo."}
+          </span>
+        ) : null}
+      </td>
+      <td data-label="Etapa">
+        <Status tone={state.tone}>{state.label}</Status>
+        {job.attempts > 0 ? (
+          <span className="cell-support">
+            {job.attempts} de {job.max_attempts} intentos fallidos
+          </span>
+        ) : null}
+      </td>
+      <td className="is-number" data-label="Añadido">
+        <When value={added} />
+      </td>
+      <td className="is-number" data-label="Última actividad">
+        <When value={signal} />
+      </td>
+      <td className="is-action">
+        {waitsForPerson(job.state) && typeof review === "string" ? (
           <Link
-            className="button-primary"
+            className="button"
             href={`/reviews/${encodeURIComponent(review)}`}
             aria-label={`Revisar la propuesta de ${name}`}
           >
-            Revisar la propuesta
+            Revisar
           </Link>
         ) : (
           <Link
@@ -185,8 +196,18 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
           >
             Ver
           </Link>
-        )
-      }
-    />
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function When({ value }: { value: string | null }) {
+  return value ? (
+    <time dateTime={value} title={dateTimeLabel(value)}>
+      hace {relativeTime(value)}
+    </time>
+  ) : (
+    "—"
   );
 }

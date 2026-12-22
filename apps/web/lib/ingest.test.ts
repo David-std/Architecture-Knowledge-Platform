@@ -54,6 +54,19 @@ describe("artifactFragments", () => {
     });
   });
 
+  it("puts each heading before its own text when lines are known", () => {
+    const at = (text: string, start_line: number) => ({
+      text,
+      locator: { start_line },
+    });
+    expect(
+      artifactFragments({
+        headings: [at("Title", 1), at("Context", 5)],
+        paragraphs: [at("Status", 3), at("Why", 7)],
+      }).map((item) => item.text),
+    ).toEqual(["Title", "Status", "Context", "Why"]);
+  });
+
   it("reads only positive integer pages", () => {
     expect(locatorPage({ page: 3 })).toBe(3);
     expect(locatorPage({ page: 0 })).toBeNull();
