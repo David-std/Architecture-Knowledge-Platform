@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createWriteStream } from "node:fs";
+import { createServer } from "node:http";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -825,8 +826,160 @@ function textLayerPdf(marker) {
   return Buffer.from(body, "latin1");
 }
 
+/**
+ * A one-page PDF whose only content is a JPEG scan: no text layer, so the
+ * extractor has to read it with OCR. The comment makes the bytes new on
+ * every run even when the rendered words repeat.
+ */
+function scannedPdf(jpeg, width, height, marker) {
+  const parts = [];
+  const offsets = [];
+  let length = 0;
+  const push = (chunk) => {
+    const buffer =
+      typeof chunk === "string" ? Buffer.from(chunk, "latin1") : chunk;
+    parts.push(buffer);
+    length += buffer.length;
+  };
+  const content = "q 612 0 0 792 0 0 cm /Scan Do Q";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+      "/Resources << /XObject << /Scan 5 0 R >> >> /Contents 4 0 R >>",
+    "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream",
+    null,
+  ];
+  push("%PDF-1.4\n% scan " + marker + "\n");
+  objects.forEach((object, index) => {
+    offsets.push(length);
+    push(index + 1 + " 0 obj\n");
+    if (object === null) {
+      push(
+        "<< /Type /XObject /Subtype /Image /Width " +
+          width +
+          " /Height " +
+          height +
+          " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode " +
+          "/Length " +
+          jpeg.length +
+          " >>\nstream\n",
+      );
+      push(jpeg);
+      push("\nendstream");
+    } else {
+      push(object);
+    }
+    push("\nendobj\n");
+  });
+  const xref = length;
+  let trailer = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets)
+    trailer += String(offset).padStart(10, "0") + " 00000 n \n";
+  trailer +=
+    "trailer\n<< /Size " +
+    (objects.length + 1) +
+    " /Root 1 0 R >>\nstartxref\n" +
+    xref +
+    "\n%%EOF\n";
+  push(trailer);
+  return Buffer.concat(parts);
+}
+
+/** Plain words OCR reads reliably; a few of them make a page's text unique. */
+const SCAN_WORDS = [
+  "harbor",
+  "lantern",
+  "meadow",
+  "copper",
+  "orchard",
+  "granite",
+  "timber",
+  "canyon",
+  "harvest",
+  "maple",
+  "summit",
+  "willow",
+];
+
+/**
+ * The local model for the document classifier role. With
+ * AKP_BROWSER_E2E_CLASSIFIER_MODEL set, a model installed on the private
+ * Ollama at 127.0.0.1:11439 classifies the document. Without it, a stand-in
+ * Ollama endpoint on the same address answers with the profile's decision
+ * kind and a sentence copied from the document, so the worker's pass,
+ * evidence location, storage and the source page still run for real.
+ */
+async function classifierModel() {
+  const baseUrl = "http://127.0.0.1:11439";
+  const requested = process.env.AKP_BROWSER_E2E_CLASSIFIER_MODEL;
+  if (requested) {
+    const tags = await (
+      await fetch(baseUrl + "/api/tags", { signal: AbortSignal.timeout(5000) })
+    ).json();
+    const installed = tags.models?.find(
+      (entry) => entry.name === requested || entry.model === requested,
+    );
+    assert.ok(
+      installed?.digest,
+      "classifier model not installed: " + requested,
+    );
+    return {
+      model: requested,
+      modelDigest: installed.digest,
+      baseUrl,
+      standIn: false,
+      close: async () => undefined,
+    };
+  }
+  const model = "browser-e2e-classifier:latest";
+  const modelDigest = sha256(model);
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/api/tags") {
+      response.end(
+        JSON.stringify({
+          models: [{ name: model, model, digest: modelDigest }],
+        }),
+      );
+      return;
+    }
+    const body = JSON.parse(raw || "{}");
+    const system =
+      body.messages?.find((m) => m.role === "system")?.content ?? "";
+    const user = body.messages?.find((m) => m.role === "user")?.content ?? "";
+    const document = user.split("<<<\n")[1]?.split("\n>>>")[0] ?? "";
+    const sentence = document
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => /^We will /u.test(line));
+    const labels =
+      /^- decision: /mu.test(system) && sentence
+        ? [{ kind: "decision", confidence: 0.91, evidence: sentence }]
+        : [];
+    response.end(
+      JSON.stringify({
+        message: { content: JSON.stringify({ labels, language: "en" }) },
+      }),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(11439, "127.0.0.1", resolve);
+  });
+  return {
+    model,
+    modelDigest,
+    baseUrl,
+    standIn: true,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
 /** One bounded worker drain; returns its JSON report line and raw output. */
-function drainWorker(deadlineMs) {
+function drainWorker(deadlineMs, env = {}, timeout = 180_000) {
   const drain = spawnSync("pnpm", ["--filter", "@akp/worker", "start"], {
     cwd: ROOT,
     env: {
@@ -835,9 +988,10 @@ function drainWorker(deadlineMs) {
       AKP_WORKER_DRAIN: "true",
       AKP_WORKER_DRAIN_DEADLINE_MS: String(deadlineMs),
       AKP_MANAGED_REPO: MANAGED_REPO,
+      ...env,
     },
     encoding: "utf8",
-    timeout: 180_000,
+    timeout,
     shell: process.platform === "win32",
   });
   const output = (drain.stdout ?? "") + "\n" + (drain.stderr ?? "");
@@ -875,8 +1029,11 @@ async function browserStep(t, name, pages, fn, { timeout = 45_000 } = {}) {
     const started = Date.now();
     console.log(`[browser-e2e] START ${name}`);
     try {
-      await fn();
-      record(name, "PASSED", { durationMs: Date.now() - started });
+      const details = await fn();
+      record(name, "PASSED", {
+        durationMs: Date.now() - started,
+        ...(details ?? {}),
+      });
       // Every passing step leaves a screenshot of what the operator saw.
       await screenshot(pages.admin, name + "-admin");
       console.log(`[browser-e2e] PASS ${name}`);
@@ -893,7 +1050,7 @@ async function browserStep(t, name, pages, fn, { timeout = 45_000 } = {}) {
   });
 }
 
-test("critical browser workflows", { timeout: 420_000 }, async (t) => {
+test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
   await mkdir(REPORT_DIR, { recursive: true });
   const db = new Client({ connectionString: DATABASE_URL });
   let browser;
@@ -1917,6 +2074,270 @@ test("critical browser workflows", { timeout: 420_000 }, async (t) => {
       { timeout: 120_000 },
     );
 
+    // Uploads one file through the console's upload panel, as an operator.
+    const uploadThroughConsole = async (name, mimeType, buffer) => {
+      await adminPage.goto(
+        ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+      );
+      const upload = adminPage.getByRole("region", {
+        name: "Subir documentos",
+      });
+      const [chooser] = await Promise.all([
+        adminPage.waitForEvent("filechooser"),
+        upload.getByRole("button", { name: "Elegir archivos" }).click(),
+      ]);
+      await chooser.setFiles({ name, mimeType, buffer });
+      await upload
+        .locator("li", { hasText: name })
+        .getByText("En cola de procesamiento")
+        .waitFor();
+    };
+
+    await browserStep(
+      t,
+      "J1 scanned PDF is read by OCR and its passage highlighted on its page",
+      pages,
+      async () => {
+        // A page rendered to a JPEG and wrapped in a PDF with no text layer.
+        const marker = randomUUID().slice(0, 8);
+        const words = [...SCAN_WORDS]
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 3);
+        const scanPage = await browser.newPage({
+          viewport: { width: 1224, height: 1584 },
+        });
+        await scanPage.setContent(
+          '<body style="margin:144px;font:44px Georgia,serif;color:#111">' +
+            "<p>Scanned retry policy</p>" +
+            "<p>Deliveries wait for the " +
+            words.join(" ") +
+            " window.</p></body>",
+        );
+        const jpeg = await scanPage.screenshot({ type: "jpeg", quality: 92 });
+        await scanPage.close();
+        const pdf = scannedPdf(jpeg, 1224, 1584, marker);
+        const fileName = "browser-scan-" + marker + ".pdf";
+        await uploadThroughConsole(fileName, "application/pdf", pdf);
+
+        const { output } = drainWorker(120_000, {}, 300_000);
+        const extracted = await db.query(
+          "select s.id,a.extractor from sources s join source_artifacts a " +
+            "on a.source_id=s.id and a.kind='document-artifact' " +
+            "where s.vault_id=$1 and s.sha256=$2 limit 1",
+          [fixture.vaultId, sha256Bytes(pdf)],
+        );
+        const sourceId = extracted.rows[0]?.id;
+        assert.ok(sourceId, "extracted scan: " + output.slice(-3000));
+
+        await adminPage.goto(ADMIN_WEB + "/sources/" + sourceId);
+        // The extraction names the adapter that read the scan.
+        await adminPage
+          .getByRole("heading", {
+            level: 3,
+            name: new RegExp(extracted.rows[0].extractor),
+          })
+          .waitFor();
+        const fragments = adminPage.getByRole("region", {
+          name: "Fragmentos extraídos",
+        });
+        const located = fragments.getByRole("button", {
+          name: new RegExp("p\\. 1 · región marcada.*" + words.join(" ")),
+        });
+        await located.waitFor();
+        await located.click();
+        const region = adminPage.locator("figure.source-region");
+        await region.waitFor();
+        assert.ok((await region.locator(".source-region-box").count()) >= 1);
+        assert.match(
+          await region.locator("figcaption").innerText(),
+          /Resaltado en la página 1/u,
+        );
+        const image = region.getByRole("img", {
+          name: "Página 1 del original",
+        });
+        await adminPage.waitForFunction(
+          (element) => element.complete && element.naturalWidth > 0,
+          await image.elementHandle(),
+          { timeout: 20_000 },
+        );
+        const box = await region
+          .locator(".source-region-box")
+          .last()
+          .boundingBox();
+        const page = await image.boundingBox();
+        assert.ok(box && page, "region and page are laid out");
+        // The words sit 144 px from the left of a 1224 px wide scan.
+        assert.ok(
+          Math.abs((box.x - page.x) / page.width - 144 / 1224) < 0.03,
+          "box starts at the scanned text's left margin",
+        );
+        return { extractor: extracted.rows[0].extractor };
+      },
+      { timeout: 360_000 },
+    );
+
+    await browserStep(
+      t,
+      "J1 uploaded document receives a kind proposal from the configured classifier",
+      pages,
+      async () => {
+        const classifier = await classifierModel();
+        const rolePath =
+          "/v1/spaces/" + SPACE_ID + "/model-roles/DOCUMENT_CLASSIFIER";
+        try {
+          await apiJson(rolePath, {
+            method: "PUT",
+            body: {
+              providerKind: "OLLAMA_LOCAL",
+              model: classifier.model,
+              modelDigest: classifier.modelDigest,
+              baseUrl: classifier.baseUrl,
+              timeoutMs: 300_000,
+            },
+          });
+          const marker = randomUUID().slice(0, 8);
+          const decision =
+            "We will queue outbound webhooks in PostgreSQL and retry them " +
+            "with exponential backoff.";
+          const markdown =
+            "# Decision " +
+            marker +
+            ": queue outbound webhooks in PostgreSQL\n\n" +
+            "Status: accepted\n\n" +
+            "## Context\n\n" +
+            "Webhook deliveries are lost when a receiver is down, and the " +
+            "team has no broker to operate.\n\n" +
+            "## Decision\n\n" +
+            decision +
+            "\n\n## Consequences\n\n" +
+            "Deliveries survive restarts; the database carries the queue load.\n";
+          const fileName = "browser-decision-" + marker + ".md";
+          await uploadThroughConsole(
+            fileName,
+            "text/markdown",
+            Buffer.from(markdown, "utf8"),
+          );
+          const { output } = drainWorker(
+            120_000,
+            { AKP_SOURCE_ANALYSIS_RUN_ONCE: "true" },
+            classifier.standIn ? 180_000 : 600_000,
+          );
+          const stored = await db.query(
+            "select s.id,c.outcome,c.model,c.selected from sources s " +
+              "join source_classifications c on c.source_id=s.id " +
+              "where s.vault_id=$1 and s.sha256=$2 " +
+              "order by c.classified_at desc limit 1",
+            [fixture.vaultId, sha256Bytes(Buffer.from(markdown, "utf8"))],
+          );
+          const proposal = stored.rows[0];
+          assert.ok(proposal, "classified source: " + output.slice(-3000));
+          assert.equal(proposal.model, classifier.model);
+          assert.equal(proposal.outcome, "CLASSIFIED");
+          assert.ok(proposal.selected.includes("decision"), proposal.selected);
+
+          await adminPage.goto(ADMIN_WEB + "/sources/" + proposal.id);
+          const panel = adminPage.locator("#clasificacion");
+          await panel.waitFor();
+          const panelText = await panel.innerText();
+          assert.match(panelText, /Propuesto, pendiente de revisión/u);
+          assert.match(panelText, /decision \d+ %/u);
+          assert.ok(panelText.includes(classifier.model), panelText);
+          // The label's passage is a verbatim quote from the uploaded file.
+          const quote = await panel.locator("q").first().innerText();
+          assert.ok(quote.length > 10 && markdown.includes(quote), quote);
+          return {
+            classifierModel: classifier.model,
+            classifierStandIn: classifier.standIn,
+            selected: proposal.selected,
+          };
+        } finally {
+          await apiJson(rolePath, { method: "DELETE" }).catch(() => undefined);
+          await classifier.close();
+        }
+      },
+      { timeout: 720_000 },
+    );
+
+    await browserStep(
+      t,
+      "team policies show both self-approval rules and save a decision",
+      pages,
+      async () => {
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/admin/team-policies?vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        const reviews = adminPage.getByRole("region", { name: "Revisiones" });
+        const card = (label) =>
+          reviews.locator(".card", {
+            has: adminPage.getByText(label, { exact: true }),
+          });
+        const agentSelf = card(
+          "Un agente aprueba propuestas de su propio lado",
+        );
+        const personSelf = card("Una persona aprueba sus propias propuestas");
+        await agentSelf.waitFor();
+        await personSelf.waitFor();
+        assert.match(await agentSelf.innerText(), /ADVERTENCIA/u);
+        assert.match(
+          await personSelf.innerText(),
+          /Ajuste actual: Permitir \(por defecto\)/u,
+        );
+        assert.match(
+          await personSelf.getByRole("note").innerText(),
+          /Antes de denegarla/u,
+        );
+        await personSelf.getByLabel("Decisión").first().selectOption("DENY");
+        await personSelf
+          .getByRole("button", { name: "Guardar" })
+          .first()
+          .click();
+        await adminPage.waitForURL(/result=/u);
+        const saved = card("Una persona aprueba sus propias propuestas");
+        assert.match(await saved.innerText(), /Ajuste actual: Denegar/u);
+        await saved
+          .getByRole("button", { name: "Volver al valor por defecto" })
+          .click();
+        await card("Una persona aprueba sus propias propuestas")
+          .getByText(/Ajuste actual: Permitir \(por defecto\)/u)
+          .waitFor();
+      },
+    );
+
+    await browserStep(
+      t,
+      "the header fits a 320 px screen and the menu button is named by its text",
+      pages,
+      async () => {
+        const narrow = await adminPage.context().newPage();
+        try {
+          await narrow.setViewportSize({ width: 320, height: 640 });
+          for (const route of ["/", "/reviews", "/admin/team-policies"]) {
+            await narrow.goto(ADMIN_WEB + route);
+            await narrow.waitForLoadState("networkidle");
+            const overflow = await narrow.evaluate(() => {
+              const header = document.querySelector(".app-header");
+              return {
+                page:
+                  document.documentElement.scrollWidth -
+                  document.documentElement.clientWidth,
+                header: header ? header.scrollWidth - header.clientWidth : 0,
+              };
+            });
+            assert.deepEqual(overflow, { page: 0, header: 0 }, route);
+          }
+          const menu = narrow.getByRole("button", { name: "Menú" });
+          await menu.click();
+          await narrow
+            .getByRole("dialog", { name: "Navegación" })
+            .waitFor({ state: "visible" });
+        } finally {
+          await narrow.close();
+        }
+      },
+    );
+
     await browserStep(
       t,
       "J4 operator revokes an agent in the Web and its token stops working",
@@ -2020,6 +2441,7 @@ test("critical browser workflows", { timeout: 420_000 }, async (t) => {
           "/admin/models",
           "/admin/connectors",
           "/admin/assurance",
+          "/admin/team-policies?vaultId=" + fixture.vaultId,
         ];
         const report = [];
         for (const route of operatorPages) {
