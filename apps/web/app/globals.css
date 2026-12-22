@@ -481,6 +481,16 @@
 
 /* Form button spacing */
 
+.info-tooltip-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin-left: 6px;
+  cursor: help;
+  vertical-align: middle;
+}
+
 .info-tooltip-icon {
   display: inline-flex;
   align-items: center;
