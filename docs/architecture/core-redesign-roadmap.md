@@ -193,6 +193,9 @@ Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md
 - [x] Browser steps for J3's promotion and the next session: an agent process records a finding and requests a promotion; the review page states that an agent proposed it, from which session and citing which findings; the operator approves it; the worker indexes the publication; a new session's search lists the published document.
 - [x] Keyboard-only walk-through beyond the skip link and the focus order axe checks: the J3 approval is done with Tab from the top of the review page to the reason, typing, Tab to "Aprobar y publicar" and Enter; the J1 upload panel is reached and operated with Tab and Space.
 - [x] Multimodal document preview: the source page shows the original beside its extracted fragments (PDFs open at a fragment's page, PNG/JPEG/WebP images inline, Markdown and plain text inline as unrendered text); other formats, such as DOCX, are offered as a download beside their fragments.
+- [x] A scanned document in the browser: the browser test uploads an image-only PDF through the console, the extractor reads it with Tesseract OCR, and the source page names the extractor and highlights the recognised passage on its page.
+- [x] A real classification in the browser: the browser test assigns the space's `DOCUMENT_CLASSIFIER` model, uploads a decision record, and the worker's own classification pass proposes its kind with a verbatim passage that the source page shows as pending review (a local Ollama model when one is named, else an Ollama-compatible stand-in).
+- [x] Team policies in the browser: both self-approval rules are shown with their warnings, a decision is saved and reset, and the header and menu fit a 320 px screen.
 
 ### W3 checklist (2026-12-03)
 
