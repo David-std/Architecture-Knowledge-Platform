@@ -86,8 +86,7 @@ export default async function GraphPage({
       {invalidDate ? (
         <Notice tone="attention" role="alert">
           <p>
-            La fecha «{asOf}» no se entiende. Escríbela como año, mes y día, por
-            ejemplo 2026-09-19.
+            La fecha «{asOf}» no se entiende. Elige el día en el calendario.
           </p>
         </Notice>
       ) : null}

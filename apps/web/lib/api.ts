@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
 
@@ -69,6 +69,25 @@ export async function akpOptional<T = Record<string, unknown>>(
 ): Promise<T | null> {
   const { response, body } = await requestAkp<T>(route, init);
   if (response.status === 403 || response.status === 404) return null;
+  if (!response.ok)
+    throw new Error(`AKP ${response.status}: ${JSON.stringify(body)}`);
+  return body;
+}
+
+/**
+ * Reads what a page is about. When it does not exist, or the person may not
+ * see it, the page says so; which of the two is never told apart.
+ */
+export async function akpPage<T = Record<string, unknown>>(
+  route: string,
+): Promise<T> {
+  const { response, body } = await requestAkp<T>(route);
+  const code = (body as { code?: unknown } | null)?.code;
+  if (
+    [403, 404].includes(response.status) ||
+    (response.status === 400 && code === "INVALID_IDENTIFIER")
+  )
+    notFound();
   if (!response.ok)
     throw new Error(`AKP ${response.status}: ${JSON.stringify(body)}`);
   return body;

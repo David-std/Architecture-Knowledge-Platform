@@ -48,7 +48,7 @@ export function RoleSection({
           title="Modelo local (Ollama)"
           note={
             role.role === "SOURCE_SCREENING"
-              ? "El texto no sale de este servidor. Medido en 60 documentos: un modelo local de 7B detectó 13 de 30 intentos; úsalo solo si la política exige procesar en local."
+              ? "El texto no sale de este servidor. Un modelo local pequeño puede pasar por alto muchos intentos: úsalo solo si la política exige procesar en local."
               : "El texto no sale de este servidor. El modelo queda fijado por su huella."
           }
           spaceId={spaceId}

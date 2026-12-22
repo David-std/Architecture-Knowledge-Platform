@@ -1,3 +1,4 @@
+import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
@@ -389,7 +390,11 @@ export default async function SearchPage({
     : [];
   const evidenceByDocument = new Map(evidenceEntries);
 
-  const limits = [...(packet?.gaps ?? []), ...(packet?.conflicts ?? [])];
+  const limits = [
+    ...new Set(
+      [...(packet?.gaps ?? []), ...(packet?.conflicts ?? [])].map(packetLimit),
+    ),
+  ];
   const reasoning = packet?.retrievalConfiguration?.reasoning;
 
   return (

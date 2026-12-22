@@ -2,7 +2,7 @@ import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader, Status } from "../../components/ui";
-import { akp } from "../../../lib/api";
+import { akp, akpPage } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { principalNamer } from "../../../lib/people";
 import { providersLabel } from "../../../lib/team-policies";
@@ -156,7 +156,9 @@ export default async function WorkObjectPage({
       akp<{ events: Activity[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/activity?objectRefId=${encodeURIComponent(id)}&limit=200`,
       ),
-      akp<SessionState>(`/v1/sessions/${encodeURIComponent(sessionId)}/state`),
+      akpPage<SessionState>(
+        `/v1/sessions/${encodeURIComponent(sessionId)}/state`,
+      ),
       akp<{ decisions: Decision[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/decisions?objectRefId=${encodeURIComponent(id)}`,
       ),

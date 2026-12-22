@@ -1852,6 +1852,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/icon.svg",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/ingest/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1928,6 +1933,11 @@
     },
     {
       "path": "apps/web/app/login/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/not-found.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2258,6 +2268,16 @@
     },
     {
       "path": "apps/web/lib/navigation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/packet-limits.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/packet-limits.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

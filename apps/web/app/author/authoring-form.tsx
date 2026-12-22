@@ -14,7 +14,10 @@ import {
 } from "../components/ui";
 import {
   AUTHOR_RECOVERY_STORAGE_KEY,
+  AUTHOR_SAVED_STORAGE_KEY,
   parseAuthorRecovery,
+  parseSavedDraft,
+  type SavedDraft,
   serializeAuthorRecovery,
 } from "./authoring-recovery";
 import {
@@ -52,7 +55,28 @@ function initialDraft(vault: Vault): AuthorDraftState {
   };
 }
 
+/** One document at a time; another one starts from a clean form. */
 export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
+  const [document, setDocument] = useState(0);
+  return (
+    <DocumentForm
+      key={document}
+      vaults={vaults}
+      onAnother={() => {
+        window.sessionStorage.removeItem(AUTHOR_SAVED_STORAGE_KEY);
+        setDocument((current) => current + 1);
+      }}
+    />
+  );
+}
+
+function DocumentForm({
+  vaults,
+  onAnother,
+}: {
+  vaults: Vault[];
+  onAnother: () => void;
+}) {
   const first = vaults[0]!;
   const [draft, setDraft] = useState<AuthorDraftState>(() =>
     initialDraft(first),
@@ -70,13 +94,23 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     INITIAL_ACTION_STATE,
   );
 
-  const locked =
-    saveState.phase === "SAVED" || submitState.phase === "SUBMITTED";
-  const activeReviewId =
-    submitState.reviewId ??
-    (saveState.phase === "SAVED" ? saveState.reviewId : undefined);
+  const [kept, setKept] = useState<SavedDraft | null>(null);
+  const saved =
+    saveState.phase === "SAVED" && saveState.reviewId
+      ? { reviewId: saveState.reviewId, headCommit: saveState.headCommit }
+      : kept;
+  const locked = Boolean(saved) || submitState.phase === "SUBMITTED";
+  const activeReviewId = submitState.reviewId ?? saved?.reviewId;
 
   useEffect(() => {
+    const before = parseSavedDraft(
+      window.sessionStorage.getItem(AUTHOR_SAVED_STORAGE_KEY),
+    );
+    if (before && vaults.some((vault) => vault.id === before.draft.vaultId)) {
+      setKept(before);
+      setDraft(before.draft);
+      return;
+    }
     const recovered = parseAuthorRecovery(
       window.localStorage.getItem(AUTHOR_RECOVERY_STORAGE_KEY),
     );
@@ -117,13 +151,27 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
   }, [draft, locked]);
 
   useEffect(() => {
-    if (saveState.phase !== "SAVED") return;
+    if (saveState.phase !== "SAVED" || !saveState.reviewId) return;
+    window.sessionStorage.setItem(
+      AUTHOR_SAVED_STORAGE_KEY,
+      JSON.stringify({
+        reviewId: saveState.reviewId,
+        ...(saveState.headCommit ? { headCommit: saveState.headCommit } : {}),
+        draft,
+      } satisfies SavedDraft),
+    );
     window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
     setRecoveredAt(null);
     setRecoveryNotice(
       "El borrador ya está guardado en la base; se borró la copia de este navegador.",
     );
-  }, [saveState.phase]);
+    // The form is locked once saved, so the draft no longer changes.
+  }, [saveState, draft]);
+
+  useEffect(() => {
+    if (submitState.phase === "SUBMITTED")
+      window.sessionStorage.removeItem(AUTHOR_SAVED_STORAGE_KEY);
+  }, [submitState.phase]);
 
   // The next step replaces the button that was pressed at the end of the form.
   useEffect(() => {
@@ -199,11 +247,14 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
               href={"/reviews/" + activeReviewId}
             >
               Abrir la revisión
-            </Link>
+            </Link>{" "}
+            <button type="button" onClick={onAnother}>
+              Escribir otro
+            </button>
             <TechDetails items={[["Revisión", activeReviewId]]} />
           </div>
         </Section>
-      ) : saveState.phase === "SAVED" && saveState.reviewId ? (
+      ) : saved ? (
         <Section
           id="author-saved"
           title="Borrador guardado"
@@ -211,15 +262,21 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
           action={<Authority kind="draft" label="Borrador sin enviar" />}
         >
           <div className="section-body">
-            <p>{saveState.message}</p>
-            <form action={submitAction}>
-              <input type="hidden" name="reviewId" value={saveState.reviewId} />
+            <p>
+              Falta enviarlo a revisión: no se publica hasta que alguien
+              autorizado lo apruebe.
+            </p>
+            <form action={submitAction} className="actions">
+              <input type="hidden" name="reviewId" value={saved.reviewId} />
               <button
                 type="submit"
                 className="button-primary"
                 disabled={submitting}
               >
                 {submitting ? "Enviando…" : "Enviar a revisión"}
+              </button>
+              <button type="button" onClick={onAnother} disabled={submitting}>
+                Dejarlo guardado y escribir otro
               </button>
             </form>
             {submitState.phase === "ERROR" ? (
@@ -230,8 +287,8 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
             ) : null}
             <TechDetails
               items={[
-                ["Revisión", saveState.reviewId],
-                ["Versión del borrador", saveState.headCommit],
+                ["Revisión", saved.reviewId],
+                ["Versión del borrador", saved.headCommit],
               ]}
             />
           </div>

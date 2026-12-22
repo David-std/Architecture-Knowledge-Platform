@@ -745,7 +745,7 @@ pre.is-wrapped {
   padding: 24px 0;
 }
 .admin-page .columns {
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 0 44px;
 }
 @media (max-width: 1180px) {

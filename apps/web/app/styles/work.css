@@ -7,7 +7,7 @@ p.section-body {
 /* Review: the proposed text on its own sheet, the decision in the margin. */
 .review-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   grid-template-areas:
     "change decision"
     "more decision";
@@ -105,7 +105,7 @@ p.section-body {
 .review-origin {
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--accent);
+  border-radius: 12px;
   background: var(--accent-light);
 }
 .review-origin h2 {
@@ -162,7 +162,7 @@ p.section-body {
 .proposal-text p,
 .proposal-text ul,
 .proposal-text ol {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: 0 0 var(--space-3);
   white-space: pre-line;
 }
@@ -186,10 +186,11 @@ p.section-body {
 }
 .proposal-text blockquote,
 .passage blockquote {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: 0 0 var(--space-3);
-  padding-left: var(--space-4);
-  border-left: 2px solid var(--border-strong);
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
   white-space: pre-line;
 }
 .proposal-text .proposal-page {
@@ -1050,7 +1051,7 @@ td .cell-note,
 /* Home: one thing first, then the queue; what is under way sits beside. */
 .home {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 44px;
   align-items: start;
   margin-top: 32px;

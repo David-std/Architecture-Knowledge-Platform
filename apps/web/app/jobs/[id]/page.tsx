@@ -8,7 +8,7 @@ import {
   Status,
   TechDetails,
 } from "../../components/ui";
-import { akp } from "../../../lib/api";
+import { akpPage } from "../../../lib/api";
 import { jobState, waitsForPerson } from "../../../lib/job-state";
 import {
   isFinished,
@@ -76,7 +76,7 @@ export default async function JobPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await akp<OperatorJobResponse>(
+  const result = await akpPage<OperatorJobResponse>(
     `/v1/operator/jobs/${encodeURIComponent(id)}`,
   );
   const { job, events, outbox } = result;

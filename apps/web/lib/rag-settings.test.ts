@@ -218,7 +218,13 @@ describe("profiles", () => {
   it("claims no measured effect for ordering by the Reader", () => {
     for (const id of PROFILE_IDS)
       expect(RAG_PROFILES[id].values.readerRankingMode).toBe("OFF");
-    expect(RAG_PROFILES.fast.latency).toBe("Sin medir.");
+  });
+
+  it("carries no times or scores: they would only be true of one machine", () => {
+    for (const id of PROFILE_IDS)
+      expect(
+        `${RAG_PROFILES[id].summary} ${RAG_PROFILES[id].cost}`,
+      ).not.toMatch(/\d/u);
   });
 });
 

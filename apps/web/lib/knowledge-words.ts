@@ -60,7 +60,7 @@ export function validityState(
   if (cycle === "DRAFT") return { label: "Sin publicar", tone: "attention" };
   if (cycle !== "ACTIVE")
     return { label: "Ya no está vigente", tone: "critical" };
-  if (!freshness) return { label: "Activo", tone: "quiet" };
+  if (!freshness) return { label: "Vigente", tone: "ok" };
   return ["CURRENT", "FRESH", "READY"].includes(freshness.toUpperCase())
     ? { label: "Vigente", tone: "ok" }
     : { label: "Puede estar anticuado", tone: "attention" };

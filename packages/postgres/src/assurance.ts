@@ -512,7 +512,8 @@ export async function transitionAssuranceFindingStatus(
         input.findingId,
         input.spaceId,
         input.vaultId,
-        input.status,
+        // The history names the act: opening again is REOPENED, not a state.
+        input.status === "OPEN" ? "REOPENED" : input.status,
         row.status,
         input.status,
         input.actorUserId ?? null,

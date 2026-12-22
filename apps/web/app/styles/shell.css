@@ -5,6 +5,11 @@
   min-height: 100vh;
   background: var(--panel);
 }
+@media (min-width: 1600px) {
+  .shell {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
 .shell-side {
   position: sticky;
   top: 0;

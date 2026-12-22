@@ -1,5 +1,6 @@
 "use client";
 
+import { readableExcerpt } from "../search/search-result";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -327,8 +328,8 @@ export function AskPanel({
               </label>
               <small id="ask-mode-help">
                 El panorama general responde desde los temas de la base y cita
-                siempre los pasajes. En las pruebas dejó sin responder casi la
-                mitad de las preguntas.
+                siempre los pasajes. Sirve para preguntas amplias y puede dejar
+                más preguntas sin responder que el modo puntual.
               </small>
             </fieldset>
             <div className="search-options">
@@ -527,7 +528,7 @@ function Source({
         </Link>
       </p>
       {source.text ? (
-        <blockquote>{joinBrokenLines(source.text)}</blockquote>
+        <blockquote>{readableExcerpt(joinBrokenLines(source.text))}</blockquote>
       ) : (
         <p className="muted">
           {historical

@@ -156,11 +156,23 @@ export function Notice({
 }) {
   return (
     <div className={`notice ${tone ? `is-${tone}` : ""}`} role={role}>
-      {title ? <strong>{title}</strong> : null}
-      {children}
+      <span className="notice-icon">
+        <Icon name={NOTICE_ICONS[tone ?? "plain"]} size={18} />
+      </span>
+      <div className="notice-text">
+        {title ? <strong>{title}</strong> : null}
+        {children}
+      </div>
     </div>
   );
 }
+
+const NOTICE_ICONS = {
+  ok: "approved",
+  attention: "waiting",
+  critical: "alert",
+  plain: "help",
+} as const satisfies Record<string, IconName>;
 
 /** Nothing to show: say why and offer the next useful step. */
 export function Empty({

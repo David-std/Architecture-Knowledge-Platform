@@ -109,21 +109,20 @@ describe("RagSettingsForm", () => {
     );
   });
 
-  it("says what is unmeasured and what this deployment cannot run", () => {
+  it("says what this deployment cannot run", () => {
     const html = form({});
-    expect(html).toContain(
-      "Medido: con un modelo potente, subir los pasajes confirmados",
-    );
     expect(html).toContain("no tiene reordenador cargado");
     expect(html).toContain("no tiene traductor de preguntas");
   });
 
-  it("labels the entity graph as beta with its needs, cost, result and state", () => {
+  it("labels the entity graph as beta with its needs, use and state", () => {
     const html = form({});
     expect(html).toContain("Grafo de entidades (beta)</legend>");
     expect(html).toContain("Extractor de relaciones");
     expect(html).toContain("la ingesta");
-    expect(html).toContain("53,8 %");
+    expect(html).toContain("preguntas que encadenan varios documentos");
+    // Figures from one machine or one set of documents stay in the docs.
+    expect(html).not.toMatch(/\d+,\d+ (?:%|s)|\d+ de \d+ preguntas/u);
     expect(html).toContain("todavía no tiene un grafo de entidades");
     const built = (current: boolean) =>
       form({}, false, {

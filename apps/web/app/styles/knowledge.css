@@ -99,7 +99,7 @@
 /* Ask: one box to write in; once there is an answer it reads first, beside
    the passages it cites, and the box waits below for the next question. */
 .ask-question {
-  max-width: 760px;
+  max-width: clamp(760px, 56vw, 960px);
   margin: clamp(24px, 9vh, 96px) auto 0;
   padding: var(--space-3);
   border: 1px solid var(--border-hover);
@@ -200,7 +200,7 @@ main:has(> .answer-result > h2) > .page-head p {
   margin-top: var(--space-5);
 }
 .answer-claims {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -208,13 +208,13 @@ main:has(> .answer-result > h2) > .page-head p {
   line-height: 1.65;
 }
 .answer-claims li {
-  margin: 0 0 var(--space-2) -14px;
-  padding: 2px 0 2px 11px;
-  border-left: 3px solid transparent;
+  margin: 0 -10px var(--space-2);
+  padding: 4px 10px;
+  border-radius: 10px;
 }
 .answer-claims li.is-selected,
 .answer-sources li.is-selected {
-  border-left-color: var(--accent);
+  background: var(--accent-light);
 }
 .answer-cite {
   min-width: 26px;
@@ -242,9 +242,9 @@ main:has(> .answer-result > h2) > .page-head p {
   list-style: none;
 }
 .answer-sources li {
-  margin-left: -14px;
-  padding: var(--space-4) 0 var(--space-3) 11px;
-  border-left: 3px solid transparent;
+  margin: 0 -10px;
+  padding: var(--space-4) 10px var(--space-3);
+  border-radius: 10px;
   scroll-margin-top: 72px;
 }
 .answer-sources li + li {
@@ -371,10 +371,9 @@ main:has(> .answer-result > h2) > .page-head p {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   width: 100%;
-  padding: 10px 10px 10px 13px;
+  padding: 10px 12px;
   border: 0;
-  border-left: 3px solid transparent;
-  border-radius: 0;
+  border-radius: 10px;
   background: none;
   font-weight: 400;
   line-height: 1.5;
@@ -386,7 +385,6 @@ main:has(> .answer-result > h2) > .page-head p {
 /* The selected passage is tinted and marked on its side; keyboard focus is a
    dark ring inside the scrolling list, where an outer one would be clipped. */
 .viewer-list button[aria-pressed="true"] {
-  border-left-color: var(--accent);
   background: var(--accent-light);
 }
 .viewer-list button:focus-visible {
@@ -472,7 +470,7 @@ main:has(> .answer-result > h2) > .page-head p {
 /* A knowledge document, read as text. */
 .reading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 0 44px;
   align-items: start;
 }
@@ -497,7 +495,7 @@ main:has(> .answer-result > h2) > .page-head p {
   font-size: 0.875rem;
 }
 .document {
-  max-width: 68ch;
+  max-width: var(--measure);
   font-size: 1rem;
   line-height: 1.7;
 }
@@ -517,8 +515,9 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .document blockquote {
   margin: var(--space-4) 0;
-  padding-left: var(--space-4);
-  border-left: 3px solid var(--border-hover);
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
   color: var(--text-secondary);
   white-space: pre-line;
 }
@@ -620,8 +619,9 @@ main:has(> .answer-result > h2) > .page-head p {
   font-size: 0.875rem;
 }
 .setting-state {
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--border-strong);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
   font-size: 0.875rem;
 }
 .setting .setting-error {
@@ -735,7 +735,7 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .test-meaning {
   padding: var(--space-4);
-  border-left: 3px solid var(--border-strong);
+  border-radius: 12px;
   background: var(--bg-subtle);
 }
 .test-meaning > p {
@@ -1213,7 +1213,7 @@ td.is-action {
 .base-only,
 .job {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 0 44px;
   align-items: start;
 }

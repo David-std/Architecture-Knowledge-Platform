@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty, PageHeader, Section, Status } from "../../components/ui";
-import { akp } from "../../../lib/api";
+import { akp, akpPage } from "../../../lib/api";
 import { dateTimeLabel } from "../../../lib/labels";
 import { principalNamer } from "../../../lib/people";
 import {
@@ -233,7 +233,7 @@ export default async function DecisionPage({
 
   const sessionId = query.sessionId;
   const [snapshot, state, me] = await Promise.all([
-    akp<DecisionSnapshot>(
+    akpPage<DecisionSnapshot>(
       `/v1/sessions/${encodeURIComponent(sessionId)}/decisions/${encodeURIComponent(decisionId)}`,
     ),
     akp<SessionState>(`/v1/sessions/${encodeURIComponent(sessionId)}/state`),

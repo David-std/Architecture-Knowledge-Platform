@@ -34,12 +34,12 @@
   --accent-light: #f8ebe2;
   --accent-border: #dcbca8;
 
-  --critical-text: #9a1c1c;
-  --critical-bg: #fbeeee;
-  --critical-border: #e2a9a9;
-  --amber-text: #7f4a0c;
-  --amber-bg: #fbf1de;
-  --amber-border: #dcb87d;
+  --critical-text: #94402f;
+  --critical-bg: #f9ebe5;
+  --critical-border: #e6c7bb;
+  --amber-text: #75552a;
+  --amber-bg: #f3ebde;
+  --amber-border: #d8c8a9;
   --success-text: #1f6240;
   --success-bg: #eaf3ec;
   --success-border: #a5c9b1;
@@ -65,9 +65,20 @@
   --space-6: 40px;
 
   --radius: 10px;
-  --page: 1180px;
+  /* The sheet follows the screen; past this it would only spread things out. */
+  --page: 1760px;
+  /* The column beside the work grows with it, and a line of text a little. */
+  --aside: clamp(320px, 23vw, 440px);
+  --measure: 68ch;
 
   --shadow-sm: none;
   --shadow-md: 0 8px 24px -8px rgba(35, 31, 27, 0.18);
   --shadow-lg: 0 16px 40px -12px rgba(35, 31, 27, 0.25);
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --measure: 78ch;
+    font-size: 106.25%;
+  }
 }

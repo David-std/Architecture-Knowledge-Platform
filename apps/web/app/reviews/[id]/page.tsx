@@ -10,7 +10,7 @@ import {
   Status,
   TechDetails,
 } from "../../components/ui";
-import { akp, akpOptional } from "../../../lib/api";
+import { akp, akpPage, akpOptional } from "../../../lib/api";
 import { codeLabel, dateTimeLabel, roleLabel } from "../../../lib/labels";
 import { parseDiff } from "../../../lib/proposal-text";
 import {
@@ -110,7 +110,7 @@ export default async function ReviewPage({
       ? APPROVAL_REFUSALS[refused]
       : undefined;
   const [review, me] = await Promise.all([
-    akp<ReviewResponse>(`/v1/reviews/${id}`),
+    akpPage<ReviewResponse>(`/v1/reviews/${id}`),
     akp<OperatorMe>("/v1/operator/me"),
   ]);
   // Only the list names the author and the base.

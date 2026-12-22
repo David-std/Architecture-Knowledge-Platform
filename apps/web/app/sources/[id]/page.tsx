@@ -1,6 +1,6 @@
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
-import { akp, akpOptional } from "../../../lib/api";
+import { akpPage, akpOptional } from "../../../lib/api";
 import {
   ClassificationPanel,
   type ClassificationView,
@@ -146,7 +146,7 @@ export default async function SourcePage({
 }) {
   const { id } = await params;
   const { result: actionResult, resaltar, evidencia } = await searchParams;
-  const result = await akp<SourceResponse>(`/v1/operator/sources/${id}`);
+  const result = await akpPage<SourceResponse>(`/v1/operator/sources/${id}`);
   const classification = await akpOptional<ClassificationView>(
     `/v1/sources/${encodeURIComponent(id)}/classification`,
   );

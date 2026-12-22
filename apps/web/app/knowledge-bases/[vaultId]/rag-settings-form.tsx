@@ -5,7 +5,6 @@ import { Notice, Status } from "../../components/ui";
 import {
   PROFILE_IDS,
   RAG_PROFILES,
-  READER_LATENCY_NOTE,
   activeProfile,
   applyProfile,
   deploymentValue,
@@ -175,7 +174,7 @@ export function RagSettingsForm({
                   </h3>
                   <p id={`perfil-${id}-detalle`}>{RAG_PROFILES[id].summary}</p>
                   <p id={`perfil-${id}-tiempo`}>
-                    <strong>Tiempo:</strong> {RAG_PROFILES[id].latency}
+                    <strong>Coste:</strong> {RAG_PROFILES[id].cost}
                   </p>
                   <button
                     type="button"
@@ -188,9 +187,9 @@ export function RagSettingsForm({
               ))}
             </div>
             <p className="muted">
-              Tiempos medidos en un equipo sin GPU con una base de 80
-              documentos; en el tuyo serán otros.
-              {deployment.reader ? ` ${READER_LATENCY_NOTE}` : ""}
+              Lo que tarda y lo que acierta cada uno depende de tu servidor, tus
+              modelos y tus documentos. Compáralo con preguntas tuyas en{" "}
+              <a href="#probar-cambios">Probar antes de guardar</a>.
               {capabilities.rerankAvailable
                 ? ""
                 : " Este servidor no tiene reordenador: «Máxima precisión» solo cambiará la redacción."}
@@ -364,18 +363,16 @@ export function RagSettingsForm({
                 : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada hasta que se apruebe algún documento con relaciones extraídas."}
             </p>
             <details>
-              <summary>Qué necesita, cuánto cuesta y qué se ha medido</summary>
+              <summary>Qué necesita y cuándo ayuda</summary>
               <p className="muted">
                 Necesita un modelo en la tarea «Extractor de relaciones», más
                 abajo. Ese modelo lee cada documento que se ingiere, así que la
                 ingesta tarda más.
               </p>
               <p className="muted">
-                Medido con 150 preguntas en inglés que encadenan de dos a cuatro
-                textos: entre los diez primeros resultados aparece el 53,8 % de
-                los pasajes necesarios, frente al 50,7 % sin el grafo. Sin medir
-                en preguntas corrientes, en español ni en si la respuesta final
-                acierta más.
+                Ayuda sobre todo en preguntas que encadenan varios documentos.
+                En las corrientes puede no cambiar nada: compruébalo con las
+                tuyas antes de dejarlo activado.
               </p>
             </details>
             <h3>Respuestas de panorama general (beta)</h3>
@@ -393,19 +390,15 @@ export function RagSettingsForm({
               {overviewStateText(overview)}
             </p>
             <details>
-              <summary>
-                Para qué sirve, cuánto cuesta y qué se ha medido
-              </summary>
+              <summary>Para qué sirve y qué cuesta</summary>
               <p className="muted">
                 Sirve para preguntas amplias sobre temas bien conectados de la
-                base; para las preguntas habituales usa el modo normal. Medido
-                en un corpus público: no respondió 17 de 36 preguntas, sobre
-                todo las de entidades poco conectadas; la calidad de las
-                respuestas no se evaluó. Coste: una llamada al modelo de la
-                tarea «Redactor de temas (beta)» por tema, solo cuando cambia su
-                material, y respuestas con unas dos veces más texto de entrada.
-                Cada persona ve solo las frases de un informe cuyos pasajes
-                puede leer.
+                base; para las preguntas habituales usa el modo normal. Puede
+                dejar preguntas sin responder, sobre todo si tratan de algo poco
+                conectado con el resto. Coste: una llamada al modelo de la tarea
+                «Redactor de temas (beta)» por tema, solo cuando cambia su
+                material, y más texto de entrada en cada respuesta. Cada persona
+                ve solo las frases de un informe cuyos pasajes puede leer.
               </p>
             </details>
           </fieldset>
@@ -433,7 +426,7 @@ export function RagSettingsForm({
               "rerankCandidates",
               "Candidatos que se reordenan",
               String(fallbackCandidates),
-              `De 1 a ${capabilities.maxRerankCandidates}. Cada uno suma tiempo: con 20, una búsqueda pasó de 300 s en un equipo sin GPU.`,
+              `De 1 a ${capabilities.maxRerankCandidates}. Cada uno suma tiempo, mucho más en un servidor sin tarjeta gráfica.`,
               draft.rerank === "off",
             )}
           </fieldset>
@@ -468,7 +461,7 @@ export function RagSettingsForm({
                   "Subir los que confirma y bajar los que descarta",
                 ],
               ],
-              "Medido: con un modelo potente, subir los pasajes confirmados acierta más a la primera; con uno local de 7B la mejora es menor.",
+              "Subir los pasajes confirmados ayuda más cuanto mejor es el modelo que los lee.",
             )}
           </fieldset>
 

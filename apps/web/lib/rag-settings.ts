@@ -251,8 +251,8 @@ export type ProfileId = "balanced" | "precision" | "fast";
 export interface RagProfile {
   label: string;
   summary: string;
-  /** Recorded latency, or that none was measured. */
-  latency: string;
+  /** What it asks of the server, compared with the other two. */
+  cost: string;
   values: Record<ProfileField, string>;
 }
 
@@ -276,25 +276,24 @@ const BALANCED: RagProfile["values"] = {
 };
 
 /**
- * Starting points. Latencies and effects quote
- * docs/architecture/rag-capability-review.md (one CPU machine, searches over
- * an 80-document vault); anything else says it was not measured.
+ * Starting points, told apart by what they do and what they ask of a server.
+ * No times or scores here: ours come from one machine and one set of
+ * documents (docs/architecture/rag-capability-review.md) and would mislead
+ * anyone else. A team measures its own with "Probar antes de guardar".
  */
 export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
   balanced: {
     label: "Equilibrado",
     summary:
-      "Los valores con los que se ha medido el producto: búsqueda por palabras y por significado, sin reordenador.",
-    latency:
-      "Búsqueda sin Lector: 5,0 s de media y 6,9 s en el percentil 95. La corrección por longitud se añadió después: su coste está sin medir.",
+      "Busca por palabras y por significado, y responde sin pasos añadidos. Es un buen comienzo para casi cualquier base.",
+    cost: "Trabajo normal por pregunta.",
     values: BALANCED,
   },
   precision: {
     label: "Máxima precisión",
     summary:
-      "Añade el reordenador y entrega al redactor los cuatro primeros documentos por secciones. En las pruebas, reordenar puso una respuesta más en primer lugar (10 de 26 frente a 8) y ninguna más entre las diez primeras; ampliar documentos pasó de 46 a 50 respuestas correctas de 54 en preguntas de desarrollo.",
-    latency:
-      "Búsqueda con reordenador y sin Lector: 15,8 s de media y 24,0 s en el percentil 95. Redactar con cuatro documentos: sin medir.",
+      "Relee y ordena los primeros resultados, y entrega al redactor los cuatro primeros documentos por secciones. Conviene cuando la respuesta está repartida entre varios documentos.",
+    cost: "Tarda más y usa más texto del modelo. Sin tarjeta gráfica, la diferencia se nota mucho.",
     values: {
       ...BALANCED,
       rerank: "on",
@@ -305,8 +304,8 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
   fast: {
     label: "Rápido",
     summary:
-      "Menos trabajo por pregunta: solo busca variantes de la pregunta si la original no encuentra nada, el Lector lee dos pasajes y no se reintenta la respuesta. Puede perder respuestas en otro idioma; su efecto está sin medir.",
-    latency: "Sin medir.",
+      "Menos trabajo por pregunta: solo busca variantes de la pregunta si la original no encuentra nada, el Lector lee dos pasajes y no se reintenta la respuesta. Puede perder respuestas escritas en otro idioma.",
+    cost: "El menor de los tres.",
     values: {
       ...BALANCED,
       queryTransform: "ON_WEAK_RETRIEVAL",
@@ -316,10 +315,6 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
   },
 };
 export const PROFILE_IDS = Object.keys(RAG_PROFILES) as ProfileId[];
-
-/** Recorded for the local 7B Evidence Reader with quote confirmation. */
-export const READER_LATENCY_NOTE =
-  "Con un Lector local de 7B que confirma la cita, la búsqueda tardó 38,7 s de media y 51,3 s en el percentil 95 leyendo cuatro pasajes. Con otro número de pasajes u otro modelo: sin medir.";
 
 export function applyProfile(draft: RagDraft, id: ProfileId): RagDraft {
   return { ...draft, ...RAG_PROFILES[id].values };

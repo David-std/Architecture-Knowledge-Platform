@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Notice, PageHeader, Status } from "../../components/ui";
-import { akp } from "../../../lib/api";
+import { akp, akpPage } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { principalNamer } from "../../../lib/people";
 import { providersLabel } from "../../../lib/team-policies";
@@ -207,7 +207,7 @@ export default async function SessionObjectPage({
   const { id } = await params;
   const query = await searchParams;
   const [state, refsResponse, providerResponse, me] = await Promise.all([
-    akp<SessionState>(`/v1/sessions/${encodeURIComponent(id)}/state`),
+    akpPage<SessionState>(`/v1/sessions/${encodeURIComponent(id)}/state`),
     akp<{ refs: ExternalRef[] }>(
       `/v1/sessions/${encodeURIComponent(id)}/external-refs`,
     ),

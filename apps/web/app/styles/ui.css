@@ -343,28 +343,55 @@ pre {
 }
 
 /* Notices, empty states and technical detail */
+/* A message: a quiet card whose icon carries the tone. */
 .notice {
+  --tone: var(--text-secondary);
+  --wash: var(--fill);
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 14px;
+  align-items: start;
+  width: fit-content;
+  max-width: min(100%, 860px);
   margin: var(--space-4) 0;
-  padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--border-strong);
-  background: var(--bg-subtle);
+  padding: 14px 20px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.notice-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--tone);
+}
+.notice-text {
+  display: grid;
+  gap: 4px;
+  min-height: 34px;
+  align-content: center;
+}
+.notice-text > strong {
+  color: var(--text);
+  font-weight: 650;
 }
 .notice p {
   margin: 0;
 }
 .notice.is-ok {
-  border-color: var(--success-text);
-  background: var(--success-bg);
+  --tone: var(--success-text);
+  --wash: var(--success-bg);
 }
 .notice.is-attention {
-  border-color: var(--amber-text);
-  background: var(--amber-bg);
+  --tone: var(--amber-text);
+  --wash: var(--amber-bg);
 }
 .notice.is-critical {
-  border-color: var(--critical-text);
-  background: var(--critical-bg);
+  --tone: var(--critical-text);
+  --wash: var(--critical-bg);
 }
 .empty {
   padding: var(--space-5) 0;

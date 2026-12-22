@@ -7,7 +7,7 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { isReviewed, trustLabel } from "../../../lib/answer";
-import { akp } from "../../../lib/api";
+import { akpPage } from "../../../lib/api";
 import {
   dateText,
   documentTypeLabel,
@@ -49,7 +49,7 @@ export default async function DocumentPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const document = await akp<KnowledgeDocument>(
+  const document = await akpPage<KnowledgeDocument>(
     `/v1/documents/${encodeURIComponent(id)}`,
   );
   const content = readDocument(document.body ?? "");

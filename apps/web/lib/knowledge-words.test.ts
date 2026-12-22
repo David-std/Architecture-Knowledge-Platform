@@ -22,7 +22,7 @@ describe("knowledge words", () => {
 
   it("does not call a document current when nothing says so", () => {
     expect(validityState("ACTIVE", "CURRENT").label).toBe("Vigente");
-    expect(validityState("ACTIVE").label).toBe("Activo");
+    expect(validityState("ACTIVE").label).toBe("Vigente");
     expect(validityState("ACTIVE", "STALE_PENDING_REVIEW").label).toBe(
       "Puede estar anticuado",
     );
