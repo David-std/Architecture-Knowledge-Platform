@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { akp } from "../../lib/api";
+import { domainLabel } from "../../lib/knowledge-words";
+import { dateTimeLabel } from "../../lib/labels";
 import { selectVault, type VaultOption } from "../../lib/vault-scope";
-import { InfoTooltip } from "../components/info-tooltip";
+import { Empty, Notice, PageHeader, TechDetails } from "../components/ui";
 import { GraphExplorer, type OperatorGraph } from "./graph-explorer";
 
 export default async function GraphPage({
@@ -20,8 +23,20 @@ export default async function GraphPage({
         ...(asOf ? { asOf } : {}),
       })
     : null;
+  let invalidDate = false;
   const graph = graphQuery
-    ? await akp<OperatorGraph>(`/v1/operator/graph?${graphQuery.toString()}`)
+    ? await akp<OperatorGraph>(
+        `/v1/operator/graph?${graphQuery.toString()}`,
+      ).catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          error.message.includes("INVALID_GRAPH_AS_OF")
+        ) {
+          invalidDate = true;
+          return null;
+        }
+        throw error;
+      })
     : null;
   const staleNodes =
     graph?.nodes.filter(
@@ -30,143 +45,182 @@ export default async function GraphPage({
           String(node.refresh_status).toUpperCase(),
         ),
     ) ?? [];
+  const vaults = registry.vaults ?? [];
 
   return (
-    <main style={{ width: "min(1500px, 100%)" }}>
-      <p className="muted">
-        Explora documentos y sus relaciones dentro del vault autorizado.
-      </p>
-      <h1>Grafo de conocimiento</h1>
-      <form className="card graph-query-card">
-        <div className="graph-form-grid">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Vault
-              <InfoTooltip text="Vault de conocimiento autorizado cuyas entidades y caminos tipados se proyectarán." />
-            </span>
-            <select
-              name="vaultId"
-              defaultValue={selected?.id ?? ""}
-              required
-              className="form-select"
-            >
-              <option value="">Selecciona un vault autorizado</option>
-              {(registry.vaults ?? []).map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name} ({vault.vault_key})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Ver una fecha anterior (opcional)
-              <InfoTooltip text="Marca temporal ISO-8601 opcional para explorar la proyección histórica del grafo en ese instante de tiempo." />
-            </span>
-            <input
-              type="text"
-              name="asOf"
-              defaultValue={asOf}
-              placeholder="2026-09-19T17:12:00-05:00"
-              className="form-input"
-            />
-          </label>
-        </div>
-        <small className="muted form-field-example">
-          Déjalo vacío para ver el estado actual.
-        </small>
-        <div className="form-actions-row">
-          <button type="submit" className="action-button-primary">
-            Explorar grafo
-          </button>
-        </div>
+    <main>
+      <PageHeader
+        title="Relaciones"
+        description="Con qué está conectado cada documento o elemento de código, y de dónde sale esa conexión."
+      />
+      <form className="search-options">
+        <label htmlFor="graph-base">
+          Base
+          <select
+            id="graph-base"
+            name="vaultId"
+            defaultValue={selected?.id ?? ""}
+            required
+          >
+            <option value="">Elige una base</option>
+            {vaults.map((vault) => (
+              <option key={vault.id} value={vault.id}>
+                {vault.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit">Ver relaciones</button>
+        <details open={Boolean(asOf)}>
+          <summary>Ver una fecha anterior</summary>
+          <div className="search-advanced">
+            <label>
+              Fecha y hora
+              <input
+                type="text"
+                name="asOf"
+                defaultValue={asOf}
+                placeholder="2026-09-19 o 2026-09-19T17:12:00-05:00"
+                aria-describedby="graph-as-of-help"
+              />
+              <small id="graph-as-of-help">
+                Año, mes y día; la hora es opcional. Vacío: lo que hay ahora.
+              </small>
+            </label>
+          </div>
+        </details>
       </form>
 
+      {invalidDate ? (
+        <Notice tone="attention" role="alert">
+          <p>
+            La fecha «{asOf}» no se entiende. Escríbela como año, mes y día, por
+            ejemplo 2026-09-19.
+          </p>
+        </Notice>
+      ) : null}
       {!selected ? (
-        <div className="card" style={{ marginTop: 16 }}>
-          No se cargó el grafo: {selection.status}. Selecciona un vault visible
-          para mantener la exploración dentro de un scope explícito.
-        </div>
+        selection.status === "NO_AUTHORIZED_VAULT" ? (
+          <Empty>
+            Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
+            el equipo.
+          </Empty>
+        ) : selection.status === "VAULT_NOT_VISIBLE" ? (
+          <Notice tone="attention" role="alert">
+            <p>Esa base no existe o no tienes acceso a ella. Elige otra.</p>
+          </Notice>
+        ) : (
+          <Empty>Elige una base para ver sus relaciones.</Empty>
+        )
       ) : null}
 
-      {graph ? (
+      {graph && selected ? (
         <>
-          <p className="muted" role="status">
-            {graph.truncated
-              ? "Vista incompleta: se alcanzó el límite de 1000 nodos."
-              : "Se cargaron todos los documentos importados accesibles de este vault."}{" "}
-            Las relaciones proceden de enlaces Markdown resueltos y campos de
-            relación declarados; los enlaces sin resolver no aparecen como
-            aristas.
+          <p className="graph-scope" role="status">
+            {scopeSentence(graph, selected.name)}
           </p>
-          {graph.truncated || staleNodes.length ? (
-            <section className="card" role="status" style={{ marginTop: 16 }}>
-              <strong>Estado del grafo</strong>
+          {graph.truncated ? (
+            <Notice tone="attention" title="No está completo" role="status">
               <p>
-                {graph.truncated
-                  ? "La consulta alcanzó el límite de 1000 nodos. Este grafo no representa el vault completo."
-                  : "Se cargaron todos los documentos importados accesibles de este vault."}
+                Se alcanzó el límite de 1000 elementos. Que aquí no aparezca una
+                relación no significa que no exista.
               </p>
-              <p>
-                {staleNodes.length} nodo(s) tienen una revisión pendiente o un
-                estado de actualización diferente de actual.
-              </p>
-            </section>
+            </Notice>
           ) : null}
-          <div className="grid" style={{ marginTop: 16 }}>
-            <div className="card">
-              <span className="muted">Nodos</span>
-              <p className="metric">{graph.nodes.length}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Relaciones</span>
-              <p className="metric">{graph.edges.length}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Huérfanos</span>
-              <p className="metric">{graph.orphanDocuments}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Cobertura</span>
-              <p className="metric">
-                {graph.truncated ? "TRUNCATED" : "BOUNDED"}
+          {staleNodes.length ? (
+            <Notice
+              tone="attention"
+              title={
+                staleNodes.length === 1
+                  ? "Un elemento puede estar anticuado"
+                  : `${staleNodes.length} elementos pueden estar anticuados`
+              }
+              role="status"
+            >
+              <p>
+                Tienen cambios pendientes de revisar o de incorporar. En la
+                lista aparecen señalados.
               </p>
-            </div>
-            <div className="card">
-              <span className="muted">Capas</span>
-              <p className="metric">{graph.byLayer.length}</p>
-              <small>
-                {graph.byLayer
-                  .map((entry) => `${entry.graph_domain}:${entry.nodes}`)
-                  .join(" · ") || "—"}
-              </small>
-            </div>
-            <div className="card">
-              <span className="muted">Temporal mode</span>
-              <p className="metric">
-                {graph.asOf ? "HISTORICAL SNAPSHOT" : "CURRENT SNAPSHOT"}
-              </p>
-              {graph.asOf ? (
-                <small>
-                  Query effective time{" "}
-                  <time dateTime={graph.asOf}>{graph.asOf}</time>
-                </small>
-              ) : (
-                <small>No historical as_of filter.</small>
-              )}
-            </div>
-          </div>
-
-          <h2>Explorador</h2>
-          <GraphExplorer graph={graph} />
-
-          <details style={{ marginTop: 20 }}>
-            <summary>Inspeccionar JSON del grafo</summary>
+            </Notice>
+          ) : null}
+          {graph.nodes.length ? (
+            <GraphExplorer graph={graph} />
+          ) : (
+            <Empty
+              action={
+                <Link
+                  className="button"
+                  href={`/ingest?vaultId=${encodeURIComponent(selected.id)}`}
+                >
+                  Añadir fuentes
+                </Link>
+              }
+            >
+              Esta base todavía no tiene documentos aprobados.
+            </Empty>
+          )}
+          <TechDetails
+            summary="Datos completos"
+            items={[
+              ["Base", selected.id],
+              ["Fecha consultada", graph.asOf],
+              [
+                "Elementos por dominio",
+                graph.byLayer
+                  .map((entry) => `${entry.graph_domain}: ${entry.nodes}`)
+                  .join(", "),
+              ],
+              [
+                "Relaciones por tipo",
+                graph.byRelationType
+                  .map((entry) => `${entry.relation_type}: ${entry.edges}`)
+                  .join(", "),
+              ],
+            ]}
+          >
             <pre>{JSON.stringify(graph, null, 2)}</pre>
-          </details>
+          </TechDetails>
         </>
       ) : null}
     </main>
   );
+}
+
+const count = (value: number, one: string, many: string) =>
+  `${value} ${value === 1 ? one : many}`;
+
+/**
+ * What is on screen and as of when. Only relations between code and systems
+ * keep their history: the API returns everything else as it is today.
+ */
+function scopeSentence(graph: OperatorGraph, base: string): string {
+  const documents = graph.nodes.filter(
+    (node) => node.nodeSource === "KNOWLEDGE",
+  ).length;
+  const others = graph.byLayer
+    .filter((entry) => entry.graph_domain !== "EPISTEMIC")
+    .map(
+      (entry) =>
+        `${count(entry.nodes, "elemento", "elementos")} de ${domainLabel(entry.graph_domain).toLowerCase()}`,
+    );
+  const parts = [
+    ...(documents ? [count(documents, "documento", "documentos")] : []),
+    ...others,
+    ...(graph.edges.length
+      ? [count(graph.edges.length, "relación", "relaciones")]
+      : []),
+  ];
+  const listed =
+    parts.length > 1
+      ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}`
+      : (parts[0] ?? "ningún elemento");
+  const alone = !graph.edges.length
+    ? " Todavía no hay relaciones registradas."
+    : graph.orphanDocuments
+      ? ` ${count(graph.orphanDocuments, "elemento no tiene", "elementos no tienen")} ninguna relación.`
+      : "";
+  const when = graph.asOf
+    ? ` Las relaciones entre código y sistemas son las que valían el ${dateTimeLabel(graph.asOf)}. Las relaciones entre documentos y los datos de cada elemento son los de ahora.`
+    : " Es lo que hay ahora mismo.";
+  return `${base} tiene ${listed}.${alone}${when}`;
 }

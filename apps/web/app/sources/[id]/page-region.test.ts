@@ -38,8 +38,19 @@ describe("PageRegion", () => {
     expect(html).toContain('alt="Página 2 del original"');
     expect(html).toContain('aria-labelledby="region-clasificacion-decision"');
     expect(html).toContain(
-      '<figcaption id="region-clasificacion-decision">Resaltado en la página 2 · Evidencia del tipo decision: <q>Teams must record every architecture decision.</q></figcaption>',
+      '<figcaption id="region-clasificacion-decision">Resaltado en la página 2. Evidencia del tipo decision: <q>Teams must record every architecture decision.</q></figcaption>',
     );
+  });
+});
+
+describe("a page that is still loading", () => {
+  it("names the page and keeps its space, with the boxes marked as not ready", () => {
+    const html = renderToStaticMarkup(
+      h(PageRegion, { imageUrl: "/page.png", passage }),
+    );
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("aspect-ratio:612 / 792");
+    expect(html).toContain("Cargando la página 2…");
   });
 });
 
@@ -56,7 +67,7 @@ describe("HighlightList", () => {
       '<h2 id="pasajes-resaltados">Pasajes resaltados</h2>',
     );
     expect(html).toMatch(/<button type="button" aria-pressed="true">/);
-    expect(html).toContain("Evidencia del tipo decision · p. 2");
+    expect(html).toContain("Evidencia del tipo decision, página 2");
   });
 
   it("renders nothing without passages", () => {
@@ -98,7 +109,7 @@ describe("SourceViewer", () => {
     expect(html).toContain(
       'src="/api/sources/00000000-0000-0000-0000-000000000001/pages/2/image"',
     );
-    expect(html).toContain("Ver el documento completo en la p. 2");
+    expect(html).toContain("Ver el documento completo en la página 2");
     expect(html).not.toContain("<iframe");
   });
 

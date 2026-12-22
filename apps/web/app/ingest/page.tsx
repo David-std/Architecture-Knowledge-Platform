@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { akp } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
-import { InfoTooltip } from "../components/info-tooltip";
+import { Empty, PageHeader } from "../components/ui";
 import { UploadPanel } from "./upload-panel";
 
 export default async function IngestPage({
@@ -37,106 +38,81 @@ export default async function IngestPage({
     redirect(`/jobs/${result.jobId}`);
   }
   return (
-    <main id="main-content" className="ingest-page">
-      <header className="kb-header">
-        <div>
-          <h1>Añadir fuentes</h1>
-          <p>
-            Cada archivo se guarda tal cual, identificado por su huella, y se
-            extrae su texto, tablas y figuras (con OCR o transcripción cuando
-            hace falta). El resultado es una propuesta: nada se publica sin
-            revisión humana.
-          </p>
-        </div>
-      </header>
-      <UploadPanel
-        vaults={vaults}
-        {...(initialVaultId ? { initialVaultId } : {})}
+    <main>
+      <PageHeader
+        title="Añadir fuentes"
+        description="El original se guarda sin cambios y se lee su contenido. De cada archivo sale una propuesta: nada se publica hasta que una persona la apruebe."
+        actions={
+          <Link className="button" href="/jobs">
+            Ver el procesamiento
+          </Link>
+        }
       />
-      <details className="ingest-path">
-        <summary>Capturar desde una ruta del servidor (operadores)</summary>
-        <form action={submit} className="card ingest-form-card">
+      {vaults.length ? (
+        <UploadPanel
+          vaults={vaults}
+          {...(initialVaultId ? { initialVaultId } : {})}
+        />
+      ) : (
+        <Empty>
+          Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
+          el equipo.
+        </Empty>
+      )}
+      <details className="server-path">
+        <summary>Añadir un archivo que ya está en el servidor</summary>
+        <p className="muted">
+          Para quien administra el servidor. La ruta tiene que existir en el
+          servidor, dentro de una carpeta autorizada. Un archivo que solo está
+          en tu equipo se sube arriba.
+        </p>
+        <form action={submit}>
           <input
             type="hidden"
             name="idempotencyKey"
             value={`web-ingest-${randomUUID()}`}
           />
-          <div className="ingest-grid">
-            <label className="form-field-label">
-              <span className="form-label-title">
-                Vault
-                <InfoTooltip text="Vault de destino donde se indexarán las fuentes y se generará el draft gobernado." />
-              </span>
-              <select name="scope" required className="form-select">
-                <option value="">Selecciona un vault autorizado</option>
-                {vaults.map((vault) => (
-                  <option
-                    key={vault.id}
-                    value={`${vault.space_id}:${vault.id}`}
-                  >
-                    {vault.name} ({vault.vault_key})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="form-field-label">
-              <span className="form-label-title">
-                Ruta visible para el servidor
-                <InfoTooltip text="Ruta que el proceso API/worker puede abrir dentro de AKP_INGEST_ROOTS. Una ruta que existe solo en tu PC no funciona en un servidor o contenedor remoto." />
-              </span>
-              <input
-                name="sourceUri"
-                required
-                placeholder="/data/akp-ingest/oauth-spec.pdf"
-                className="form-input"
-              />
-            </label>
-          </div>
-          <small className="muted form-field-example">
-            Ejemplo: <code>/data/akp-ingest/oauth-spec.pdf</code>. La ruta debe
-            existir desde el namespace del API/worker y estar dentro de una raíz
-            autorizada; no es un selector de archivo del navegador.
-          </small>
-
-          <div className="ingest-grid" style={{ marginTop: 16 }}>
-            <label className="form-field-label">
-              <span className="form-label-title">
-                Título descriptivo
-                <InfoTooltip text="Título legible de la evidencia para identificarla en el catálogo de fuentes." />
-              </span>
-              <input
-                name="title"
-                placeholder="Especificación OAuth2 y Flujos de Autorización"
-                className="form-input"
-              />
-            </label>
-
-            <label className="form-field-label">
-              <span className="form-label-title">
-                Media type
-                <InfoTooltip text="Tipo MIME del archivo (opcional). Por defecto se infiere por extensión o introspección de bytes." />
-              </span>
-              <input
-                name="mediaType"
-                placeholder="application/pdf"
-                className="form-input"
-              />
-            </label>
-          </div>
-
-          <div className="form-actions-row">
-            <button type="submit" className="action-button-primary">
-              Iniciar ingesta
-            </button>
-          </div>
+          <label>
+            Base de conocimiento
+            <select name="scope" required>
+              <option value="">Elige una base</option>
+              {vaults.map((vault) => (
+                <option key={vault.id} value={`${vault.space_id}:${vault.id}`}>
+                  {vault.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Ruta en el servidor
+            <input
+              name="sourceUri"
+              required
+              placeholder="/data/akp-ingest/oauth-spec.pdf"
+            />
+            <small>
+              La lista de carpetas autorizadas está en la variable
+              AKP_INGEST_ROOTS del servidor.
+            </small>
+          </label>
+          <label>
+            Título (opcional)
+            <input
+              name="title"
+              placeholder="Especificación de los flujos de autorización"
+            />
+            <small>Con el que se reconocerá en la lista de fuentes.</small>
+          </label>
+          <label>
+            Tipo de archivo (opcional)
+            <input name="mediaType" placeholder="application/pdf" />
+            <small>
+              Vacío: se deduce del propio archivo. Si lo escribes, usa su código
+              MIME.
+            </small>
+          </label>
+          <button type="submit">Añadir desde el servidor</button>
         </form>
-        <p className="muted" style={{ marginTop: 16 }}>
-          Si AKP corre en Docker u otra máquina, usa una ruta montada/visible
-          allí y autorizada por AKP_INGEST_ROOTS. Sigue el estado en la página
-          del job hasta que el sistema indique si existe una propuesta para
-          revisión.
-        </p>
       </details>
     </main>
   );

@@ -1,4 +1,4 @@
-/** Presentation rules for POST /v1/answer results in the Web. */
+/** Presentation rules for the results of POST /v1/answer in the Web. */
 
 export type AnswerStatus =
   | "ANSWERED"
@@ -16,6 +16,8 @@ export interface AnswerCitation {
   vaultId: string;
   unitId: string | null;
   path: string;
+  /** Title of the cited document, when the Web route attaches it. */
+  title?: string;
   revision: string;
   startUtf16: number;
   endUtf16: number;
@@ -113,26 +115,91 @@ export function trustLabel(trust: string): string {
   }
 }
 
+export interface AnswerProblem {
+  title: string;
+  /** What happened and what to do next. */
+  meaning: string;
+  action: string;
+}
+
 /** What to tell the person when there is no answer text. */
-export function statusMessage(status: AnswerStatus): string {
+export function answerProblem(
+  status: Exclude<AnswerStatus, "ANSWERED">,
+): AnswerProblem {
   switch (status) {
-    case "ANSWERED":
-      return "";
     case "ABSTAINED":
-      return "Las fuentes encontradas no respaldan una respuesta completa, así que no se responde. Prueba a reformular o a incluir fuentes sin revisar.";
+      return {
+        title: "No hay una respuesta que se pueda citar",
+        meaning:
+          "Se encontraron documentos relacionados, pero ninguno respalda una respuesta completa. Por eso no se responde.",
+        action:
+          "Haz una pregunta más concreta, lee los pasajes encontrados o añade una fuente que trate el tema.",
+      };
     case "NO_CANDIDATES":
-      return "No hay fuentes autorizadas que coincidan con la pregunta en esta base de conocimiento.";
+      return {
+        title: "No se encontró nada sobre esto",
+        meaning:
+          "No hay fuentes autorizadas que coincidan con la pregunta en esta base.",
+        action:
+          "Prueba con otras palabras, elige otra base o añade una fuente que trate el tema.",
+      };
     case "WRITER_REJECTED":
-      return "El modelo devolvió una respuesta que no cumple el formato citado; se descarta en lugar de mostrarla sin citas.";
+      return {
+        title: "La respuesta se descartó",
+        meaning:
+          "El modelo redactó un texto sin las citas exigidas. No se muestra porque no se podría comprobar.",
+        action: "Vuelve a preguntar o lee los pasajes encontrados en Buscar.",
+      };
     case "WRITER_UNAVAILABLE":
-      return "El modelo que redacta las respuestas no está disponible o tardó demasiado. Revisa Integraciones › Modelos.";
+      return {
+        title: "Ahora mismo no se puede redactar la respuesta",
+        meaning:
+          "El modelo que redacta no está disponible o tardó demasiado. No dice nada sobre si la respuesta existe.",
+        action:
+          "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.",
+      };
     case "OVERVIEW_UNAVAILABLE":
-      return "El panorama general no está disponible en esta base. Puedes hacer una pregunta puntual.";
+      return {
+        title: "El panorama general no está disponible en esta base",
+        meaning: "Esta base no tiene temas preparados para responder así.",
+        action: "Puedes hacer la misma pregunta como pregunta puntual.",
+      };
     case "ACCESS_DENIED":
-      return "No tienes acceso a esta base de conocimiento.";
+      return {
+        title: "No tienes acceso a esta base",
+        meaning: "La consulta no se hizo.",
+        action: "Elige otra base o pide acceso a quien administra el equipo.",
+      };
     case "FAILED":
-      return "No se pudo completar la consulta. Inténtalo de nuevo.";
+      return {
+        title: "No se pudo completar la consulta",
+        meaning: "Hubo un error y no se obtuvo respuesta.",
+        action: "Inténtalo de nuevo. Tu pregunta sigue escrita arriba.",
+      };
   }
+}
+
+/** What was asked and how, kept with its answer. */
+export interface AskedQuestion {
+  question: string;
+  vaultName: string;
+  mode: AnswerMode;
+  language: "es" | "en";
+  reviewedOnly: boolean;
+  asOfDate: string;
+}
+
+/** The options that were not the usual ones, in words, for the answer. */
+export function changedOptions(
+  asked: Pick<AskedQuestion, "mode" | "language" | "reviewedOnly" | "asOfDate">,
+): string[] {
+  const asOf = asOfFromDate(asked.asOfDate);
+  return [
+    ...(asked.mode === "OVERVIEW" ? ["como panorama general (beta)"] : []),
+    ...(asked.language === "en" ? ["con la pregunta en inglés"] : []),
+    ...(asOf ? [`según lo aprobado al ${asOfLabel(asOf)}`] : []),
+    ...(asked.reviewedOnly ? [] : ["incluyendo documentos sin revisar"]),
+  ];
 }
 
 /**

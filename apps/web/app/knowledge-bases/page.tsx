@@ -1,10 +1,16 @@
 import Link from "next/link";
-import { akp, akpOptional } from "../../lib/api";
 import {
-  formatDate,
-  indexState,
-  type IndexRevision,
-} from "../../lib/knowledge-base";
+  Empty,
+  PageHeader,
+  Row,
+  Rows,
+  Status,
+  TechDetails,
+} from "../components/ui";
+import { akp, akpOptional } from "../../lib/api";
+import { indexState, type IndexRevision } from "../../lib/knowledge-base";
+import { dateText } from "../../lib/knowledge-words";
+import { dateTimeLabel } from "../../lib/labels";
 
 interface Vault {
   id: string;
@@ -28,69 +34,82 @@ export default async function KnowledgeBasesPage() {
     ),
   );
   return (
-    <main id="main-content" className="kb-page">
-      <header className="kb-header">
-        <div>
-          <h1>Bases de conocimiento</h1>
-          <p>
-            Cada base es un vault: documentos aprobados en Git, sus fuentes y
-            los índices con los que se buscan y citan.
-          </p>
-        </div>
-        <Link className="kb-action" href="/ingest">
-          Añadir fuentes
-        </Link>
-      </header>
+    <main>
+      <PageHeader
+        title="Bases de conocimiento"
+        description="Cada base reúne los documentos aprobados de un equipo o tema. Dentro ves qué contiene, pruebas cómo busca y ajustas cómo responde."
+        actions={
+          <Link className="button" href="/ingest">
+            Añadir fuentes
+          </Link>
+        }
+      />
       {vaults.length === 0 ? (
-        <p className="kb-empty">No tienes acceso a ninguna base todavía.</p>
+        <Empty>
+          Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
+          el equipo.
+        </Empty>
       ) : (
-        <table className="kb-table">
-          <thead>
-            <tr>
-              <th scope="col">Nombre</th>
-              <th scope="col">Documentos</th>
-              <th scope="col">Búsqueda</th>
-              <th scope="col">Modo</th>
-              <th scope="col">Última importación</th>
-            </tr>
-          </thead>
-          <tbody>
-            {vaults.map((vault, position) => {
-              const state = indexState(
-                indexes?.indexes.find((index) => index.vault_id === vault.id),
-              );
-              return (
-                <tr key={vault.id}>
-                  <td>
+        <Rows>
+          {vaults.map((vault, position) => {
+            const state = indexState(
+              indexes?.indexes.find((index) => index.vault_id === vault.id),
+            );
+            const total = totals[position]?.total;
+            const imported = dateText(vault.last_imported_at);
+            const href = `/knowledge-bases/${encodeURIComponent(vault.id)}`;
+            return (
+              <Row
+                key={vault.id}
+                title={<Link href={href}>{vault.name}</Link>}
+                status={
+                  indexes ? (
+                    <Status tone={state.tone}>{state.label}</Status>
+                  ) : null
+                }
+                summary={indexes ? state.detail : null}
+                meta={[
+                  total === undefined
+                    ? null
+                    : `${total} ${total === 1 ? "documento" : "documentos"}`,
+                  vault.read_only
+                    ? "Los cambios se publican al aprobarlos; la carpeta de origen no se toca"
+                    : "Los cambios se publican al aprobarlos",
+                  imported
+                    ? `Importada por última vez el ${dateTimeLabel(imported)}`
+                    : null,
+                ]}
+                detail={
+                  <TechDetails
+                    items={[
+                      ["Identificador", vault.id],
+                      ["Clave", vault.vault_key],
+                      ["Versión", vault.current_revision],
+                    ]}
+                  />
+                }
+                action={
+                  <span className="actions">
                     <Link
-                      href={`/knowledge-bases/${encodeURIComponent(vault.id)}`}
+                      className="button"
+                      href={href}
+                      aria-label={`Abrir ${vault.name}`}
                     >
-                      {vault.name}
+                      Abrir
                     </Link>
-                    <span className="kb-key">{vault.vault_key}</span>
-                  </td>
-                  <td className="kb-number">
-                    {totals[position]?.total ?? "—"}
-                  </td>
-                  <td>
-                    <span
-                      className={`kb-state is-${state.tone}`}
-                      title={state.detail}
+                    <Link
+                      className="button-primary"
+                      href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
+                      aria-label={`Preguntar a ${vault.name}`}
                     >
-                      {state.label}
-                    </span>
-                  </td>
-                  <td>
-                    {vault.read_only
-                      ? "Se publica por revisión; la carpeta de origen no se modifica"
-                      : "Gestionado"}
-                  </td>
-                  <td>{formatDate(vault.last_imported_at)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                      Preguntar
+                    </Link>
+                  </span>
+                }
+              />
+            );
+          })}
+        </Rows>
       )}
     </main>
   );

@@ -4,12 +4,24 @@ import { dateTimeLabel } from "../../lib/labels";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { saveAuthorDraft, submitAuthorReview } from "./actions";
-import { InfoTooltip } from "../components/info-tooltip";
+import { ConfirmSubmit } from "../components/confirm-submit";
+import {
+  Authority,
+  Notice,
+  Section,
+  Status,
+  TechDetails,
+} from "../components/ui";
 import {
   AUTHOR_RECOVERY_STORAGE_KEY,
   parseAuthorRecovery,
   serializeAuthorRecovery,
 } from "./authoring-recovery";
+import {
+  TEMPLATE_PATH,
+  templateDocument,
+  unfilledParts,
+} from "./document-template";
 import type { AuthorActionState, AuthorDraftState } from "./authoring-types";
 
 type Vault = {
@@ -19,36 +31,21 @@ type Vault = {
   name: string;
 };
 
-const INITIAL_ACTION_STATE: AuthorActionState = { phase: "EDITING" };
+const STEPS = [
+  "Escribir",
+  "Guardar el borrador",
+  "Enviarlo a revisión",
+  "Una persona autorizada lo aprueba y se publica",
+] as const;
 
-function templateDocument(): string {
-  return [
-    "---",
-    "id: RULE-CHANGE-ME",
-    "type: rule",
-    "title: Describe the governed knowledge change",
-    "status: ACTIVE",
-    "knowledge_layer: rules",
-    "---",
-    "",
-    "# Describe the governed knowledge change",
-    "",
-    "Explain the rule, decision, constraint, or reusable knowledge here.",
-    "",
-    "## Evidence / rationale",
-    "",
-    "Reference the evidence that supports this proposal. The server will still",
-    "validate the document and the reviewer remains responsible for publication.",
-    "",
-  ].join("\n");
-}
+const INITIAL_ACTION_STATE: AuthorActionState = { phase: "EDITING" };
 
 function initialDraft(vault: Vault): AuthorDraftState {
   return {
     spaceId: vault.space_id,
     vaultId: vault.id,
     summary: "",
-    path: "20-knowledge/rules/new-rule.md",
+    path: TEMPLATE_PATH,
     reason: "",
     content: templateDocument(),
     updatedAt: "",
@@ -94,7 +91,7 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     setDraft(recovered);
     setRecoveredAt(recovered.updatedAt);
     setRecoveryNotice(
-      "Se recuperó el borrador de este navegador. Todavía no se ha guardado en AKP.",
+      "Se recuperó el borrador de este navegador. Todavía no se ha guardado en la base.",
     );
   }, [vaults]);
 
@@ -124,8 +121,14 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
     setRecoveredAt(null);
     setRecoveryNotice(
-      "El borrador ya está guardado en AKP; se borró la copia de este navegador.",
+      "El borrador ya está guardado en la base; se borró la copia de este navegador.",
     );
+  }, [saveState.phase]);
+
+  // The next step replaces the button that was pressed at the end of the form.
+  useEffect(() => {
+    if (saveState.phase === "SAVED")
+      document.getElementById("author-saved")?.scrollIntoView();
   }, [saveState.phase]);
 
   const selectedVault = useMemo(
@@ -161,235 +164,257 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
     );
   }
 
+  const submitted = submitState.phase === "SUBMITTED";
+  const step = submitted ? 3 : locked ? 2 : 0;
+  const unfilled = [
+    ...unfilledParts(draft.content),
+    ...(draft.path === TEMPLATE_PATH ? ["el nombre del archivo"] : []),
+  ];
+  const pristine =
+    !draft.summary.trim() &&
+    !draft.reason.trim() &&
+    draft.content === templateDocument();
+
   return (
-    <div>
-      <section className="card">
-        <strong>Cómo se publica</strong>
-        <ol>
-          <li>
-            <strong>Escribir:</strong> el texto se guarda solo en este
-            navegador.
+    <>
+      <ol className="draft-steps" aria-label="Pasos para publicar">
+        {STEPS.map((name, index) => (
+          <li key={name} aria-current={index === step ? "step" : undefined}>
+            {index + 1}. {name}
           </li>
-          <li>
-            <strong>Guardar borrador:</strong> AKP lo valida y lo guarda aparte
-            del conocimiento publicado.
-          </li>
-          <li>
-            <strong>Enviar a revisión:</strong> avisa a quien puede aprobarlo.
-          </li>
-          <li>
-            <strong>Aprobar y publicar:</strong> lo decide una persona
-            autorizada en Revisiones.
-          </li>
-        </ol>
-      </section>
+        ))}
+      </ol>
 
-      <div
-        className="card recovery-notice-card"
-        role="status"
-        aria-live="polite"
-      >
-        <div className="recovery-notice-info">
-          <span className="recovery-status-pill">Copia local</span>
-          <span className="recovery-notice-text">
-            {recoveryNotice}
-            {recoveredAt ? (
-              <>
-                {" "}
-                Última copia:{" "}
-                <time dateTime={recoveredAt}>{dateTimeLabel(recoveredAt)}</time>
-                .
-              </>
-            ) : null}
-          </span>
-        </div>
-        {!locked ? (
-          <div className="recovery-notice-action">
-            <button
-              type="button"
-              onClick={discardRecovery}
-              className="action-button-secondary-compact"
+      {submitted && activeReviewId ? (
+        <Section
+          id="author-submitted"
+          title="Enviado a revisión"
+          description="Ya no se puede cambiar desde aquí."
+          action={<Authority kind="draft" label="Espera aprobación" />}
+        >
+          <div className="section-body">
+            <p>{submitState.message}</p>
+            <Link
+              className="button-primary"
+              href={"/reviews/" + activeReviewId}
             >
-              Descartar la copia local
-            </button>
+              Abrir la revisión
+            </Link>
+            <TechDetails items={[["Revisión", activeReviewId]]} />
           </div>
-        ) : null}
-      </div>
+        </Section>
+      ) : saveState.phase === "SAVED" && saveState.reviewId ? (
+        <Section
+          id="author-saved"
+          title="Borrador guardado"
+          description="Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie."
+          action={<Authority kind="draft" label="Borrador sin enviar" />}
+        >
+          <div className="section-body">
+            <p>{saveState.message}</p>
+            <form action={submitAction}>
+              <input type="hidden" name="reviewId" value={saveState.reviewId} />
+              <button
+                type="submit"
+                className="button-primary"
+                disabled={submitting}
+              >
+                {submitting ? "Enviando…" : "Enviar a revisión"}
+              </button>
+            </form>
+            {submitState.phase === "ERROR" ? (
+              <Notice tone="critical" title="No se envió" role="alert">
+                <p>No se pudo enviar: {submitState.message}</p>
+                <p>El borrador sigue guardado. Puedes volver a intentarlo.</p>
+              </Notice>
+            ) : null}
+            <TechDetails
+              items={[
+                ["Revisión", saveState.reviewId],
+                ["Versión del borrador", saveState.headCommit],
+              ]}
+            />
+          </div>
+        </Section>
+      ) : null}
 
-      <form
-        action={saveAction}
-        className="card authoring-form-card"
-        style={{ marginTop: 16 }}
-      >
+      <form action={saveAction} className="draft-form">
         <input type="hidden" name="spaceId" value={draft.spaceId} />
-
-        <div className="author-grid-2col">
-          <label>
-            <span className="form-label-title">
-              Base de conocimiento
-              <InfoTooltip text="Base donde se publicará este documento cuando se apruebe." />
-            </span>
-            <select
-              name="vaultId"
-              value={draft.vaultId}
-              disabled={locked || saving}
-              onChange={(event) => update("vaultId", event.target.value)}
-            >
-              {vaults.map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name} ({vault.vault_key})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            <span className="form-label-title">
-              Ruta del documento
-              <InfoTooltip text="Carpeta y nombre del archivo Markdown (.md) dentro de la base." />
-            </span>
-            <input
-              name="path"
-              value={draft.path}
-              disabled={locked || saving}
-              required
-              onChange={(event) => update("path", event.target.value)}
-              aria-describedby="author-path-help"
-              placeholder="reglas/mi-regla.md"
-            />
-          </label>
-        </div>
-        <small id="author-path-help" className="muted form-field-example">
-          Ejemplo: <code>reglas/convenciones-de-base-de-datos.md</code>
-        </small>
-
-        <div className="author-field-block">
-          <label>
-            <span className="form-label-title">
-              Resumen del cambio
-              <InfoTooltip text="Una frase: qué se añade, cambia o retira." />
-            </span>
-            <textarea
-              name="summary"
-              value={draft.summary}
-              disabled={locked || saving}
-              required
-              minLength={3}
-              maxLength={500}
-              rows={3}
-              className="form-textarea-summary"
-              onChange={(event) => update("summary", event.target.value)}
-              placeholder="Qué se añade, cambia o retira"
-            />
-          </label>
-          <small className="muted form-field-example">
-            Ejemplo: «Los certificados se renuevan quince días antes de vencer.»
+        <label>
+          Base de conocimiento
+          <select
+            name="vaultId"
+            value={draft.vaultId}
+            disabled={locked || saving}
+            onChange={(event) => update("vaultId", event.target.value)}
+          >
+            {vaults.map((vault) => (
+              <option key={vault.id} value={vault.id}>
+                {vault.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Qué cambia
+          <textarea
+            name="summary"
+            value={draft.summary}
+            disabled={locked || saving}
+            required
+            minLength={3}
+            maxLength={500}
+            rows={2}
+            onChange={(event) => update("summary", event.target.value)}
+            aria-describedby="author-summary-help"
+          />
+          <small id="author-summary-help">
+            Una frase, como «Los certificados se renuevan quince días antes de
+            vencer». Es lo primero que lee quien revisa.
           </small>
-        </div>
-
-        <div className="author-field-block">
-          <label>
-            <span className="form-label-title">
-              Motivo
-              <InfoTooltip text="Por qué hace falta este cambio." />
-            </span>
-            <textarea
-              name="reason"
-              value={draft.reason}
-              disabled={locked || saving}
-              required
-              minLength={3}
-              rows={2}
-              className="form-textarea-reason"
-              onChange={(event) => update("reason", event.target.value)}
-              placeholder="El problema, incidente o decisión que lo motiva"
-            />
-          </label>
-          <small className="muted form-field-example">
-            Ejemplo: «Un certificado vencido detuvo doce entregas.»
+        </label>
+        <label>
+          Por qué hace falta
+          <textarea
+            name="reason"
+            value={draft.reason}
+            disabled={locked || saving}
+            required
+            minLength={3}
+            rows={2}
+            onChange={(event) => update("reason", event.target.value)}
+            aria-describedby="author-reason-help"
+          />
+          <small id="author-reason-help">
+            El problema, incidente o decisión que lo motiva, como «Un
+            certificado vencido detuvo doce entregas».
           </small>
-        </div>
-
-        <div className="author-field-block">
+        </label>
+        <div className="draft-content">
           <label>
-            <span className="form-label-title">
-              Documento
-              <InfoTooltip text="Texto completo en Markdown. El bloque entre --- identifica el documento: id, tipo, título, estado y capa." />
-            </span>
+            Documento completo
             <textarea
               name="content"
               value={draft.content}
               disabled={locked || saving}
               required
-              rows={20}
-              className="markdown-editor-textarea"
+              rows={22}
               onChange={(event) => update("content", event.target.value)}
               aria-describedby="author-content-help"
             />
+            <small id="author-content-help">
+              En Markdown. Al guardar se comprueban los datos del documento, tu
+              acceso y la ruta.
+            </small>
           </label>
-          <small id="author-content-help" className="muted form-field-hint">
-            Al guardar se comprueban los datos del documento, tu acceso y la
-            ruta.
-          </small>
+          <aside className="draft-guide" aria-labelledby="author-guide">
+            <h2 id="author-guide">Qué es el bloque entre guiones</h2>
+            <p>
+              Son los datos con los que la base reconoce el documento. Cambia el
+              código y el título; lo demás sirve tal cual para una regla.
+            </p>
+            <dl>
+              <dt>
+                <code>id</code>, cámbialo
+              </dt>
+              <dd>
+                Un código que no use otro documento, como{" "}
+                <code>RULE-PAGOS-001</code>.
+              </dd>
+              <dt>
+                <code>title</code>, cámbialo
+              </dt>
+              <dd>El nombre con el que aparecerá en las búsquedas.</dd>
+              <dt>
+                <code>type</code>
+              </dt>
+              <dd>
+                <code>rule</code> es una regla. También <code>decision</code>,{" "}
+                <code>concept</code> o <code>workflow</code> (proceso).
+              </dd>
+              <dt>
+                <code>status</code>
+              </dt>
+              <dd>
+                <code>ACTIVE</code> es el estado que tendrá cuando se apruebe.
+                No lo publica antes.
+              </dd>
+              <dt>
+                <code>knowledge_layer</code>
+              </dt>
+              <dd>
+                El grupo dentro de la base. <code>rules</code> es el de las
+                reglas.
+              </dd>
+            </dl>
+          </aside>
         </div>
-
+        <label>
+          Dónde se guarda
+          <input
+            name="path"
+            value={draft.path}
+            disabled={locked || saving}
+            required
+            onChange={(event) => update("path", event.target.value)}
+            aria-describedby="author-path-help"
+          />
+          <small id="author-path-help">
+            Carpeta y nombre del archivo dentro de la base, terminado en .md.
+            Para corregir un documento que ya existe, usa su misma ruta.
+          </small>
+        </label>
         {!locked ? (
-          <div className="author-actions-bar">
-            <button
-              type="submit"
-              disabled={saving}
-              className="action-button-primary"
-            >
+          <div>
+            {saveState.phase === "ERROR" ? (
+              <Notice
+                tone="critical"
+                title="El borrador no se guardó"
+                role="alert"
+              >
+                <p>No se pudo guardar: {saveState.message}</p>
+                <p>Lo que has escrito sigue en este navegador.</p>
+              </Notice>
+            ) : null}
+
+            {unfilled.length ? (
+              <p className="row-title">
+                <Status tone="attention">Falta cambiar</Status>
+                <span className="muted">{unfilled.join(", ")}</span>
+              </p>
+            ) : null}
+            <button type="submit" disabled={saving} className="button-primary">
               {saving ? "Guardando…" : "Guardar borrador"}
             </button>
+            <p className="muted">
+              Guardar no lo envía ni lo publica. Después podrás enviarlo a
+              revisión.
+            </p>
           </div>
         ) : null}
       </form>
 
-      {saveState.phase === "ERROR" ? (
-        <div className="card" role="alert">
-          No se pudo guardar: {saveState.message}
-        </div>
-      ) : null}
-
-      {saveState.phase === "SAVED" && saveState.reviewId ? (
-        <section className="card" style={{ marginTop: 16 }}>
-          <h2>Borrador guardado</h2>
-          <p>{saveState.message}</p>
-          <p>
-            Revisión <code>{saveState.reviewId}</code>
-          </p>
-          <p>
-            Versión del borrador{" "}
-            <code>{saveState.headCommit?.slice(0, 12) ?? "—"}</code>
-          </p>
-          <form action={submitAction}>
-            <input type="hidden" name="reviewId" value={saveState.reviewId} />
-            <button type="submit" disabled={submitting}>
-              {submitting ? "Enviando…" : "Enviar a revisión"}
-            </button>
+      <div className="draft-local">
+        <p role="status" aria-live="polite">
+          {recoveryNotice}
+          {recoveredAt ? (
+            <>
+              {" "}
+              Última copia:{" "}
+              <time dateTime={recoveredAt}>{dateTimeLabel(recoveredAt)}</time>.
+            </>
+          ) : null}
+        </p>
+        {!locked && !pristine ? (
+          <form action={discardRecovery}>
+            <ConfirmSubmit
+              label="Descartar lo que he escrito"
+              question="¿Descartar el texto de este navegador? No se puede recuperar. Los borradores ya guardados no cambian."
+              confirmLabel="Sí, descartar"
+            />
           </form>
-        </section>
-      ) : null}
-
-      {submitState.phase === "ERROR" ? (
-        <div className="card" role="alert">
-          No se pudo enviar: {submitState.message}
-        </div>
-      ) : null}
-
-      {submitState.phase === "SUBMITTED" && activeReviewId ? (
-        <section className="card" style={{ marginTop: 16 }}>
-          <h2>Enviado a revisión</h2>
-          <p>{submitState.message}</p>
-          <Link
-            href={"/reviews/" + activeReviewId}
-            className="action-button-outline"
-          >
-            Abrir la revisión
-          </Link>
-        </section>
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </>
   );
 }

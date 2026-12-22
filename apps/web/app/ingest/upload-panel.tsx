@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { Row, Rows, Status, type Tone } from "../components/ui";
 import {
   ACCEPTED_UPLOADS,
   ACCEPTED_UPLOADS_LABEL,
@@ -24,11 +25,11 @@ interface Item {
   message?: string;
 }
 
-const STATUS_LABEL: Record<UploadStatus, string> = {
-  pending: "En espera",
-  uploading: "Subiendo…",
-  queued: "En cola de procesamiento",
-  error: "Rechazado",
+const STATUS: Record<UploadStatus, [label: string, tone: Tone]> = {
+  pending: ["En espera", "quiet"],
+  uploading: ["Subiendo…", "quiet"],
+  queued: ["En cola de procesamiento", "ok"],
+  error: ["Rechazado", "critical"],
 };
 
 export function UploadPanel({
@@ -103,8 +104,8 @@ export function UploadPanel({
   }
 
   return (
-    <section className="upload-panel" aria-label="Subir documentos">
-      <label className="upload-vault">
+    <section className="upload" aria-label="Subir documentos">
+      <label>
         Base de conocimiento
         <select
           value={vaultId}
@@ -118,8 +119,8 @@ export function UploadPanel({
           ))}
         </select>
       </label>
-      <fieldset className="upload-boundary" disabled={busy}>
-        <legend>Modelos que pueden leer estos archivos</legend>
+      <fieldset disabled={busy}>
+        <legend>Qué modelos pueden leer estos archivos</legend>
         <label>
           <input
             type="checkbox"
@@ -136,9 +137,13 @@ export function UploadPanel({
           />
           Sin proveedores de pago
         </label>
+        <small className="muted">
+          Elígelo antes de subir: vale para todo lo que se haga después con esos
+          archivos, no solo para la subida.
+        </small>
       </fieldset>
       <div
-        className={dragging ? "upload-drop is-dragging" : "upload-drop"}
+        className={dragging ? "drop is-over" : "drop"}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -150,9 +155,9 @@ export function UploadPanel({
           void uploadAll([...event.dataTransfer.files]);
         }}
       >
-        <p>Arrastra archivos aquí o</p>
         <button
           type="button"
+          className="button-primary"
           onClick={() => input.current?.click()}
           disabled={busy || !vaultId}
         >
@@ -169,26 +174,38 @@ export function UploadPanel({
             event.target.value = "";
           }}
         />
-        <p className="upload-help">{ACCEPTED_UPLOADS_LABEL}.</p>
+        <p>También puedes arrastrarlos hasta aquí. Se suben al elegirlos.</p>
+        <p className="muted">{ACCEPTED_UPLOADS_LABEL}.</p>
       </div>
       {items.length ? (
-        <ul className="upload-list">
-          {items.map((item) => (
-            <li key={item.key} className={`is-${item.status}`}>
-              <span className="upload-name">{item.file.name}</span>
-              <span className="upload-size">{formatBytes(item.file.size)}</span>
-              <span className="upload-status" role="status">
-                {STATUS_LABEL[item.status]}
-                {item.message ? `: ${item.message}` : ""}
-              </span>
-              {item.jobId ? (
-                <Link href={`/jobs/${encodeURIComponent(item.jobId)}`}>
-                  Ver progreso
-                </Link>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <Rows>
+          {items.map((item) => {
+            const [label, tone] = STATUS[item.status];
+            return (
+              <Row
+                key={item.key}
+                title={item.file.name}
+                status={
+                  <span role="status">
+                    <Status tone={tone}>{label}</Status>
+                  </span>
+                }
+                summary={item.message}
+                meta={[formatBytes(item.file.size)]}
+                action={
+                  item.jobId ? (
+                    <Link
+                      className="button"
+                      href={`/jobs/${encodeURIComponent(item.jobId)}`}
+                    >
+                      Ver progreso
+                    </Link>
+                  ) : null
+                }
+              />
+            );
+          })}
+        </Rows>
       ) : null}
     </section>
   );

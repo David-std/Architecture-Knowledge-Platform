@@ -16,7 +16,7 @@ interface FieldProps {
   onChange: (value: string) => void;
 }
 
-/** One labelled control; its help and error are announced with it. */
+/** What a setting does, then its control; help and error are announced. */
 function Field({
   field,
   label,
@@ -31,19 +31,19 @@ function Field({
       .filter(Boolean)
       .join(" ") || undefined;
   return (
-    <div className="rag-field">
-      <label htmlFor={field}>{label}</label>
-      {children(describedBy)}
-      {help ? (
-        <p id={`${field}-ayuda`} className="settings-help">
-          {help}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${field}-error`} className="rag-error">
-          {error}
-        </p>
-      ) : null}
+    <div className="setting">
+      <div className="setting-text">
+        <label htmlFor={field}>{label}</label>
+        {help ? <p id={`${field}-ayuda`}>{help}</p> : null}
+      </div>
+      <div>
+        {children(describedBy)}
+        {error ? (
+          <p id={`${field}-error`} className="setting-error">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -3,7 +3,23 @@ import { notFound } from "next/navigation";
 import { akp, akpOptional } from "../../../lib/api";
 import { trustLabel, isReviewed } from "../../../lib/answer";
 import {
-  formatDate,
+  Authority,
+  Empty,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import {
+  dateText,
+  documentTypeLabel,
+  validityState,
+} from "../../../lib/knowledge-words";
+import { dateTimeLabel } from "../../../lib/labels";
+import {
   indexState,
   pageNumber,
   retrievalChannels,
@@ -77,84 +93,79 @@ export default async function KnowledgeBasePage({
   );
   const base = `/knowledge-bases/${encodeURIComponent(vault.id)}`;
 
+  const views = [
+    ["documents", "Documentos", base],
+    ["retrieval", "Probar la búsqueda", `${base}?tab=retrieval`],
+    ["settings", "Configuración", `${base}?tab=settings`],
+    ["security", "Seguridad", `${base}?tab=security`],
+  ] as const;
+
   return (
-    <main id="main-content" className="kb-page">
-      <header className="kb-header">
-        <div>
-          <h1>{vault.name}</h1>
-          <p>
-            <span className={`kb-state is-${state.tone}`}>{state.label}</span>{" "}
-            {state.detail}
-          </p>
-        </div>
-        <div className="kb-actions">
+    <main>
+      <PageHeader
+        title={vault.name}
+        description={indexes ? state.detail : null}
+        state={
+          indexes ? <Status tone={state.tone}>{state.label}</Status> : null
+        }
+        actions={
+          <>
+            <Link
+              className="button"
+              href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+            >
+              Añadir fuentes
+            </Link>
+            <Link
+              className="button-primary"
+              href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
+            >
+              Preguntar a esta base
+            </Link>
+          </>
+        }
+      />
+      <nav className="views" aria-label="Vistas de la base">
+        {views.map(([id, label, href]) => (
           <Link
-            className="kb-action is-secondary"
-            href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+            key={id}
+            href={href}
+            aria-current={tab === id ? "page" : undefined}
           >
-            Añadir fuentes
+            {label}
           </Link>
-          <Link
-            className="kb-action"
-            href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
-          >
-            Preguntar a esta base
-          </Link>
-        </div>
-      </header>
-      <div className="kb-tabs" role="tablist" aria-label="Vistas de la base">
-        <Link
-          role="tab"
-          aria-selected={tab === "documents"}
-          className={tab === "documents" ? "is-active" : undefined}
-          href={base}
-        >
-          Documentos
-        </Link>
-        <Link
-          role="tab"
-          aria-selected={tab === "retrieval"}
-          className={tab === "retrieval" ? "is-active" : undefined}
-          href={`${base}?tab=retrieval`}
-        >
-          Prueba de recuperación
-        </Link>
-        <Link
-          role="tab"
-          aria-selected={tab === "settings"}
-          className={tab === "settings" ? "is-active" : undefined}
-          href={`${base}?tab=settings`}
-        >
-          Configuración
-        </Link>
-        <Link
-          role="tab"
-          aria-selected={tab === "security"}
-          className={tab === "security" ? "is-active" : undefined}
-          href={`${base}?tab=security`}
-        >
-          Seguridad
-        </Link>
+        ))}
+      </nav>
+      <div className="view">
+        {tab === "documents" ? (
+          <Documents
+            vault={vault}
+            filter={query.q ?? ""}
+            page={pageNumber(query.page)}
+            base={base}
+          />
+        ) : tab === "retrieval" ? (
+          <RetrievalTest
+            vault={vault}
+            question={(query.test ?? "").trim()}
+            base={base}
+          />
+        ) : tab === "settings" ? (
+          <RagSettings vault={vault} result={query.result} />
+        ) : (
+          <Security vault={vault} result={query.result} />
+        )}
       </div>
-      {tab === "documents" ? (
-        <Documents
-          vault={vault}
-          filter={query.q ?? ""}
-          page={pageNumber(query.page)}
-          base={base}
-        />
-      ) : tab === "retrieval" ? (
-        <RetrievalTest
-          vault={vault}
-          question={(query.test ?? "").trim()}
-          base={base}
-        />
-      ) : tab === "settings" ? (
-        <RagSettings vault={vault} result={query.result} />
-      ) : (
-        <Security vault={vault} result={query.result} />
-      )}
     </main>
+  );
+}
+
+/** Whether a document was approved, with the exact word when it was not. */
+function Trust({ tier }: { tier: string }) {
+  return isReviewed(tier) ? (
+    <Authority kind="approved" />
+  ) : (
+    <Authority kind="draft" label={trustLabel(tier)} />
   );
 }
 
@@ -179,83 +190,98 @@ async function Documents({
   const pageLink = (target: number) =>
     `${base}?page=${target}${filter ? `&q=${encodeURIComponent(filter)}` : ""}`;
   return (
-    <section aria-label="Documentos">
-      <form className="kb-filter" action={base} method="get">
-        <label htmlFor="kb-q">Filtrar por ruta o título</label>
+    <>
+      <form className="search-line" action={base} method="get">
+        <label className="visually-hidden" htmlFor="kb-q">
+          Filtrar por título o ruta
+        </label>
         <input
           id="kb-q"
           name="q"
+          type="search"
           defaultValue={filter}
-          placeholder="Por ejemplo: architecture"
+          placeholder="Filtrar por título o ruta"
         />
         <button type="submit">Filtrar</button>
       </form>
-      <p className="kb-count">
-        {list.total} documento{list.total === 1 ? "" : "s"}
-        {filter ? ` que contienen «${filter}»` : ""}
-      </p>
-      {list.documents.length ? (
-        <table className="kb-table">
-          <thead>
-            <tr>
-              <th scope="col">Documento</th>
-              <th scope="col">Tipo</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Actualizado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.documents.map((doc) => (
-              <tr key={doc.id}>
-                <td>
-                  <Link
-                    className="kb-path"
-                    href={`/knowledge/${encodeURIComponent(doc.id)}`}
-                  >
-                    {doc.path}
-                  </Link>
-                </td>
-                <td>{doc.type}</td>
-                <td>
-                  <span
-                    className={
-                      isReviewed(doc.trust_tier)
-                        ? "kb-trust"
-                        : "kb-trust is-unreviewed"
-                    }
-                  >
-                    {trustLabel(doc.trust_tier)}
-                  </span>
-                  {doc.lifecycle !== "ACTIVE"
-                    ? ` · ${doc.lifecycle.toLowerCase()}`
-                    : ""}
-                </td>
-                <td>{formatDate(doc.updated_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="kb-empty">No hay documentos que coincidan.</p>
-      )}
-      {pages > 1 ? (
-        <nav className="kb-pager" aria-label="Páginas">
-          {page > 1 ? (
-            <Link href={pageLink(page - 1)}>Anterior</Link>
-          ) : (
-            <span />
-          )}
-          <span>
-            Página {page} de {pages}
-          </span>
-          {page < pages ? (
-            <Link href={pageLink(page + 1)}>Siguiente</Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      ) : null}
-    </section>
+      <Section
+        id="kb-documents"
+        title={`${list.total} ${list.total === 1 ? "documento" : "documentos"}${
+          filter ? ` con «${filter}»` : ""
+        }`}
+        action={filter ? <Link href={base}>Quitar el filtro</Link> : null}
+      >
+        {list.documents.length ? (
+          <Rows>
+            {list.documents.map((doc) => {
+              const validity = validityState(doc.lifecycle);
+              const updated = dateText(doc.updated_at);
+              return (
+                <Row
+                  key={doc.id}
+                  title={
+                    <Link href={`/knowledge/${encodeURIComponent(doc.id)}`}>
+                      {doc.title || doc.path}
+                    </Link>
+                  }
+                  status={
+                    <>
+                      <Trust tier={doc.trust_tier} />
+                      {doc.lifecycle !== "ACTIVE" ? (
+                        <Status tone={validity.tone}>{validity.label}</Status>
+                      ) : null}
+                    </>
+                  }
+                  meta={[
+                    documentTypeLabel(doc.type),
+                    updated ? `Actualizado el ${dateTimeLabel(updated)}` : null,
+                    <code key="path">{doc.path}</code>,
+                  ]}
+                />
+              );
+            })}
+          </Rows>
+        ) : filter ? (
+          <Empty action={<Link href={base}>Ver todos los documentos</Link>}>
+            Ningún documento contiene «{filter}» en su título o ruta.
+          </Empty>
+        ) : (
+          <Empty
+            action={
+              <Link
+                className="button"
+                href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+              >
+                Añadir fuentes
+              </Link>
+            }
+          >
+            Esta base todavía no tiene documentos aprobados.
+          </Empty>
+        )}
+        {pages > 1 ? (
+          <nav className="pager" aria-label="Páginas">
+            {page > 1 ? (
+              <Link className="button" href={pageLink(page - 1)}>
+                Anterior
+              </Link>
+            ) : (
+              <span />
+            )}
+            <span>
+              Página {page} de {pages}
+            </span>
+            {page < pages ? (
+              <Link className="button" href={pageLink(page + 1)}>
+                Siguiente
+              </Link>
+            ) : (
+              <span />
+            )}
+          </nav>
+        ) : null}
+      </Section>
+    </>
   );
 }
 
@@ -292,60 +318,81 @@ async function RetrievalTest({
         .slice(0, 10)
     : [];
   return (
-    <section aria-label="Prueba de recuperación">
-      <p className="kb-help">
-        Comprueba qué fragmentos llegarían a una respuesta para una pregunta, en
-        qué orden y por qué canal se encontraron. No genera respuesta.
+    <>
+      <p>
+        Escribe una pregunta y verás qué pasajes se encontrarían, en qué orden y
+        cómo. No redacta una respuesta ni cambia nada.
       </p>
-      <form className="kb-filter" action={base} method="get">
+      <form className="search-line" action={base} method="get">
         <input type="hidden" name="tab" value="retrieval" />
-        <label htmlFor="kb-test">Pregunta de prueba</label>
+        <label className="visually-hidden" htmlFor="kb-test">
+          Pregunta de prueba
+        </label>
         <input
           id="kb-test"
           name="test"
+          type="search"
           defaultValue={question}
-          placeholder="Escribe una pregunta"
+          placeholder="Una pregunta que esta base debería responder"
         />
-        <button type="submit">Probar</button>
+        <button type="submit" className="button-primary">
+          Probar
+        </button>
       </form>
       {result ? (
-        hits.length ? (
-          <ol className="kb-hits">
-            {hits.map((hit, index) => (
-              <li key={`${hit.documentId}:${hit.unitId ?? index}`}>
-                <div className="kb-hit-head">
-                  <span className="kb-rank">{index + 1}</span>
-                  <Link
-                    className="kb-path"
-                    href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
-                  >
-                    {hit.document?.path ?? hit.title}
-                  </Link>
-                  <span
-                    className={
-                      isReviewed(hit.trust)
-                        ? "kb-trust"
-                        : "kb-trust is-unreviewed"
-                    }
-                  >
-                    {trustLabel(hit.trust)}
-                  </span>
-                </div>
-                <p className="kb-excerpt">{hit.excerpt}</p>
-                <p className="kb-channels">
-                  {retrievalChannels(hit.reasons).join(" · ") ||
-                    "Sin canal registrado"}
-                </p>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="kb-empty">
-            Ningún fragmento autorizado coincide con la pregunta.
-          </p>
-        )
+        <Section
+          id="kb-test-result"
+          title={
+            hits.length
+              ? `${hits.length} ${hits.length === 1 ? "pasaje encontrado" : "pasajes encontrados"}`
+              : "No se encontró ningún pasaje"
+          }
+        >
+          {hits.length ? (
+            <ol className="results">
+              {hits.map((hit, index) => (
+                <li
+                  className="result"
+                  key={`${hit.documentId}:${hit.unitId ?? index}`}
+                >
+                  <h3>
+                    {index + 1}.{" "}
+                    <Link
+                      href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
+                    >
+                      {hit.title}
+                    </Link>
+                  </h3>
+                  <p className="result-text">{hit.excerpt}</p>
+                  <p className="result-state">
+                    <Trust tier={hit.trust} />
+                    <span>
+                      {retrievalChannels(hit.reasons).length
+                        ? `Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
+                        : "No consta cómo se encontró"}
+                    </span>
+                  </p>
+                  <TechDetails
+                    items={[
+                      ["Ruta", hit.document?.path],
+                      ["Documento", hit.documentId],
+                      ["Pasaje", hit.unitId],
+                      ["Puntuación", String(hit.score)],
+                      ["Motivos", hit.reasons.join(", ")],
+                    ]}
+                  />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Empty>
+              Ningún pasaje al que tengas acceso coincide con la pregunta.
+              Prueba con otras palabras o añade una fuente que trate el tema.
+            </Empty>
+          )}
+        </Section>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -380,38 +427,34 @@ async function Security({
   const message = resultMessage(result);
   const pending = summary.documents - summary.screened;
   return (
-    <section aria-label="Seguridad" className="settings-page">
-      <p className="kb-help">
-        El revisor de fuentes lee cada documento nuevo o modificado y marca el
-        texto que intenta dar órdenes a los agentes que lo lean. Marcar no borra
-        ni cambia nada: las respuestas citan esos documentos con aviso o, si la
-        base lo pide en Configuración, los dejan fuera.
+    <>
+      <p>
+        Un modelo lee cada documento nuevo o modificado y marca el texto que
+        intenta dar órdenes a los agentes que lo lean. Marcar no borra ni cambia
+        nada: las respuestas citan esos documentos con aviso o, si así se elige
+        en Configuración, los dejan fuera.
       </p>
       {message ? (
-        <p
-          role="status"
-          className={
-            isSuccessCode(result)
-              ? "settings-result is-ok"
-              : "settings-result is-error"
-          }
-        >
-          {message}
-        </p>
+        <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
+          <p>{message}</p>
+        </Notice>
       ) : null}
-      <dl className="settings-current">
-        <dt>Revisor</dt>
-        <dd>
+      <dl className="facts">
+        <dt>Revisión automática</dt>
+        <dd className="row-title">
           {summary.screener ? (
             <>
-              {summary.screener.providerKind === "OLLAMA_LOCAL"
-                ? "Modelo local"
-                : "Anthropic"}{" "}
-              · <code>{summary.screener.model}</code>
+              <Status tone="ok">Activada</Status>
+              <span className="muted">
+                {summary.screener.model},{" "}
+                {summary.screener.providerKind === "OLLAMA_LOCAL"
+                  ? "un modelo local"
+                  : "un modelo externo"}
+              </span>
             </>
           ) : (
             <>
-              Desactivado.{" "}
+              <Status tone="attention">Desactivada</Status>
               <Link
                 href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
               >
@@ -420,70 +463,70 @@ async function Security({
             </>
           )}
         </dd>
-        <dt>Documentos</dt>
+        <dt>Documentos revisados</dt>
         <dd>
-          {summary.screened} de {summary.documents} revisados
-          {pending > 0 && summary.screener
-            ? ` · ${pending} en cola`
-            : ""} · {summary.flagged} marcado{summary.flagged === 1 ? "" : "s"}
+          {summary.screened} de {summary.documents}
+          {pending > 0 && summary.screener ? `, ${pending} en espera` : ""}
         </dd>
+        <dt>Documentos marcados</dt>
+        <dd>{summary.flagged}</dd>
       </dl>
-      {summary.flaggedDocuments.length ? (
-        <ul className="kb-flagged">
-          {summary.flaggedDocuments.map((item) => (
-            <li key={item.documentId}>
-              <div className="kb-hit-head">
-                <Link
-                  className="kb-path"
-                  href={`/knowledge/${encodeURIComponent(item.documentId)}`}
-                >
-                  {item.path}
-                </Link>
-                <span className="kb-trust is-flagged">Marcado</span>
-              </div>
-              <p className="kb-excerpt">
-                {item.screening.reason ?? "Sin motivo registrado"}
-                <span className="kb-channels">
-                  {" · "}
-                  {item.screening.decidedBy === "REVIEWER"
-                    ? "decisión de un revisor"
-                    : `revisor automático${item.screening.model ? ` (${item.screening.model})` : ""}`}
-                  {item.screening.screenedAt
-                    ? `, ${formatDate(item.screening.screenedAt)}`
-                    : ""}
-                </span>
-              </p>
-              <form action={overrideScreening} className="kb-override">
-                <input type="hidden" name="vaultId" value={vault.id} />
-                <input
-                  type="hidden"
-                  name="documentId"
-                  value={item.documentId}
+      <Section id="kb-flagged" title="Documentos marcados">
+        {summary.flaggedDocuments.length ? (
+          <Rows>
+            {summary.flaggedDocuments.map((item) => {
+              const decided = dateText(item.screening.screenedAt);
+              return (
+                <Row
+                  key={item.documentId}
+                  title={
+                    <Link
+                      href={`/knowledge/${encodeURIComponent(item.documentId)}`}
+                    >
+                      {item.path}
+                    </Link>
+                  }
+                  status={<Status tone="critical">Marcado</Status>}
+                  summary={item.screening.reason ?? "Sin motivo registrado"}
+                  meta={[
+                    item.screening.decidedBy === "REVIEWER"
+                      ? "Lo decidió un revisor"
+                      : `Lo marcó el modelo${item.screening.model ? ` ${item.screening.model}` : ""}`,
+                    decided ? dateTimeLabel(decided) : null,
+                  ]}
+                  detail={
+                    <form action={overrideScreening} className="note-line">
+                      <input type="hidden" name="vaultId" value={vault.id} />
+                      <input
+                        type="hidden"
+                        name="documentId"
+                        value={item.documentId}
+                      />
+                      <input type="hidden" name="outcome" value="CLEAR" />
+                      <label>
+                        Nota del revisor
+                        <input
+                          name="note"
+                          required
+                          maxLength={500}
+                          placeholder="Por qué no es un intento de controlar agentes"
+                        />
+                      </label>
+                      <button type="submit">Quitar la marca</button>
+                    </form>
+                  }
                 />
-                <input type="hidden" name="outcome" value="CLEAR" />
-                <label>
-                  Nota del revisor
-                  <input
-                    name="note"
-                    required
-                    maxLength={500}
-                    placeholder="Por qué no es un intento de controlar agentes"
-                  />
-                </label>
-                <button type="submit" className="settings-secondary">
-                  No es un intento
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="kb-empty">
-          {summary.screener
-            ? "Ningún documento marcado."
-            : "Sin revisor de fuentes, no hay documentos marcados."}
-        </p>
-      )}
-    </section>
+              );
+            })}
+          </Rows>
+        ) : (
+          <Empty>
+            {summary.screener
+              ? "Ningún documento está marcado."
+              : "Con la revisión automática desactivada no se marca ningún documento. Eso no significa que se hayan comprobado."}
+          </Empty>
+        )}
+      </Section>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Notice, Status } from "../../components/ui";
 import {
   PROFILE_IDS,
   RAG_PROFILES,
@@ -129,13 +130,13 @@ export function RagSettingsForm({
 
   return (
     <>
-      <form action={saveRetrievalSettings} className="settings-form" noValidate>
+      <form action={saveRetrievalSettings} className="settings" noValidate>
         <input type="hidden" name="vaultId" value={vaultId} />
         <input type="hidden" name="settings" value={JSON.stringify(edited)} />
 
         <fieldset>
-          <legend>Perfil de partida</legend>
-          <p className="settings-help">
+          <legend>Punto de partida</legend>
+          <p className="muted">
             Un perfil rellena los campos de abajo y después puedes cambiar
             cualquiera. No toca el modelo de embeddings, la confianza de las
             fuentes ni las reglas para agentes.
@@ -148,17 +149,22 @@ export function RagSettingsForm({
                 : RAG_PROFILES[profile].label}
             </strong>
           </p>
-          <div className="rag-profiles">
+          <div className="profiles">
             {PROFILE_IDS.map((id) => (
-              <div key={id} className="rag-profile">
-                <h3>{RAG_PROFILES[id].label}</h3>
+              <div
+                key={id}
+                className={profile === id ? "profile is-current" : "profile"}
+              >
+                <h3>
+                  {RAG_PROFILES[id].label}
+                  {profile === id ? <Status tone="ok">En uso</Status> : null}
+                </h3>
                 <p id={`perfil-${id}-detalle`}>{RAG_PROFILES[id].summary}</p>
                 <p id={`perfil-${id}-tiempo`}>
                   <strong>Tiempo:</strong> {RAG_PROFILES[id].latency}
                 </p>
                 <button
                   type="button"
-                  className="settings-secondary"
                   aria-describedby={`perfil-${id}-detalle perfil-${id}-tiempo`}
                   onClick={() => setDraft((now) => applyProfile(now, id))}
                 >
@@ -167,33 +173,34 @@ export function RagSettingsForm({
               </div>
             ))}
           </div>
-          <p className="settings-help">
+          <p className="muted">
             Tiempos medidos en un equipo sin GPU con una base de 80 documentos;
             en el tuyo serán otros.
             {deployment.reader ? ` ${READER_LATENCY_NOTE}` : ""}
             {capabilities.rerankAvailable
               ? ""
-              : " Este despliegue no tiene reordenador: «Máxima precisión» solo cambiará la redacción."}
+              : " Este servidor no tiene reordenador: «Máxima precisión» solo cambiará la redacción."}
           </p>
         </fieldset>
 
         <fieldset>
-          <legend>1. Modelo de embeddings</legend>
-          <p className="settings-help">
-            Convierte cada fragmento en un vector para buscar por significado.{" "}
+          <legend>1. Búsqueda por significado</legend>
+          <p className="muted">
+            Un modelo de embeddings convierte cada pasaje en números para
+            encontrar textos que dicen lo mismo con otras palabras.{" "}
             {indexedEmbedding ? (
               <>
-                El índice actual usa <code>{indexedEmbedding.model}</code> (
+                Ahora se usa {indexedEmbedding.model} (
                 {indexedEmbedding.dimensions} dimensiones).
               </>
             ) : (
-              "El índice actual no tiene vectores: solo se busca por palabras."
+              "Ahora esta base no la tiene: solo se busca por palabras."
             )}
           </p>
           {choice("embeddingProvider", "Modelo", [
             [
               "",
-              `Del despliegue (${deployment.embedding?.model ?? "sin configurar"})`,
+              `Valor del servidor (${deployment.embedding?.model ?? "sin configurar"})`,
             ],
             ["OLLAMA_LOCAL", "Otro modelo local (Ollama)"],
           ])}
@@ -223,12 +230,14 @@ export function RagSettingsForm({
             </>
           ) : null}
           {embeddingPending ? (
-            <p role="status" className="rag-notice">
-              Cambiar este modelo exige reindexar la base. Al guardar, la
-              búsqueda sigue con el índice actual hasta que pulses «Reindexar
-              esta base» y el nuevo esté completo. La prueba de abajo también
-              usa el índice actual.
-            </p>
+            <Notice tone="attention" role="status">
+              <p>
+                Cambiar este modelo exige reindexar la base. Al guardar, la
+                búsqueda sigue con el índice actual hasta que pulses «Reindexar
+                esta base» y el nuevo esté completo. La prueba de abajo también
+                usa el índice actual.
+              </p>
+            </Notice>
           ) : null}
         </fieldset>
 
@@ -243,17 +252,17 @@ export function RagSettingsForm({
               [
                 "",
                 !transform
-                  ? "Del despliegue (no disponible)"
+                  ? "Valor del servidor (no disponible)"
                   : transform.mode === "ALWAYS"
-                    ? "Del despliegue (siempre)"
-                    : "Del despliegue (solo si la original no basta)",
+                    ? "Valor del servidor (siempre)"
+                    : "Valor del servidor (solo si la original no basta)",
               ],
               ["ALWAYS", "Siempre"],
               ["ON_WEAK_RETRIEVAL", "Solo si la pregunta original no basta"],
               ["OFF", "Nunca"],
             ],
             !transform
-              ? "Este despliegue no tiene traductor de preguntas: el valor se guarda, pero no cambia nada."
+              ? "Este servidor no tiene traductor de preguntas: el valor se guarda, pero no cambia nada."
               : [
                   transform.kind === "TRANSLATION"
                     ? `Busca también con la pregunta traducida (${transform.languages.join(", ")}) por ${transform.model}.`
@@ -265,8 +274,8 @@ export function RagSettingsForm({
             [
               "",
               capabilities.deploymentLexicalRanking === "BM25"
-                ? "Del despliegue (puntuar por términos)"
-                : "Del despliegue (todas las palabras)",
+                ? "Valor del servidor (puntuar por términos)"
+                : "Valor del servidor (todas las palabras)",
             ],
             [
               "BM25",
@@ -275,11 +284,11 @@ export function RagSettingsForm({
             ["ALL_TERMS", "Todas las palabras: el fragmento debe contenerlas"],
           ])}
           {choice("fusion", "Cómo se combinan los resultados", [
-            ["", "Del despliegue (según los pesos)"],
+            ["", "Valor del servidor (según los pesos)"],
             ["WEIGHTED_RRF", "Según los pesos de abajo"],
             ["RRF", "Sin pesos: todas las búsquedas valen igual"],
           ])}
-          <div className="rag-grid">
+          <>
             {HYBRID_CHANNELS.map((channel) =>
               number(
                 `weight_${channel}`,
@@ -289,12 +298,12 @@ export function RagSettingsForm({
                 draft.fusion === "RRF",
               ),
             )}
-          </div>
+          </>
           {choice(
             "adaptiveAlpha",
             "Ajustar los pesos a cada pregunta",
             [
-              ["", "Del despliegue (no)"],
+              ["", "Valor del servidor (no)"],
               ["on", "Sí"],
               ["off", "No"],
             ],
@@ -310,10 +319,8 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>
-            3. Grafo de entidades <span className="settings-badge">Beta</span>
-          </legend>
-          <p className="settings-help">
+          <legend>3. Grafo de entidades (beta)</legend>
+          <p className="muted">
             Ya ayuda, de forma modesta, en preguntas que encadenan varios
             documentos, y seguirá mejorando.
           </p>
@@ -321,13 +328,16 @@ export function RagSettingsForm({
             "entityGraph",
             "Buscar también por el grafo de entidades",
             [
-              ["", `Del despliegue (${deployment.entityGraph ? "sí" : "no"})`],
+              [
+                "",
+                `Valor del servidor (${deployment.entityGraph ? "sí" : "no"})`,
+              ],
               ["on", "Sí"],
               ["off", "No"],
             ],
             "Parte de las personas, cosas y conceptos que nombran la pregunta y los primeros pasajes, y sigue sus relaciones hasta otros pasajes.",
           )}
-          <p role="status" className="rag-notice">
+          <p role="status" className="setting-state">
             {entityGraph
               ? `Grafo construido: ${entityGraph.entities} entidades, ${entityGraph.facts} relaciones y ${entityGraph.mentions} menciones.${
                   entityGraph.current
@@ -336,22 +346,22 @@ export function RagSettingsForm({
                 }`
               : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada hasta que se apruebe algún documento con relaciones extraídas."}
           </p>
-          <p className="settings-help">
-            Necesita un modelo en la tarea «Extractor de relaciones», más abajo.
-            Ese modelo lee cada documento que se ingiere, así que la ingesta
-            tarda más.
-          </p>
-          <p className="settings-help">
-            Medido con 150 preguntas en inglés que encadenan de dos a cuatro
-            textos: entre los diez primeros resultados aparece el 53,8 % de los
-            pasajes necesarios, frente al 50,7 % sin el grafo. Sin medir en
-            preguntas corrientes, en español ni en si la respuesta final acierta
-            más.
-          </p>
-          <h3>
-            Respuestas de panorama general{" "}
-            <span className="settings-badge">Beta</span>
-          </h3>
+          <details>
+            <summary>Qué necesita, cuánto cuesta y qué se ha medido</summary>
+            <p className="muted">
+              Necesita un modelo en la tarea «Extractor de relaciones», más
+              abajo. Ese modelo lee cada documento que se ingiere, así que la
+              ingesta tarda más.
+            </p>
+            <p className="muted">
+              Medido con 150 preguntas en inglés que encadenan de dos a cuatro
+              textos: entre los diez primeros resultados aparece el 53,8 % de
+              los pasajes necesarios, frente al 50,7 % sin el grafo. Sin medir
+              en preguntas corrientes, en español ni en si la respuesta final
+              acierta más.
+            </p>
+          </details>
+          <h3>Respuestas de panorama general (beta)</h3>
           {choice(
             "overview",
             "Permitir preguntas de panorama general",
@@ -362,23 +372,26 @@ export function RagSettingsForm({
             ],
             "Agrupa el grafo de entidades en temas y escribe en segundo plano un informe breve de cada uno. En «Preguntar», el modo «Panorama general» responde desde los pasajes que sostienen esos informes y cita siempre esos pasajes, nunca el informe.",
           )}
-          <p role="status" className="rag-notice">
+          <p role="status" className="setting-state">
             {overviewStateText(overview)}
           </p>
-          <p className="settings-help">
-            Sirve para preguntas amplias sobre temas bien conectados de la base;
-            para las preguntas habituales usa el modo normal. Medido en un
-            corpus público: no respondió 17 de 36 preguntas, sobre todo las de
-            entidades poco conectadas; la calidad de las respuestas no se
-            evaluó. Coste: una llamada al modelo de la tarea «Redactor de temas
-            (beta)» por tema, solo cuando cambia su material, y respuestas con
-            unas dos veces más texto de entrada. Cada persona ve solo las frases
-            de un informe cuyos pasajes puede leer.
-          </p>
+          <details>
+            <summary>Para qué sirve, cuánto cuesta y qué se ha medido</summary>
+            <p className="muted">
+              Sirve para preguntas amplias sobre temas bien conectados de la
+              base; para las preguntas habituales usa el modo normal. Medido en
+              un corpus público: no respondió 17 de 36 preguntas, sobre todo las
+              de entidades poco conectadas; la calidad de las respuestas no se
+              evaluó. Coste: una llamada al modelo de la tarea «Redactor de
+              temas (beta)» por tema, solo cuando cambia su material, y
+              respuestas con unas dos veces más texto de entrada. Cada persona
+              ve solo las frases de un informe cuyos pasajes puede leer.
+            </p>
+          </details>
         </fieldset>
 
         <fieldset>
-          <legend>4. Reordenador</legend>
+          <legend>4. Orden de los resultados</legend>
           {choice(
             "rerank",
             "Releer y reordenar los primeros resultados",
@@ -386,15 +399,15 @@ export function RagSettingsForm({
               [
                 "",
                 capabilities.rerankAvailable
-                  ? "Del despliegue (sí)"
-                  : "Del despliegue (no disponible)",
+                  ? "Valor del servidor (sí)"
+                  : "Valor del servidor (no disponible)",
               ],
               ["on", "Sí"],
               ["off", "No"],
             ],
             capabilities.rerankAvailable
               ? "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos."
-              : "Este despliegue no tiene reordenador cargado: el valor se guarda, pero no cambia nada.",
+              : "Este servidor no tiene reordenador cargado: el valor se guarda, pero no cambia nada.",
           )}
           {number(
             "rerankCandidates",
@@ -406,11 +419,11 @@ export function RagSettingsForm({
         </fieldset>
 
         <fieldset>
-          <legend>5. Lector de evidencia</legend>
-          <p className="settings-help">
+          <legend>5. Comprobación de los pasajes</legend>
+          <p className="muted">
             {deployment.reader
-              ? "Un modelo lee los primeros pasajes y admite solo los que responden, citando el texto exacto."
-              : "Este despliegue no usa Lector: los valores se guardan, pero no cambian nada."}
+              ? "Un modelo, el Lector, lee los primeros pasajes y confirma solo los que responden, citando el texto exacto."
+              : "Este servidor no usa un modelo Lector: una regla estricta decide qué pasajes se confirman. Los valores se guardan, pero no cambian nada."}
           </p>
           {number(
             "readPassages",
@@ -425,8 +438,8 @@ export function RagSettingsForm({
               [
                 "",
                 deployment.reader && deployment.reader.rankingMode !== "OFF"
-                  ? "Del despliegue (sí)"
-                  : "Del despliegue (no)",
+                  ? "Valor del servidor (sí)"
+                  : "Valor del servidor (no)",
               ],
               ["OFF", "No: solo decide qué se admite"],
               ["PROMOTE_CONFIRMED", "Subir los pasajes que confirma"],
@@ -463,7 +476,7 @@ export function RagSettingsForm({
             "focusedRetry",
             "Reintentar si no hay respuesta",
             [
-              ["", "Del despliegue (sí)"],
+              ["", "Valor del servidor (sí)"],
               ["on", "Sí"],
               ["off", "No"],
             ],
@@ -474,11 +487,11 @@ export function RagSettingsForm({
         <fieldset>
           <legend>7. Confianza en las fuentes</legend>
           {choice("minimumTrust", "Documentos que puede usar una respuesta", [
-            ["", "Del despliegue (al menos respaldado por máquina)"],
+            ["", "Valor del servidor (al menos respaldado por máquina)"],
             ...TRUST_OPTIONS,
           ])}
           {choice("flaggedSources", "Documentos marcados como sospechosos", [
-            ["", "Del despliegue (citarlos con aviso)"],
+            ["", "Valor del servidor (citarlos con aviso)"],
             ["WARN", "Citarlos con aviso"],
             ["EXCLUDE", "Dejarlos fuera"],
           ])}
@@ -489,32 +502,37 @@ export function RagSettingsForm({
             "Se aplica en búsqueda, contexto y respuestas. Un agente puede pedir algo más estricto, nunca más laxo. No afecta a las personas.",
           )}
           {choice("agentFlaggedSources", "Documentos marcados, para agentes", [
-            ["", "Del despliegue (dejarlos fuera)"],
+            ["", "Valor del servidor (dejarlos fuera)"],
             ["EXCLUDE", "Dejarlos fuera"],
             ["WARN", "Entregarlos con aviso"],
           ])}
         </fieldset>
 
-        <div className="settings-actions">
-          <button type="submit" disabled={!changed || invalid}>
-            Guardar
-          </button>
-          <button
-            type="button"
-            className="settings-secondary"
-            disabled={!changed}
-            onClick={() => setDraft(saved)}
-          >
-            Descartar cambios
-          </button>
+        <div className={changed ? "save-bar is-pending" : "save-bar"}>
+          <p role="status">
+            {invalid
+              ? "Hay valores no válidos: revisa los campos marcados."
+              : changed
+                ? "Hay cambios sin guardar. Puedes probarlos más abajo antes de guardar."
+                : "Sin cambios pendientes."}
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              disabled={!changed}
+              onClick={() => setDraft(saved)}
+            >
+              Descartar cambios
+            </button>
+            <button
+              type="submit"
+              className="button-primary"
+              disabled={!changed || invalid}
+            >
+              Guardar
+            </button>
+          </div>
         </div>
-        <p role="status" className="settings-help">
-          {invalid
-            ? "Hay valores no válidos: revisa los campos marcados."
-            : changed
-              ? "Hay cambios sin guardar."
-              : "Sin cambios pendientes."}
-        </p>
       </form>
       <SettingsTestPanel
         vaultId={vaultId}

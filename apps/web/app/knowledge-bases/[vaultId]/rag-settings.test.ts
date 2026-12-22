@@ -85,7 +85,8 @@ describe("RagSettingsForm", () => {
     );
     expect(ids.length).toBeGreaterThan(25);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(html).toContain(`<label for="${id}">`);
+    for (const id of ids)
+      expect(html).toMatch(new RegExp(`<label (class="[^"]+" )?for="${id}">`));
     for (const [, references] of html.matchAll(/aria-describedby="([^"]+)"/g))
       for (const id of references!.split(" "))
         expect(html).toContain(`id="${id}"`);
@@ -119,7 +120,7 @@ describe("RagSettingsForm", () => {
 
   it("labels the entity graph as beta with its needs, cost, result and state", () => {
     const html = form({});
-    expect(html).toContain(">Beta</span>");
+    expect(html).toContain("Grafo de entidades (beta)</legend>");
     expect(html).toContain("Extractor de relaciones");
     expect(html).toContain("la ingesta");
     expect(html).toContain("53,8 %");
@@ -153,10 +154,16 @@ describe("DeploymentSettings", () => {
       h(DeploymentSettings, { capabilities, residency: "LOCAL_ONLY" }),
     );
     expect(html).toContain("Solo lo que confirma el Lector");
-    expect(html).toContain("<td>25 s</td>");
-    expect(html).toContain("<td>Solo en local</td>");
-    const rows = html.match(/<th scope="row">/g)!.length;
-    expect(html.match(/<td>[^<]+<\/td><td>[^<]+<\/td>/g)).toHaveLength(rows);
+    expect(html).toContain(">25 s</td>");
+    expect(html).toContain(">Solo en local</td>");
+    const rows = html.match(/data-label="Ajuste"/g)!.length;
+    expect(rows).toBeGreaterThan(5);
+    // On a phone each cell names its column, and no reason is left empty.
+    expect(
+      html.match(
+        /data-label="Valor">[^<]+<\/td><td data-label="Por qué no se cambia aquí">[^<]+<\/td>/g,
+      ),
+    ).toHaveLength(rows);
   });
 });
 
@@ -180,7 +187,7 @@ describe("roleSummary", () => {
   });
   it("names the model each task runs with", () => {
     expect(roleSummary(role("ANSWER_WRITER", "DEPLOYMENT"), models)).toBe(
-      "Redactor de respuestas: writer-7b (del despliegue)",
+      "Redactor de respuestas: writer-7b (del servidor)",
     );
     expect(
       roleSummary(role("EVIDENCE_READER", "SPACE", "hosted-1"), models),
@@ -192,35 +199,46 @@ describe("roleSummary", () => {
 });
 
 describe("TestComparison", () => {
+  type Reader = TestRun["report"]["models"]["evidenceReader"];
+  const reader = (available: boolean): Reader => ({
+    model: "candidate-reader",
+    source: "TEST",
+    available,
+    rankingMode: "OFF",
+    readPassages: 4,
+  });
   const run = (
     units: string[],
-    source: "SAVED" | "EDITED",
-    warnings: string[] = [],
+    {
+      confirmed = 0,
+      decider = null,
+      trust = "HUMAN_REVIEWED",
+      warnings = [],
+    }: {
+      confirmed?: number;
+      decider?: Reader;
+      trust?: string;
+      warnings?: string[];
+    } = {},
   ): TestRun => ({
     hits: units.map((unitId, index) => ({
       documentId: `doc-${unitId}`,
       unitId,
-      title: unitId,
+      title: `Documento ${unitId}`,
       path: `notes/${unitId}.md`,
       excerpt: `texto de ${unitId}`,
-      trust: "HUMAN_REVIEWED",
+      trust,
       reasons: ["lexical:test"],
-      admitted: index === 0,
+      admitted: index < confirmed,
     })),
     warnings,
     report: {
-      source,
+      source: "SAVED",
       latencyMs: { total: 5400, admission: 1200 },
       models: {
         embedding: { provider: "local", model: "multilingual-e5-small" },
         reranker: null,
-        evidenceReader: {
-          model: "candidate-reader",
-          source: "TEST",
-          available: source === "EDITED",
-          rankingMode: "OFF",
-          readPassages: 4,
-        },
+        evidenceReader: decider,
         queryTransformer: null,
       },
       answer: {
@@ -231,25 +249,102 @@ describe("TestComparison", () => {
       },
     },
   });
-  it("shows order, movement, admission, models and time for both runs", () => {
+  const compare = (saved: TestRun, edited: TestRun) => {
     const html = renderToStaticMarkup(
-      h(TestComparison, {
-        question: "¿plazo?",
-        saved: run(["a", "b", "c"], "SAVED"),
-        edited: run(["b", "a", "d"], "EDITED", [
-          "SETTINGS_TEST_EMBEDDING_NOT_APPLIED",
-        ]),
+      h(TestComparison, { question: "¿plazo?", saved, edited }),
+    );
+    const start = html.indexOf('aria-label="Configuración guardada"');
+    const middle = html.indexOf('aria-label="Configuración editada"');
+    expect(start).toBeGreaterThan(0);
+    expect(middle).toBeGreaterThan(start);
+    return {
+      html,
+      saved: html.slice(start, middle),
+      edited: html.slice(middle),
+      meaning: html.slice(0, start),
+    };
+  };
+  const times = (html: string, text: string) => html.split(text).length - 1;
+
+  it("keeps a reviewed document apart from an unconfirmed answer", () => {
+    const { saved, meaning } = compare(run(["a", "b"]), run(["a", "b"]));
+    expect(saved).toContain(
+      "<dt>Documentos aprobados</dt><dd>2 de 2 pasajes</dd>",
+    );
+    expect(saved).toContain(
+      "<dt>Respuesta confirmada</dt><dd>0 de 2 pasajes</dd>",
+    );
+    expect(times(saved, 'class="authority is-approved"')).toBe(2);
+    expect(times(saved, "Sin confirmar</span>")).toBe(2);
+    expect(saved).toContain("Una regla estricta, sin modelo Lector");
+    expect(saved).toContain("deja sin confirmar pasajes que sí responden");
+    // The consequence is explained before the lists, not after them.
+    expect(meaning).toContain("también llegan al modelo que redacta");
+    expect(meaning).toContain("marcados como exploratorios");
+  });
+
+  it("marks only the passages that the strict rule confirmed", () => {
+    const { saved } = compare(
+      run(["a", "b", "c"], { confirmed: 1, trust: "MACHINE_SUPPORTED" }),
+      run(["a"]),
+    );
+    expect(saved).toContain(
+      "<dt>Documentos aprobados</dt><dd>0 de 3 pasajes</dd>",
+    );
+    expect(saved).toContain(
+      "<dt>Respuesta confirmada</dt><dd>1 de 3 pasajes</dd>",
+    );
+    expect(times(saved, "Confirmado</span>")).toBe(1);
+    expect(times(saved, "Sin confirmar</span>")).toBe(2);
+    expect(times(saved, "Sin revisar</span>")).toBe(3);
+  });
+
+  it("names the Reader that decided", () => {
+    const { edited } = compare(
+      run(["a"]),
+      run(["a", "b"], { confirmed: 2, decider: reader(true) }),
+    );
+    expect(edited).toContain("El modelo Lector candidate-reader (en prueba)");
+    expect(edited).toContain("Leyó hasta 4 pasajes");
+    expect(times(edited, "Confirmado</span>")).toBe(2);
+  });
+
+  it("says that a Reader that could not run confirmed nothing", () => {
+    const { saved } = compare(
+      run(["a"], { decider: reader(false) }),
+      run(["a"]),
+    );
+    expect(saved).toContain("el Lector candidate-reader no se pudo usar aquí");
+    expect(saved).toContain("Por eso no confirmó nada");
+    expect(saved).not.toContain("regla estricta");
+  });
+
+  it("explains each column by its own decider", () => {
+    const { saved, edited } = compare(
+      run(["a"]),
+      run(["a"], { confirmed: 1, decider: reader(true) }),
+    );
+    expect(saved).toContain("Una regla estricta");
+    expect(saved).not.toContain("candidate-reader");
+    expect(edited).toContain("candidate-reader");
+    expect(edited).not.toContain("regla estricta");
+  });
+
+  it("shows order, movement, models and time for both runs", () => {
+    const { html, edited } = compare(
+      run(["a", "b", "c"], { confirmed: 1 }),
+      run(["b", "a", "d"], {
+        confirmed: 1,
+        decider: reader(true),
+        warnings: ["SETTINGS_TEST_EMBEDDING_NOT_APPLIED"],
       }),
     );
-    expect(html).toContain('aria-label="Configuración guardada"');
     expect(html).toContain("<strong>Sube 1 puesto</strong>");
     expect(html).toContain("<strong>Baja 1 puesto</strong>");
     expect(html).toContain("<strong>Nuevo</strong>");
     expect(html).toContain("<li>notes/c.md</li>");
-    expect(html).toContain("<dd>1 de 3 pasajes</dd>");
     expect(html).toContain("5,4 s (confirmar pasajes: 1,2 s)");
-    expect(html).toContain("candidate-reader (en prueba), hasta 4 pasajes");
-    expect(html).toContain("no se pudo usar aquí");
-    expect(html).toContain("no participa en esta prueba");
+    expect(edited).toContain("candidate-reader (en prueba), hasta 4 pasajes");
+    expect(edited).toContain("no participa en esta prueba");
   });
 });

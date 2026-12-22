@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ExtractedFragment } from "../../../lib/ingest";
 import type { HighlightPassage } from "../../../lib/source-geometry";
 import { HighlightList, PageRegion } from "./page-region";
@@ -86,16 +86,24 @@ export function SourceViewer({
     : null;
   const showRegion = highlight && imageUrl && failedImage !== imageUrl;
 
+  const markFailed = useCallback(() => setFailedImage(imageUrl), [imageUrl]);
+  const originalRef = useRef<HTMLElement>(null);
   const select = (key: string, itemPage: number | null) => {
     setSelected(key);
+    // Choosing a passage again is how a page that failed is retried.
+    setFailedImage(null);
     if (itemPage) setPage(itemPage);
+    // In one column the page is above the list and may be out of view.
+    if (window.matchMedia("(max-width: 900px)").matches)
+      originalRef.current?.scrollIntoView({ block: "start" });
   };
 
   return (
-    <div className="source-viewer">
+    <div className="viewer">
       <section
         id="documento-original"
-        className="source-original"
+        ref={originalRef}
+        className="viewer-original"
         aria-label="Documento original"
       >
         {showRegion ? (
@@ -103,24 +111,21 @@ export function SourceViewer({
             <PageRegion
               imageUrl={imageUrl}
               passage={highlight}
-              onImageError={() => setFailedImage(imageUrl)}
+              onImageError={markFailed}
             />
-            <button
-              type="button"
-              className="source-region-close"
-              onClick={() => setSelected(null)}
-            >
+            <button type="button" onClick={() => setSelected(null)}>
               {isPdf
-                ? `Ver el documento completo en la p. ${highlight.page}`
+                ? `Ver el documento completo en la página ${highlight.page}`
                 : "Ver la imagen sin resaltar"}
             </button>
           </>
         ) : isPdf ? (
           <>
             {highlight && failedImage === imageUrl ? (
-              <p className="kb-empty" role="status">
-                No se pudo dibujar la página {highlight.page}; el documento está
-                abierto en esa página.
+              <p role="status">
+                No se pudo dibujar la página {highlight.page} con el pasaje
+                marcado. Aquí está el documento abierto en esa página. Para
+                volver a intentarlo, elige otra vez el pasaje.
               </p>
             ) : null}
             <iframe
@@ -132,19 +137,26 @@ export function SourceViewer({
         ) : INLINE_TEXT.has(mediaType) ? (
           <iframe title={`Original: ${title}`} src={original} />
         ) : isImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin original, not a static asset
-          <img src={original} alt={`Original: ${title}`} />
+          <>
+            {highlight ? (
+              <p role="status">No se pudo cargar la imagen con el pasaje.</p>
+            ) : null}
+            {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin original, not a static asset */}
+            <img src={original} alt={`Original: ${title}`} />
+          </>
         ) : (
-          <div className="source-original-download">
+          <div className="viewer-download">
             <p>
-              Este formato no se muestra en el navegador. Los fragmentos de la
-              derecha son lo que se extrajo de él.
+              Este formato no se muestra en el navegador. Los fragmentos son lo
+              que se leyó de él.
             </p>
-            <a href={original}>Descargar el original</a>
+            <a className="button" href={original}>
+              Descargar el original
+            </a>
           </div>
         )}
       </section>
-      <section className="source-fragments" aria-label="Fragmentos extraídos">
+      <section className="viewer-lists" aria-label="Fragmentos extraídos">
         {isPdf || isImage ? (
           <HighlightList
             passages={passages}
@@ -152,10 +164,9 @@ export function SourceViewer({
             onSelect={(key) => select(key, highlights.get(key)?.page ?? null)}
           />
         ) : null}
-        <div className="source-fragments-head">
-          <h2>Fragmentos extraídos</h2>
-          <span>{fragments.length}</span>
-        </div>
+        <h2>
+          Fragmentos extraídos <span>({fragments.length})</span>
+        </h2>
         <input
           type="search"
           value={filter}
@@ -164,7 +175,7 @@ export function SourceViewer({
           aria-label="Filtrar fragmentos"
         />
         {visible.length ? (
-          <ol>
+          <ol className="viewer-list">
             {visible.map((item) => (
               <li key={item.key}>
                 <button
@@ -172,22 +183,26 @@ export function SourceViewer({
                   aria-pressed={selected === item.key}
                   onClick={() => select(item.key, item.page)}
                 >
-                  <span className="source-fragment-meta">
-                    {KIND_LABEL[item.kind]}
-                    {item.page ? ` · p. ${item.page}` : ""}
-                    {item.boxes.length ? " · región marcada" : ""}
-                    {item.label ? ` · ${item.label}` : ""}
-                  </span>
-                  <span className="source-fragment-text">{item.text}</span>
+                  <span className="viewer-where">
+                    {[
+                      KIND_LABEL[item.kind],
+                      item.page ? `página ${item.page}` : null,
+                      item.label ? `hoja ${item.label}` : null,
+                      item.boxes.length ? "región marcada" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>{" "}
+                  <span className="viewer-text">{item.text}</span>
                 </button>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="kb-empty">
+          <p className="muted">
             {fragments.length
               ? "Ningún fragmento contiene ese texto."
-              : "Aún no hay fragmentos: la extracción sigue en curso o falló."}
+              : "Todavía no hay fragmentos. La lectura del documento sigue en curso o falló: su estado está en Procesamiento."}
           </p>
         )}
       </section>

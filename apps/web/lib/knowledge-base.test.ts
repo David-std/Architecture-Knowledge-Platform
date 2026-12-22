@@ -16,7 +16,9 @@ const index = (
 describe("indexState", () => {
   it("is current only when lexical search sees the corpus revision", () => {
     expect(indexState(index("r2", "r2")).label).toBe("Al día");
-    expect(indexState(index("r2", null)).detail).toMatch(/semántica no/u);
+    expect(indexState(index("r2", null)).detail).toMatch(
+      /por significado, todavía no/u,
+    );
     expect(indexState(index("r1", "r1")).label).toBe("Desactualizado");
     expect(indexState(index("r2", "r2", "BUILDING")).label).toBe("Indexando");
     expect(indexState(undefined).label).toBe("Sin indexar");
@@ -32,7 +34,7 @@ describe("retrievalChannels", () => {
         "lexical:body-terms",
         "s2-bge-rerank:postRank=1",
       ]),
-    ).toEqual(["Semántica", "Palabras", "Reordenado por relevancia"]);
+    ).toEqual(["Significado", "Palabras", "Reordenado por relevancia"]);
     expect(retrievalChannels(["unknown:thing"])).toEqual([]);
   });
 });

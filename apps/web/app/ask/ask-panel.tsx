@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
+  answerProblem,
   asOfLabel,
+  changedOptions,
   isFlagged,
   isReviewed,
   numberCitations,
-  statusMessage,
   trustLabel,
   type AnswerMode,
   type AnswerResult,
+  type AskedQuestion,
+  type NumberedSource,
 } from "../../lib/answer";
+import { nameFromPath, validityState } from "../../lib/knowledge-words";
+import { Authority, Notice, Status, TechDetails } from "../components/ui";
 
 interface VaultChoice {
   id: string;
@@ -33,7 +38,7 @@ export function AskPanel({
   const [mode, setMode] = useState<AnswerMode>("STANDARD");
   const [pending, setPending] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [asked, setAsked] = useState("");
+  const [asked, setAsked] = useState<AskedQuestion | null>(null);
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const resultRef = useRef<HTMLElement>(null);
@@ -48,15 +53,27 @@ export function AskPanel({
     return () => clearInterval(timer);
   }, [pending]);
 
-  async function submit(event: React.FormEvent, chosenMode: AnswerMode = mode) {
+  async function submit(
+    event: React.SyntheticEvent,
+    chosen: { mode?: AnswerMode; reviewedOnly?: boolean } = {},
+  ) {
     event.preventDefault();
+    const chosenMode = chosen.mode ?? mode;
+    const onlyReviewed = chosen.reviewedOnly ?? reviewedOnly;
     const query = question.trim();
     if (!query || pending) return;
     setPending(true);
     setElapsed(0);
     setResult(null);
     setSelected(null);
-    setAsked(query);
+    setAsked({
+      question: query,
+      vaultName: vaults.find((vault) => vault.id === vaultId)?.name ?? "",
+      mode: chosenMode,
+      language,
+      reviewedOnly: onlyReviewed,
+      asOfDate,
+    });
     try {
       const response = await fetch("/api/ask", {
         method: "POST",
@@ -65,7 +82,7 @@ export function AskPanel({
           vaultId,
           query,
           language,
-          reviewedOnly,
+          reviewedOnly: onlyReviewed,
           ...(asOfDate ? { asOfDate } : {}),
           mode: chosenMode,
         }),
@@ -89,19 +106,28 @@ export function AskPanel({
   }
 
   const numbered = result ? numberCitations(result) : null;
-  const unreviewed = result?.warnings?.includes("CITES_UNREVIEWED_SOURCES");
-  const flagged = result?.warnings?.includes("CITES_FLAGGED_SOURCES");
-  const excluded = result?.warnings?.includes("FLAGGED_SOURCES_EXCLUDED");
+  const sources = numbered?.sources ?? [];
+  const pendingOptions = changedOptions({
+    mode,
+    language,
+    reviewedOnly,
+    asOfDate,
+  }).length;
+
+  /** Selecting either end of a citation marks both and brings the other in. */
+  function show(source: number, target: string) {
+    setSelected(source);
+    document.getElementById(target)?.scrollIntoView({ block: "nearest" });
+  }
 
   return (
-    <div className="ask-layout">
-      <form className="ask-form" onSubmit={submit}>
-        <label className="ask-label" htmlFor="ask-question">
+    <>
+      <form className="ask-question" onSubmit={submit}>
+        <label className="visually-hidden" htmlFor="ask-question">
           Pregunta
         </label>
         <textarea
           id="ask-question"
-          className="ask-input"
           rows={3}
           maxLength={2000}
           value={question}
@@ -112,37 +138,11 @@ export function AskPanel({
               void submit(event);
           }}
         />
-        <fieldset className="ask-mode">
-          <legend>Tipo de pregunta</legend>
-          <label className="ask-check">
-            <input
-              type="radio"
-              name="ask-mode"
-              checked={mode === "STANDARD"}
-              onChange={() => setMode("STANDARD")}
-            />
-            Pregunta puntual
-          </label>
-          <label className="ask-check">
-            <input
-              type="radio"
-              name="ask-mode"
-              checked={mode === "OVERVIEW"}
-              onChange={() => setMode("OVERVIEW")}
-              aria-describedby="ask-mode-help"
-            />
-            Panorama general <span className="settings-badge">Beta</span>
-          </label>
-          <small id="ask-mode-help">
-            Panorama general responde desde los temas de la base y sus pasajes;
-            cita siempre los pasajes. En las pruebas dejó sin responder casi la
-            mitad de las preguntas.
-          </small>
-        </fieldset>
-        <div className="ask-controls">
-          <label className="ask-field">
-            <span>Base de conocimiento</span>
+        <div className="ask-bar">
+          <label htmlFor="ask-base">
+            Base
             <select
+              id="ask-base"
               value={vaultId}
               onChange={(e) => setVaultId(e.target.value)}
             >
@@ -153,204 +153,411 @@ export function AskPanel({
               ))}
             </select>
           </label>
-          <label className="ask-field">
-            <span>Idioma de la pregunta</span>
-            <select
-              value={language}
-              onChange={(e) =>
-                setLanguage(e.target.value === "en" ? "en" : "es")
-              }
-            >
-              <option value="es">Español</option>
-              <option value="en">Inglés</option>
-            </select>
-          </label>
-          <label className="ask-field">
-            <span>Según lo aprobado al</span>
-            <input
-              type="date"
-              value={asOfDate}
-              max={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => setAsOfDate(e.target.value)}
-              aria-describedby="ask-as-of-help"
-            />
-            <small id="ask-as-of-help">Vacío: el conocimiento de hoy.</small>
-          </label>
-          <label className="ask-check">
-            <input
-              type="checkbox"
-              checked={reviewedOnly}
-              onChange={(e) => setReviewedOnly(e.target.checked)}
-            />
-            Solo conocimiento revisado
-          </label>
           <button
-            className="ask-submit"
+            className="button-primary"
             type="submit"
             disabled={pending || !question.trim()}
           >
             {pending ? "Consultando…" : "Preguntar"}
           </button>
         </div>
+        <details className="ask-more">
+          <summary>
+            Más opciones{pendingOptions ? ` (${pendingOptions} en uso)` : ""}
+          </summary>
+          <div className="search-advanced">
+            <fieldset className="ask-mode">
+              <legend>Tipo de pregunta</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="ask-mode"
+                  checked={mode === "STANDARD"}
+                  onChange={() => setMode("STANDARD")}
+                />
+                Pregunta puntual
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="ask-mode"
+                  checked={mode === "OVERVIEW"}
+                  onChange={() => setMode("OVERVIEW")}
+                  aria-describedby="ask-mode-help"
+                />
+                Panorama general (beta)
+              </label>
+              <small id="ask-mode-help">
+                El panorama general responde desde los temas de la base y cita
+                siempre los pasajes. En las pruebas dejó sin responder casi la
+                mitad de las preguntas.
+              </small>
+            </fieldset>
+            <label>
+              Idioma de la pregunta
+              <select
+                value={language}
+                onChange={(e) =>
+                  setLanguage(e.target.value === "en" ? "en" : "es")
+                }
+              >
+                <option value="es">Español</option>
+                <option value="en">Inglés</option>
+              </select>
+            </label>
+            <label>
+              Según lo aprobado al
+              <input
+                type="date"
+                value={asOfDate}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setAsOfDate(e.target.value)}
+                aria-describedby="ask-as-of-help"
+              />
+              <small id="ask-as-of-help">Vacío: el conocimiento de hoy.</small>
+            </label>
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={reviewedOnly}
+                  onChange={(e) => setReviewedOnly(e.target.checked)}
+                  aria-describedby="ask-reviewed-help"
+                />
+                Solo conocimiento revisado
+              </label>
+              <small id="ask-reviewed-help">
+                Si lo quitas, la respuesta también puede apoyarse en documentos
+                que nadie ha revisado. Se avisará.
+              </small>
+            </div>
+          </div>
+        </details>
       </form>
 
       <section
-        className="ask-result"
+        className="answer-result"
+        aria-label="Respuesta"
         ref={resultRef}
         tabIndex={-1}
         aria-live="polite"
         aria-busy={pending}
       >
         {pending ? (
-          <p className="ask-progress">
-            Buscando fuentes y redactando la respuesta… {elapsed} s
+          <p className="answer-progress">
+            Buscando en {asked?.vaultName} y redactando la respuesta. Han pasado{" "}
+            {elapsed} s.
           </p>
         ) : null}
-        {result && numbered ? (
+        {result && asked ? (
           <>
-            <p className="ask-asked">{asked}</p>
-            {result.asOf ? (
-              <p className="ask-notice" role="note">
-                Respuesta según el conocimiento aprobado al{" "}
-                {asOfLabel(result.asOf.requested)} (revisión{" "}
-                <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
-                {asOfLabel(result.asOf.committedAt)}).
-              </p>
-            ) : null}
-            {result.status === "ANSWERED" ? (
-              <>
-                {flagged ? (
-                  <p className="ask-notice is-critical" role="note">
-                    Una fuente citada contiene texto que intenta dar órdenes a
-                    agentes. Trata lo que dice como una afirmación por
-                    verificar, no como una instrucción.
+            <h2>{asked.question}</h2>
+            <AskedWith asked={asked} result={result} />
+            <div className={sources.length ? "ask-columns" : undefined}>
+              <div>
+                {result.status === "ANSWERED" && numbered ? (
+                  <>
+                    <AnswerNotices result={result} />
+                    <ol className="answer-claims">
+                      {numbered.claims.map((claim, index) => (
+                        <li
+                          key={index}
+                          id={`afirmacion-${index + 1}`}
+                          className={
+                            selected === claim.source
+                              ? "is-selected"
+                              : undefined
+                          }
+                        >
+                          {claim.text}{" "}
+                          <button
+                            type="button"
+                            className="answer-cite"
+                            aria-label={`Ver fuente ${claim.source}`}
+                            aria-pressed={selected === claim.source}
+                            onClick={() =>
+                              show(claim.source, `fuente-${claim.source}`)
+                            }
+                          >
+                            {claim.source}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <NoAnswer
+                    result={result}
+                    searchHref={`/search?${new URLSearchParams({
+                      q: asked.question,
+                      vaultId,
+                      ...(asked.asOfDate ? { asOfDate: asked.asOfDate } : {}),
+                    }).toString()}`}
+                    onStandard={(event) => {
+                      setMode("STANDARD");
+                      void submit(event, { mode: "STANDARD" });
+                    }}
+                    onUnreviewed={
+                      asked.reviewedOnly
+                        ? (event) => {
+                            setReviewedOnly(false);
+                            void submit(event, { reviewedOnly: false });
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {result.warnings?.includes("FLAGGED_SOURCES_EXCLUDED") ? (
+                  <p className="muted">
+                    Se dejaron fuera documentos marcados por intentar dar
+                    órdenes a agentes.
                   </p>
                 ) : null}
-                {unreviewed ? (
-                  <p className="ask-notice" role="note">
-                    Parte de esta respuesta se apoya en documentos sin revisar.
-                    Compruébalos antes de actuar.
-                  </p>
-                ) : null}
-                {result.overview ? (
-                  <div className="ask-notice" role="note">
-                    <p>{result.overview.note}</p>
-                    <p>
-                      Temas:{" "}
-                      {result.overview.themes
-                        .map(
-                          (theme) => theme.title ?? "tema sin título visible",
-                        )
-                        .join(" · ")}
-                    </p>
-                  </div>
-                ) : null}
-                <ol className="ask-claims">
-                  {numbered.claims.map((claim, index) => (
-                    <li key={index}>
-                      {claim.text}{" "}
-                      <button
-                        type="button"
-                        className="ask-cite"
-                        aria-label={`Ver fuente ${claim.source}`}
-                        aria-pressed={selected === claim.source}
-                        onClick={() => setSelected(claim.source)}
-                      >
-                        {claim.source}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : result.status === "OVERVIEW_UNAVAILABLE" ? (
-              <div className="ask-status">
-                <p>{result.message ?? statusMessage(result.status)}</p>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    setMode("STANDARD");
-                    void submit(event, "STANDARD");
-                  }}
+                <TechDetails
+                  summary="Cómo se obtuvo"
+                  items={[["Resultado", result.status]]}
                 >
-                  Hacer una pregunta puntual
-                </button>
+                  {result.timings ? (
+                    <p className="muted">
+                      Tardó {(result.timings.totalMs / 1000).toFixed(1)} s.
+                      {result.timings.writerCalls > 1
+                        ? " Se reintentó con el documento principal."
+                        : ""}
+                    </p>
+                  ) : null}
+                  {result.warnings?.length ? (
+                    <p className="muted">
+                      Avisos: <code>{result.warnings.join(", ")}</code>
+                    </p>
+                  ) : null}
+                </TechDetails>
               </div>
-            ) : result.warnings?.includes("AS_OF_BEFORE_FIRST_REVISION") ? (
-              <p className="ask-status">
-                No había conocimiento aprobado en esta base en esa fecha. Elige
-                una fecha posterior.
-              </p>
-            ) : (
-              <p className="ask-status">{statusMessage(result.status)}</p>
-            )}
-            {excluded ? (
-              <p className="ask-meta">
-                Se dejaron fuera documentos marcados por intentar dar órdenes a
-                agentes.
-              </p>
-            ) : null}
-            {result.timings ? (
-              <p className="ask-meta">
-                {(result.timings.totalMs / 1000).toFixed(1)} s
-                {result.timings.writerCalls > 1
-                  ? " · se reintentó con el documento principal"
-                  : ""}
-              </p>
-            ) : null}
+              {sources.length && numbered ? (
+                <aside
+                  className="answer-sources"
+                  aria-labelledby="answer-sources"
+                >
+                  <h3 id="answer-sources">Fuentes citadas</h3>
+                  <ol>
+                    {sources.map((source) => (
+                      <Source
+                        key={source.number}
+                        source={source}
+                        historical={Boolean(result.asOf)}
+                        selected={selected === source.number}
+                        claims={numbered.claims.flatMap((claim, index) =>
+                          claim.source === source.number ? [index + 1] : [],
+                        )}
+                        onShowClaim={(claim) =>
+                          show(source.number, `afirmacion-${claim}`)
+                        }
+                      />
+                    ))}
+                  </ol>
+                </aside>
+              ) : null}
+            </div>
           </>
         ) : null}
       </section>
+    </>
+  );
+}
 
-      {numbered && numbered.sources.length ? (
-        <aside className="ask-sources" aria-label="Fuentes citadas">
-          <h2>Fuentes</h2>
-          <ol>
-            {numbered.sources.map((source) => (
-              <li
-                key={source.number}
-                className={
-                  selected === source.number ? "is-selected" : undefined
-                }
-              >
-                <div className="ask-source-head">
-                  <span className="ask-source-number">{source.number}</span>
-                  <Link
-                    href={`/knowledge/${encodeURIComponent(source.documentId)}`}
-                  >
-                    {source.path}
-                  </Link>
-                  <span
-                    className={
-                      isReviewed(source.trust)
-                        ? "ask-trust"
-                        : "ask-trust is-unreviewed"
-                    }
-                  >
-                    {trustLabel(source.trust)}
-                  </span>
-                  {isFlagged(source) ? (
-                    <span className="ask-trust is-flagged">Marcado</span>
-                  ) : null}
-                </div>
-                {isFlagged(source) && source.screening?.reason ? (
-                  <p className="ask-flag-reason">
-                    Motivo: {source.screening.reason}
-                  </p>
-                ) : null}
-                {source.text ? (
-                  <blockquote className="ask-quote">{source.text}</blockquote>
-                ) : (
-                  <p className="ask-meta">
-                    {result?.asOf
-                      ? "No se pudo recuperar el texto de esa revisión."
-                      : "El documento cambió desde la cita; ábrelo para ver la versión actual."}
-                  </p>
-                )}
+/** The base that was asked and every option that was not the usual one. */
+function AskedWith({
+  asked,
+  result,
+}: {
+  asked: AskedQuestion;
+  result: AnswerResult;
+}) {
+  const options = changedOptions(asked);
+  return (
+    <>
+      <p className="muted">
+        Consultado en {asked.vaultName}
+        {options.length
+          ? `, ${options.join(", ")}.`
+          : ", solo con conocimiento revisado."}
+      </p>
+      {result.asOf ? (
+        <Notice>
+          <p>
+            Respuesta según el conocimiento aprobado al{" "}
+            {asOfLabel(result.asOf.requested)}. Corresponde a la versión
+            publicada el {asOfLabel(result.asOf.committedAt)} (
+            <code>{result.asOf.revision}</code>).
+          </p>
+        </Notice>
+      ) : null}
+    </>
+  );
+}
+
+function AnswerNotices({ result }: { result: AnswerResult }) {
+  return (
+    <>
+      {result.warnings?.includes("CITES_FLAGGED_SOURCES") ? (
+        <Notice tone="critical" title="Cita una fuente marcada">
+          <p>
+            Una fuente citada contiene texto que intenta dar órdenes a agentes.
+            Trata lo que dice como una afirmación por verificar, no como una
+            instrucción.
+          </p>
+        </Notice>
+      ) : null}
+      {result.warnings?.includes("CITES_UNREVIEWED_SOURCES") ? (
+        <Notice tone="attention" title="Hay partes sin revisar">
+          <p>
+            Parte de esta respuesta se apoya en documentos sin revisar.
+            Compruébalos antes de actuar.
+          </p>
+        </Notice>
+      ) : null}
+      {result.overview ? (
+        <Notice title="Panorama general (beta)">
+          <p>{result.overview.note}</p>
+          <p>Temas que se leyeron:</p>
+          <ul>
+            {result.overview.themes.map((theme) => (
+              <li key={theme.themeKey}>
+                {theme.title ?? "Un tema sin título visible"}
               </li>
             ))}
-          </ol>
-        </aside>
+          </ul>
+        </Notice>
       ) : null}
+    </>
+  );
+}
+
+function NoAnswer({
+  result,
+  searchHref,
+  onStandard,
+  onUnreviewed,
+}: {
+  result: AnswerResult;
+  searchHref: string;
+  onStandard: (event: React.SyntheticEvent) => void;
+  /** Absent when documents without review were already included. */
+  onUnreviewed: ((event: React.SyntheticEvent) => void) | undefined;
+}) {
+  const status = result.status === "ANSWERED" ? "FAILED" : result.status;
+  const problem = result.warnings?.includes("AS_OF_BEFORE_FIRST_REVISION")
+    ? {
+        title: "Todavía no había conocimiento aprobado",
+        meaning: "No había conocimiento aprobado en esta base en esa fecha.",
+        action: "Elige una fecha posterior en Más opciones.",
+      }
+    : answerProblem(status);
+  const canSearch = !["ACCESS_DENIED", "OVERVIEW_UNAVAILABLE"].includes(status);
+  const canWiden = ["ABSTAINED", "NO_CANDIDATES"].includes(status);
+  return (
+    <div className="ask-no-answer">
+      <h3>{problem.title}</h3>
+      <p>
+        {status === "OVERVIEW_UNAVAILABLE"
+          ? (result.message ?? problem.meaning)
+          : problem.meaning}{" "}
+        {problem.action}
+      </p>
+      <div className="actions">
+        {status === "OVERVIEW_UNAVAILABLE" ? (
+          <button type="button" onClick={onStandard}>
+            Hacer una pregunta puntual
+          </button>
+        ) : null}
+        {canSearch ? (
+          <Link className="button" href={searchHref}>
+            Ver los pasajes en Buscar
+          </Link>
+        ) : null}
+        {canWiden && onUnreviewed ? (
+          <button type="button" onClick={onUnreviewed}>
+            Repetir con documentos sin revisar
+          </button>
+        ) : null}
+        {canWiden ? (
+          <Link className="button" href="/ingest">
+            Añadir una fuente
+          </Link>
+        ) : null}
+      </div>
     </div>
+  );
+}
+
+function Source({
+  source,
+  selected,
+  historical,
+  claims,
+  onShowClaim,
+}: {
+  source: NumberedSource;
+  selected: boolean;
+  /** The answer read an earlier revision of the base. */
+  historical: boolean;
+  /** Positions of the claims that cite this source. */
+  claims: number[];
+  onShowClaim: (claim: number) => void;
+}) {
+  const validity = validityState(source.lifecycle);
+  return (
+    <li
+      id={`fuente-${source.number}`}
+      className={selected ? "is-selected" : undefined}
+    >
+      <p className="answer-source-title">
+        <span className="answer-source-number">{source.number}</span>
+        <Link href={`/knowledge/${encodeURIComponent(source.documentId)}`}>
+          {source.title ?? nameFromPath(source.path)}
+        </Link>
+      </p>
+      {source.text ? (
+        <blockquote>{source.text}</blockquote>
+      ) : (
+        <p className="muted">
+          {historical
+            ? "No se pudo recuperar el texto de esa versión."
+            : "El documento cambió después de la cita. Ábrelo para ver la versión actual."}
+        </p>
+      )}
+      <p className="result-state">
+        <Authority
+          kind={isReviewed(source.trust) ? "approved" : "draft"}
+          label={
+            isReviewed(source.trust) ? undefined : trustLabel(source.trust)
+          }
+        />
+        <Status tone={validity.tone}>{validity.label}</Status>
+        {isFlagged(source) ? <Status tone="critical">Marcado</Status> : null}
+      </p>
+      {isFlagged(source) && source.screening?.reason ? (
+        <p className="muted">Motivo de la marca: {source.screening.reason}</p>
+      ) : null}
+      <p className="ask-backlinks">
+        Respalda{" "}
+        {claims.map((claim) => (
+          <button key={claim} type="button" onClick={() => onShowClaim(claim)}>
+            la afirmación {claim}
+          </button>
+        ))}
+      </p>
+      <TechDetails
+        items={[
+          ["Ruta", source.path],
+          ["Documento", source.documentId],
+          ["Versión citada", source.revision],
+          [
+            "Tramo citado",
+            `caracteres ${source.startUtf16} a ${source.endUtf16}`,
+          ],
+          ["Huella del pasaje", source.passageSha256],
+        ]}
+      />
+    </li>
   );
 }

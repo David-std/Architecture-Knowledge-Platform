@@ -1,3 +1,4 @@
+import { Notice, Section } from "../../components/ui";
 import { akp, akpOptional } from "../../../lib/api";
 import {
   MODEL_ROLE_INFO,
@@ -33,24 +34,17 @@ export async function RagSettings({
   ]);
   const message = resultMessage(result);
   return (
-    <section aria-label="Configuración" className="settings-page">
-      <p className="kb-help">
-        Cómo busca y responde esta base, paso a paso. Un campo en «Del
-        despliegue» usa el valor general del servidor. Solo un administrador de
-        toda la base puede guardar o probar cambios, y cada cambio guardado
+    <>
+      <p>
+        Cómo busca y responde esta base, paso a paso. «Valor del servidor»
+        significa que la base usa el ajuste general. Solo un administrador de
+        toda la base puede probar o guardar cambios, y cada cambio guardado
         queda en la auditoría.
       </p>
       {message ? (
-        <p
-          role="status"
-          className={
-            isSuccessCode(result)
-              ? "settings-result is-ok"
-              : "settings-result is-error"
-          }
-        >
-          {message}
-        </p>
+        <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
+          <p>{message}</p>
+        </Notice>
       ) : null}
       <RagSettingsForm
         // A saved change starts a new form; a failed save keeps the edits.
@@ -59,30 +53,25 @@ export async function RagSettings({
         hostedAllowed={models?.modelResidency === "EXTERNAL_ALLOWED"}
         {...view}
       />
-      <section className="settings-section" aria-labelledby="reindexar">
-        <h2 id="reindexar">Índice</h2>
-        <p className="settings-help">
-          Necesario después de guardar otro modelo de embeddings. El índice
-          nuevo se construye junto al actual y lo sustituye cuando está
-          completo.
-        </p>
-        <form action={reindexVault} className="settings-actions">
+      <Section
+        id="reindexar"
+        title="Rehacer el índice"
+        description="Hace falta después de guardar otro modelo de embeddings. El índice nuevo se construye junto al actual y lo sustituye cuando está completo: mientras tanto se puede seguir buscando."
+      >
+        <form action={reindexVault} className="section-body">
           <input type="hidden" name="vaultId" value={vault.id} />
           <input type="hidden" name="spaceId" value={vault.space_id} />
-          <button type="submit" className="settings-secondary">
-            Reindexar esta base
-          </button>
+          <button type="submit">Reindexar esta base</button>
         </form>
-      </section>
-      <section className="settings-section" aria-labelledby="modelos-espacio">
-        <h2 id="modelos-espacio">Modelo de cada tarea</h2>
-        <p className="settings-help">
-          Se eligen para todo el espacio: un cambio aquí afecta a todas sus
-          bases y se guarda por separado de los ajustes de arriba.
-        </p>
+      </Section>
+      <Section
+        id="modelos-espacio"
+        title="Modelo de cada tarea"
+        description="Se eligen para todo el espacio: un cambio aquí afecta a todas sus bases y se guarda por separado de los ajustes de arriba."
+      >
         {models ? (
           models.roles.map((role) => (
-            <details key={role.role} className="rag-role">
+            <details key={role.role} className="role">
               <summary>{roleSummary(role, models)}</summary>
               <RoleSection
                 spaceId={models.spaceId}
@@ -94,16 +83,16 @@ export async function RagSettings({
             </details>
           ))
         ) : (
-          <p className="settings-empty">
+          <p className="muted">
             Tu cuenta no puede ver los modelos de este espacio.
           </p>
         )}
-      </section>
+      </Section>
       <DeploymentSettings
         capabilities={view.capabilities}
         residency={models?.modelResidency ?? null}
       />
-    </section>
+    </>
   );
 }
 
@@ -120,7 +109,7 @@ export function roleSummary(
   const model =
     role.setting?.model ??
     (role.source === "DEPLOYMENT" && deployed
-      ? `${deployed} (del despliegue)`
+      ? `${deployed} (del servidor)`
       : "desactivado");
   return `${MODEL_ROLE_INFO[role.role]?.label ?? role.role}: ${model}`;
 }
@@ -211,37 +200,31 @@ export function DeploymentSettings({
     ],
   ];
   return (
-    <section className="settings-section" aria-labelledby="fijo-despliegue">
-      <h2 id="fijo-despliegue">Fijado fuera de esta base</h2>
-      <p className="settings-help">
-        Valores en uso que solo cambia quien administra el servidor o el
-        espacio.
-      </p>
-      <div
-        className="rag-table"
-        role="region"
-        aria-labelledby="fijo-despliegue"
-        tabIndex={0}
-      >
-        <table className="kb-table">
-          <thead>
-            <tr>
-              <th scope="col">Ajuste</th>
-              <th scope="col">Valor</th>
-              <th scope="col">Por qué no se cambia aquí</th>
+    <Section
+      id="fijo-despliegue"
+      title="Lo que no se cambia aquí"
+      description="Valores en uso que solo cambia quien administra el servidor o el espacio."
+    >
+      <table className="stack-table">
+        <thead>
+          <tr>
+            <th scope="col">Ajuste</th>
+            <th scope="col">Valor</th>
+            <th scope="col">Por qué no se cambia aquí</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([name, value, reason]) => (
+            <tr key={name}>
+              <td data-label="Ajuste">
+                <strong>{name}</strong>
+              </td>
+              <td data-label="Valor">{value}</td>
+              <td data-label="Por qué no se cambia aquí">{reason}</td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map(([name, value, reason]) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>{value}</td>
-                <td>{reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+          ))}
+        </tbody>
+      </table>
+    </Section>
   );
 }

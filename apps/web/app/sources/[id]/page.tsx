@@ -4,7 +4,26 @@ import {
   ClassificationPanel,
   type ClassificationView,
 } from "./classification-panel";
+import {
+  Authority,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import { isReviewed, trustLabel } from "../../../lib/answer";
 import { artifactFragments, formatBytes } from "../../../lib/ingest";
+import {
+  dateText,
+  documentTypeLabel,
+  mediaLabel,
+  sourceState,
+  validityState,
+} from "../../../lib/knowledge-words";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { SourceViewer } from "./source-viewer";
 import {
   locatorHighlight,
@@ -87,16 +106,16 @@ interface SourceResponse {
   }>;
 }
 
-function locatorLabel(locator: Record<string, unknown>): string {
+/** Where a unit sits in the original, in words. */
+function locatorLabel(locator: Record<string, unknown> | undefined): string {
   const parts = [
-    locator.kind,
-    locator.page ? `p.${locator.page}` : null,
-    locator.sheet ? `sheet ${locator.sheet}` : null,
-    locator.timestamp_start !== undefined
-      ? `${locator.timestamp_start}s–${locator.timestamp_end ?? "?"}s`
+    locator?.page ? `página ${String(locator.page)}` : null,
+    locator?.sheet ? `hoja ${String(locator.sheet)}` : null,
+    locator?.timestamp_start !== undefined
+      ? `del segundo ${String(locator.timestamp_start)} al ${String(locator.timestamp_end ?? "?")}`
       : null,
   ].filter(Boolean);
-  return parts.join(" · ") || "locator";
+  return parts.join(", ") || "sin posición registrada";
 }
 
 function scalarMetadata(
@@ -104,11 +123,8 @@ function scalarMetadata(
 ): Array<[string, string]> {
   if (!metadata) return [];
   return Object.entries(metadata)
-    .filter(
-      ([, value]) =>
-        typeof value === "string" ||
-        typeof value === "number" ||
-        typeof value === "boolean",
+    .filter(([, value]) =>
+      ["string", "number", "boolean"].includes(typeof value),
     )
     .slice(0, 8)
     .map(([key, value]) => [key, String(value)]);
@@ -143,7 +159,7 @@ export default async function SourcePage({
         ? [
             {
               key: `clasificacion-${label.kind}`,
-              label: `Evidencia del tipo ${label.kind}`,
+              label: `Por qué parece «${documentTypeLabel(label.kind)}»`,
               text: evidence.quote,
               page: evidence.page,
               boxes,
@@ -163,21 +179,34 @@ export default async function SourcePage({
   ];
   const initialHighlight =
     resaltar ?? (evidencia ? `evidencia-${evidencia}` : undefined);
+  const state = sourceState(source.status);
+  const added = dateText(source.created_at);
+  const pending = result.reviews.find((review) => review.status === "PENDING");
 
   return (
-    <main id="main-content" className="source-page">
-      <header className="kb-header">
-        <div>
-          <h1>{source.title || id}</h1>
-          <p>
-            <span className="kb-state is-muted">{source.status}</span>{" "}
-            {source.media_type} · {formatBytes(source.byte_size)} ·{" "}
-            {result.evidence.length} evidencia
-            {result.evidence.length === 1 ? "" : "s"} · huella{" "}
-            <code title={source.sha256}>{source.sha256.slice(0, 12)}</code>
-          </p>
-        </div>
-      </header>
+    <main>
+      <PageHeader
+        title={source.title || "Documento sin título"}
+        description="El original, tal como se añadió, junto a lo que se leyó de él. Una fuente no es conocimiento aprobado por sí misma."
+        state={
+          <>
+            <Authority kind="source" />
+            <Status tone={state.tone}>{state.label}</Status>
+            <span>{mediaLabel(source.media_type)}</span>
+            {added ? <span>Añadida el {dateTimeLabel(added)}</span> : null}
+          </>
+        }
+        actions={
+          pending ? (
+            <Link
+              className="button-primary"
+              href={`/reviews/${encodeURIComponent(pending.id)}`}
+            >
+              Revisar la propuesta
+            </Link>
+          ) : null
+        }
+      />
 
       <SourceViewer
         sourceId={source.id}
@@ -190,6 +219,97 @@ export default async function SourcePage({
         initialHighlight={initialHighlight}
       />
 
+      <Section
+        id="source-uses"
+        title="Qué salió de esta fuente"
+        description="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
+      >
+        {result.reviews.length || result.descendants.length ? (
+          <Rows>
+            {result.reviews.map((review) => (
+              <Row
+                key={review.id}
+                title={
+                  <Link href={`/reviews/${encodeURIComponent(review.id)}`}>
+                    Propuesta para incorporar esta fuente
+                  </Link>
+                }
+                status={
+                  review.status === "PENDING" ? (
+                    <Status tone="attention">Espera revisión</Status>
+                  ) : (
+                    <Status
+                      tone={review.status === "APPROVED" ? "ok" : "quiet"}
+                    >
+                      {codeLabel(review.status)}
+                    </Status>
+                  )
+                }
+                meta={[
+                  dateText(review.created_at)
+                    ? `Creada el ${dateTimeLabel(review.created_at)}`
+                    : null,
+                ]}
+                detail={
+                  <TechDetails
+                    items={[
+                      ["Revisión", review.id],
+                      ["Versión de partida", review.base_commit],
+                      ["Versión propuesta", review.head_commit],
+                      ["Versión publicada", review.merged_commit],
+                    ]}
+                  />
+                }
+              />
+            ))}
+            {result.descendants.map((document) => {
+              const validity = validityState(
+                document.lifecycle,
+                document.refresh_status,
+              );
+              return (
+                <Row
+                  key={document.id}
+                  title={
+                    <Link href={`/documents/${document.id}`}>
+                      {document.title}
+                    </Link>
+                  }
+                  status={
+                    <>
+                      <Authority
+                        kind={
+                          isReviewed(document.trust_tier) ? "approved" : "draft"
+                        }
+                        label={
+                          isReviewed(document.trust_tier)
+                            ? undefined
+                            : trustLabel(document.trust_tier)
+                        }
+                      />
+                      <Status tone={validity.tone}>{validity.label}</Status>
+                    </>
+                  }
+                  meta={[documentTypeLabel(document.type)]}
+                  detail={
+                    <TechDetails
+                      items={[
+                        ["Documento", document.id],
+                        ["Versión", document.current_revision],
+                      ]}
+                    />
+                  }
+                />
+              );
+            })}
+          </Rows>
+        ) : (
+          <p className="muted">
+            Todavía no hay propuestas ni documentos que salgan de ella.
+          </p>
+        )}
+      </Section>
+
       {classification ? (
         <ClassificationPanel
           sourceId={source.id}
@@ -199,239 +319,175 @@ export default async function SourcePage({
         />
       ) : null}
 
-      <h2>Extracción estructurada</h2>
-      {result.artifacts.length ? (
-        result.artifacts.map((artifact) => {
-          const document = artifact.document_artifact ?? {};
-          const preview = [
-            ...(document.headings ?? []),
-            ...(document.paragraphs ?? []),
-          ]
-            .filter((item) => item.text)
-            .slice(0, 8);
-          return (
-            <article
-              className="card"
-              key={artifact.id}
-              style={{ marginTop: 16 }}
-            >
-              <h3>
-                {artifact.extractor} <small>{artifact.extractor_version}</small>
-              </h3>
-              <p>
-                <span className="badge">{artifact.quality}</span>
-                <span className="badge">{artifact.kind}</span>
-              </p>
-              {document.warnings?.length ? (
-                <p className="muted">
-                  Warnings: {document.warnings.join(" · ")}
-                </p>
-              ) : null}
-
-              {preview.length ? (
-                <>
-                  <h3>Bloques</h3>
-                  {preview.map((item, index) => (
-                    <div key={item.id ?? index} style={{ marginBottom: 12 }}>
-                      <span className="badge">{item.kind ?? "block"}</span>
-                      {item.locator ? (
-                        <small>{locatorLabel(item.locator)}</small>
-                      ) : null}
-                      <p>{item.text}</p>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <p className="muted">
-                  El artefacto no contiene preview textual.
-                </p>
-              )}
-
-              {(document.tables ?? []).length ? (
-                <>
-                  <h3>Tablas</h3>
-                  {(document.tables ?? [])
-                    .slice(0, 4)
-                    .map((table, tableIndex) => (
-                      <div
-                        key={table.id ?? tableIndex}
-                        style={{ overflowX: "auto" }}
-                      >
-                        <p className="muted">
-                          {table.locator
-                            ? locatorLabel(table.locator)
-                            : "table"}
-                        </p>
-                        <table>
-                          {table.headers?.length ? (
-                            <thead>
-                              <tr>
-                                {table.headers.map((header, index) => (
-                                  <th key={`${header}-${index}`}>{header}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                          ) : null}
-                          <tbody>
-                            {(table.rows ?? [])
-                              .slice(0, 10)
-                              .map((row, rowIndex) => (
-                                <tr key={rowIndex}>
-                                  {row.map((cell, cellIndex) => (
-                                    <td key={cellIndex}>{cell}</td>
-                                  ))}
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ))}
-                </>
-              ) : null}
-
-              {(document.figures ?? []).length ? (
-                <>
-                  <h3>Figuras</h3>
-                  <div className="grid">
-                    {(document.figures ?? [])
-                      .slice(0, 6)
-                      .map((figure, figureIndex) => {
-                        const metadata = scalarMetadata(figure.metadata);
-                        return (
-                          <section
-                            className="card"
-                            key={figure.id ?? figureIndex}
-                          >
-                            <p>
-                              <span className="badge">
-                                {figure.kind ?? "figure"}
-                              </span>
-                              {figure.locator ? (
-                                <small>{locatorLabel(figure.locator)}</small>
-                              ) : null}
-                            </p>
-                            {figure.text ? (
-                              <p>{figure.text}</p>
-                            ) : (
-                              <p className="muted">
-                                Figura sin texto o caption extraído.
-                              </p>
-                            )}
-                            {metadata.length ? (
-                              <table>
-                                <tbody>
-                                  {metadata.map(([key, value]) => (
-                                    <tr key={key}>
-                                      <th>{key}</th>
-                                      <td>{value}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            ) : (
-                              <small className="muted">
-                                Sin metadata escalar adicional.
-                              </small>
-                            )}
-                          </section>
-                        );
-                      })}
-                  </div>
-                  {(document.figures ?? []).length > 6 ? (
-                    <p className="muted">
-                      Se muestran 6 de {document.figures?.length} figuras; el
-                      artefacto completo permanece disponible para inspección.
-                    </p>
-                  ) : null}
-                </>
-              ) : null}
-              {(document.equations ?? []).length ? (
-                <p>
-                  <strong>Ecuaciones:</strong> {document.equations?.length}
-                </p>
-              ) : null}
-              <details>
-                <summary>Inspeccionar artefacto JSON</summary>
-                <pre>{JSON.stringify(artifact, null, 2)}</pre>
-              </details>
-            </article>
-          );
-        })
-      ) : (
-        <div className="card">Sin artefactos estructurados.</div>
-      )}
-
-      <h2>Evidencia</h2>
-      {result.evidence.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Locator</th>
-              <th>Excerpt</th>
-              <th>Review</th>
-              <th>Hash</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.evidence.map((evidence) => (
-              <tr key={evidence.id}>
-                <td>{locatorLabel(evidence.locator)}</td>
-                <td>{evidence.excerpt}</td>
-                <td>{evidence.review_status}</td>
-                <td>
-                  <code>{evidence.content_hash.slice(0, 16)}…</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">Aún no hay evidencia persistida.</p>
-      )}
-
-      <div className="grid" style={{ marginTop: 20 }}>
-        <section className="card">
-          <h2>Conocimiento compilado</h2>
-          {result.descendants.length ? (
-            <ul>
-              {result.descendants.map((document) => (
-                <li key={document.id}>
-                  <Link href={`/documents/${document.id}`}>
-                    {document.title}
-                  </Link>{" "}
-                  <span className="badge">{document.type}</span>
-                  <span className="badge">{document.lifecycle}</span>
-                  <span className="badge">{document.trust_tier}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Sin descendientes compilados.</p>
-          )}
-        </section>
-        <section className="card">
-          <h2>Revisiones relacionadas</h2>
-          {result.reviews.length ? (
-            <ul>
-              {result.reviews.map((review) => (
-                <li key={review.id}>
-                  <Link href={`/reviews/${review.id}`}>
-                    Revisión {review.id.slice(0, 8)}
-                  </Link>{" "}
-                  <span className="badge">{review.status}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Sin revisiones relacionadas.</p>
-          )}
-        </section>
-      </div>
-
-      <details style={{ marginTop: 20 }}>
-        <summary>Inspeccionar metadata JSON</summary>
-        <pre>{JSON.stringify(source.metadata ?? {}, null, 2)}</pre>
-      </details>
+      <Section
+        id="source-reading"
+        title="Cómo se leyó"
+        description="Datos técnicos de la lectura automática y de los pasajes guardados para poder citarlos."
+      >
+        {result.artifacts.length ? (
+          result.artifacts.map((artifact) => (
+            <Artifact key={artifact.id} artifact={artifact} />
+          ))
+        ) : (
+          <Notice role="status">
+            <p>
+              Todavía no hay una lectura guardada de este documento. Su estado
+              está en <Link href="/jobs">Procesamiento</Link>.
+            </p>
+          </Notice>
+        )}
+        <EvidenceDetails evidence={result.evidence} />
+        <TechDetails
+          summary="Datos del archivo"
+          items={[
+            ["Identificador", source.id],
+            ["Tipo de archivo", source.media_type],
+            [
+              "Tamaño",
+              `${formatBytes(source.byte_size)} (${source.byte_size} bytes)`,
+            ],
+            ["Huella SHA-256", source.sha256],
+            ["Estado", source.status],
+          ]}
+        >
+          <pre>{JSON.stringify(source.metadata ?? {}, null, 2)}</pre>
+        </TechDetails>
+      </Section>
     </main>
+  );
+}
+
+function Artifact({ artifact }: { artifact: SourceArtifact }) {
+  const document = artifact.document_artifact ?? {};
+  const tables = document.tables ?? [];
+  const figures = document.figures ?? [];
+  const found = (
+    [
+      [document.headings, "título", "títulos"],
+      [document.paragraphs, "párrafo", "párrafos"],
+      [tables, "tabla", "tablas"],
+      [figures, "figura", "figuras"],
+      [document.equations, "ecuación", "ecuaciones"],
+    ] as const
+  ).flatMap(([items, one, many]) =>
+    items?.length ? [`${items.length} ${items.length === 1 ? one : many}`] : [],
+  );
+  return (
+    <article className="section-body">
+      <h3>
+        Leído con {artifact.extractor} {artifact.extractor_version}
+      </h3>
+      <p className="muted">
+        {found.length
+          ? `Se encontraron ${found.join(", ")}.`
+          : "No se encontró contenido legible."}
+      </p>
+      {tables.length ? (
+        <details>
+          <summary>Tablas leídas ({tables.length})</summary>
+          {tables.slice(0, 4).map((table, tableIndex) => (
+            <div key={table.id ?? tableIndex}>
+              <p className="muted">
+                Tabla {tableIndex + 1}, {locatorLabel(table.locator)}
+              </p>
+              <table>
+                {table.headers?.length ? (
+                  <thead>
+                    <tr>
+                      {table.headers.map((header, index) => (
+                        <th key={`${header}-${index}`}>{header}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                ) : null}
+                <tbody>
+                  {(table.rows ?? []).slice(0, 10).map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.map((cell, cellIndex) => (
+                        <td key={cellIndex}>{cell}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+          {tables.length > 4 ||
+          tables.some((table) => (table.rows ?? []).length > 10) ? (
+            <p className="muted">
+              Se muestran las primeras 4 tablas y 10 filas de cada una. El resto
+              está en los datos completos de la lectura.
+            </p>
+          ) : null}
+        </details>
+      ) : null}
+      {figures.length ? (
+        <details>
+          <summary>Figuras encontradas ({figures.length})</summary>
+          <Rows>
+            {figures.slice(0, 6).map((figure, index) => {
+              const metadata = scalarMetadata(figure.metadata);
+              return (
+                <Row
+                  key={figure.id ?? index}
+                  title={`Figura ${index + 1}`}
+                  summary={figure.text || "Sin texto ni pie de figura."}
+                  meta={[locatorLabel(figure.locator)]}
+                  detail={<TechDetails items={metadata} />}
+                />
+              );
+            })}
+          </Rows>
+          {figures.length > 6 ? (
+            <p className="muted">
+              Se muestran 6 de {figures.length} figuras. El resto está en los
+              datos completos de la lectura.
+            </p>
+          ) : null}
+        </details>
+      ) : null}
+      <TechDetails
+        summary="Datos completos de la lectura"
+        items={[
+          ["Lectura", artifact.id],
+          ["Calidad declarada", artifact.quality],
+          ["Clase", artifact.kind],
+          ["Avisos", document.warnings?.join(", ")],
+          ["Huella del original", artifact.source_hash],
+          ["Huella del contenido", artifact.structured_content_hash],
+        ]}
+      >
+        <pre>{JSON.stringify(artifact, null, 2)}</pre>
+      </TechDetails>
+    </article>
+  );
+}
+
+function EvidenceDetails({ evidence }: { evidence: EvidenceRow[] }) {
+  if (!evidence.length)
+    return (
+      <p className="muted">Todavía no hay pasajes guardados para citar.</p>
+    );
+  return (
+    <TechDetails summary={`Pasajes guardados para citar (${evidence.length})`}>
+      <Rows>
+        {evidence.map((row) => (
+          <Row
+            key={row.id}
+            title={`Pasaje, ${locatorLabel(row.locator)}`}
+            summary={row.excerpt}
+            detail={
+              <TechDetails
+                items={[
+                  ["Evidencia", row.id],
+                  ["Estado de revisión", row.review_status],
+                  ["Huella del pasaje", row.content_hash],
+                ]}
+              />
+            }
+          />
+        ))}
+      </Rows>
+    </TechDetails>
   );
 }

@@ -1,6 +1,18 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Authority, Section, Status, TechDetails } from "../components/ui";
+import { isReviewed, trustLabel } from "../../lib/answer";
+import {
+  derivationLabel,
+  documentTypeLabel,
+  domainLabel,
+  elementKindLabel,
+  relationLabel,
+  validityState,
+} from "../../lib/knowledge-words";
+import { dateTimeLabel } from "../../lib/labels";
 
 export interface GraphNode {
   id: string;
@@ -65,7 +77,7 @@ interface Position {
 }
 
 const VISUAL_NODE_LIMIT = 18;
-const CATALOG_PAGE_SIZE = 25;
+const CATALOG_PAGE_SIZE = 10;
 
 function graphLayout(nodes: GraphNode[]): Map<string, Position> {
   const result = new Map<string, Position>();
@@ -157,6 +169,10 @@ function clamp(value: number, minimum: number, maximum: number): number {
 }
 
 export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
+  const names = useMemo(
+    () => new Map(graph.nodes.map((node) => [node.id, node.title])),
+    [graph.nodes],
+  );
   const layers = useMemo(
     () => [...new Set(graph.nodes.map((node) => node.graph_domain))].sort(),
     [graph.nodes],
@@ -181,7 +197,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
   );
   const [trust, setTrust] = useState("ALL");
   const [freshness, setFreshness] = useState("ALL");
-  const [selectedId, setSelectedId] = useState(graph.nodes[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState("");
   const [targetId, setTargetId] = useState("");
   const [impactDepth, setImpactDepth] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -280,7 +296,6 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     effectiveCatalogPage * CATALOG_PAGE_SIZE,
   );
   const selected = graph.nodes.find((node) => node.id === selectedId) ?? null;
-  const selectedPayload = selected?.payload ?? {};
   const path = useMemo(
     () => shortestPath(selectedId, targetId, filteredEdges),
     [selectedId, targetId, filteredEdges],
@@ -293,14 +308,41 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     () => filteredEdges.filter((edge) => path.edges.has(edge.id)),
     [filteredEdges, path.edges],
   );
+  const ownEdges = useMemo(
+    () =>
+      filteredEdges.filter(
+        (edge) => edge.from === selectedId || edge.to === selectedId,
+      ),
+    [filteredEdges, selectedId],
+  );
+  const relationCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const edge of graph.edges)
+      for (const id of new Set([edge.from, edge.to]))
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [graph.edges]);
   const derivationSummary = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edge of filteredEdges) {
-      const key = edge.derivation ?? "LEGACY_RELATION";
+      const key = derivationLabel(edge.derivation);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return [...counts.entries()].sort((left, right) => right[1] - left[1]);
   }, [filteredEdges]);
+
+  // The list closes when an element is chosen: keep the keyboard beside it.
+  const changeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selectedId) changeRef.current?.focus({ preventScroll: true });
+  }, [selectedId]);
+
+  function choose(id: string) {
+    setSelectedId(id);
+    if (id === targetId) setTargetId("");
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
 
   function toggleLayer(layer: string) {
     setEnabledLayers((current) => {
@@ -320,79 +362,324 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     });
   }
 
+  const filtered =
+    enabledLayers.size < layers.length ||
+    enabledRelations.size < relationTypes.length ||
+    trust !== "ALL" ||
+    freshness !== "ALL";
+
   return (
-    <div>
-      <p className="muted">
-        Esta es una vista de vecindario, no un mapa completo del vault. El
-        dibujo muestra como máximo {VISUAL_NODE_LIMIT} nodos para conservar
-        legibilidad; el catálogo, los filtros y los cálculos trabajan sobre
-        todos los nodos cargados.
-      </p>
-      {graph.truncated ? (
-        <p className="card" role="status">
-          El servidor limitó el conjunto cargado. Amplía o ajusta el alcance
-          antes de interpretar la ausencia de una relación como inexistencia.
+    <>
+      {selected ? (
+        <p className="graph-from">
+          <span>
+            Partes de <strong>{selected.title}</strong>
+          </span>
+          <button
+            type="button"
+            ref={changeRef}
+            onClick={() => {
+              setSelectedId("");
+              setTargetId("");
+            }}
+          >
+            Elegir otro
+          </button>
         </p>
-      ) : null}
-      <details className="card graph-advanced-controls">
-        <summary>Filtros y análisis avanzado</summary>
-        <div className="grid">
-          <section className="card">
-            <h3>Filtros de nodos</h3>
-            <label>
-              Nivel de revisión
-              <select
-                value={trust}
-                onChange={(event) => setTrust(event.target.value)}
-              >
-                <option value="ALL">Todos</option>
-                {trustTiers.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {tier}
-                  </option>
-                ))}
-              </select>
-            </label>{" "}
-            <label>
-              Actualización
-              <select
-                value={freshness}
-                onChange={(event) => setFreshness(event.target.value)}
-              >
-                <option value="ALL">Todos</option>
-                {freshnessStates.map((state) => (
-                  <option key={state} value={state}>
-                    {state}
-                  </option>
-                ))}
-              </select>
+      ) : (
+        <Section
+          id="graph-start"
+          title="Elige por dónde empezar"
+          description="Busca un documento o un elemento de código y verás con qué está relacionado."
+        >
+          <div className="section-body">
+            <label className="graph-search">
+              Buscar por título, código o ruta
+              <input
+                type="search"
+                value={catalogQuery}
+                onChange={(event) => {
+                  setCatalogQuery(event.target.value);
+                  setCatalogPage(1);
+                }}
+              />
             </label>
-            <div style={{ marginTop: 12 }}>
-              <strong>Capas</strong>
-              <br />
-              {layers.map((layer) => (
-                <label
-                  key={layer}
-                  style={{ marginRight: 10, display: "inline-block" }}
+            {catalogNodes.length ? (
+              <>
+                <table className="stack-table">
+                  <thead>
+                    <tr>
+                      <th>Elemento</th>
+                      <th>Qué es</th>
+                      <th>Relaciones</th>
+                      <th>Vigencia</th>
+                      <th>
+                        <span className="visually-hidden">Elegir</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {catalogNodes.map((node) => {
+                      const validity = validityState(
+                        node.lifecycle,
+                        node.refresh_status,
+                      );
+                      return (
+                        <tr key={node.id}>
+                          <td data-label="Elemento">
+                            <strong>{node.title}</strong>
+                          </td>
+                          <td data-label="Qué es">{kindOf(node)}</td>
+                          <td data-label="Relaciones">
+                            {relationCounts.get(node.id) ?? 0}
+                          </td>
+                          <td data-label="Vigencia">
+                            <Status tone={validity.tone}>
+                              {validity.label}
+                            </Status>
+                          </td>
+                          <td data-label="">
+                            <button
+                              type="button"
+                              aria-label={`Seleccionar: ${node.title}`}
+                              onClick={() => choose(node.id)}
+                            >
+                              Seleccionar
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <div className="pager">
+                  <button
+                    type="button"
+                    disabled={effectiveCatalogPage <= 1}
+                    onClick={() =>
+                      setCatalogPage(Math.max(1, effectiveCatalogPage - 1))
+                    }
+                  >
+                    Anterior
+                  </button>
+                  <span>
+                    {matchingCatalogNodes.length}{" "}
+                    {matchingCatalogNodes.length === 1
+                      ? "elemento"
+                      : "elementos"}
+                    , página {effectiveCatalogPage} de {catalogPageCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={effectiveCatalogPage >= catalogPageCount}
+                    onClick={() =>
+                      setCatalogPage(
+                        Math.min(catalogPageCount, effectiveCatalogPage + 1),
+                      )
+                    }
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p role="status">
+                Ningún elemento coincide
+                {filtered
+                  ? " con la búsqueda y los filtros"
+                  : " con la búsqueda"}
+                .
+              </p>
+            )}
+          </div>
+        </Section>
+      )}
+
+      {selected ? (
+        <Section
+          id="graph-relations"
+          title={`Relaciones de «${selected.title}»`}
+          action={
+            selected.nodeSource === "KNOWLEDGE" ? (
+              <Link href={`/documents/${selected.entityId}`}>
+                Abrir documento
+              </Link>
+            ) : null
+          }
+        >
+          <SelectedElement node={selected} />
+          {ownEdges.length ? (
+            <>
+              <div className="graph-canvas">
+                <div className="actions">
+                  <button
+                    type="button"
+                    aria-label="Acercar el dibujo"
+                    onClick={() =>
+                      setZoom((value) => clamp(value * 1.2, 0.4, 2.5))
+                    }
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Alejar el dibujo"
+                    onClick={() =>
+                      setZoom((value) => clamp(value / 1.2, 0.4, 2.5))
+                    }
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoom(1);
+                      setPan({ x: 0, y: 0 });
+                    }}
+                  >
+                    Centrar
+                  </button>
+                  <span className="muted" aria-live="polite">
+                    {Math.round(zoom * 100)} %
+                  </span>
+                </div>
+                <svg
+                  viewBox="0 0 960 680"
+                  preserveAspectRatio="xMidYMid slice"
+                  role="group"
+                  aria-label="Dibujo de las relaciones cercanas"
+                  aria-describedby="graph-render-status"
+                  onPointerDown={(event) => {
+                    dragging.current = {
+                      x: event.clientX,
+                      y: event.clientY,
+                      panX: pan.x,
+                      panY: pan.y,
+                    };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => {
+                    const origin = dragging.current;
+                    if (!origin) return;
+                    setPan({
+                      x: origin.panX + (event.clientX - origin.x) / zoom,
+                      y: origin.panY + (event.clientY - origin.y) / zoom,
+                    });
+                  }}
+                  onPointerUp={(event) => {
+                    dragging.current = null;
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={enabledLayers.has(layer)}
-                    onChange={() => toggleLayer(layer)}
-                    style={{ minWidth: 0, width: "auto" }}
-                  />{" "}
-                  {layer}
-                </label>
-              ))}
-            </div>
-          </section>
-          <section className="card">
-            <h3>Camino e impacto</h3>
+                  <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+                    {visualEdges.map((edge) => {
+                      const from = positions.get(edge.from);
+                      const to = positions.get(edge.to);
+                      if (!from || !to) return null;
+                      const onPath = path.edges.has(edge.id);
+                      return (
+                        <line
+                          key={edge.id}
+                          x1={from.x}
+                          y1={from.y}
+                          x2={to.x}
+                          y2={to.y}
+                          className={
+                            onPath
+                              ? "is-path"
+                              : impact.has(edge.from) && impact.has(edge.to)
+                                ? "is-reached"
+                                : undefined
+                          }
+                        />
+                      );
+                    })}
+                    {visualNodes.map((node) => {
+                      const position = positions.get(node.id);
+                      if (!position) return null;
+                      const isSelected = node.id === selectedId;
+                      const onPath = path.nodes.has(node.id);
+                      const labelled =
+                        isSelected || onPath || visualNodes.length <= 9;
+                      return (
+                        <g
+                          key={node.id}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Seleccionar ${node.title}`}
+                          className={
+                            isSelected
+                              ? "is-selected"
+                              : onPath
+                                ? "is-path"
+                                : impact.has(node.id)
+                                  ? "is-reached"
+                                  : undefined
+                          }
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => choose(node.id)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter" && event.key !== " ")
+                              return;
+                            event.preventDefault();
+                            choose(node.id);
+                          }}
+                        >
+                          <title>{node.title}</title>
+                          <circle
+                            cx={position.x}
+                            cy={position.y}
+                            r={isSelected ? 17 : 12}
+                          />
+                          {labelled ? (
+                            <text x={position.x} y={position.y + 40}>
+                              {node.title.length > 28
+                                ? `${node.title.slice(0, 26)}…`
+                                : node.title}
+                            </text>
+                          ) : null}
+                        </g>
+                      );
+                    })}
+                  </g>
+                </svg>
+                <p id="graph-render-status" className="muted" role="status">
+                  Se dibujan {visualNodes.length}{" "}
+                  {visualNodes.length === 1 ? "elemento" : "elementos"} cercanos
+                  y {visualEdges.length}{" "}
+                  {visualEdges.length === 1 ? "relación" : "relaciones"}
+                  {visualNodes.length >= VISUAL_NODE_LIMIT
+                    ? `. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
+                    : ""}
+                  . El punto grande es el de partida; los rellenos, aquellos a
+                  los que se llega desde él. Pulsa cualquiera para partir de él.
+                </p>
+              </div>
+              <EdgeList edges={ownEdges} names={names} onChoose={choose} />
+            </>
+          ) : (
+            <p>
+              {filtered
+                ? "No tiene relaciones con los filtros actuales."
+                : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
+            </p>
+          )}
+        </Section>
+      ) : null}
+      <details className="graph-advanced-controls">
+        <summary>
+          Buscar un camino hasta otro elemento o filtrar
+          {filtered ? " (hay filtros puestos)" : ""}
+        </summary>
+        <div className="graph-tools">
+          <fieldset>
+            <legend>Camino hasta otro elemento</legend>
             <label>
               Documento de destino
               <select
                 value={targetId}
                 onChange={(event) => setTargetId(event.target.value)}
+                disabled={!selected}
               >
                 <option value="">Sin destino</option>
                 {filteredNodes
@@ -403,9 +690,9 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                     </option>
                   ))}
               </select>
-            </label>{" "}
+            </label>
             <label>
-              Niveles de relación
+              Hasta cuántos pasos se sigue el efecto
               <select
                 value={impactDepth}
                 onChange={(event) => setImpactDepth(Number(event.target.value))}
@@ -417,442 +704,246 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                 ))}
               </select>
             </label>
-            <p className="muted">
-              {targetId
-                ? path.nodes.size
-                  ? `Camino dirigido encontrado: ${path.nodes.size} nodos.`
-                  : "No existe camino dirigido visible entre seed y target."
-                : `${impact.size} nodos en el impacto saliente visible.`}
+            <p role="status">
+              {!selected
+                ? "Primero elige un elemento de partida."
+                : targetId
+                  ? path.nodes.size
+                    ? `Hay un camino que pasa por ${path.nodes.size} elementos.`
+                    : "No hay un camino desde el elemento de partida hasta el destino con lo que se ve."
+                  : `Desde el elemento de partida se llega a ${impact.size - 1} ${impact.size === 2 ? "elemento" : "elementos"}.`}
             </p>
-          </section>
-        </div>
-
-        <section className="card" style={{ marginTop: 16 }}>
-          <h3>Relaciones</h3>
-          {relationTypes.map((type) => (
-            <label
-              key={type}
-              style={{ marginRight: 12, display: "inline-block" }}
-            >
-              <input
-                type="checkbox"
-                checked={enabledRelations.has(type)}
-                onChange={() => toggleRelation(type)}
-                style={{ minWidth: 0, width: "auto" }}
-              />{" "}
-              {type}
+          </fieldset>
+          <fieldset>
+            <legend>Qué elementos se ven</legend>
+            <label>
+              Revisión
+              <select
+                value={trust}
+                onChange={(event) => setTrust(event.target.value)}
+              >
+                <option value="ALL">Todos</option>
+                {trustTiers.map((tier) => (
+                  <option key={tier} value={tier}>
+                    {tier === "DERIVED"
+                      ? "Obtenido automáticamente"
+                      : trustLabel(tier)}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-        </section>
-
-        <div className="grid" style={{ marginTop: 16 }}>
-          <section className="card">
-            <h3>Por qué están conectados</h3>
-            {!targetId ? (
-              <p className="muted">
-                Selecciona un documento de destino para inspeccionar el camino y
-                su procedencia.
-              </p>
-            ) : pathEdges.length ? (
-              <ol>
-                {pathEdges.map((edge) => (
-                  <li key={edge.id}>
-                    <strong>{edge.type}</strong> ·{" "}
-                    {edge.derivation ?? "LEGACY_RELATION"}
-                    {edge.confidence !== null && edge.confidence !== undefined
-                      ? ` · confidence ${edge.confidence}`
-                      : ""}
-                    <br />
-                    <small>
-                      revision {edge.provenance_revision ?? "—"} · support{" "}
-                      {edge.support_set_id ?? "—"}
-                    </small>
-                    <br />
-                    <small>
-                      Validity {edge.valid_from ?? "unbounded"} a{" "}
-                      {edge.valid_to ?? "open"} · Recorded{" "}
-                      {edge.recorded_at ?? "unknown"}
-                    </small>
-                    <br />
-                    <small>
-                      Assertion state {edge.assertion_lifecycle ?? "LEGACY"} ·{" "}
-                      Temporal state {edge.temporal_state ?? "CURRENT"}
-                    </small>
-                    <details>
-                      <summary>Provenance / evidence</summary>
-                      <pre>
-                        {JSON.stringify(
-                          {
-                            provenance: edge.provenance,
-                            sourceIds: edge.source_ids ?? [],
-                            evidenceIds: edge.evidence_ids ?? [],
-                            locatorRefs: edge.locator_refs ?? [],
-                            validFrom: edge.valid_from ?? null,
-                            validTo: edge.valid_to ?? null,
-                            recordedAt: edge.recorded_at ?? null,
-                            assertionLifecycle:
-                              edge.assertion_lifecycle ?? null,
-                            temporalState: edge.temporal_state ?? "CURRENT",
-                          },
-                          null,
-                          2,
-                        )}
-                      </pre>
-                    </details>
-                  </li>
+            <label>
+              Vigencia
+              <select
+                value={freshness}
+                onChange={(event) => setFreshness(event.target.value)}
+              >
+                <option value="ALL">Todos</option>
+                {freshnessStates.map((state) => (
+                  <option key={state} value={state}>
+                    {validityState("ACTIVE", state).label} ({state})
+                  </option>
                 ))}
-              </ol>
+              </select>
+            </label>
+            {layers.map((layer) => (
+              <label key={layer}>
+                <input
+                  type="checkbox"
+                  checked={enabledLayers.has(layer)}
+                  onChange={() => toggleLayer(layer)}
+                />
+                {domainLabel(layer)}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset>
+            <legend>Qué relaciones se ven</legend>
+            {relationTypes.length ? (
+              relationTypes.map((type) => (
+                <label key={type}>
+                  <input
+                    type="checkbox"
+                    checked={enabledRelations.has(type)}
+                    onChange={() => toggleRelation(type)}
+                  />
+                  {relationLabel(type)}
+                </label>
+              ))
             ) : (
-              <p className="muted">No hay camino dirigido visible.</p>
+              <p className="muted">No hay relaciones que filtrar.</p>
             )}
-          </section>
-          <section className="card">
-            <h3>Origen de las relaciones</h3>
             {derivationSummary.length ? (
-              <ul>
-                {derivationSummary.map(([derivation, count]) => (
-                  <li key={derivation}>
-                    {derivation}: {count}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">Sin aristas visibles.</p>
-            )}
-            <small>
-              SOURCE_EXPLICIT/HUMAN_ASSERTED = declarado · STATICALLY_RESOLVED =
-              estático · RUNTIME_OBSERVED/DYNAMICALLY_PROVEN = observado.
-            </small>
-          </section>
+              <>
+                <p className="muted">De dónde salen las que se ven:</p>
+                <ul className="muted">
+                  {derivationSummary.map(([derivation, count]) => (
+                    <li key={derivation}>
+                      {derivation}: {count}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </fieldset>
         </div>
       </details>
 
-      <div className="graph-explorer-layout">
-        <section className="card" style={{ padding: 8, overflow: "hidden" }}>
-          <div style={{ display: "flex", gap: 8, padding: 8 }}>
-            <button
-              type="button"
-              aria-label="Acercar grafo"
-              title="Acercar"
-              onClick={() => setZoom((value) => clamp(value * 1.2, 0.4, 2.5))}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              aria-label="Alejar grafo"
-              title="Alejar"
-              onClick={() => setZoom((value) => clamp(value / 1.2, 0.4, 2.5))}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              aria-label="Centrar grafo"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-            >
-              Centrar
-            </button>
-            <span className="muted" aria-live="polite">
-              {Math.round(zoom * 100)}%
-            </span>
-          </div>
-          <p id="graph-render-status" className="muted" role="status">
-            Vecindario de {selected?.title ?? "ningún documento"}:{" "}
-            {visualNodes.length} nodos y {visualEdges.length} relaciones
-            visibles. El catálogo contiene {filteredNodes.length} nodos y{" "}
-            {filteredEdges.length} relaciones dentro del vault cargado.
-          </p>
-          <svg
-            viewBox="0 0 960 680"
-            role="img"
-            aria-label="Grafo de conocimiento interactivo"
-            aria-describedby="graph-render-status"
-            style={{
-              width: "100%",
-              minHeight: 560,
-              cursor: dragging.current ? "grabbing" : "grab",
-            }}
-            onWheel={(event) => {
-              event.preventDefault();
-              setZoom((value) =>
-                clamp(value * (event.deltaY < 0 ? 1.08 : 0.92), 0.4, 2.5),
-              );
-            }}
-            onPointerDown={(event) => {
-              dragging.current = {
-                x: event.clientX,
-                y: event.clientY,
-                panX: pan.x,
-                panY: pan.y,
-              };
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={(event) => {
-              const origin = dragging.current;
-              if (!origin) return;
-              setPan({
-                x: origin.panX + (event.clientX - origin.x) / zoom,
-                y: origin.panY + (event.clientY - origin.y) / zoom,
-              });
-            }}
-            onPointerUp={(event) => {
-              dragging.current = null;
-              event.currentTarget.releasePointerCapture(event.pointerId);
-            }}
-          >
-            <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-              {visualEdges.map((edge) => {
-                const from = positions.get(edge.from);
-                const to = positions.get(edge.to);
-                if (!from || !to) return null;
-                const highlighted = path.edges.has(edge.id);
-                const impacted = impact.has(edge.from) && impact.has(edge.to);
-                return (
-                  <g key={edge.id}>
-                    <line
-                      x1={from.x}
-                      y1={from.y}
-                      x2={to.x}
-                      y2={to.y}
-                      stroke={
-                        highlighted
-                          ? "var(--accent)"
-                          : impacted
-                            ? "#7f8fb3"
-                            : "#394768"
-                      }
-                      strokeWidth={highlighted ? 4 : impacted ? 2 : 1}
-                      opacity={highlighted || impacted ? 1 : 0.62}
-                    />
-                    {highlighted ? (
-                      <text
-                        x={(from.x + to.x) / 2}
-                        y={(from.y + to.y) / 2 - 4}
-                        fill="#9eacc9"
-                        fontSize="10"
-                        textAnchor="middle"
-                      >
-                        {edge.type}
-                      </text>
-                    ) : null}
-                  </g>
-                );
-              })}
-              {visualNodes.map((node) => {
-                const position = positions.get(node.id);
-                if (!position) return null;
-                const selectedNode = node.id === selectedId;
-                const onPath = path.nodes.has(node.id);
-                const impacted = impact.has(node.id);
-                return (
-                  <g
-                    key={node.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Seleccionar ${node.title}`}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => setSelectedId(node.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ")
-                        setSelectedId(node.id);
-                    }}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <title>{node.title}</title>
-                    <circle
-                      cx={position.x}
-                      cy={position.y}
-                      r={selectedNode ? 15 : 11}
-                      fill={
-                        onPath
-                          ? "var(--accent)"
-                          : impacted
-                            ? "#7f8fb3"
-                            : "#19233c"
-                      }
-                      stroke={selectedNode ? "#edf2ff" : "#70d6c1"}
-                      strokeWidth={selectedNode ? 3 : 1.5}
-                    />
-                    {selectedNode || onPath ? (
-                      <text
-                        x={position.x}
-                        y={position.y + 27}
-                        fill="#edf2ff"
-                        fontSize="11"
-                        textAnchor="middle"
-                      >
-                        {node.title.length > 24
-                          ? `${node.title.slice(0, 22)}…`
-                          : node.title}
-                      </text>
-                    ) : null}
-                  </g>
-                );
-              })}
-            </g>
-          </svg>
-        </section>
-
-        <aside className="card graph-node-detail">
-          <h2>Detalle de nodo</h2>
-          {selected ? (
-            <>
-              <h3>{selected.title}</h3>
-              <p>
-                <span className="badge">{selected.type}</span>
-                <span className="badge">{selected.trust_tier}</span>
-                <span className="badge">{selected.lifecycle}</span>
-                <span className="badge">{selected.refresh_status}</span>
-              </p>
-              <dl className="graph-detail-list">
-                <dt className="muted">Documento</dt>
-                <dd>{selected.path ?? "Sin ruta de archivo"}</dd>
-              </dl>
-              <details>
-                <summary>Datos técnicos y procedencia</summary>
-                <dl className="graph-detail-list">
-                  <dt className="muted">ID</dt>
-                  <dd>
-                    <code>{selected.id}</code>
-                  </dd>
-                  <dt className="muted">Layer / domain</dt>
-                  <dd>
-                    {selected.layer ?? "—"} · {selected.graph_domain}
-                  </dd>
-                  <dt className="muted">Source / kind</dt>
-                  <dd>
-                    {selected.nodeSource} · {selected.kind}
-                  </dd>
-                  <dt className="muted">Scope</dt>
-                  <dd>
-                    <code>{selected.scope_id}</code>
-                  </dd>
-                  <dt className="muted">Canonical key</dt>
-                  <dd>
-                    <code>{selected.canonical_key}</code>
-                  </dd>
-                  <dt className="muted">File / line</dt>
-                  <dd>
-                    {typeof selectedPayload.path === "string"
-                      ? selectedPayload.path
-                      : (selected.path ?? "—")}
-                    {typeof selectedPayload.lineStart === "number"
-                      ? `:${selectedPayload.lineStart}`
-                      : ""}
-                    {typeof selectedPayload.lineEnd === "number"
-                      ? `-${selectedPayload.lineEnd}`
-                      : ""}
-                  </dd>
-                  <dt className="muted">Revision</dt>
-                  <dd>
-                    <code>{selected.current_revision ?? "—"}</code>
-                  </dd>
-                  <dt className="muted">Actualizado</dt>
-                  <dd>
-                    {selected.updated_at
-                      ? new Date(selected.updated_at).toLocaleString()
-                      : "—"}
-                  </dd>
-                </dl>
-              </details>
-              {selected.nodeSource === "KNOWLEDGE" ? (
-                <a href={`/documents/${selected.entityId}`}>Abrir documento</a>
-              ) : null}
-              <p className="muted">
-                Seleccionar otro nodo muestra sus conexiones cercanas.
-              </p>
-            </>
+      {selected && targetId ? (
+        <Section id="graph-path" title="Por qué están conectados">
+          {pathEdges.length ? (
+            <EdgeList edges={pathEdges} names={names} />
           ) : (
-            <p className="muted">Selecciona un nodo.</p>
+            <p>
+              No hay un camino en ese sentido con los filtros actuales. Prueba a
+              partir del otro elemento.
+            </p>
           )}
-        </aside>
-      </div>
+        </Section>
+      ) : null}
+    </>
+  );
+}
 
-      <section className="card" style={{ marginTop: 16 }}>
-        <h2>Catálogo de nodos</h2>
-        <p className="muted">
-          {matchingCatalogNodes.length} documentos coinciden · Página{" "}
-          {effectiveCatalogPage} de {catalogPageCount}.
-        </p>
-        <label className="form-field-label">
-          Buscar documento por título, ID o ruta
-          <input
-            className="form-input"
-            value={catalogQuery}
-            onChange={(event) => {
-              setCatalogQuery(event.target.value);
-              setCatalogPage(1);
-            }}
-            placeholder="Por ejemplo: CON-SRP"
+const kindOf = (node: GraphNode) =>
+  node.nodeSource === "KNOWLEDGE"
+    ? documentTypeLabel(node.type)
+    : `${elementKindLabel(node.type)} (${domainLabel(node.graph_domain).toLowerCase()})`;
+
+const textOf = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" ? String(value) : null;
+
+function SelectedElement({ node }: { node: GraphNode }) {
+  const validity = validityState(node.lifecycle, node.refresh_status);
+  const payload = node.payload ?? {};
+  const lines = [textOf(payload.lineStart), textOf(payload.lineEnd)].filter(
+    Boolean,
+  );
+  const file = textOf(payload.path) ?? node.path ?? null;
+  return (
+    <div className="section-body">
+      <p className="result-state">
+        {node.nodeSource === "KNOWLEDGE" ? (
+          <Authority
+            kind={isReviewed(node.trust_tier) ? "approved" : "draft"}
+            label={
+              isReviewed(node.trust_tier)
+                ? undefined
+                : trustLabel(node.trust_tier)
+            }
           />
-        </label>
-        {catalogNodes.length ? (
-          <>
-            <table>
-              <thead>
-                <tr>
-                  <th>Node</th>
-                  <th>Domain</th>
-                  <th>Type</th>
-                  <th>Freshness</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogNodes.map((node) => (
-                  <tr key={node.id}>
-                    <td>{node.title}</td>
-                    <td>{node.graph_domain}</td>
-                    <td>{node.type}</td>
-                    <td>{node.refresh_status}</td>
-                    <td>
-                      <button
-                        type="button"
-                        aria-pressed={node.id === selectedId}
-                        onClick={() => setSelectedId(node.id)}
-                      >
-                        {node.id === selectedId
-                          ? "Seleccionado"
-                          : "Seleccionar"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="inline-actions" style={{ marginTop: 12 }}>
-              <button
-                type="button"
-                disabled={effectiveCatalogPage <= 1}
-                onClick={() =>
-                  setCatalogPage(Math.max(1, effectiveCatalogPage - 1))
-                }
-              >
-                ← Anterior
-              </button>
-              <button
-                type="button"
-                disabled={effectiveCatalogPage >= catalogPageCount}
-                onClick={() =>
-                  setCatalogPage(
-                    Math.min(catalogPageCount, effectiveCatalogPage + 1),
-                  )
-                }
-              >
-                Siguiente
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="muted" role="status">
-            No hay nodos que coincidan con los filtros actuales.
-          </p>
-        )}
-      </section>
+        ) : null}
+        <Status tone={validity.tone}>{validity.label}</Status>
+        <span>{kindOf(node)}</span>
+      </p>
+      <TechDetails
+        items={[
+          ["Identificador", node.id],
+          ["Código", node.canonical_key],
+          [
+            "Archivo",
+            file && lines.length
+              ? `${file}, líneas ${lines.join(" a ")}`
+              : file,
+          ],
+          ["Dominio", node.graph_domain],
+          ["Grupo", node.layer],
+          ["Origen y clase", `${node.nodeSource}, ${node.kind}`],
+          ["Alcance", node.scope_id],
+          ["Versión", node.current_revision],
+          ["Confianza", node.trust_tier],
+          ["Estado", `${node.lifecycle}, ${node.refresh_status}`],
+          [
+            "Actualizado",
+            node.updated_at ? dateTimeLabel(node.updated_at) : null,
+          ],
+        ]}
+      />
     </div>
+  );
+}
+
+/** Relations as sentences, each with where it comes from. */
+function EdgeList({
+  edges,
+  names,
+  onChoose,
+}: {
+  edges: GraphEdge[];
+  names: ReadonlyMap<string, string>;
+  /** Lets a person continue from the element at either end. */
+  onChoose?: (id: string) => void;
+}) {
+  const end = (id: string) => {
+    const name = names.get(id) ?? id;
+    return onChoose ? (
+      <button type="button" className="graph-end" onClick={() => onChoose(id)}>
+        {name}
+      </button>
+    ) : (
+      <strong>{name}</strong>
+    );
+  };
+  return (
+    <ul className="rows">
+      {edges.map((edge) => (
+        <li key={edge.id} className="row">
+          <div className="row-main">
+            <p className="graph-sentence">
+              {end(edge.from)} {relationLabel(edge.type)} {end(edge.to)}
+            </p>
+            <p className="row-meta">
+              <span>{derivationLabel(edge.derivation)}</span>
+              {edge.confidence !== null && edge.confidence !== undefined ? (
+                <span>Confianza {Math.round(edge.confidence * 100)} %</span>
+              ) : null}
+              {edge.valid_from ? (
+                <span>
+                  Válida desde el {dateTimeLabel(edge.valid_from)}
+                  {edge.valid_to
+                    ? ` hasta el ${dateTimeLabel(edge.valid_to)}`
+                    : ""}
+                </span>
+              ) : null}
+              {edge.assertion_lifecycle === "SUPERSEDED" ? (
+                <span>Sustituida después por otra</span>
+              ) : edge.assertion_lifecycle === "RETIRED" ? (
+                <span>Retirada después</span>
+              ) : edge.assertion_lifecycle === "DISPUTED" ? (
+                <span>En disputa</span>
+              ) : null}
+            </p>
+            <TechDetails
+              summary="Procedencia"
+              items={[
+                ["Relación", edge.entityId],
+                ["Tipo", edge.type],
+                ["Origen", edge.derivation],
+                ["Versión de origen", edge.provenance_revision],
+                ["Conjunto de respaldo", edge.support_set_id],
+                ["Válida desde", edge.valid_from],
+                ["Válida hasta", edge.valid_to],
+                ["Registrada", edge.recorded_at],
+                ["Estado de la afirmación", edge.assertion_lifecycle],
+                ["Estado en el tiempo", edge.temporal_state],
+              ]}
+            >
+              <pre>
+                {JSON.stringify(
+                  {
+                    provenance: edge.provenance,
+                    sourceIds: edge.source_ids ?? [],
+                    evidenceIds: edge.evidence_ids ?? [],
+                    locatorRefs: edge.locator_refs ?? [],
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            </TechDetails>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,4 +1,5 @@
 import { akp } from "../../lib/api";
+import { Empty, PageHeader } from "../components/ui";
 import { AuthoringForm } from "./authoring-form";
 
 type Vault = {
@@ -10,24 +11,20 @@ type Vault = {
 
 export default async function AuthorPage() {
   const result = await akp<{ vaults: Vault[] }>("/v1/vaults");
-  if (!result.vaults.length) {
-    return (
-      <main>
-        <h1>Proponer conocimiento</h1>
-        <div className="card">
-          No tienes acceso a ninguna base de conocimiento.
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main>
-      <p className="muted">
-        Escribes un borrador, lo envías a revisión y se publica al aprobarse.
-      </p>
-      <h1>Proponer conocimiento</h1>
-      <AuthoringForm vaults={result.vaults} />
+      <PageHeader
+        title="Proponer conocimiento"
+        description="Escribe un documento nuevo o la versión corregida de uno. Nadie lo cita hasta que una persona autorizada lo apruebe."
+      />
+      {result.vaults.length ? (
+        <AuthoringForm vaults={result.vaults} />
+      ) : (
+        <Empty>
+          Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
+          el equipo.
+        </Empty>
+      )}
     </main>
   );
 }

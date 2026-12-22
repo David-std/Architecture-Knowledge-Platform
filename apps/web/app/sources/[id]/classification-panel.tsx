@@ -1,4 +1,12 @@
 import Link from "next/link";
+import {
+  Notice,
+  Section,
+  Status,
+  TechDetails,
+  type Tone,
+} from "../../components/ui";
+import { documentTypeLabel } from "../../../lib/knowledge-words";
 import { isSuccessCode, resultMessage } from "../../../lib/settings";
 import { decideClassification } from "./actions";
 
@@ -34,12 +42,18 @@ export interface ClassificationView {
   } | null;
 }
 
-const STATUS: Record<ClassificationView["status"], string> = {
-  DECIDED: "Decidido por un revisor",
-  PROPOSED: "Propuesto, pendiente de revisión",
-  UNKNOWN: "Ningún tipo del perfil encaja con suficiente confianza",
-  WITHHELD: "No enviado al clasificador por la política de datos del documento",
-  NOT_CLASSIFIED: "Sin clasificar",
+const STATUS: Record<
+  ClassificationView["status"],
+  [label: string, tone: Tone]
+> = {
+  DECIDED: ["Decidido por un revisor", "ok"],
+  PROPOSED: ["Propuesto, pendiente de revisión", "attention"],
+  UNKNOWN: ["Ningún tipo encaja con suficiente confianza", "quiet"],
+  WITHHELD: [
+    "No se envió al clasificador por la política de datos del documento",
+    "quiet",
+  ],
+  NOT_CLASSIFIED: ["Sin clasificar", "quiet"],
 };
 
 const WITHHELD_REASON: Record<
@@ -53,7 +67,7 @@ const WITHHELD_REASON: Record<
   SOURCE_NO_PAID:
     "el documento no admite proveedores de pago y el clasificador lo es",
   PROFILE_RESIDENCY:
-    "el perfil de conocimiento exige un clasificador local para esta bóveda",
+    "el perfil de conocimiento exige un clasificador local para esta base",
 };
 
 /**
@@ -78,147 +92,178 @@ export function ClassificationPanel({
       ? `/api/sources/${encodeURIComponent(sourceId)}/original`
       : null;
   const current = new Set(view.kinds);
+  const [statusLabel, tone] = STATUS[view.status];
+  const labels = view.proposal?.labels ?? [];
   return (
-    <section
-      id="clasificacion"
-      className="settings-section"
-      aria-labelledby="clasificacion-title"
-    >
-      <h2 id="clasificacion-title">Tipo de conocimiento</h2>
-      {message ? (
-        <p
-          role="status"
-          className={
-            isSuccessCode(result)
-              ? "settings-result is-ok"
-              : "settings-result is-error"
-          }
-        >
-          {message}
-        </p>
-      ) : null}
-      <dl className="settings-current">
-        <dt>Estado</dt>
-        <dd>{STATUS[view.status]}</dd>
-        <dt>Tipos</dt>
-        <dd>{view.kinds.length ? view.kinds.join(", ") : "—"}</dd>
-        {view.proposal ? (
+    <div id="clasificacion">
+      <Section
+        id="clasificacion-title"
+        title="Tipo de conocimiento"
+        description="Sirve para ordenar y encontrar el documento. No cambia si está aprobado ni la confianza que merece."
+      >
+        {message ? (
+          <Notice
+            tone={isSuccessCode(result) ? "ok" : "critical"}
+            role="status"
+          >
+            <p>{message}</p>
+          </Notice>
+        ) : null}
+        <dl className="facts">
+          <dt>Estado</dt>
+          <dd>
+            <Status tone={tone}>{statusLabel}</Status>
+          </dd>
+          <dt>Tipos</dt>
+          <dd>
+            {view.kinds.length
+              ? view.kinds.map(documentTypeLabel).join(", ")
+              : "Ninguno todavía"}
+          </dd>
+          {view.proposal ? (
+            <>
+              <dt>Propuesta automática</dt>
+              <dd>
+                {labels.length
+                  ? labels
+                      .map(
+                        (label) =>
+                          `${documentTypeLabel(label.kind)} ${Math.round(label.score * 100)} %`,
+                      )
+                      .join(", ")
+                  : "Ningún tipo"}
+                , con el modelo {view.proposal.model}
+              </dd>
+            </>
+          ) : null}
+          {labels.map((label) => (
+            <Evidence
+              key={label.kind}
+              label={label}
+              sourceId={sourceId}
+              original={original}
+            />
+          ))}
+          {view.withheld ? (
+            <>
+              <dt>Motivo</dt>
+              <dd>
+                No se envió a {view.withheld.model} porque{" "}
+                {WITHHELD_REASON[view.withheld.reason]}.
+              </dd>
+            </>
+          ) : null}
+          {view.decision ? (
+            <>
+              <dt>Nota del revisor</dt>
+              <dd>{view.decision.note}</dd>
+            </>
+          ) : null}
+        </dl>
+        {view.status === "NOT_CLASSIFIED" ? (
+          <p className="muted">
+            Para que se propongan solos, asigna un modelo a la tarea
+            Clasificador de documentos en{" "}
+            <Link href="/admin/models">Modelos</Link>. También puedes elegir los
+            tipos a mano.
+          </p>
+        ) : null}
+        <form action={decideClassification} className="kind-form">
+          <input type="hidden" name="sourceId" value={sourceId} />
+          <fieldset>
+            <legend>Elegir los tipos</legend>
+            <div className="kind-options">
+              {view.profile.kinds.map((kind) => (
+                <label key={kind}>
+                  <input
+                    type="checkbox"
+                    name="kinds"
+                    value={kind}
+                    defaultChecked={current.has(kind)}
+                  />
+                  {documentTypeLabel(kind)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="note-line">
+            <label>
+              Nota del revisor
+              <input
+                name="note"
+                required
+                maxLength={500}
+                placeholder="Por qué estos tipos"
+              />
+            </label>
+            <button type="submit">Guardar tipos</button>
+          </div>
+        </form>
+        <TechDetails
+          items={[
+            ["Perfil de la base", view.profile.profileId],
+            ["Estado", view.status],
+            ["Códigos de tipo", view.kinds.join(", ")],
+            [
+              "Tramos citados",
+              labels
+                .flatMap((label) =>
+                  label.evidence
+                    ? [
+                        `${label.kind}: caracteres ${label.evidence.start} a ${label.evidence.end}`,
+                      ]
+                    : [],
+                )
+                .join("; "),
+            ],
+          ]}
+        />
+      </Section>
+    </div>
+  );
+}
+
+/** Why the model proposed one kind: its passage and where to read it. */
+function Evidence({
+  label,
+  sourceId,
+  original,
+}: {
+  label: NonNullable<ClassificationView["proposal"]>["labels"][number];
+  sourceId: string;
+  original: string | null;
+}) {
+  const { evidence } = label;
+  return (
+    <>
+      <dt>Por qué {documentTypeLabel(label.kind)}</dt>
+      <dd>
+        {evidence ? (
           <>
-            <dt>Propuesta</dt>
-            <dd>
-              {view.proposal.labels.length
-                ? view.proposal.labels
-                    .map(
-                      (label) =>
-                        `${label.kind} ${Math.round(label.score * 100)} %`,
-                    )
-                    .join(" · ")
-                : "ninguna etiqueta"}{" "}
-              <span className="kb-channels">({view.proposal.model})</span>
-            </dd>
-            {view.proposal.labels.some((label) => label.evidence) ? (
-              <>
-                <dt>Evidencia</dt>
-                <dd>
-                  <ul className="classification-evidence">
-                    {view.proposal.labels.map((label) =>
-                      label.evidence ? (
-                        <li key={label.kind}>
-                          <strong>{label.kind}</strong>:{" "}
-                          <q>{label.evidence.quote}</q>{" "}
-                          <span className="kb-channels">
-                            (caracteres {label.evidence.start}–
-                            {label.evidence.end})
-                          </span>
-                          {original && label.evidence.page ? (
-                            <>
-                              {" "}
-                              <a
-                                href={`${original}#page=${label.evidence.page}`}
-                                target="_blank"
-                                rel="noopener"
-                              >
-                                Ver en el original, p. {label.evidence.page}
-                              </a>
-                              {label.evidence.boxes?.length ? (
-                                <>
-                                  {" · "}
-                                  <a
-                                    href={`/sources/${encodeURIComponent(sourceId)}?resaltar=${encodeURIComponent(`clasificacion-${label.kind}`)}#documento-original`}
-                                  >
-                                    Resaltar el pasaje en la página
-                                  </a>
-                                </>
-                              ) : null}
-                            </>
-                          ) : null}
-                        </li>
-                      ) : (
-                        <li key={label.kind}>
-                          <strong>{label.kind}</strong>: sin pasaje verificado
-                          en el texto
-                        </li>
-                      ),
-                    )}
-                  </ul>
-                </dd>
-              </>
+            <q>{evidence.quote}</q>
+            {original && evidence.page ? (
+              <span className="row-meta">
+                {evidence.boxes?.length ? (
+                  <a
+                    href={`/sources/${encodeURIComponent(sourceId)}?resaltar=${encodeURIComponent(`clasificacion-${label.kind}`)}#documento-original`}
+                  >
+                    Resaltar el pasaje en la página
+                  </a>
+                ) : null}
+                <a
+                  href={`${original}#page=${evidence.page}`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Ver en el original, página {evidence.page}
+                </a>
+              </span>
             ) : null}
           </>
-        ) : null}
-        {view.withheld ? (
-          <>
-            <dt>Motivo</dt>
-            <dd>
-              {WITHHELD_REASON[view.withheld.reason]}{" "}
-              <span className="kb-channels">({view.withheld.model})</span>
-            </dd>
-          </>
-        ) : null}
-        {view.decision ? (
-          <>
-            <dt>Nota del revisor</dt>
-            <dd>{view.decision.note}</dd>
-          </>
-        ) : null}
-      </dl>
-      {view.status === "NOT_CLASSIFIED" ? (
-        <p className="settings-help">
-          La clasificación automática se activa asignando un modelo al rol
-          Clasificador de documentos en{" "}
-          <Link href="/admin/models">Administración · Modelos</Link>. También
-          puedes elegir los tipos a mano.
-        </p>
-      ) : null}
-      <form action={decideClassification} className="kb-override">
-        <input type="hidden" name="sourceId" value={sourceId} />
-        <fieldset className="classification-kinds">
-          <legend>Tipos del perfil {view.profile.profileId}</legend>
-          {view.profile.kinds.map((kind) => (
-            <label key={kind}>
-              <input
-                type="checkbox"
-                name="kinds"
-                value={kind}
-                defaultChecked={current.has(kind)}
-              />
-              {kind}
-            </label>
-          ))}
-        </fieldset>
-        <label>
-          Nota del revisor
-          <input
-            name="note"
-            required
-            maxLength={500}
-            placeholder="Por qué estos tipos"
-          />
-        </label>
-        <button type="submit" className="settings-secondary">
-          Guardar tipos
-        </button>
-      </form>
-    </section>
+        ) : (
+          "Sin un pasaje comprobado en el texto."
+        )}
+      </dd>
+    </>
   );
 }

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerProblem,
   asOfFromDate,
   asOfLabel,
+  changedOptions,
   isFlagged,
   isReviewed,
   numberCitations,
-  statusMessage,
   trustLabel,
   type AnswerCitation,
   type AnswerResult,
@@ -67,8 +68,47 @@ describe("trust presentation", () => {
     expect(isReviewed("ATTESTED")).toBe(true);
     expect(isReviewed("MACHINE_SUPPORTED")).toBe(false);
     expect(trustLabel("MACHINE_SUPPORTED")).toBe("Sin revisar");
-    expect(statusMessage("ANSWERED")).toBe("");
-    expect(statusMessage("NO_CANDIDATES")).toMatch(/No hay fuentes/u);
+  });
+});
+
+describe("answers without text", () => {
+  it("says for every outcome what happened and what to do next", () => {
+    expect(answerProblem("NO_CANDIDATES").meaning).toMatch(/No hay fuentes/u);
+    for (const status of [
+      "ABSTAINED",
+      "NO_CANDIDATES",
+      "WRITER_REJECTED",
+      "WRITER_UNAVAILABLE",
+      "OVERVIEW_UNAVAILABLE",
+      "ACCESS_DENIED",
+      "FAILED",
+    ] as const)
+      expect(answerProblem(status).action).not.toBe("");
+  });
+});
+
+describe("changedOptions", () => {
+  const usual = {
+    mode: "STANDARD",
+    language: "es",
+    reviewedOnly: true,
+    asOfDate: "",
+  } as const;
+  it("names only the options that differ from the usual ones", () => {
+    expect(changedOptions(usual)).toEqual([]);
+    expect(
+      changedOptions({
+        mode: "OVERVIEW",
+        language: "en",
+        reviewedOnly: false,
+        asOfDate: "2026-03-01",
+      }),
+    ).toEqual([
+      "como panorama general (beta)",
+      "con la pregunta en inglés",
+      "según lo aprobado al 1 de marzo de 2026",
+      "incluyendo documentos sin revisar",
+    ]);
   });
 });
 

@@ -1,4 +1,5 @@
 /** Presentation rules for knowledge bases (vaults) in the Web. */
+import type { StateWords } from "./knowledge-words";
 
 export interface IndexRevision {
   vault_id: string;
@@ -13,16 +14,14 @@ export interface IndexRevision {
  * Plain-language index state for a vault: whether search sees the current
  * corpus revision, and whether semantic search is available for it.
  */
-export function indexState(index: IndexRevision | undefined): {
-  label: string;
-  tone: "ok" | "warn" | "muted";
-  detail: string;
-} {
+export function indexState(
+  index: IndexRevision | undefined,
+): StateWords & { detail: string } {
   if (!index)
     return {
       label: "Sin indexar",
-      tone: "muted",
-      detail: "Todavía no hay un índice para esta base.",
+      tone: "quiet",
+      detail: "Todavía no se puede buscar en esta base.",
     };
   const lexical = index.lexical_revision === index.corpus_revision;
   const vector = index.vector_revision === index.corpus_revision;
@@ -31,20 +30,20 @@ export function indexState(index: IndexRevision | undefined): {
       label: "Al día",
       tone: "ok",
       detail: vector
-        ? "Búsqueda por palabras y semántica sobre la última revisión."
-        : "Búsqueda por palabras al día; la semántica no está indexada.",
+        ? "Se puede buscar por palabras y por significado en la última versión."
+        : "Se puede buscar por palabras en la última versión; por significado, todavía no.",
     };
   return {
     label: lexical ? "Indexando" : "Desactualizado",
-    tone: "warn",
-    detail: "La búsqueda todavía no refleja la última revisión de la base.",
+    tone: "attention",
+    detail: "La búsqueda todavía no incluye los últimos cambios de la base.",
   };
 }
 
 const CHANNEL_LABELS: Record<string, string> = {
   exact: "Identificador exacto",
   lexical: "Palabras",
-  vector: "Semántica",
+  vector: "Significado",
   graph: "Relaciones",
   "entity-graph": "Grafo de entidades (beta)",
   rerank: "Reordenado por relevancia",
@@ -59,18 +58,6 @@ export function retrievalChannels(reasons: readonly string[]): string[] {
     else if (CHANNEL_LABELS[channel]) channels.add(CHANNEL_LABELS[channel]!);
   }
   return [...channels];
-}
-
-export function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : date.toLocaleDateString("es-ES", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
 }
 
 /** Clamp an untrusted page number from the query string. */
