@@ -1837,7 +1837,7 @@
         },
         {
           "type": "FILE",
-          "path": "apps/cli/src/doctor.ts"
+          "path": "apps/cli/src/operator/doctor.ts"
         }
       ]
     },
