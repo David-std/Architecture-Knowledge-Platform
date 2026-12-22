@@ -4,6 +4,8 @@ import path from "node:path";
 import { Command } from "commander";
 import {
   Postgres,
+  SPACE_MEMBER_ROLES,
+  addSpaceMember,
   applySchemaMigrations,
   findUserIdByEmail,
   grantVaultMembership,
@@ -14,6 +16,7 @@ import {
   reconcileEventQuarantine,
   reconcileFailedIngest,
   setLocalAccountPassword,
+  type SpaceMemberRole,
 } from "@akp/postgres";
 import {
   importVaultReadOnly,
@@ -146,6 +149,46 @@ token
 const user = program
   .command("user")
   .description("Web console sign-in for people on this node");
+
+user
+  .command("add")
+  .description(
+    "Add a person to a space with a role, creating their account when the e-mail is new. Grant vault access with `vault grant-access` and set a password with `user set-password`.",
+  )
+  .requiredOption("--email <email>", "The person's e-mail address")
+  .requiredOption("--name <name>", "Display name shown in the console")
+  .requiredOption("--space-id <uuid>", "Space the person joins")
+  .option(
+    "--role <role>",
+    `Space role: ${SPACE_MEMBER_ROLES.join(", ")}`,
+    "CONTRIBUTOR",
+  )
+  .action(
+    async (options: {
+      email: string;
+      name: string;
+      spaceId: string;
+      role: string;
+    }) => {
+      const role = options.role.toUpperCase() as SpaceMemberRole;
+      if (!SPACE_MEMBER_ROLES.includes(role))
+        throw new PasswordInputError(
+          `Unknown role ${options.role}; use one of ${SPACE_MEMBER_ROLES.join(", ")}.`,
+        );
+      const result = await withDatabase((db) =>
+        addSpaceMember(db, {
+          email: options.email,
+          displayName: options.name,
+          spaceId: options.spaceId,
+          role,
+        }),
+      );
+      printJson({
+        status: result.membershipCreated ? "ADDED" : "ALREADY_MEMBER",
+        ...result,
+      });
+    },
+  );
 
 user
   .command("set-password")

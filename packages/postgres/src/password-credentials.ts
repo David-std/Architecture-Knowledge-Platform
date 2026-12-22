@@ -363,3 +363,87 @@ export async function setLocalAccountPassword(
     client.release();
   }
 }
+
+/** Space roles an operator may give a person. */
+export const SPACE_MEMBER_ROLES = [
+  "VIEWER",
+  "CONTRIBUTOR",
+  "CURATOR",
+  "REVIEWER",
+  "ARCHITECT",
+  "ADMIN",
+] as const;
+export type SpaceMemberRole = (typeof SPACE_MEMBER_ROLES)[number];
+
+/**
+ * Adds a person to a space: creates the account when the e-mail is new and
+ * records the space role. Vault access stays a separate grant, and the
+ * account has no password until the operator sets one. Adding an existing
+ * member with the same role changes nothing.
+ */
+export async function addSpaceMember(
+  db: Postgres,
+  input: {
+    email: string;
+    displayName: string;
+    spaceId: string;
+    role: SpaceMemberRole;
+  },
+): Promise<{
+  userId: string;
+  email: string;
+  spaceId: string;
+  role: SpaceMemberRole;
+  accountCreated: boolean;
+  membershipCreated: boolean;
+}> {
+  if (!SPACE_MEMBER_ROLES.includes(input.role))
+    throw new Error("SPACE_MEMBER_ROLE_INVALID");
+  const email = normalizeAccountEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+$/u.test(email))
+    throw new Error("ACCOUNT_EMAIL_INVALID");
+  const displayName = input.displayName.normalize("NFKC").trim();
+  if (!displayName || displayName.length > 200)
+    throw new Error("ACCOUNT_DISPLAY_NAME_INVALID");
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const space = await client.query("select 1 from spaces where id=$1", [
+      input.spaceId,
+    ]);
+    if (!space.rowCount) throw new Error("SPACE_NOT_FOUND");
+    const existing = await client.query<{ id: string; email: string }>(
+      "select id,email from users where lower(email)=$1 order by created_at limit 1",
+      [email],
+    );
+    let user = existing.rows[0];
+    const accountCreated = !user;
+    if (!user) {
+      const inserted = await client.query<{ id: string; email: string }>(
+        "insert into users(email,display_name) values($1,$2) returning id,email",
+        [email, displayName],
+      );
+      user = inserted.rows[0]!;
+    }
+    const membership = await client.query(
+      `insert into memberships(user_id,space_id,role,path_prefix)
+       values($1,$2,$3,null)
+       on conflict(user_id,space_id,role,path_prefix) do nothing`,
+      [user.id, input.spaceId, input.role],
+    );
+    await client.query("commit");
+    return {
+      userId: user.id,
+      email: user.email,
+      spaceId: input.spaceId,
+      role: input.role,
+      accountCreated,
+      membershipCreated: (membership.rowCount ?? 0) > 0,
+    };
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
