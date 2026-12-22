@@ -2514,6 +2514,23 @@ table button {
   }
 }
 
+/* At phone widths the header keeps the brand mark, the session trigger and
+   the menu button inside the viewport: the CORE tag and spacing give way. */
+@media (max-width: 420px) {
+  .app-header {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .brand-node-tag {
+    display: none;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+}
+
 @media (max-width: 768px) {
   .login-architectural-structure {
     grid-template-columns: 1fr;

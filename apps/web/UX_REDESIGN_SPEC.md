@@ -93,7 +93,7 @@ Conservar las rutas y enlaces profundos actuales. El cambio es de presentación 
 
 ### Tableta y móvil, ancho < 1024 px
 
-- Cabecera compacta con marca, acceso a Buscar y botón «Abrir navegación». El contenido y su `h1` empiezan antes de la lista completa de destinos.
+- Cabecera compacta con marca, acceso a Buscar y botón «Menú», cuyo nombre accesible es su texto visible. El contenido y su `h1` empiezan antes de la lista completa de destinos.
 - Menú como diálogo o panel modal accesible: nombre «Navegación», `aria-expanded` y `aria-controls` en el disparador; al abrir, foco al primer control; Escape y cierre devuelven foco al disparador; al navegar se cierra. Sin scroll del fondo mientras está abierto. No basar la interacción en hover.
 - Dentro del panel, cuatro áreas como secciones con títulos y sus enlaces secundarios. Una sección puede estar expandida por defecto según la ruta; todas siguen disponibles por teclado y lector de pantalla.
 - A 320 px CSS y zoom de 200 %, el texto refluye, no hay scroll horizontal de documento, los controles no se solapan y ninguna acción queda tapada por cabeceras fijas. Las tablas pueden desplazar horizontalmente dentro de su región con indicación visible.

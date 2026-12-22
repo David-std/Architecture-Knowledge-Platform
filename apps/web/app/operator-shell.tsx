@@ -333,7 +333,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
                           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                           <circle cx="12" cy="7" r="4" />
                         </svg>
-                        <span>Cambiar token de acceso</span>
+                        <span>Entrar con otra cuenta</span>
                       </Link>
 
                       <form action="/api/auth/session" method="post">
@@ -373,7 +373,6 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
               ref={menuButtonRef}
               className="menu-trigger"
               type="button"
-              aria-label="Abrir navegación"
               aria-controls="mobile-navigation"
               aria-expanded={menuOpen}
               onClick={openMenu}
