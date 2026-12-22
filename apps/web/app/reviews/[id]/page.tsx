@@ -1,22 +1,43 @@
-import { codeLabel } from "../../../lib/labels";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { akp } from "../../../lib/api";
-import { errorCode } from "../../../lib/settings";
-import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
+import {
+  Authority,
+  Notice,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import { akp, akpOptional } from "../../../lib/api";
+import { codeLabel, dateTimeLabel, roleLabel } from "../../../lib/labels";
+import { parseDiff } from "../../../lib/proposal-text";
 import {
   asRecord,
+  asRecords,
   asStrings,
+  contradictionsChecked,
+  locatorText,
   normalizeReviewManifest,
   promotionOrigin,
 } from "../../../lib/review-manifest";
+import { describeReview } from "../../../lib/review-title";
+import { errorCode } from "../../../lib/settings";
+import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
+import { quantity, reviewState, sentenceList } from "../../../lib/work-labels";
+import { Proposal } from "./proposal";
+import { ReviewDetails, technical } from "./review-details";
 
 interface ReviewResponse {
   id: string;
   space_id: string;
   vault_id?: string | null;
+  author_id?: string | null;
   status: string;
+  created_at?: string;
+  updated_at?: string;
+  decision_at?: string | null;
   base_commit?: string;
   head_commit?: string;
   merged_commit?: string | null;
@@ -46,8 +67,15 @@ interface ReviewResponse {
   diff?: string;
 }
 
+interface ReviewListRow {
+  id: string;
+  author_name?: string | null;
+  vault_name?: string | null;
+}
+
 interface OperatorMe {
   actor: {
+    id?: string;
     memberships: Array<{
       spaceId: string;
       pathPrefix: string | null;
@@ -56,51 +84,16 @@ interface OperatorMe {
   } | null;
 }
 
-function summary(value: unknown): string {
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return String(value);
-  }
-  if (value === null || value === undefined) return "—";
-  return JSON.stringify(value);
+/** Who the review rule lets approve; the API decides it again. */
+function approvers(policy: Record<string, unknown> | undefined): string {
+  return sentenceList(asStrings(policy?.allowedRoles).map(roleLabel));
 }
 
-/** The review rule in words; its hashes stay in the technical JSON below. */
-function policyText(policy: Record<string, unknown> | undefined): string {
-  if (!policy) return "No reportada";
-  const minimum = Number(policy.minimumApprovals ?? 0);
-  const roles = Array.isArray(policy.allowedRoles)
-    ? policy.allowedRoles.map(String).join(", ")
-    : "";
-  const needed = !policy.required
-    ? "No exige aprobación"
-    : minimum === 1
-      ? "Exige 1 aprobación"
-      : `Exige ${minimum} aprobaciones`;
-  return roles ? `${needed}. Pueden aprobar: ${roles}.` : `${needed}.`;
-}
-
-function locatorSummary(value: unknown): string {
-  const locator = asRecord(value);
-  const parts = [
-    ["kind", locator.kind],
-    ["path", locator.path],
-    ["page", locator.page],
-    ["slide", locator.slide],
-    ["paragraph", locator.paragraph],
-    ["table", locator.table],
-    ["start_line", locator.start_line],
-    ["start_char", locator.start_char],
-  ]
-    .filter(
-      (entry): entry is [string, string | number] =>
-        typeof entry[1] === "string" || typeof entry[1] === "number",
-    )
-    .map(([key, item]) => `${key}=${item}`);
-  return parts.length ? parts.join(" · ") : "Locator estructurado disponible";
+function approvalEffect(progress: ReviewResponse["approvalProgress"]): string {
+  const remaining = progress?.remainingApprovals ?? 0;
+  return remaining > 1
+    ? `Tu aprobación queda registrada. La propuesta se publicará como conocimiento aprobado cuando reúna las ${remaining} aprobaciones que faltan.`
+    : "La propuesta se publica como conocimiento aprobado: las respuestas y los agentes podrán citarla en cuanto la búsqueda se actualice.";
 }
 
 export default async function ReviewPage({
@@ -120,33 +113,30 @@ export default async function ReviewPage({
     akp<ReviewResponse>(`/v1/reviews/${id}`),
     akp<OperatorMe>("/v1/operator/me"),
   ]);
+  // Only the list names the author and the base.
+  const listed = (
+    await akpOptional<{ reviews: ReviewListRow[] }>(
+      `/v1/reviews?status=${encodeURIComponent(review.status)}`,
+    )
+  )?.reviews.find((row) => row.id === review.id);
+
   const impact = review.impact_manifest ?? {};
   const validation = review.validation_report ?? {};
-  const normalized = normalizeReviewManifest(impact, validation);
+  const manifest = normalizeReviewManifest(impact, validation);
+  const { evidence, evidenceIds, contradictions, probes } = manifest;
   const origin = promotionOrigin(impact);
-  const {
-    reviewContext,
-    identity,
-    evidence,
-    existingCandidates,
-    candidates,
-    contradictions,
-    proposedChanges,
-    probes,
-    evidenceIds,
-    impactedIds,
-    warnings,
-  } = normalized;
-  const comments = review.comments ?? [];
+  const about = describeReview(review);
+  const state = reviewState(review.status);
+  const sourceId = typeof impact.sourceId === "string" ? impact.sourceId : null;
+  const automaticDraft =
+    asRecord(impact.compilation).mode === "SOURCE_SUMMARY_FALLBACK";
+  const files = parseDiff(review.diff ?? "");
   const approvals = review.approvals ?? [];
   const evidenceDetails = review.evidenceDetails ?? [];
   const assuranceFindings = review.assuranceFindings ?? [];
-  const graphImpact = review.graphImpact ?? [];
-  const codeImpact = review.codeImpact ?? [];
-  const temporalHead = review.temporalImpact?.head ?? null;
-  const temporalFacts = review.temporalImpact?.facts ?? [];
-  const affectedEvals = review.affectedEvals ?? [];
-  const affectedTests = review.affectedTests ?? [];
+  const issues = asRecords(validation.issues);
+  const progress = review.approvalProgress;
+
   const memberships = me.actor?.memberships ?? [];
   const reviewMembership = memberships.find(
     (membership) =>
@@ -162,14 +152,12 @@ export default async function ReviewPage({
   const canApprove = reviewMembership?.pathPrefix === null;
   const canRollback = adminMembership?.pathPrefix === null;
   const pending = ["PENDING", "CHANGES_REQUESTED"].includes(review.status);
-  const issues = Array.isArray(validation.issues)
-    ? validation.issues.filter(
-        (entry): entry is Record<string, unknown> =>
-          Boolean(entry) && typeof entry === "object" && !Array.isArray(entry),
-      )
-    : [];
-  const identityCandidates = asStrings(identity.candidates);
-  const hasCompilerContext = Object.keys(reviewContext).length > 0;
+  const own = Boolean(me.actor?.id) && me.actor?.id === review.author_id;
+
+  const failedProbes = probes.filter((probe) => probe.passed === false).length;
+  const passedProbes = probes.filter((probe) => probe.passed === true).length;
+  const detailedIds = new Set(evidenceDetails.map((entry) => entry.id));
+  const otherEvidence = evidenceIds.filter((item) => !detailedIds.has(item));
 
   async function decide(formData: FormData) {
     "use server";
@@ -207,707 +195,409 @@ export default async function ReviewPage({
 
   return (
     <main>
-      <p className="muted">Qué cambia, en qué se apoya y quién lo aprueba</p>
-      <h1>Revisión {id}</h1>
-      <p>
-        <span className="badge">{codeLabel(review.status)}</span>{" "}
-        {impact.disposition ? (
-          <span className="badge">{String(impact.disposition)}</span>
-        ) : null}
-      </p>
-
-      {origin ? (
-        <section
-          className="card"
-          aria-labelledby="review-origin"
-          style={{ marginBottom: 16 }}
-        >
-          <h2 id="review-origin">Propuesta por un agente</h2>
-          <p>
-            Un agente pidió publicar lo que registró en su{" "}
-            <a href={`/sessions/${origin.sessionId}`}>sesión de trabajo</a>.
-            Nada se publica hasta que una persona lo aprueba aquí.
-          </p>
-          <p>
-            {origin.findingEventIds.length
-              ? `Se apoya en ${origin.findingEventIds.length === 1 ? "el hallazgo" : "los hallazgos"} ${origin.findingEventIds.map((eventId) => `nº ${eventId}`).join(", ")} de esa sesión.`
-              : "No cita hallazgos de la sesión."}
-            {origin.targetLayers.length
-              ? ` Destino: ${origin.targetLayers.join(", ")}.`
-              : ""}
-          </p>
-        </section>
-      ) : null}
-
-      <div className="grid">
-        <div className="card">
-          <span className="muted">Versión de partida</span>
-          <p>
-            <code>{review.base_commit ?? "—"}</code>
-          </p>
-        </div>
-        <div className="card">
-          <span className="muted">Versión propuesta</span>
-          <p>
-            <code>{review.head_commit ?? "—"}</code>
-          </p>
-        </div>
-        <div className="card">
-          <span className="muted">Versión publicada</span>
-          <p>
-            <code>{review.merged_commit ?? "No publicado"}</code>
-          </p>
-        </div>
-        <div className="card">
-          <span className="muted">Validación</span>
-          <p>
-            {issues.length
-              ? `${issues.length} issues`
-              : "Sin issues reportados"}
-          </p>
-        </div>
-      </div>
-
-      <section className="card" style={{ marginTop: 16 }}>
-        <h2>Gobernanza de revisión</h2>
-        <div className="grid">
-          <div>
-            <span className="muted">Política</span>
-            <p>{policyText(review.reviewPolicy)}</p>
-          </div>
-          <div>
-            <span className="muted">Aprobaciones</span>
-            <p>
-              {review.approvalProgress
-                ? `${review.approvalProgress.count}/${review.approvalProgress.minimumApprovals}`
-                : "No disponible"}
-            </p>
-            {review.approvalProgress ? (
-              <small>
-                Ronda {review.approvalProgress.reviewRound} · faltan{" "}
-                {review.approvalProgress.remainingApprovals} ·{" "}
-                {review.approvalProgress.pinned
-                  ? "reglas fijadas al abrir la revisión"
-                  : "reglas vigentes ahora"}
-              </small>
+      <PageHeader
+        title={about.title}
+        description={about.reason ?? state.meaning}
+        state={
+          <>
+            {review.status === "APPROVED" ? (
+              <Authority kind="approved" label={state.label} />
+            ) : (
+              <Status tone={state.tone}>{state.label}</Status>
+            )}
+            {pending ? <Authority kind="draft" /> : null}
+            <span>{about.kind}</span>
+            {listed?.vault_name ? <span>{listed.vault_name}</span> : null}
+            {listed?.author_name ? (
+              <span>Propuesta de {listed.author_name}</span>
             ) : null}
-          </div>
-        </div>
-        {approvals.length ? (
-          <ul>
-            {approvals.map((approval, index) => (
-              <li key={String(approval.id ?? index)}>
-                {summary(
-                  approval.reviewer_role ??
-                    approval.reviewerRole ??
-                    approval.principal_kind,
-                )}{" "}
-                · {summary(approval.reason)} ·{" "}
-                {summary(approval.created_at ?? approval.createdAt)}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Aún no hay aprobaciones registradas.</p>
-        )}
-      </section>
+            {review.created_at ? (
+              <span>{dateTimeLabel(review.created_at)}</span>
+            ) : null}
+          </>
+        }
+        actions={
+          pending && canDecide ? (
+            <a className="button review-jump" href="#decision">
+              Ir a la decisión
+            </a>
+          ) : null
+        }
+      />
 
       {pending && refusal ? (
-        <section className="card" role="alert" style={{ marginTop: 16 }}>
-          <h2>No puedes aprobar esta propuesta</h2>
+        <Notice
+          tone="critical"
+          role="alert"
+          title="No puedes aprobar esta propuesta"
+        >
           <p>{refusal.why}</p>
           <p>{refusal.next}</p>
           {review.vault_id ? (
             <p>
-              <a href={`/admin/team-policies?vaultId=${review.vault_id}`}>
+              <Link href={`/admin/team-policies?vaultId=${review.vault_id}`}>
                 Ver las políticas del equipo
-              </a>
+              </Link>
             </p>
+          ) : null}
+        </Notice>
+      ) : null}
+
+      {origin ? (
+        <section className="review-origin" aria-labelledby="review-origin">
+          <h2 id="review-origin">Propuesta por un agente</h2>
+          <p>
+            Un agente pidió publicar lo que registró en su{" "}
+            <Link href={`/sessions/${origin.sessionId}`}>
+              sesión de trabajo
+            </Link>
+            .{" "}
+            {pending
+              ? "Nada se publica hasta que una persona lo aprueba aquí."
+              : null}{" "}
+            {origin.findingEventIds.length
+              ? `Se apoya en ${origin.findingEventIds.length === 1 ? "el hallazgo" : "los hallazgos"} ${sentenceList(origin.findingEventIds.map((eventId) => `nº ${eventId}`))} de esa sesión.`
+              : "No cita hallazgos de la sesión."}
+          </p>
+          {origin.targetLayers.length ? (
+            <TechDetails
+              summary="Destino de la propuesta"
+              items={[["Capa de conocimiento", origin.targetLayers.join(", ")]]}
+            />
           ) : null}
         </section>
       ) : null}
 
-      {pending && canDecide ? (
-        <form action={decide} className="card" style={{ marginTop: 16 }}>
-          <h2>Decisión</h2>
-          <input
-            type="hidden"
-            name="idempotencyKey"
-            value={`web-review-${id}-${randomUUID()}`}
-          />
-          <label>
-            Razón
-            <input name="reason" required minLength={3} />
-          </label>
-          <p>
-            {canApprove ? (
-              <button name="decision" value="APPROVE">
-                Aprobar y publicar
-              </button>
-            ) : null}{" "}
-            <button name="decision" value="REQUEST_CHANGES">
-              Solicitar cambios
-            </button>{" "}
-            <button name="decision" value="REJECT">
-              Rechazar
-            </button>
-          </p>
-          {!canApprove ? (
-            <p className="muted">
-              La aprobación requiere acceso de revisión sin restricción de path;
-              el servidor vuelve a comprobar tu acceso.
-            </p>
-          ) : null}
-        </form>
-      ) : pending ? (
-        <div className="card" style={{ marginTop: 16 }}>
-          Esta sesión puede leer la revisión, pero no decidirla.
-        </div>
-      ) : null}
-
-      {review.status === "APPROVED" && canRollback ? (
-        <form action={rollback} className="card" style={{ marginTop: 16 }}>
-          <h2>Deshacer la publicación</h2>
-          <input
-            type="hidden"
-            name="idempotencyKey"
-            value={`web-rollback-${id}-${randomUUID()}`}
-          />
-          <label>
-            Motivo
-            <input name="reason" required minLength={3} />
-          </label>{" "}
-          <button type="submit">Deshacer la publicación</button>
-        </form>
-      ) : null}
-
-      <h2>Comentarios de revisión</h2>
-      {comments.length ? (
-        <div className="card">
-          {comments.map((comment, index) => (
-            <article
-              key={String(comment.id ?? index)}
-              style={{ marginBottom: 12 }}
-            >
-              <strong>{summary(comment.body)}</strong>
-              <br />
-              <small>
-                {comment.path
-                  ? `${summary(comment.path)}:${summary(comment.line)} · `
-                  : ""}
-                {summary(comment.created_at)}
-              </small>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className="card muted">No hay comentarios registrados.</p>
-      )}
-
-      <h2>Cómo se preparó la propuesta</h2>
-      {!hasCompilerContext ? (
-        <p className="card muted">
-          Esta propuesta la escribió una persona o un agente, no el compilador
-          de documentos, así que algunos apartados están vacíos.
-        </p>
-      ) : null}
-      <div className="grid">
-        <section className="card">
-          <h3>Identidad</h3>
-          <p>
-            <span className="badge">
-              {summary(identity.classification ?? "NO_REPORTADA")}
-            </span>
-          </p>
-          <p>{summary(identity.reason)}</p>
-          {typeof identity.existingDocumentId === "string" ? (
-            <p>
-              Documento existente: <code>{identity.existingDocumentId}</code>
-            </p>
-          ) : null}
-          {identityCandidates.length ? (
-            <ul>
-              {identityCandidates.map((documentId) => (
-                <li key={documentId}>
-                  <code>{documentId}</code>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-        <section className="card">
-          <h3>Evidencia</h3>
-          {evidence.length ? (
-            evidence.map((item, index) => (
-              <article key={String(item.id ?? index)}>
+      <div className="review-layout">
+        <div className="review-change">
+          <Section id="review-change" title="Qué cambia">
+            {automaticDraft ? (
+              <p className="muted">
+                Es el texto extraído del documento, sin que ningún modelo lo
+                interpretara. Compáralo con el original antes de aprobarlo.
+              </p>
+            ) : null}
+            {files.length ? (
+              <Proposal files={files} diff={review.diff ?? ""} />
+            ) : (
+              <Notice
+                tone="attention"
+                title="No se puede mostrar el texto del cambio"
+              >
                 <p>
-                  <code>{summary(item.id)}</code>
+                  El servidor no devolvió ninguna diferencia. No apruebes un
+                  cambio que no puedes leer.
                 </p>
-                <p>{locatorSummary(item.locator)}</p>
-                {typeof item.excerptHash === "string" ? (
-                  <small>
-                    hash <code>{item.excerptHash}</code>
-                  </small>
+                {about.paths.length ? (
+                  <TechDetails
+                    summary="Documentos que nombra la propuesta"
+                    items={about.paths.map((path, index) => [
+                      `Ruta ${index + 1}`,
+                      path,
+                    ])}
+                  />
                 ) : null}
-              </article>
-            ))
-          ) : evidenceIds.length ? (
-            <ul>
-              {evidenceIds.map((evidenceId) => (
-                <li key={evidenceId}>
-                  <code>{evidenceId}</code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay evidencia registrada.</p>
-          )}
-        </section>
-        <section className="card">
-          <h3>Impacto</h3>
-          <p>{impactedIds.length} documentos explícitamente impactados.</p>
-          {impactedIds.length ? (
-            <ul>
-              {impactedIds.map((documentId) => (
-                <li key={documentId}>
-                  <code>{documentId}</code>
-                </li>
-              ))}
+              </Notice>
+            )}
+          </Section>
+
+          <Section
+            id="review-evidence"
+            title="En qué se apoya"
+            action={
+              sourceId ? (
+                <Link href={`/sources/${sourceId}`}>Abrir la fuente</Link>
+              ) : null
+            }
+          >
+            {evidenceDetails.length ? (
+              evidenceDetails.map((entry, index) => (
+                <article className="passage" key={String(entry.id ?? index)}>
+                  <p className="passage-head">
+                    <Authority kind="source" />
+                    {typeof entry.source_id === "string" ? (
+                      <Link href={`/sources/${entry.source_id}`}>
+                        {technical(entry.source_title ?? entry.source_id)}
+                      </Link>
+                    ) : (
+                      <strong>{technical(entry.source_title)}</strong>
+                    )}
+                    <span>{locatorText(entry.locator)}</span>
+                  </p>
+                  <blockquote>{technical(entry.excerpt)}</blockquote>
+                  <TechDetails
+                    items={[
+                      ["Evidencia", technical(entry.id)],
+                      ["Posición", technical(entry.locator)],
+                    ]}
+                  />
+                </article>
+              ))
+            ) : (
+              <p className="section-body">
+                {sourceId
+                  ? "Procede de un documento subido. Ningún pasaje concreto está enlazado: abre la fuente para comprobarlo."
+                  : origin
+                    ? "Se apoya en lo que el agente registró en su sesión. No hay pasajes de documentos enlazados."
+                    : "No hay pasajes enlazados. Quien la apruebe responde de comprobar de dónde sale."}
+              </p>
+            )}
+            {otherEvidence.length ? (
+              <TechDetails
+                summary={`Evidencia citada sin texto disponible (${otherEvidence.length})`}
+                items={otherEvidence.map((item, index) => {
+                  const cited = evidence.find((entry) => entry.id === item);
+                  const place = locatorText(cited?.locator);
+                  return [
+                    `Evidencia ${index + 1}${place ? `, ${place.toLowerCase()}` : ""}`,
+                    typeof cited?.excerptHash === "string"
+                      ? `${item} (huella ${cited.excerptHash})`
+                      : item,
+                  ];
+                })}
+              />
+            ) : null}
+          </Section>
+        </div>
+
+        <aside
+          className={`review-decision ${pending ? "is-open" : ""}`}
+          id="decision"
+          aria-labelledby="review-decision"
+        >
+          <h2 id="review-decision">{pending ? "Decisión" : "Resultado"}</h2>
+          <p className="review-progress">
+            {pending && progress
+              ? progress.remainingApprovals
+                ? `${progress.remainingApprovals === 1 ? "Falta" : "Faltan"} ${quantity(progress.remainingApprovals, "aprobación", "aprobaciones")}`
+                : "Tiene las aprobaciones necesarias"
+              : state.meaning}
+          </p>
+          {review.decision_reason &&
+          !approvals.some(
+            (approval) => approval.reason === review.decision_reason,
+          ) ? (
+            <p>
+              <strong>Motivo de la decisión:</strong> {review.decision_reason}
+            </p>
+          ) : null}
+          {review.decision_at ? (
+            <p className="muted">
+              Decidida el {dateTimeLabel(review.decision_at)}
+            </p>
+          ) : null}
+
+          <ul className="review-checks">
+            <li>
+              Validación automática
+              {issues.length ? (
+                <Status tone="attention">
+                  {quantity(issues.length, "problema", "problemas")}
+                </Status>
+              ) : (
+                <Status tone="ok">Sin problemas</Status>
+              )}
+            </li>
+            <li>
+              Contradicciones
+              {contradictions.length ? (
+                <Status tone="critical">
+                  {quantity(contradictions.length, "detectada", "detectadas")}
+                </Status>
+              ) : contradictionsChecked(impact) ? (
+                <Status tone="quiet">Ninguna registrada</Status>
+              ) : (
+                <Status tone="attention">Sin comprobar</Status>
+              )}
+            </li>
+            {probes.length ? (
+              <li>
+                Preguntas de comprobación
+                <Status
+                  tone={
+                    failedProbes
+                      ? "critical"
+                      : passedProbes === probes.length
+                        ? "ok"
+                        : "attention"
+                  }
+                >
+                  {passedProbes} de {probes.length} superadas
+                </Status>
+              </li>
+            ) : null}
+            {assuranceFindings.length ? (
+              <li>
+                Controles de calidad
+                <Status tone="attention">
+                  {quantity(assuranceFindings.length, "aviso", "avisos")}
+                </Status>
+              </li>
+            ) : null}
+          </ul>
+
+          {pending && canDecide ? (
+            <form action={decide} className="review-form">
+              <input
+                type="hidden"
+                name="idempotencyKey"
+                value={`web-review-${id}-${randomUUID()}`}
+              />
+              <label>
+                Razón
+                <input
+                  name="reason"
+                  required
+                  minLength={3}
+                  aria-describedby="reason-hint"
+                />
+              </label>
+              <p className="muted" id="reason-hint">
+                Obligatoria: queda guardada con la decisión.
+              </p>
+              {own ? (
+                <p className="muted">
+                  La propuesta está a tu nombre. Las políticas del equipo pueden
+                  exigir que la apruebe otra persona.
+                </p>
+              ) : null}
+              {canApprove ? (
+                <>
+                  <button
+                    className="button-primary"
+                    name="decision"
+                    value="APPROVE"
+                    aria-describedby="approve-effect"
+                  >
+                    Aprobar y publicar
+                  </button>
+                  <p className="muted" id="approve-effect">
+                    {approvalEffect(progress)}
+                  </p>
+                </>
+              ) : (
+                <p className="muted">
+                  Para aprobar hace falta permiso de revisión sobre toda la
+                  base, no solo sobre una parte. Sí puedes pedir cambios o
+                  rechazarla.
+                </p>
+              )}
+              <div className="actions">
+                <button
+                  name="decision"
+                  value="REQUEST_CHANGES"
+                  aria-describedby="other-effects"
+                >
+                  Solicitar cambios
+                </button>
+                <button
+                  name="decision"
+                  value="REJECT"
+                  aria-describedby="other-effects"
+                >
+                  Rechazar
+                </button>
+              </div>
+              <p className="muted" id="other-effects">
+                Solicitar cambios la devuelve a su autor para que la corrija.
+                Rechazar la cierra sin publicar nada y no se puede deshacer.
+              </p>
+            </form>
+          ) : pending ? (
+            <p>Esta sesión puede leer la revisión, pero no decidirla.</p>
+          ) : null}
+
+          <dl className="facts review-rule">
+            <dt>Aprobaciones</dt>
+            <dd>
+              {progress
+                ? `${progress.count} de ${progress.minimumApprovals}`
+                : "No consta"}
+            </dd>
+            <dt>Pueden aprobar</dt>
+            <dd>{approvers(review.reviewPolicy) || "No consta"}</dd>
+          </dl>
+          {approvals.length ? (
+            <ul className="review-approvals">
+              {approvals.map((approval, index) => {
+                const role =
+                  approval.reviewer_role ??
+                  approval.reviewerRole ??
+                  approval.principal_kind;
+                return (
+                  <li key={String(approval.id ?? index)}>
+                    Aprobó alguien con el rol{" "}
+                    {typeof role === "string" ? roleLabel(role) : "sin indicar"}
+                    : {technical(approval.reason)}
+                    <br />
+                    <span className="muted">
+                      {dateTimeLabel(
+                        technical(approval.created_at ?? approval.createdAt),
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
-        </section>
-      </div>
+          <TechDetails
+            summary="Regla de revisión en detalle"
+            items={[
+              ["Ronda", progress ? String(progress.reviewRound) : null],
+              [
+                "Reglas",
+                progress
+                  ? progress.pinned
+                    ? "Fijadas al abrir la revisión"
+                    : "Las vigentes ahora"
+                  : null,
+              ],
+              [
+                "Roles",
+                asStrings(review.reviewPolicy?.allowedRoles).join(", "),
+              ],
+              ...approvals.map((approval, index): [string, string | null] => [
+                `Persona que aprobó ${index + 1}`,
+                typeof approval.reviewerId === "string"
+                  ? approval.reviewerId
+                  : null,
+              ]),
+            ]}
+          />
 
-      <h2>Pasajes que la respaldan</h2>
-      {evidenceDetails.length ? (
-        <div className="card">
-          {evidenceDetails.map((entry, index) => (
-            <article
-              key={String(entry.id ?? index)}
-              style={{ marginBottom: 16 }}
-            >
-              <p>
-                <strong>
-                  {summary(entry.source_title ?? entry.source_id)}
-                </strong>
-                <br />
-                <small>{locatorSummary(entry.locator)}</small>
+          {review.status === "APPROVED" && canRollback ? (
+            <form action={rollback} className="review-form review-rollback">
+              <h3>Deshacer la publicación</h3>
+              <p className="muted">
+                Publica una versión nueva que retira los cambios de esta
+                propuesta. El historial se conserva y las demás propuestas no se
+                tocan. La búsqueda se actualiza después. Desde aquí no se puede
+                volver a publicar: haría falta otra propuesta.
               </p>
-              <blockquote>{summary(entry.excerpt)}</blockquote>
-              <small>
-                evidence <code>{summary(entry.id)}</code>
-              </small>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <p className="card muted">
-          No hay pasajes registrados para esta revisión.
-        </p>
-      )}
+              <input
+                type="hidden"
+                name="idempotencyKey"
+                value={`web-rollback-${id}-${randomUUID()}`}
+              />
+              <label>
+                Motivo
+                <input name="reason" required minLength={3} />
+              </label>
+              <button type="submit" className="button-danger">
+                Deshacer la publicación
+              </button>
+            </form>
+          ) : null}
+        </aside>
 
-      {warnings.length ? (
-        <section className="card" style={{ marginTop: 16 }}>
-          <h3>Avisos del compilador</h3>
-          <ul>
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {existingCandidates.length ? (
-        <section>
-          <h2>Conocimiento existente considerado</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Documento</th>
-                <th>Tipo</th>
-                <th>Confianza</th>
-                <th>Puntuación</th>
-                <th>Razones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {existingCandidates.map((candidate, index) => (
-                <tr key={String(candidate.documentId ?? index)}>
-                  <td>
-                    <strong>{summary(candidate.title)}</strong>
-                    <br />
-                    <code>{summary(candidate.path)}</code>
-                  </td>
-                  <td>{summary(candidate.type)}</td>
-                  <td>{summary(candidate.trust)}</td>
-                  <td>{summary(candidate.score)}</td>
-                  <td>{asStrings(candidate.reasons).join(" · ") || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
-
-      <h2>Candidatos de conocimiento</h2>
-      {candidates.length ? (
-        candidates.map((candidate, index) => {
-          const candidateEvidence = asStrings(
-            candidate.evidenceIds ?? candidate.evidence_ids,
-          );
-          return (
-            <article
-              className="card"
-              key={String(
-                candidate.candidateId ?? candidate.candidate_id ?? index,
-              )}
-              style={{ marginTop: 12 }}
-            >
-              <p>
-                <span className="badge">{summary(candidate.kind)}</span>
-                <span className="badge">
-                  {summary(
-                    candidate.proposedAction ?? candidate.proposed_action,
-                  )}
-                </span>
-              </p>
-              <p>{summary(candidate.statement)}</p>
-              {candidate.scope ? (
-                <p className="muted">{summary(candidate.scope)}</p>
-              ) : null}
-              <small>confidence {summary(candidate.confidence)}</small>
-              {typeof candidate.existingDocumentId === "string" ? (
-                <p>
-                  Documento existente:{" "}
-                  <code>{candidate.existingDocumentId}</code>
-                </p>
-              ) : null}
-              {candidateEvidence.length ? (
-                <p>
-                  Evidencia:{" "}
-                  {candidateEvidence.map((item) => (
-                    <code key={item} style={{ marginRight: 8 }}>
-                      {item}
-                    </code>
-                  ))}
-                </p>
-              ) : null}
-            </article>
-          );
-        })
-      ) : (
-        <p className="muted">No hay candidatos registrados.</p>
-      )}
-
-      <h2>Cambios de archivo</h2>
-      {proposedChanges.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Operación</th>
-              <th>Ruta</th>
-              <th>Razones</th>
-              <th>Evidencia</th>
-            </tr>
-          </thead>
-          <tbody>
-            {proposedChanges.map((change, index) => (
-              <tr key={`${summary(change.path)}-${index}`}>
-                <td>{summary(change.operation)}</td>
-                <td>
-                  <code>{summary(change.path)}</code>
-                </td>
-                <td>{asStrings(change.reasons).join(" · ") || "—"}</td>
-                <td>
-                  {asStrings(change.evidenceIds ?? change.evidence_ids).join(
-                    " · ",
-                  ) || "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">Sin cambios propuestos.</p>
-      )}
-
-      <div className="grid" style={{ marginTop: 20 }}>
-        <section className="card">
-          <h2>Contradicciones</h2>
-          {contradictions.length ? (
-            contradictions.map((conflict, index) => {
-              const supportingEvidence = asStrings(
-                conflict.evidenceIds ??
-                  conflict.evidence_ids ??
-                  conflict.evidence,
-              );
-              return (
-                <article
-                  key={String(
-                    conflict.candidateId ?? conflict.candidate_id ?? index,
-                  )}
-                  style={{ marginBottom: 16 }}
-                >
-                  <p>
-                    <span className="badge">
-                      {summary(conflict.severity ?? conflict.proposedStatus)}
-                    </span>
-                  </p>
-                  <p>
-                    <strong>
-                      {summary(conflict.explanation ?? conflict.reason)}
-                    </strong>
-                  </p>
-                  <table>
-                    <tbody>
-                      <tr>
-                        <th>Candidato</th>
-                        <td>
-                          <code>
-                            {summary(
-                              conflict.candidateId ??
-                                conflict.candidate_id ??
-                                conflict.candidate,
-                            )}
-                          </code>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th>Existente</th>
-                        <td>
-                          <code>
-                            {summary(
-                              conflict.existingDocumentId ??
-                                conflict.existing_document_id ??
-                                conflict.existing,
-                            )}
-                          </code>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th>Evidencia</th>
-                        <td>
-                          {supportingEvidence.length
-                            ? supportingEvidence.join(" · ")
-                            : "No reportada"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </article>
-              );
-            })
-          ) : (
-            <p className="muted">Sin contradicciones reportadas.</p>
-          )}
-        </section>
-        <section className="card">
-          <h2>Preguntas de comprobación</h2>
-          {probes.length ? (
-            <ul>
-              {probes.map((probe, index) => (
-                <li key={String(probe.id ?? index)}>
-                  <strong>
-                    {typeof probe.passed === "boolean"
-                      ? probe.passed
-                        ? "PASS"
-                        : "FAIL"
-                      : "PENDIENTE"}
-                  </strong>{" "}
-                  {summary(probe.question ?? probe.description ?? probe.method)}
-                  {probe.criticality ? ` · ${summary(probe.criticality)}` : ""}
-                  {asStrings(probe.evidenceIds ?? probe.evidence_ids).length
-                    ? ` · evidencia ${asStrings(
-                        probe.evidenceIds ?? probe.evidence_ids,
-                      ).join(", ")}`
-                    : ""}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay preguntas registradas.</p>
-          )}
-        </section>
+        <ReviewDetails
+          review={review}
+          impact={impact}
+          validation={validation}
+          manifest={manifest}
+          issues={issues}
+        />
       </div>
-
-      <h2>A qué afecta</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Documentos relacionados</h3>
-          {graphImpact.length ? (
-            <ul>
-              {graphImpact.map((edge, index) => (
-                <li key={String(edge.id ?? index)}>
-                  <code>{summary(edge.from_external_id ?? edge.from)}</code> —
-                  {summary(edge.relation_type)} a{" "}
-                  <code>{summary(edge.to_external_id ?? edge.to)}</code>
-                  <br />
-                  <small>provenance {summary(edge.provenance)}</small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              No hay documentos relacionados con los que cambian.
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Vigencia</h3>
-          <p>
-            Truth head:{" "}
-            <code>
-              {summary(temporalHead?.revision_hash ?? "sin revisión")}
-            </code>
-          </p>
-          {temporalFacts.length ? (
-            <ul>
-              {temporalFacts.map((fact, index) => (
-                <li key={String(fact.id ?? index)}>
-                  <strong>{summary(fact.subject_ref)}</strong>{" "}
-                  {summary(fact.predicate)} {summary(fact.object)}
-                  <br />
-                  <small>
-                    valid {summary(fact.valid_from)} a{" "}
-                    {summary(fact.valid_to ?? "open")} · recorded{" "}
-                    {summary(fact.recorded_at)}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              Ningún hecho con fecha depende de esta revisión.
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Código relacionado</h3>
-          {codeImpact.length ? (
-            <ul>
-              {codeImpact.map((link, index) => (
-                <li key={String(link.id ?? index)}>
-                  <code>{summary(link.code_repository)}</code> @{" "}
-                  <code>{summary(link.code_commit_sha)}</code>
-                  <br />
-                  {summary(link.relation_type)} ·{" "}
-                  {summary(asRecord(link.code_node_identity).canonicalKey)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              No hay código vinculado a los documentos que cambian.
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Tests afectados</h3>
-          {affectedTests.length ? (
-            <ul>
-              {affectedTests.map((test, index) => (
-                <li key={String(test.test_node_id ?? index)}>
-                  <strong>{summary(test.canonical_key)}</strong>
-                  <br />
-                  <small>
-                    {summary(test.derivation)} · confidence{" "}
-                    {summary(test.confidence)} · revision{" "}
-                    {summary(test.provenance_revision)}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay tests vinculados.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Evaluaciones afectadas</h3>
-          {affectedEvals.length ? (
-            <ul>
-              {affectedEvals.map((evaluation, index) => (
-                <li key={String(evaluation.event_id ?? index)}>
-                  <span className="badge">
-                    {summary(evaluation.status ?? "REQUESTED")}
-                  </span>{" "}
-                  {summary(evaluation.eval_pack ?? "pending")} · corpus{" "}
-                  <code>{summary(evaluation.corpus_revision)}</code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              Ninguna evaluación usa todavía esta revisión.
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Hallazgos relacionados de los controles de calidad</h3>
-          {assuranceFindings.length ? (
-            <ul>
-              {assuranceFindings.map((finding, index) => (
-                <li key={String(finding.id ?? index)}>
-                  <span className="badge">{summary(finding.severity)}</span>{" "}
-                  <strong>{summary(finding.code)}</strong>
-                  <br />
-                  {summary(finding.summary)}
-                  <br />
-                  <small>
-                    {summary(finding.detector)} · {summary(finding.status)}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              No hay hallazgos abiertos sobre estos documentos.
-            </p>
-          )}
-        </section>
-      </div>
-
-      <h2>Validación automática</h2>
-      {issues.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Severidad</th>
-              <th>Ruta</th>
-              <th>Mensaje</th>
-            </tr>
-          </thead>
-          <tbody>
-            {issues.map((issue, index) => (
-              <tr key={index}>
-                <td>{summary(issue.severity)}</td>
-                <td>{summary(issue.path)}</td>
-                <td>{summary(issue.message ?? issue.code)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="card">Sin problemas.</p>
-      )}
-
-      <h2>Cambios en el texto</h2>
-      <pre>{review.diff || "No hay cambios que mostrar."}</pre>
-
-      {review.decision_reason ? (
-        <p className="card">
-          <strong>Razón de decisión:</strong> {review.decision_reason}
-        </p>
-      ) : null}
-
-      <details>
-        <summary>Ver los datos técnicos (JSON)</summary>
-        <pre>{JSON.stringify({ impact, validation }, null, 2)}</pre>
-      </details>
     </main>
   );
 }

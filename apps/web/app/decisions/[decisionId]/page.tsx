@@ -1,5 +1,25 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import {
+  Empty,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
 import { akp } from "../../../lib/api";
+import { dateTimeLabel } from "../../../lib/labels";
+import { principalNamer } from "../../../lib/people";
+import {
+  alternativeLabel,
+  consultationLabel,
+  decisionState,
+  objectionLabel,
+  positionLabel,
+  reviewState,
+} from "../../../lib/work-labels";
+import { ActionResult } from "../action-result";
+import { ContextNotice } from "../context-notice";
 import {
   addAlternative,
   addObjection,
@@ -12,6 +32,7 @@ import {
   selectAlternative,
 } from "../actions";
 import { decisionReadiness } from "../decision-readiness";
+import { nextStep, selectionRequirements } from "../decision-requirements";
 
 type Candidate = {
   id: string;
@@ -94,6 +115,7 @@ type Principal = {
   kind: string;
   user_id: string | null;
   state: string;
+  display_name?: string | null;
 };
 
 type SessionState = {
@@ -121,14 +143,6 @@ type OperatorMe = {
     }>;
   } | null;
 };
-
-function short(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : "—";
-}
-
-function list(values: string[]): string {
-  return values.length ? values.join(" · ") : "—";
-}
 
 function slug(value: string): string {
   return (
@@ -169,6 +183,28 @@ function promotionContent(
   ].join("\n");
 }
 
+function Bullets({ items, empty }: { items: string[]; empty: string }) {
+  return items.length ? (
+    <ul>
+      {items.map((item, index) => (
+        <li key={index}>{item}</li>
+      ))}
+    </ul>
+  ) : (
+    empty
+  );
+}
+
+/** A form that is only opened when someone wants to add something. */
+function AddForm({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="work-add">
+      <summary>{label}</summary>
+      {children}
+    </details>
+  );
+}
+
 export default async function DecisionPage({
   params,
   searchParams,
@@ -185,13 +221,17 @@ export default async function DecisionPage({
   if (!query.sessionId) {
     return (
       <main>
-        <p className="muted">Decisión de arquitectura</p>
-        <h1>Abre la decisión desde su sesión</h1>
-        <div className="card">
-          Cada decisión pertenece a una sesión de trabajo. Ábrela desde{" "}
-          <Link href="/decisions">Decisiones</Link> para ver solo lo que esa
-          sesión te permite.
-        </div>
+        <PageHeader title="Abre la decisión desde su sesión" />
+        <Empty
+          action={
+            <Link className="button-primary" href="/decisions">
+              Ver decisiones
+            </Link>
+          }
+        >
+          Cada decisión pertenece a una sesión de trabajo y solo se muestra lo
+          que esa sesión te permite ver.
+        </Empty>
       </main>
     );
   }
@@ -240,501 +280,630 @@ export default async function DecisionPage({
   );
   const defaultPath = `20-knowledge/generated/decision/${slug(candidate.title)}-${candidate.id.slice(0, 8)}.md`;
 
+  const principalName = principalNamer(state.principals);
+  const about = decisionState(candidate.status);
+  const step = nextStep(candidate.status, readiness, candidate.capturedEventId);
+  const decider = principalName(candidate.decisionAuthorityPrincipalId);
+  const alternativeName = (id: string) =>
+    alternatives.find((alternative) => alternative.id === id)?.title ??
+    `una alternativa que ya no aparece (id ${id})`;
+  const hidden = (
+    <>
+      <input type="hidden" name="sessionId" value={sessionId} />
+      <input type="hidden" name="decisionId" value={candidate.id} />
+    </>
+  );
+
   return (
     <main>
-      <p className="muted">Decisión de arquitectura</p>
-      <h1>{candidate.title}</h1>
-      <p>
-        <Link href={`/decisions?sessionId=${sessionId}`}>
-          ← Todas las decisiones de {state.session.purpose}
-        </Link>
-      </p>
-
-      {query.notice ? <p className="card">{query.notice}</p> : null}
-      {query.error ? (
-        <p className="card">
-          <strong>No se pudo completar la acción:</strong> {query.error}
-        </p>
-      ) : null}
-
-      <div className="grid">
-        <section className="card">
-          <p className="muted">Estado de la decisión</p>
-          <p className="metric">{candidate.status}</p>
-          <p>versión {candidate.version}</p>
-          <p>
-            decide <code>{short(candidate.decisionAuthorityPrincipalId)}</code>
-            {isAuthority ? " · decides tú" : ""}
-          </p>
-          <p>
-            versión del conocimiento{" "}
-            <code>{short(state.session.contextRevisionSetHash)}</code> ·{" "}
-            {state.contextRevision.status}
-          </p>
-          {candidate.reviewId ? (
-            <p>
-              <Link href={`/reviews/${candidate.reviewId}`}>
-                Revisión {short(candidate.reviewId)} ·{" "}
-                {candidate.reviewStatus ?? "vinculada"}
+      <PageHeader
+        title={candidate.title}
+        description={about.meaning}
+        state={
+          <>
+            <Status tone={about.tone}>{about.label}</Status>
+            <span>
+              Decide {decider}
+              {isAuthority ? ", eres tú" : ""}
+            </span>
+            <span>
+              Sesión:{" "}
+              <Link href={`/decisions?sessionId=${sessionId}`}>
+                {state.session.purpose}
               </Link>
-            </p>
-          ) : null}
-          {candidate.publishedRevision ? (
-            <p>
-              publicada <code>{short(candidate.publishedRevision)}</code>
-            </p>
-          ) : null}
-        </section>
+            </span>
+          </>
+        }
+        actions={
+          candidate.reviewId ? (
+            <Link className="button" href={`/reviews/${candidate.reviewId}`}>
+              Ver su revisión
+            </Link>
+          ) : null
+        }
+      />
+      <ActionResult notice={query.notice} error={query.error} />
+      <ContextNotice status={state.contextRevision.status} />
 
-        <section className="card">
-          <p className="muted">¿Se puede elegir ya?</p>
-          <p className="metric">
-            {readiness.selectionReady ? "Lista para elegir" : "Aún no"}
-          </p>
-          <p>
-            alternativas consideradas: {readiness.consideredAlternatives} / 2
-          </p>
-          <p>consultas respondidas: {readiness.respondedConsultations} / 1</p>
-          <p>objeciones abiertas: {readiness.openObjections}</p>
-          <p className="muted">
-            Las sugerencias de los agentes solo cuentan cuando la persona que
-            decide las marca como consideradas.
-          </p>
-        </section>
-      </div>
-
-      <h2>Planteamiento</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Problema</h3>
-          <p>{candidate.problem}</p>
-          <h3>Contexto</h3>
-          <p>{candidate.context}</p>
-        </section>
-        <section className="card">
-          <h3>Motivos que la impulsan</h3>
-          <p>{list(candidate.drivers)}</p>
-          <h3>Atributos de calidad</h3>
-          <p>{list(candidate.qualityAttributes)}</p>
-          <h3>Referencias afectadas</h3>
-          <p>{list(candidate.affectedRefs)}</p>
-          <h3>Elementos de trabajo afectados</h3>
-          {snapshot.affectedObjectRefIds.length ? (
-            <ul>
-              {snapshot.affectedObjectRefIds.map((objectRefId) => (
-                <li key={objectRefId}>
-                  <Link href={`/work/${objectRefId}?sessionId=${sessionId}`}>
-                    elemento de trabajo {short(objectRefId)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>—</p>
-          )}
-          <h3>Evidencia</h3>
-          <p>{list(candidate.evidenceRefs)}</p>
-        </section>
-        <section className="card">
-          <h3>Cómo se comprobará</h3>
-          <p>{candidate.verificationPlan}</p>
-          <p>
-            comprobar antes de {candidate.verificationDueAt ?? "sin fecha"} ·
-            decidir antes de {candidate.decisionDeadline ?? "sin fecha"}
-          </p>
-          {candidate.supersedesCandidateId ? (
-            <p>
-              sustituye a <code>{short(candidate.supersedesCandidateId)}</code>
-            </p>
+      <div className="columns">
+        <div>
+          {candidate.selectedAlternativeId ? (
+            <Section id="decision-chosen" title="Lo que se eligió">
+              <div className="work-text">
+                <h3>{alternativeName(candidate.selectedAlternativeId)}</h3>
+                {selected ? <p>{selected.description}</p> : null}
+                <h3>Consecuencias</h3>
+                <p>{candidate.consequences ?? "Sin indicar."}</p>
+                <h3>Acciones de seguimiento</h3>
+                <Bullets
+                  items={candidate.followUpActions}
+                  empty="No se anotó ninguna."
+                />
+                <p className="muted">
+                  {candidate.effectiveFrom
+                    ? `Vigente desde el ${dateTimeLabel(candidate.effectiveFrom)}`
+                    : "Sin fecha de inicio"}
+                  {candidate.effectiveUntil
+                    ? ` hasta el ${dateTimeLabel(candidate.effectiveUntil)}.`
+                    : " y sin fecha de fin."}
+                </p>
+              </div>
+            </Section>
           ) : null}
-          {candidate.supersededByCandidateId ? (
-            <p>
-              sustituida por{" "}
-              <code>{short(candidate.supersededByCandidateId)}</code>
-            </p>
-          ) : null}
-        </section>
-      </div>
 
-      <h2>Alternativas</h2>
-      <div className="grid">
-        {alternatives.map((alternative) => (
-          <section className="card" key={alternative.id}>
-            <p>
-              <span className="badge">{alternative.origin}</span>
-              <span className="badge">{alternative.status}</span>
-            </p>
-            <h3>{alternative.title}</h3>
-            <p>{alternative.description}</p>
-            <p>
-              <strong>Ventajas e inconvenientes:</strong>{" "}
-              {alternative.tradeoffs}
-            </p>
-            <p className="muted">evidencia {list(alternative.evidenceRefs)}</p>
-            {alternative.decidedByPrincipalId ? (
+          <Section id="decision-problem" title="Problema">
+            <div className="work-text">
+              <p>{candidate.problem}</p>
+              <h3>Contexto</h3>
+              <p>{candidate.context}</p>
+              <h3>Motivos que la impulsan</h3>
+              <Bullets items={candidate.drivers} empty="Sin indicar." />
+              <h3>Atributos de calidad</h3>
+              <Bullets
+                items={candidate.qualityAttributes}
+                empty="Sin indicar."
+              />
+              <h3>Cómo se comprobará</h3>
+              <p>{candidate.verificationPlan}</p>
+            </div>
+          </Section>
+
+          <Section
+            id="decision-alternatives"
+            title={`Alternativas (${alternatives.length})`}
+            description="Lo que sugiere un agente solo cuenta cuando la persona que decide lo marca como considerado. Una alternativa descartada no se puede volver a considerar."
+          >
+            {alternatives.length ? (
+              alternatives.map((alternative) => (
+                <article className="work-item" key={alternative.id}>
+                  <p className="row-title">
+                    {alternative.title}
+                    <Status
+                      tone={
+                        alternative.status === "CONSIDERED"
+                          ? "ok"
+                          : alternative.status === "SUGGESTED"
+                            ? "attention"
+                            : "quiet"
+                      }
+                    >
+                      {alternative.id === candidate.selectedAlternativeId
+                        ? "Elegida"
+                        : alternativeLabel(alternative.status)}
+                    </Status>
+                  </p>
+                  <p>{alternative.description}</p>
+                  <p>
+                    <strong>Ventajas e inconvenientes:</strong>{" "}
+                    {alternative.tradeoffs}
+                  </p>
+                  <p className="row-meta">
+                    <span>
+                      {alternative.origin === "AGENT_SUGGESTED"
+                        ? `La sugirió un agente: ${principalName(alternative.authorPrincipalId)}`
+                        : `La propuso ${principalName(alternative.authorPrincipalId)}`}
+                    </span>
+                    {alternative.decidedByPrincipalId ? (
+                      <span>
+                        Valorada por{" "}
+                        {principalName(alternative.decidedByPrincipalId)}
+                        {alternative.decidedAt
+                          ? ` el ${dateTimeLabel(alternative.decidedAt)}`
+                          : ""}
+                      </span>
+                    ) : null}
+                  </p>
+                  <TechDetails
+                    summary="Evidencia e identificador"
+                    items={[
+                      [
+                        "Evidencia",
+                        alternative.evidenceRefs.join(", ") || "Ninguna",
+                      ],
+                      ["Alternativa", alternative.id],
+                    ]}
+                  />
+                  {isAuthority &&
+                  readiness.editable &&
+                  alternative.status !== "REJECTED" ? (
+                    <form action={decideAlternative} className="work-choice">
+                      {hidden}
+                      <input
+                        type="hidden"
+                        name="alternativeId"
+                        value={alternative.id}
+                      />
+                      <div className="actions">
+                        <button
+                          type="submit"
+                          name="decision"
+                          value="CONSIDER"
+                          aria-label={`Considerar: ${alternative.title}`}
+                        >
+                          Considerar
+                        </button>
+                        <button
+                          type="submit"
+                          name="decision"
+                          value="REJECT"
+                          aria-label={`Descartar: ${alternative.title}`}
+                        >
+                          Descartar
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+                </article>
+              ))
+            ) : (
+              <Empty>
+                Todavía no hay alternativas. Para elegir hacen falta al menos
+                dos consideradas.
+              </Empty>
+            )}
+            {readiness.editable ? (
+              <AddForm label="Añadir alternativa">
+                <form action={addAlternative} className="work-form">
+                  {hidden}
+                  <label>
+                    Título
+                    <input name="title" required />
+                  </label>
+                  <label>
+                    Descripción
+                    <textarea name="description" required />
+                  </label>
+                  <label>
+                    Ventajas e inconvenientes
+                    <textarea name="tradeoffs" required />
+                  </label>
+                  <label>
+                    Evidencia (una referencia por línea, opcional)
+                    <textarea name="evidenceRefs" />
+                  </label>
+                  <button type="submit">Añadir alternativa</button>
+                </form>
+              </AddForm>
+            ) : null}
+          </Section>
+
+          <Section
+            id="decision-consultations"
+            title={`Consultas (${consultations.length})`}
+            description="Opiniones pedidas a personas que no deciden."
+          >
+            {consultations.length ? (
+              consultations.map((consultation) => (
+                <article className="work-item" key={consultation.id}>
+                  <p className="row-title">
+                    {consultation.question}
+                    <Status
+                      tone={
+                        consultation.status === "REQUESTED"
+                          ? "attention"
+                          : consultation.status === "RESPONDED"
+                            ? "ok"
+                            : "quiet"
+                      }
+                    >
+                      {consultationLabel(consultation.status)}
+                    </Status>
+                  </p>
+                  <p className="row-meta">
+                    <span>
+                      Preguntada a{" "}
+                      {principalName(consultation.reviewerPrincipalId)}
+                    </span>
+                    <span>
+                      La pidió{" "}
+                      {principalName(consultation.requestedByPrincipalId)}
+                    </span>
+                  </p>
+                  {consultation.response ? (
+                    <p>
+                      {consultation.position ? (
+                        <strong>
+                          {positionLabel(consultation.position)}:{" "}
+                        </strong>
+                      ) : null}
+                      {consultation.response}
+                    </p>
+                  ) : null}
+                  {consultation.status === "REQUESTED" &&
+                  consultation.reviewerPrincipalId === currentPrincipal?.id ? (
+                    <form action={respondConsultation} className="work-form">
+                      {hidden}
+                      <input
+                        type="hidden"
+                        name="consultationId"
+                        value={consultation.id}
+                      />
+                      <label>
+                        Postura
+                        <select name="position" required>
+                          <option value="SUPPORT">A favor</option>
+                          <option value="OPPOSE">En contra</option>
+                          <option value="NEUTRAL">Neutral</option>
+                        </select>
+                      </label>
+                      <label>
+                        Respuesta
+                        <textarea name="response" required />
+                      </label>
+                      <button type="submit">Responder</button>
+                    </form>
+                  ) : null}
+                </article>
+              ))
+            ) : (
+              <Empty>No se ha pedido ninguna consulta.</Empty>
+            )}
+            {readiness.editable && consultantOptions.length ? (
+              <AddForm label="Pedir consulta">
+                <form action={requestConsultation} className="work-form">
+                  {hidden}
+                  <label>
+                    Persona a consultar
+                    <select name="reviewerPrincipalId" required>
+                      {consultantOptions.map((principal) => (
+                        <option key={principal.id} value={principal.id}>
+                          {principalName(principal.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Pregunta
+                    <textarea name="question" required />
+                  </label>
+                  <button type="submit">Pedir consulta</button>
+                </form>
+              </AddForm>
+            ) : readiness.editable ? (
               <p className="muted">
-                valorada por {short(alternative.decidedByPrincipalId)}
+                No hay nadie más en la sesión a quien consultar. Hace falta una
+                persona distinta de ti y de quien decide.
               </p>
             ) : null}
-            {isAuthority &&
-            readiness.editable &&
-            alternative.status !== "REJECTED" ? (
-              <form action={decideAlternative} className="inline-actions">
-                <input type="hidden" name="sessionId" value={sessionId} />
-                <input type="hidden" name="decisionId" value={candidate.id} />
-                <input
-                  type="hidden"
-                  name="alternativeId"
-                  value={alternative.id}
-                />
-                <button type="submit" name="decision" value="CONSIDER">
-                  Considerar
-                </button>
-                <button type="submit" name="decision" value="REJECT">
-                  Descartar
+          </Section>
+
+          <Section
+            id="decision-objections"
+            title={`Objeciones (${objections.length})`}
+            description="Mientras haya una abierta no se puede elegir."
+          >
+            {objections.length ? (
+              objections.map((objection) => (
+                <article className="work-item" key={objection.id}>
+                  <p className="row-title">
+                    {objection.statement}
+                    <Status
+                      tone={objection.status === "OPEN" ? "attention" : "quiet"}
+                    >
+                      {objectionLabel(objection.status)}
+                    </Status>
+                  </p>
+                  <p className="row-meta">
+                    <span>
+                      {objection.alternativeId
+                        ? `Sobre ${alternativeName(objection.alternativeId)}`
+                        : "Sobre la decisión completa"}
+                    </span>
+                    <span>{principalName(objection.authorPrincipalId)}</span>
+                  </p>
+                  {objection.resolution ? (
+                    <p>
+                      <strong>Resolución:</strong> {objection.resolution}
+                      {objection.resolvedByPrincipalId
+                        ? ` (${principalName(objection.resolvedByPrincipalId)})`
+                        : ""}
+                    </p>
+                  ) : null}
+                  <TechDetails
+                    summary="Evidencia e identificador"
+                    items={[
+                      [
+                        "Evidencia",
+                        objection.evidenceRefs.join(", ") || "Ninguna",
+                      ],
+                      ["Objeción", objection.id],
+                    ]}
+                  />
+                  {isAuthority &&
+                  readiness.editable &&
+                  objection.status === "OPEN" ? (
+                    <form action={resolveObjection} className="work-form">
+                      {hidden}
+                      <input
+                        type="hidden"
+                        name="objectionId"
+                        value={objection.id}
+                      />
+                      <label>
+                        Resolución
+                        <textarea name="resolution" required />
+                      </label>
+                      <button type="submit">Resolver objeción</button>
+                    </form>
+                  ) : null}
+                </article>
+              ))
+            ) : (
+              <Empty>No hay objeciones.</Empty>
+            )}
+            {readiness.editable ? (
+              <AddForm label="Añadir objeción">
+                <form action={addObjection} className="work-form">
+                  {hidden}
+                  <label>
+                    Sobre qué
+                    <select name="alternativeId" defaultValue="">
+                      <option value="">La decisión completa</option>
+                      {alternatives.map((alternative) => (
+                        <option key={alternative.id} value={alternative.id}>
+                          {alternative.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Objeción
+                    <textarea name="statement" required />
+                  </label>
+                  <label>
+                    Evidencia (una referencia por línea, opcional)
+                    <textarea name="evidenceRefs" />
+                  </label>
+                  <button type="submit">Añadir objeción</button>
+                </form>
+              </AddForm>
+            ) : null}
+          </Section>
+        </div>
+
+        <div>
+          <Section id="decision-next" title="Siguiente paso">
+            <p className="section-body">
+              {step || "No queda ningún paso en esta página."}
+            </p>
+            {readiness.editable ? (
+              <>
+                <p className="work-list-title">Para poder elegir hace falta:</p>
+                <ul className="work-requirements">
+                  {selectionRequirements(readiness).map((requirement) => (
+                    <li key={requirement.text}>
+                      <Status tone={requirement.met ? "ok" : "attention"}>
+                        {requirement.met ? "Cumplido" : "Falta"}
+                      </Status>
+                      <span>{requirement.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                {isAuthority ? null : (
+                  <p className="muted">Solo {decider} puede elegir.</p>
+                )}
+              </>
+            ) : null}
+            {isAuthority && readiness.selectionReady ? (
+              <form action={selectAlternative} className="work-form">
+                {hidden}
+                <label>
+                  Alternativa elegida
+                  <select name="alternativeId" required>
+                    {alternatives
+                      .filter(
+                        (alternative) => alternative.status === "CONSIDERED",
+                      )
+                      .map((alternative) => (
+                        <option key={alternative.id} value={alternative.id}>
+                          {alternative.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Consecuencias
+                  <textarea name="consequences" required />
+                </label>
+                <label>
+                  Acciones de seguimiento (una por línea, opcional)
+                  <textarea name="followUpActions" />
+                </label>
+                <label>
+                  Vigente desde (opcional)
+                  <input
+                    name="effectiveFrom"
+                    placeholder="2026-10-01T00:00:00Z"
+                    aria-describedby="effective-hint"
+                  />
+                </label>
+                <label>
+                  Vigente hasta (opcional)
+                  <input
+                    name="effectiveUntil"
+                    placeholder="2027-10-01T00:00:00Z"
+                    aria-describedby="effective-hint"
+                  />
+                </label>
+                <p className="work-hint" id="effective-hint">
+                  Fechas en hora UTC, como en el ejemplo.
+                </p>
+                <button type="submit" className="button-primary">
+                  Elegir y preparar revisión
                 </button>
               </form>
             ) : null}
-          </section>
-        ))}
-      </div>
-
-      {readiness.editable ? (
-        <section className="card" style={{ marginTop: 18 }}>
-          <h3>Añadir alternativa</h3>
-          <form action={addAlternative} className="stack">
-            <input type="hidden" name="sessionId" value={sessionId} />
-            <input type="hidden" name="decisionId" value={candidate.id} />
-            <label>
-              Título
-              <input name="title" required />
-            </label>
-            <label>
-              Descripción
-              <textarea name="description" required />
-            </label>
-            <label>
-              Ventajas e inconvenientes
-              <textarea name="tradeoffs" required />
-            </label>
-            <label>
-              Evidence refs · one per line
-              <textarea name="evidenceRefs" />
-            </label>
-            <button type="submit">Añadir alternativa</button>
-          </form>
-        </section>
-      ) : null}
-
-      <h2>Consultas y objeciones</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Consultas</h3>
-          {consultations.length ? (
-            consultations.map((consultation) => (
-              <article key={consultation.id} style={{ marginBottom: 18 }}>
-                <p>
-                  <span className="badge">{consultation.status}</span>
-                  {consultation.position ? (
-                    <span className="badge">{consultation.position}</span>
-                  ) : null}
+            {readiness.captureReady && !candidate.capturedEventId ? (
+              <form action={captureDecision} className="work-form">
+                {hidden}
+                <p className="work-hint">
+                  Guarda la decisión tal como está como evidencia de la sesión.
+                  No la publica como conocimiento aprobado.
                 </p>
-                <p>{consultation.question}</p>
-                <p className="muted">
-                  consultada a {short(consultation.reviewerPrincipalId)}
-                </p>
-                {consultation.response ? <p>{consultation.response}</p> : null}
-                {consultation.status === "REQUESTED" &&
-                consultation.reviewerPrincipalId === currentPrincipal?.id ? (
-                  <form action={respondConsultation} className="stack">
-                    <input type="hidden" name="sessionId" value={sessionId} />
-                    <input
-                      type="hidden"
-                      name="decisionId"
-                      value={candidate.id}
-                    />
-                    <input
-                      type="hidden"
-                      name="consultationId"
-                      value={consultation.id}
-                    />
-                    <label>
-                      Postura
-                      <select name="position" required>
-                        <option value="SUPPORT">A favor</option>
-                        <option value="OPPOSE">En contra</option>
-                        <option value="NEUTRAL">Neutral</option>
-                      </select>
-                    </label>
-                    <label>
-                      Respuesta
-                      <textarea name="response" required />
-                    </label>
-                    <button type="submit">Responder</button>
-                  </form>
-                ) : null}
-              </article>
-            ))
-          ) : (
-            <p className="muted">No se ha pedido ninguna consulta.</p>
-          )}
-
-          {readiness.editable && consultantOptions.length ? (
-            <form action={requestConsultation} className="stack">
-              <input type="hidden" name="sessionId" value={sessionId} />
-              <input type="hidden" name="decisionId" value={candidate.id} />
-              <label>
-                Persona a consultar (independiente)
-                <select name="reviewerPrincipalId" required>
-                  {consultantOptions.map((principal) => (
-                    <option key={principal.id} value={principal.id}>
-                      {short(principal.id)} · usuario {short(principal.user_id)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Pregunta
-                <textarea name="question" required />
-              </label>
-              <button type="submit">Pedir consulta</button>
-            </form>
-          ) : null}
-        </section>
-
-        <section className="card">
-          <h3>Objeciones</h3>
-          {objections.length ? (
-            objections.map((objection) => (
-              <article key={objection.id} style={{ marginBottom: 18 }}>
-                <p>
-                  <span className="badge">{objection.status}</span>
-                  {objection.alternativeId
-                    ? ` sobre la alternativa ${short(objection.alternativeId)}`
-                    : " sobre la decisión completa"}
-                </p>
-                <p>{objection.statement}</p>
-                <p className="muted">
-                  evidencia {list(objection.evidenceRefs)}
-                </p>
-                {objection.resolution ? (
-                  <p>
-                    <strong>Resolución:</strong> {objection.resolution}
-                  </p>
-                ) : null}
-                {isAuthority &&
-                readiness.editable &&
-                objection.status === "OPEN" ? (
-                  <form action={resolveObjection} className="stack">
-                    <input type="hidden" name="sessionId" value={sessionId} />
-                    <input
-                      type="hidden"
-                      name="decisionId"
-                      value={candidate.id}
-                    />
-                    <input
-                      type="hidden"
-                      name="objectionId"
-                      value={objection.id}
-                    />
-                    <label>
-                      Resolución
-                      <textarea name="resolution" required />
-                    </label>
-                    <button type="submit">Resolver objeción</button>
-                  </form>
-                ) : null}
-              </article>
-            ))
-          ) : (
-            <p className="muted">No hay objeciones.</p>
-          )}
-
-          {readiness.editable ? (
-            <form action={addObjection} className="stack">
-              <input type="hidden" name="sessionId" value={sessionId} />
-              <input type="hidden" name="decisionId" value={candidate.id} />
-              <label>
-                Sobre qué · alternativa opcional
-                <select name="alternativeId" defaultValue="">
-                  <option value="">La decisión completa</option>
-                  {alternatives.map((alternative) => (
-                    <option key={alternative.id} value={alternative.id}>
-                      {alternative.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Objeción
-                <textarea name="statement" required />
-              </label>
-              <label>
-                Evidence refs · one per line
-                <textarea name="evidenceRefs" />
-              </label>
-              <button type="submit">Añadir objeción</button>
-            </form>
-          ) : null}
-        </section>
-      </div>
-
-      <h2>Elegir, guardar y enviar a revisión</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Elegir alternativa</h3>
-          {isAuthority && readiness.selectionReady ? (
-            <form action={selectAlternative} className="stack">
-              <input type="hidden" name="sessionId" value={sessionId} />
-              <input type="hidden" name="decisionId" value={candidate.id} />
-              <label>
-                Alternativa elegida
-                <select name="alternativeId" required>
-                  {alternatives
-                    .filter(
-                      (alternative) => alternative.status === "CONSIDERED",
-                    )
-                    .map((alternative) => (
-                      <option key={alternative.id} value={alternative.id}>
-                        {alternative.title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Consecuencias
-                <textarea name="consequences" required />
-              </label>
-              <label>
-                Acciones de seguimiento · una por línea
-                <textarea name="followUpActions" />
-              </label>
-              <label>
-                Vigente desde · ISO 8601, opcional
-                <input
-                  name="effectiveFrom"
-                  placeholder="2026-10-01T00:00:00Z"
-                />
-              </label>
-              <label>
-                Vigente hasta · ISO 8601, opcional
-                <input
-                  name="effectiveUntil"
-                  placeholder="2027-10-01T00:00:00Z"
-                />
-              </label>
-              <button type="submit">Elegir y preparar revisión</button>
-            </form>
-          ) : (
-            <p className="muted">
-              Para elegir hace falta que decida la persona responsable, con al
-              menos dos alternativas consideradas, una consulta independiente
-              respondida y ninguna objeción abierta.
-            </p>
-          )}
-
-          {candidate.selectedAlternativeId ? (
-            <>
+                <button type="submit" className="button-primary">
+                  Guardar como evidencia
+                </button>
+              </form>
+            ) : null}
+            {candidate.reviewId ? (
               <p>
-                elegida{" "}
-                <strong>
-                  {selected?.title ?? short(candidate.selectedAlternativeId)}
-                </strong>
+                Ya está en{" "}
+                <Link href={`/reviews/${candidate.reviewId}`}>su revisión</Link>
+                {candidate.reviewStatus
+                  ? `: ${reviewState(candidate.reviewStatus).label.toLowerCase()}.`
+                  : "."}
               </p>
-              <p>{candidate.consequences}</p>
+            ) : readiness.promotionReady && !canPropose ? (
               <p className="muted">
-                vigente desde {candidate.effectiveFrom ?? "sin límite"} hasta{" "}
-                {candidate.effectiveUntil ?? "sin límite"}
+                Para enviarla necesitas permiso para proponer conocimiento en
+                toda la base.
               </p>
-              <p>seguimiento {list(candidate.followUpActions)}</p>
-            </>
-          ) : null}
-        </section>
+            ) : null}
+          </Section>
 
-        <section className="card">
-          <h3>Guardar como evidencia</h3>
-          <p className="muted">
-            Guarda la decisión tal como está como evidencia de la sesión. No la
-            publica como conocimiento aprobado.
-          </p>
-          {readiness.captureReady && !candidate.capturedEventId ? (
-            <form action={captureDecision}>
-              <input type="hidden" name="sessionId" value={sessionId} />
-              <input type="hidden" name="decisionId" value={candidate.id} />
-              <button type="submit">Guardar como evidencia</button>
-            </form>
-          ) : null}
-          {candidate.capturedEventId ? (
-            <p>
-              evento <code>{candidate.capturedEventId}</code>
-            </p>
-          ) : (
-            <p className="muted">Todavía no se ha guardado como evidencia.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Enviar a revisión</h3>
-          {readiness.promotionReady && canPropose ? (
-            <form action={promoteDecision} className="stack">
-              <input type="hidden" name="sessionId" value={sessionId} />
-              <input type="hidden" name="decisionId" value={candidate.id} />
-              <input
-                type="hidden"
-                name="capturedEventId"
-                value={candidate.capturedEventId ?? ""}
-              />
-              <label>
-                Resumen
-                <input
-                  name="summary"
-                  required
-                  defaultValue={`Promote architecture decision: ${candidate.title}`}
-                />
-              </label>
-              <label>
-                Ruta del documento en la base de conocimiento
-                <input name="path" required defaultValue={defaultPath} />
-              </label>
-              <label>
-                Contenido propuesto
-                <textarea
-                  name="content"
-                  required
-                  defaultValue={promotionContent(candidate, selected)}
-                  rows={18}
-                />
-              </label>
-              <label>
-                Motivo
-                <textarea
-                  name="reason"
-                  required
-                  defaultValue="Promote the captured, consulted decision through the governed human review boundary."
-                />
-              </label>
-              <p className="muted">
-                El contenido debe cumplir el perfil de conocimiento activo.
-                Enviar crea una revisión; no aprueba la publicación.
-              </p>
-              <button type="submit">Crear revisión</button>
-            </form>
-          ) : candidate.reviewId ? (
-            <p>
-              Ya está en{" "}
-              <Link href={`/reviews/${candidate.reviewId}`}>
-                la revisión {short(candidate.reviewId)}
-              </Link>
-              .
-            </p>
-          ) : (
-            <p className="muted">
-              Para enviarla hay que guardarla antes como evidencia y tener
-              permiso para proponer conocimiento en todo el vault.
-            </p>
-          )}
-        </section>
+          <Section id="decision-facts" title="Datos">
+            <dl className="facts">
+              <dt>Decidir antes de</dt>
+              <dd>
+                {candidate.decisionDeadline
+                  ? dateTimeLabel(candidate.decisionDeadline)
+                  : "Sin fecha"}
+              </dd>
+              <dt>Comprobar antes de</dt>
+              <dd>
+                {candidate.verificationDueAt
+                  ? dateTimeLabel(candidate.verificationDueAt)
+                  : "Sin fecha"}
+              </dd>
+              <dt>Guardada como evidencia</dt>
+              <dd>{candidate.capturedEventId ? "Sí" : "Todavía no"}</dd>
+              <dt>Trabajo afectado</dt>
+              <dd>
+                {snapshot.affectedObjectRefIds.length ? (
+                  <ul className="session-list">
+                    {snapshot.affectedObjectRefIds.map((objectRefId, index) => (
+                      <li key={objectRefId}>
+                        <Link
+                          href={`/work/${objectRefId}?sessionId=${sessionId}`}
+                        >
+                          Elemento de trabajo {index + 1}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  "Ninguno vinculado"
+                )}
+              </dd>
+              <dt>Creada</dt>
+              <dd>
+                {dateTimeLabel(candidate.createdAt)}, por{" "}
+                {principalName(candidate.createdByPrincipalId)}
+              </dd>
+              <dt>Actualizada</dt>
+              <dd>{dateTimeLabel(candidate.updatedAt)}</dd>
+            </dl>
+            <TechDetails
+              summary="Referencias e identificadores"
+              items={[
+                ["Decisión", candidate.id],
+                ["Versión de la decisión", String(candidate.version)],
+                [
+                  "Identidad de quien decide",
+                  candidate.decisionAuthorityPrincipalId,
+                ],
+                ["Referencias afectadas", candidate.affectedRefs.join(", ")],
+                ["Evidencia", candidate.evidenceRefs.join(", ")],
+                [
+                  "Elementos de trabajo",
+                  snapshot.affectedObjectRefIds.join(", "),
+                ],
+                ["Movimiento de evidencia", candidate.capturedEventId],
+                ["Revisión", candidate.reviewId],
+                ["Versión publicada", candidate.publishedRevision],
+                ["Sustituye a", candidate.supersedesCandidateId],
+                ["Sustituida por", candidate.supersededByCandidateId],
+                [
+                  "Versión del conocimiento",
+                  state.session.contextRevisionSetHash,
+                ],
+              ]}
+            />
+          </Section>
+        </div>
       </div>
+
+      {readiness.promotionReady && canPropose ? (
+        <Section
+          id="decision-send"
+          title="Enviar a revisión"
+          description="Crea una revisión con este documento. No aprueba ni publica nada."
+        >
+          <form action={promoteDecision} className="work-form is-wide">
+            {hidden}
+            <input
+              type="hidden"
+              name="capturedEventId"
+              value={candidate.capturedEventId ?? ""}
+            />
+            <label>
+              Resumen
+              <input
+                name="summary"
+                required
+                defaultValue={`Promote architecture decision: ${candidate.title}`}
+              />
+            </label>
+            <label>
+              Ruta del documento en la base de conocimiento
+              <input name="path" required defaultValue={defaultPath} />
+            </label>
+            <label>
+              Contenido propuesto
+              <textarea
+                name="content"
+                required
+                defaultValue={promotionContent(candidate, selected)}
+                rows={18}
+              />
+            </label>
+            <p className="work-hint">
+              Debe cumplir el perfil de conocimiento activo de la base.
+            </p>
+            <label>
+              Motivo
+              <textarea
+                name="reason"
+                required
+                defaultValue="Promote the captured, consulted decision through the governed human review boundary."
+              />
+            </label>
+            <button type="submit" className="button-primary">
+              Crear revisión
+            </button>
+          </form>
+        </Section>
+      ) : null}
     </main>
   );
 }

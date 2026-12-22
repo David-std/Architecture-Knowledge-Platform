@@ -1,12 +1,48 @@
-import { akpOptional } from "../../lib/api";
-import { revokeOwnAgent } from "./actions";
-import { AGENT_ACTION_LABELS, type OwnedAgentsResponse } from "./agent-types";
-import { IssueAgentForm } from "./issue-agent-form";
+import Link from "next/link";
 import { ConfirmSubmit } from "../components/confirm-submit";
+import {
+  Empty,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../components/ui";
+import { akpOptional } from "../../lib/api";
 import { dateTimeLabel } from "../../lib/labels";
+import { sentenceList } from "../../lib/work-labels";
+import { revokeOwnAgent } from "./actions";
+import {
+  agentActionPhrase,
+  agentExpired,
+  type OwnedAgent,
+  type OwnedAgentsResponse,
+} from "./agent-types";
+import { IssueAgentForm } from "./issue-agent-form";
 
-function short(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : "—";
+const DESCRIPTION =
+  "Programas que actúan en tu nombre dentro de una sesión, con los permisos y el plazo que tú les das.";
+
+function identifiers(agent: OwnedAgent): Array<[string, string]> {
+  return [
+    ["Agente", agent.id],
+    ["Sesión", agent.sessionId],
+    ["Permisos", agent.allowedActions.join(", ")],
+  ];
+}
+
+const abilities = (agent: OwnedAgent) =>
+  agent.allowedActions.length
+    ? `Puede ${sentenceList(agent.allowedActions.map(agentActionPhrase))}.`
+    : "No tiene ningún permiso.";
+
+function sessionLink(agent: OwnedAgent) {
+  return (
+    <Link href={`/sessions/${agent.sessionId}`}>
+      {agent.sessionPurpose ?? "Sesión sin nombre"}
+    </Link>
+  );
 }
 
 export default async function MyAgentsPage() {
@@ -14,10 +50,17 @@ export default async function MyAgentsPage() {
   if (!owned) {
     return (
       <main>
-        <h1>Mis agentes</h1>
-        <div className="card">
-          Tu cuenta no puede emitir agentes en ningún vault.
-        </div>
+        <PageHeader title="Mis agentes" description={DESCRIPTION} />
+        <Empty
+          action={
+            <Link className="button" href="/getting-started">
+              Ver primeros pasos
+            </Link>
+          }
+        >
+          Tu cuenta no puede emitir agentes en ninguna base de conocimiento.
+          Pide permiso a quien administra el equipo.
+        </Empty>
       </main>
     );
   }
@@ -25,65 +68,46 @@ export default async function MyAgentsPage() {
   const revoked = owned.agents.filter((agent) => agent.state !== "ACTIVE");
   return (
     <main>
-      <p className="muted">Agentes que has emitido y que actúan en tu nombre</p>
-      <h1>Mis agentes</h1>
-      <p className="muted">
-        Cada agente queda a tu nombre: sus reclamaciones, traspasos, propuestas
-        y registros de auditoría nombran al agente y a ti. Un agente nunca puede
-        hacer más que tú en el vault y deja de funcionar si pierdes el acceso.
-      </p>
+      <PageHeader
+        title="Mis agentes"
+        description={DESCRIPTION}
+        actions={
+          owned.sessions.length ? (
+            <a className="button" href="#emitir">
+              Emitir un agente
+            </a>
+          ) : null
+        }
+      />
 
-      <h2>Emitir un agente</h2>
-      {owned.sessions.length ? (
-        <IssueAgentForm
-          sessions={owned.sessions}
-          allowedActions={owned.allowedActions}
-          defaultActions={owned.defaultActions}
-        />
-      ) : (
-        <p className="card">
-          Únete a una sesión de trabajo (o crea una) para emitir un agente en
-          ella.
-        </p>
-      )}
-
-      <h2>Agentes activos ({active.length})</h2>
-      <section className="card">
+      <Section
+        id="agents-active"
+        title={`Agentes activos (${active.length})`}
+        description="Todo lo que hacen queda registrado a nombre del agente y al tuyo. Si pierdes el acceso, dejan de funcionar."
+      >
         {active.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Agente</th>
-                <th>Sesión / vault</th>
-                <th>Acciones</th>
-                <th>Expira</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {active.map((agent) => (
-                <tr key={agent.id}>
-                  <td>
-                    {agent.displayName}
-                    <br />
-                    <code>{short(agent.id)}</code>
-                  </td>
-                  <td>
-                    {agent.sessionPurpose ?? short(agent.sessionId)}
-                    <br />
-                    <small>{agent.vaultName}</small>
-                  </td>
-                  <td>
-                    <small>
-                      {agent.allowedActions
-                        .map((action) => AGENT_ACTION_LABELS[action] ?? action)
-                        .join(" · ")}
-                    </small>
-                  </td>
-                  <td>
-                    <small>{dateTimeLabel(agent.expiresAt)}</small>
-                  </td>
-                  <td>
+          <Rows>
+            {active.map((agent) => {
+              const expired = agentExpired(agent, Date.now());
+              return (
+                <Row
+                  key={agent.id}
+                  title={agent.displayName}
+                  status={
+                    <Status tone={expired ? "quiet" : "ok"}>
+                      {expired ? "Caducado" : "Activo"}
+                    </Status>
+                  }
+                  summary={abilities(agent)}
+                  meta={[
+                    agent.expiresAt
+                      ? `${expired ? "Caducó" : "Funciona hasta"} el ${dateTimeLabel(agent.expiresAt)}`
+                      : "Sin fecha de caducidad registrada",
+                    sessionLink(agent),
+                    agent.vaultName,
+                  ]}
+                  detail={<TechDetails items={identifiers(agent)} />}
+                  action={
                     <form action={revokeOwnAgent}>
                       <input
                         type="hidden"
@@ -92,50 +116,65 @@ export default async function MyAgentsPage() {
                       />
                       <ConfirmSubmit
                         label="Revocar"
-                        question="¿Revocar este agente? Dejará de funcionar al momento y no se puede deshacer."
+                        question={`¿Revocar «${agent.displayName}»? Dejará de funcionar al momento y no se puede deshacer.`}
                         confirmLabel="Sí, revocar"
                       />
                     </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  }
+                />
+              );
+            })}
+          </Rows>
         ) : (
-          <p className="muted">No tienes agentes activos.</p>
+          <Empty>
+            No tienes agentes activos.
+            {owned.sessions.length ? " Puedes emitir uno aquí debajo." : ""}
+          </Empty>
         )}
-      </section>
+      </Section>
+
+      <Section
+        id="emitir"
+        title="Emitir un agente"
+        description="Recibirás un token para dárselo al programa. Se muestra una sola vez."
+      >
+        {owned.sessions.length ? (
+          <IssueAgentForm
+            sessions={owned.sessions}
+            allowedActions={owned.allowedActions}
+            defaultActions={owned.defaultActions}
+          />
+        ) : (
+          <Empty>
+            Un agente trabaja dentro de una sesión y no participas en ninguna.
+            Únete a una o crea una para poder emitirlo.
+          </Empty>
+        )}
+      </Section>
 
       {revoked.length ? (
-        <>
-          <h2>Agentes revocados ({revoked.length})</h2>
-          <section className="card">
-            <table>
-              <thead>
-                <tr>
-                  <th>Agente</th>
-                  <th>Vault</th>
-                  <th>Revocado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {revoked.map((agent) => (
-                  <tr key={agent.id}>
-                    <td>
-                      {agent.displayName}
-                      <br />
-                      <code>{short(agent.id)}</code>
-                    </td>
-                    <td>{agent.vaultName}</td>
-                    <td>
-                      <small>{agent.revokedAt ?? "—"}</small>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
+        <Section
+          id="agents-revoked"
+          title={`Agentes revocados (${revoked.length})`}
+        >
+          <Rows>
+            {revoked.map((agent) => (
+              <Row
+                key={agent.id}
+                title={agent.displayName}
+                status={<Status tone="quiet">Revocado</Status>}
+                meta={[
+                  agent.revokedAt
+                    ? `Dejó de funcionar el ${dateTimeLabel(agent.revokedAt)}`
+                    : "No consta cuándo se revocó",
+                  sessionLink(agent),
+                  agent.vaultName,
+                ]}
+                detail={<TechDetails items={identifiers(agent)} />}
+              />
+            ))}
+          </Rows>
+        </Section>
       ) : null}
     </main>
   );

@@ -36,10 +36,10 @@ export type IssueAgentState =
   | { phase: "ISSUED"; principalId: string; label: string; token: string }
   | { phase: "FAILED"; code: string; actions: string[] };
 
-/** Spanish labels for the agent actions a member can grant. */
+/** What each permission lets an agent do, for the form that grants it. */
 export const AGENT_ACTION_LABELS: Record<string, string> = {
   "workspace:read": "Leer la sesión",
-  "workspace:claim": "Reclamar trabajo",
+  "workspace:claim": "Reservar trabajo",
   "workspace:handoff": "Traspasar trabajo",
   "workspace:event:append": "Registrar hallazgos",
   "knowledge:read": "Leer conocimiento",
@@ -47,3 +47,19 @@ export const AGENT_ACTION_LABELS: Record<string, string> = {
   "knowledge:review": "Decidir revisiones (si la política lo permite)",
   "tickets:write": "Pedir acciones en tickets (según la política)",
 };
+
+/** The same permission inside a sentence such as "Puede leer la sesión". */
+export function agentActionPhrase(action: string): string {
+  const label = Object.hasOwn(AGENT_ACTION_LABELS, action)
+    ? AGENT_ACTION_LABELS[action]!
+    : null;
+  return label ? label[0]!.toLowerCase() + label.slice(1) : action;
+}
+
+/** An agent past its date no longer works even if nobody revoked it. */
+export function agentExpired(
+  agent: Pick<OwnedAgent, "expiresAt">,
+  now: number,
+): boolean {
+  return agent.expiresAt !== null && Date.parse(agent.expiresAt) <= now;
+}

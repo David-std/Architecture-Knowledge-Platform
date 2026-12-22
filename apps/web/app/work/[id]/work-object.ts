@@ -52,6 +52,48 @@ export function relatedObjectId(
   return null;
 }
 
+/**
+ * The event that says this element itself ended. "A resolved B" ends B, not A,
+ * and a later reopening cancels an earlier end.
+ */
+export function endingEvent<T extends WorkActivity & { occurredAt: string }>(
+  events: readonly T[],
+  focusObjectId: string,
+): T | null {
+  const own = events
+    .filter((event) =>
+      event.action === "RESOLVED"
+        ? event.targetRefId === focusObjectId
+        : ["CLOSED", "REOPENED"].includes(event.action) &&
+          event.objectRefId === focusObjectId,
+    )
+    .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+  return own[0] && own[0].action !== "REOPENED" ? own[0] : null;
+}
+
+const RELATION_VERBS: Readonly<Record<string, string>> = {
+  LINKED: "está vinculado con",
+  REFERENCED: "menciona",
+  CAUSED: "causó",
+  RESOLVED: "resolvió",
+  DEPENDS_ON: "depende de",
+};
+
+/** A recorded relation as a sentence, or null when no plain verb fits it. */
+export function relationSentence(
+  event: WorkActivity & { relationKind: string | null },
+  focusObjectId: string,
+  otherName: string,
+): string | null {
+  const code = event.relationKind ?? event.action;
+  if (!Object.hasOwn(RELATION_VERBS, code)) return null;
+  const verb = RELATION_VERBS[code]!;
+  const direction = relationDirection(event, focusObjectId);
+  if (direction === "OUTGOING") return `Este elemento ${verb} «${otherName}».`;
+  if (direction === "INCOMING") return `«${otherName}» ${verb} este elemento.`;
+  return null;
+}
+
 export type DependencyPerspective = "DECLARED" | "STATIC" | "OBSERVED";
 
 export interface DependencyPerspectiveRow {
@@ -167,7 +209,7 @@ export function externalRefVerification(input: {
     return {
       status: "RELAYED_UNVERIFIED",
       label:
-        "Enviado por un cliente · sin verificar con la herramienta de origen",
+        "Enviado por un cliente, sin verificar con la herramienta de origen",
       providerHealth,
       lifecycle,
     };

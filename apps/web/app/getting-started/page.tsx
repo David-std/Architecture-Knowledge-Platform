@@ -1,5 +1,16 @@
 import Link from "next/link";
+import {
+  Authority,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+} from "../components/ui";
 import { akpOptional } from "../../lib/api";
+import { quantity, sentenceList } from "../../lib/work-labels";
+import { stepStates, type StepState } from "./steps";
 
 interface PlatformStatus {
   status: string;
@@ -22,9 +33,14 @@ interface PlatformStatus {
   }>;
 }
 
-function stateLabel(done: boolean): string {
-  return done ? "Listo" : "Pendiente";
-}
+const STATES: Record<
+  StepState,
+  { label: string; tone: "ok" | "attention" | "quiet" }
+> = {
+  done: { label: "Hecho", tone: "ok" },
+  next: { label: "Siguiente", tone: "attention" },
+  later: { label: "Después", tone: "quiet" },
+};
 
 export default async function GettingStartedPage() {
   const status = await akpOptional<PlatformStatus>("/v1/status");
@@ -42,143 +58,151 @@ export default async function GettingStartedPage() {
   );
   const hasSources = Number(status?.corpus?.sources ?? 0) > 0;
 
+  const documents = Number(status?.corpus?.documents ?? 0);
+  const sources = Number(status?.corpus?.sources ?? 0);
+
   const steps = [
     {
-      done: hasVault,
-      title: "1. Tener un vault autorizado",
+      title: "Tener acceso a una base de conocimiento",
       body: hasVault
-        ? `Ves ${vaults.length} vault(s): ${vaults
-            .map((vault) => vault.name)
-            .join(", ")}.`
-        : "No hay un vault visible para esta sesión. Registrar/importar un vault es una operación local de operador; después se concede acceso al usuario.",
+        ? `Puedes ver ${sentenceList(vaults.map((vault) => vault.name))}.`
+        : "Todavía no ves ninguna. Quien administra el servidor la registra y después te da acceso.",
       href: "/admin/spaces",
       action: "Revisar espacios y acceso",
     },
     {
-      done: hasImportedCorpus,
-      title: "2. Importar o capturar material",
+      title: "Añadir material",
       body: hasImportedCorpus
-        ? `El alcance visible contiene ${Number(
-            status?.corpus?.documents ?? 0,
-          )} documento(s).`
-        : "Si ya existe un vault Markdown, el operador puede registrarlo/importarlo en modo de solo lectura. Para una fuente nueva usa Ingesta y sigue su job.",
+        ? `Hay ${quantity(documents, "documento", "documentos")} a tu alcance.`
+        : "Sube un documento y sigue su procesamiento. Una colección de notas que ya exista la importa quien administra el servidor, sin modificarla.",
       href: "/ingest",
-      action: "Abrir ingesta",
+      action: "Añadir fuentes",
     },
     {
-      done: hasSearchableIndex,
-      title: "3. Comprobar que el corpus es consultable",
+      title: "Comprobar que se puede buscar",
       body: hasSearchableIndex
-        ? "Existe al menos un índice léxico alineado con una revisión de corpus."
-        : "Todavía no aparece un índice léxico consistente. Revisa Salud antes de interpretar una búsqueda vacía como ausencia de conocimiento.",
+        ? "Al menos una base tiene la búsqueda al día."
+        : "Ninguna base tiene aún la búsqueda preparada. Hasta entonces, una búsqueda vacía no significa que falte conocimiento.",
       href: "/admin/health",
-      action: "Revisar salud",
+      action: "Ver salud",
     },
     {
-      done: hasImportedCorpus && hasSearchableIndex,
-      title: "4. Hacer la primera consulta",
-      body: "La búsqueda recupera fuentes y evidencia autorizadas. No confunde el ranking con una respuesta final generada.",
+      title: "Hacer una consulta",
+      body: "Encuentra los pasajes que tratan un tema, con su origen. Que un pasaje salga primero no lo hace más cierto.",
       href: "/search",
-      action: "Encontrar fuentes",
+      action: "Buscar",
     },
     {
-      done: hasSources,
-      title: "5. Abrir la fuente y su procedencia",
+      title: "Abrir una fuente",
       body: hasSources
-        ? `Hay ${Number(status?.corpus?.sources ?? 0)} fuente(s) visible(s) para inspeccionar.`
-        : "Cuando exista una fuente visible, abre su detalle para diferenciar bytes/origen, extracción, evidencia y conocimiento aprobado.",
+        ? `Hay ${quantity(sources, "fuente", "fuentes")} para examinar: el original, el texto extraído y lo que se propuso a partir de él.`
+        : "Cuando haya una, podrás comparar el original, el texto extraído y lo que se propuso a partir de él.",
       href: "/sources",
       action: "Ver fuentes",
     },
   ];
+  const states = stepStates([hasVault, hasImportedCorpus, hasSearchableIndex]);
+  const ready = states[3] === "next";
 
   return (
     <main>
-      <p className="muted">
-        Recorrido basado en el estado que el servidor autoriza para esta sesión
-      </p>
-      <h1>Primeros pasos</h1>
-
+      <PageHeader
+        title="Primeros pasos"
+        description={
+          ready
+            ? "Todo está preparado: ya puedes consultar."
+            : "Lo que falta para poder consultar, según lo que tu cuenta puede ver."
+        }
+      />
       {!status ? (
-        <div className="card" role="status">
-          <h2>No hay estado de conocimiento visible</h2>
+        <Notice tone="attention" title="No se ve el estado de ninguna base">
           <p>
-            Esto puede significar que la sesión todavía no tiene un espacio o
-            vault con permiso de lectura. La Web no intenta registrar rutas
-            locales ni elevar permisos por su cuenta.
+            Puede que tu cuenta todavía no tenga permiso de lectura en ninguna.
+            Pídelo a quien administra el equipo.
           </p>
-        </div>
+        </Notice>
       ) : null}
 
-      <section>
-        <h2>Preparar y comprobar el recorrido</h2>
-        <div className="grid">
-          {steps.map((step) => (
-            <article className="card" key={step.title}>
-              <p>
-                <span className="badge">{stateLabel(step.done)}</span>
-              </p>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-              <Link href={step.href}>{step.action}</Link>
-            </article>
-          ))}
-        </div>
-      </section>
+      <Section id="steps" title="El recorrido">
+        <Rows>
+          {steps.map((step, index) => {
+            const state = states[index]!;
+            return (
+              <Row
+                key={step.title}
+                title={`${index + 1}. ${step.title}`}
+                status={
+                  <Status tone={STATES[state].tone}>
+                    {STATES[state].label}
+                  </Status>
+                }
+                summary={step.body}
+                action={
+                  <Link
+                    className={state === "next" ? "button-primary" : "button"}
+                    href={step.href}
+                  >
+                    {step.action}
+                  </Link>
+                }
+              />
+            );
+          })}
+        </Rows>
+        <p className="muted">
+          Consultar y abrir fuentes no se marcan como hechos: AKP no comprueba
+          aquí si ya lo hiciste.
+        </p>
+      </Section>
 
-      <section className="card" style={{ marginTop: 20 }}>
-        <h2>Qué autoridad tiene cada cosa</h2>
-        <dl>
+      <Section
+        id="authority"
+        title="Qué valor tiene cada cosa"
+        description="La consola marca siempre de qué se trata. Solo lo aprobado es conocimiento del equipo."
+      >
+        <dl className="glossary">
           <dt>
-            <strong>Fuente externa</strong>
+            <Authority kind="source" />
           </dt>
           <dd>
-            Material capturado/importado. Conserva procedencia; por sí solo no
-            es conocimiento aprobado.
+            Material original, tal como se subió o se importó. Dice de dónde
+            sale algo, pero nadie lo ha aprobado.
           </dd>
           <dt>
-            <strong>Extracción o evidencia derivada</strong>
+            <Authority kind="draft" />
           </dt>
           <dd>
-            Texto, estructura, OCR o locator producido desde una fuente. Debe
-            seguir enlazado a su origen y revisión.
+            Propuesta que espera revisión. Puede haberla escrito una persona o
+            un agente.
           </dd>
           <dt>
-            <strong>Propuesta en revisión</strong>
+            <Authority kind="approved" />
           </dt>
           <dd>
-            Cambio candidato. Puede ser generado o asistido, pero aún no es
-            canónico.
+            Conocimiento que pasó la revisión que exige su base y está
+            publicado. Es lo que se cita.
           </dd>
-          <dt>
-            <strong>Conocimiento aprobado</strong>
-          </dt>
+          <dt>Extracción</dt>
           <dd>
-            Markdown gobernado y publicado mediante la política de revisión.
+            El texto que se lee de una fuente, a veces con reconocimiento de
+            imagen. Puede tener errores: siempre enlaza con su original.
           </dd>
-          <dt>
-            <strong>Índice, grafo o resumen derivado</strong>
-          </dt>
+          <dt>Índice</dt>
           <dd>
-            Ayuda a recuperar y navegar. Su score o relación no convierte una
-            afirmación en verdadera ni más autorizada.
+            Lo que permite buscar y ver relaciones. Ayuda a encontrar, pero no
+            hace más cierto lo que encuentra.
           </dd>
         </dl>
-      </section>
+      </Section>
 
-      <section className="card" style={{ marginTop: 20 }}>
-        <h2>Operación local frente a cliente</h2>
-        <p>
-          La Web, MCP y los comandos cliente usan la autorización del API. El
-          registro/importación de un vault local y el diagnóstico directo del
-          nodo son operaciones de operador y pueden requerir acceso local al
-          servidor y a su base de datos.
+      <Section id="operator" title="Lo que se hace en el servidor">
+        <p className="section-body">
+          Importar una colección de notas que ya existe y diagnosticar el
+          servidor lo hace quien lo administra, desde el propio servidor. Una
+          ruta de tu equipo no sirve al añadir fuentes si AKP funciona en otra
+          máquina: sube el archivo.
         </p>
-        <p className="muted">
-          No pegues una ruta de tu PC en Ingesta si el API/worker corre en otra
-          máquina: la ruta debe ser visible desde el servidor.
-        </p>
-      </section>
+      </Section>
     </main>
   );
 }

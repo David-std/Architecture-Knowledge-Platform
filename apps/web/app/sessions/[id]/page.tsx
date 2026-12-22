@@ -1,10 +1,39 @@
 import Link from "next/link";
+import {
+  Empty,
+  Notice,
+  PageHeader,
+  Row,
+  Rows,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
 import { akp } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import { principalNamer } from "../../../lib/people";
+import { providersLabel } from "../../../lib/team-policies";
+import {
+  contextState,
+  dimensionLabel,
+  durationLabel,
+  eventLabel,
+  objectClassLabel,
+  providerHealthLabel,
+  quantity,
+  sentenceList,
+  sessionState,
+  sourceAuthorityLabel,
+} from "../../../lib/work-labels";
+import { ActionResult } from "../../decisions/action-result";
+import { ContextNotice } from "../../decisions/context-notice";
 import { linkProviderReference } from "./actions";
+import { Handoff } from "./handoff";
 import {
   eventPayload,
+  openHandoffText,
   sessionObjectGroups,
+  sessionPending,
   type SessionEvent,
 } from "./session-object";
 
@@ -153,42 +182,24 @@ type SessionState = {
   };
 };
 
-function short(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : "—";
+/** A reservation holds only until its date; after it, it protects nothing. */
+function heldNow(claim: Claim): boolean {
+  return (
+    claim.status === "ACTIVE" &&
+    new Date(claim.leaseExpiresAt).valueOf() >= Date.now()
+  );
 }
 
-function scalar(value: unknown): string {
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return String(value);
-  }
-  return "—";
-}
-
-function texts(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
-function claimState(claim: Claim): string {
-  return claim.status === "ACTIVE" &&
-    new Date(claim.leaseExpiresAt).valueOf() < Date.now()
-    ? "Vencido"
-    : codeLabel(claim.status);
-}
-
-function captureTitle(event: SessionEvent): string {
+function eventText(event: SessionEvent): string {
   const payload = eventPayload(event.payload);
-  return scalar(payload.title) !== "—"
-    ? scalar(payload.title)
-    : scalar(payload.summary) !== "—"
-      ? scalar(payload.summary)
-      : event.event_type;
+  for (const value of [payload.title, payload.summary, payload.message])
+    if (typeof value === "string" && value.trim()) return value;
+  return "Registrado sin texto";
 }
+
+const byNewest = (left: Claim, right: Claim) =>
+  Number(heldNow(right)) - Number(heldNow(left)) ||
+  right.updatedAt.localeCompare(left.updatedAt);
 
 export default async function SessionObjectPage({
   params,
@@ -209,16 +220,25 @@ export default async function SessionObjectPage({
     ),
     akp<OperatorMe>("/v1/operator/me"),
   ]);
-  const grouped = sessionObjectGroups(state.events);
-  const principalNames = new Map(
-    state.principals.map((principal) => [principal.id, principal.display_name]),
-  );
+  const { session, contextRevision, offlineStatus, eventWindow } = state;
+  const captures = sessionObjectGroups(state.events).captures;
+  const pending = sessionPending(state.events, session.followUps);
   const personNames = new Map(
     state.participants.map((person) => [person.user_id, person.display_name]),
   );
   // Someone who left the session has no name here; the id still tells them apart.
-  const principalName = (id: string | null | undefined) =>
-    (id && principalNames.get(id)) || short(id);
+  const principalName = principalNamer(state.principals);
+  const known = new Set(state.principals.map((principal) => principal.id));
+  const receiverName = (
+    toPrincipalId: string | null,
+    toUserId: string | null,
+  ) =>
+    !toPrincipalId && !toUserId
+      ? "alguien que no consta"
+      : toPrincipalId && known.has(toPrincipalId)
+        ? principalName(toPrincipalId)
+        : ((toUserId && personNames.get(toUserId)) ??
+          "alguien que ya no está en la sesión");
   const workRefs = refsResponse.refs.filter(
     (ref) => ref.workObjectClass !== null,
   );
@@ -243,598 +263,713 @@ export default async function SessionObjectPage({
       )
     : { events: [] as AuditEvent[] };
 
+  const work = sessionState(session.workStatus);
+  const context = contextState(contextRevision.status);
+  const people = state.participants;
+  const agents = state.principals.filter(
+    (principal) => principal.kind !== "HUMAN",
+  );
+  const activeAgents = agents.filter((agent) => agent.state === "ACTIVE");
+  const inactiveAgents = agents.filter((agent) => agent.state !== "ACTIVE");
+  const claims = [...state.claims].sort(byNewest);
+  const held = claims.filter(heldNow).length;
+  const expired = claims.filter(
+    (claim) => claim.status === "ACTIVE" && !heldNow(claim),
+  ).length;
+  const handoffText = openHandoffText(pending);
+  const handoffLink = pending.openHandoff ? (
+    <>
+      {handoffText}{" "}
+      <a href={`#traspaso-${pending.openHandoff.id}`}>Ver ese traspaso</a>
+    </>
+  ) : null;
+  const history = [...state.events].reverse();
+  const agentRow = (agent: Principal) => (
+    <Row
+      key={agent.id}
+      title={agent.display_name}
+      status={
+        <Status tone={agent.state === "ACTIVE" ? "ok" : "quiet"}>
+          {codeLabel(agent.state)}
+        </Status>
+      }
+      meta={[
+        codeLabel(agent.kind),
+        agent.parent_principal_id
+          ? `Actúa en nombre de ${principalName(agent.parent_principal_id)}`
+          : null,
+      ]}
+    />
+  );
+
   return (
     <main>
-      <p className="muted">Sesión de trabajo con agentes</p>
-      <h1>{state.session.purpose}</h1>
-      <p>
-        <Link href="/">← Inicio</Link>
-      </p>
-      {query.notice ? <p className="card">{query.notice}</p> : null}
-      {query.error ? (
-        <p className="card">
-          <strong>No se pudo completar la acción:</strong> {query.error}
-        </p>
+      <PageHeader
+        title={session.purpose}
+        description="Sesión de trabajo: quién tiene qué, qué se entregó y qué quedó abierto."
+        state={
+          <>
+            <Status tone={work.tone}>{work.label}</Status>
+            <span>{quantity(people.length, "persona", "personas")}</span>
+            <span>
+              {quantity(
+                activeAgents.length,
+                "agente activo",
+                "agentes activos",
+              )}
+            </span>
+            <span>Tu papel: {codeLabel(session.role)}</span>
+          </>
+        }
+        actions={
+          <Link className="button" href={`/decisions?sessionId=${session.id}`}>
+            Decisiones de la sesión
+          </Link>
+        }
+      />
+      <ActionResult notice={query.notice} error={query.error} />
+      <ContextNotice status={contextRevision.status} />
+      {session.outcome ? (
+        <Notice tone="ok" title="Resultado">
+          <p>{session.outcome}</p>
+        </Notice>
       ) : null}
 
-      <div className="grid">
-        <section className="card">
-          <p className="muted">Estado del trabajo</p>
-          <p className="metric">{codeLabel(state.session.workStatus)}</p>
-          <p>
-            Sesión <code>{short(state.session.id)}</code> · tu rol{" "}
-            {codeLabel(state.session.role)}
-          </p>
-          <p>
-            <small className="muted">
-              Versión de coordinación {state.session.coordinationVersion} ·
-              instantánea {state.snapshotVersion}
-            </small>
-          </p>
-          {state.session.outcome ? (
-            <p>
-              <strong>Resultado:</strong> {state.session.outcome}
-            </p>
-          ) : null}
-        </section>
-
-        <section className="card">
-          <p className="muted">Versión del conocimiento usada</p>
-          <p className="metric">{codeLabel(state.contextRevision.status)}</p>
-          <p>
-            Fijada al empezar{" "}
-            <code>
-              {short(
-                state.session.contextRevisionSetHash ??
-                  state.contextRevision.pinned?.revisionSetHash,
-              )}
-            </code>
-          </p>
-          <p>
-            Actual{" "}
-            <code>{short(state.contextRevision.current.revisionSetHash)}</code>
-          </p>
-          {state.contextRevision.changedDimensions.length ? (
-            <p>
-              Ha cambiado: {state.contextRevision.changedDimensions.join(" · ")}
-            </p>
-          ) : null}
-        </section>
-
-        <section className="card">
-          <p className="muted">Copia para trabajar sin conexión</p>
-          <p className="metric">
-            {state.offlineStatus.stale ? "Desactualizada" : "Al día"}
-          </p>
-          <p>
-            Antigüedad{" "}
-            <strong>
-              {state.offlineStatus.ageSeconds === null
-                ? "desconocida"
-                : `${state.offlineStatus.ageSeconds} s`}
-            </strong>{" "}
-            · borradores en cola {state.offlineStatus.queuedDraftCount}
-          </p>
-          <p>
-            Funciones que solo están disponibles con conexión:{" "}
-            {state.offlineStatus.unavailableLiveChannels.join(" · ") || "—"}
-          </p>
-          <small className="muted">
-            Copiada el {dateTimeLabel(state.offlineStatus.capturedAt)} ·{" "}
-            {state.offlineStatus.mustRevalidateOnReconnect
-              ? "hay que volver a validarla al reconectar"
-              : "no hace falta volver a validarla al reconectar"}
-          </small>
-        </section>
-
-        <section className="card">
-          <p className="muted">Actividad mostrada</p>
-          <p className="metric">{state.eventWindow.returned}</p>
-          <p>
-            de {state.eventWindow.total} eventos registrados
-            {state.eventWindow.truncated ? " · lista recortada" : ""}
-          </p>
-          <p>
-            versiones {state.eventWindow.oldestVersion ?? "—"} a{" "}
-            {state.eventWindow.latestVersion ?? "—"}
-          </p>
-        </section>
-      </div>
-
-      <h2>Agentes y personas</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Personas en la sesión</h3>
-          {state.participants.length ? (
-            <ul>
-              {state.participants.map((participant) => (
-                <li key={participant.user_id}>
-                  <strong>{participant.display_name}</strong> ·{" "}
-                  {codeLabel(participant.role)}
-                  <br />
-                  <small className="muted">
-                    se unió el {dateTimeLabel(participant.joined_at)}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay personas en esta sesión.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Identidades que actúan</h3>
-          <p className="muted">
-            Cada persona y cada agente actúa con su propia identidad y permisos.
-          </p>
-          {state.principals.length ? (
-            <ul>
-              {state.principals.map((principal) => (
-                <li key={principal.id}>
-                  <strong>{principal.display_name}</strong>{" "}
-                  <span className="badge">{codeLabel(principal.kind)}</span>{" "}
-                  <span className="badge">{codeLabel(principal.state)}</span>
-                  <br />
-                  <small className="muted">
-                    {principal.parent_principal_id
-                      ? `actúa en nombre de ${principalName(principal.parent_principal_id)} · `
-                      : ""}
-                    id {short(principal.id)}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay identidades registradas.</p>
-          )}
-        </section>
-      </div>
-
-      <h2>Elementos de trabajo</h2>
-      <section className="card">
-        {workRefs.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Elemento</th>
-                <th>Tipo</th>
-                <th>Herramienta</th>
-                <th>Autoridad</th>
-                <th>Versión</th>
-              </tr>
-            </thead>
-            <tbody>
-              {workRefs.map((ref) => (
-                <tr key={ref.id}>
-                  <td data-label="Elemento">
-                    <Link
-                      href={
-                        ref.workObjectClass === "SERVICE"
-                          ? `/services/${ref.id}?sessionId=${state.session.id}`
-                          : `/work/${ref.id}?sessionId=${state.session.id}`
-                      }
-                    >
-                      {ref.title?.trim() || ref.externalId}
-                    </Link>
-                    <br />
-                    <small className="muted">{ref.objectType}</small>
-                  </td>
-                  <td data-label="Tipo">{ref.workObjectClass}</td>
-                  <td data-label="Herramienta">{ref.provider}</td>
-                  <td data-label="Autoridad">{ref.authority}</td>
-                  <td data-label="Versión">
-                    <code>{short(ref.sourceRevision)}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            Esta sesión no tiene tickets, servicios ni otros elementos de
-            trabajo vinculados.
-          </p>
-        )}
-      </section>
-
-      <h2>Tickets disponibles para vincular</h2>
-      <section className="card">
-        <p className="muted">
-          Vienen de integraciones de solo lectura (por ejemplo, Jira o Linear).
-          Vincular uno lo añade a esta sesión como referencia de seguimiento; no
-          lo aprueba como conocimiento.
-        </p>
-        {providerResponse.objects.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Elemento</th>
-                <th>Herramienta</th>
-                <th>Versión</th>
-                <th>Estado de la integración</th>
-                <th>Visto</th>
-                <th>Vincular</th>
-              </tr>
-            </thead>
-            <tbody>
-              {providerResponse.objects.map((item) => (
-                <tr key={`${item.connectorId}:${item.objectId}`}>
-                  <td data-label="Elemento">
-                    {item.canonicalUrl ? (
-                      <a
-                        href={item.canonicalUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {item.title?.trim() || item.externalId}
-                      </a>
-                    ) : (
-                      item.title?.trim() || item.externalId
-                    )}
-                    <br />
-                    <small className="muted">{item.objectType}</small>
-                  </td>
-                  <td data-label="Herramienta">{item.provider}</td>
-                  <td data-label="Versión">
-                    <code>{short(item.sourceRevision)}</code>
-                  </td>
-                  <td data-label="Estado de la integración">
-                    <span className="badge">{item.providerHealth}</span>
-                    {item.providerLastErrorCode ? (
-                      <>
-                        <br />
-                        <small>{item.providerLastErrorCode}</small>
-                      </>
-                    ) : null}
-                  </td>
-                  <td data-label="Visto">{item.observedAt}</td>
-                  <td data-label="Vincular">
-                    {canPropose ? (
-                      <form action={linkProviderReference}>
-                        <input
-                          type="hidden"
-                          name="sessionId"
-                          value={state.session.id}
-                        />
-                        <input
-                          type="hidden"
-                          name="connectorId"
-                          value={item.connectorId}
-                        />
-                        <input
-                          type="hidden"
-                          name="objectId"
-                          value={item.objectId}
-                        />
-                        <input
-                          type="hidden"
-                          name="workObjectClass"
-                          value="WORK_ITEM"
-                        />
-                        <button type="submit">Vincular a la sesión</button>
-                      </form>
-                    ) : (
-                      <span className="muted">
-                        Necesitas permiso para proponer conocimiento
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No hay tickets de Jira o Linear disponibles en este vault.
-          </p>
-        )}
-      </section>
-
-      <h2>Trabajo reclamado</h2>
-      <section className="card">
-        <p className="muted">
-          Qué parte del trabajo ha reservado cada agente o persona y hasta
-          cuándo.
-        </p>
-        {state.claims.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Trabajo</th>
-                <th>Reservado por</th>
-                <th>Estado</th>
-                <th>Turno</th>
-                <th>Reservado hasta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.claims.map((claim) => (
-                <tr key={claim.id}>
-                  <td data-label="Trabajo">
-                    <code>{claim.workKey}</code>
-                  </td>
-                  <td data-label="Reservado por">
-                    {principalName(claim.ownerPrincipalId)}
-                    <br />
-                    <small className="muted">
-                      id {short(claim.ownerPrincipalId)}
-                    </small>
-                  </td>
-                  <td data-label="Estado">{claimState(claim)}</td>
-                  <td data-label="Turno">{claim.fencingToken}</td>
-                  <td data-label="Reservado hasta">
-                    {dateTimeLabel(claim.leaseExpiresAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">Nadie ha reclamado trabajo en esta sesión.</p>
-        )}
-      </section>
-
-      <h2>Hallazgos, traspasos y bloqueos</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Hallazgos y decisiones registrados</h3>
-          {grouped.captures.length ? (
-            <ul>
-              {grouped.captures.map((event) => {
-                const payload = eventPayload(event.payload);
-                const decisionId =
-                  typeof payload.decisionWorkflowCandidateId === "string"
-                    ? payload.decisionWorkflowCandidateId
-                    : null;
-                return (
-                  <li key={String(event.id)}>
-                    <span className="badge">{codeLabel(event.event_type)}</span>{" "}
-                    {decisionId ? (
-                      <Link
-                        href={`/decisions/${decisionId}?sessionId=${state.session.id}`}
-                      >
-                        {captureTitle(event)}
-                      </Link>
-                    ) : (
-                      captureTitle(event)
-                    )}
-                    <br />
-                    <small className="muted">
-                      {principalName(event.actor_principal_id)} · evento{" "}
-                      {event.id}
-                    </small>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="muted">
-              No se han registrado hallazgos, artefactos ni decisiones.
-            </p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Traspasos</h3>
-          {grouped.handoffs.length ? (
-            <ul>
-              {grouped.handoffs.map((event) => {
-                const payload = eventPayload(event.payload);
-                const toUser =
-                  typeof payload.toUserId === "string"
-                    ? personNames.get(payload.toUserId)
-                    : undefined;
-                const recipient =
-                  (typeof payload.toPrincipalId === "string"
-                    ? principalNames.get(payload.toPrincipalId)
-                    : undefined) ??
-                  toUser ??
-                  "alguien que ya no está en la sesión";
-                const details = [
-                  ["Hecho", texts(payload.completed)],
-                  ["Falta", texts(payload.remaining)],
-                  ["Bloqueos", texts(payload.blockers)],
-                  ["Preguntas", texts(payload.questions)],
-                ] as const;
-                return (
-                  <li key={String(event.id)}>
-                    <p>
-                      De{" "}
-                      <strong>{principalName(event.actor_principal_id)}</strong>{" "}
-                      a <strong>{recipient}</strong>
-                      {typeof payload.workKey === "string" ? (
-                        <>
-                          {" "}
-                          · <code>{payload.workKey}</code>
-                        </>
-                      ) : null}
-                    </p>
-                    <p>{scalar(payload.summary)}</p>
-                    {details.map(([label, items]) =>
-                      items.length ? (
-                        <p key={label}>
-                          <strong>{label}:</strong> {items.join(" · ")}
-                        </p>
-                      ) : null,
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="muted">No hay traspasos.</p>
-          )}
-        </section>
-
-        <section className="card">
-          <h3>Preguntas y bloqueos</h3>
-          {grouped.blockers.length ? (
-            <ul>
-              {grouped.blockers.map((event) => {
-                const payload = eventPayload(event.payload);
-                return (
-                  <li key={String(event.id)}>
-                    <span className="badge">{codeLabel(event.event_type)}</span>{" "}
-                    {scalar(payload.summary) !== "—"
-                      ? scalar(payload.summary)
-                      : scalar(payload.message)}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="muted">No hay preguntas ni bloqueos.</p>
-          )}
-        </section>
-      </div>
-
-      <h2>Pendientes y recursos usados</h2>
-      <div className="grid">
-        <section className="card">
-          <h3>Pendientes</h3>
-          {state.session.followUps.length ? (
-            <ul>
-              {state.session.followUps.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No hay pendientes registrados.</p>
-          )}
-        </section>
-        <section className="card">
-          <h3>Recursos que tocó la sesión</h3>
-          {state.session.touchedResources.length ? (
-            <ul>
-              {state.session.touchedResources.map((item) => (
-                <li key={item}>
-                  <code>{item}</code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No se registraron recursos.</p>
-          )}
-        </section>
-        <section className="card">
-          <h3>Contexto usado por el agente</h3>
-          {state.contextPackets.length ? (
-            <>
-              <p>
-                El agente consultó {state.contextPackets.length}{" "}
-                {state.contextPackets.length === 1
-                  ? "paquete de contexto"
-                  : "paquetes de contexto"}{" "}
-                en esta sesión.
-              </p>
-              <details>
-                <summary>Ver identificadores técnicos del contexto</summary>
-                <ul>
-                  {state.contextPackets.map((packet) => (
-                    <li key={packet.id}>
-                      paquete <code>{short(packet.id)}</code>
-                      {packet.objectRefId ? (
-                        <>
-                          {" · "}
-                          <Link
-                            href={`/work/${packet.objectRefId}?sessionId=${state.session.id}`}
+      <div className="columns">
+        <div>
+          <Section
+            id="session-now"
+            title="Quién tiene qué ahora"
+            description="Una reserva dice quién está con una parte del trabajo y hasta cuándo."
+          >
+            {claims.length ? (
+              <>
+                {held === 0 && expired > 0 ? (
+                  <p className="session-now">
+                    Nadie tiene una reserva vigente: las que hay vencieron.
+                  </p>
+                ) : null}
+                <Rows>
+                  {claims.map((claim) => {
+                    const current = heldNow(claim);
+                    const over = claim.status === "ACTIVE" && !current;
+                    const owner = principalName(claim.ownerPrincipalId);
+                    return (
+                      <Row
+                        key={claim.id}
+                        title={claim.workKey}
+                        status={
+                          <Status
+                            tone={current ? "ok" : over ? "attention" : "quiet"}
                           >
-                            elemento de trabajo {short(packet.objectRefId)}
-                          </Link>
-                        </>
-                      ) : null}
-                      <br />
-                      <small className="muted">
-                        huella {short(packet.packetHash)} · versión del corpus{" "}
-                        {short(packet.corpusRevision)} · {packet.createdAt}
-                      </small>
-                    </li>
+                            {current
+                              ? "Reserva vigente"
+                              : over
+                                ? "Reserva vencida"
+                                : codeLabel(claim.status)}
+                          </Status>
+                        }
+                        summary={
+                          current
+                            ? `Lo tiene ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}.`
+                            : over
+                              ? `Lo tenía ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}. La reserva ya no impide que lo tome otra persona o agente.`
+                              : `Lo tuvo ${owner}.`
+                        }
+                        detail={
+                          <TechDetails
+                            items={[
+                              ["Turno", String(claim.fencingToken)],
+                              ["Reservado hasta", claim.leaseExpiresAt],
+                              ["Identidad", claim.ownerPrincipalId],
+                            ]}
+                          />
+                        }
+                      />
+                    );
+                  })}
+                </Rows>
+              </>
+            ) : (
+              <Empty>Nadie ha reservado trabajo en esta sesión.</Empty>
+            )}
+          </Section>
+
+          <Section
+            id="session-handoffs"
+            title="Traspasos"
+            description="Lo que escribió quien entregó el trabajo, en ese momento. AKP no registra si después se resolvió."
+          >
+            {pending.handoffs.length ? (
+              <>
+                {pending.handoffs.slice(0, 1).map((handoff) => (
+                  <Handoff
+                    key={handoff.id}
+                    handoff={handoff}
+                    from={principalName(handoff.fromPrincipalId)}
+                    to={receiverName(handoff.toPrincipalId, handoff.toUserId)}
+                    latest
+                  />
+                ))}
+                {pending.handoffs.length > 1 ? (
+                  <details
+                    className="tech"
+                    open={
+                      pending.openHandoff !== null &&
+                      pending.openHandoff.id !== pending.handoffs[0]?.id
+                    }
+                  >
+                    <summary>
+                      Traspasos anteriores ({pending.handoffs.length - 1})
+                    </summary>
+                    {pending.handoffs.slice(1).map((handoff) => (
+                      <Handoff
+                        key={handoff.id}
+                        handoff={handoff}
+                        from={principalName(handoff.fromPrincipalId)}
+                        to={receiverName(
+                          handoff.toPrincipalId,
+                          handoff.toUserId,
+                        )}
+                      />
+                    ))}
+                  </details>
+                ) : null}
+              </>
+            ) : (
+              <Empty>Nadie ha traspasado trabajo en esta sesión.</Empty>
+            )}
+          </Section>
+
+          <Section
+            id="session-questions"
+            title="Preguntas y bloqueos registrados aparte"
+            description="Los que alguien anotó en la sesión como actividad propia, fuera de un traspaso."
+          >
+            {pending.recorded.length ? (
+              <>
+                <Rows>
+                  {pending.recorded.map((event) => (
+                    <Row
+                      key={String(event.id)}
+                      title={eventText(event)}
+                      status={
+                        <Status tone="attention">
+                          {eventLabel(event.event_type)}
+                        </Status>
+                      }
+                      meta={[
+                        principalName(event.actor_principal_id),
+                        dateTimeLabel(event.created_at),
+                      ]}
+                    />
+                  ))}
+                </Rows>
+                <p className="muted">
+                  AKP no registra si se respondieron o se resolvieron.
+                </p>
+              </>
+            ) : (
+              <p className="section-body">
+                No se registró ninguna pregunta ni bloqueo aparte en la sesión.{" "}
+                {handoffLink}
+              </p>
+            )}
+          </Section>
+
+          <Section
+            id="session-followups"
+            title="Pendientes de la sesión completa"
+            description="La lista que se escribe al actualizar el estado de toda la sesión."
+          >
+            {pending.followUps.length ? (
+              <>
+                <ul className="session-list">
+                  {pending.followUps.map((item, index) => (
+                    <li key={index}>{item}</li>
                   ))}
                 </ul>
+                <p className="muted">
+                  AKP no registra cuáles se han terminado.
+                </p>
+              </>
+            ) : (
+              <p className="section-body">
+                Nadie ha anotado pendientes para la sesión completa.{" "}
+                {handoffLink}
+              </p>
+            )}
+          </Section>
+
+          <Section id="session-findings" title="Hallazgos y decisiones">
+            {captures.length ? (
+              <Rows>
+                {captures.map((event) => {
+                  const candidate = eventPayload(
+                    event.payload,
+                  ).decisionWorkflowCandidateId;
+                  return (
+                    <Row
+                      key={String(event.id)}
+                      title={
+                        typeof candidate === "string" ? (
+                          <Link
+                            href={`/decisions/${candidate}?sessionId=${session.id}`}
+                          >
+                            {eventText(event)}
+                          </Link>
+                        ) : (
+                          eventText(event)
+                        )
+                      }
+                      meta={[
+                        `${eventLabel(event.event_type)} nº ${event.id}`,
+                        principalName(event.actor_principal_id),
+                        dateTimeLabel(event.created_at),
+                      ]}
+                    />
+                  );
+                })}
+              </Rows>
+            ) : (
+              <Empty>
+                No se han registrado hallazgos, artefactos ni decisiones.
+              </Empty>
+            )}
+          </Section>
+        </div>
+
+        <div>
+          <Section id="session-people" title="Personas">
+            {people.length ? (
+              <>
+                <Rows>
+                  {people.map((person) => {
+                    const identity = state.principals.find(
+                      (principal) =>
+                        principal.kind === "HUMAN" &&
+                        principal.user_id === person.user_id,
+                    );
+                    return (
+                      <Row
+                        key={person.user_id}
+                        title={person.display_name}
+                        meta={[
+                          codeLabel(person.role).replace(/^./u, (letter) =>
+                            letter.toUpperCase(),
+                          ),
+                          `Desde el ${dateTimeLabel(person.joined_at)}`,
+                          identity && identity.state !== "ACTIVE"
+                            ? `Identidad: ${codeLabel(identity.state).toLowerCase()}`
+                            : null,
+                        ]}
+                      />
+                    );
+                  })}
+                </Rows>
+                <TechDetails
+                  summary="Identificadores de las personas"
+                  items={people.flatMap((person): Array<[string, string]> => {
+                    const identity = state.principals.find(
+                      (principal) =>
+                        principal.kind === "HUMAN" &&
+                        principal.user_id === person.user_id,
+                    );
+                    const name = identity
+                      ? principalName(identity.id)
+                      : person.display_name;
+                    return [
+                      [`${name}, usuario`, person.user_id],
+                      ...(identity
+                        ? [
+                            [`${name}, identidad`, identity.id] as [
+                              string,
+                              string,
+                            ],
+                          ]
+                        : []),
+                    ];
+                  })}
+                />
+              </>
+            ) : (
+              <Empty>No hay personas en esta sesión.</Empty>
+            )}
+          </Section>
+
+          <Section
+            id="session-agents"
+            title="Agentes"
+            description="Cada uno actúa con su propia identidad y permisos."
+          >
+            {activeAgents.length ? (
+              <Rows>{activeAgents.map(agentRow)}</Rows>
+            ) : (
+              <Empty>No hay agentes activos en esta sesión.</Empty>
+            )}
+            {inactiveAgents.length ? (
+              <details className="tech">
+                <summary>
+                  Agentes que ya no actúan ({inactiveAgents.length})
+                </summary>
+                <Rows>{inactiveAgents.map(agentRow)}</Rows>
               </details>
-            </>
-          ) : (
-            <p className="muted">
-              Todavía no hay contexto registrado para esta sesión.
-            </p>
-          )}
-        </section>
+            ) : null}
+            <TechDetails
+              summary="Identificadores de los agentes"
+              items={agents.map((agent) => [principalName(agent.id), agent.id])}
+            />
+          </Section>
+        </div>
       </div>
 
-      <h2>Historial de la sesión</h2>
-      <section className="card">
-        {state.events.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Versión</th>
-                <th>Tipo</th>
-                <th>Identidad</th>
-                <th>Fecha</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.events.map((event) => (
-                <tr key={String(event.id)}>
-                  <td data-label="Versión">{event.session_version ?? "—"}</td>
-                  <td data-label="Tipo">{codeLabel(event.event_type)}</td>
-                  <td data-label="Identidad">
-                    {principalName(event.actor_principal_id)}
-                  </td>
-                  <td data-label="Fecha">{dateTimeLabel(event.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Section
+        id="session-work"
+        title="Elementos de trabajo"
+        description="Tickets, servicios y cambios de código vinculados a la sesión."
+      >
+        {workRefs.length ? (
+          <Rows>
+            {workRefs.map((ref) => (
+              <Row
+                key={ref.id}
+                title={
+                  <Link
+                    href={
+                      ref.workObjectClass === "SERVICE"
+                        ? `/services/${ref.id}?sessionId=${session.id}`
+                        : `/work/${ref.id}?sessionId=${session.id}`
+                    }
+                  >
+                    {ref.title?.trim() || ref.externalId}
+                  </Link>
+                }
+                meta={[
+                  objectClassLabel(ref.workObjectClass),
+                  providersLabel([ref.provider]),
+                  sourceAuthorityLabel(ref.authority),
+                ]}
+                detail={
+                  <TechDetails
+                    items={[
+                      ["Identificador en el origen", ref.externalId],
+                      ["Tipo en el origen", ref.objectType],
+                      ["Versión en el origen", ref.sourceRevision],
+                    ]}
+                  />
+                }
+              />
+            ))}
+          </Rows>
         ) : (
-          <p className="muted">No hay eventos registrados.</p>
+          <Empty>Esta sesión no tiene elementos de trabajo vinculados.</Empty>
         )}
-      </section>
 
-      <h2>Auditoría</h2>
-      <section className="card">
-        {!canReadAudit ? (
-          <p className="muted">
-            Para ver la auditoría necesitas permiso de administración sobre todo
-            este espacio.
+        <details
+          className="tech"
+          open={providerResponse.objects.length > 0 && !workRefs.length}
+        >
+          <summary>
+            Tickets disponibles para vincular ({providerResponse.objects.length}
+            )
+          </summary>
+          <p>
+            Vienen de integraciones de solo lectura, por ejemplo Jira o Linear.
+            Vincular uno lo añade a esta sesión como referencia de seguimiento;
+            no lo aprueba como conocimiento.
           </p>
-        ) : auditResponse.events.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>Acción</th>
-                <th>Identidad</th>
-                <th>Usuario</th>
-                <th>Fecha</th>
-                <th>Traza</th>
-              </tr>
-            </thead>
-            <tbody>
-              {auditResponse.events.map((event) => (
-                <tr key={String(event.id)}>
-                  <td data-label="Acción">{event.action}</td>
-                  <td data-label="Identidad">
-                    {principalName(event.principal_id)}
-                  </td>
-                  <td data-label="Usuario">
-                    {(event.actor_id && personNames.get(event.actor_id)) ||
-                      short(event.actor_id)}
-                  </td>
-                  <td data-label="Fecha">{dateTimeLabel(event.created_at)}</td>
-                  <td data-label="Traza">
-                    <code>{short(event.trace_id)}</code>
-                  </td>
-                </tr>
+          {providerResponse.objects.length ? (
+            <Rows>
+              {providerResponse.objects.map((item) => {
+                const name = item.title?.trim() || item.externalId;
+                return (
+                  <Row
+                    key={`${item.connectorId}:${item.objectId}`}
+                    title={
+                      item.canonicalUrl ? (
+                        <a
+                          href={item.canonicalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {name}
+                        </a>
+                      ) : (
+                        name
+                      )
+                    }
+                    status={
+                      <Status
+                        tone={
+                          ["AVAILABLE", "HEALTHY", "READY"].includes(
+                            item.providerHealth,
+                          )
+                            ? "ok"
+                            : "attention"
+                        }
+                      >
+                        Integración:{" "}
+                        {providerHealthLabel(item.providerHealth).toLowerCase()}
+                      </Status>
+                    }
+                    meta={[
+                      providersLabel([item.provider]),
+                      `Visto el ${dateTimeLabel(item.observedAt)}`,
+                    ]}
+                    detail={
+                      <TechDetails
+                        items={[
+                          ["Tipo en el origen", item.objectType],
+                          ["Versión en el origen", item.sourceRevision],
+                          ["Último error", item.providerLastErrorCode],
+                          ["Estado en el origen", item.lifecycle],
+                        ]}
+                      />
+                    }
+                    action={
+                      canPropose ? (
+                        <form action={linkProviderReference}>
+                          <input
+                            type="hidden"
+                            name="sessionId"
+                            value={session.id}
+                          />
+                          <input
+                            type="hidden"
+                            name="connectorId"
+                            value={item.connectorId}
+                          />
+                          <input
+                            type="hidden"
+                            name="objectId"
+                            value={item.objectId}
+                          />
+                          <input
+                            type="hidden"
+                            name="workObjectClass"
+                            value="WORK_ITEM"
+                          />
+                          <button
+                            type="submit"
+                            aria-label={`Vincular a la sesión: ${name}`}
+                          >
+                            Vincular a la sesión
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="muted">
+                          Necesitas permiso para proponer conocimiento
+                        </span>
+                      )
+                    }
+                  />
+                );
+              })}
+            </Rows>
+          ) : (
+            <p className="muted">
+              No hay tickets de Jira o Linear disponibles en esta base.
+            </p>
+          )}
+        </details>
+      </Section>
+
+      <Section id="session-context" title="Conocimiento y registro">
+        <dl className="facts">
+          <dt>Conocimiento usado</dt>
+          <dd>
+            <Status tone={context.tone}>{context.label}</Status>
+            {contextRevision.changedDimensions.length ? (
+              <>
+                <br />
+                Ha cambiado:{" "}
+                {sentenceList(
+                  contextRevision.changedDimensions.map(dimensionLabel),
+                )}
+                .
+              </>
+            ) : null}
+          </dd>
+          <dt>Copia para trabajar sin conexión</dt>
+          <dd>
+            <Status tone={offlineStatus.stale ? "attention" : "ok"}>
+              {offlineStatus.stale ? "Desactualizada" : "Al día"}
+            </Status>
+            <br />
+            Antigüedad:{" "}
+            {offlineStatus.ageSeconds === null
+              ? "desconocida"
+              : durationLabel(offlineStatus.ageSeconds)}
+            .{" "}
+            {offlineStatus.queuedDraftCount
+              ? `${quantity(offlineStatus.queuedDraftCount, "borrador espera", "borradores esperan")} para enviarse.`
+              : "Ningún borrador espera para enviarse."}{" "}
+            {offlineStatus.mustRevalidateOnReconnect
+              ? "Al reconectar hay que volver a validarla."
+              : "Al reconectar no hace falta volver a validarla."}
+          </dd>
+          <dt>Contexto usado por el agente</dt>
+          <dd>
+            {state.contextPackets.length
+              ? `Consultó ${quantity(state.contextPackets.length, "paquete de contexto", "paquetes de contexto")}.`
+              : "Todavía no consta ninguno."}
+          </dd>
+          <dt>Recursos que tocó la sesión</dt>
+          <dd>
+            {session.touchedResources.length ? (
+              <ul className="session-list">
+                {session.touchedResources.map((item) => (
+                  <li key={item}>
+                    <code>{item}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              "Nadie los anotó al actualizar la sesión."
+            )}
+          </dd>
+        </dl>
+        <TechDetails
+          summary="Versiones e identificadores"
+          items={[
+            ["Sesión", session.id],
+            [
+              "Versión fijada al empezar",
+              session.contextRevisionSetHash ??
+                contextRevision.pinned?.revisionSetHash,
+            ],
+            ["Versión actual", contextRevision.current.revisionSetHash],
+            [
+              "Partes que cambiaron",
+              contextRevision.changedDimensions.join(", "),
+            ],
+            ["Versión de coordinación", String(session.coordinationVersion)],
+            ["Instantánea", String(state.snapshotVersion)],
+            [
+              "Solo con conexión",
+              offlineStatus.unavailableLiveChannels.join(", "),
+            ],
+            ["Estado de la copia", offlineStatus.status],
+            ["Copia calculada el", dateTimeLabel(offlineStatus.capturedAt)],
+            ["Borradores en cola", String(offlineStatus.queuedDraftCount)],
+          ]}
+        />
+        {state.contextPackets.length ? (
+          <details className="tech">
+            <summary>Ver identificadores técnicos del contexto</summary>
+            <Rows>
+              {state.contextPackets.map((packet, index) => (
+                <Row
+                  key={packet.id}
+                  title={`Paquete ${index + 1}`}
+                  meta={[
+                    dateTimeLabel(packet.createdAt),
+                    packet.objectRefId ? (
+                      <Link
+                        href={`/work/${packet.objectRefId}?sessionId=${session.id}`}
+                      >
+                        Elemento de trabajo
+                      </Link>
+                    ) : null,
+                  ]}
+                  detail={
+                    <TechDetails
+                      items={[
+                        ["Paquete", packet.id],
+                        ["Huella", packet.packetHash],
+                        ["Versión del contenido", packet.corpusRevision],
+                      ]}
+                    />
+                  }
+                />
               ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No hay acciones de auditoría para esta sesión.
-          </p>
-        )}
-      </section>
+            </Rows>
+          </details>
+        ) : null}
+        <details className="tech">
+          <summary>Historial ({eventWindow.total})</summary>
+          {eventWindow.truncated ? (
+            <p>
+              Se muestran los {eventWindow.returned} movimientos más recientes
+              de {eventWindow.total}, versiones {eventWindow.oldestVersion} a{" "}
+              {eventWindow.latestVersion}. Los traspasos, preguntas y hallazgos
+              anteriores a esos no aparecen en esta página.
+            </p>
+          ) : null}
+          {history.length ? (
+            <ol className="timeline">
+              {history.map((event) => (
+                <li key={String(event.id)}>
+                  <span className="timeline-when">
+                    {dateTimeLabel(event.created_at)}
+                  </span>
+                  <span>
+                    <strong>{eventLabel(event.event_type)}</strong>
+                    <br />
+                    {principalName(event.actor_principal_id)}
+                  </span>
+                  <span className="muted">
+                    Versión {event.session_version ?? "sin número"}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>No hay movimientos registrados.</p>
+          )}
+        </details>
+        <details className="tech">
+          <summary>
+            Auditoría{canReadAudit ? ` (${auditResponse.events.length})` : ""}
+          </summary>
+          {!canReadAudit ? (
+            <p>
+              Para ver la auditoría necesitas permiso de administración sobre
+              todo este espacio.
+            </p>
+          ) : auditResponse.events.length ? (
+            <table className="stack-table">
+              <thead>
+                <tr>
+                  <th>Acción</th>
+                  <th>Identidad</th>
+                  <th>Usuario</th>
+                  <th>Fecha</th>
+                  <th>Traza</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditResponse.events.map((event) => (
+                  <tr key={String(event.id)}>
+                    <td data-label="Acción">
+                      <code>{event.action}</code>
+                    </td>
+                    <td data-label="Identidad">
+                      {principalName(event.principal_id)}
+                    </td>
+                    <td data-label="Usuario">
+                      {(event.actor_id && personNames.get(event.actor_id)) ||
+                        (event.actor_id ? (
+                          <code>{event.actor_id}</code>
+                        ) : (
+                          "Sin indicar"
+                        ))}
+                    </td>
+                    <td data-label="Fecha">
+                      {dateTimeLabel(event.created_at)}
+                    </td>
+                    <td data-label="Traza">
+                      <code>{event.trace_id ?? "Sin traza"}</code>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>No hay acciones de auditoría para esta sesión.</p>
+          )}
+        </details>
+      </Section>
     </main>
   );
 }

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   compareDependencyPerspectives,
+  endingEvent,
   externalRefVerification,
   perspectiveStatusLabel,
   relatedObjectId,
   relationDirection,
   relationDirectionLabel,
+  relationSentence,
 } from "./work-object";
 
 describe("work object relations", () => {
@@ -101,7 +103,7 @@ describe("work object relations", () => {
     ).toMatchObject({
       status: "RELAYED_UNVERIFIED",
       label:
-        "Enviado por un cliente · sin verificar con la herramienta de origen",
+        "Enviado por un cliente, sin verificar con la herramienta de origen",
     });
   });
 
@@ -117,5 +119,54 @@ describe("work object relations", () => {
     expect(relationDirection(event, "ticket")).toBe("NONE");
     expect(relatedObjectId(event, "ticket")).toBeNull();
     expect(relationDirectionLabel("NONE")).toBe("—");
+  });
+});
+
+describe("how an element ended", () => {
+  const event = (
+    action: string,
+    occurredAt: string,
+    objectRefId = "ticket",
+    targetRefId: string | null = null,
+  ) => ({
+    id: `${action}-${occurredAt}`,
+    objectRefId,
+    targetRefId,
+    action,
+    derivation: "SOURCE_EXPLICIT",
+    occurredAt,
+  });
+
+  it("does not call an element resolved because it resolved another", () => {
+    const events = [event("RESOLVED", "2026-01-02", "change", "ticket")];
+    expect(endingEvent(events, "change")).toBeNull();
+    expect(endingEvent(events, "ticket")?.action).toBe("RESOLVED");
+  });
+
+  it("lets a later reopening cancel an earlier end", () => {
+    const closed = event("CLOSED", "2026-01-02");
+    expect(endingEvent([closed], "ticket")).toBe(closed);
+    expect(
+      endingEvent([closed, event("REOPENED", "2026-01-03")], "ticket"),
+    ).toBeNull();
+    expect(
+      endingEvent([event("REOPENED", "2026-01-01"), closed], "ticket"),
+    ).toBe(closed);
+  });
+
+  it("writes a relation in the direction it was recorded", () => {
+    const relation = {
+      ...event("LINKED", "2026-01-02", "service", "queue"),
+      relationKind: "DEPENDS_ON",
+    };
+    expect(relationSentence(relation, "service", "Cola")).toBe(
+      "Este elemento depende de «Cola».",
+    );
+    expect(relationSentence(relation, "queue", "Cobros")).toBe(
+      "«Cobros» depende de este elemento.",
+    );
+    expect(
+      relationSentence({ ...relation, relationKind: "RULE" }, "service", "R"),
+    ).toBeNull();
   });
 });

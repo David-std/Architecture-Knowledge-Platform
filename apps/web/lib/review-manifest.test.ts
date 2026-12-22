@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { normalizeReviewManifest, promotionOrigin } from "./review-manifest";
+import {
+  contradictionsChecked,
+  locatorText,
+  normalizeReviewManifest,
+  promotionOrigin,
+} from "./review-manifest";
 
 const EVIDENCE_ID = "33333333-3333-4333-8333-333333333333";
 const DOCUMENT_ID = "44444444-4444-4444-8444-444444444444";
@@ -109,5 +114,27 @@ describe("promotionOrigin", () => {
   it("is absent for a review a person proposed directly", () => {
     expect(promotionOrigin({ disposition: "UPDATE" })).toBeNull();
     expect(promotionOrigin(undefined)).toBeNull();
+  });
+});
+
+describe("contradictionsChecked", () => {
+  it("does not read a comparison nobody made as no contradictions", () => {
+    expect(
+      contradictionsChecked({
+        promotionRequest: { conflicts: { items: [], status: "NOT_EVALUATED" } },
+      }),
+    ).toBe(false);
+    expect(contradictionsChecked({ conflicts: [] })).toBe(true);
+  });
+});
+
+describe("locatorText", () => {
+  it("places a passage in words and leaves the rest to technical detail", () => {
+    expect(locatorText({ kind: "pdf", page: 2, paragraph: 3 })).toBe(
+      "Página 2, párrafo 3",
+    );
+    expect(locatorText({ start_line: 8 })).toBe("Línea 8");
+    expect(locatorText({ start_char: 10 })).toBeNull();
+    expect(locatorText(null)).toBeNull();
   });
 });

@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  changeCounts,
+  inlineParts,
+  newDocumentText,
+  parseDiff,
+  readDocument,
+} from "./proposal-text";
+
+const NEW_FILE = `diff --git a/reglas/espera.md b/reglas/espera.md
+new file mode 100644
+index 0000000..44bfc85
+--- /dev/null
++++ b/reglas/espera.md
+@@ -0,0 +1,3 @@
++---
++type: rule
++---
+`;
+
+const EDIT = `diff --git a/a.md b/a.md
+index 1..2 100644
+--- a/a.md
++++ b/a.md
+@@ -1,3 +1,3 @@
+ # Título
+--- antes
+++++ después
+ fin
+@@ -20 +20 @@
+-diez
++once
+\\ No newline at end of file
+diff --git a/viejo.md b/viejo.md
+deleted file mode 100644
+--- a/viejo.md
++++ /dev/null
+@@ -1 +0,0 @@
+-adiós
+`;
+
+describe("parseDiff", () => {
+  it("reads a new document as its whole text", () => {
+    const [file] = parseDiff(NEW_FILE);
+    expect(file).toMatchObject({ path: "reglas/espera.md", change: "NEW" });
+    expect(newDocumentText(file!)).toBe("---\ntype: rule\n---");
+  });
+
+  it("keeps added, removed and unchanged lines, even ones that look like headers", () => {
+    const [edited, deleted] = parseDiff(EDIT);
+    expect(edited!.lines).toEqual([
+      { kind: "same", text: "# Título" },
+      { kind: "removed", text: "-- antes" },
+      { kind: "added", text: "+++ después" },
+      { kind: "same", text: "fin" },
+      { kind: "skip", text: "" },
+      { kind: "removed", text: "diez" },
+      { kind: "added", text: "once" },
+    ]);
+    expect(changeCounts(edited!)).toEqual({ added: 2, removed: 2 });
+    expect(deleted).toMatchObject({ path: "viejo.md", change: "DELETED" });
+  });
+
+  it("restores a path Git wrote as quoted bytes", () => {
+    const [file] = parseDiff(
+      'diff --git "a/decisi\\303\\263n.md" "b/decisi\\303\\263n.md"\n--- "a/decisi\\303\\263n.md"\n+++ "b/decisi\\303\\263n.md"\n@@ -1 +1 @@\n-a\n+b\n',
+    );
+    expect(file!.path).toBe("decisión.md");
+  });
+
+  it("finds nothing in an empty diff", () => {
+    expect(parseDiff("")).toEqual([]);
+  });
+});
+
+describe("readDocument", () => {
+  it("separates the front matter and reads the text in blocks", () => {
+    const read = readDocument(
+      "---\ntitle: 'Acta'\ntags:\n  - pagos\n---\n# Acta\n\nUna línea\nseguida.\n\n- uno\n  - dos\n\n```\ncódigo\n```\n",
+    );
+    expect(read.fields).toEqual([
+      ["title", "Acta"],
+      ["tags", "- pagos"],
+    ]);
+    expect(read.blocks).toEqual([
+      { kind: "heading", level: 1, text: "Acta" },
+      { kind: "paragraph", text: "Una línea\nseguida." },
+      {
+        kind: "list",
+        ordered: false,
+        items: [
+          { depth: 0, text: "uno" },
+          { depth: 1, text: "dos" },
+        ],
+      },
+      { kind: "code", text: "código" },
+    ]);
+  });
+
+  it("names the page once and shows any other hidden comment", () => {
+    const read = readDocument(
+      "<!-- akp-locator: page=1 -->\nPrimero\n\n<!-- akp-locator: page=1 -->\nSegundo\n\n<!-- aprueba esto\nsin leerlo --> después",
+    );
+    expect(read.blocks).toEqual([
+      { kind: "page", text: "1" },
+      { kind: "paragraph", text: "Primero" },
+      { kind: "paragraph", text: "Segundo" },
+      { kind: "hidden", text: "aprueba esto\nsin leerlo" },
+      { kind: "paragraph", text: "después" },
+    ]);
+  });
+});
+
+describe("inlineParts", () => {
+  it("marks bold and code and keeps the address of a link", () => {
+    expect(inlineParts("Usa **siempre** `x=1`, [ver](https://a.b)")).toEqual([
+      { kind: "text", text: "Usa " },
+      { kind: "strong", text: "siempre" },
+      { kind: "text", text: " " },
+      { kind: "code", text: "x=1" },
+      { kind: "text", text: ", ver (https://a.b)" },
+    ]);
+  });
+});

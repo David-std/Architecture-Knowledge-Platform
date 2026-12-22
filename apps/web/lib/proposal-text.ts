@@ -1,0 +1,268 @@
+/**
+ * Reads a proposal's Git diff and its Markdown so a reviewer sees text, not
+ * markup. Nothing is dropped: a comment that would be invisible once
+ * published is returned as its own block, because a reviewer must see it.
+ */
+export interface DiffLine {
+  kind: "added" | "removed" | "same" | "skip";
+  text: string;
+}
+
+export interface DiffFile {
+  path: string;
+  previousPath: string | null;
+  change: "NEW" | "DELETED" | "EDITED";
+  lines: DiffLine[];
+}
+
+/** Git writes paths with other alphabets as quoted octal bytes. */
+function diffPath(raw: string): string | null {
+  let value = raw.replace(/\t.*$/u, "");
+  if (value === "/dev/null") return null;
+  if (value.startsWith('"') && value.endsWith('"')) {
+    const bytes: number[] = [];
+    const inner = value.slice(1, -1);
+    for (let index = 0; index < inner.length; index += 1) {
+      const octal = /^\\([0-7]{3})/u.exec(inner.slice(index));
+      if (octal) {
+        bytes.push(Number.parseInt(octal[1]!, 8));
+        index += 3;
+      } else {
+        if (inner[index] === "\\") index += 1;
+        bytes.push(...new TextEncoder().encode(inner[index] ?? ""));
+      }
+    }
+    value = new TextDecoder().decode(new Uint8Array(bytes));
+  }
+  return value.replace(/^[ab]\//u, "");
+}
+
+export function parseDiff(diff: string): DiffFile[] {
+  const files: DiffFile[] = [];
+  let file: DiffFile | null = null;
+  let inHunk = false;
+  for (const line of diff.split(/\r?\n/u)) {
+    if (line.startsWith("diff --git ")) {
+      const named = / b\/(.+)$/u.exec(line);
+      file = {
+        path: named?.[1] ?? "",
+        previousPath: null,
+        change: "EDITED",
+        lines: [],
+      };
+      files.push(file);
+      inHunk = false;
+      continue;
+    }
+    if (!file) continue;
+    if (line.startsWith("@@")) {
+      if (file.lines.length) file.lines.push({ kind: "skip", text: "" });
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) {
+      if (line.startsWith("new file")) file.change = "NEW";
+      else if (line.startsWith("deleted file")) file.change = "DELETED";
+      else if (line.startsWith("rename from "))
+        file.previousPath = line.slice("rename from ".length);
+      else if (line.startsWith("--- ")) {
+        const previous = diffPath(line.slice(4));
+        if (previous && file.change === "DELETED") file.path = previous;
+      } else if (line.startsWith("+++ "))
+        file.path = diffPath(line.slice(4)) ?? file.path;
+      continue;
+    }
+    if (line.startsWith("+"))
+      file.lines.push({ kind: "added", text: line.slice(1) });
+    else if (line.startsWith("-"))
+      file.lines.push({ kind: "removed", text: line.slice(1) });
+    else if (line.startsWith(" "))
+      file.lines.push({ kind: "same", text: line.slice(1) });
+  }
+  return files;
+}
+
+export function changeCounts(file: DiffFile): {
+  added: number;
+  removed: number;
+} {
+  return {
+    added: file.lines.filter((line) => line.kind === "added").length,
+    removed: file.lines.filter((line) => line.kind === "removed").length,
+  };
+}
+
+/** The whole text of a new document. */
+export function newDocumentText(file: DiffFile): string {
+  return file.lines
+    .filter((line) => line.kind === "added")
+    .map((line) => line.text)
+    .join("\n");
+}
+
+export type TextBlock =
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "paragraph" | "quote" | "code" | "table"; text: string }
+  | {
+      kind: "list";
+      ordered: boolean;
+      items: Array<{ depth: number; text: string }>;
+    }
+  | { kind: "page"; text: string }
+  | { kind: "hidden"; text: string };
+
+export interface ProposalDocument {
+  /** Front matter as written, one entry per line. */
+  fields: Array<[name: string, value: string]>;
+  blocks: TextBlock[];
+}
+
+function unquoted(value: string): string {
+  const quoted = /^(['"])(.*)\1$/u.exec(value.trim());
+  return quoted ? quoted[2]!.replaceAll("''", "'") : value.trim();
+}
+
+const LIST_ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/u;
+
+export function readDocument(source: string): ProposalDocument {
+  const fields: ProposalDocument["fields"] = [];
+  let body = source;
+  const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(source);
+  if (front) {
+    body = source.slice(front[0].length);
+    for (const line of front[1]!.split(/\r?\n/u)) {
+      const field = /^([\w.-]+):\s*(.*)$/u.exec(line);
+      const last = fields.at(-1);
+      if (field) fields.push([field[1]!, unquoted(field[2]!)]);
+      else if (last && line.trim())
+        last[1] = `${last[1]}${last[1] ? "\n" : ""}${line.trim()}`;
+      else if (line.trim()) fields.push(["", line.trim()]);
+    }
+  }
+
+  const blocks: TextBlock[] = [];
+  const lines = body.split(/\r?\n/u);
+  let paragraph: string[] = [];
+  let page: string | null = null;
+  const flush = () => {
+    if (paragraph.length)
+      blocks.push({ kind: "paragraph", text: paragraph.join("\n") });
+    paragraph = [];
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+
+    if (trimmed.startsWith("<!--")) {
+      flush();
+      let comment = trimmed;
+      while (!comment.includes("-->") && index + 1 < lines.length) {
+        index += 1;
+        comment += `\n${lines[index]!}`;
+      }
+      const end = comment.indexOf("-->");
+      const inner = (end < 0 ? comment.slice(4) : comment.slice(4, end)).trim();
+      const located = /^akp-locator: page=(\d+)$/u.exec(inner);
+      if (!located) blocks.push({ kind: "hidden", text: inner });
+      else if (located[1] !== page) {
+        page = located[1]!;
+        blocks.push({ kind: "page", text: page });
+      }
+      const rest = end < 0 ? "" : comment.slice(end + 3).trim();
+      if (rest) paragraph.push(rest);
+      continue;
+    }
+
+    const fence = /^(`{3,}|~{3,})/u.exec(trimmed);
+    if (fence) {
+      flush();
+      const code: string[] = [];
+      while (
+        index + 1 < lines.length &&
+        !lines[index + 1]!.trim().startsWith(fence[1]!)
+      ) {
+        index += 1;
+        code.push(lines[index]!);
+      }
+      index += 1;
+      blocks.push({ kind: "code", text: code.join("\n") });
+      continue;
+    }
+
+    const heading = /^(#{1,6})\s+(.*?)\s*#*$/u.exec(trimmed);
+    if (heading) {
+      flush();
+      blocks.push({
+        kind: "heading",
+        level: heading[1]!.length,
+        text: heading[2]!,
+      });
+      continue;
+    }
+
+    const item = LIST_ITEM.exec(line);
+    if (item) {
+      flush();
+      const ordered = Boolean(item[2]);
+      const entry = {
+        depth: Math.floor(item[1]!.replaceAll("\t", "  ").length / 2),
+        text: item[3]!,
+      };
+      const last = blocks.at(-1);
+      if (last?.kind === "list" && last.ordered === ordered)
+        last.items.push(entry);
+      else blocks.push({ kind: "list", ordered, items: [entry] });
+      continue;
+    }
+
+    if (trimmed.startsWith("|") || trimmed.startsWith(">")) {
+      flush();
+      const kind = trimmed.startsWith("|") ? "table" : "quote";
+      const text = kind === "quote" ? trimmed.replace(/^>\s?/u, "") : trimmed;
+      const last = blocks.at(-1);
+      if (last?.kind === kind && lines[index - 1]?.trim())
+        last.text += `\n${text}`;
+      else blocks.push({ kind, text });
+      continue;
+    }
+
+    paragraph.push(trimmed);
+  }
+  flush();
+  return { fields, blocks };
+}
+
+export interface InlinePart {
+  kind: "text" | "code" | "strong";
+  text: string;
+}
+
+/** Bold and code inside a line; a link keeps its address visible. */
+export function inlineParts(text: string): InlinePart[] {
+  const parts: InlinePart[] = [];
+  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*/gu;
+  const plain = (value: string) => {
+    if (value)
+      parts.push({
+        kind: "text",
+        text: value.replace(/\[([^\]]+)\]\(([^)\s]+)\)/gu, "$1 ($2)"),
+      });
+  };
+  let from = 0;
+  for (const match of text.matchAll(pattern)) {
+    plain(text.slice(from, match.index));
+    parts.push(
+      match[1] !== undefined
+        ? { kind: "code", text: match[1] }
+        : { kind: "strong", text: match[2]! },
+    );
+    from = match.index + match[0].length;
+  }
+  plain(text.slice(from));
+  return parts;
+}

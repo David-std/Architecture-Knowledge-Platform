@@ -99,3 +99,37 @@ export function promotionOrigin(impact: unknown): PromotionOrigin | null {
     targetLayers: asStrings(asRecord(request.targetScope).knowledgeLayers),
   };
 }
+
+/**
+ * What the proposal says about contradictions with approved knowledge. An
+ * agent's promotion states when nobody compared them, which is not the same
+ * as finding none.
+ */
+export function contradictionsChecked(impact: unknown): boolean {
+  const conflicts = asRecord(
+    asRecord(asRecord(impact).promotionRequest).conflicts,
+  );
+  return conflicts.status !== "NOT_EVALUATED";
+}
+
+const LOCATOR_WORDS: ReadonlyArray<[key: string, word: string]> = [
+  ["page", "página"],
+  ["slide", "diapositiva"],
+  ["table", "tabla"],
+  ["paragraph", "párrafo"],
+  ["start_line", "línea"],
+];
+
+/** Where a passage is, in words; null when only technical data says it. */
+export function locatorText(value: unknown): string | null {
+  const locator = asRecord(value);
+  const places = LOCATOR_WORDS.flatMap(([key, word]) => {
+    const at = locator[key];
+    return typeof at === "string" || typeof at === "number"
+      ? [`${word} ${at}`]
+      : [];
+  });
+  if (!places.length) return null;
+  const text = places.join(", ");
+  return text[0]!.toUpperCase() + text.slice(1);
+}
