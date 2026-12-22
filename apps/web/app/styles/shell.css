@@ -463,7 +463,7 @@
 }
 
 /* On short windows the destinations matter more than the reminder. */
-@media (max-height: 700px) {
+@media (max-height: 800px) {
   .side-card {
     display: none;
   }

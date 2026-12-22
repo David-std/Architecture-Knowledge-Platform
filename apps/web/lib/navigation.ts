@@ -35,7 +35,7 @@ export const navigation: readonly NavArea[] = [
           },
           { href: "/sources", label: "Fuentes", icon: "source" },
           { href: "/graph", label: "Relaciones", icon: "relations" },
-          { href: "/author", label: "Proponer conocimiento", icon: "draft" },
+          { href: "/author", label: "Proponer", icon: "draft" },
           { href: "/jobs", label: "Procesamiento", icon: "processing" },
         ],
       },
