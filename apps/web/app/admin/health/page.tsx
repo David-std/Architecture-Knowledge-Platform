@@ -1,7 +1,7 @@
 import { RawData } from "../../components/raw-data";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Icon, type IconName } from "../../components/icon";
+import { Icon, type IconName } from "../../components/icons";
 import {
   Notice,
   Facts,

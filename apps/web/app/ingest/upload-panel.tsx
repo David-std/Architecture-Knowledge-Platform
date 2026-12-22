@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePreference } from "../../lib/preferences";
-import { Icon } from "../components/icon";
+import { Icon } from "../components/icons";
 import { Row, Rows, Status, type Tone } from "../components/ui";
 import {
   ACCEPTED_UPLOADS,

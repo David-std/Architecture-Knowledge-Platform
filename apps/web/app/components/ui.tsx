@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { isReference } from "../../lib/facts";
 import { CopyValue } from "./copy-value";
 import { Drawer } from "./drawer";
-import { Icon, type IconName } from "./icon";
+import { Icon, type IconName } from "./icons";
 
 /** The top of every page: what this is, its state and what can be done. */
 export function PageHeader({

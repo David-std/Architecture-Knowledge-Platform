@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { parentForPath } from "../lib/navigation";
-import { Icon } from "./components/icon";
+import { Icon } from "./components/icons";
 import { Mark, Sidebar, useNavData } from "./components/sidebar";
 
 export function OperatorShell({ children }: { children: React.ReactNode }) {

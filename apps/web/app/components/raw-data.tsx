@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { textSize } from "../../lib/facts";
-import { Icon } from "./icon";
+import { Icon } from "./icons";
 
 /**
  * A complete record as the system stores it: copied or saved in one step,

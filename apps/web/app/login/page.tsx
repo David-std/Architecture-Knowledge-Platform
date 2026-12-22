@@ -1,5 +1,5 @@
 import { CopyValue } from "../components/copy-value";
-import { Icon } from "../components/icon";
+import { Icon } from "../components/icons";
 import { Notice } from "../components/ui";
 
 type LoginPageProps = {

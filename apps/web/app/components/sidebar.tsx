@@ -8,7 +8,7 @@ import { areaForPath, navigation, parentForPath } from "../../lib/navigation";
 import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
 import { usePreference, type Preference } from "../../lib/preferences";
 import { AccountMenu, type Account } from "./account-menu";
-import { Icon, type IconName } from "./icon";
+import { Icon, type IconName } from "./icons";
 import { Switch } from "./switch";
 import { Status } from "./ui";
 

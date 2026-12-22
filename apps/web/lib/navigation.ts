@@ -1,4 +1,4 @@
-import type { IconName } from "../app/components/icon";
+import type { IconName } from "../app/components/icons";
 
 type NavLink = { href: string; label: string; icon: IconName };
 type NavArea = {

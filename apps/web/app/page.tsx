@@ -5,7 +5,7 @@ import { akp, akpOptional } from "../lib/api";
 import { describeFinding } from "../lib/findings";
 import { codeLabel, relativeTime } from "../lib/labels";
 import { describeReview } from "../lib/review-title";
-import { Icon, type IconName } from "./components/icon";
+import { Icon, type IconName } from "./components/icons";
 import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
 import { ProposalExcerpt } from "./reviews/excerpt";
 

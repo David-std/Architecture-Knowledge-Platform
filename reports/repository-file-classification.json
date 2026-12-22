@@ -1717,7 +1717,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/components/icon.tsx",
+      "path": "apps/web/app/components/icons.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

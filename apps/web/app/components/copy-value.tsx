@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Icon } from "./icon";
+import { Icon } from "./icons";
 
 /** A full identifier, path or hash: always complete, with a copy button. */
 export function CopyValue({ value, label }: { value: string; label: string }) {

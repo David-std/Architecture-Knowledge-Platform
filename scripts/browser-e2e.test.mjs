@@ -1029,8 +1029,16 @@ async function fullText(page) {
   await page.evaluate(() => {
     for (const detail of document.querySelectorAll("#main-content details"))
       detail.open = true;
+    // Side sheets keep technical data out of the page until they are opened.
+    for (const sheet of document.querySelectorAll("dialog.drawer"))
+      sheet.setAttribute("open", "");
   });
-  return page.locator("body").innerText();
+  const text = await page.locator("body").innerText();
+  await page.evaluate(() => {
+    for (const sheet of document.querySelectorAll("dialog.drawer"))
+      sheet.removeAttribute("open");
+  });
+  return text;
 }
 
 async function screenshot(page, name) {
@@ -1246,7 +1254,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser\/task-1/);
       assert.match(body, /Browser handoff verified/);
-      assert.match(body, /Traspasos/);
+      assert.match(body, /[Tt]raspaso/);
     });
 
     await browserStep(
@@ -1362,8 +1370,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         );
 
         await adminPage
-          .getByRole("button", { name: "Descartar la copia local" })
+          .getByRole("button", { name: "Descartar lo que he escrito" })
           .click();
+        await adminPage.getByRole("button", { name: "Sí, descartar" }).click();
       },
     );
 
@@ -1529,14 +1538,10 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           ADMIN_WEB + "/graph?vaultId=" + encodeURIComponent(fixture.vaultId),
         );
         await adminPage
-          .getByText("Estado del grafo", { exact: true })
+          .getByText(
+            /Un elemento puede estar anticuado|\d+ elementos pueden estar anticuados/u,
+          )
           .waitFor();
-        const body = await adminPage.locator("body").innerText();
-        assert.match(body, /Estado del grafo/);
-        assert.match(
-          body,
-          /nodo\(s\) tienen una revisión pendiente o un estado de actualización diferente de actual/,
-        );
       } finally {
         await db.query(
           "update federated_graph_projection_revisions " +
@@ -1554,21 +1559,19 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
-      await adminPage.locator(".graph-advanced-controls summary").click();
       await adminPage
         .getByLabel("Documento de destino")
         .selectOption("federated:" + fixture.helperNodeId);
       await adminPage
-        .getByText("Camino dirigido encontrado: 2 nodos.", { exact: true })
+        .getByText("Hay un camino que pasa por 2 elementos.", { exact: true })
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
-      assert.match(body, /STATICALLY_RESOLVED/);
-      assert.match(body, /CODE/);
-      assert.match(body, /Assertion state ACTIVE · Temporal state CURRENT/);
-      assert.match(
-        body,
-        /Validity 2026-06-01T00:00:00\.000Z a open · Recorded 2026-06-01T00:00:00\.000Z/,
-      );
+      const body = await fullText(adminPage);
+      assert.match(body, /Obtenida al analizar el código/);
+      assert.match(body, /Estado de la afirmación\s+ACTIVE/);
+      assert.match(body, /Estado en el tiempo\s+CURRENT/);
+      assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
+      assert.doesNotMatch(body, /Válida hasta\s+\d/);
+      assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);
     });
 
     await browserStep(t, "6 temporal as-of view", pages, async () => {
@@ -1584,18 +1587,20 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
-      await adminPage.locator(".graph-advanced-controls summary").click();
       await adminPage
         .getByLabel("Documento de destino")
         .selectOption("federated:" + fixture.helperNodeId);
       await adminPage
-        .getByText("No existe camino dirigido visible entre seed y target.", {
-          exact: true,
-        })
+        .getByText(
+          "No hay un camino desde el elemento de partida hasta el destino con lo que se ve.",
+          { exact: true },
+        )
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
-      assert.match(body, /HISTORICAL SNAPSHOT/);
-      assert.match(body, /Query effective time/);
+      const body = await fullText(adminPage);
+      assert.match(
+        body,
+        /Las relaciones entre código y sistemas son las que valían el 1 ene 2026/,
+      );
       assert.match(body, /2026-01-01T00:00:00.000Z/);
     });
 
@@ -1625,25 +1630,21 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           await entryRow
             .getByRole("button", { name: /Seleccionar|Seleccionado/ })
             .click();
-          await adminPage.locator(".graph-advanced-controls summary").click();
           await adminPage
             .getByLabel("Documento de destino")
             .selectOption("federated:" + fixture.helperNodeId);
           await adminPage
-            .getByText("Camino dirigido encontrado: 2 nodos.", { exact: true })
+            .getByText("Hay un camino que pasa por 2 elementos.", {
+              exact: true,
+            })
             .waitFor();
-          const body = await adminPage.locator("body").innerText();
-          assert.match(body, /HISTORICAL SNAPSHOT/);
-          assert.match(body, /Query effective time/);
-          assert.match(
-            body,
-            /Assertion state SUPERSEDED · Temporal state SUPERSEDED/,
-          );
-          assert.match(
-            body,
-            /Validity 2026-06-01T00:00:00\.000Z a 2026-07-01T00:00:00\.000Z/,
-          );
-          assert.match(body, /Recorded 2026-06-01T00:00:00\.000Z/);
+          const body = await fullText(adminPage);
+          assert.match(body, /son las que valían el 15 jun 2026/);
+          assert.match(body, /Estado de la afirmación\s+SUPERSEDED/);
+          assert.match(body, /Estado en el tiempo\s+SUPERSEDED/);
+          assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
+          assert.match(body, /Válida hasta\s+2026-07-01T00:00:00\.000Z/);
+          assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);
         } finally {
           await db.query(
             "update federated_graph_relationship_assertions " +
@@ -1717,27 +1718,22 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           "/admin/assurance?vaultId=" +
           encodeURIComponent(fixture.vaultId),
       );
-      const row = adminPage.locator("li.row", {
-        hasText: "BROWSER_FRESHNESS_STALE",
-      });
-      await row.locator("summary", { hasText: "Gestionar" }).click();
-      await row.locator('select[name="status"]').selectOption("ACKNOWLEDGED");
-      await row
+      await adminPage
+        .locator("a.pick-wide", { hasText: "Browser E2E stale finding" })
+        .click();
+      const pane = adminPage.locator("section.split-view");
+      const status = pane.locator('select[name="status"]');
+      await status.selectOption("ACKNOWLEDGED");
+      await pane
         .locator('input[name="reason"]')
         .first()
         .fill("Browser E2E triage verified");
-      await row.getByRole("button", { name: "Guardar" }).click();
-      const updatedRow = adminPage.locator("li.row", {
-        hasText: "BROWSER_FRESHNESS_STALE",
-      });
-      await updatedRow
+      await pane.getByRole("button", { name: "Guardar estado" }).click();
+      await pane
         .locator("strong")
         .getByText("Visto", { exact: true })
         .waitFor();
-      assert.equal(
-        await updatedRow.locator('select[name="status"]').inputValue(),
-        "ACKNOWLEDGED",
-      );
+      assert.equal(await status.inputValue(), "ACKNOWLEDGED");
     });
 
     await browserStep(
@@ -1756,10 +1752,10 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         await panel.waitFor();
         const panelText = await panel.innerText();
         assert.match(panelText, /Propuesto, pendiente de revisión/);
-        assert.match(panelText, /decision 87 %/);
+        assert.match(panelText, /Decisión 87 %/);
         await panel.locator("q", { hasText: j1.quote }).waitFor();
         const pageLink = panel.getByRole("link", {
-          name: "Ver en el original, p. 2",
+          name: "Ver en el original, página 2",
         });
         await pageLink.waitFor();
         const href = (await pageLink.getAttribute("href")) ?? "";
@@ -2053,7 +2049,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           name: "Fragmentos extraídos",
         });
         const located = fragments.getByRole("button", {
-          name: new RegExp("p\\. 2 · región marcada.*jitter " + marker),
+          name: new RegExp("página 2, región marcada[^]*jitter " + marker),
         });
         await located.waitFor();
         await located.click();
@@ -2092,7 +2088,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         // Back to the full document at that page.
         await region
           .page()
-          .getByRole("button", { name: "Ver el documento completo en la p. 2" })
+          .getByRole("button", {
+            name: "Ver el documento completo en la página 2",
+          })
           .click();
         assert.match(
           (await adminPage.getByTitle(/^Original: /u).getAttribute("src")) ??
@@ -2170,7 +2168,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           name: "Fragmentos extraídos",
         });
         const located = fragments.getByRole("button", {
-          name: new RegExp("p\\. 1 · región marcada.*" + words.join(" ")),
+          name: new RegExp("página 1, región marcada[^]*" + words.join(" ")),
         });
         await located.waitFor();
         await located.click();
@@ -2270,7 +2268,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           await panel.waitFor();
           const panelText = await panel.innerText();
           assert.match(panelText, /Propuesto, pendiente de revisión/u);
-          assert.match(panelText, /decision \d+ %/u);
+          assert.match(panelText, /Decisión \d+ %/u);
           assert.ok(panelText.includes(classifier.model), panelText);
           // The label's passage is a verbatim quote from the uploaded file.
           const quote = await panel.locator("q").first().innerText();
@@ -2418,13 +2416,17 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "/admin/team?vaultId=" +
             encodeURIComponent(fixture.vaultId),
         );
-        const row = adminPage
-          .getByRole("region", { name: "Agentes" })
-          .locator("li.row", { hasText: label });
+        const agents = adminPage.getByRole("region", { name: "Agentes" });
+        const row = agents.locator("tbody.item", { hasText: label });
         await row.waitFor();
         await row.getByRole("button", { name: "Revocar agente" }).click();
         await row.getByRole("button", { name: "Sí, revocar" }).click();
-        await row.getByText("Revocado", { exact: true }).waitFor();
+        // It leaves the active agents and is named among the ended ones.
+        await agents
+          .locator(".ended summary", { hasText: label })
+          .getByText(/revocado/u)
+          .waitFor();
+        assert.equal(await row.count(), 0);
 
         // The same token is refused on every channel it reached before.
         const refused = async (pathname, init = {}) => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { roleLabel } from "../../lib/labels";
-import { Icon } from "./icon";
+import { Icon } from "./icons";
 
 export type Account = { email: string; roles: string[] };
 
