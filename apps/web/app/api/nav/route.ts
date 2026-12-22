@@ -19,13 +19,65 @@ type Home = {
   }>;
 };
 
+type Team = {
+  vaultMemberships?: Array<{
+    vault_id: string;
+    display_name: string;
+    enabled: boolean;
+  }>;
+};
+type Audit = {
+  events: Array<{
+    actor_id: string | null;
+    principal_id: string | null;
+    created_at: string;
+  }>;
+};
+
+const HOUR = 3_600_000;
+const AUDIT_LIMIT = 500;
+
+/** Recorded actions per hour over the last day, oldest hour first. */
+async function lastDay() {
+  const audit = await akpOptional<Audit>(
+    `/v1/audit-events?limit=${AUDIT_LIMIT}`,
+  );
+  if (!audit) return null;
+  const now = Date.now();
+  const hours = Array.from({ length: 24 }, () => 0);
+  const actors = new Set<string>();
+  let total = 0;
+  for (const event of audit.events) {
+    const age = Math.floor((now - Date.parse(event.created_at)) / HOUR);
+    if (!(age >= 0 && age < 24)) continue;
+    hours[23 - age]! += 1;
+    total += 1;
+    const actor = event.principal_id ?? event.actor_id;
+    if (actor) actors.add(actor);
+  }
+  // The page of events may end inside the day: the count is then a minimum.
+  return {
+    hours,
+    total,
+    atLeast: total === AUDIT_LIMIT,
+    actors: actors.size,
+    endsAt: new Date(now).toISOString(),
+  };
+}
+
 /** What the sidebar shows besides links: only what this account may read. */
-export async function GET() {
-  const [me, all, home, registry] = await Promise.all([
+export async function GET(request: Request) {
+  if (new URL(request.url).searchParams.get("parte") === "actividad")
+    return NextResponse.json(
+      { activity: await lastDay() },
+      { headers: { "cache-control": "no-store" } },
+    );
+  const [me, all, home, registry, team] = await Promise.all([
     akpOptional<OperatorMe>("/v1/operator/me"),
     akpOptional<{ reviews: Review[] }>("/v1/reviews"),
     akpOptional<Home>("/v1/operator/workspace-home"),
     akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+    akpOptional<Team>("/v1/operator/team"),
   ]);
   const reviews = all?.reviews ?? [];
   const counts = { pendientes: 0, devueltas: 0, procesadas: 0 };
@@ -40,6 +92,10 @@ export async function GET() {
     (registry?.vaults ?? []).slice(0, 5).map(async ({ id, name }) => ({
       id,
       name,
+      // Only an administrator may read who has access.
+      people: (team?.vaultMemberships ?? [])
+        .filter((member) => member.vault_id === id && member.enabled)
+        .map((member) => member.display_name),
       documents:
         (
           await akpOptional<{ total?: number }>(

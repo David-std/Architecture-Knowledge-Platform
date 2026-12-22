@@ -13,7 +13,12 @@ import { Status } from "./ui";
 type NavData = {
   account: Account | null;
   reviews: Record<ReviewGroup, number>;
-  bases: Array<{ id: string; name: string; documents: number | null }>;
+  bases: Array<{
+    id: string;
+    name: string;
+    documents: number | null;
+    people: string[];
+  }>;
   nextReview: {
     id: string;
     title: string;
@@ -67,6 +72,107 @@ export function useNavData(pathname: string): NavData | null {
     };
   }, [pathname]);
   return data;
+}
+
+/** The base the person is in, or their first one, with who shares it. */
+function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
+  const base =
+    data.bases.find((item) => pathname.endsWith(item.id)) ?? data.bases[0];
+  if (!base) return null;
+  return (
+    <Link className="side-cover" href={`/knowledge-bases/${base.id}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- same-origin illustration the operator can replace */}
+      <img src="/api/artwork" alt="" />
+      <span className="side-cover-text">
+        <strong>{base.name}</strong>
+        <small>
+          {base.documents === null
+            ? "Base de conocimiento"
+            : `${base.documents} ${base.documents === 1 ? "documento" : "documentos"}`}
+        </small>
+      </span>
+      {base.people.length ? (
+        <span className="side-members">
+          <span className="visually-hidden">
+            Con acceso: {base.people.join(", ")}
+          </span>
+          {base.people.slice(0, 3).map((name, index) => (
+            <span key={index} aria-hidden="true" title={name}>
+              {name.slice(0, 1).toUpperCase()}
+            </span>
+          ))}
+          {base.people.length > 3 ? (
+            <span aria-hidden="true">+{base.people.length - 3}</span>
+          ) : null}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
+type Activity = {
+  hours: number[];
+  total: number;
+  atLeast: boolean;
+  actors: number;
+  endsAt: string;
+};
+
+/** The last day of recorded actions, hour by hour, for administrators. */
+function DayChart() {
+  const [activity, setActivity] = useState<Activity | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/nav?parte=actividad")
+      .then((response) =>
+        response.ok && !response.redirected ? response.json() : null,
+      )
+      .then((body: { activity: Activity | null } | null) => {
+        if (active) setActivity(body?.activity ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!activity) return null;
+  const top = Math.max(...activity.hours, 1);
+  const end = new Date(activity.endsAt).getUTCHours();
+  const hourAt = (index: number) =>
+    String((end - 23 + index + 24) % 24).padStart(2, "0");
+  const actions = `${activity.atLeast ? "Al menos " : ""}${activity.total} ${activity.total === 1 ? "acción" : "acciones"}`;
+  const who = `${activity.actors} ${activity.actors === 1 ? "autor" : "autores"}`;
+  return (
+    <Link
+      className="side-day"
+      href="/admin/audit"
+      aria-label={`Últimas 24 horas: ${actions}, ${who}. Abrir la auditoría`}
+    >
+      <span className="side-day-head">
+        <span>Últimas 24 horas</span>
+        <small>hora UTC</small>
+      </span>
+      <span className="side-bars" aria-hidden="true">
+        {activity.hours.map((value, index) => (
+          <span
+            key={index}
+            className={value ? "" : "is-empty"}
+            style={{ height: value ? `${10 + (value / top) * 90}%` : "3px" }}
+            title={`${hourAt(index)}:00, ${value}`}
+          />
+        ))}
+      </span>
+      <span className="side-hours" aria-hidden="true">
+        {[0, 6, 12, 18, 23].map((index) => (
+          <span key={index}>{hourAt(index)}</span>
+        ))}
+      </span>
+      <span className="side-day-foot">
+        <span>{actions}</span>
+        <span>{who}</span>
+      </span>
+    </Link>
+  );
 }
 
 type Child = { href: string; label: string; count: number | null };
@@ -201,6 +307,8 @@ export function Sidebar({
         </Link>
       </div>
 
+      {!admin && data ? <BaseCover pathname={pathname} data={data} /> : null}
+
       <Link
         className="side-search"
         href="/search"
@@ -275,6 +383,7 @@ export function Sidebar({
       </nav>
 
       <div className="side-bottom">
+        {admin ? <DayChart /> : null}
         {!admin && data ? <NextCard pathname={pathname} data={data} /> : null}
         {admin ? null : (
           <Link className="side-link" href="/admin/team">

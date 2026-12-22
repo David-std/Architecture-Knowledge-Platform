@@ -7,19 +7,20 @@ p.section-body {
 /* Review: the proposed text on its own sheet, the decision in the margin. */
 .review-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 316px;
+  grid-template-columns: minmax(0, 1fr) 336px;
   grid-template-areas:
     "change decision"
     "more decision";
   grid-template-rows: auto 1fr;
-  gap: 0 32px;
+  gap: 0 44px;
   align-items: start;
+  margin-top: var(--space-5);
 }
 .review-change {
   grid-area: change;
 }
 .sheet {
-  padding: 26px clamp(18px, 3vw, 40px) 18px;
+  padding: 26px 28px 20px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
@@ -41,8 +42,9 @@ p.section-body {
 }
 .review-decision {
   grid-area: decision;
-  padding-left: 28px;
-  border-left: 1px solid var(--border);
+  padding: 26px 24px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
   scroll-margin-top: 72px;
 }
 .review-decision.is-open {
@@ -53,12 +55,46 @@ p.section-body {
 }
 .review-decision h2 {
   margin: 0;
+  font-size: 1rem;
 }
 .review-decision p {
   margin: var(--space-2) 0 0;
 }
 .review-more {
   grid-area: more;
+}
+.review-decision .review-checks li,
+.review-decision .review-form,
+.review-decision .review-rule {
+  border-color: var(--border-hover);
+}
+.review-decision .section-head {
+  padding-bottom: 0;
+  border: 0;
+}
+.review-decision .section + .section {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-hover);
+}
+.review-decision .section-body,
+.review-decision .side-facts {
+  margin-top: 0;
+  padding-top: 14px;
+}
+.review-others {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hover);
+  font-size: var(--type-small);
+}
+.review-layout .section {
+  margin-top: 44px;
+}
+.review-layout .section-head h2,
+.home .session-part > h2,
+.home div > section:not(.lead) > h2:not(.quiet-title) {
+  font-size: 1rem;
+  font-weight: 650;
 }
 .review-progress {
   font-weight: 600;
@@ -103,9 +139,9 @@ p.section-body {
 }
 .review-form {
   display: grid;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
-  padding-top: var(--space-3);
+  gap: 10px;
+  margin: 18px 0;
+  padding-top: 18px;
   border-top: 1px solid var(--border);
 }
 .review-form p,
@@ -132,13 +168,13 @@ p.section-body {
 }
 .proposal-text h3 {
   margin: 0 0 var(--space-3);
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 1.1875rem;
+  font-weight: 650;
+  letter-spacing: -0.016em;
 }
 .proposal-text h4 {
   margin: var(--space-5) 0 var(--space-2);
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 .proposal-text h5 {
   margin: var(--space-4) 0 var(--space-2);
@@ -233,9 +269,6 @@ p.section-body {
   }
   .review-decision {
     margin-top: var(--space-5);
-    padding: var(--space-5) 0 0;
-    border-top: 1px solid var(--border);
-    border-left: 0;
   }
   .review-decision.is-open {
     position: static;
@@ -307,13 +340,15 @@ p.section-body {
   font-size: 0.875rem;
 }
 .session-part {
-  margin-top: 36px;
+  margin-top: 44px;
 }
 .home .session-part > h2,
-.home div > section > h2:not(.quiet-title) {
-  margin-bottom: 10px;
+.home div > section:not(.lead) > h2:not(.quiet-title) {
+  margin-bottom: 12px;
 }
-.home .quiet-title {
+.home div > section > .quiet-title {
+  font-size: var(--type-small);
+  font-weight: 500;
   margin-bottom: var(--space-3);
 }
 .home.session,
@@ -339,9 +374,10 @@ p.section-body {
   margin: 6px 0 var(--space-4);
 }
 h3.handoff-summary {
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.022em;
+  margin: 14px 0 18px;
+  font-size: 1.1875rem;
+  font-weight: 650;
+  letter-spacing: -0.016em;
 }
 p.handoff-summary {
   margin-bottom: var(--space-2);
@@ -362,7 +398,7 @@ p.handoff-summary {
   margin: 0;
 }
 .handoff-lists ul {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -371,18 +407,18 @@ p.handoff-summary {
 }
 .handoff-foot {
   max-width: none;
-  margin: var(--space-4) 0 0;
+  margin: 22px 0 0;
   color: var(--text-muted);
   font-size: var(--type-small);
 }
 .session-scopes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: var(--space-5) var(--space-6);
-  margin-top: 28px;
+  gap: var(--space-5) 44px;
+  margin-top: 44px;
 }
-.home .session-scopes h2 {
-  margin-bottom: 6px;
+.home .session-scopes section > h2 {
+  margin-bottom: 12px;
   font-size: var(--type-row);
 }
 .session-scopes p,
@@ -411,8 +447,8 @@ p.handoff-summary {
 }
 .findings li {
   display: grid;
-  gap: 2px var(--space-5);
-  padding: 9px 0;
+  gap: 3px var(--space-5);
+  padding: 14px 0;
 }
 .findings li + li {
   border-top: 1px solid var(--border);
@@ -443,7 +479,7 @@ p.handoff-summary {
   display: grid;
   grid-template-columns: 132px minmax(0, 210px) minmax(0, 1fr);
   gap: 0 var(--space-5);
-  padding: 7px 0;
+  padding: 10px 0;
 }
 .activity li + li {
   border-top: 1px solid var(--border);
@@ -458,17 +494,25 @@ p.handoff-summary {
 .side-list,
 .side-people {
   display: grid;
-  gap: 14px;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 0.875rem;
 }
 .side-people {
-  gap: var(--space-2);
+  gap: 12px;
+}
+.side-people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
 .side-list li {
   display: grid;
+  gap: 3px;
   justify-items: start;
 }
 .side-list strong,
@@ -489,12 +533,29 @@ p.handoff-summary {
 }
 .side-note + ul,
 ul + .side-note {
-  margin-top: var(--space-3);
+  margin-top: 18px;
 }
 .home + .records {
-  margin-top: 32px;
+  margin-top: 44px;
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
+}
+/* In one column, who holds the work follows the handoff, before the log. The
+   side column has nothing to focus, so the reading order stays the same. */
+@media (max-width: 1180px) {
+  .session > div {
+    display: contents;
+  }
+  .session > div > * {
+    order: 2;
+    margin-top: 0;
+  }
+  .session > div > section:first-child {
+    order: 0;
+  }
+  .session > .home-side {
+    order: 1;
+  }
 }
 @media (max-width: 640px) {
   .activity li {
@@ -631,7 +692,7 @@ ul + .side-note {
 .alternatives > article {
   display: flex;
   flex-direction: column;
-  padding: var(--space-4) 18px;
+  padding: 20px 22px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -699,6 +760,14 @@ ul + .side-note {
   gap: var(--space-2);
 }
 
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .split-view .work-form.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split-view .work-form.is-split > .is-second {
+    grid-column: 1;
+  }
+}
 @media (max-width: 1000px) {
   .split .split-view.is-form {
     display: block;
@@ -769,7 +838,7 @@ td .cell-note,
   font-size: var(--type-small);
 }
 .side-facts dd {
-  margin: 0 0 var(--space-3);
+  margin: 4px 0 18px;
 }
 
 /* First steps */
@@ -778,12 +847,17 @@ td .cell-note,
   padding: 0;
   list-style: none;
 }
+@media (min-width: 641px) {
+  .home td {
+    padding-block: 14px;
+  }
+}
 .steps li {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 90px 160px;
   gap: 14px;
   align-items: center;
-  padding: 11px 0;
+  padding: 15px 0;
 }
 .step-text {
   display: grid;
@@ -825,8 +899,11 @@ td .cell-note,
 .glossary dt {
   font-weight: 600;
 }
+.glossary dt:not(:first-child) {
+  margin-top: 14px;
+}
 .glossary dd {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   color: var(--text-secondary);
 }
 @media (max-width: 640px) {
@@ -850,10 +927,81 @@ td .cell-note,
 }
 
 /* Sign in: a bare page with one task. */
+.shell-auth {
+  display: grid;
+  background: var(--panel);
+}
+.shell-auth > #main-content {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  outline: none;
+}
 .sign-in {
-  width: min(400px, 100%);
-  margin: 0 auto;
-  padding: clamp(32px, 14vh, 140px) var(--space-4) var(--space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  width: min(1120px, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+}
+.sign-in-art {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 0;
+  padding: 44px 40px 32px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.sign-in-art > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-height: 420px;
+}
+.sign-in-art span {
+  flex: 1;
+  border-radius: 10px;
+  background-image: url("/api/artwork");
+  background-size: 620% 100%;
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow-md);
+}
+.sign-in-art figcaption {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.sign-in-panel {
+  width: min(420px, 100%);
+  margin: auto;
+  padding: 44px 32px;
+}
+@media (max-width: 860px) {
+  .sign-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sign-in-art {
+    gap: 0;
+    padding: 18px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sign-in-art > div {
+    min-height: 0;
+    height: 120px;
+    gap: 8px;
+  }
+  .sign-in-art figcaption {
+    display: none;
+  }
+  .sign-in-panel {
+    padding: 28px 20px;
+  }
 }
 .sign-in-brand {
   display: flex;

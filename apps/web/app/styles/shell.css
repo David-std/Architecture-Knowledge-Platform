@@ -67,6 +67,106 @@
   border-color: var(--border-strong);
   color: var(--text);
 }
+.side-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding: 0 2px;
+  border-radius: 14px;
+  color: var(--text);
+}
+.side-cover:hover {
+  color: var(--text);
+}
+.side-cover img {
+  grid-column: 1 / -1;
+  width: calc(100% + 4px);
+  height: 104px;
+  margin: 0 -2px;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+.side-cover-text {
+  display: grid;
+  padding-left: 6px;
+  line-height: 1.35;
+}
+.side-cover-text strong {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.side-cover-text small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.side-members {
+  display: flex;
+  padding-right: 4px;
+}
+.side-members > span:not(.visually-hidden) {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  margin-left: -7px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: #7a4a2c;
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+.side-members > span:nth-child(3) {
+  background: #5f5330;
+}
+.side-members > span:nth-child(4) {
+  background: #8a3a22;
+}
+.side-day {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+.side-day:hover {
+  background: rgba(35, 31, 27, 0.05);
+  color: var(--text);
+}
+.side-day-head,
+.side-hours,
+.side-day-foot {
+  display: flex;
+  justify-content: space-between;
+}
+.side-day-head small,
+.side-hours {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+.side-hours {
+  font-variant-numeric: tabular-nums;
+}
+.side-bars {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 3px;
+  align-items: end;
+  height: 48px;
+}
+.side-bars > span {
+  border-radius: 2px;
+  background: var(--accent);
+}
+.side-bars > .is-empty {
+  background: var(--border-hover);
+}
 .side-search,
 .side-ask {
   display: flex;
@@ -462,9 +562,22 @@
   }
 }
 
-/* On short windows the destinations matter more than the reminder. */
-@media (max-height: 800px) {
+/* On short windows the destinations matter more than cover and reminders. */
+@media (max-height: 960px) {
   .side-card {
+    display: none;
+  }
+}
+@media (max-height: 860px) {
+  .side-day {
+    display: none;
+  }
+  .side-cover img {
+    height: 72px;
+  }
+}
+@media (max-height: 760px) {
+  .side-cover img {
     display: none;
   }
 }
