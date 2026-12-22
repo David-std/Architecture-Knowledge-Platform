@@ -1245,7 +1245,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
   await runScheduledLintIfDue(process.env.AKP_LINT_RUN_ONCE === "true");
   if (!drain) await runProviderSyncIfDue(true);
   if (drain) {
-    return drainToQuiescence({
+    const summary = await drainToQuiescence({
       db,
       consumerName: eventWorker.consumerName,
       workerId,
@@ -1258,6 +1258,11 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
         await runClaimedAssuranceRun(db, run, `${workerId}:assurance`);
       },
     });
+    // Screening and kind proposals normally run on idle ticks, which a drain
+    // never reaches; an operator or a test can ask for one pass after it.
+    if (process.env.AKP_SOURCE_ANALYSIS_RUN_ONCE === "true")
+      await runSourceAnalysisIfDue();
+    return summary;
   }
   for (;;) {
     const eventHandled = await eventWorker.runOnce();
