@@ -298,6 +298,14 @@ jobs:
           --vault-path test/fixtures/vault
           --space-id 00000000-0000-0000-0000-000000000003
           --read-only
+      - name: Grant the provisioned token access to the imported vault
+        shell: bash
+        run: |
+          set -euo pipefail
+          query() { docker compose exec -T postgres psql -U akp -d akp -Atq -v ON_ERROR_STOP=1 -c "$1"; }
+          user_id=$(query "select user_id from api_tokens where revoked_at is null order by created_at desc limit 1")
+          vault_id=$(query "select id from vaults order by created_at desc limit 1")
+          pnpm akp-operator vault grant-access --user-id "$user_id" --vault-id "$vault_id" --role ADMIN
       - run: pnpm verify:runtime
       - name: Run operator doctor diagnostics
         shell: bash

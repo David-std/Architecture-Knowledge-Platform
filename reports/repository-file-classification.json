@@ -3132,6 +3132,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/123_validate_password_hash_format.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
