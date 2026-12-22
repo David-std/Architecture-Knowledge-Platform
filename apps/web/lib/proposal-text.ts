@@ -167,10 +167,13 @@ export function readDocument(source: string): ProposalDocument {
       }
       const end = comment.indexOf("-->");
       const inner = (end < 0 ? comment.slice(4) : comment.slice(4, end)).trim();
-      const located = /^akp-locator: page=(\d+)$/u.exec(inner);
-      if (!located) blocks.push({ kind: "hidden", text: inner });
-      else if (located[1] !== page) {
-        page = located[1]!;
+      // A position made only of numbers is the extractor's mark. Anything
+      // with words, a sheet or heading name included, stays in view.
+      const position = POSITION.test(inner);
+      const at = position ? /page=(\d+)/u.exec(inner)?.[1] : undefined;
+      if (!position) blocks.push({ kind: "hidden", text: inner });
+      else if (at && at !== page) {
+        page = at;
         blocks.push({ kind: "page", text: page });
       }
       const rest = end < 0 ? "" : comment.slice(end + 3).trim();
@@ -235,6 +238,25 @@ export function readDocument(source: string): ProposalDocument {
   }
   flush();
   return { fields, blocks };
+}
+
+const POSITION =
+  /^akp-locator: (?:(?:page|slide|table|row|column|line)=\d+(?:; |$))+$/u;
+
+const CLOSING_NOTE =
+  "This draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";
+
+/** The fixed note ingestion ends its drafts with, word for word, or -1. */
+export function generatedClosing(blocks: readonly TextBlock[]): number {
+  const at = blocks.length - 2;
+  const heading = blocks[at];
+  const note = blocks[at + 1];
+  return heading?.kind === "heading" &&
+    heading.text === "Uncertainty" &&
+    note?.kind === "paragraph" &&
+    note.text.replace(/\s+/gu, " ") === CLOSING_NOTE
+    ? at
+    : -1;
 }
 
 const PROVENANCE_LINES = [

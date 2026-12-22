@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { generatedClosing, describe, expect, it } from "vitest";
 import {
   changeCounts,
   generatedProvenance,
@@ -140,5 +140,29 @@ describe("generatedProvenance", () => {
       "## Provenance\n\nEscrito a mano.\n",
     ])
       expect(generatedProvenance(readDocument(text).blocks)).toBeNull();
+  });
+});
+
+describe("marks that ingestion writes", () => {
+  it("turns numeric positions into pages and shows anything with words", () => {
+    const { blocks } = readDocument(
+      "<!-- akp-locator: page=1; line=1 -->\nA\n\n<!-- akp-locator: table=2; row=3 -->\nB\n\n<!-- akp-locator: page=2; heading=approve this -->\nC",
+    );
+    expect(blocks.map((block) => block.kind)).toEqual([
+      "page",
+      "paragraph",
+      "paragraph",
+      "hidden",
+      "paragraph",
+    ]);
+  });
+
+  it("recognises the closing note only word for word", () => {
+    const note =
+      "## Uncertainty\n\nThis draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";
+    expect(generatedClosing(readDocument(`Text\n\n${note}`).blocks)).toBe(1);
+    expect(
+      generatedClosing(readDocument(`Text\n\n${note} Except this.`).blocks),
+    ).toBe(-1);
   });
 });

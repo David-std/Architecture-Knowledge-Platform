@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import {
   changeCounts,
+  generatedClosing,
   generatedProvenance,
   inlineParts,
   newDocumentText,
@@ -84,7 +85,11 @@ function Blocks({ blocks }: { blocks: TextBlock[] }) {
 function NewDocument({ blocks }: { blocks: TextBlock[] }) {
   const system = generatedProvenance(blocks);
   const before = system ? blocks.slice(0, system.from) : [];
-  const text = system ? blocks.slice(system.to) : blocks;
+  const closing = generatedClosing(blocks);
+  const text = blocks.slice(
+    system ? system.to : 0,
+    closing < 0 ? undefined : closing,
+  );
   const rest = text.slice(BLOCKS_AT_FIRST);
   return (
     <div className="proposal-text">
@@ -102,6 +107,12 @@ function NewDocument({ blocks }: { blocks: TextBlock[] }) {
           <Blocks blocks={rest} />
         </details>
       ) : null}
+      {closing < 0 ? null : (
+        <p className="muted">
+          AKP cierra el documento con una nota fija, en inglés: conserva el
+          texto leído y su origen, y no lo da por comprobado.
+        </p>
+      )}
       {blocks.length ? null : <p>El documento no tiene texto.</p>}
     </div>
   );

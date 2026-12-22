@@ -641,6 +641,10 @@
   .side-card {
     display: none;
   }
+  .side-pin {
+    gap: 3px;
+    padding: 5px 10px 6px 12px;
+  }
 }
 @media (max-height: 890px) {
   .side-pin-foot,
