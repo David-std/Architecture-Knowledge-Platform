@@ -583,7 +583,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
           <Section
             id="graph-start"
             title="Elige por dónde empezar"
-            description="Busca un documento o un elemento de código y verás con qué está relacionado."
+            help="Busca un documento o un elemento de código y verás con qué está relacionado."
           >
             <div className="section-body">
               <label className="graph-search">

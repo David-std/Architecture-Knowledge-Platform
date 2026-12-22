@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  localModelValue,
   errorCode,
   isSuccessCode,
   modelRoleFromForm,
@@ -13,14 +14,16 @@ const form = (values: Record<string, string>) => {
 };
 
 describe("modelRoleFromForm", () => {
-  it("builds a pinned local model and accepts an Ollama-style digest", () => {
+  it("builds a pinned local model and keeps the parts of the chosen option", () => {
     expect(
       modelRoleFromForm(
         form({
           providerKind: "OLLAMA_LOCAL",
-          model: "qwen2.5:7b",
-          modelDigest: `sha256:${"a".repeat(64)}`,
-          baseUrl: "http://127.0.0.1:11439",
+          localModel: localModelValue({
+            model: "qwen2.5:7b",
+            modelDigest: "a".repeat(64),
+            baseUrl: "http://127.0.0.1:11439",
+          }),
           timeoutSeconds: "120",
         }),
       ),

@@ -1,11 +1,12 @@
 "use client";
 
+import { Brand } from "./components/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { parentForPath } from "../lib/navigation";
 import { Icon } from "./components/icons";
-import { Mark, Sidebar, useNavData } from "./components/sidebar";
+import { Sidebar, useNavData } from "./components/sidebar";
 
 export function OperatorShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -51,8 +52,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
 
       <header className="shell-topbar">
         <Link className="side-brand" href="/" aria-label="AKP, ir al inicio">
-          <Mark size={24} />
-          AKP
+          <Brand />
         </Link>
         <Link className="button" href="/search">
           <Icon name="search" />

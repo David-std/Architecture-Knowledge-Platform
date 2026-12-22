@@ -60,3 +60,9 @@ export function dayLabel(value: string): string {
       : "";
   return `${Number(match[3])} ${month.slice(0, 3)} ${match[1]}${clock}`;
 }
+
+/** A chosen day as it is sent: itself, or the instant it starts or ends. */
+export function instant(value: string, time?: "start" | "end"): string {
+  if (!time || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return value;
+  return `${value}T${time === "start" ? "00:00:00" : "23:59:59"}Z`;
+}

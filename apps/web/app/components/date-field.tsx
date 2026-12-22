@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   addDays,
   addMonths,
   dayLabel,
+  instant,
   MONTHS,
   monthWeeks,
 } from "../../lib/calendar";
@@ -38,23 +39,32 @@ const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}/u.test(value);
 export function DateField({
   label,
   empty,
-  max,
+  max = "9999-12-31",
+  min = "0001-01-01",
+  time,
   name,
   defaultValue = "",
+  help,
   onChange,
 }: {
   label: string;
   /** What no date means here: "Hoy", "Ahora". */
   empty: string;
-  max: string;
+  max?: string;
+  min?: string;
+  /** For values that are an instant: the UTC time sent with the day. */
+  time?: "start" | "end";
   /** Sends the value with the form it is in. */
   name?: string;
   defaultValue?: string;
+  help?: ReactNode;
   onChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
-  const [day, setDay] = useState(max);
+  const today = new Date().toISOString().slice(0, 10);
+  const within = (next: string) => (next > max ? max : next < min ? min : next);
+  const [day, setDay] = useState(() => within(today));
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const monthId = useId();
@@ -73,7 +83,7 @@ export function DateField({
   }, [open]);
 
   const focusDay = (next: string) => {
-    const allowed = next > max ? max : next;
+    const allowed = within(next);
     setDay(allowed);
     requestAnimationFrame(() =>
       rootRef.current
@@ -100,7 +110,9 @@ export function DateField({
         buttonRef.current?.focus();
       }}
     >
-      {name ? <input type="hidden" name={name} value={value} /> : null}
+      {name ? (
+        <input type="hidden" name={name} value={instant(value, time)} />
+      ) : null}
       <button
         type="button"
         className="field-control"
@@ -109,7 +121,7 @@ export function DateField({
         aria-expanded={open}
         onClick={() => {
           setOpen(!open);
-          if (!open) focusDay(isDay(value) ? value.slice(0, 10) : max);
+          if (!open) focusDay(isDay(value) ? value.slice(0, 10) : today);
         }}
       >
         {/* The space keeps the two words apart when they are read aloud. */}
@@ -117,6 +129,7 @@ export function DateField({
         <span>{value ? dayLabel(value) : empty}</span>
         <Icon name="calendar" size={16} />
       </button>
+      {help}
       {open ? (
         <div
           className="calendar"
@@ -127,7 +140,8 @@ export function DateField({
             <button
               type="button"
               aria-label="Mes anterior"
-              onClick={() => setDay(addMonths(day, -1))}
+              disabled={day.slice(0, 7) <= min.slice(0, 7)}
+              onClick={() => setDay(within(addMonths(day, -1)))}
             >
               <Icon name="previous" size={16} />
             </button>
@@ -138,10 +152,7 @@ export function DateField({
               type="button"
               aria-label="Mes siguiente"
               disabled={day.slice(0, 7) >= max.slice(0, 7)}
-              onClick={() => {
-                const next = addMonths(day, 1);
-                setDay(next > max ? max : next);
-              }}
+              onClick={() => setDay(within(addMonths(day, 1)))}
             >
               <Icon name="next" size={16} />
             </button>
@@ -174,7 +185,7 @@ export function DateField({
                           type="button"
                           data-day={cell}
                           tabIndex={cell === day ? 0 : -1}
-                          disabled={cell > max}
+                          disabled={cell > max || cell < min}
                           aria-label={dayLabel(cell)}
                           aria-pressed={cell === value.slice(0, 10)}
                           onClick={() => choose(cell)}

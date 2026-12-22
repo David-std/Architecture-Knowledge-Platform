@@ -1,3 +1,4 @@
+import { Field } from "../../components/field";
 import { RawData } from "../../components/raw-data";
 import { Fragment } from "react";
 import Link from "next/link";
@@ -194,7 +195,7 @@ export default async function AuditPage({
     <main className="admin-page">
       <PageHeader
         title="Auditoría"
-        description="Quién hizo qué y cuándo, empezando por lo más reciente. Este registro no se puede editar desde la consola."
+        help="Quién hizo qué y cuándo, empezando por lo más reciente. Este registro no se puede editar desde la consola."
       />
       {!result ? (
         <Empty>
@@ -203,8 +204,7 @@ export default async function AuditPage({
       ) : (
         <div className="section audit">
           <form method="get" className="audit-filter">
-            <label>
-              Qué se hizo
+            <Field label="Qué se hizo">
               <select name="action" defaultValue={action}>
                 <option value="">Cualquier acción</option>
                 {withCurrent(AUDIT_ACTIONS, action, auditAction(action)).map(
@@ -215,9 +215,8 @@ export default async function AuditPage({
                   ),
                 )}
               </select>
-            </label>
-            <label>
-              Sobre qué
+            </Field>
+            <Field label="Sobre qué">
               <select name="resourceType" defaultValue={resourceType}>
                 <option value="">Todo</option>
                 {withCurrent(AUDIT_RESOURCES, resourceType, resourceType).map(
@@ -228,7 +227,7 @@ export default async function AuditPage({
                   ),
                 )}
               </select>
-            </label>
+            </Field>
             <button type="submit">Filtrar</button>
             {filtered || page ? (
               <Link href="/admin/audit">

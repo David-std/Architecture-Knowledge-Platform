@@ -52,7 +52,7 @@ h4 {
 h1 {
   margin: 0;
   font-size: var(--type-title);
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: -0.028em;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -60,13 +60,13 @@ h1 {
 h2 {
   margin: var(--space-6) 0 var(--space-3);
   font-size: var(--type-section);
-  font-weight: 650;
+  font-weight: 500;
   letter-spacing: -0.012em;
 }
 h3 {
   margin: 0 0 var(--space-1);
   font-size: var(--type-row);
-  font-weight: 650;
+  font-weight: 500;
 }
 p {
   max-width: 70ch;
@@ -161,7 +161,7 @@ pre {
   align-items: center;
   min-height: 24px;
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .section-body {
   padding-top: var(--space-4);
@@ -232,7 +232,7 @@ pre {
   gap: 2px 10px;
   margin: 0;
   font-size: var(--type-row);
-  font-weight: 650;
+  font-weight: 550;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -294,7 +294,7 @@ pre {
   gap: 6px;
   color: var(--text-secondary);
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .status svg {
@@ -323,7 +323,7 @@ pre {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
 }
@@ -376,7 +376,7 @@ pre {
 }
 .notice-text > strong {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 550;
 }
 .notice p {
   margin: 0;
@@ -413,7 +413,7 @@ details > summary {
   min-height: 32px;
   color: var(--text-secondary);
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
   list-style: none;
   cursor: pointer;
 }
@@ -657,7 +657,7 @@ button,
   color: var(--text);
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
 }
@@ -681,7 +681,7 @@ button:disabled {
   background: var(--primary);
   color: #ffffff;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 550;
 }
 .button-primary:hover {
   border-color: var(--primary-hover);
@@ -746,7 +746,7 @@ label {
   gap: 6px;
   color: var(--text-secondary);
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 label:has(> input[type="checkbox"]),
 label:has(> input[type="radio"]) {
@@ -885,7 +885,7 @@ select:hover {
     background: var(--fill);
   }
   option:checked {
-    font-weight: 650;
+    font-weight: 550;
   }
   option:disabled {
     color: var(--text-muted);
@@ -935,7 +935,7 @@ label:has(> .field-name) > select {
   padding-left: 0;
   border: 0;
   background-color: transparent;
-  font-weight: 600;
+  font-weight: 500;
 }
 label:has(> .field-name) > select:focus-visible {
   outline: none;
@@ -998,7 +998,7 @@ input[type="radio"]:checked::after {
 .field-control {
   justify-content: flex-start;
   gap: 8px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
 }
 .field-control svg {
@@ -1093,7 +1093,7 @@ input[type="radio"]:checked::after {
   box-shadow: var(--shadow-md);
   color: #ffffff;
   font-size: var(--type-small);
-  font-weight: 550;
+  font-weight: 500;
 }
 .field-problem:empty {
   padding: 0;
@@ -1153,7 +1153,7 @@ fieldset {
 legend {
   padding: 0;
   font-size: var(--type-row);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 /* Tables: open, ruled, never boxed */
@@ -1258,4 +1258,208 @@ td:last-child {
       background-color 0.12s ease,
       border-color 0.12s ease;
   }
+}
+
+/* Emphasis inside a sentence: enough to find it, never as strong as a title. */
+strong {
+  font-weight: 550;
+}
+.with-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-help > h1,
+.with-help > h2 {
+  margin: 0;
+}
+.help {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+.help-mark {
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-hover);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 550;
+  cursor: help;
+  /* The mark looks small; its 24 px target does not. */
+  scale: 0.84;
+}
+.help-mark:hover,
+.help-mark:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.help-bubble {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.field-label > small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+/* Several short answers, one by one. */
+.list-field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.list-field ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list-field li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.list-field li button {
+  flex: none;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+}
+.list-field-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.list-field-add {
+  position: relative;
+}
+.list-field .known-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  gap: 0;
+  padding: 6px;
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.list-field .known-list li {
+  padding: 8px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.list-field .known-list li:hover,
+.list-field .known-list li[aria-selected="true"] {
+  background: var(--fill);
+}
+.known-list small {
+  flex: none;
+  color: var(--text-muted);
+}
+.list-field-usual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.list-field-usual button {
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 11px 0 8px;
+  border-color: var(--border-hover);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+.list-field-usual button:hover {
+  border-color: var(--border-strong);
+  background: var(--fill);
+}
+.date-field > .field-control {
+  width: 100%;
+}
+.choice-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice-line legend {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+.choice-line label {
+  min-height: 40px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.choice-line label:has(:checked) {
+  border-color: var(--primary);
+}
+
+/* The name of the product: its modular letters and what this node is. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-tag {
+  padding: 1px 5px;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
 }

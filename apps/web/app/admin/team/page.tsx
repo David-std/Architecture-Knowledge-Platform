@@ -1,3 +1,4 @@
+import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
@@ -230,7 +231,7 @@ export default async function TeamAdminPage({
   if (!team) {
     return (
       <main className="admin-page">
-        <PageHeader title="Equipo" description={DESCRIPTION} />
+        <PageHeader title="Equipo" help={DESCRIPTION} />
         <Empty
           action={
             <Link className="button" href="/agents">
@@ -446,7 +447,7 @@ export default async function TeamAdminPage({
     <main className="admin-page">
       <PageHeader
         title="Equipo"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           selected ? (
             <BaseSwitcher
@@ -479,7 +480,7 @@ export default async function TeamAdminPage({
               Personas <Count of={members.length + withoutGrant.length} />
             </>
           }
-          description="Reducir el rol de una persona reduce también a sus agentes en la siguiente petición. Quitarle el acceso los revoca."
+          help="Reducir el rol de una persona reduce también a sus agentes en la siguiente petición. Quitarle el acceso los revoca."
         >
           {members.length || withoutGrant.length ? (
             <table className="data is-even">
@@ -603,7 +604,7 @@ export default async function TeamAdminPage({
             Agentes <Count of={working.length} />
           </>
         }
-        description="Un agente nunca puede hacer más que la persona que lo creó. Si esa persona pierde el acceso a la base, sus agentes quedan revocados."
+        help="Un agente nunca puede hacer más que la persona que lo creó. Si esa persona pierde el acceso a la base, sus agentes quedan revocados."
       >
         {working.length ? (
           <table className="data is-even">
@@ -650,7 +651,7 @@ export default async function TeamAdminPage({
             Otras credenciales <Count of={credentials.length} />
           </>
         }
-        description="Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra."
+        help="Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra."
       >
         {credentials.length ? (
           <table className="data is-even">
@@ -949,8 +950,7 @@ function AccessForms({
         <input type="hidden" name="vaultId" value={vault.id} />
         <input type="hidden" name="userId" value={member.user_id} />
         <input type="hidden" name="action" value="access" />
-        <label>
-          Rol nuevo
+        <Field label="Rol nuevo">
           <select
             name="role"
             defaultValue={member.role}
@@ -962,7 +962,7 @@ function AccessForms({
               </option>
             ))}
           </select>
-        </label>
+        </Field>
         <button type="submit">Aplicar rol</button>
         <p className="muted">
           Sustituye a los permisos actuales al momento

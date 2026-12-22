@@ -1,3 +1,4 @@
+import { Field } from "../components/field";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ export default async function IngestPage({
     <main>
       <PageHeader
         title="Añadir fuentes"
-        description="De cada archivo sale una propuesta. Nada se publica hasta que alguien la apruebe."
+        help="De cada archivo sale una propuesta. Nada se publica hasta que alguien la apruebe."
         actions={
           <Link className="button" href="/jobs">
             Ver el procesamiento
@@ -72,8 +73,7 @@ export default async function IngestPage({
             name="idempotencyKey"
             value={`web-ingest-${randomUUID()}`}
           />
-          <label>
-            Base de conocimiento
+          <Field label="Base de conocimiento">
             <select name="scope" required>
               <option value="">Elige una base</option>
               {vaults.map((vault) => (
@@ -82,7 +82,7 @@ export default async function IngestPage({
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
           <label>
             Ruta en el servidor
             <input

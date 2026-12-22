@@ -200,14 +200,31 @@ const integer = (form: FormData, name: string): number | undefined => {
 };
 
 /** Builds a model role choice from the provider-specific form. */
+/** A model installed on a local server, with the digest that pins it. */
+export interface LocalModel {
+  model: string;
+  modelDigest: string;
+  baseUrl?: string;
+}
+
+const DEFAULT_LOCAL_SERVER = "http://127.0.0.1:11434";
+
+/** One option's value: everything the choice needs, in one string. */
+export const localModelValue = ({ model, modelDigest, baseUrl }: LocalModel) =>
+  [baseUrl ?? DEFAULT_LOCAL_SERVER, modelDigest, model].join(" ");
+
+/** Back to its parts; the API checks each of them again. */
+export function localModelFrom(value: string): Required<LocalModel> {
+  const [baseUrl = "", modelDigest = "", ...model] = value.split(" ");
+  return { baseUrl, modelDigest, model: model.join(" ") };
+}
+
 export function modelRoleFromForm(form: FormData): ModelRoleSetting {
   if (text(form, "providerKind") === "OLLAMA_LOCAL") {
     const timeoutSeconds = integer(form, "timeoutSeconds");
     return {
       providerKind: "OLLAMA_LOCAL",
-      model: text(form, "model"),
-      modelDigest: text(form, "modelDigest").replace(/^sha256:/u, ""),
-      baseUrl: text(form, "baseUrl") || "http://127.0.0.1:11434",
+      ...localModelFrom(text(form, "localModel")),
       ...(timeoutSeconds ? { timeoutMs: timeoutSeconds * 1000 } : {}),
     };
   }

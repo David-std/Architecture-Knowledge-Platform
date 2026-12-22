@@ -187,7 +187,7 @@ export function ReviewDetails({
         <Section
           id="review-contradictions"
           title="Contradicciones"
-          description="Lo que propone choca con conocimiento que ya existe."
+          help="Lo que propone choca con conocimiento que ya existe."
         >
           <Rows>
             {contradictions.map((conflict, index) => (
@@ -243,7 +243,7 @@ export function ReviewDetails({
         <Section
           id="review-findings"
           title="Avisos de los controles de calidad"
-          description="Problemas abiertos sobre los documentos que cambian."
+          help="Problemas abiertos sobre los documentos que cambian."
         >
           <Rows>
             {findings.map((finding, index) => {
@@ -297,7 +297,7 @@ export function ReviewDetails({
         <Section
           id="review-probes"
           title="Preguntas de comprobación"
-          description="Lo que se comprobó automáticamente sobre el texto propuesto."
+          help="Lo que se comprobó automáticamente sobre el texto propuesto."
         >
           <Rows>
             {openProbes.map((probe, index) => (
@@ -343,7 +343,7 @@ export function ReviewDetails({
         <Section
           id="review-candidates"
           title="Afirmaciones extraídas"
-          description="Las que el compilador propone a partir de la fuente. Son un borrador."
+          help="Las que el compilador propone a partir de la fuente. Son un borrador."
         >
           <Rows>
             {candidates.map((candidate, index) => (
@@ -393,7 +393,7 @@ export function ReviewDetails({
         <Section
           id="review-existing"
           title="Conocimiento parecido que ya existe"
-          description="Se comparó con esto para no repetirlo."
+          help="Se comparó con esto para no repetirlo."
         >
           <Rows>
             {existingCandidates.map((candidate, index) => (
@@ -421,7 +421,7 @@ export function ReviewDetails({
         <Section
           id="review-affects"
           title="A qué afecta"
-          description="Lo que está vinculado a los documentos que cambian."
+          help="Lo que está vinculado a los documentos que cambian."
         >
           <Rows>
             {impactedIds.length ? (

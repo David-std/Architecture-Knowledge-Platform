@@ -214,8 +214,8 @@ export default async function JobPage({
 
       <Section
         id="job-technical"
-        title="Datos técnicos"
-        description="Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir."
+        title="Detalles técnicos"
+        help="Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir."
       >
         <div className="row-detail">
           <TechDetails

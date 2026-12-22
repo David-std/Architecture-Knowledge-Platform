@@ -2,24 +2,32 @@ import type { ReactNode } from "react";
 import { isReference } from "../../lib/facts";
 import { CopyValue } from "./copy-value";
 import { Drawer } from "./drawer";
+import { Help } from "./help";
 import { Icon, type IconName } from "./icons";
 
 /** The top of every page: what this is, its state and what can be done. */
 export function PageHeader({
   title,
   description,
+  help,
   state,
   actions,
 }: {
   title: ReactNode;
+  /** What is going on here now; never how to use the page. */
   description?: ReactNode;
+  /** What the page is for, behind the question mark. */
+  help?: ReactNode;
   state?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <header className="page-head">
       <div className="page-head-text">
-        <h1>{title}</h1>
+        <div className="with-help">
+          <h1>{title}</h1>
+          {help ? <Help about="qué es esta página">{help}</Help> : null}
+        </div>
         {description ? <p>{description}</p> : null}
         {state ? <div className="page-head-state">{state}</div> : null}
       </div>
@@ -32,19 +40,24 @@ export function Section({
   id,
   title,
   description,
+  help,
   action,
   children,
 }: {
   id: string;
   title: ReactNode;
   description?: ReactNode;
+  help?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="section" aria-labelledby={id}>
       <div className="section-head">
-        <h2 id={id}>{title}</h2>
+        <div className="with-help">
+          <h2 id={id}>{title}</h2>
+          {help ? <Help about="esta parte">{help}</Help> : null}
+        </div>
         {action}
         {description ? <p>{description}</p> : null}
       </div>
@@ -224,7 +237,7 @@ export function Facts({
  * Entries without a value are left out.
  */
 export function TechDetails({
-  summary = "Datos técnicos",
+  summary = "Detalles técnicos",
   items,
   children,
 }: {

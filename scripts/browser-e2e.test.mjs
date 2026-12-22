@@ -1285,6 +1285,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
 
         await adminPage.goto(ADMIN_WEB + "/author");
         await adminPage
+          .getByRole("button", { name: "Markdown", exact: true })
+          .click();
+        await adminPage
           .locator('select[name="vaultId"]')
           .selectOption(fixture.vaultId);
         await adminPage
@@ -1379,6 +1382,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
     let reviewId = "";
     await browserStep(t, "2 author save and submit", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/author");
+      await adminPage
+        .getByRole("button", { name: "Markdown", exact: true })
+        .click();
       await adminPage
         .locator('select[name="vaultId"]')
         .selectOption(fixture.vaultId);

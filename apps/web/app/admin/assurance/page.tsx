@@ -1,3 +1,4 @@
+import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
@@ -128,7 +129,7 @@ export default async function AssurancePage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Controles de calidad" description={DESCRIPTION} />
+        <PageHeader title="Controles de calidad" help={DESCRIPTION} />
         <Empty>{NO_BASES}</Empty>
       </main>
     );
@@ -259,7 +260,7 @@ export default async function AssurancePage({
     <main className="admin-page">
       <PageHeader
         title="Controles de calidad"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           <>
             <BaseSwitcher
@@ -307,8 +308,7 @@ export default async function AssurancePage({
             <summary>{filtered ? "Filtros aplicados" : "Filtrar"}</summary>
             <form method="get" className="filter-grid">
               <input type="hidden" name="vaultId" value={selected.id} />
-              <label>
-                Estado
+              <Field label="Estado">
                 <select name="status" defaultValue={query.status ?? ""}>
                   <option value="">Todos</option>
                   {FINDING_STATUSES.map((status) => (
@@ -317,9 +317,8 @@ export default async function AssurancePage({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Gravedad
+              </Field>
+              <Field label="Gravedad">
                 <select name="severity" defaultValue={query.severity ?? ""}>
                   <option value="">Todas</option>
                   {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map(
@@ -330,9 +329,8 @@ export default async function AssurancePage({
                     ),
                   )}
                 </select>
-              </label>
-              <label>
-                Comprobación
+              </Field>
+              <Field label="Comprobación">
                 <select name="detector" defaultValue={query.detector ?? ""}>
                   <option value="">Todas</option>
                   {capabilities.implementedDetectors.map((detector) => (
@@ -341,9 +339,8 @@ export default async function AssurancePage({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Tema
+              </Field>
+              <Field label="Tema">
                 <select name="category" defaultValue={query.category ?? ""}>
                   <option value="">Todos</option>
                   {categories.map((category) => (
@@ -352,7 +349,7 @@ export default async function AssurancePage({
                     </option>
                   ))}
                 </select>
-              </label>
+              </Field>
               <button type="submit">Aplicar</button>
               {filtered ? (
                 <Link href={`/admin/assurance?vaultId=${selected.id}`}>
@@ -538,10 +535,9 @@ function FindingView({
                   name="action"
                   value={finding.proposed_action ?? ""}
                 />
-                <label className="is-wide">
-                  Motivo de la solicitud
+                <Field label="Motivo de la solicitud" className="is-wide">
                   <input name="reason" maxLength={2000} />
-                </label>
+                </Field>
                 <button type="submit">Dejar constancia</button>
                 <p className="muted">
                   Solo deja constancia de la petición en el hallazgo. Alguien
@@ -555,8 +551,7 @@ function FindingView({
       <h3>Gestionar</h3>
       <form action={update} className="form-line">
         <input type="hidden" name="findingId" value={finding.id} />
-        <label>
-          Estado
+        <Field label="Estado">
           <select
             key={`${finding.id}:${finding.status}`}
             name="status"
@@ -569,15 +564,14 @@ function FindingView({
               </option>
             ))}
           </select>
-        </label>
-        <label className="is-wide">
-          Motivo (opcional)
+        </Field>
+        <Field label="Motivo" optional className="is-wide">
           <input
             name="reason"
             aria-label="Motivo del cambio de estado (opcional)"
             maxLength={2000}
           />
-        </label>
+        </Field>
         <button type="submit">Guardar estado</button>
         <p className="muted">
           Marca como «Visto» lo que ya conoces y como «Resuelto» lo que ya se

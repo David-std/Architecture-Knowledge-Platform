@@ -66,6 +66,7 @@ const form = (
       },
       entityGraph,
       hostedAllowed,
+      installed: [],
     }),
   );
 
@@ -117,7 +118,7 @@ describe("RagSettingsForm", () => {
 
   it("labels the entity graph as beta with its needs, use and state", () => {
     const html = form({});
-    expect(html).toContain("Grafo de entidades (beta)</legend>");
+    expect(html).toContain("Grafo de entidades (beta)");
     expect(html).toContain("Extractor de relaciones");
     expect(html).toContain("la ingesta");
     expect(html).toContain("preguntas que encadenan varios documentos");
@@ -138,8 +139,8 @@ describe("RagSettingsForm", () => {
   });
 
   it("offers a hosted Reader for the test only where the space allows one", () => {
-    expect(form({})).not.toContain("Servidor externo permitido");
-    expect(form({}, true)).toContain("Servidor externo permitido");
+    expect(form({})).not.toContain("Un servidor externo permitido");
+    expect(form({}, true)).toContain("Un servidor externo permitido");
   });
 
   it("uses words, not server variables", () => {

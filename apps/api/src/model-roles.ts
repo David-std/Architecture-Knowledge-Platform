@@ -8,6 +8,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import {
+  LOCAL_MODEL_BASE_URLS,
   ModelRole,
   isModelResidencyCompatible,
   modelRoleAcceptsProvider,
@@ -159,6 +160,46 @@ export function createSpaceWriterResolver(
   };
 }
 
+interface OllamaTags {
+  models?: Array<{ name?: string; model?: string; digest?: string }>;
+}
+
+export interface LocalModel {
+  baseUrl: (typeof LOCAL_MODEL_BASE_URLS)[number];
+  model: string;
+  modelDigest: string;
+}
+
+/**
+ * The models installed on the loopback servers a space may choose, so a
+ * person picks one instead of copying its digest. A server that is not
+ * running simply contributes none.
+ */
+export async function installedLocalModels(
+  fetchImpl: typeof fetch = fetch,
+): Promise<LocalModel[]> {
+  const found = await Promise.all(
+    LOCAL_MODEL_BASE_URLS.map(async (baseUrl): Promise<LocalModel[]> => {
+      try {
+        const response = await fetchImpl(baseUrl + "/api/tags", {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) return [];
+        const { models = [] } = (await response.json()) as OllamaTags;
+        return models.flatMap(({ name, model, digest }) => {
+          const label = name ?? model;
+          return label && /^[a-f0-9]{64}$/u.test(digest ?? "")
+            ? [{ baseUrl, model: label, modelDigest: digest! }]
+            : [];
+        });
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return found.flat();
+}
+
 /**
  * Checks that a choice can run on this deployment without sending any
  * knowledge: a local model must be installed with the pinned digest, and a
@@ -185,9 +226,7 @@ export async function verifyModelRole(
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return { ok: false, code: "PROVIDER_UNREACHABLE" };
-    const body = (await response.json()) as {
-      models?: Array<{ name?: string; model?: string; digest?: string }>;
-    };
+    const body = (await response.json()) as OllamaTags;
     const model = body.models?.find(
       (entry) => entry.name === setting.model || entry.model === setting.model,
     );

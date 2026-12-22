@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addMonths, dayLabel, monthWeeks } from "./calendar";
+import { addDays, addMonths, dayLabel, instant, monthWeeks } from "./calendar";
 
 describe("calendar", () => {
   it("moves by days and months without skipping short months", () => {
@@ -31,5 +31,12 @@ describe("calendar", () => {
     expect(dayLabel("2026-01-01T00:00:00.000Z")).toBe("1 ene 2026");
     expect(dayLabel("2026-01-01T17:12:00-05:00")).toBe("1 ene 2026, 17:12");
     expect(dayLabel("ayer")).toBe("ayer");
+  });
+
+  it("sends a day alone, or the instant it starts or ends", () => {
+    expect(instant("2026-10-01")).toBe("2026-10-01");
+    expect(instant("2026-10-01", "start")).toBe("2026-10-01T00:00:00Z");
+    expect(instant("2026-10-01", "end")).toBe("2026-10-01T23:59:59Z");
+    expect(instant("", "end")).toBe("");
   });
 });

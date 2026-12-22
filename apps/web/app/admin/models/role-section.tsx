@@ -1,5 +1,8 @@
+import { Field } from "../../components/field";
 import {
+  localModelValue,
   MODEL_ROLE_INFO,
+  type LocalModel,
   providerLabel,
   type ModelRoleSetting,
   type ModelRoleView,
@@ -17,6 +20,7 @@ export function RoleSection({
   role,
   deployment,
   hostedAllowed,
+  installed,
   returnTo,
 }: {
   returnTo?: string;
@@ -24,6 +28,7 @@ export function RoleSection({
   role: ModelRoleView;
   deployment: ModelRolesResponse["deployment"];
   hostedAllowed: boolean;
+  installed: readonly LocalModel[];
 }) {
   const info = MODEL_ROLE_INFO[role.role] ?? {
     label: role.role,
@@ -34,6 +39,15 @@ export function RoleSection({
   const hosted = current?.providerKind === "ANTHROPIC" ? current : null;
   const endpoint =
     current?.providerKind === "OPENAI_COMPATIBLE" ? current : null;
+  // The one in use stays on the list even if its server is off right now.
+  const choices = [
+    ...(local &&
+    !installed.some((each) => localModelValue(each) === localModelValue(local))
+      ? [local]
+      : []),
+    ...installed,
+  ];
+  const servers = new Set(choices.map((choice) => choice.baseUrl)).size;
   const isReader = role.role === "EVIDENCE_READER";
   const fallback =
     role.source === "DEPLOYMENT"
@@ -56,37 +70,37 @@ export function RoleSection({
           providerKind="OLLAMA_LOCAL"
           returnTo={returnTo}
         >
-          <label>
-            Modelo
-            <input
-              name="model"
-              required
-              defaultValue={local?.model ?? ""}
-              placeholder="qwen2.5:7b"
-            />
-          </label>
-          <label>
-            Huella del modelo (digest)
-            <input
-              name="modelDigest"
-              required
-              pattern="(sha256:)?[a-f0-9]{64}"
-              defaultValue={local?.modelDigest ?? ""}
-              placeholder="64 caracteres hexadecimales (ollama show --modelfile)"
-            />
-          </label>
-          <label>
-            Servidor local
+          <Field
+            label="Modelo"
+            help="Los que tiene instalados Ollama en este servidor. AKP recuerda la huella del que elijas y avisa si cambia."
+          >
             <select
-              name="baseUrl"
-              defaultValue={local?.baseUrl ?? "http://127.0.0.1:11434"}
+              name="localModel"
+              required
+              defaultValue={local ? localModelValue(local) : ""}
             >
-              <option value="http://127.0.0.1:11434">127.0.0.1:11434</option>
-              <option value="http://127.0.0.1:11439">127.0.0.1:11439</option>
+              <option value="">
+                {choices.length
+                  ? "Elige un modelo"
+                  : "No hay ninguno instalado"}
+              </option>
+              {choices.map((choice) => (
+                <option
+                  key={localModelValue(choice)}
+                  value={localModelValue(choice)}
+                >
+                  {choice.model}
+                  {servers > 1
+                    ? ` (${localModelValue(choice).split(" ")[0]!.replace("http://", "")})`
+                    : ""}
+                </option>
+              ))}
             </select>
-          </label>
-          <label>
-            Tiempo máximo (segundos)
+          </Field>
+          <Field
+            label="Tiempo máximo"
+            help="En segundos. Vacío: el del servidor."
+          >
             <input
               name="timeoutSeconds"
               type="number"
@@ -95,7 +109,7 @@ export function RoleSection({
               defaultValue={local?.timeoutMs ? local.timeoutMs / 1000 : ""}
               placeholder="18"
             />
-          </label>
+          </Field>
         </ProviderForm>
 
         {hostedAllowed && isReader ? (
@@ -107,17 +121,15 @@ export function RoleSection({
             providerKind="OPENAI_COMPATIBLE"
             returnTo={returnTo}
           >
-            <label>
-              Modelo
+            <Field label="Modelo">
               <input
                 name="model"
                 required
                 defaultValue={endpoint?.model ?? ""}
                 placeholder="Nombre del modelo en ese servidor"
               />
-            </label>
-            <label>
-              Dirección del servidor
+            </Field>
+            <Field label="Dirección del servidor">
               <input
                 name="baseUrl"
                 type="url"
@@ -126,9 +138,11 @@ export function RoleSection({
                 defaultValue={endpoint?.baseUrl ?? ""}
                 placeholder="https://…"
               />
-            </label>
-            <label>
-              Nombre de la variable con la clave
+            </Field>
+            <Field
+              label="Variable con la clave"
+              help="El nombre de la variable del servidor que guarda la clave, nunca la clave."
+            >
               <input
                 name="credentialEnv"
                 required
@@ -136,7 +150,7 @@ export function RoleSection({
                 defaultValue={endpoint?.credentialEnv ?? ""}
                 placeholder="AKP_READER_API_KEY"
               />
-            </label>
+            </Field>
           </ProviderForm>
         ) : hostedAllowed ? (
           <ProviderForm
@@ -151,32 +165,32 @@ export function RoleSection({
             providerKind="ANTHROPIC"
             returnTo={returnTo}
           >
-            <label>
-              Modelo
+            <Field label="Modelo">
               <input
                 name="model"
                 required
                 defaultValue={hosted?.model ?? ""}
                 placeholder="ID del modelo en Anthropic"
               />
-            </label>
-            <label>
-              Nombre de la variable con la clave
+            </Field>
+            <Field
+              label="Variable con la clave"
+              help="El nombre de la variable del servidor que guarda la clave, nunca la clave."
+            >
               <input
                 name="credentialEnv"
                 pattern="ANTHROPIC_API_KEY|AKP_[A-Z0-9_]+_API_KEY"
                 defaultValue={hosted?.credentialEnv ?? "ANTHROPIC_API_KEY"}
               />
-            </label>
-            <label>
-              Esfuerzo
+            </Field>
+            <Field label="Esfuerzo">
               <select name="effort" defaultValue={hosted?.effort ?? ""}>
                 <option value="">Medio (predeterminado)</option>
                 <option value="low">Bajo</option>
                 <option value="medium">Medio</option>
                 <option value="high">Alto</option>
               </select>
-            </label>
+            </Field>
           </ProviderForm>
         ) : (
           <div className="model-option">

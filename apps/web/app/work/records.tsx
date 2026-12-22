@@ -4,7 +4,7 @@ import { Facts } from "../components/ui";
 
 /** Identifiers, versions and logs of a page, in one sheet at the side. */
 export function Records({
-  summary = "Datos técnicos",
+  summary = "Detalles técnicos",
   id,
   children,
 }: {

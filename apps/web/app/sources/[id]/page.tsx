@@ -188,7 +188,7 @@ export default async function SourcePage({
     <main>
       <PageHeader
         title={source.title || "Documento sin título"}
-        description="El original y lo que se leyó de él. No es conocimiento aprobado."
+        help="El original y lo que se leyó de él. No es conocimiento aprobado."
         state={
           <>
             <Authority kind="source" />
@@ -233,7 +233,7 @@ export default async function SourcePage({
         <Section
           id="source-uses"
           title="Qué salió de esta fuente"
-          description="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
+          help="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
         >
           {result.reviews.length || result.descendants.length ? (
             <Rows>
@@ -327,7 +327,7 @@ export default async function SourcePage({
       <Section
         id="source-reading"
         title="Cómo se leyó"
-        description="Datos técnicos de la lectura automática y de los pasajes guardados para poder citarlos."
+        help="Detalles técnicos de la lectura automática y de los pasajes guardados para poder citarlos."
       >
         {result.artifacts.length ? (
           result.artifacts.map((artifact) => (

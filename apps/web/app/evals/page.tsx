@@ -115,7 +115,7 @@ export default async function EvalsPage() {
     <main className="admin-page">
       <PageHeader
         title="Evaluaciones"
-        description="Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano."
+        help="Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano."
         state={
           <Status tone="quiet">
             {!runs.length

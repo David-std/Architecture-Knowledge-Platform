@@ -510,7 +510,7 @@ export default async function SearchPage({
         <Section
           id="search-results"
           title={`${result.hits.length} ${result.hits.length === 1 ? "documento encontrado" : "documentos encontrados"}`}
-          description="Ordenados por parecido con tu búsqueda, no por importancia."
+          help="Ordenados por parecido con tu búsqueda, no por importancia."
         >
           <ol className="results">
             {result.hits.map((hit) => (
@@ -538,7 +538,7 @@ export default async function SearchPage({
         <Section
           id="search-unconfirmed"
           title="Pasajes sin confirmar"
-          description="Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos."
+          help="Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos."
         >
           <ol className="results">
             {exploratoryHits.map((hit) => (

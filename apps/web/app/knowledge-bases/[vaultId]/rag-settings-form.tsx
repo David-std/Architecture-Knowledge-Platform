@@ -1,5 +1,11 @@
 "use client";
 
+import { Help } from "../../components/help";
+import {
+  localModelFrom,
+  localModelValue,
+  type LocalModel,
+} from "../../../lib/settings";
 import { useState } from "react";
 import { Notice, Status } from "../../components/ui";
 import {
@@ -22,7 +28,7 @@ import {
   type RetrievalSettingsView,
 } from "../../../lib/settings";
 import { saveRetrievalSettings } from "./actions";
-import { NumberField, SelectField, TextField, type Option } from "./rag-fields";
+import { NumberField, SelectField, type Option } from "./rag-fields";
 import { SettingsTestPanel } from "./settings-test-panel";
 
 const TRUST_OPTIONS: readonly Option[] = [
@@ -45,23 +51,24 @@ const EMBEDDING_FIELDS = [
   "embeddingDimensions",
 ] as const;
 
-const STEPS = [
+const PARTS = [
   ["ajustes-partida", "Punto de partida"],
-  ["ajustes-significado", "1. Por significado"],
-  ["ajustes-busqueda", "2. Búsqueda"],
-  ["ajustes-grafo", "3. Grafo (beta)"],
-  ["ajustes-orden", "4. Orden"],
-  ["ajustes-comprobacion", "5. Comprobación"],
-  ["ajustes-respuesta", "6. Respuesta"],
-  ["ajustes-confianza", "7. Confianza"],
-  ["probar-cambios", "Probar antes de guardar"],
-  ["modelos-espacio", "Modelo de cada tarea"],
+  ["ajustes-significado", "Por significado"],
+  ["ajustes-busqueda", "Búsqueda"],
+  ["ajustes-grafo", "Grafo (beta)"],
+  ["ajustes-orden", "Orden"],
+  ["ajustes-comprobacion", "Comprobación"],
+  ["ajustes-respuesta", "Respuesta"],
+  ["ajustes-confianza", "Confianza"],
 ] as const;
+type Part = (typeof PARTS)[number][0];
 
 export interface RagSettingsFormProps extends RetrievalSettingsView {
   vaultId: string;
   /** Whether the space lets a hosted model read its texts. */
   hostedAllowed: boolean;
+  /** Models on the servers of this machine that a base may choose. */
+  installed: readonly LocalModel[];
 }
 
 /**
@@ -77,9 +84,11 @@ export function RagSettingsForm({
   entityGraph,
   overview,
   hostedAllowed,
+  installed,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
+  const [part, setPart] = useState<Part>("ajustes-partida");
   const fallbackCandidates = capabilities.deploymentRerankCandidates ?? 4;
   const { settings: edited, errors } = settingsFromDraft(
     draft,
@@ -135,6 +144,22 @@ export function RagSettingsForm({
   );
 
   const ownEmbedding = draft.embeddingProvider === "OLLAMA_LOCAL";
+  const embeddingChoices: Option[] = [
+    ["", installed.length ? "Elige un modelo" : "No hay ninguno instalado"],
+    ...[
+      ...(saved.embeddingDigest &&
+      !installed.some((each) => each.modelDigest === saved.embeddingDigest)
+        ? [
+            {
+              model: saved.embeddingModel,
+              modelDigest: saved.embeddingDigest,
+              baseUrl: saved.embeddingBaseUrl,
+            },
+          ]
+        : []),
+      ...installed,
+    ].map((each): Option => [localModelValue(each), each.model]),
+  ];
   const embeddingPending =
     draft.embeddingProvider !== saved.embeddingProvider ||
     (ownEmbedding &&
@@ -147,13 +172,19 @@ export function RagSettingsForm({
         <input type="hidden" name="settings" value={JSON.stringify(edited)} />
 
         <div className="settings-fields">
-          <fieldset id="ajustes-partida">
-            <legend>Punto de partida</legend>
-            <p className="muted">
-              Un perfil rellena los campos de abajo y después puedes cambiar
-              cualquiera. No toca el modelo de embeddings, la confianza de las
-              fuentes ni las reglas para agentes.
-            </p>
+          <fieldset id="ajustes-partida" hidden={part !== "ajustes-partida"}>
+            <legend>
+              <span className="with-help">
+                Punto de partida
+                <Help about="punto de partida">
+                  Un perfil rellena los demás apartados y después puedes cambiar
+                  cualquiera. No toca el modelo de embeddings, la confianza de
+                  las fuentes ni las reglas para agentes. Lo que tarda y acierta
+                  cada uno depende de tu servidor, tus modelos y tus documentos:
+                  compáralo abajo con preguntas tuyas.
+                </Help>
+              </span>
+            </legend>
             <p role="status">
               Perfil actual:{" "}
               <strong>
@@ -186,28 +217,35 @@ export function RagSettingsForm({
                 </div>
               ))}
             </div>
-            <p className="muted">
-              Lo que tarda y lo que acierta cada uno depende de tu servidor, tus
-              modelos y tus documentos. Compáralo con preguntas tuyas en{" "}
-              <a href="#probar-cambios">Probar antes de guardar</a>.
-              {capabilities.rerankAvailable
-                ? ""
-                : " Este servidor no tiene reordenador: «Máxima precisión» solo cambiará la redacción."}
-            </p>
+            {capabilities.rerankAvailable ? null : (
+              <p className="muted">
+                Este servidor no tiene reordenador: «Máxima precisión» solo
+                cambiará la redacción.
+              </p>
+            )}
           </fieldset>
 
-          <fieldset id="ajustes-significado">
-            <legend>1. Búsqueda por significado</legend>
+          <fieldset
+            id="ajustes-significado"
+            hidden={part !== "ajustes-significado"}
+          >
+            <legend>
+              <span className="with-help">
+                Búsqueda por significado
+                <Help about="búsqueda por significado">
+                  Un modelo de embeddings convierte cada pasaje en números para
+                  encontrar textos que dicen lo mismo con otras palabras.
+                </Help>
+              </span>
+            </legend>
             <p className="muted">
-              Un modelo de embeddings convierte cada pasaje en números para
-              encontrar textos que dicen lo mismo con otras palabras.{" "}
               {indexedEmbedding ? (
                 <>
                   Ahora se usa {indexedEmbedding.model} (
                   {indexedEmbedding.dimensions} dimensiones).
                 </>
               ) : (
-                "Ahora esta base no la tiene: solo se busca por palabras."
+                "Esta base solo busca por palabras."
               )}
             </p>
             {choice("embeddingProvider", "Modelo", [
@@ -219,21 +257,32 @@ export function RagSettingsForm({
             ])}
             {ownEmbedding ? (
               <>
-                <TextField
-                  {...bind("embeddingModel")}
-                  label="Nombre del modelo"
-                  placeholder="bge-m3:latest"
+                <SelectField
+                  field="embeddingModel"
+                  label="Cuál"
+                  value={
+                    draft.embeddingDigest
+                      ? localModelValue({
+                          model: draft.embeddingModel,
+                          modelDigest: draft.embeddingDigest,
+                          baseUrl: draft.embeddingBaseUrl,
+                        })
+                      : ""
+                  }
+                  error={errors.embeddingModel ?? errors.embeddingDigest}
+                  help="Los instalados en este servidor. Tiene que ser un modelo de embeddings."
+                  options={embeddingChoices}
+                  onChange={(value) => {
+                    const { model, modelDigest, baseUrl } =
+                      localModelFrom(value);
+                    setDraft((current) => ({
+                      ...current,
+                      embeddingModel: model,
+                      embeddingDigest: modelDigest,
+                      embeddingBaseUrl: baseUrl || current.embeddingBaseUrl,
+                    }));
+                  }}
                 />
-                <TextField
-                  {...bind("embeddingDigest")}
-                  label="Huella del modelo (digest)"
-                  placeholder="64 caracteres"
-                  help="Fija la versión exacta del modelo instalado."
-                />
-                {choice("embeddingBaseUrl", "Servidor local", [
-                  ["http://127.0.0.1:11434", "127.0.0.1:11434"],
-                  ["http://127.0.0.1:11439", "127.0.0.1:11439"],
-                ])}
                 {number(
                   "embeddingDimensions",
                   "Tamaño de los vectores",
@@ -254,8 +303,8 @@ export function RagSettingsForm({
             ) : null}
           </fieldset>
 
-          <fieldset id="ajustes-busqueda">
-            <legend>2. Búsqueda</legend>
+          <fieldset id="ajustes-busqueda" hidden={part !== "ajustes-busqueda"}>
+            <legend>Búsqueda</legend>
             {choice(
               "queryTransform",
               transform?.kind === "DECOMPOSITION"
@@ -334,12 +383,19 @@ export function RagSettingsForm({
             )}
           </fieldset>
 
-          <fieldset id="ajustes-grafo">
-            <legend>3. Grafo de entidades (beta)</legend>
-            <p className="muted">
-              Ya ayuda, de forma modesta, en preguntas que encadenan varios
-              documentos, y seguirá mejorando.
-            </p>
+          <fieldset id="ajustes-grafo" hidden={part !== "ajustes-grafo"}>
+            <legend>
+              <span className="with-help">
+                Grafo de entidades (beta)
+                <Help about="grafo de entidades (beta)">
+                  Une personas, cosas y conceptos que aparecen en varios
+                  documentos. Ayuda sobre todo en preguntas que encadenan varios
+                  documentos; en las corrientes puede no cambiar nada. Necesita
+                  un modelo en la tarea «Extractor de relaciones», que lee cada
+                  documento: la ingesta tarda más.
+                </Help>
+              </span>
+            </legend>
             {choice(
               "entityGraph",
               "Buscar también por el grafo de entidades",
@@ -360,21 +416,8 @@ export function RagSettingsForm({
                       ? ""
                       : " Es de un índice anterior: no se usa hasta que se actualice."
                   }`
-                : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada hasta que se apruebe algún documento con relaciones extraídas."}
+                : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada por ahora."}
             </p>
-            <details>
-              <summary>Qué necesita y cuándo ayuda</summary>
-              <p className="muted">
-                Necesita un modelo en la tarea «Extractor de relaciones», más
-                abajo. Ese modelo lee cada documento que se ingiere, así que la
-                ingesta tarda más.
-              </p>
-              <p className="muted">
-                Ayuda sobre todo en preguntas que encadenan varios documentos.
-                En las corrientes puede no cambiar nada: compruébalo con las
-                tuyas antes de dejarlo activado.
-              </p>
-            </details>
             <h3>Respuestas de panorama general (beta)</h3>
             {choice(
               "overview",
@@ -384,27 +427,15 @@ export function RagSettingsForm({
                 ["on", "Sí"],
                 ["off", "No"],
               ],
-              "Agrupa el grafo de entidades en temas y escribe en segundo plano un informe breve de cada uno. En «Preguntar», el modo «Panorama general» responde desde los pasajes que sostienen esos informes y cita siempre esos pasajes, nunca el informe.",
+              "Para preguntas amplias sobre temas bien conectados. Un modelo escribe un informe breve de cada tema y la respuesta cita siempre los pasajes, nunca el informe. Puede dejar preguntas sin responder y usa más texto del modelo. Cada persona ve solo lo que puede leer.",
             )}
             <p role="status" className="setting-state">
               {overviewStateText(overview)}
             </p>
-            <details>
-              <summary>Para qué sirve y qué cuesta</summary>
-              <p className="muted">
-                Sirve para preguntas amplias sobre temas bien conectados de la
-                base; para las preguntas habituales usa el modo normal. Puede
-                dejar preguntas sin responder, sobre todo si tratan de algo poco
-                conectado con el resto. Coste: una llamada al modelo de la tarea
-                «Redactor de temas (beta)» por tema, solo cuando cambia su
-                material, y más texto de entrada en cada respuesta. Cada persona
-                ve solo las frases de un informe cuyos pasajes puede leer.
-              </p>
-            </details>
           </fieldset>
 
-          <fieldset id="ajustes-orden">
-            <legend>4. Orden de los resultados</legend>
+          <fieldset id="ajustes-orden" hidden={part !== "ajustes-orden"}>
+            <legend>Orden de los resultados</legend>
             {choice(
               "rerank",
               "Releer y reordenar los primeros resultados",
@@ -431,13 +462,26 @@ export function RagSettingsForm({
             )}
           </fieldset>
 
-          <fieldset id="ajustes-comprobacion">
-            <legend>5. Comprobación de los pasajes</legend>
-            <p className="muted">
-              {deployment.reader
-                ? "Un modelo, el Lector, lee los primeros pasajes y confirma solo los que responden, citando el texto exacto."
-                : "Este servidor no usa un modelo Lector: una regla estricta decide qué pasajes se confirman. Los valores se guardan, pero no cambian nada."}
-            </p>
+          <fieldset
+            id="ajustes-comprobacion"
+            hidden={part !== "ajustes-comprobacion"}
+          >
+            <legend>
+              <span className="with-help">
+                Comprobación de los pasajes
+                <Help about="comprobación de los pasajes">
+                  Antes de dar un pasaje por bueno, un modelo Lector lo lee y
+                  confirma solo los que responden, citando el texto exacto. Sin
+                  Lector lo decide una regla estricta.
+                </Help>
+              </span>
+            </legend>
+            {deployment.reader ? null : (
+              <p className="muted">
+                Este servidor no usa un modelo Lector: estos valores se guardan,
+                pero no cambian nada.
+              </p>
+            )}
             {number(
               "readPassages",
               "Pasajes que lee por pregunta",
@@ -465,8 +509,11 @@ export function RagSettingsForm({
             )}
           </fieldset>
 
-          <fieldset id="ajustes-respuesta">
-            <legend>6. Respuesta</legend>
+          <fieldset
+            id="ajustes-respuesta"
+            hidden={part !== "ajustes-respuesta"}
+          >
+            <legend>Respuesta</legend>
             {number(
               "contextPassages",
               "Pasajes que recibe el redactor",
@@ -481,9 +528,9 @@ export function RagSettingsForm({
             )}
             {number(
               "contextChars",
-              "Espacio para los documentos ampliados (caracteres)",
+              "Texto de los documentos ampliados",
               String(deployment.answer.contextChars),
-              "De 4000 a 48000, repartidos entre ellos.",
+              "En caracteres, de 4000 a 48000, repartidos entre ellos.",
             )}
             {choice(
               "focusedRetry",
@@ -497,8 +544,11 @@ export function RagSettingsForm({
             )}
           </fieldset>
 
-          <fieldset id="ajustes-confianza">
-            <legend>7. Confianza en las fuentes</legend>
+          <fieldset
+            id="ajustes-confianza"
+            hidden={part !== "ajustes-confianza"}
+          >
+            <legend>Confianza en las fuentes</legend>
             {choice("minimumTrust", "Documentos que puede usar una respuesta", [
               ["", "Valor del servidor (al menos respaldado por máquina)"],
               ...TRUST_OPTIONS,
@@ -527,10 +577,15 @@ export function RagSettingsForm({
         </div>
         <aside className="settings-side">
           <nav aria-label="Ajustes de esta página">
-            {STEPS.map(([id, label]) => (
-              <a key={id} href={`#${id}`}>
+            {PARTS.map(([id, label]) => (
+              <button
+                type="button"
+                key={id}
+                aria-current={part === id ? "true" : undefined}
+                onClick={() => setPart(id)}
+              >
                 {label}
-              </a>
+              </button>
             ))}
           </nav>
           <div className={changed ? "save-bar is-pending" : "save-bar"}>
@@ -567,6 +622,7 @@ export function RagSettingsForm({
         invalid={invalid}
         readerDeployed={deployment.reader !== null}
         hostedAllowed={hostedAllowed}
+        installed={installed}
       />
     </>
   );

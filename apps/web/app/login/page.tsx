@@ -1,3 +1,4 @@
+import { Brand } from "../components/brand";
 import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
 import { Notice } from "../components/ui";
@@ -73,14 +74,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </figcaption>
       </figure>
       <div className="sign-in-panel">
-        <p className="sign-in-brand">
-          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2L21 7.2L12 12.4L3 7.2L12 2Z" fill="#b43e18" />
-            <path d="M3 7.2L12 12.4V22L3 16.8V7.2Z" fill="#231f1b" />
-            <path d="M12 12.4L21 7.2V16.8L12 22V12.4Z" fill="#c9882f" />
-          </svg>
-          AKP
-        </p>
+        <div className="sign-in-brand">
+          <Brand />
+        </div>
         <h1>Acceso a la consola</h1>
         <p className="sign-in-lead">
           El conocimiento de tu equipo: consultarlo, revisarlo y saber de dónde

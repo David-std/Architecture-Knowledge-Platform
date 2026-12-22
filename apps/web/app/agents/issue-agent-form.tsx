@@ -1,5 +1,6 @@
 "use client";
 
+import { Field } from "../components/field";
 import { useActionState } from "react";
 import { issueAgent } from "./actions";
 import { Notice, TechDetails } from "../components/ui";
@@ -23,8 +24,7 @@ export function IssueAgentForm({
   const [state, action, pending] = useActionState(issueAgent, INITIAL_STATE);
   return (
     <form action={action} className="work-form" aria-label="Emitir agente">
-      <label>
-        Sesión de trabajo
+      <Field label="Sesión de trabajo">
         <select name="sessionId" required>
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
@@ -33,33 +33,26 @@ export function IssueAgentForm({
             </option>
           ))}
         </select>
-      </label>
-      <label>
-        Nombre del agente
-        <input
-          name="label"
-          maxLength={200}
-          placeholder="Agente de trabajo"
-          aria-describedby="agent-name-hint"
-        />
-      </label>
-      <p className="work-hint" id="agent-name-hint">
-        Con él aparecerá en la sesión y en los registros.
-      </p>
-      <label>
-        Duración (minutos)
-        <input
-          name="durationMinutes"
-          type="number"
-          min={5}
-          max={720}
-          defaultValue={240}
-          aria-describedby="agent-time-hint"
-        />
-      </label>
-      <p className="work-hint" id="agent-time-hint">
-        De 5 minutos a 12 horas (720). Después deja de funcionar solo.
-      </p>
+      </Field>
+      <Field
+        label="Nombre del agente"
+        help="Con él aparecerá en la sesión y en los registros."
+      >
+        <input name="label" maxLength={200} placeholder="Agente de trabajo" />
+      </Field>
+      <Field
+        label="Cuánto tiempo"
+        help="Al cumplirse deja de funcionar solo. Puedes revocarlo antes."
+      >
+        <select name="durationMinutes" defaultValue="240">
+          <option value="30">30 minutos</option>
+          <option value="60">1 hora</option>
+          <option value="120">2 horas</option>
+          <option value="240">4 horas</option>
+          <option value="480">8 horas</option>
+          <option value="720">12 horas</option>
+        </select>
+      </Field>
       <fieldset aria-describedby="agent-limits">
         <legend>Acciones permitidas</legend>
         {allowedActions.map((value) => (

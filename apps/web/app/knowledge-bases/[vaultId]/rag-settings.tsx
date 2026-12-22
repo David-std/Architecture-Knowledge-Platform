@@ -4,6 +4,7 @@ import {
   MODEL_ROLE_INFO,
   isSuccessCode,
   resultMessage,
+  type LocalModel,
   type ModelRoleView,
   type ModelRolesResponse,
   type RetrievalCapabilities,
@@ -24,23 +25,21 @@ export async function RagSettings({
   vault: { id: string; space_id: string };
   result: string | undefined;
 }) {
-  const [view, models] = await Promise.all([
+  const [view, models, local] = await Promise.all([
     akp<RetrievalSettingsView>(
       `/v1/vaults/${encodeURIComponent(vault.id)}/retrieval-settings`,
     ),
     akpOptional<ModelRolesResponse>(
       `/v1/spaces/${encodeURIComponent(vault.space_id)}/model-roles`,
     ),
+    akpOptional<{ models: LocalModel[] }>(
+      `/v1/spaces/${encodeURIComponent(vault.space_id)}/local-models`,
+    ),
   ]);
+  const installed = local?.models ?? [];
   const message = resultMessage(result);
   return (
     <>
-      <p>
-        Cómo busca y responde esta base, paso a paso. «Valor del servidor»
-        significa que la base usa el ajuste general. Solo un administrador de
-        toda la base puede probar o guardar cambios, y cada cambio guardado
-        queda en la auditoría.
-      </p>
       {message ? (
         <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
           <p>{message}</p>
@@ -50,13 +49,14 @@ export async function RagSettings({
         // A saved change starts a new form; a failed save keeps the edits.
         key={JSON.stringify(view.settings)}
         vaultId={vault.id}
+        installed={installed}
         hostedAllowed={models?.modelResidency === "EXTERNAL_ALLOWED"}
         {...view}
       />
       <Section
         id="reindexar"
         title="Rehacer el índice"
-        description="Hace falta después de guardar otro modelo de embeddings. El índice nuevo se construye junto al actual y lo sustituye cuando está completo: mientras tanto se puede seguir buscando."
+        help="Hace falta después de guardar otro modelo de embeddings. El índice nuevo se construye junto al actual y lo sustituye cuando está completo: mientras tanto se puede seguir buscando."
       >
         <form action={reindexVault} className="section-body">
           <input type="hidden" name="vaultId" value={vault.id} />
@@ -67,7 +67,7 @@ export async function RagSettings({
       <Section
         id="modelos-espacio"
         title="Modelo de cada tarea"
-        description="Se eligen para todo el espacio: un cambio aquí afecta a todas sus bases y se guarda por separado de los ajustes de arriba."
+        help="Se eligen para todo el espacio: un cambio aquí afecta a todas sus bases y se guarda por separado de los ajustes de arriba."
       >
         {models ? (
           models.roles.map((role) => (
@@ -77,6 +77,7 @@ export async function RagSettings({
                 spaceId={models.spaceId}
                 role={role}
                 deployment={models.deployment}
+                installed={installed}
                 hostedAllowed={models.modelResidency === "EXTERNAL_ALLOWED"}
                 returnTo={`/knowledge-bases/${vault.id}`}
               />
@@ -203,7 +204,7 @@ export function DeploymentSettings({
     <Section
       id="fijo-despliegue"
       title="Lo que no se cambia aquí"
-      description="Valores en uso que solo cambia quien administra el servidor o el espacio."
+      help="Valores en uso que solo cambia quien administra el servidor o el espacio."
     >
       <table className="stack-table">
         <thead>

@@ -83,7 +83,7 @@ export default async function JobsPage() {
     <main>
       <PageHeader
         title="Procesamiento"
-        description="Qué pasa con cada documento desde que se añade hasta que se puede buscar."
+        help="Qué pasa con cada documento desde que se añade hasta que se puede buscar."
         actions={
           <Link className="button" href="/ingest">
             Añadir fuentes

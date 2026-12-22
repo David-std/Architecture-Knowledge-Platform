@@ -20,6 +20,9 @@ import {
 } from "../../../lib/rag-settings";
 import {
   resultMessage,
+  localModelFrom,
+  localModelValue,
+  type LocalModel,
   type ModelRoleSetting,
   type RetrievalSettings,
 } from "../../../lib/settings";
@@ -80,6 +83,7 @@ export function SettingsTestPanel({
   invalid,
   readerDeployed,
   hostedAllowed,
+  installed,
 }: {
   vaultId: string;
   edited: RetrievalSettings;
@@ -87,6 +91,7 @@ export function SettingsTestPanel({
   invalid: boolean;
   readerDeployed: boolean;
   hostedAllowed: boolean;
+  installed: readonly LocalModel[];
 }) {
   const [question, setQuestion] = useState("");
   const [provider, setProvider] = useState<Provider>("");
@@ -153,7 +158,7 @@ export function SettingsTestPanel({
     <Section
       id="probar-cambios"
       title="Probar antes de guardar"
-      description="Hace la misma pregunta con la configuración guardada y con los valores que has editado arriba. No guarda nada ni redacta una respuesta."
+      help="Hace la misma pregunta con la configuración guardada y con los valores que has editado arriba. No guarda nada ni redacta una respuesta."
     >
       <form className="test-form" onSubmit={submit}>
         <div className="search-line">
@@ -179,52 +184,46 @@ export function SettingsTestPanel({
               <label htmlFor="prueba-lector">Modelo para la prueba</label>
               <select
                 id="prueba-lector"
-                value={provider}
-                onChange={(event) =>
-                  setProvider(event.target.value as Provider)
+                value={
+                  provider === "OLLAMA_LOCAL"
+                    ? localModelValue({
+                        model: reader.model,
+                        modelDigest: reader.modelDigest,
+                        baseUrl: reader.localUrl,
+                      })
+                    : provider
                 }
+                onChange={(event) => {
+                  const { value } = event.target;
+                  if (!value || value === "OPENAI_COMPATIBLE") {
+                    setProvider(value ? "OPENAI_COMPATIBLE" : "");
+                    setReader(EMPTY_READER);
+                    return;
+                  }
+                  const { baseUrl, ...model } = localModelFrom(value);
+                  setProvider("OLLAMA_LOCAL");
+                  setReader({ ...EMPTY_READER, ...model, localUrl: baseUrl });
+                }}
               >
                 <option value="">El que usa el espacio</option>
-                <option value="OLLAMA_LOCAL">Modelo local (Ollama)</option>
+                {installed.map((each) => (
+                  <option
+                    key={localModelValue(each)}
+                    value={localModelValue(each)}
+                  >
+                    {each.model} (en este servidor)
+                  </option>
+                ))}
                 {hostedAllowed ? (
                   <option value="OPENAI_COMPATIBLE">
-                    Servidor externo permitido
+                    Un servidor externo permitido
                   </option>
                 ) : null}
               </select>
             </div>
-            {provider
-              ? readerInput("model", "Nombre del modelo", "qwen2.5:7b")
+            {provider === "OPENAI_COMPATIBLE"
+              ? readerInput("model", "Modelo", "Nombre en ese servidor")
               : null}
-            {provider === "OLLAMA_LOCAL" ? (
-              <>
-                {readerInput(
-                  "modelDigest",
-                  "Huella del modelo (digest)",
-                  "64 caracteres",
-                )}
-                <div className="setting">
-                  <label htmlFor="prueba-localUrl">Servidor local</label>
-                  <select
-                    id="prueba-localUrl"
-                    value={reader.localUrl}
-                    onChange={(event) =>
-                      setReader((now) => ({
-                        ...now,
-                        localUrl: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="http://127.0.0.1:11434">
-                      127.0.0.1:11434
-                    </option>
-                    <option value="http://127.0.0.1:11439">
-                      127.0.0.1:11439
-                    </option>
-                  </select>
-                </div>
-              </>
-            ) : null}
             {provider === "OPENAI_COMPATIBLE" ? (
               <>
                 {readerInput(
@@ -237,10 +236,6 @@ export function SettingsTestPanel({
                   "Nombre de la variable con la clave",
                   "AKP_READER_API_KEY",
                 )}
-                <p className="muted">
-                  Escribe solo el nombre de la variable del servidor, nunca la
-                  clave.
-                </p>
               </>
             ) : null}
           </details>

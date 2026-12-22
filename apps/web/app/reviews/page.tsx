@@ -99,7 +99,7 @@ export default async function ReviewsPage({
     <main>
       <PageHeader
         title="Revisiones"
-        description="Solo lo que apruebes aquí pasa a ser conocimiento que se cita."
+        help="Solo lo que apruebes aquí pasa a ser conocimiento que se cita."
         actions={
           <>
             {only ? (

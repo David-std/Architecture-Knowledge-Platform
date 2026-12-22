@@ -1,3 +1,11 @@
+import {
+  knownReferences,
+  workObjectReferences,
+} from "../../lib/known-references";
+import { Help } from "../components/help";
+import { DateField } from "../components/date-field";
+import { ListField } from "../components/list-field";
+import { Field } from "../components/field";
 import Link from "next/link";
 import { Empty, PageHeader, Status } from "../components/ui";
 import { akp } from "../../lib/api";
@@ -93,7 +101,7 @@ export default async function DecisionsPage({
       <main>
         <PageHeader
           title="Decisiones de arquitectura"
-          description="Cada decisión pasa por consulta y revisión antes de publicarse."
+          help="Cada decisión pasa por consulta y revisión antes de publicarse."
         />
         <Empty
           action={
@@ -118,6 +126,10 @@ export default async function DecisionsPage({
       `/v1/sessions/${encodeURIComponent(selected.id)}/external-refs`,
     ),
   ]);
+  const known = [
+    ...workObjectReferences(refsResponse.refs),
+    ...(await knownReferences(selected.vaultId)),
+  ];
   const humanPrincipals = state.principals.filter(
     (principal) => principal.kind === "HUMAN" && principal.state === "ACTIVE",
   );
@@ -157,7 +169,7 @@ export default async function DecisionsPage({
     <main>
       <PageHeader
         title="Decisiones de arquitectura"
-        description="Cada decisión pasa por consulta y revisión antes de publicarse."
+        help="Cada decisión pasa por consulta y revisión antes de publicarse."
         actions={
           humanPrincipals.length && !creating ? (
             <Link className="button" href={`${listHref}&nueva=1`}>
@@ -275,10 +287,6 @@ export default async function DecisionsPage({
             <div className="split-view-head">
               <div>
                 <h2 id="new-decision">Nueva decisión</h2>
-                <p>
-                  Describe el problema. Después se añaden alternativas, se
-                  consulta y la persona responsable elige.
-                </p>
               </div>
               {decisions.length ? (
                 <Link className="button" href={listHref}>
@@ -289,13 +297,12 @@ export default async function DecisionsPage({
             {humanPrincipals.length ? (
               <form action={createDecision} className="work-form is-split">
                 <input type="hidden" name="sessionId" value={selected.id} />
-                <label className="is-wide">
-                  Quién decide
-                  <select
-                    name="decisionAuthorityPrincipalId"
-                    required
-                    aria-describedby="decider-hint"
-                  >
+                <Field
+                  label="Quién decide"
+                  help="Solo una persona puede decidir. Lo que sugiera un agente no cuenta hasta que ella lo marque como considerado."
+                  className="is-wide"
+                >
+                  <select name="decisionAuthorityPrincipalId" required>
                     {humanPrincipals.map((principal) => {
                       const role = roleOf(principal);
                       return (
@@ -306,49 +313,52 @@ export default async function DecisionsPage({
                       );
                     })}
                   </select>
-                </label>
-                <div className="work-hint is-wide" id="decider-hint">
-                  <p>
-                    Solo una persona puede decidir. Lo que sugiera un agente no
-                    cuenta hasta que ella lo marque como considerado.
-                  </p>
-                </div>
-                <label className="is-wide">
-                  Título
+                </Field>
+                <Field label="Título" className="is-wide">
                   <input name="title" required maxLength={200} />
-                </label>
-                <label>
-                  Problema
+                </Field>
+                <Field label="Problema">
                   <textarea name="problem" required />
-                </label>
-                <label>
-                  Contexto
+                </Field>
+                <Field label="Contexto">
                   <textarea name="context" required />
-                </label>
-                <label>
-                  Motivos que la impulsan (uno por línea)
-                  <textarea name="drivers" required />
-                </label>
-                <label>
-                  Atributos de calidad (uno por línea)
-                  <textarea
-                    name="qualityAttributes"
-                    required
-                    aria-describedby="quality-hint"
-                  />
-                </label>
-                <p className="work-hint is-second" id="quality-hint">
-                  Lo que la solución tiene que cuidar, por ejemplo seguridad,
-                  rendimiento o facilidad de cambio.
-                </p>
-                <label>
-                  Evidencia (una referencia por línea)
-                  <textarea name="evidenceRefs" required />
-                </label>
-                <label>
-                  Cómo se comprobará
+                </Field>
+                <ListField
+                  name="drivers"
+                  required
+                  label="Motivos"
+                  placeholder="Por qué hay que decidir ahora"
+                />
+                <ListField
+                  name="qualityAttributes"
+                  required
+                  label="Qué tiene que cuidar"
+                  placeholder="Otra cualidad"
+                  suggestions={[
+                    "Seguridad",
+                    "Rendimiento",
+                    "Coste",
+                    "Facilidad de cambio",
+                    "Disponibilidad",
+                    "Privacidad",
+                  ]}
+                />
+                <ListField
+                  name="evidenceRefs"
+                  required
+                  label="Evidencia"
+                  placeholder="Busca un documento o pega un enlace"
+                  known={known}
+                  help={
+                    <Help about="evidencia">
+                      En qué se apoya: un ticket, una medición, un documento o
+                      un enlace.
+                    </Help>
+                  }
+                />
+                <Field label="Cómo se sabrá que funcionó">
                   <textarea name="verificationPlan" required />
-                </label>
+                </Field>
                 <fieldset className="is-wide">
                   <legend>Elementos de trabajo afectados</legend>
                   {workObjects.length ? (
@@ -371,36 +381,40 @@ export default async function DecisionsPage({
                   )}
                 </fieldset>
                 <details className="is-wide">
-                  <summary>Plazos y referencias opcionales</summary>
+                  <summary>Plazos y otros datos</summary>
                   <div className="work-form is-split">
-                    <label>
-                      Referencias afectadas (una por línea)
-                      <textarea name="affectedRefs" />
-                    </label>
-                    <label>
-                      Comprobar antes de
-                      <input
-                        name="verificationDueAt"
-                        placeholder="2026-10-01T12:00:00Z"
-                        aria-describedby="date-hint"
-                      />
-                    </label>
-                    <label>
-                      Fecha límite para decidir
-                      <input
-                        name="decisionDeadline"
-                        placeholder="2026-10-01T12:00:00Z"
-                        aria-describedby="date-hint"
-                      />
-                    </label>
-                    <p className="work-hint is-wide" id="date-hint">
-                      Escribe las fechas como 2026-10-01T12:00:00Z: año, mes,
-                      día y hora UTC.
-                    </p>
-                    <label>
-                      Identificador de la decisión a la que sustituye
-                      <input name="supersedesCandidateId" />
-                    </label>
+                    <ListField
+                      name="affectedRefs"
+                      label="También afecta a"
+                      placeholder="Servicio, repositorio o documento"
+                      known={known}
+                    />
+                    <DateField
+                      label="Comprobar antes de"
+                      empty="Sin plazo"
+                      name="verificationDueAt"
+                      time="end"
+                      min={new Date().toISOString().slice(0, 10)}
+                    />
+                    <DateField
+                      label="Decidir antes de"
+                      empty="Sin plazo"
+                      name="decisionDeadline"
+                      time="end"
+                      min={new Date().toISOString().slice(0, 10)}
+                    />
+                    {decisions.length ? (
+                      <Field label="Sustituye a" optional>
+                        <select name="supersedesCandidateId" defaultValue="">
+                          <option value="">Ninguna</option>
+                          {decisions.map((decision) => (
+                            <option key={decision.id} value={decision.id}>
+                              {decision.title}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    ) : null}
                   </div>
                 </details>
                 <button type="submit" className="button-primary">

@@ -1,3 +1,4 @@
+import { Field } from "../../components/field";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
@@ -107,7 +108,7 @@ export default async function TicketWriteBackPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Escritura en tickets" description={DESCRIPTION} />
+        <PageHeader title="Escritura en tickets" help={DESCRIPTION} />
         <Empty>{NO_BASES}</Empty>
       </main>
     );
@@ -138,7 +139,7 @@ export default async function TicketWriteBackPage({
     <main className="admin-page">
       <PageHeader
         title="Escritura en tickets"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           <>
             <BaseSwitcher
@@ -315,10 +316,9 @@ function PendingIntent({
       <form action={decideTicketWrite} className="intent-decision">
         <input type="hidden" name="intentId" value={intent.id} />
         <input type="hidden" name="vaultId" value={vaultId} />
-        <label>
-          Motivo de tu decisión
+        <Field label="Motivo de tu decisión">
           <textarea name="reason" required maxLength={2000} rows={3} />
-        </label>
+        </Field>
         <div className="actions">
           <button
             type="submit"

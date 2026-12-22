@@ -39,7 +39,7 @@ La correspondencia entre cada paso, su página y la evidencia automática está 
 5. Abre `http://localhost:3000/login` y entra con `admin@localhost` y la contraseña del paso 2.
 6. Ten a mano un PDF corto con texto seleccionable (dos o tres páginas bastan) y un PDF o una imagen escaneada (sin capa de texto) con un párrafo legible.
 
-**Cómo está organizada la consola.** La barra lateral reúne lo de cada día: Inicio, Revisiones, Decisiones, Mis agentes y, bajo «Conocimiento», Bases de conocimiento, Fuentes, Relaciones, Proponer y Procesamiento. **Añadir fuentes** es el botón **+** de arriba. La administración se abre con el botón de ajustes que está junto a tu cuenta, abajo; «Administrar», arriba, vuelve a lo de cada día. En pantallas estrechas todo está en **Menú**. Los identificadores, versiones y registros no ocupan la página: se abren al lado con los botones «Datos técnicos», y Escape los cierra.
+**Cómo está organizada la consola.** La barra lateral reúne lo de cada día: Inicio, Revisiones, Decisiones, Mis agentes y, bajo «Conocimiento», Bases de conocimiento, Fuentes, Relaciones, Proponer y Procesamiento. **Añadir fuentes** es el botón **+** de arriba. La administración se abre con el botón de ajustes que está junto a tu cuenta, abajo; «Administrar», arriba, vuelve a lo de cada día. En pantallas estrechas todo está en **Menú**. Los identificadores, versiones y registros no ocupan la página: se abren al lado con los botones «Detalles técnicos», y Escape los cierra.
 
 **Qué anotar en todo el recorrido:** para cada paso, «OK» o una frase con lo que viste, lo que esperabas y, si puedes, una captura. Anota también cualquier palabra que no entiendas o que parezca pensada solo para agentes.
 

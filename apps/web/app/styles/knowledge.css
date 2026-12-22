@@ -167,7 +167,7 @@ main:has(> .answer-result > h2) > .page-head p {
   margin-bottom: var(--space-2);
   color: var(--text-secondary);
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .ask-more small {
   display: block;
@@ -185,7 +185,7 @@ main:has(> .answer-result > h2) > .page-head p {
   max-width: 60ch;
   margin: 0 0 var(--space-1);
   font-size: 1.1875rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.016em;
 }
 .answer-progress {
@@ -254,7 +254,7 @@ main:has(> .answer-result > h2) > .page-head p {
   display: flex;
   gap: var(--space-2);
   margin: 0;
-  font-weight: 650;
+  font-weight: 550;
 }
 .shell-content main .answer-source-title a {
   color: var(--text);
@@ -546,7 +546,7 @@ main:has(> .answer-result > h2) > .page-head p {
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .views a[aria-current] {
   border-bottom-color: var(--accent);
@@ -613,6 +613,11 @@ main:has(> .answer-result > h2) > .page-head p {
 .setting label {
   color: var(--text);
   font-size: var(--type-body);
+}
+.setting-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .setting-text p {
   color: var(--text-secondary);
@@ -748,7 +753,7 @@ main:has(> .answer-result > h2) > .page-head p {
   margin: var(--space-3) 0 0;
 }
 .test-meaning dt {
-  font-weight: 650;
+  font-weight: 550;
 }
 .test-meaning dd {
   margin: 0;
@@ -848,7 +853,7 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .drop-title {
   font-size: 1.25rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.015em;
 }
 .server-path {
@@ -887,10 +892,10 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .job-steps .is-problem {
   color: var(--critical-text);
-  font-weight: 600;
+  font-weight: 550;
 }
 .job-steps li:last-child > :first-child {
-  font-weight: 650;
+  font-weight: 550;
 }
 
 /* Proposing knowledge */
@@ -907,7 +912,7 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .draft-steps [aria-current] {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 550;
 }
 .draft-form {
   display: grid;
@@ -1139,7 +1144,7 @@ main:has(> .answer-result > h2) > .page-head p {
    the right, one action at the end. */
 .cell-title {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 550;
 }
 .cell-support {
   display: block;
@@ -1167,7 +1172,7 @@ td.is-action {
   padding: var(--space-5) 0 var(--space-2);
   color: var(--text);
   font-size: var(--type-body);
-  font-weight: 650;
+  font-weight: 550;
 }
 .table-group span {
   margin-left: 6px;
@@ -1205,7 +1210,7 @@ td.is-action {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
-  font-weight: 600;
+  font-weight: 550;
 }
 .aside-facts p {
   margin: 0;
@@ -1401,4 +1406,71 @@ td.is-action {
 
 .source-preview .split-view-head {
   flex-wrap: wrap;
+}
+
+/* Writing: the title leads, and the way of writing is a quiet switch. */
+.draft-editor {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.draft-mode {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft-mode button:not(.help-mark) {
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.draft-mode button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.draft-editor .draft-title {
+  min-height: 48px;
+  font-size: 1.125rem;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 40px minmax(56px, 96px) 40px auto;
+  gap: 6px;
+  align-items: center;
+}
+.stepper button {
+  padding: 0;
+  font-size: 1.0625rem;
+}
+.stepper input {
+  text-align: center;
+}
+.stepper small {
+  padding-left: 6px;
+  color: var(--text-muted);
+}
+.stepper .stepper-reset {
+  min-height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--type-small);
+}
+.settings-side nav button {
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.settings-side nav button:hover {
+  background: var(--fill);
+}
+.settings-side nav button[aria-current] {
+  background: var(--selected);
+  color: var(--text);
 }

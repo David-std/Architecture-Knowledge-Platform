@@ -22,6 +22,7 @@ import {
 import {
   MODEL_ROLES,
   credentialPresent,
+  installedLocalModels,
   loadModelRoles,
   modelRoleRejection,
   residencyAllows,
@@ -98,6 +99,16 @@ export function registerModelRoleRoutes(
       )
         return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
       return describe(request.params.spaceId);
+    },
+  );
+
+  app.get<{ Params: { spaceId: string } }>(
+    "/v1/spaces/:spaceId/local-models",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      if (!isAdmin(request, request.params.spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      return { models: await installedLocalModels(fetchImpl) };
     },
   );
 

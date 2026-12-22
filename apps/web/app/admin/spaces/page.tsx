@@ -45,7 +45,7 @@ export default async function SpacesPage() {
     <main className="admin-page">
       <PageHeader
         title="Espacios"
-        description="Un espacio reúne a un grupo de personas y las bases de conocimiento que comparten. Aquí se consultan; los accesos se cambian en Equipo."
+        help="Un espacio reúne a un grupo de personas y las bases de conocimiento que comparten. Aquí se consultan; los accesos se cambian en Equipo."
       />
       {spaceIds.length ? null : <Empty>{NO_BASES}</Empty>}
       {spaceIds.map((id) => {

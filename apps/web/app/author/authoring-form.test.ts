@@ -39,7 +39,7 @@ describe("the states of a proposal", () => {
     const html = render(editing, editing);
     expect(html).toContain('<li aria-current="step">1. Escribir</li>');
     expect(html).toContain("Guardar borrador</button>");
-    expect(html).toContain("el código (id), el título, el contenido");
+    expect(html).toContain("Formulario");
     expect(html).not.toContain("Enviar a revisión</button>");
   });
 

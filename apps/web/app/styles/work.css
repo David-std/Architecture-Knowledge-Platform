@@ -32,7 +32,7 @@ p.section-body {
   margin: 0;
   color: var(--accent);
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0;
 }
 .sheet-note {
@@ -94,10 +94,10 @@ p.section-body {
 .home .session-part > h2,
 .home div > section:not(.lead) > h2:not(.quiet-title) {
   font-size: 1rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 .review-progress {
-  font-weight: 600;
+  font-weight: 500;
 }
 .review-jump {
   display: none;
@@ -169,7 +169,7 @@ p.section-body {
 .proposal-text h3 {
   margin: 0 0 var(--space-3);
   font-size: 1.1875rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.016em;
 }
 .proposal-text h4 {
@@ -217,7 +217,7 @@ p.section-body {
 }
 .diff-sign {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 650;
   text-align: center;
 }
 .diff-line.is-added {
@@ -248,7 +248,7 @@ p.section-body {
   align-items: center;
   gap: var(--space-1) var(--space-3);
   margin: 0 0 var(--space-3);
-  font-weight: 600;
+  font-weight: 550;
 }
 .passage-head > span:last-child {
   color: var(--text-muted);
@@ -338,13 +338,13 @@ p.section-body {
 h3.handoff-summary {
   margin: 14px 0 18px;
   font-size: 1.1875rem;
-  font-weight: 650;
+  font-weight: 500;
   letter-spacing: -0.016em;
 }
 p.handoff-summary {
   margin-bottom: var(--space-2);
   font-size: var(--type-row);
-  font-weight: 600;
+  font-weight: 550;
 }
 .handoff-lists {
   display: grid;
@@ -416,7 +416,7 @@ p.handoff-summary {
   border-top: 1px solid var(--border);
 }
 .findings strong {
-  font-weight: 600;
+  font-weight: 550;
 }
 .findings span {
   color: var(--text-muted);
@@ -479,7 +479,7 @@ p.handoff-summary {
 }
 .side-list strong,
 .side-people strong {
-  font-weight: 600;
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
 .side-list li > span:not(.status),
@@ -551,7 +551,7 @@ ul + .side-note {
   align-items: center;
   min-height: 24px;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 550;
 }
 .decision-session details,
 .decision-session ul {
@@ -709,7 +709,7 @@ ul + .side-note {
 .work-list-title {
   margin: var(--space-3) 0 0;
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 500;
 }
 .work-requirements {
   display: grid;
@@ -761,7 +761,7 @@ td .cell-note,
 }
 .home td > a {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 550;
 }
 .is-end.is-end {
   text-align: right;
@@ -830,7 +830,7 @@ td .cell-note,
   line-height: 1.45;
 }
 .step-text strong {
-  font-weight: 600;
+  font-weight: 550;
 }
 .step-text span {
   color: var(--text-muted);
@@ -850,7 +850,7 @@ td .cell-note,
   justify-content: flex-end;
   min-height: 24px;
   font-size: var(--type-small);
-  font-weight: 600;
+  font-weight: 550;
 }
 .steps + .side-note {
   margin-top: var(--space-2);
@@ -862,7 +862,7 @@ td .cell-note,
   font-size: 0.875rem;
 }
 .glossary dt {
-  font-weight: 600;
+  font-weight: 550;
 }
 .glossary dt:not(:first-child) {
   margin-top: 14px;
@@ -973,7 +973,7 @@ td .cell-note,
   align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-5);
-  font-weight: 700;
+  font-weight: 500;
 }
 .sign-in-lead {
   margin: 6px 0 0;
@@ -1074,7 +1074,7 @@ td .cell-note,
   margin: 0;
   color: var(--accent);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .lead-kind span {
   color: var(--text-muted);
@@ -1083,7 +1083,7 @@ td .cell-note,
 .lead h2 {
   margin: 14px 0 16px;
   font-size: 1.1875rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.016em;
 }
 .lead h2 a {
@@ -1147,7 +1147,7 @@ td .cell-note,
 }
 .excerpt-heading {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 600;
 }
 .queue {
   margin-top: 44px;
@@ -1188,7 +1188,7 @@ td .cell-note,
 }
 .queue-text strong {
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 550;
 }
 .queue-text span {
   color: var(--text-muted);
@@ -1221,7 +1221,7 @@ td .cell-note,
 }
 .home-side h2 a {
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0;
 }
 .home-session + .home-session {
@@ -1261,14 +1261,14 @@ td .cell-note,
 .home-open dd > span {
   color: var(--amber-text);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .home-open dd.home-claim {
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 .home-claim strong {
-  font-weight: 600;
+  font-weight: 550;
 }
 .home-claim small {
   color: var(--text-muted);
@@ -1340,7 +1340,7 @@ td .cell-note,
 }
 .pick strong {
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
 .pick:hover {
@@ -1378,7 +1378,7 @@ td .cell-note,
 .split-view-head h2 {
   margin: 0;
   font-size: 1.375rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.022em;
 }
 .split-view-head p {

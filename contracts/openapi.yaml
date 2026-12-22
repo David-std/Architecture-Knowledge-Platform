@@ -1925,6 +1925,40 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
         "404": { description: Space not found or not readable }
+  /v1/spaces/{spaceId}/local-models:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Governance]
+      operationId: listLocalModels
+      x-akp-permission: admin
+      summary: Models installed on the loopback servers a space may choose
+      responses:
+        "200":
+          description: >-
+            One entry per installed model with the digest that pins it; a
+            server that is not running contributes none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: object
+                      required: [baseUrl, model, modelDigest]
+                      properties:
+                        baseUrl: { type: string }
+                        model: { type: string }
+                        modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+        "404": { description: Space not found or not administered }
   /v1/spaces/{spaceId}/model-roles/{role}:
     parameters:
       - {

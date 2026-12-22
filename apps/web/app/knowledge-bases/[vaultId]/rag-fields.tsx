@@ -1,3 +1,4 @@
+import { Help } from "../../components/help";
 import {
   NUMBER_RANGES,
   type RagField,
@@ -26,15 +27,12 @@ function Field({
 }: Omit<FieldProps, "value" | "onChange"> & {
   children: (describedBy: string | undefined) => React.ReactNode;
 }) {
-  const describedBy =
-    [error ? `${field}-error` : "", help ? `${field}-ayuda` : ""]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const describedBy = error ? `${field}-error` : undefined;
   return (
     <div className="setting">
       <div className="setting-text">
         <label htmlFor={field}>{label}</label>
-        {help ? <p id={`${field}-ayuda`}>{help}</p> : null}
+        {help ? <Help about={label}>{help}</Help> : null}
       </div>
       <div>
         {children(describedBy)}
@@ -73,45 +71,78 @@ export function SelectField({
   );
 }
 
-export function TextField({
-  placeholder,
-  inputMode,
-  ...props
-}: FieldProps & { placeholder: string; inputMode?: "decimal" }) {
-  return (
-    <Field {...props}>
-      {(describedBy) => (
-        <input
-          id={props.field}
-          type="text"
-          inputMode={inputMode}
-          value={props.value}
-          placeholder={placeholder}
-          disabled={props.disabled}
-          aria-invalid={props.error ? true : undefined}
-          aria-describedby={describedBy}
-          onChange={(event) => props.onChange(event.target.value)}
-        />
-      )}
-    </Field>
-  );
-}
+/** How much one press changes; the rest move by one. */
+const STEP: Partial<Record<RagNumberField, number>> = {
+  weight_exact: 0.5,
+  weight_lexical: 0.5,
+  weight_vector: 0.5,
+  documentLengthPrior: 0.1,
+  contextChars: 4000,
+};
 
-/** A text input, so a decimal comma is accepted and a typo stays visible. */
+/**
+ * A number with its two buttons. Left empty it follows the server, whose
+ * value shows in its place. It is a text input, so a decimal comma is
+ * accepted and a typo stays visible.
+ */
 export function NumberField(
   props: FieldProps & { field: RagNumberField; placeholder: string },
 ) {
-  const { min, max } = NUMBER_RANGES[props.field];
+  const { field, label, value, placeholder, disabled = false } = props;
+  const { min, max } = NUMBER_RANGES[field];
+  const now = Number((value || placeholder).replace(",", "."));
+  const by = (direction: 1 | -1) => () => {
+    const from = Number.isFinite(now) ? now : min;
+    const next = from + direction * (STEP[field] ?? 1);
+    props.onChange(
+      String(Math.min(max, Math.max(min, Math.round(next * 100) / 100))),
+    );
+  };
   return (
-    <TextField
-      {...props}
-      placeholder={
-        props.field === "embeddingDimensions"
-          ? props.placeholder
-          : `Valor del servidor: ${props.placeholder}`
-      }
-      inputMode="decimal"
-      help={props.help ?? `De ${min} a ${max}.`}
-    />
+    <Field {...props} help={props.help ?? `De ${min} a ${max}.`}>
+      {(describedBy) => (
+        <div className="stepper">
+          <button
+            type="button"
+            aria-label={`Menos: ${label}`}
+            disabled={disabled || now <= min}
+            onClick={by(-1)}
+          >
+            −
+          </button>
+          <input
+            id={field}
+            type="text"
+            inputMode="decimal"
+            value={value}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-invalid={props.error ? true : undefined}
+            aria-describedby={describedBy}
+            onChange={(event) => props.onChange(event.target.value)}
+          />
+          <button
+            type="button"
+            aria-label={`Más: ${label}`}
+            disabled={disabled || now >= max}
+            onClick={by(1)}
+          >
+            +
+          </button>
+          {value ? (
+            <button
+              type="button"
+              className="stepper-reset"
+              disabled={disabled}
+              onClick={() => props.onChange("")}
+            >
+              Usar el del servidor
+            </button>
+          ) : (
+            <small>Valor del servidor</small>
+          )}
+        </div>
+      )}
+    </Field>
   );
 }

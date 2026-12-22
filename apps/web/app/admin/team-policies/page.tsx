@@ -1,3 +1,4 @@
+import { Field } from "../../components/field";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
 import {
@@ -41,7 +42,7 @@ export default async function TeamPoliciesPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Políticas del equipo" description={DESCRIPTION} />
+        <PageHeader title="Políticas del equipo" help={DESCRIPTION} />
         <Empty>{NO_BASES}</Empty>
       </main>
     );
@@ -64,7 +65,7 @@ export default async function TeamPoliciesPage({
     <main className="admin-page">
       <PageHeader
         title="Políticas del equipo"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           <>
             <BaseSwitcher
@@ -125,7 +126,7 @@ export default async function TeamPoliciesPage({
           <Section
             id="fixed-rules"
             title="Reglas fijas"
-            description="Ninguna política las cambia."
+            help="Ninguna política las cambia."
           >
             <dl className="facts">
               {view.fixedRules.map((rule) => (
@@ -273,8 +274,7 @@ function PolicyForm({
       <input type="hidden" name="scope" value={action.scope} />
       <input type="hidden" name="action" value={action.action} />
       {agents ? (
-        <label>
-          Agente
+        <Field label="Agente">
           <select name="agentPrincipalId" required defaultValue="">
             <option value="" disabled>
               Elige un agente
@@ -285,7 +285,7 @@ function PolicyForm({
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       ) : (
         <input
           type="hidden"

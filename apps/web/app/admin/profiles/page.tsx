@@ -73,7 +73,7 @@ export default async function ProfilesPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Perfiles" description={DESCRIPTION} />
+        <PageHeader title="Perfiles" help={DESCRIPTION} />
         <Empty>{NO_BASES}</Empty>
       </main>
     );
@@ -95,7 +95,7 @@ export default async function ProfilesPage({
     <main className="admin-page">
       <PageHeader
         title="Perfiles"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           <>
             <BaseSwitcher

@@ -1,3 +1,7 @@
+import { knownReferences } from "../../../lib/known-references";
+import { DateField } from "../../components/date-field";
+import { ListField } from "../../components/list-field";
+import { Field } from "../../components/field";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty, PageHeader, Section, Status } from "../../components/ui";
@@ -241,6 +245,7 @@ export default async function DecisionPage({
     ),
     akp<OperatorMe>("/v1/operator/me"),
   ]);
+  const known = await knownReferences(state.session.vaultId);
   const { candidate, alternatives, objections, consultations } = snapshot;
   const readiness = decisionReadiness({
     candidateStatus: candidate.status,
@@ -368,7 +373,7 @@ export default async function DecisionPage({
           <Section
             id="decision-alternatives"
             title={`Alternativas (${alternatives.length})`}
-            description="Lo que sugiere un agente solo cuenta cuando la persona que decide lo marca como considerado. Una alternativa descartada no se puede volver a considerar."
+            help="Lo que sugiere un agente solo cuenta cuando la persona que decide lo marca como considerado. Una alternativa descartada no se puede volver a considerar."
           >
             {alternatives.length ? (
               <div className="alternatives">
@@ -462,22 +467,21 @@ export default async function DecisionPage({
               <AddForm label="Añadir alternativa">
                 <form action={addAlternative} className="work-form">
                   {hidden}
-                  <label>
-                    Título
+                  <Field label="Título">
                     <input name="title" required />
-                  </label>
-                  <label>
-                    Descripción
+                  </Field>
+                  <Field label="Descripción">
                     <textarea name="description" required />
-                  </label>
-                  <label>
-                    Ventajas e inconvenientes
+                  </Field>
+                  <Field label="Ventajas e inconvenientes">
                     <textarea name="tradeoffs" required />
-                  </label>
-                  <label>
-                    Evidencia (una referencia por línea, opcional)
-                    <textarea name="evidenceRefs" />
-                  </label>
+                  </Field>
+                  <ListField
+                    name="evidenceRefs"
+                    label="Evidencia"
+                    placeholder="Busca un documento o pega un enlace"
+                    known={known}
+                  />
                   <button type="submit">Añadir alternativa</button>
                 </form>
               </AddForm>
@@ -511,8 +515,7 @@ export default async function DecisionPage({
             {isAuthority && readiness.selectionReady ? (
               <form action={selectAlternative} className="work-form">
                 {hidden}
-                <label>
-                  Alternativa elegida
+                <Field label="Alternativa elegida">
                   <select name="alternativeId" required>
                     {alternatives
                       .filter(
@@ -524,34 +527,27 @@ export default async function DecisionPage({
                         </option>
                       ))}
                   </select>
-                </label>
-                <label>
-                  Consecuencias
+                </Field>
+                <Field label="Consecuencias">
                   <textarea name="consequences" required />
-                </label>
-                <label>
-                  Acciones de seguimiento (una por línea, opcional)
-                  <textarea name="followUpActions" />
-                </label>
-                <label>
-                  Vigente desde (opcional)
-                  <input
-                    name="effectiveFrom"
-                    placeholder="2026-10-01T00:00:00Z"
-                    aria-describedby="effective-hint"
-                  />
-                </label>
-                <label>
-                  Vigente hasta (opcional)
-                  <input
-                    name="effectiveUntil"
-                    placeholder="2027-10-01T00:00:00Z"
-                    aria-describedby="effective-hint"
-                  />
-                </label>
-                <p className="work-hint" id="effective-hint">
-                  Fechas en hora UTC, como en el ejemplo.
-                </p>
+                </Field>
+                <ListField
+                  name="followUpActions"
+                  label="Qué hacer después"
+                  placeholder="Una acción"
+                />
+                <DateField
+                  label="Vale desde"
+                  empty="Al publicarse"
+                  name="effectiveFrom"
+                  time="start"
+                />
+                <DateField
+                  label="Vale hasta"
+                  empty="Sin fin"
+                  name="effectiveUntil"
+                  time="end"
+                />
                 <button type="submit" className="button-primary">
                   Elegir y preparar revisión
                 </button>
@@ -631,7 +627,7 @@ export default async function DecisionPage({
           <Section
             id="decision-consultations"
             title={`Consultas (${consultations.length})`}
-            description="Opiniones pedidas a personas que no deciden."
+            help="Opiniones pedidas a personas que no deciden."
           >
             {consultations.length ? (
               consultations.map((consultation) => (
@@ -679,18 +675,16 @@ export default async function DecisionPage({
                         name="consultationId"
                         value={consultation.id}
                       />
-                      <label>
-                        Postura
+                      <Field label="Postura">
                         <select name="position" required>
                           <option value="SUPPORT">A favor</option>
                           <option value="OPPOSE">En contra</option>
                           <option value="NEUTRAL">Neutral</option>
                         </select>
-                      </label>
-                      <label>
-                        Respuesta
+                      </Field>
+                      <Field label="Respuesta">
                         <textarea name="response" required />
-                      </label>
+                      </Field>
                       <button type="submit">Responder</button>
                     </form>
                   ) : null}
@@ -703,8 +697,7 @@ export default async function DecisionPage({
               <AddForm label="Pedir consulta">
                 <form action={requestConsultation} className="work-form">
                   {hidden}
-                  <label>
-                    Persona a consultar
+                  <Field label="Persona a consultar">
                     <select name="reviewerPrincipalId" required>
                       {consultantOptions.map((principal) => (
                         <option key={principal.id} value={principal.id}>
@@ -712,11 +705,10 @@ export default async function DecisionPage({
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    Pregunta
+                  </Field>
+                  <Field label="Pregunta">
                     <textarea name="question" required />
-                  </label>
+                  </Field>
                   <button type="submit">Pedir consulta</button>
                 </form>
               </AddForm>
@@ -731,7 +723,7 @@ export default async function DecisionPage({
           <Section
             id="decision-objections"
             title={`Objeciones (${objections.length})`}
-            description="Mientras haya una abierta no se puede elegir."
+            help="Mientras haya una abierta no se puede elegir."
           >
             {objections.length ? (
               objections.map((objection) => (
@@ -778,10 +770,9 @@ export default async function DecisionPage({
                         name="objectionId"
                         value={objection.id}
                       />
-                      <label>
-                        Resolución
+                      <Field label="Resolución">
                         <textarea name="resolution" required />
-                      </label>
+                      </Field>
                       <button type="submit">Resolver objeción</button>
                     </form>
                   ) : null}
@@ -794,8 +785,7 @@ export default async function DecisionPage({
               <AddForm label="Añadir objeción">
                 <form action={addObjection} className="work-form">
                   {hidden}
-                  <label>
-                    Sobre qué
+                  <Field label="Sobre qué">
                     <select name="alternativeId" defaultValue="">
                       <option value="">La decisión completa</option>
                       {alternatives.map((alternative) => (
@@ -804,15 +794,16 @@ export default async function DecisionPage({
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label>
-                    Objeción
+                  </Field>
+                  <Field label="Objeción">
                     <textarea name="statement" required />
-                  </label>
-                  <label>
-                    Evidencia (una referencia por línea, opcional)
-                    <textarea name="evidenceRefs" />
-                  </label>
+                  </Field>
+                  <ListField
+                    name="evidenceRefs"
+                    label="Evidencia"
+                    placeholder="Busca un documento o pega un enlace"
+                    known={known}
+                  />
                   <button type="submit">Añadir objeción</button>
                 </form>
               </AddForm>
@@ -825,7 +816,7 @@ export default async function DecisionPage({
         <Section
           id="decision-send"
           title="Enviar a revisión"
-          description="Crea una revisión con este documento. No aprueba ni publica nada."
+          help="Crea una revisión con este documento. No aprueba ni publica nada."
         >
           <form action={promoteDecision} className="work-form is-wide">
             {hidden}
@@ -834,38 +825,34 @@ export default async function DecisionPage({
               name="capturedEventId"
               value={candidate.capturedEventId ?? ""}
             />
-            <label>
-              Resumen
+            <Field label="Resumen">
               <input
                 name="summary"
                 required
                 defaultValue={`Promote architecture decision: ${candidate.title}`}
               />
-            </label>
-            <label>
-              Ruta del documento en la base de conocimiento
+            </Field>
+            <Field label="Ruta del documento en la base de conocimiento">
               <input name="path" required defaultValue={defaultPath} />
-            </label>
-            <label>
-              Contenido propuesto
+            </Field>
+            <Field label="Contenido propuesto">
               <textarea
                 name="content"
                 required
                 defaultValue={promotionContent(candidate, selected)}
                 rows={18}
               />
-            </label>
+            </Field>
             <p className="work-hint">
               Debe cumplir el perfil de conocimiento activo de la base.
             </p>
-            <label>
-              Motivo
+            <Field label="Motivo">
               <textarea
                 name="reason"
                 required
                 defaultValue="Promote the captured, consulted decision through the governed human review boundary."
               />
-            </label>
+            </Field>
             <button type="submit" className="button-primary">
               Crear revisión
             </button>

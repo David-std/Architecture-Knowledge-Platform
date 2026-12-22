@@ -99,7 +99,7 @@ export function ClassificationPanel({
       <Section
         id="clasificacion-title"
         title="Tipo de conocimiento"
-        description="Sirve para ordenar y encontrar el documento. No cambia si está aprobado ni la confianza que merece."
+        help="Sirve para ordenar y encontrar el documento. No cambia si está aprobado ni la confianza que merece."
       >
         {message ? (
           <Notice

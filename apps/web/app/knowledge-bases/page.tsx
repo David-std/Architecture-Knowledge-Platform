@@ -55,7 +55,7 @@ export default async function KnowledgeBasesPage() {
     <main>
       <PageHeader
         title="Bases de conocimiento"
-        description="Cada base reúne los documentos aprobados de un equipo o tema."
+        help="Cada base reúne los documentos aprobados de un equipo o tema."
         actions={
           <Link className="button" href="/ingest">
             Añadir fuentes

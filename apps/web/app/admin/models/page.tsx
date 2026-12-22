@@ -3,6 +3,7 @@ import { akp, akpOptional } from "../../../lib/api";
 import {
   isSuccessCode,
   resultMessage,
+  type LocalModel,
   type ModelRolesResponse,
 } from "../../../lib/settings";
 import { Empty, Notice, PageHeader } from "../../components/ui";
@@ -39,13 +40,18 @@ export default async function ModelsPage({
         `/v1/spaces/${encodeURIComponent(spaceId)}/model-roles`,
       )
     : null;
+  const installed = spaceId
+    ? ((await akpOptional<{ models: LocalModel[] }>(
+        `/v1/spaces/${encodeURIComponent(spaceId)}/local-models`,
+      )) ?? { models: [] })
+    : { models: [] };
   const message = resultMessage(query.result);
 
   return (
     <main className="admin-page">
       <PageHeader
         title="Modelos"
-        description="Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio."
+        help="Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio."
         state={
           spaceIds.length > 1 ? (
             <nav className="base-switcher" aria-label="Espacios">
@@ -87,6 +93,7 @@ export default async function ModelsPage({
               spaceId={view.spaceId}
               role={role}
               deployment={view.deployment}
+              installed={installed.models}
               hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
             />
           ))}

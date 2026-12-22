@@ -79,7 +79,7 @@ export default async function SourcesPage({
     <main>
       <PageHeader
         title="Fuentes"
-        description="Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa."
+        help="Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa."
         actions={
           <Link className="button" href="/ingest">
             Añadir fuentes

@@ -1,5 +1,6 @@
 "use client";
 
+import { Brand } from "./brand";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
@@ -35,16 +36,6 @@ type NavData = {
     total: number;
   } | null;
 };
-
-export function Mark({ size = 26 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2L21 7.2L12 12.4L3 7.2L12 2Z" fill="#a83a16" />
-      <path d="M3 7.2L12 12.4V22L3 16.8V7.2Z" fill="#231f1b" />
-      <path d="M12 12.4L21 7.2V16.8L12 22V12.4Z" fill="#c9882f" />
-    </svg>
-  );
-}
 
 function current(pathname: string, href: string): "page" | "true" | undefined {
   if (pathname === href) return "page";
@@ -365,8 +356,7 @@ export function Sidebar({
           </Link>
         ) : (
           <Link className="side-brand" href="/" aria-label="AKP, ir al inicio">
-            <Mark />
-            AKP
+            <Brand />
           </Link>
         )}
         <Link

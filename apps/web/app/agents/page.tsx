@@ -35,7 +35,7 @@ export default async function MyAgentsPage() {
   if (!owned) {
     return (
       <main>
-        <PageHeader title="Mis agentes" description={DESCRIPTION} />
+        <PageHeader title="Mis agentes" help={DESCRIPTION} />
         <Empty
           action={
             <Link className="button" href="/getting-started">
@@ -115,7 +115,7 @@ export default async function MyAgentsPage() {
   if (!active.length)
     return (
       <main>
-        <PageHeader title="Mis agentes" description={DESCRIPTION} />
+        <PageHeader title="Mis agentes" help={DESCRIPTION} />
         <div className="home">
           <div>
             <section className="lead" aria-labelledby="emitir">
@@ -138,7 +138,7 @@ export default async function MyAgentsPage() {
 
   return (
     <main>
-      <PageHeader title="Mis agentes" description={DESCRIPTION} />
+      <PageHeader title="Mis agentes" help={DESCRIPTION} />
       <div className="home agents">
         <div>
           <section aria-labelledby="agents-active">

@@ -50,7 +50,7 @@
   gap: 10px;
   color: var(--text);
   font-size: 1.1875rem;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: -0.03em;
 }
 .side-back {
@@ -101,7 +101,7 @@
 }
 .side-cover-text strong {
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
 .side-cover-text small {
@@ -197,7 +197,7 @@
   margin-top: 8px;
   background: var(--primary);
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 550;
 }
 .side-ask:hover {
   background: var(--primary-hover);
@@ -246,7 +246,7 @@
 .side-link[aria-current] {
   background: var(--selected);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .side-link[aria-current] svg {
   color: var(--accent);
@@ -259,7 +259,7 @@
   background: var(--surface);
   color: var(--text);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -317,7 +317,7 @@
 }
 .side-tree a[aria-current] {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 550;
 }
 .side-bottom {
   display: grid;
@@ -375,7 +375,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
 .side-card-text small {
@@ -436,7 +436,7 @@
 }
 .side-pin-head strong {
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 550;
 }
 .side-pin-foot small {
   color: var(--text-muted);

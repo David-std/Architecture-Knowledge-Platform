@@ -1,5 +1,8 @@
 "use client";
 
+import type { KnownReference } from "../../lib/known-references";
+import { Help } from "../components/help";
+import { Field } from "../components/field";
 import { dateTimeLabel } from "../../lib/labels";
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
@@ -23,7 +26,12 @@ import {
 import {
   TEMPLATE_PATH,
   templateDocument,
-  unfilledParts,
+  composeDocument,
+  documentParts,
+  documentPath,
+  KINDS,
+  type DocumentParts,
+  type Kind,
 } from "./document-template";
 import type { AuthorActionState, AuthorDraftState } from "./authoring-types";
 
@@ -56,12 +64,20 @@ function initialDraft(vault: Vault): AuthorDraftState {
 }
 
 /** One document at a time; another one starts from a clean form. */
-export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
+export function AuthoringForm({
+  vaults,
+  known = {},
+}: {
+  vaults: Vault[];
+  /** What each base already has, to cite it. */
+  known?: Readonly<Record<string, KnownReference[]>>;
+}) {
   const [document, setDocument] = useState(0);
   return (
     <DocumentForm
       key={document}
       vaults={vaults}
+      known={known}
       onAnother={() => {
         window.sessionStorage.removeItem(AUTHOR_SAVED_STORAGE_KEY);
         setDocument((current) => current + 1);
@@ -72,15 +88,18 @@ export function AuthoringForm({ vaults }: { vaults: Vault[] }) {
 
 function DocumentForm({
   vaults,
+  known,
   onAnother,
 }: {
   vaults: Vault[];
+  known: Readonly<Record<string, KnownReference[]>>;
   onAnother: () => void;
 }) {
   const first = vaults[0]!;
   const [draft, setDraft] = useState<AuthorDraftState>(() =>
     initialDraft(first),
   );
+  const [markdown, setMarkdown] = useState(false);
   const [recoveredAt, setRecoveredAt] = useState<string | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState(
     "Lo que escribes se guarda en este navegador. Todavía no se ha enviado nada.",
@@ -214,10 +233,20 @@ function DocumentForm({
 
   const submitted = submitState.phase === "SUBMITTED";
   const step = submitted ? 3 : locked ? 2 : 0;
-  const unfilled = [
-    ...unfilledParts(draft.content),
-    ...(draft.path === TEMPLATE_PATH ? ["el nombre del archivo"] : []),
-  ];
+  const parts = markdown ? null : documentParts(draft.content);
+  const write = (change: Partial<DocumentParts>) => {
+    if (!parts) return;
+    const next = {
+      ...parts,
+      ...change,
+      title: (change.title ?? parts.title).replace(/\s*\n\s*/gu, " "),
+    };
+    setDraft((current) => ({
+      ...current,
+      content: composeDocument(next),
+      path: documentPath(next),
+    }));
+  };
   const pristine =
     !draft.summary.trim() &&
     !draft.reason.trim() &&
@@ -237,7 +266,7 @@ function DocumentForm({
         <Section
           id="author-submitted"
           title="Enviado a revisión"
-          description="Ya no se puede cambiar desde aquí."
+          help="Ya no se puede cambiar desde aquí."
           action={<Authority kind="draft" label="Espera aprobación" />}
         >
           <div className="section-body">
@@ -258,7 +287,7 @@ function DocumentForm({
         <Section
           id="author-saved"
           title="Borrador guardado"
-          description="Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie."
+          help="Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie."
           action={<Authority kind="draft" label="Borrador sin enviar" />}
         >
           <div className="section-body">
@@ -298,79 +327,139 @@ function DocumentForm({
       <form action={saveAction} className="draft-form">
         <input type="hidden" name="spaceId" value={draft.spaceId} />
         <div className="draft-editor">
-          {!locked ? (
+          <div className="draft-mode" role="group" aria-label="Cómo escribirlo">
+            <button
+              type="button"
+              aria-pressed={Boolean(parts)}
+              disabled={locked || (!parts && !documentParts(draft.content))}
+              onClick={() => setMarkdown(false)}
+            >
+              Formulario
+            </button>
+            <button
+              type="button"
+              aria-pressed={!parts}
+              onClick={() => setMarkdown(true)}
+            >
+              Markdown
+            </button>
+            {!parts && !documentParts(draft.content) ? (
+              <Help about="por qué no se puede volver al formulario">
+                Este texto tiene partes que el formulario no escribe. Sigue en
+                Markdown para no perderlas.
+              </Help>
+            ) : null}
+          </div>
+          {parts ? (
             <>
-              {unfilled.length ? (
-                <p className="draft-missing">
-                  <Status tone="attention">Falta cambiar</Status>
-                  <span className="muted">{unfilled.join(", ")}</span>
-                </p>
+              <input type="hidden" name="content" value={draft.content} />
+              <input type="hidden" name="path" value={draft.path} />
+              <Field label="Título">
+                <input
+                  className="draft-title"
+                  value={parts.title}
+                  disabled={locked || saving}
+                  required
+                  maxLength={160}
+                  placeholder="Cuándo avisa la guardia a Soporte"
+                  onChange={(event) => write({ title: event.target.value })}
+                />
+              </Field>
+              <fieldset className="choice-line">
+                <legend>Qué es</legend>
+                {(Object.keys(KINDS) as Kind[]).map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="radio"
+                      name="kind"
+                      checked={parts.kind === kind}
+                      disabled={locked || saving}
+                      onChange={() => write({ kind })}
+                    />
+                    {KINDS[kind].label}
+                  </label>
+                ))}
+              </fieldset>
+              <Field
+                label="Contenido"
+                help="Lo que otros leerán y citarán. Admite Markdown: ## para un apartado, - para una lista."
+              >
+                <textarea
+                  value={parts.body}
+                  disabled={locked || saving}
+                  required
+                  rows={12}
+                  placeholder="La guardia avisa a Soporte cuando la cola supera cuarenta mensajes."
+                  onChange={(event) => write({ body: event.target.value })}
+                />
+              </Field>
+              <Field
+                label="En qué se apoya"
+                optional
+                help="La fuente, la decisión o el hecho que lo respalda. Sin esto, quien revisa tendrá que averiguarlo."
+              >
+                <textarea
+                  value={parts.basis}
+                  disabled={locked || saving}
+                  rows={2}
+                  onChange={(event) => write({ basis: event.target.value })}
+                />
+              </Field>
+              {known[draft.vaultId]?.length && !locked ? (
+                <Field label="Citar algo de la base">
+                  <select
+                    value=""
+                    disabled={saving}
+                    onChange={(event) => {
+                      const item = known[draft.vaultId]?.find(
+                        (each) => each.value === event.target.value,
+                      );
+                      if (!item) return;
+                      const line = `- [${item.label.replace(/[[\]]/gu, "")}](${item.value})`;
+                      write({
+                        basis: parts.basis.trim()
+                          ? `${parts.basis.trimEnd()}\n${line}`
+                          : line,
+                      });
+                    }}
+                  >
+                    <option value="">Elige un documento o una fuente</option>
+                    {known[draft.vaultId]!.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label} ({item.kind.toLowerCase()})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               ) : null}
             </>
-          ) : null}
-          <label>
-            Documento completo
-            <textarea
-              name="content"
-              value={draft.content}
-              disabled={locked || saving}
-              required
-              rows={24}
-              onChange={(event) => update("content", event.target.value)}
-              aria-describedby="author-content-help"
-            />
-            <small id="author-content-help">
-              En Markdown. Al guardar se comprueban los datos del documento, tu
-              acceso y la ruta.
-            </small>
-          </label>
-          <aside className="draft-guide" aria-labelledby="author-guide">
-            <h2 id="author-guide">
-              Qué es el bloque entre guiones del principio
-            </h2>
-            <p>
-              Son los datos con los que la base reconoce el documento. Cambia el
-              código y el título; lo demás sirve tal cual para una regla.
-            </p>
-            <dl>
-              <dt>
-                <code>id</code>, cámbialo
-              </dt>
-              <dd>
-                Un código que no use otro documento, como{" "}
-                <code>RULE-PAGOS-001</code>.
-              </dd>
-              <dt>
-                <code>title</code>, cámbialo
-              </dt>
-              <dd>El nombre con el que aparecerá en las búsquedas.</dd>
-              <dt>
-                <code>type</code>
-              </dt>
-              <dd>
-                <code>rule</code> es una regla. También <code>decision</code>,{" "}
-                <code>concept</code> o <code>workflow</code> (proceso).
-              </dd>
-              <dt>
-                <code>status</code>
-              </dt>
-              <dd>
-                <code>ACTIVE</code> es el estado que tendrá cuando se apruebe.
-                No lo publica antes.
-              </dd>
-              <dt>
-                <code>knowledge_layer</code>
-              </dt>
-              <dd>
-                El grupo dentro de la base. <code>rules</code> es el de las
-                reglas.
-              </dd>
-            </dl>
-          </aside>
+          ) : (
+            <Field
+              label="Documento completo"
+              help={
+                <>
+                  Empieza por una ficha entre guiones: <code>id</code> es un
+                  código único, <code>type</code> puede ser rule, decision,
+                  concept o workflow, y <code>knowledge_layer</code>, el grupo.
+                </>
+              }
+            >
+              <textarea
+                name="content"
+                value={draft.content}
+                disabled={locked || saving}
+                required
+                rows={24}
+                onChange={(event) => update("content", event.target.value)}
+              />
+            </Field>
+          )}
         </div>
         <div className="draft-side side-panel">
-          <label>
-            Qué cambia
+          <Field
+            label="Qué cambia"
+            help="Una frase, como «Los certificados se renuevan quince días antes de vencer». Es lo primero que lee quien revisa."
+          >
             <textarea
               name="summary"
               value={draft.summary}
@@ -380,15 +469,12 @@ function DocumentForm({
               maxLength={500}
               rows={2}
               onChange={(event) => update("summary", event.target.value)}
-              aria-describedby="author-summary-help"
             />
-            <small id="author-summary-help">
-              Una frase, como «Los certificados se renuevan quince días antes de
-              vencer». Es lo primero que lee quien revisa.
-            </small>
-          </label>
-          <label>
-            Por qué hace falta
+          </Field>
+          <Field
+            label="Por qué hace falta"
+            help="El problema, incidente o decisión que lo motiva, como «Un certificado vencido detuvo doce entregas»."
+          >
             <textarea
               name="reason"
               value={draft.reason}
@@ -397,30 +483,23 @@ function DocumentForm({
               minLength={3}
               rows={2}
               onChange={(event) => update("reason", event.target.value)}
-              aria-describedby="author-reason-help"
             />
-            <small id="author-reason-help">
-              El problema, incidente o decisión que lo motiva, como «Un
-              certificado vencido detuvo doce entregas».
-            </small>
-          </label>
-          <label>
-            Dónde se guarda
-            <input
-              name="path"
-              value={draft.path}
-              disabled={locked || saving}
-              required
-              onChange={(event) => update("path", event.target.value)}
-              aria-describedby="author-path-help"
-            />
-            <small id="author-path-help">
-              Carpeta y nombre del archivo dentro de la base, terminado en .md.
-              Para corregir un documento que ya existe, usa su misma ruta.
-            </small>
-          </label>
-          <label>
-            Base de conocimiento
+          </Field>
+          {parts ? null : (
+            <Field
+              label="Dónde se guarda"
+              help="Carpeta y nombre del archivo dentro de la base, terminado en .md. Para corregir un documento que ya existe, usa su misma ruta."
+            >
+              <input
+                name="path"
+                value={draft.path}
+                disabled={locked || saving}
+                required
+                onChange={(event) => update("path", event.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="Base de conocimiento">
             <select
               name="vaultId"
               value={draft.vaultId}
@@ -433,7 +512,7 @@ function DocumentForm({
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
           {!locked ? (
             <div>
               {saveState.phase === "ERROR" ? (
@@ -454,10 +533,6 @@ function DocumentForm({
               >
                 {saving ? "Guardando…" : "Guardar borrador"}
               </button>
-              <p className="muted">
-                Guardar no lo envía ni lo publica. Después podrás enviarlo a
-                revisión.
-              </p>
             </div>
           ) : null}
         </div>

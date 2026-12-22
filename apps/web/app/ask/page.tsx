@@ -15,7 +15,7 @@ export default async function AskPage({
     <main>
       <PageHeader
         title="Preguntar"
-        description="Cada afirmación de la respuesta cita el pasaje del que sale. Si los documentos no bastan, no se responde."
+        help="Cada afirmación de la respuesta cita el pasaje del que sale. Si los documentos no bastan, no se responde."
       />
       {vaults.length === 0 ? (
         <Empty

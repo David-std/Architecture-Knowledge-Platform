@@ -76,7 +76,7 @@ export default async function ConnectorsPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Conectores" description={DESCRIPTION} />
+        <PageHeader title="Conectores" help={DESCRIPTION} />
         <Empty>{NO_BASES}</Empty>
       </main>
     );
@@ -96,7 +96,7 @@ export default async function ConnectorsPage({
     <main className="admin-page">
       <PageHeader
         title="Conectores"
-        description={DESCRIPTION}
+        help={DESCRIPTION}
         state={
           <>
             <BaseSwitcher
