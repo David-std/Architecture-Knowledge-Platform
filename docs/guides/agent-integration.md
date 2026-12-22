@@ -156,6 +156,8 @@ Agent B then finds the claim and its fencing token in `GET /v1/workspace/handoff
 
 Search hits and context packet sections (full and compact) carry the source screening of their document (`screening.outcome`: `CLEAR`, `FLAGGED` with a reason, or `NOT_SCREENED`). `flaggedSources: EXCLUDE` leaves flagged documents out of Search and Context alike, and an agent principal always gets at least its knowledge base's floor.
 
+[`examples/mcp-agents`](../../examples/mcp-agents/README.md) holds two small reference agents, a plain tool-calling loop and a LangGraph graph, that use AKP only through this MCP server. An orchestration framework is a client of AKP and is never installed with it.
+
 Authorization is checked before retrieval expands through graph, vector or federation channels. A context revision pin does not broaden access.
 
 Agents cannot turn task memory, consensus, PPR scores or community summaries into canonical truth. Publication still requires the configured review policy.

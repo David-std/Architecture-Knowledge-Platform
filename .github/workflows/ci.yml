@@ -40,6 +40,12 @@ jobs:
       - name: Verify deployment provider usage report
         run: pnpm providers:usage:test
       - run: pnpm audit --audit-level high
+      - name: Check the reference MCP agents
+        working-directory: examples/mcp-agents
+        run: |
+          pnpm install --ignore-workspace --frozen-lockfile
+          pnpm audit --audit-level high
+          node --run check
       - name: Verify frozen S2 source-span holdout
         run: node scripts/validate-s2-span-holdout.mjs --self-test
       - name: Audit S2 experimental technique disposition and orphaned modules

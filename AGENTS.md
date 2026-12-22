@@ -33,6 +33,7 @@ Enforce a single implementation for accepted behavior: migrate call sites and de
 - `contracts/` — OpenAPI, AsyncAPI and shared contract artifacts.
 - `db/` — append-only migrations.
 - `evals/` — corpus-agnostic evaluation packs and explicit fixtures.
+- `examples/` — reference clients with their own dependencies, outside the pnpm workspace.
 - `docs/` — architecture, guides, runbooks, security and release evidence.
 - `reports/` — reproducible machine-generated benchmark output; transient reports belong in ignored report directories or CI artifacts.
 - `scripts/` — build, validation, benchmark and recovery automation.
