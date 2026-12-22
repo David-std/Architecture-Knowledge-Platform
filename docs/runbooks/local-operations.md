@@ -592,7 +592,10 @@ node scripts/verify-team-node.mjs
 ```
 
 It checks readiness of every dependency, the `TEAM_NODE` mode, the node's
-claim on its database and the Web console. Back up a team node as described
+claim on its database, that a vault can be pinned for a work session and the
+Web console. The token's owner needs a vault grant like anyone else
+(`vault grant-access`), since an imported vault is reachable by no one until
+it is granted. Back up a team node as described
 below, with the database and the managed repository taken from the node's
 volumes.
 

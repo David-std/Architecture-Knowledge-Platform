@@ -70,6 +70,11 @@ COPY --from=build --chown=node:node /app /app
 # created /app. Without this the service user cannot write operational output
 # such as reports/, and commands like `vault import` fail with EACCES.
 RUN mkdir -p /app/reports && chown node:node /app /app/reports
+# The Team Node mounts a named volume here for the managed Git repository. An
+# empty named volume takes the ownership of the image directory it is mounted
+# over, so the service user can create the repository on first publication.
+RUN mkdir -p /var/lib/akp/managed-knowledge \
+    && chown -R node:node /var/lib/akp
 USER node
 
 
