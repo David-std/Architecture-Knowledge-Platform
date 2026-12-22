@@ -680,6 +680,7 @@ jobs:
             grantVaultMembership,
             registerVault,
           } from "@akp/postgres";
+          import { personWebSessionHeaders } from "./support/person-web-session.js";
 
           const execFileAsync = promisify(execFile);
           const root = process.cwd();
@@ -770,10 +771,15 @@ jobs:
             const { buildServer } = await import("../src/server.js");
             app = buildServer();
             process.stderr.write("OCR_E2E phase=api-ingest-start\n");
+            // Submitting a source is a governance action: the person submits
+            // it from a Web session, not with their API token.
+            const session = await personWebSessionHeaders(app, {
+              authorization: `Bearer ${token}`,
+            });
             const response = await app.inject({
               method: "POST",
               url: "/v1/ingest",
-              headers: { authorization: `Bearer ${token}` },
+              headers: session,
               payload: {
                 spaceId: defaultSpace,
                 vaultId: vault.id,
