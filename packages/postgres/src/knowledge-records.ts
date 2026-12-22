@@ -128,7 +128,7 @@ export async function readDocumentRelations(
     `
         select r.relation_type, r.provenance,
                case when r.from_document_id = $1 then 'outgoing' else 'incoming' end direction,
-               other.id, other.external_id, other.path, other.title, other.type
+               other.id, other.external_id, other.path, other.title, other.type, other.trust_tier
          from knowledge_relations r
           join knowledge_documents other
             on other.id = case when r.from_document_id = $1 then r.to_document_id else r.from_document_id end

@@ -1068,9 +1068,6 @@ export async function handoffWorkspaceWork(
 ): Promise<WorkspaceClaim> {
   assertLeaseSeconds(input.leaseSeconds);
   requiredWorkScope(input.workKey);
-  if (input.toUserId === input.actorId) {
-    throw workspaceError("WORKSPACE_HANDOFF_SELF", 400);
-  }
   const client = await db.pool.connect();
   try {
     await client.query("begin");
@@ -1122,6 +1119,12 @@ export async function handoffWorkspaceWork(
       userId: input.toUserId,
       principalId: input.toPrincipalId,
     });
+    // Claims are owned by principals, so a handoff is to oneself only when the
+    // principal stays the same. One person's two agent processes are distinct
+    // owners and may hand work to each other.
+    if (targetPrincipalId === actorPrincipalId) {
+      throw workspaceError("WORKSPACE_HANDOFF_SELF", 400);
+    }
     const current = await client.query<Record<string, unknown>>(
       `select *
          from workspace_claims

@@ -423,6 +423,79 @@ run("principal identity", () => {
     });
     expect(plainEvent.statusCode).toBe(201);
 
+    // Reading one document by id: the agent's own vault only, and the same
+    // trust floor its knowledge base sets for retrieval.
+    const insertDocument = (id: string, vault: string, trust: string) =>
+      db.pool.query(
+        `insert into knowledge_documents(id,space_id,vault_id,path,title,type,lifecycle,trust_tier,
+                                         current_revision,body_cache,frontmatter,content_hash)
+         values($1,$2,$3,$4,$4,'note','ACTIVE',$5,'r1','Body','{}'::jsonb,$6)`,
+        [id, spaceId, vault, `notes/${id}.md`, trust, tokenHash(id)],
+      );
+    const reviewedId = randomUUID();
+    const unreviewedId = randomUUID();
+    const siblingId = randomUUID();
+    await insertDocument(reviewedId, vaultId, "HUMAN_REVIEWED");
+    await insertDocument(unreviewedId, vaultId, "MACHINE_SUPPORTED");
+    await insertDocument(siblingId, siblingVaultId, "HUMAN_REVIEWED");
+    await db.pool.query(
+      `update vaults set retrieval_config=jsonb_set(coalesce(retrieval_config,'{}'::jsonb),
+         '{settings}','{"agents":{"minimumTrust":"HUMAN_REVIEWED"}}'::jsonb) where id=$1`,
+      [vaultId],
+    );
+    const readDocument = (id: string, headers: Record<string, string>) =>
+      app.inject({ method: "GET", url: `/v1/documents/${id}`, headers });
+    const secondReviewedId = randomUUID();
+    await insertDocument(secondReviewedId, vaultId, "HUMAN_REVIEWED");
+    for (const target of [secondReviewedId, unreviewedId])
+      await db.pool.query(
+        `insert into knowledge_relations(id,space_id,from_document_id,to_document_id,relation_type,provenance)
+         values($1,$2,$3,$4,'RELATED_TO','EXPLICIT')`,
+        [randomUUID(), spaceId, reviewedId, target],
+      );
+    const related = async (headers: Record<string, string>) => {
+      const response = await readDocument(reviewedId, headers);
+      expect(response.statusCode).toBe(200);
+      return response
+        .json<{ relations: Array<{ id: string }> }>()
+        .relations.map(({ id }) => id)
+        .sort();
+    };
+    // The floor also bounds the related documents it names.
+    expect(await related(agentHeaders)).toEqual([secondReviewedId]);
+    expect(await related(humanHeaders)).toEqual(
+      [secondReviewedId, unreviewedId].sort(),
+    );
+    // An earlier revision is no way around the floor.
+    expect(
+      (
+        await readDocument(
+          `${unreviewedId}?revision=${"0".repeat(40)}`,
+          agentHeaders,
+        )
+      ).statusCode,
+    ).toBe(403);
+    const belowFloor = await readDocument(unreviewedId, agentHeaders);
+    expect(belowFloor.statusCode).toBe(403);
+    expect(belowFloor.json()).toMatchObject({
+      code: "AGENT_TRUST_FLOOR_DENIED",
+    });
+    expect(belowFloor.body).not.toContain("Body");
+    expect((await readDocument(siblingId, agentHeaders)).statusCode).toBe(404);
+    // The person is not bound by the agent floor or the agent's vault.
+    expect((await readDocument(unreviewedId, humanHeaders)).statusCode).toBe(
+      200,
+    );
+    expect((await readDocument(siblingId, humanHeaders)).statusCode).toBe(200);
+    await db.pool.query(
+      "delete from knowledge_relations where from_document_id=$1",
+      [reviewedId],
+    );
+    await db.pool.query(
+      "delete from knowledge_documents where id=any($1::uuid[])",
+      [[reviewedId, secondReviewedId, unreviewedId, siblingId]],
+    );
+
     const claim = await app.inject({
       method: "POST",
       url: `/v1/sessions/${sessionId}/claims`,

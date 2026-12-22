@@ -58,10 +58,12 @@ import {
   readSourceEvidence,
   readSourceProjectionUnits,
   readSourceUnitArtifact,
+  documentScreenings,
   registerVault,
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
+import { agentContentFloor, meetsTrustFloor } from "../agent-content-policy.js";
 import {
   actorOf,
   audit,
@@ -216,6 +218,13 @@ export async function authorizedVaultIds(
         // expose a prefix-scoped vault. Callers that carry a document path
         // use unrestricted=false and retain those entries.
         if (unrestricted && access.pathPrefix !== null) return;
+        // An agent principal is bound to one vault, whatever its person can
+        // read elsewhere.
+        if (
+          actor.principalKind === "AGENT_PROCESS" &&
+          vaultId !== actor.principalVaultId
+        )
+          return;
         vaultIds.push(vaultId);
         accessByVault[vaultId] = access;
       });
@@ -349,6 +358,21 @@ export function registerKnowledgeRoutes(
         });
       }
       const document = accessible[0]!;
+      // The agent floor that bounds Search, Context and Answer bounds a read
+      // by id too, so an agent cannot fetch a document it would never be
+      // given by retrieval.
+      const floor = await agentContentFloor(db, actor!);
+      if (floor) {
+        if (!meetsTrustFloor(String(document.trust_tier), floor.minimumTrust))
+          return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
+        if (
+          floor.flaggedSources === "EXCLUDE" &&
+          (await documentScreenings(db, [String(document.id)])).get(
+            String(document.id),
+          )?.outcome === "FLAGGED"
+        )
+          return reply.code(403).send({ code: "FLAGGED_SOURCE_EXCLUDED" });
+      }
       // A managed document as it stood at an earlier revision (ADR 0007):
       // its text from Git, under today's access check. Relations are current.
       if (
@@ -380,6 +404,7 @@ export function registerKnowledgeRoutes(
         ...document,
         relations: relations.filter(
           (row) =>
+            meetsTrustFloor(String(row.trust_tier), floor?.minimumTrust) &&
             hasPathAccess(
               actor,
               String(document.space_id),
