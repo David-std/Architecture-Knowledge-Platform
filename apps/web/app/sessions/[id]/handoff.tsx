@@ -1,11 +1,6 @@
-import { dateTimeLabel, relativeTime } from "../../../lib/labels";
+import { dateTimeLabel, timeAgo } from "../../../lib/labels";
 import { quantity } from "../../../lib/work-labels";
 import type { HandoffView } from "./session-object";
-
-function agoLabel(value: string): string {
-  const time = relativeTime(value);
-  return time === "ahora" ? time : `hace ${time}`;
-}
 
 /** One handoff: from whom, to whom, and what the giver wrote at that moment. */
 export function Handoff({
@@ -37,7 +32,7 @@ export function Handoff({
         De {from} a {to}
         <span>
           {latest && handoff.createdAt
-            ? `El más reciente, ${agoLabel(handoff.createdAt)}. `
+            ? `El más reciente, ${timeAgo(handoff.createdAt)}. `
             : ""}
           {dateTimeLabel(handoff.createdAt)}
         </span>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { akp, akpOptional } from "../lib/api";
 import { describeFinding } from "../lib/findings";
-import { codeLabel, relativeTime } from "../lib/labels";
+import { codeLabel, relativeTime, timeAgo } from "../lib/labels";
 import { describeReview } from "../lib/review-title";
 import { Icon, type IconName } from "./components/icons";
 import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
@@ -304,7 +304,7 @@ export default async function Home() {
               <p className="lead-kind">
                 Lo primero: decidir si se publica
                 <span>
-                  {lead.kind}, hace {relativeTime(first.updated_at)}
+                  {lead.kind}, {timeAgo(first.updated_at)}
                 </span>
               </p>
               <h2 id="lead-title">
@@ -382,7 +382,7 @@ export default async function Home() {
                         "participante",
                         "participantes",
                       )}
-                      , actividad hace {relativeTime(session.updated_at)}
+                      , actividad {timeAgo(session.updated_at)}
                     </p>
                     {typeof payload?.summary === "string" ? (
                       <p>{payload.summary}</p>

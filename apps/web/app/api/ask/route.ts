@@ -85,13 +85,14 @@ export async function POST(request: Request) {
 
   const documents = new Map<
     string,
-    { body: string; revision: string } | null
+    { body: string; title: string; revision: string } | null
   >();
   for (const id of new Set(result.claims.map((c) => c.citation.documentId))) {
     // An as-of answer cites an earlier revision: fetch the text at it.
     const revision = result.asOf?.revision;
     const document = await akpOptional<{
       body: string;
+      title: string;
       current_revision: string;
       revision?: string;
     }>(
@@ -103,6 +104,7 @@ export async function POST(request: Request) {
       document
         ? {
             body: document.body,
+            title: document.title,
             revision: document.revision ?? document.current_revision,
           }
         : null,
@@ -110,11 +112,11 @@ export async function POST(request: Request) {
   }
   const withText = (citation: AnswerCitation): AnswerCitation => {
     const document = documents.get(citation.documentId);
-    if (!document || document.revision !== citation.revision) return citation;
+    if (!document) return citation;
+    const titled = { ...citation, title: document.title };
+    if (document.revision !== citation.revision) return titled;
     const text = document.body.slice(citation.startUtf16, citation.endUtf16);
-    return sha(text) === citation.passageSha256
-      ? { ...citation, text }
-      : citation;
+    return sha(text) === citation.passageSha256 ? { ...titled, text } : titled;
   };
   return NextResponse.json({
     ...result,

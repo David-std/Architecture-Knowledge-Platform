@@ -220,7 +220,9 @@ function scopeSentence(graph: OperatorGraph, base: string): string {
       ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}`
       : (parts[0] ?? "ningún elemento");
   const alone = !graph.edges.length
-    ? " Todavía no hay relaciones registradas."
+    ? graph.asOf
+      ? " En esa fecha no había relaciones registradas."
+      : " Todavía no hay relaciones registradas."
     : graph.orphanDocuments
       ? ` ${count(graph.orphanDocuments, "elemento no tiene", "elementos no tienen")} ninguna relación.`
       : "";

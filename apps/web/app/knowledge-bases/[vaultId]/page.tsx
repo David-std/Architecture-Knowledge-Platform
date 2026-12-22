@@ -18,7 +18,7 @@ import {
   documentTypeLabel,
   validityState,
 } from "../../../lib/knowledge-words";
-import { dateTimeLabel, relativeTime } from "../../../lib/labels";
+import { dateTimeLabel, timeAgo } from "../../../lib/labels";
 import {
   indexState,
   pageNumber,
@@ -246,7 +246,7 @@ async function Documents({
                     <td className="is-number" data-label="Actualizado">
                       {updated ? (
                         <time dateTime={updated} title={dateTimeLabel(updated)}>
-                          hace {relativeTime(updated)}
+                          {timeAgo(updated)}
                         </time>
                       ) : (
                         "—"

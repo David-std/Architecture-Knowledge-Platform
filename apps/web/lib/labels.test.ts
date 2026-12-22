@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeLabel, dateTimeLabel, noAnswerText } from "./labels";
+import { codeLabel, dateTimeLabel, noAnswerText, timeAgo } from "./labels";
 
 describe("operator labels", () => {
   it("translates known codes and keeps unknown ones", () => {
@@ -19,5 +19,13 @@ describe("operator labels", () => {
   it("explains each abstention without its code", () => {
     for (const reason of ["INSUFFICIENT_SUPPORT", "NO_SUPPORTED_MATCH", "X"])
       expect(noAnswerText({ reason }).title).not.toContain(reason);
+  });
+});
+
+describe("timeAgo", () => {
+  it("reads inside a sentence, also for something that just happened", () => {
+    const now = Date.parse("2026-01-01T10:00:00Z");
+    expect(timeAgo("2026-01-01T09:59:50Z", now)).toBe("ahora mismo");
+    expect(timeAgo("2026-01-01T09:55:00Z", now)).toBe("hace 5 min");
   });
 });

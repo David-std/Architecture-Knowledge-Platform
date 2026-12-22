@@ -1587,15 +1587,16 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
+      // The relation began in June: in January there was no path to draw.
       await adminPage
-        .getByLabel("Documento de destino")
-        .selectOption("federated:" + fixture.helperNodeId);
-      await adminPage
-        .getByText(
-          "No hay un camino desde el elemento de partida hasta el destino con lo que se ve.",
-          { exact: true },
-        )
+        .getByText("En esa fecha no tenía relaciones registradas.", {
+          exact: true,
+        })
         .waitFor();
+      assert.equal(
+        await adminPage.getByLabel("Documento de destino").count(),
+        0,
+      );
       const body = await fullText(adminPage);
       assert.match(
         body,
@@ -1673,7 +1674,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
               "&reasoningMode=PLAN",
           );
           await adminPage
-            .getByText("Diagnóstico de la búsqueda", { exact: true })
+            .getByRole("button", { name: "Diagnóstico de la búsqueda" })
             .waitFor();
           const body = await fullText(adminPage);
           assert.match(body, /Solicitado PLAN · ejecución DIRECT_FALLBACK/);
@@ -2426,7 +2427,10 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           .locator(".ended summary", { hasText: label })
           .getByText(/revocado/u)
           .waitFor();
-        assert.equal(await row.count(), 0);
+        assert.equal(
+          await row.getByRole("button", { name: "Revocar agente" }).count(),
+          0,
+        );
 
         // The same token is refused on every channel it reached before.
         const refused = async (pathname, init = {}) => {

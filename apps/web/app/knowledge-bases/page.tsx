@@ -10,7 +10,7 @@ import { isReviewed, trustLabel } from "../../lib/answer";
 import { akp, akpOptional } from "../../lib/api";
 import { indexState, type IndexRevision } from "../../lib/knowledge-base";
 import { dateText, documentTypeLabel } from "../../lib/knowledge-words";
-import { relativeTime } from "../../lib/labels";
+import { relativeTime, timeAgo } from "../../lib/labels";
 
 interface Vault {
   id: string;
@@ -157,7 +157,7 @@ function OneBase({
               {list
                 ? `${list.total} ${list.total === 1 ? "documento" : "documentos"}`
                 : "Tu cuenta no puede ver sus documentos"}
-              {imported ? `, importada hace ${relativeTime(imported)}` : ""}
+              {imported ? `, importada ${timeAgo(imported)}` : ""}
             </p>
           </div>
           <span className="actions">
@@ -210,7 +210,7 @@ function OneBase({
                         />
                       </td>
                       <td className="is-number" data-label="Actualizado">
-                        {updated ? `hace ${relativeTime(updated)}` : "—"}
+                        {updated ? timeAgo(updated) : "—"}
                       </td>
                     </tr>
                   );

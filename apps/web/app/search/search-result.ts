@@ -54,3 +54,11 @@ export function onePerDocument<
       : {}),
   };
 }
+
+/** A passage without its Markdown heading and bold marks; for display only. */
+export function readableExcerpt(text: string): string {
+  return text
+    .replace(/^\s*#{1,6}\s+/u, "")
+    .replace(/\s#{2,6}\s+/gu, " ")
+    .replace(/\*\*([^*]+)\*\*/gu, "$1");
+}

@@ -7,6 +7,7 @@ import {
   codeLabel,
   dateTimeLabel,
   relativeTime,
+  timeAgo,
   roleLabel,
 } from "../../../lib/labels";
 import {
@@ -189,6 +190,9 @@ function lifecycle(credential: {
     ? "EXPIRED"
     : "ACTIVE";
 }
+
+const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 /** When an ended agent stopped working. */
 const endedAt = (agent: { revokedAt: string | null; expiresAt: string }) =>
@@ -385,7 +389,7 @@ export default async function TeamAdminPage({
                 {active
                   ? timeLeft(agent.expiresAt)
                   : agent.revokedAt || state === "EXPIRED"
-                    ? `Hace ${relativeTime(endedAt(agent))}`
+                    ? capitalized(timeAgo(endedAt(agent)))
                     : null}
               </small>
             </td>
@@ -627,8 +631,8 @@ export default async function TeamAdminPage({
                 : `${ended.length} agentes ya no funcionan`}
               <span>
                 El último, «{last.principalName}»,{" "}
-                {lifecycle(last) === "REVOKED" ? "revocado" : "vencido"} hace{" "}
-                {relativeTime(endedAt(last))}
+                {lifecycle(last) === "REVOKED" ? "revocado" : "vencido"}{" "}
+                {timeAgo(endedAt(last))}
               </span>
             </summary>
             <table className="data is-even">
@@ -702,11 +706,11 @@ export default async function TeamAdminPage({
                         <small>
                           {state === "REVOKED"
                             ? credential.revokedAt
-                              ? `Hace ${relativeTime(credential.revokedAt)}`
+                              ? capitalized(timeAgo(credential.revokedAt))
                               : null
                             : credential.expiresAt
                               ? state === "EXPIRED"
-                                ? `Hace ${relativeTime(credential.expiresAt)}`
+                                ? capitalized(timeAgo(credential.expiresAt))
                                 : timeLeft(credential.expiresAt)
                               : "No caduca"}
                         </small>

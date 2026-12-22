@@ -9,7 +9,7 @@ import {
   lastSignal,
 } from "../../lib/job-view";
 import { dateText } from "../../lib/knowledge-words";
-import { dateTimeLabel, relativeTime } from "../../lib/labels";
+import { dateTimeLabel, timeAgo } from "../../lib/labels";
 
 interface JobRow {
   id: string;
@@ -205,7 +205,7 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
 function When({ value }: { value: string | null }) {
   return value ? (
     <time dateTime={value} title={dateTimeLabel(value)}>
-      hace {relativeTime(value)}
+      {timeAgo(value)}
     </time>
   ) : (
     "—"

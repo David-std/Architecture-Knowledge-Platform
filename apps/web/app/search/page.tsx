@@ -17,7 +17,11 @@ import {
   selectVault,
   type VaultOption,
 } from "../../lib/vault-scope";
-import { onePerDocument, searchResultPresentation } from "./search-result";
+import {
+  onePerDocument,
+  readableExcerpt,
+  searchResultPresentation,
+} from "./search-result";
 
 const intents = [
   "EXACT_LOOKUP",
@@ -181,7 +185,7 @@ function Result({
       <h3>
         <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
       </h3>
-      <p className="result-text">{hit.excerpt}</p>
+      <p className="result-text">{readableExcerpt(hit.excerpt)}</p>
       <p className="result-state">
         <Authority
           kind={isReviewed(hit.trust) ? "approved" : "draft"}

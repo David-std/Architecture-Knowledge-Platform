@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
-import { relativeTime } from "../../lib/labels";
+import { timeAgo } from "../../lib/labels";
 import { areaForPath, navigation, parentForPath } from "../../lib/navigation";
 import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
 import { usePreference, type Preference } from "../../lib/preferences";
@@ -336,7 +336,7 @@ function NextCard({ pathname, data }: { pathname: string; data: NavData }) {
       </span>
       <span className="side-card-foot">
         <Status tone="ok">En marcha</Status>
-        <span>hace {relativeTime(session.updatedAt)}</span>
+        <span>{timeAgo(session.updatedAt)}</span>
       </span>
     </Link>
   );

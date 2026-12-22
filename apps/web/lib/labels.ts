@@ -86,6 +86,12 @@ export function relativeTime(value: string, now = Date.now()): string {
   return `${Math.round(minutes / 1440)} d`;
 }
 
+/** "hace 5 min" inside a sentence, or "ahora mismo". */
+export function timeAgo(value: string, now = Date.now()): string {
+  const time = relativeTime(value, now);
+  return time === "ahora" ? "ahora mismo" : `hace ${time}`;
+}
+
 type NoAnswer = { reason: string };
 
 /** What an abstention means and what to do next, by its reason code. */

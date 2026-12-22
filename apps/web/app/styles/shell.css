@@ -662,7 +662,7 @@
     display: none;
   }
 }
-@media (max-height: 700px) {
+@media (max-height: 750px) {
   .side-pins,
   #side-pins {
     display: none;

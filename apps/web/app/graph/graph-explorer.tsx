@@ -383,7 +383,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
         {selected ? (
           <p className="graph-from">
             <span>
-              Partes de <strong>{selected.title}</strong>
+              Punto de partida: <strong>{selected.title}</strong>
             </span>
             <button
               type="button"
@@ -572,7 +572,9 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               <p>
                 {filtered
                   ? "No tiene relaciones con los filtros actuales."
-                  : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
+                  : graph.asOf
+                    ? "En esa fecha no tenía relaciones registradas."
+                    : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
               </p>
             )}
           </Section>

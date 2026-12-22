@@ -1475,6 +1475,8 @@ describe("API security boundaries", () => {
         sources.json().sources as Array<Record<string, unknown>>
       ).find((row) => row.id === sourceId);
       expect(listedSource).toBeTruthy();
+      // Hiding raw fields must not empty the dates that stay.
+      expect(listedSource?.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T/u);
       expect(listedSource).not.toHaveProperty("source_uri");
       expect(JSON.stringify(listedSource)).not.toContain(sourcePath);
       expect(JSON.stringify(listedSource)).not.toContain(objectKey);
