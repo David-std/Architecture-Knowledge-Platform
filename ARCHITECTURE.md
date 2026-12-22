@@ -2,7 +2,7 @@
 
 Architecture Knowledge Platform is a local-first governed Context Workspace and Context Fabric. It preserves one canonical approved knowledge layer while composing multiple explicit operational representations for retrieval, software structure, work, runtime observations and temporal truth.
 
-Approved Markdown in managed Git is canonical knowledge. Immutable source bytes remain separate. PostgreSQL, pgvector, graph projections, code graphs, community/PPR state, ContextPackets and caches are operational or derived state.
+Approved Markdown in managed Git is canonical knowledge. Immutable source bytes remain separate. PostgreSQL, pgvector, graph projections, code graphs, entity themes, ContextPackets and caches are operational or derived state.
 
 ## Target architecture
 

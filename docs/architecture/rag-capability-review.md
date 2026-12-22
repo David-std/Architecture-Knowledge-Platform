@@ -549,7 +549,32 @@ GLOBAL communities are harmful. DRIFT communities had no measurable effect. Page
 
 **Limits.** One corpus, in English; retrieval only, not answer correctness; and PageRank and the link graph reached so few questions that these arms say little about a corpus with denser links.
 
-### Benchmark arms: Reader-informed ranking (design, not yet measured, 2026-12-20)
+### Reader-informed ranking (2026-12-20)
+
+**Result.** A strong Reader that only promotes the passages it confirms puts the right document first more often. It reached 93% on held-out questions, below the 95% target. It stays off by default because of its cost, latency and data residency.
+
+The strong Reader was an agent subagent standing in for a hosted model: it read ten passages per question with the production Reader contract, and a confirmation counted only when its quote was verbatim. The new order was computed offline from its verdicts over the candidates Search returned, so no hosted provider's latency or cost was measured. The local Reader was `qwen2.5:7b-instruct` reading four passages.
+
+Development, 66 questions on the repository vault:
+
+| Arm                                      | R@1      | R@10 |
+| ---------------------------------------- | -------- | ---- |
+| Default                                  | 40 (61%) | 61   |
+| Local 7B, promote (computed from traces) | 44 (67%) | 61   |
+| Local 7B, promote and demote             | 41 (62%) | 53   |
+| Strong Reader, promote, 4 passages       | 49 (74%) | —    |
+| Strong Reader, promote, 10 passages      | 55 (83%) | 61   |
+
+The local model rejected 28 passages that held the answer, which is why demotion lowers R@10. The strong Reader confirmed a passage for 1 of 8 near-miss questions.
+
+Held-out set, 80 new questions by a separate author, with the decision rule written and hashed before the questions existed:
+
+| Arm                                 | R@1 (60 answerable) | R@10 | Near-miss confirmed (20) |
+| ----------------------------------- | ------------------- | ---- | ------------------------ |
+| Default                             | 49 (82%)            | 59   | —                        |
+| Strong Reader, promote, 10 passages | 56 (93%)            | 59   | 0                        |
+
+Seven questions improved and none got worse (exact two-sided sign test, p = 0.016). In three of the four misses the passage read was a list's introduction whose items were in the next chunk or beyond the 2,000 characters given to the Reader; in the fourth the right document was ranked 13th, outside the passages read. The questions and per-question outputs of this set were not kept in the repository.
 
 **Goal.** Document correct at rank 1 and admitted-passage precision at 95% on the repository vault, like answers. Today the lookup R@1 of the eighth sealed set is 20/32 while the quote-confirmed Reader admits the gold document for 11/26 sixth-set questions at 82% admitted-passage precision; the Reader decides admission but never reorders the pool.
 

@@ -134,6 +134,8 @@ Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS`
 
 With ranking on, Reader verdicts also reorder the candidates: `PROMOTE_CONFIRMED` moves confirmed passages ahead of the others, and `PROMOTE_AND_DEMOTE` also moves passages judged not to answer behind the unjudged ones. Fused order is kept within each group, no extra model call is made, and a Reader error keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. It applies only where the Reader has admission authority (`LAYERED` or `ENFORCE`).
 
+If you turn it on, use `PROMOTE_CONFIRMED` with a strong Reader and let it read up to ten passages (`AKP_EVIDENCE_READER_SHORTLIST=10`, with `AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES` at least as high). `PROMOTE_AND_DEMOTE` pushed correct passages out of the results with a local 7B Reader ([measurement](../architecture/rag-capability-review.md#reader-informed-ranking-2026-12-20)). It stays off by default: every passage read costs model calls, and a hosted Reader receives the passages.
+
 ```dotenv
 # Deployment default; a knowledge base's reader.rankingMode overrides it.
 AKP_EVIDENCE_READER_RANKING_MODE=OFF

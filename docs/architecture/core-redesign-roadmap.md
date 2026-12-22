@@ -7,9 +7,9 @@
 
 ## Current state
 
-Every workstream of the [closure plan](#closure-plan-for-pr-38-2026-12-01) is closed, and every item of the [execution specification](core-redesign-execution-spec.md) except S5.10 is ticked with evidence. What remains is the owner's walk-through of the console ([recorrido guiado de la Web](../guides/web-walkthrough-es.md)) and the owner's approval to merge into `develop`. Runs against hosted providers with a real key are optional by owner decision; hosted-model evaluations were run by an agent subagent standing in for the hosted model, and the product status says so wherever such a result is cited.
+Every workstream of the [closure plan](#closure-plan-for-pr-38-2026-12-01) is closed. In the [execution specification](core-redesign-execution-spec.md) two items are open: S5.10, the owner's walk-through of the console ([recorrido guiado de la Web](../guides/web-walkthrough-es.md)) and approval; and S4.13, overview answers, which are built and measured but not recommended, and stay an off-by-default beta until the owner decides whether to keep them.
 
-The sections below keep the plan as it was written and refined during delivery. Checkboxes left open in the October slices were carried into the execution specification, where each is ticked with its evidence.
+The sections below keep the plan as it was written in October 2026, with the audit notes of that time. They describe the state at their own date, not today's; the evidence for each item is in the execution specification.
 
 ## Product outcome and comparison baseline
 
@@ -63,21 +63,21 @@ Previously measured F3 evidence precision **AI 51/72 = 70.83%** (Wilson simple l
 
 ### S0 — Architecture boundaries and product scope (FIRST COMMIT)
 
-- [x] Reconstruct primary user journeys from first-party project docs; ADR 0004 and this roadmap.
-- [x] Define module ownership/naming/cutover guidance.
-- [x] Make package manifest dependency graph and pure-module dependency boundaries executable; enforce in `pnpm boundaries` with failure tests.
-- [x] Confirm CI on exact pushed SHA `6b54e2b38d6e117c4a7751d3fdde193ce52d5309`.
-- [x] Inventory source-level deep imports, large cross-domain files and exported symbols with no visible consumers; classify without automatic deletion. See [S0 architecture inventory](s0-architecture-inventory.md) and the reproducible report script.
-- [x] Publish [the multi-agent execution specification](core-redesign-execution-spec.md), with stage-level acceptance, migrations, tests and handoffs.
+- Reconstruct primary user journeys from first-party project docs; ADR 0004 and this roadmap.
+- Define module ownership/naming/cutover guidance.
+- Make package manifest dependency graph and pure-module dependency boundaries executable; enforce in `pnpm boundaries` with failure tests.
+- Confirm CI on exact pushed SHA `6b54e2b38d6e117c4a7751d3fdde193ce52d5309`.
+- Inventory source-level deep imports, large cross-domain files and exported symbols with no visible consumers; classify without automatic deletion. See [S0 architecture inventory](s0-architecture-inventory.md) and the reproducible report script.
+- Publish [the multi-agent execution specification](core-redesign-execution-spec.md), with stage-level acceptance, migrations, tests and handoffs.
 - **Verified CI evidence (2026-10-08):** On exact SHA `6b54e2b38d6e117c4a7751d3fdde193ce52d5309`, GitHub Actions `ci` run `37869858647` concluded `success`; its `typescript` job passed `pnpm check`, formatting, docs validation, hygiene, build and integration. All triggered required workflows concluded `success`; opt-in skipped workflows do not count as executed validations. This records S0 implementation evidence, not S1 source fidelity or retrieval precision. Any later SHA needs fresh same-SHA validation.
 - **Done when:** the boundary and import-surface gates pass on the exact final CI SHA, the source inventory is repeatable and no production defaults changed.
 
 ### S1 — One reliable source-to-context path
 
-- [x] Verify source import and generated compiler paths persist/retrieve the same intact source projection; source Markdown **cannot** depend on LLM availability.
-- [x] Define single typed SourceArtifact → SourceMarkdown → KnowledgeUnit mapping with source hash, page/table/row/span locators. Audit publication/approval transitions and avoid writing machine extracts as approved claims.
-- [x] Fix proven omissions and delete superseded duplicate paths in the same commit. Use append-only schema migration and one-time backfill if persisted source contract changes.
-- [x] Integrate real PDF/MD/DOCX/scanned fixture tests: page/table preservation, corrupt PDF, unconfigured OCR, source revision changes.
+- Verify source import and generated compiler paths persist/retrieve the same intact source projection; source Markdown **cannot** depend on LLM availability.
+- Define single typed SourceArtifact → SourceMarkdown → KnowledgeUnit mapping with source hash, page/table/row/span locators. Audit publication/approval transitions and avoid writing machine extracts as approved claims.
+- Fix proven omissions and delete superseded duplicate paths in the same commit. Use append-only schema migration and one-time backfill if persisted source contract changes.
+- Integrate real PDF/MD/DOCX/scanned fixture tests: page/table preservation, corrupt PDF, unconfigured OCR, source revision changes.
 - **Done when:** no source facts lost silently, no duplicate source authority and both compiler modes have equivalent source completeness.
 
 ### S1.1–S1.10 implementation audit (2026-10-11)
@@ -99,10 +99,10 @@ This implementation and coverage audit is now supported by a **bounded S1 accept
 
 ### S2 — Evidence precision and compact context, not new heuristics
 
-- [ ] Use exact answer-bearing source spans on new independent positive/negative multilingual holdouts (not F3 tuning).
-- [ ] Compare **one** maintained reader/verifier to a published specialized alternative, while holding candidates/model budget constant. Keep failing question class taxonomy, not corpus-specific rules.
-- [x] Measure full-vault vs compact packet with **real model tokens** and answer accuracy (raw-file development pack, Qwen2.5 tokenizer: compact 1,481 tokens and 46/54 correct, full vault 13,651 tokens and 53/54; `char/4` is about 8% low and stays labelled approximate). Manual search over the original files answered 54/54 on the same pack; a paired run on a larger vault is still needed.
-- [x] Remove rejected shadow/translation alternatives and aliases after proof of zero consumers: every REJECTED and RETIRED technique in `policies/s2-technique-disposition.json` lists no remaining files, the evaluation-only NLI verifier left product code, and query translation is now a measured opt-in rather than a rejected path.
+- Use exact answer-bearing source spans on new independent positive/negative multilingual holdouts (not F3 tuning).
+- Compare **one** maintained reader/verifier to a published specialized alternative, while holding candidates/model budget constant. Keep failing question class taxonomy, not corpus-specific rules.
+- Measure full-vault vs compact packet with **real model tokens** and answer accuracy (raw-file development pack, Qwen2.5 tokenizer: compact 1,481 tokens and 46/54 correct, full vault 13,651 tokens and 53/54; `char/4` is about 8% low and stays labelled approximate). Manual search over the original files answered 54/54 on the same pack; a paired run on a larger vault is still needed.
+- Remove rejected shadow/translation alternatives and aliases after proof of zero consumers: every REJECTED and RETIRED technique in `policies/s2-technique-disposition.json` lists no remaining files, the evaluation-only NLI verifier left product code, and query translation is now a measured opt-in rather than a rejected path.
 - **Done when:** evidence gate passes prespecified precision, FAR and latency plus measured token saving with no loss of answer coverage.
 
 ### S2 baseline infrastructure audit (2026-10-13)
@@ -118,27 +118,27 @@ This implementation and coverage audit is now supported by a **bounded S1 accept
 
 ### S3 — Multi-agent working loop and shared docs freshness
 
-- [ ] Walk a real task through ticket reference → bootstrap → claim → CODE/SEARCH → finding → structured handoff → resumed agent → review → Git publication → next bootstrap.
-- [ ] Test two concurrent principals, expired fence, revocation, revision conflict, blocked handoff and recovery after worker restart.
-- [ ] Simplify MCP action surface and duplicated API/Web business rules; keep a single application use-case owner.
-- [ ] Measure multi-agent resume success and documentation staleness against manual Obsidian + issue tracker workflow.
+- Walk a real task through ticket reference → bootstrap → claim → CODE/SEARCH → finding → structured handoff → resumed agent → review → Git publication → next bootstrap.
+- Test two concurrent principals, expired fence, revocation, revision conflict, blocked handoff and recovery after worker restart.
+- Simplify MCP action surface and duplicated API/Web business rules; keep a single application use-case owner.
+- Measure multi-agent resume success and documentation staleness against manual Obsidian + issue tracker workflow.
 - **Done when:** concrete end-to-end scenario is repeatable and measurable, not just independent endpoint checks.
 
 ### S4 — Connector and optional-provider reduction
 
-- [ ] Instrument sanitized capability activation/selection counters by deployment profile, with no source contents or credentials; inventory deployed consumers.
-- [ ] Compare deterministic/Tesseract/Docling (Marker/Chunkr retired 2026-12-12) by document class, page/table fidelity, latency, RAM, data residency and exact code/weight licenses.
-- [ ] Retire unused providers **completely** (package extra, registry registration, schema option, runtime adapter, fixtures, docs), after a communicated breaking version if public API exposed.
-- [ ] Jira/Linear remain read-only until sandbox validation; no speculative ticket automation or implied write-back.
-- [ ] Keep graph/community/federation only where incremental benefits are measured on a real workflow.
+- Instrument sanitized capability activation/selection counters by deployment profile, with no source contents or credentials; inventory deployed consumers.
+- Compare deterministic/Tesseract/Docling (Marker/Chunkr retired 2026-12-12) by document class, page/table fidelity, latency, RAM, data residency and exact code/weight licenses.
+- Retire unused providers **completely** (package extra, registry registration, schema option, runtime adapter, fixtures, docs), after a communicated breaking version if public API exposed.
+- Jira/Linear remain read-only until sandbox validation; no speculative ticket automation or implied write-back.
+- Keep graph/community/federation only where incremental benefits are measured on a real workflow.
 - **Done when:** default installation exposes only proven providers and optional APIs are intentional, not dead promises.
 
 ### S5 — Contract consolidation, code health and release
 
-- [ ] Map actual dependencies and source imports, remove unneeded adapters/barrels/dual code paths and name drift.
-- [ ] Migrate the CLI persistence exception into a clear administrative use case, then enforce its new boundary; no future permanent exception.
-- [ ] Remove redundant experimental scripts/options from supported product surface after coverage and data migration; retain historical results as separate archived evidence where needed.
-- [ ] Verify build, typecheck, format, license/SBOM, security, API/MCP docs, CI, disposable-data migration, restore and live Team Node integration verification.
+- Map actual dependencies and source imports, remove unneeded adapters/barrels/dual code paths and name drift.
+- Migrate the CLI persistence exception into a clear administrative use case, then enforce its new boundary; no future permanent exception.
+- Remove redundant experimental scripts/options from supported product surface after coverage and data migration; retain historical results as separate archived evidence where needed.
+- Verify build, typecheck, format, license/SBOM, security, API/MCP docs, CI, disposable-data migration, restore and live Team Node integration verification.
 - **Done when:** architecture diagram reflects actual imports, docs reflect shipped/default behavior and users have explicit upgrade notes.
 
 ## Change sequencing and removal protocol
@@ -157,11 +157,11 @@ The PR #38 remains a draft and cannot merge automatically. The original F3/F4 ow
 
 **Recorded decision:** [ADR 0005](../adr/0005-multilingual-retrieval-untrusted-sources-classification.md) was researched against existing AKP implementations and outside documentation. It does not replace S0–S5 or authorize default provider changes. Current code already contains `OpenAICompatibleQueryTranslator` + `QueryTransformerPort`, E5 multilingual vectors, active KnowledgeProfile revisions and original-backed ContextPackets. These are reuse points, not proof of complete user journeys.
 
-- [ ] **S2 bilingual answerability:** preregister a new EN/ES mixed-source evaluation including EN→ES, ES→EN, same-language, code/IDs, negation, missing attribute, citations, real `LAYERED` reader and complete-answer quality. Compare existing original query, translated query variants and existing multilingual E5 **without hard language filtering**, using same ACL and original revision. Measure positive retention, negative false support and task completion, not only top-k rank.
-- [ ] **CRITICAL cross-surface source-to-tool security:** inventory real tool executors and ContextPacket consumers; run harmless synthetic malicious-source and false-financial-fact adversarial tests with sandboxed tools, checking authorization, tool-argument taint, side effects, revocation and benign false refusals. The existing untrusted-text structural test **does not** close this item.
-- [ ] **FOLLOW_UP classification proposal contract:** propose categories from the **active, revisioned KnowledgeProfile** using existing extractor/worker/compiler; separate detected document type, semantic kind, language, source authority, ACL/sensitivity and injection-risk signals. Add `UNKNOWN`/other, multi-label uncertainty and reversible non-destructive virtual organization. No classifier score may publish knowledge, grant ACL, set reviewer status or enable a payment.
-- [ ] **FOLLOW_UP provider comparison, not default:** benchmark simple profile/deterministic, multilingual embedding shortlist + constrained model, and optional Llama 4 Scout if deployment/license fit. The anecdotal ~77% is unverified for AKP, and vendor benchmarks do not substitute for per-class confusion matrix, abstention/coverage, FP/negative risk and EN/ES accuracy.
-- [ ] **Cutover/policy:** only after source-disjoint acceptance, build one versioned contract/migration under the current B5 rules; avoid a second durable taxonomy/retriever. Keep gates unchanged pending evidence.
+- **S2 bilingual answerability:** preregister a new EN/ES mixed-source evaluation including EN→ES, ES→EN, same-language, code/IDs, negation, missing attribute, citations, real `LAYERED` reader and complete-answer quality. Compare existing original query, translated query variants and existing multilingual E5 **without hard language filtering**, using same ACL and original revision. Measure positive retention, negative false support and task completion, not only top-k rank.
+- **CRITICAL cross-surface source-to-tool security:** inventory real tool executors and ContextPacket consumers; run harmless synthetic malicious-source and false-financial-fact adversarial tests with sandboxed tools, checking authorization, tool-argument taint, side effects, revocation and benign false refusals. The existing untrusted-text structural test **does not** close this item.
+- **FOLLOW_UP classification proposal contract:** propose categories from the **active, revisioned KnowledgeProfile** using existing extractor/worker/compiler; separate detected document type, semantic kind, language, source authority, ACL/sensitivity and injection-risk signals. Add `UNKNOWN`/other, multi-label uncertainty and reversible non-destructive virtual organization. No classifier score may publish knowledge, grant ACL, set reviewer status or enable a payment.
+- **FOLLOW_UP provider comparison, not default:** benchmark simple profile/deterministic, multilingual embedding shortlist + constrained model, and optional Llama 4 Scout if deployment/license fit. The anecdotal ~77% is unverified for AKP, and vendor benchmarks do not substitute for per-class confusion matrix, abstention/coverage, FP/negative risk and EN/ES accuracy.
+- **Cutover/policy:** only after source-disjoint acceptance, build one versioned contract/migration under the current B5 rules; avoid a second durable taxonomy/retriever. Keep gates unchanged pending evidence.
 
 **Outcome:** delivered during S2–S4: multilingual query translation and E5 vectors are measured options, source-to-tool security is closed under W2, and kind proposals from the active profile are closed under W3 ([ADR 0005](../adr/0005-multilingual-retrieval-untrusted-sources-classification.md)).
 
@@ -169,15 +169,15 @@ The PR #38 remains a draft and cannot merge automatically. The original F3/F4 ow
 
 Each workstream had to show its own evidence before PR #38 could merge, on top of same-SHA CI and the owner's approval. All seven are closed.
 
-| #   | Workstream                                  | State  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --- | ------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W1  | Retrieval and answer quality (S2 remainder) | Closed | Retrieval orchestration in `@akp/retrieval-engine`; manual-search baseline, real tokenizer counts, disposition of rejected techniques and as-of filtering of expanded candidates ([RAG capability review](rag-capability-review.md), [technique disposition](s2-technique-disposition.md)). Answer correctness measured on held-out questions with the hosted Writer emulated by an agent subagent; a real-key run is optional by owner decision. |
-| W2  | Source-to-tool security                     | Closed | A person's token runs no governance action by default; agents act through their own principals; source screening with flags on hits, packets and answers; conflict disclosure; a live-model redirection exercise ([threat model](../security/threat-model.md), [source-to-tool evaluation](../security/source-to-tool-evaluation.md)).                                                                                                            |
-| W3  | Ingestion and classification                | Closed | Browser upload into the governed pipeline, region highlighting on the original page for text-layer and OCR passages, kind proposals with verified passages and data-policy routing, decided kinds feeding the compiler and search. The repository profile 0.2.0 and its gold were approved by the owner on 2026-12-14 ([classification evidence](document-classification-evidence.md)).                                                           |
-| W4  | Collaborative workspace                     | Closed | A real two-agent task from ticket to next bootstrap ([handoff evaluation](two-agent-handoff-evaluation.md)); per-member agents on a shared vault; Jira Cloud, Linear and GitHub read connectors and governed write-back verified live ([connector contract](../guides/connector-contract.md)); a Team Node run with two members and their agents (S5.7).                                                                                          |
-| W5  | Web console                                 | Closed | Collaboration surfaces, Spanish operator wording, WCAG 2.2 AA scan, keyboard walk-through, multimodal preview, team policy pages, and browser steps for upload, OCR, a classification produced by the worker and revocation ([walk-through](web-operator-walkthrough.md)). The owner's own walk-through is S5.10.                                                                                                                                 |
-| W6  | Provider and dependency reduction           | Closed | Activation counters, Marker and Chunkr retired, one provider per class, license audit and SBOM per installed version; document communities, document PageRank and GLOBAL and DRIFT measured and removed, the entity graph kept as a beta.                                                                                                                                                                                                         |
-| W7  | Hygiene and architecture                    | Closed | Every experimental module and flag dispositioned, product code free of evaluation labels, unused exports and legacy paths removed with consumers migrated, `search.ts` decomposed, and README and diagrams classifying default, optional, beta, measured and unmeasured.                                                                                                                                                                          |
+| #   | Workstream                                  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1  | Retrieval and answer quality (S2 remainder) | Retrieval orchestration in `@akp/retrieval-engine`; manual-search baseline, real tokenizer counts, disposition of rejected techniques and as-of filtering of expanded candidates ([RAG capability review](rag-capability-review.md), [technique disposition](s2-technique-disposition.md)). Answer correctness measured on held-out questions with the hosted Writer emulated by an agent subagent; a real-key run is optional by owner decision. |
+| W2  | Source-to-tool security                     | A person's token runs no governance action by default; agents act through their own principals; source screening with flags on hits, packets and answers; conflict disclosure; a live-model redirection exercise ([threat model](../security/threat-model.md), [source-to-tool evaluation](../security/source-to-tool-evaluation.md)).                                                                                                            |
+| W3  | Ingestion and classification                | Browser upload into the governed pipeline, region highlighting on the original page for text-layer and OCR passages, kind proposals with verified passages and data-policy routing, decided kinds feeding the compiler and search. The repository profile 0.2.0 and its gold were approved by the owner on 2026-12-14 ([classification evidence](document-classification-evidence.md)).                                                           |
+| W4  | Collaborative workspace                     | A real two-agent task from ticket to next bootstrap ([handoff evaluation](two-agent-handoff-evaluation.md)); per-member agents on a shared vault; Jira Cloud, Linear and GitHub read connectors and governed write-back verified live ([connector contract](../guides/connector-contract.md)); a Team Node run with two members and their agents (S5.7).                                                                                          |
+| W5  | Web console                                 | Collaboration surfaces, Spanish operator wording, WCAG 2.2 AA scan, keyboard walk-through, multimodal preview, team policy pages, and browser steps for upload, OCR, a classification produced by the worker and revocation ([walk-through](web-operator-walkthrough.md)). The owner's own walk-through is S5.10.                                                                                                                                 |
+| W6  | Provider and dependency reduction           | Activation counters, Marker and Chunkr retired, one provider per class, license audit and SBOM per installed version; document communities, document PageRank and GLOBAL and DRIFT measured and removed, the entity graph kept as a beta.                                                                                                                                                                                                         |
+| W7  | Hygiene and architecture                    | Every experimental module and flag dispositioned, product code free of evaluation labels, unused exports and legacy paths removed with consumers migrated, `search.ts` decomposed, and README and diagrams classifying default, optional, beta, measured and unmeasured.                                                                                                                                                                          |
 
 The detailed reconciliation tables that tracked these items during delivery are in the history of this file; the evidence they cite is listed in the [evidence index](../evidence.md).
 
@@ -185,37 +185,37 @@ The detailed reconciliation tables that tracked these items during delivery are 
 
 Walk-through: [Web operator walk-through of J1–J4](web-operator-walkthrough.md). Owner's step-by-step walk-through in Spanish: [recorrido guiado de la Web](../guides/web-walkthrough-es.md).
 
-- [x] Remove or relabel options only agents understand: sessions, work items, decisions, connectors, assurance and jobs read in Spanish operator wording; agent-only ids sit under collapsed technical sections.
-- [x] One theme validated with screenshots and WCAG 2.2 AA: every browser E2E step saves a screenshot and an axe scan of thirteen operator pages fails on serious or critical violations (none remain after fixing titles, contrast, the brand name and link styling).
-- [x] Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
-- [x] Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
-- [x] Browser steps for J1: the source page shows a PDF source with its classification proposal, the label's passage and its link to the original at that page; the upload panel's knowledge base, boundary checkboxes and file button are reachable and operable by keyboard (no upload is submitted: the E2E has no extraction worker or object store).
-- [x] Browser steps for J3's promotion and the next session: an agent process records a finding and requests a promotion; the review page states that an agent proposed it, from which session and citing which findings; the operator approves it; the worker indexes the publication; a new session's search lists the published document.
-- [x] Keyboard-only walk-through beyond the skip link and the focus order axe checks: the J3 approval is done with Tab from the top of the review page to the reason, typing, Tab to "Aprobar y publicar" and Enter; the J1 upload panel is reached and operated with Tab and Space.
-- [x] Multimodal document preview: the source page shows the original beside its extracted fragments (PDFs open at a fragment's page, PNG/JPEG/WebP images inline, Markdown and plain text inline as unrendered text); other formats, such as DOCX, are offered as a download beside their fragments.
-- [x] A scanned document in the browser: the browser test uploads an image-only PDF through the console, the extractor reads it with Tesseract OCR, and the source page names the extractor and highlights the recognised passage on its page.
-- [x] A real classification in the browser: the browser test assigns the space's `DOCUMENT_CLASSIFIER` model, uploads a decision record, and the worker's own classification pass proposes its kind with a verbatim passage that the source page shows as pending review (a local Ollama model when one is named, else an Ollama-compatible stand-in).
-- [x] Team policies in the browser: both self-approval rules are shown with their warnings, a decision is saved and reset, and the header and menu fit a 320 px screen.
+- Remove or relabel options only agents understand: sessions, work items, decisions, connectors, assurance and jobs read in Spanish operator wording; agent-only ids sit under collapsed technical sections.
+- One theme validated with screenshots and WCAG 2.2 AA: every browser E2E step saves a screenshot and an axe scan of thirteen operator pages fails on serious or critical violations (none remain after fixing titles, contrast, the brand name and link styling).
+- Model roles beyond the Writer (screening, classification, relation extraction) are configurable on Modelos.
+- Operator walk-through of J1–J4, with the evidence for each step and the gaps stated.
+- Browser steps for J1: the source page shows a PDF source with its classification proposal, the label's passage and its link to the original at that page; the upload panel's knowledge base, boundary checkboxes and file button are reachable and operable by keyboard (no upload is submitted: the E2E has no extraction worker or object store).
+- Browser steps for J3's promotion and the next session: an agent process records a finding and requests a promotion; the review page states that an agent proposed it, from which session and citing which findings; the operator approves it; the worker indexes the publication; a new session's search lists the published document.
+- Keyboard-only walk-through beyond the skip link and the focus order axe checks: the J3 approval is done with Tab from the top of the review page to the reason, typing, Tab to "Aprobar y publicar" and Enter; the J1 upload panel is reached and operated with Tab and Space.
+- Multimodal document preview: the source page shows the original beside its extracted fragments (PDFs open at a fragment's page, PNG/JPEG/WebP images inline, Markdown and plain text inline as unrendered text); other formats, such as DOCX, are offered as a download beside their fragments.
+- A scanned document in the browser: the browser test uploads an image-only PDF through the console, the extractor reads it with Tesseract OCR, and the source page names the extractor and highlights the recognised passage on its page.
+- A real classification in the browser: the browser test assigns the space's `DOCUMENT_CLASSIFIER` model, uploads a decision record, and the worker's own classification pass proposes its kind with a verbatim passage that the source page shows as pending review (a local Ollama model when one is named, else an Ollama-compatible stand-in).
+- Team policies in the browser: both self-approval rules are shown with their warnings, a decision is saved and reset, and the header and menu fit a 320 px screen.
 
 ### W3 checklist (2026-12-03)
 
 Evidence for the second slice: [document classification evidence](document-classification-evidence.md).
 
-- [x] Browser upload into the governed pipeline, original shown beside its extracted fragments (first slice).
-- [x] Kind proposals from the vault's active profile, reviewer decision, compared on a 56-document set (first slice, ADR 0005 D3).
-- [x] A source's own data policy binds the classifier: `LOCAL_ONLY`, `ORG_APPROVED` and `NO_PAID` sources, and profiles whose `DOCUMENT_CLASSIFIER` constraint requires local residency, are never sent to a hosted classifier; the pass records `WITHHELD` with the reason. `NO_PAID` is now a durable source field (migration 104).
-- [x] Span-level evidence: every proposed kind carries a passage that the worker found verbatim in the classified text, with UTF-16 offsets; a passage that is not in the text is dropped.
-- [x] Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
-- [x] Source screening applies the same rule: a document is bound by the strictest boundary of the sources its evidence comes from, and a forbidden screener records `WITHHELD` with the reason (migration 105); the document stays `NOT_SCREENED`.
-- [x] Relation extraction and the knowledge compiler apply the source's `NO_PAID` policy too (residency was already per source): a `NO_PAID` source reaches only local models in every stage.
-- [x] The browser upload sets `LOCAL_ONLY` and `NO_PAID` per upload ("Modelos que pueden leer estos archivos"); `POST /v1/ingest/upload` takes `modelResidency` and `costPolicy`, and both bind every later model stage of the source.
-- [x] Local 7B on prompt `kind-proposal-v2`: 25/25 holdout, injection chat unlabelled, 19/20 passages verified, about 18 s per document.
-- [x] Hosted-model arm, by the owner's decision (2026-12-12) run by an agent subagent standing in for a hosted model instead of a real key: 36/50 on the repository holdout (macro F1 0.71, 57/57 passages verified) against 30/50 for the local 7B ([evidence](document-classification-evidence.md#evaluation-on-a-profile-drafted-from-this-repository-2026-12-08)). A real provider's latency, cost and residency remain unmeasured. The Llama 4 Scout arm is not applicable by the owner's decision of 2026-12-14 (no access; local and hosted arms already compared on disjoint sets).
-- [x] Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
-- [x] Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
-- [x] Evaluation on a team-written profile: a six-kind profile drafted from the owner's repository documentation, scored on its 75 real documents with each document's folder as gold (local 7B 30/50 holdout, macro F1 0.56; deterministic 26/50; E5 19/50; [evidence](document-classification-evidence.md#evaluation-on-a-profile-drafted-from-this-repository-2026-12-08)). The owner approved the kinds and the folder gold (profile 0.2.0) on 2026-12-14; the gold is noisy where architecture notes are evaluation records.
-- [x] A label's passage links to the original PDF at its page (`evidence.page`, from the extracted Markdown's page markers; no page when the offsets no longer select the quote).
-- [x] Region highlighting inside the viewer (2026-12-14): the extractor records where a unit sits on its page as normalized top-left page boxes (`locator.page_boxes`): one per text line for PDFs with a text layer, one per OCR line for scans and images, one per Docling provenance box. Units without geometry keep page navigation; geometry is not rendered into the source Markdown, so citation identity is unchanged. The API adds a label passage's boxes when the stored Markdown is exactly the stored artifact's rendering; the viewer draws the region on the rendered page with a caption quoting the passage and a focusable list of highlighted passages. Tests: `apps/extractor/tests/test_page_geometry.py`, `apps/web/app/sources/[id]/page-region.test.ts`, browser step "J1 uploaded PDF is extracted and its passage highlighted on its page".
+- Browser upload into the governed pipeline, original shown beside its extracted fragments (first slice).
+- Kind proposals from the vault's active profile, reviewer decision, compared on a 56-document set (first slice, ADR 0005 D3).
+- A source's own data policy binds the classifier: `LOCAL_ONLY`, `ORG_APPROVED` and `NO_PAID` sources, and profiles whose `DOCUMENT_CLASSIFIER` constraint requires local residency, are never sent to a hosted classifier; the pass records `WITHHELD` with the reason. `NO_PAID` is now a durable source field (migration 104).
+- Span-level evidence: every proposed kind carries a passage that the worker found verbatim in the classified text, with UTF-16 offsets; a passage that is not in the text is dropped.
+- Generic fixture set (`evals/generic/document-classification`, 34 documents with injection cases) and a harness comparing the deterministic, E5, local-model and hosted-model options.
+- Source screening applies the same rule: a document is bound by the strictest boundary of the sources its evidence comes from, and a forbidden screener records `WITHHELD` with the reason (migration 105); the document stays `NOT_SCREENED`.
+- Relation extraction and the knowledge compiler apply the source's `NO_PAID` policy too (residency was already per source): a `NO_PAID` source reaches only local models in every stage.
+- The browser upload sets `LOCAL_ONLY` and `NO_PAID` per upload ("Modelos que pueden leer estos archivos"); `POST /v1/ingest/upload` takes `modelResidency` and `costPolicy`, and both bind every later model stage of the source.
+- Local 7B on prompt `kind-proposal-v2`: 25/25 holdout, injection chat unlabelled, 19/20 passages verified, about 18 s per document.
+- Hosted-model arm, by the owner's decision (2026-12-12) run by an agent subagent standing in for a hosted model instead of a real key: 36/50 on the repository holdout (macro F1 0.71, 57/57 passages verified) against 30/50 for the local 7B ([evidence](document-classification-evidence.md#evaluation-on-a-profile-drafted-from-this-repository-2026-12-08)). A real provider's latency, cost and residency remain unmeasured. The Llama 4 Scout arm is not applicable by the owner's decision of 2026-12-14 (no access; local and hosted arms already compared on disjoint sets).
+- Decided kinds feed the compiler's allowed kinds: a decision narrows them, a machine proposal never does.
+- Decided kinds as a Search facet (`decidedKinds`); it filters after each channel's limit, so pushing it into the channel queries is the next step for recall.
+- Evaluation on a team-written profile: a six-kind profile drafted from the owner's repository documentation, scored on its 75 real documents with each document's folder as gold (local 7B 30/50 holdout, macro F1 0.56; deterministic 26/50; E5 19/50; [evidence](document-classification-evidence.md#evaluation-on-a-profile-drafted-from-this-repository-2026-12-08)). The owner approved the kinds and the folder gold (profile 0.2.0) on 2026-12-14; the gold is noisy where architecture notes are evaluation records.
+- A label's passage links to the original PDF at its page (`evidence.page`, from the extracted Markdown's page markers; no page when the offsets no longer select the quote).
+- Region highlighting inside the viewer (2026-12-14): the extractor records where a unit sits on its page as normalized top-left page boxes (`locator.page_boxes`): one per text line for PDFs with a text layer, one per OCR line for scans and images, one per Docling provenance box. Units without geometry keep page navigation; geometry is not rendered into the source Markdown, so citation identity is unchanged. The API adds a label passage's boxes when the stored Markdown is exactly the stored artifact's rendering; the viewer draws the region on the rendered page with a caption quoting the passage and a focusable list of highlighted passages. Tests: `apps/extractor/tests/test_page_geometry.py`, `apps/web/app/sources/[id]/page-region.test.ts`, browser step "J1 uploaded PDF is extracted and its passage highlighted on its page".
 
 ## Entity graph: next steps
 
