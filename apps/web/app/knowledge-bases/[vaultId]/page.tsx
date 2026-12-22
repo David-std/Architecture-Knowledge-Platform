@@ -245,7 +245,10 @@ async function Documents({
                     </td>
                     <td className="is-number" data-label="Actualizado">
                       {updated ? (
-                        <time dateTime={updated} title={dateTimeLabel(updated)}>
+                        <time
+                          dateTime={updated}
+                          data-tip={dateTimeLabel(updated)}
+                        >
                           {timeAgo(updated)}
                         </time>
                       ) : (

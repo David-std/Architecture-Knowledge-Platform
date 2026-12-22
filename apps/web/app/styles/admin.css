@@ -59,7 +59,7 @@
   font-size: 1rem;
 }
 .policy-control .form-line > label {
-  flex-basis: 150px;
+  flex-basis: 196px;
 }
 .policy-agent {
   padding-bottom: var(--space-3);
@@ -249,7 +249,7 @@ pre.is-wrapped {
   padding-top: var(--space-2);
 }
 .access-forms button {
-  min-height: 38px;
+  min-height: 40px;
 }
 .access-forms .form-line > p {
   flex-basis: 100%;
@@ -271,7 +271,7 @@ pre.is-wrapped {
   white-space: normal;
 }
 .item-end .confirm-submit button {
-  min-height: 38px;
+  min-height: 40px;
 }
 .section:has(.confirm-submit) {
   position: relative;

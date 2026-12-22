@@ -1712,7 +1712,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/date-field.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/drawer.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/field-problems.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2137,6 +2147,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/calendar.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/calendar.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/connectors.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2158,6 +2178,16 @@
     },
     {
       "path": "apps/web/lib/facts.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/field-problem.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/field-problem.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

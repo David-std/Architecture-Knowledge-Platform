@@ -1,3 +1,4 @@
+import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import {
@@ -390,9 +391,6 @@ export default async function SearchPage({
 
   const limits = [...(packet?.gaps ?? []), ...(packet?.conflicts ?? [])];
   const reasoning = packet?.retrievalConfiguration?.reasoning;
-  const advanced = Boolean(
-    requestedIntent || requestedReasoningMode === "PLAN" || params.asOfDate,
-  );
 
   return (
     <main>
@@ -426,7 +424,7 @@ export default async function SearchPage({
         </div>
         <div className="search-options">
           <label htmlFor="search-base">
-            Base
+            <span className="field-name">Base</span>
             <select
               id="search-base"
               name="vaultId"
@@ -441,47 +439,31 @@ export default async function SearchPage({
               ))}
             </select>
           </label>
-          <details open={advanced}>
-            <summary>Más opciones</summary>
-            <div className="search-advanced">
-              <label>
-                Qué necesitas
-                <select name="intent" defaultValue={requestedIntent ?? ""}>
-                  <option value="">Detectarlo automáticamente</option>
-                  {intents.map((intent) => (
-                    <option key={intent} value={intent}>
-                      {intentLabels[intent]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Modo de búsqueda
-                <select
-                  name="reasoningMode"
-                  defaultValue={requestedReasoningMode}
-                >
-                  <option value="DIRECT">Directa</option>
-                  <option value="PLAN">
-                    Por pasos, con vuelta a la directa si falla
-                  </option>
-                </select>
-              </label>
-              <label>
-                Según lo aprobado al
-                <input
-                  type="date"
-                  name="asOfDate"
-                  defaultValue={params.asOfDate ?? ""}
-                  max={new Date().toISOString().slice(0, 10)}
-                  aria-describedby="search-as-of-help"
-                />
-                <small id="search-as-of-help">
-                  Vacío: el conocimiento de hoy.
-                </small>
-              </label>
-            </div>
-          </details>
+          <label>
+            <span className="field-name">Qué necesitas</span>
+            <select name="intent" defaultValue={requestedIntent ?? ""}>
+              <option value="">Detectarlo por la pregunta</option>
+              {intents.map((intent) => (
+                <option key={intent} value={intent}>
+                  {intentLabels[intent]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-name">Búsqueda</span>
+            <select name="reasoningMode" defaultValue={requestedReasoningMode}>
+              <option value="DIRECT">Directa</option>
+              <option value="PLAN">Por pasos</option>
+            </select>
+          </label>
+          <DateField
+            label="Aprobado al"
+            empty="Hoy"
+            name="asOfDate"
+            defaultValue={params.asOfDate ?? ""}
+            max={new Date().toISOString().slice(0, 10)}
+          />
         </div>
       </form>
 

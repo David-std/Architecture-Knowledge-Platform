@@ -422,14 +422,14 @@ details > summary:hover {
 .drawer-open {
   gap: 7px;
   min-height: 32px;
-  margin: 10px 8px 0 0;
-  padding: 0 11px 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  margin: 10px 8px 0 -8px;
+  padding: 0 8px;
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--type-small);
-  font-weight: 550;
+}
+.drawer-open svg {
+  color: var(--accent);
 }
 .drawer-open {
   justify-self: start;
@@ -438,9 +438,7 @@ details > summary:hover {
   margin: 0;
 }
 .drawer-open:hover {
-  border-color: var(--border-strong);
-  background: transparent;
-  color: var(--text);
+  background: var(--fill);
 }
 .drawer {
   width: min(560px, 100vw);
@@ -624,11 +622,11 @@ button,
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--border-strong);
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--fill);
   color: var(--text);
   font: inherit;
   font-size: 0.875rem;
@@ -638,8 +636,7 @@ button,
 }
 button:hover,
 .button:hover {
-  border-color: var(--text-muted);
-  background: var(--surface-hover);
+  background: var(--fill-hover);
   color: var(--text);
 }
 button:disabled {
@@ -650,7 +647,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 16px;
   border: 1px solid var(--primary);
   border-radius: var(--radius);
@@ -665,12 +662,11 @@ button:disabled {
   color: #ffffff;
 }
 .button-danger {
-  border-color: var(--critical-text);
+  background: var(--critical-bg);
   color: var(--critical-text);
 }
 .button-danger:hover {
-  border-color: var(--critical-text);
-  background: var(--critical-bg);
+  background: color-mix(in srgb, var(--critical-text) 14%, var(--critical-bg));
   color: var(--critical-text);
 }
 
@@ -735,7 +731,8 @@ label:has(> input[type="radio"]) {
 }
 input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]),
 select,
-textarea {
+textarea,
+.field-control {
   width: 100%;
   min-height: 40px;
   padding: 8px 12px;
@@ -743,20 +740,378 @@ textarea {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
+  caret-color: var(--accent);
   font: inherit;
   font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
 }
+input:not([type="checkbox"], [type="radio"]):hover,
+select:hover,
+textarea:hover,
+.field-control:hover {
+  border-color: var(--text-muted);
+  background: var(--surface);
+}
+[aria-invalid="true"]:not(form) {
+  border-color: var(--critical-text);
+}
+input[type="search"],
+input[type="number"] {
+  appearance: textfield;
+}
+input::-webkit-search-cancel-button,
+input::-webkit-search-decoration,
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input:-webkit-autofill {
+  box-shadow: inset 0 0 0 40px var(--surface);
+  -webkit-text-fill-color: var(--text);
+}
+/* A text box grows with what is written, so it needs no corner to drag. */
 textarea {
   resize: vertical;
 }
+@supports (field-sizing: content) {
+  textarea {
+    max-height: 70vh;
+    field-sizing: content;
+    resize: none;
+  }
+  textarea:not([rows]) {
+    min-height: 84px;
+  }
+}
+
+/* A list of options: its own arrow and, where the browser lets a page draw
+   the open list, its own list, with every option in full. */
+select {
+  padding-right: 34px;
+  appearance: none;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234d4740' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.2l4 4 4-4'/%3E%3C/svg%3E")
+    right 11px center / 16px no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:hover {
+  background-color: var(--surface);
+  background-repeat: no-repeat;
+}
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-right: 11px;
+    background: var(--surface);
+    text-align: left;
+    white-space: normal;
+  }
+  select::picker-icon {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: -3px 3px 0 0;
+    border: solid var(--text-secondary);
+    border-width: 0 1.6px 1.6px 0;
+    content: "";
+    transform: rotate(45deg);
+  }
+  ::picker(select) {
+    min-width: max(anchor-size(width), 180px);
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: min(360px, 60vh);
+    margin: 6px 0;
+    padding: 6px;
+    border: 1px solid var(--border-hover);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+  }
+  option {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-height: 36px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: normal;
+    cursor: pointer;
+  }
+  option:hover,
+  option:focus-visible {
+    outline: none;
+    background: var(--fill);
+  }
+  option:checked {
+    font-weight: 650;
+  }
+  option:disabled {
+    color: var(--text-muted);
+  }
+  option::checkmark {
+    order: 1;
+    flex: none;
+    width: 6px;
+    height: 11px;
+    margin: 0 4px 0 auto;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    content: "";
+    transform: rotate(45deg);
+  }
+}
+
+/* Its name inside the field: one piece for bars where several sit in line. */
+.field-name {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+label:has(> .field-name) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-left: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+label:has(> .field-name):hover {
+  border-color: var(--text-muted);
+}
+label:has(> .field-name):has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+label:has(> .field-name) > select {
+  width: auto;
+  min-width: 0;
+  min-height: 38px;
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+  font-weight: 600;
+}
+label:has(> .field-name) > select:focus-visible {
+  outline: none;
+}
+
+/* Ticks are drawn here too, so both kinds match the rest. */
 input[type="checkbox"],
 input[type="radio"] {
+  display: grid;
   flex: none;
+  place-items: center;
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--accent);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 6px;
+  appearance: none;
+  background: var(--surface);
+  cursor: pointer;
 }
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"]:hover,
+input[type="radio"]:hover {
+  border-color: var(--text);
+}
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+input[type="checkbox"]:checked::after {
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+input[type="radio"]:checked::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  content: "";
+}
+@media (forced-colors: active) {
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: auto;
+  }
+}
+
+/* A day, on the console's own calendar. */
+.date-field {
+  position: relative;
+}
+.field-control {
+  justify-content: flex-start;
+  gap: 8px;
+  font-weight: 600;
+  text-align: left;
+}
+.field-control svg {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.calendar {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 288px;
+  padding: 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.calendar-head strong {
+  font-size: 0.875rem;
+}
+.calendar-head strong::first-letter {
+  text-transform: uppercase;
+}
+.calendar-head button {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+}
+.calendar-head button:hover {
+  background: var(--fill);
+}
+#main-content .calendar table {
+  display: table;
+  width: 100%;
+  margin: 6px 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.calendar th,
+.calendar td {
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+.calendar th {
+  padding: 6px 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.calendar tbody tr:hover {
+  background: none;
+}
+.calendar td button {
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background: transparent;
+  font-weight: 500;
+}
+.calendar td button:hover:not(:disabled) {
+  background: var(--fill);
+}
+.calendar td button[aria-pressed="true"] {
+  background: var(--primary);
+  color: #ffffff;
+}
+.calendar td button:disabled {
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+.calendar-empty {
+  width: 100%;
+  min-height: 34px;
+}
+
+/* What a form still needs, beside the field. */
+.field-problem {
+  position: fixed;
+  z-index: 60;
+  max-width: 280px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: var(--primary);
+  box-shadow: var(--shadow-md);
+  color: #ffffff;
+  font-size: var(--type-small);
+  font-weight: 550;
+}
+.field-problem:empty {
+  padding: 0;
+}
+
+/* The name of a control that only shows an icon, or text cut short. */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #ffffff;
+  content: attr(data-tip) / "";
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.side-foot [data-tip]::after,
+.side-card[data-tip]::after {
+  top: auto !important;
+  bottom: calc(100% + 6px);
+}
+
+* {
+  scrollbar-color: var(--border-hover) transparent;
+  scrollbar-width: thin;
+}
+::selection {
+  background: var(--accent-border);
+  color: var(--text);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--text-muted);

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePreference } from "../../lib/preferences";
@@ -277,7 +278,7 @@ export function AskPanel({
         />
         <div className="ask-bar">
           <label htmlFor="ask-base">
-            Base
+            <span className="field-name">Base</span>
             <select
               id="ask-base"
               value={vaultId}
@@ -330,29 +331,27 @@ export function AskPanel({
                 mitad de las preguntas.
               </small>
             </fieldset>
-            <label>
-              Idioma de la pregunta
-              <select
-                value={language}
-                onChange={(e) =>
-                  setLanguage(e.target.value === "en" ? "en" : "es")
-                }
-              >
-                <option value="es">Español</option>
-                <option value="en">Inglés</option>
-              </select>
-            </label>
-            <label>
-              Según lo aprobado al
-              <input
-                type="date"
-                value={asOfDate}
+            <div className="search-options">
+              <label>
+                <span className="field-name">Idioma</span>
+                <select
+                  value={language}
+                  onChange={(e) =>
+                    setLanguage(e.target.value === "en" ? "en" : "es")
+                  }
+                >
+                  <option value="es">Español</option>
+                  <option value="en">Inglés</option>
+                </select>
+              </label>
+              <DateField
+                label="Aprobado al"
+                empty="Hoy"
+                defaultValue={asOfDate}
                 max={new Date().toISOString().slice(0, 10)}
-                onChange={(e) => setAsOfDate(e.target.value)}
-                aria-describedby="ask-as-of-help"
+                onChange={setAsOfDate}
               />
-              <small id="ask-as-of-help">Vacío: el conocimiento de hoy.</small>
-            </label>
+            </div>
             <div>
               <label>
                 <input

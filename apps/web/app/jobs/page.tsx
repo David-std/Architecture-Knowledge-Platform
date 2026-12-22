@@ -204,7 +204,7 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
 
 function When({ value }: { value: string | null }) {
   return value ? (
-    <time dateTime={value} title={dateTimeLabel(value)}>
+    <time dateTime={value} data-tip={dateTimeLabel(value)}>
       {timeAgo(value)}
     </time>
   ) : (

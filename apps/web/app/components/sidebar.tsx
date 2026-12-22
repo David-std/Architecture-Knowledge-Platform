@@ -99,7 +99,7 @@ function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
             Con acceso: {base.people.join(", ")}
           </span>
           {base.people.slice(0, 3).map((name, index) => (
-            <span key={index} aria-hidden="true" title={name}>
+            <span key={index} aria-hidden="true" data-tip={name}>
               {name.slice(0, 1).toUpperCase()}
             </span>
           ))}
@@ -295,7 +295,7 @@ function NextCard({ pathname, data }: { pathname: string; data: NavData }) {
       <Link
         className="side-card"
         href={`/reviews/${next.id}`}
-        title={next.title}
+        data-tip={next.title}
       >
         <span className="side-card-top">
           <Thumbnail sourceId={next.sourceId} />
@@ -319,7 +319,7 @@ function NextCard({ pathname, data }: { pathname: string; data: NavData }) {
     <Link
       className="side-card"
       href={`/sessions/${session.id}`}
-      title={session.purpose}
+      data-tip={session.purpose}
     >
       <span className="side-card-top">
         <span className="side-thumb" aria-hidden="true">
@@ -373,7 +373,7 @@ export function Sidebar({
           className="side-square"
           href="/ingest"
           aria-label="Añadir fuentes"
-          title="Añadir fuentes"
+          data-tip="Añadir fuentes"
           aria-current={current(pathname, "/ingest")}
         >
           <Icon name="add" />
@@ -468,7 +468,7 @@ export function Sidebar({
               className="side-square"
               href="/admin/team"
               aria-label="Administrar"
-              title="Administrar"
+              data-tip="Administrar"
             >
               <Icon name="settings" size={18} />
             </Link>

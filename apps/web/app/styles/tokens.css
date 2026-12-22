@@ -12,6 +12,9 @@
   --surface: #ffffff;
   --surface-hover: #f8f4ee;
   --selected: #e9e2d7;
+  /* Laid over any of them: buttons that are not the main one. */
+  --fill: rgba(134, 88, 32, 0.12);
+  --fill-hover: rgba(134, 88, 32, 0.2);
 
   --border: #e8e1d6;
   --border-hover: #d8cebe;
@@ -61,7 +64,7 @@
   --space-5: 24px;
   --space-6: 40px;
 
-  --radius: 8px;
+  --radius: 10px;
   --page: 1180px;
 
   --shadow-sm: none;

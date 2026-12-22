@@ -12,7 +12,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
       <button
         type="button"
         aria-label={`Copiar ${label}`}
-        title="Copiar"
+        data-tip="Copiar"
         onClick={() => {
           navigator.clipboard.writeText(value).then(
             () => setState("Copiado"),

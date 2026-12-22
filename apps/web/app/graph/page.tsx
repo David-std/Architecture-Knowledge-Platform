@@ -1,3 +1,4 @@
+import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { akp } from "../../lib/api";
@@ -56,7 +57,7 @@ export default async function GraphPage({
       />
       <form className="search-options graph-query">
         <label htmlFor="graph-base">
-          Base
+          <span className="field-name">Base</span>
           <select
             id="graph-base"
             name="vaultId"
@@ -71,25 +72,15 @@ export default async function GraphPage({
             ))}
           </select>
         </label>
+        <DateField
+          key={asOf}
+          label="Tal como era"
+          empty="Ahora"
+          name="asOf"
+          defaultValue={asOf}
+          max={new Date().toISOString().slice(0, 10)}
+        />
         <button type="submit">Ver relaciones</button>
-        <details open={Boolean(asOf)}>
-          <summary>Ver una fecha anterior</summary>
-          <div className="search-advanced">
-            <label>
-              Fecha y hora
-              <input
-                type="text"
-                name="asOf"
-                defaultValue={asOf}
-                placeholder="2026-09-19 o 2026-09-19T17:12:00-05:00"
-                aria-describedby="graph-as-of-help"
-              />
-              <small id="graph-as-of-help">
-                Año, mes y día; la hora es opcional. Vacío: lo que hay ahora.
-              </small>
-            </label>
-          </div>
-        </details>
       </form>
 
       {invalidDate ? (

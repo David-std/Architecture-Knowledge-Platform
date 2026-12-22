@@ -19,34 +19,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-2) var(--space-5);
+  gap: 8px;
 }
-.search-options > label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.search-options > label select {
+.search-options .field-control {
   width: auto;
-  max-width: 260px;
 }
 @media (max-width: 640px) {
-  .search-options > label {
+  .search-options > * {
     width: 100%;
   }
-  .search-options > label select {
+  .search-options > label > select,
+  .search-options .field-control {
     flex: 1;
-    min-width: 0;
-    max-width: none;
+    width: 100%;
   }
-}
-.search-options > details > summary {
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-}
-.search-options > details[open] {
-  flex-basis: 100%;
 }
 .search-advanced {
   display: grid;

@@ -1,3 +1,4 @@
+import { FieldProblems } from "./components/field-problems";
 import type { Metadata } from "next";
 import "./globals.css";
 import "./styles/tokens.css";
@@ -24,6 +25,7 @@ export default function RootLayout({
     <html lang="es">
       <body>
         <OperatorShell>{children}</OperatorShell>
+        <FieldProblems />
       </body>
     </html>
   );
