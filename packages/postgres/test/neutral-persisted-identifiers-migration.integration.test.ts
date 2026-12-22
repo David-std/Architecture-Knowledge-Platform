@@ -21,7 +21,9 @@ const renameMigration = "112_neutral_persisted_identifiers.sql";
 // the rename, rows written under the old identifiers, then the rename.
 describeDb("neutral persisted identifiers migration", () => {
   const databaseName = `akp_identifier_rename_test_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-  const target = new URL(databaseUrl);
+  // Vitest collects a skipped suite by running this body, so without
+  // DATABASE_URL a placeholder is parsed instead of failing collection.
+  const target = new URL(databaseUrl || "postgres://unset/");
   target.pathname = `/${databaseName}`;
   let directory = "";
 
