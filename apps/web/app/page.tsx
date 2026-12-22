@@ -15,6 +15,7 @@ type ReviewRow = {
   author_name?: string | null;
   impact_manifest: Record<string, unknown>;
   updated_at: string;
+  decision_at?: string | null;
 };
 
 type WorkObject = {
@@ -67,7 +68,13 @@ type WorkspaceHome = {
   pendingReviews: Review[];
   assuranceFindings: Finding[];
   activeSessions: Session[];
-  activeClaims: Array<{ id: string }>;
+  activeClaims: Array<{
+    id: string;
+    session_id: string;
+    work_key: string;
+    lease_expires_at: string;
+    owner_principal_label: string | null;
+  }>;
   recentHandoffs: Array<{
     id: string | number;
     session_id: string;
@@ -268,6 +275,14 @@ export default async function Home() {
       };
     }),
   ];
+  const published = reviews
+    .filter((review) => review.status === "APPROVED")
+    .map((review) => ({
+      review,
+      when: review.decision_at ?? review.updated_at,
+    }))
+    .sort((left, right) => right.when.localeCompare(left.when))
+    .slice(0, 3);
   const total = tasks.length + (first ? 1 : 0);
   const lead = first ? describeReview(first) : null;
 
@@ -349,10 +364,11 @@ export default async function Home() {
                 const payload = home.recentHandoffs.find(
                   (item) => item.session_id === session.id,
                 )?.payload;
-                const open = [
-                  ...texts(payload?.remaining),
-                  ...texts(payload?.questions),
-                ];
+                const remaining = texts(payload?.remaining);
+                const questions = texts(payload?.questions);
+                const claims = home.activeClaims.filter(
+                  (claim) => claim.session_id === session.id,
+                );
                 return (
                   <article className="home-session" key={session.id}>
                     <h3>
@@ -360,21 +376,6 @@ export default async function Home() {
                         {session.purpose}
                       </Link>
                     </h3>
-                    {typeof payload?.summary === "string" ? (
-                      <p>{payload.summary}</p>
-                    ) : null}
-                    {open.length ? (
-                      <>
-                        <p className="muted">
-                          El último traspaso dejó abierto:
-                        </p>
-                        <ul>
-                          {open.map((item, index) => (
-                            <li key={index}>{item}</li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : null}
                     <p className="muted">
                       {count(
                         session.active_participants,
@@ -383,6 +384,43 @@ export default async function Home() {
                       )}
                       , actividad hace {relativeTime(session.updated_at)}
                     </p>
+                    {typeof payload?.summary === "string" ? (
+                      <p>{payload.summary}</p>
+                    ) : null}
+                    {remaining.length || questions.length ? (
+                      <dl className="home-open">
+                        <dt>Quedó abierto en el último traspaso</dt>
+                        {remaining.map((item, index) => (
+                          <dd key={`r${index}`}>
+                            <span>Falta</span> {item}
+                          </dd>
+                        ))}
+                        {questions.map((item, index) => (
+                          <dd key={`q${index}`}>
+                            <span>Pregunta</span> {item}
+                          </dd>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {claims.length ? (
+                      <dl className="home-open">
+                        <dt>Reservas de trabajo</dt>
+                        {claims.slice(0, 3).map((claim) => (
+                          <dd key={claim.id} className="home-claim">
+                            <strong>
+                              {claim.owner_principal_label ??
+                                "Sin nombre disponible"}
+                            </strong>
+                            <small>
+                              {claim.work_key},{" "}
+                              {new Date(claim.lease_expires_at) < new Date()
+                                ? "reserva vencida"
+                                : "reserva vigente"}
+                            </small>
+                          </dd>
+                        ))}
+                      </dl>
+                    ) : null}
                   </article>
                 );
               })
@@ -390,6 +428,27 @@ export default async function Home() {
               <p className="muted">No hay sesiones de trabajo abiertas.</p>
             )}
           </section>
+
+          {published.length ? (
+            <section aria-labelledby="home-published">
+              <h2 id="home-published">
+                Publicado hace poco
+                <Link href="/reviews?grupo=procesadas">Ver todo</Link>
+              </h2>
+              <ul className="home-links">
+                {published.map(({ review, when }) => (
+                  <li key={review.id}>
+                    <Link href={`/reviews/${review.id}`}>
+                      {describeReview(review).title}
+                    </Link>
+                    <time className="muted" dateTime={when}>
+                      {relativeTime(when)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {work.length ? (
             <section aria-labelledby="home-work">
@@ -407,7 +466,8 @@ export default async function Home() {
 
           <section aria-labelledby="home-system">
             <h2 id="home-system">
-              <Link href="/admin/health">Sistema</Link>
+              Sistema
+              <Link href="/admin/health">Ver salud</Link>
             </h2>
             <dl className="home-system">
               <dt>Búsqueda</dt>

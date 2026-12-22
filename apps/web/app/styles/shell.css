@@ -12,7 +12,6 @@
   flex-direction: column;
   height: 100vh;
   padding: 14px 14px 10px;
-  overflow-y: auto;
 }
 .shell-content {
   min-width: 0;
@@ -99,6 +98,14 @@
   background: var(--primary-hover);
   color: #ffffff;
 }
+/* Only the destinations scroll; the account stays in reach. */
+.side-nav {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+}
 .side-group {
   margin-top: 14px;
 }
@@ -125,13 +132,11 @@
   flex: none;
   color: var(--text-muted);
 }
-.side-link:hover,
-.side-item:hover {
+.side-link:hover {
   background: rgba(35, 31, 27, 0.05);
   color: var(--text);
 }
-.side-link[aria-current],
-.side-item[aria-current] {
+.side-link[aria-current] {
   background: var(--selected);
   color: var(--text);
   font-weight: 600;
@@ -151,20 +156,61 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.side-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+/* The parts of the open section hang from it by a fine branch. */
+.side-tree {
+  margin: 2px 0 4px;
+  padding: 0 0 0 19px;
+  list-style: none;
+}
+.side-tree li {
+  position: relative;
+  padding-left: 20px;
+}
+.side-tree li::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 14px;
+  height: 19px;
+  border-bottom: 1.5px solid var(--border-hover);
+  border-left: 1.5px solid var(--border-hover);
+  border-bottom-left-radius: 8px;
+}
+.side-tree li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  left: 0;
+  border-left: 1.5px solid var(--border-hover);
+}
+.side-tree a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  align-items: baseline;
-  padding: 7px 10px;
-  border-radius: 9px;
+  min-height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: 8px;
   color: var(--text-secondary);
   font-size: 0.8125rem;
-  line-height: 1.4;
+  font-weight: 500;
 }
-.side-item small {
+.side-tree a > span:first-child {
+  overflow-wrap: anywhere;
+}
+.side-tree a > span + span {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.side-tree a:hover {
+  background: rgba(35, 31, 27, 0.05);
+  color: var(--text);
+}
+.side-tree a[aria-current] {
+  color: var(--text);
+  font-weight: 650;
 }
 .side-bottom {
   display: grid;
@@ -172,35 +218,80 @@
   margin-top: auto;
   padding-top: 12px;
 }
-.side-next {
-  position: relative;
+.side-card {
   display: grid;
-  gap: 2px;
   margin-bottom: 6px;
-  padding: 12px 36px 12px 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: 0 1px 2px rgba(35, 31, 27, 0.05);
   color: var(--text);
-  font-size: 0.8125rem;
-  line-height: 1.4;
 }
-.side-next small {
+.side-card:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.side-card-top {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 16px;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 12px 10px 11px;
+}
+.side-thumb {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+.side-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  transform: scale(1.8);
+  transform-origin: 8% 6%;
+  mix-blend-mode: multiply;
+}
+.side-card-text {
+  display: grid;
+  gap: 1px;
+  line-height: 1.35;
+}
+.side-card-text strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.side-card-text small {
   color: var(--text-muted);
   font-size: 0.75rem;
 }
-.side-next strong {
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.side-card-top > svg {
+  align-self: start;
+  margin-top: 2px;
 }
-.side-next svg {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.side-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 12px;
+  padding: 7px 0 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }
-.side-next:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+.side-card-foot .status {
+  font-size: 0.75rem;
 }
 .side-account {
   position: relative;
@@ -368,5 +459,12 @@
     padding: 24px 20px 56px;
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
+  }
+}
+
+/* On short windows the destinations matter more than the reminder. */
+@media (max-height: 700px) {
+  .side-card {
+    display: none;
   }
 }

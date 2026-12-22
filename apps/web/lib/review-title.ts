@@ -28,6 +28,8 @@ function frontmatterTitle(content: unknown): string | null {
 
 export type ReviewDescription = {
   title: string;
+  /** The document it brings in, by its own title, when it says so. */
+  subject?: string;
   /** What kind of change it is, in words. */
   kind: string;
   /** Why it was proposed, when the author said so. */
@@ -52,6 +54,7 @@ export function describeReview(review: ReviewLike): ReviewDescription {
       title: documentTitle
         ? `Incorporar «${documentTitle}»${more}`
         : "Incorporar un documento subido",
+      ...(documentTitle ? { subject: documentTitle } : {}),
       kind: "Documento incorporado",
       reason: null,
       paths,

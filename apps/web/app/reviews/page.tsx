@@ -8,6 +8,7 @@ import {
 } from "../components/ui";
 import { akp } from "../../lib/api";
 import { codeLabel, dateTimeLabel, relativeTime } from "../../lib/labels";
+import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
 import { describeReview } from "../../lib/review-title";
 import { ProposalExcerpt } from "./excerpt";
 
@@ -34,7 +35,15 @@ function State({ status }: { status: string }) {
   return <Status tone={TONES[status] ?? "quiet"}>{codeLabel(status)}</Status>;
 }
 
-function Entry({ review, selected }: { review: ReviewRow; selected: boolean }) {
+function Entry({
+  review,
+  selected,
+  query,
+}: {
+  review: ReviewRow;
+  selected: boolean;
+  query: string;
+}) {
   const about = describeReview(review);
   const when = review.decision_at ?? review.updated_at ?? review.created_at;
   const content = (
@@ -51,7 +60,7 @@ function Entry({ review, selected }: { review: ReviewRow; selected: boolean }) {
     <li>
       <Link
         className="pick pick-wide"
-        href={`/reviews?ver=${review.id}`}
+        href={`/reviews?${query}ver=${review.id}`}
         aria-current={selected ? "true" : undefined}
         scroll={false}
       >
@@ -67,34 +76,22 @@ function Entry({ review, selected }: { review: ReviewRow; selected: boolean }) {
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ver?: string }>;
+  searchParams: Promise<{ ver?: string; grupo?: string }>;
 }) {
-  const [{ ver }, { reviews }] = await Promise.all([
+  const [{ ver, grupo }, { reviews }] = await Promise.all([
     searchParams,
     akp<{ reviews: ReviewRow[] }>("/v1/reviews"),
   ]);
-  const groups = [
-    {
-      id: "reviews-pending",
-      title: "Pendientes",
-      items: reviews.filter((review) => review.status === "PENDING"),
-    },
-    {
-      id: "reviews-returned",
-      title: "Con cambios solicitados",
-      items: reviews.filter((review) => review.status === "CHANGES_REQUESTED"),
-    },
-    {
-      id: "reviews-decided",
-      title: "Procesadas",
-      items: reviews.filter(
-        (review) => !["PENDING", "CHANGES_REQUESTED"].includes(review.status),
-      ),
-    },
-  ].filter((group) => group.items.length || group.id === "reviews-pending");
-  const selected =
-    reviews.find((review) => review.id === ver) ??
-    groups.flatMap((group) => group.items)[0];
+  const only = REVIEW_GROUPS.find((group) => group.id === grupo)?.id;
+  const groups = REVIEW_GROUPS.filter((group) => !only || group.id === only)
+    .map(({ id, label }) => ({
+      id,
+      title: label,
+      items: reviews.filter((review) => reviewGroup(review.status) === id),
+    }))
+    .filter((group) => group.items.length || only || group.id === "pendientes");
+  const listed = groups.flatMap((group) => group.items);
+  const selected = listed.find((review) => review.id === ver) ?? listed[0];
   const about = selected ? describeReview(selected) : null;
   const open = selected?.status === "PENDING";
 
@@ -104,9 +101,16 @@ export default async function ReviewsPage({
         title="Revisiones"
         description="Solo lo que apruebes aquí pasa a ser conocimiento que se cita."
         actions={
-          <Link className="button" href="/author">
-            Proponer conocimiento
-          </Link>
+          <>
+            {only ? (
+              <Link className="button" href="/reviews">
+                Ver todas
+              </Link>
+            ) : null}
+            <Link className="button" href="/author">
+              Proponer conocimiento
+            </Link>
+          </>
         }
       />
       <div className="split">
@@ -123,11 +127,12 @@ export default async function ReviewsPage({
                       key={review.id}
                       review={review}
                       selected={review.id === selected?.id}
+                      query={only ? `grupo=${only}&` : ""}
                     />
                   ))}
                 </ul>
               ) : (
-                <Empty>No hay propuestas esperando revisión.</Empty>
+                <Empty>No hay propuestas en este grupo.</Empty>
               )}
             </section>
           ))}
