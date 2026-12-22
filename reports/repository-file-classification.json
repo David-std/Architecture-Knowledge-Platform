@@ -5432,6 +5432,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/context-revision-dimensions.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/extraction-provider-activation.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

@@ -304,18 +304,30 @@ export async function loadPinnedWorkspaceContextRevisionSet(
     : null;
 }
 
-function changedDimensions(
+/**
+ * The dimensions, profile and policy in which a pinned set differs from the
+ * current one. A dimension present on only one side counts as changed, and a
+ * stored set without dimensions (a record from another schema, or restored
+ * state) is compared as empty rather than rejected.
+ */
+export function changedContextRevisionDimensions(
   pinned: ContextRevisionSet,
   current: ContextRevisionSet,
 ): string[] {
   const changed: string[] = [];
-  const names = Object.keys(
-    pinned.dimensions,
-  ) as ContextRevisionDimensionName[];
+  const pinnedDimensions: Partial<
+    Record<ContextRevisionDimensionName, ContextRevisionDimension>
+  > = pinned.dimensions ?? {};
+  const names = [
+    ...new Set([
+      ...Object.keys(pinnedDimensions),
+      ...Object.keys(current.dimensions),
+    ]),
+  ] as ContextRevisionDimensionName[];
   for (const name of names) {
     if (
-      stableJson(pinned.dimensions[name]) !==
-      stableJson(current.dimensions[name])
+      stableJson(pinnedDimensions[name] ?? null) !==
+      stableJson(current.dimensions[name] ?? null)
     ) {
       changed.push(name);
     }
@@ -366,7 +378,10 @@ export async function workspaceContextRevisionState(
     status: "CHANGED",
     pinned,
     current,
-    changedDimensions: changedDimensions(pinned.revisionSet, currentSet),
+    changedDimensions: changedContextRevisionDimensions(
+      pinned.revisionSet,
+      currentSet,
+    ),
   };
 }
 
