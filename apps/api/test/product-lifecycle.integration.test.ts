@@ -712,7 +712,7 @@ describe("product lifecycle E2E", () => {
     const staleApproval = await app.inject({
       method: "POST",
       url: "/v1/reviews/" + oldReviewId + "/decision",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         decision: "APPROVE",
         reason:

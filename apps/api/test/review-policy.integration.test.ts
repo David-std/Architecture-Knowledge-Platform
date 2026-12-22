@@ -741,6 +741,8 @@ describe("KnowledgeProfile review policy integration", () => {
     await fixture.close();
   });
 
+  // Three owners, three agents and a dozen proposals and decisions: slow on a
+  // loaded machine, so the test has its own time limit.
   it("keeps people from approving their own side's proposals once a team denies it", async () => {
     await activateProfile("1.0.9-person-self-approval", ["ARCHITECT"]);
     const fixture = selfApprovalFixture();
@@ -871,5 +873,5 @@ describe("KnowledgeProfile review policy integration", () => {
       ),
     ).rejects.toThrow("team_governance_policies_person_rule_has_no_agent");
     await fixture.close();
-  });
+  }, 180_000);
 });

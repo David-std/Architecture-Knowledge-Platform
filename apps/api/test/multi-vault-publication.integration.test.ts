@@ -8,6 +8,7 @@ import { GitKnowledgeStore, repositoryPublicationKey } from "@akp/git-store";
 import { Postgres, grantVaultMembership } from "@akp/postgres";
 import { DurableEventWorker } from "../../worker/src/event-worker.js";
 import { createIndexEventHandlers } from "../../worker/src/event-handlers.js";
+import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 /**
  * Every vault publishes into the one managed repository. When two vaults
@@ -70,7 +71,10 @@ async function publish(
   const approval = await app.inject({
     method: "POST",
     url: `/v1/reviews/${(proposal.json() as { reviewId: string }).reviewId}/decision`,
-    headers: { authorization: `Bearer ${tokens.reviewer}` },
+    // A person decides reviews in a Web session, not with an API token.
+    headers: await personWebSessionHeaders(app, {
+      authorization: `Bearer ${tokens.reviewer}`,
+    }),
     payload: { decision: "APPROVE", reason: "multi-vault test" },
   });
   expect(approval.statusCode, approval.body).toBe(200);

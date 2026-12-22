@@ -5047,6 +5047,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/vitest.config.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/object-store/package.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6648,6 +6653,11 @@
     },
     {
       "path": "packages/vault-importer/tsconfig.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/vault-importer/vitest.config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
