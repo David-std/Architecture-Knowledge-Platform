@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
   Authority,
@@ -130,18 +131,21 @@ export default async function DocumentPage({
               ["Tipo", document.type],
               ["Confianza", document.trust_tier],
             ]}
-          />
-        </aside>
-      </div>
-      <div className="row-detail">
-        <TechDetails summary="Texto tal como está guardado">
-          <pre>{document.body}</pre>
-        </TechDetails>
-        {relations.length ? (
-          <TechDetails summary="Relaciones con su origen">
-            <pre>{JSON.stringify(relations, null, 2)}</pre>
+          >
+            <RawData
+              name="Texto guardado"
+              file="documento.md"
+              value={document.body}
+            />
+            {relations.length ? (
+              <RawData
+                name="Relaciones"
+                file="relaciones.json"
+                value={JSON.stringify(relations, null, 2)}
+              />
+            ) : null}
           </TechDetails>
-        ) : null}
+        </aside>
       </div>
     </main>
   );

@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
 import {
@@ -355,7 +356,11 @@ export default async function SourcePage({
               ["Estado", source.status],
             ]}
           >
-            <pre>{JSON.stringify(source.metadata ?? {}, null, 2)}</pre>
+            <RawData
+              name="Datos añadidos al subirla"
+              file="fuente.json"
+              value={JSON.stringify(source.metadata ?? {}, null, 2)}
+            />
           </TechDetails>
         </div>
       </Section>
@@ -463,7 +468,11 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
           ["Huella del contenido", artifact.structured_content_hash],
         ]}
       >
-        <pre>{JSON.stringify(artifact, null, 2)}</pre>
+        <RawData
+          name="Lectura completa"
+          file="lectura.json"
+          value={JSON.stringify(artifact, null, 2)}
+        />
       </TechDetails>
     </article>
   );

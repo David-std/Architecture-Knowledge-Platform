@@ -8,6 +8,7 @@ import {
   inlineParts,
   newDocumentText,
   parseDiff,
+  provenanceFacts,
   readDocument,
 } from "./proposal-text";
 
@@ -192,6 +193,19 @@ describe("text read from an original", () => {
       ["1", 1],
       ["2", 0],
       ["3", 1],
+    ]);
+  });
+});
+
+describe("provenance written by ingestion", () => {
+  it("reads as labels and keeps unknown wording as written", () => {
+    const { blocks } = readDocument(
+      "- Stable source reference: `source:1`\n- Extraction status: machine-generated; human review required\n- Extraction status: verified",
+    );
+    expect(provenanceFacts(blocks[0])).toEqual([
+      ["Referencia de la fuente", "source:1"],
+      ["Cómo se leyó", "Lo leyó una máquina; tiene que revisarlo una persona"],
+      ["Cómo se leyó", "verified"],
     ]);
   });
 });

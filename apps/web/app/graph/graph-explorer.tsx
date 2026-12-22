@@ -1,5 +1,6 @@
 "use client";
 
+import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Authority, Section, Status, TechDetails } from "../components/ui";
@@ -937,8 +938,10 @@ function EdgeList({
                 ["Estado en el tiempo", edge.temporal_state],
               ]}
             >
-              <pre>
-                {JSON.stringify(
+              <RawData
+                name="Procedencia completa"
+                file="procedencia.json"
+                value={JSON.stringify(
                   {
                     provenance: edge.provenance,
                     sourceIds: edge.source_ids ?? [],
@@ -948,7 +951,7 @@ function EdgeList({
                   null,
                   2,
                 )}
-              </pre>
+              />
             </TechDetails>
           </div>
         </li>

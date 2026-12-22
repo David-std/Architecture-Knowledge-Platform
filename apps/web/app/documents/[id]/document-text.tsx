@@ -1,7 +1,9 @@
+import { TechDetails } from "../../components/ui";
 import {
   extractPages,
   generatedClosing,
   generatedProvenance,
+  provenanceFacts,
   inlineParts,
   joinBrokenLines,
   type ProposalDocument,
@@ -130,10 +132,10 @@ export function DocumentText({
         <Blocks blocks={text} />
       )}
       {system ? (
-        <details>
-          <summary>Procedencia que añadió AKP al incorporarlo</summary>
-          <Blocks blocks={blocks.slice(system.from + 1, system.to)} />
-        </details>
+        <TechDetails
+          summary="Procedencia que añade AKP"
+          items={provenanceFacts(blocks[system.from + 1])}
+        />
       ) : null}
       {closing < 0 ? null : (
         <p className="muted">

@@ -1,0 +1,80 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useId,
+  useRef,
+  type ReactNode,
+} from "react";
+import { Icon } from "./icon";
+
+const InsideDrawer = createContext(false);
+
+/**
+ * Technical data beside the page instead of inside it: a quiet button opens
+ * a sheet at the side, so looking something up never moves what was read.
+ * One drawer inside another reads as a section of the first.
+ */
+export function Drawer({
+  label,
+  title = label,
+  children,
+}: {
+  label: string;
+  title?: string;
+  children: ReactNode;
+}) {
+  const nested = useContext(InsideDrawer);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  if (nested)
+    return (
+      <section className="drawer-group">
+        <h3>{title}</h3>
+        {children}
+      </section>
+    );
+
+  return (
+    <>
+      <button
+        type="button"
+        className="drawer-open"
+        aria-haspopup="dialog"
+        onClick={() => dialogRef.current?.showModal()}
+      >
+        <Icon name="record" />
+        {label}
+      </button>
+      <dialog
+        ref={dialogRef}
+        className="drawer"
+        aria-labelledby={titleId}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className="drawer-sheet">
+          <header>
+            <h2 id={titleId}>{title}</h2>
+            <button
+              type="button"
+              className="side-square"
+              aria-label="Cerrar"
+              onClick={() => dialogRef.current?.close()}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+          <div className="drawer-body">
+            <InsideDrawer.Provider value={true}>
+              {children}
+            </InsideDrawer.Provider>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}

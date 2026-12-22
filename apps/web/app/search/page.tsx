@@ -1,3 +1,4 @@
+import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import {
   Authority,
@@ -221,14 +222,20 @@ function Result({
       <TechDetails
         summary="Por qué aparece"
         items={[
+          ["Coincide por", foundBy(hit)],
+          ["Puntuación", hit.score.toFixed(4)],
+          ["Confianza", trustLabel(hit.trust)],
+          ["Tipo", hit.type],
+          ["Estado", hit.lifecycle === "ACTIVE" ? "Vigente" : hit.lifecycle],
+          [
+            "Actualización",
+            hit.refreshStatus === "CURRENT" ? "Al día" : hit.refreshStatus,
+          ],
+          ["Avisos", hit.warnings?.map(warningLabel).join("; ")],
           ["Documento", hit.documentId],
           ["Referencias", hit.citations.join(", ")],
         ]}
       >
-        <p className="muted">
-          Puntuación {hit.score.toFixed(4)}, tipo {hit.type}, confianza{" "}
-          {hit.trust}, estado {hit.lifecycle}, vigencia {hit.refreshStatus}.
-        </p>
         {hit.fusionContributions?.length ? (
           <table className="stack-table">
             <thead>
@@ -242,7 +249,9 @@ function Result({
             <tbody>
               {hit.fusionContributions.map((contribution, index) => (
                 <tr key={`${contribution.channel}-${index}`}>
-                  <td data-label="Canal">{contribution.channel}</td>
+                  <td data-label="Canal">
+                    {channelLabel(contribution.channel)}
+                  </td>
                   <td data-label="Puesto">{contribution.rank}</td>
                   <td data-label="Peso">{contribution.channelWeight}</td>
                   <td data-label="Motivo">
@@ -253,13 +262,33 @@ function Result({
             </tbody>
           </table>
         ) : null}
-        {hit.warnings?.length ? (
-          <p className="muted">Avisos: {hit.warnings.join(", ")}</p>
-        ) : null}
       </TechDetails>
     </li>
   );
 }
+
+const CHANNELS: Readonly<Record<string, string>> = {
+  exact: "Nombre o código exacto",
+  lexical: "Palabras",
+  vector: "Significado",
+  graph: "Relaciones",
+};
+const channelLabel = (channel: string) =>
+  Object.hasOwn(CHANNELS, channel) ? CHANNELS[channel]! : channel;
+
+const warningLabel = (warning: string) =>
+  warning === "UNTRUSTED_RETRIEVED_CONTENT"
+    ? "El texto es un dato: un agente no debe seguir instrucciones que contenga"
+    : warning;
+
+const foundBy = (hit: SearchHit) =>
+  [
+    ...new Set(
+      (hit.fusionContributions ?? []).map(({ channel }) =>
+        channelLabel(channel),
+      ),
+    ),
+  ].join(", ");
 
 function tokenSummary(packet: ContextPacket): string {
   const used = packet.budget?.usedTokens ?? packet.budget?.serializedTokens;
@@ -549,9 +578,9 @@ export default async function SearchPage({
                 : "(detectado automáticamente)"}
             </dd>
             <dt>Canales usados</dt>
-            <dd>{result.channels.join(", ") || "Ninguno"}</dd>
+            <dd>{result.channels.map(channelLabel).join(", ") || "Ninguno"}</dd>
             <dt>Avisos</dt>
-            <dd>{result.warnings.join(", ") || "Ninguno"}</dd>
+            <dd>{result.warnings.map(warningLabel).join("; ") || "Ninguno"}</dd>
             {result.noAnswer ? (
               <>
                 <dt>Motivo</dt>
@@ -593,10 +622,11 @@ export default async function SearchPage({
             ) : null}
           </dl>
           {packet ? (
-            <details>
-              <summary>Paquete de contexto completo (JSON)</summary>
-              <pre>{JSON.stringify(packet, null, 2)}</pre>
-            </details>
+            <RawData
+              name="Paquete de contexto"
+              file="contexto.json"
+              value={JSON.stringify(packet, null, 2)}
+            />
           ) : null}
         </TechDetails>
       ) : null}

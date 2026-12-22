@@ -1,5 +1,6 @@
 "use client";
 
+import { joinBrokenLines } from "../../../lib/proposal-text";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ExtractedFragment } from "../../../lib/ingest";
 import type { HighlightPassage } from "../../../lib/source-geometry";
@@ -193,7 +194,9 @@ export function SourceViewer({
                       .filter(Boolean)
                       .join(", ")}
                   </span>{" "}
-                  <span className="viewer-text">{item.text}</span>
+                  <span className="viewer-text">
+                    {joinBrokenLines(item.text)}
+                  </span>
                 </button>
               </li>
             ))}

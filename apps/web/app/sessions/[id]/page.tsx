@@ -874,7 +874,7 @@ export default async function SessionObjectPage({
           ])}
         />
         {state.contextPackets.length ? (
-          <Record title="Paquetes de contexto" wide>
+          <Record title="Paquetes de contexto">
             <table className="stack-table">
               <thead>
                 <tr>
@@ -917,7 +917,7 @@ export default async function SessionObjectPage({
             </table>
           </Record>
         ) : null}
-        <Record title="Auditoría" wide>
+        <Record title="Auditoría">
           {!canReadAudit ? (
             <p>
               Para ver la auditoría necesitas permiso de administración sobre

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "./icon";
 
 /** A full identifier, path or hash: always complete, with a copy button. */
 export function CopyValue({ value, label }: { value: string; label: string }) {
@@ -11,6 +12,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
       <button
         type="button"
         aria-label={`Copiar ${label}`}
+        title="Copiar"
         onClick={() => {
           navigator.clipboard.writeText(value).then(
             () => setState("Copiado"),
@@ -18,7 +20,10 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
           );
         }}
       >
-        <span aria-live="polite">{state || "Copiar"}</span>
+        <Icon name={state === "Copiado" ? "approved" : "copy"} size={14} />
+        <span className="visually-hidden" aria-live="polite">
+          {state}
+        </span>
       </button>
     </span>
   );

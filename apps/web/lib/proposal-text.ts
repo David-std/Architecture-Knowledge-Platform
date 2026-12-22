@@ -284,12 +284,29 @@ export function generatedClosing(blocks: readonly TextBlock[]): number {
     : -1;
 }
 
-const PROVENANCE_LINES = [
-  "Immutable raw object SHA-256: ",
-  "Stable source reference: ",
-  "Canonical source artifact ID: ",
-  "Extraction status: ",
+const PROVENANCE_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["Immutable raw object SHA-256: ", "Huella del original"],
+  ["Stable source reference: ", "Referencia de la fuente"],
+  ["Canonical source artifact ID: ", "Lectura guardada"],
+  ["Extraction status: ", "Cómo se leyó"],
 ];
+const READ_BY_MACHINE = "machine-generated; human review required";
+
+/** The provenance block as label and value; other wording stays as written. */
+export function provenanceFacts(block: TextBlock | undefined) {
+  if (block?.kind !== "list") return [];
+  return block.items.map(({ text }): [string, string] => {
+    const known = PROVENANCE_LABELS.find(([start]) => text.startsWith(start));
+    if (!known) return ["Otro dato", text];
+    const value = text.slice(known[0].length).replace(/^`([^`]*)`$/u, "$1");
+    return [
+      known[1],
+      value === READ_BY_MACHINE
+        ? "Lo leyó una máquina; tiene que revisarlo una persona"
+        : value,
+    ];
+  });
+}
 
 /**
  * Where the provenance block that ingestion writes is, so a reader can start
@@ -307,7 +324,7 @@ export function generatedProvenance(
   const after = blocks[from + 2];
   const generated =
     list.items.every((item) =>
-      PROVENANCE_LINES.some((start) => item.text.startsWith(start)),
+      PROVENANCE_LABELS.some(([start]) => item.text.startsWith(start)),
     ) &&
     (!after || after.kind === "heading");
   return generated ? { from, to: from + 2 } : null;

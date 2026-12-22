@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
-import { CopyValue } from "../components/copy-value";
+import { Drawer } from "../components/drawer";
+import { Facts } from "../components/ui";
 
-/**
- * Identifiers, versions and logs of a page, kept in one disclosure so that
- * looking something up means opening one thing.
- */
+/** Identifiers, versions and logs of a page, in one sheet at the side. */
 export function Records({
-  summary = "Registro y datos técnicos",
+  summary = "Datos técnicos",
   id,
   children,
 }: {
@@ -15,10 +13,9 @@ export function Records({
   children: ReactNode;
 }) {
   return (
-    <details className="records" id={id}>
-      <summary>{summary}</summary>
-      <div className="records-body">{children}</div>
-    </details>
+    <div className="records" id={id}>
+      <Drawer label={summary}>{children}</Drawer>
+    </div>
   );
 }
 
@@ -26,12 +23,10 @@ export function Records({
 export function Record({
   title,
   items = [],
-  wide = false,
   children,
 }: {
   title: string;
   items?: Array<[label: string, value: string | null | undefined]>;
-  wide?: boolean;
   children?: ReactNode;
 }) {
   const present = items.filter((item): item is [string, string] =>
@@ -39,21 +34,10 @@ export function Record({
   );
   if (!present.length && !children) return null;
   return (
-    <section className={wide ? "is-wide" : undefined}>
+    <section className="drawer-group">
       <h3>{title}</h3>
       {children}
-      {present.length ? (
-        <dl>
-          {present.map(([label, value], index) => (
-            <div key={`${label}-${index}`}>
-              <dt>{label}</dt>
-              <dd>
-                <CopyValue value={value} label={label} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {present.length ? <Facts items={present} /> : null}
     </section>
   );
 }

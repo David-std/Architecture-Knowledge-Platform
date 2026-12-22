@@ -1,3 +1,4 @@
+import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { akp } from "../../lib/api";
 import { dateTimeLabel, relativeTime } from "../../lib/labels";
@@ -9,7 +10,7 @@ import {
   TechDetails,
   type Tone,
 } from "../components/ui";
-import { Facts } from "../admin/facts";
+import { Facts } from "../components/ui";
 import { ItemRow } from "../admin/item-row";
 
 interface EvalRun {
@@ -229,9 +230,11 @@ export default async function EvalsPage() {
                       ["Estado", run.status],
                     ]}
                   />
-                  <TechDetails summary="Registro completo (JSON)">
-                    <pre>{JSON.stringify(run, null, 2)}</pre>
-                  </TechDetails>
+                  <RawData
+                    name="Registro completo"
+                    file="evaluacion.json"
+                    value={JSON.stringify(run, null, 2)}
+                  />
                 </ItemRow>
               );
             })}

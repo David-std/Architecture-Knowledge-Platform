@@ -1,9 +1,13 @@
+import { fieldLabel } from "../../../lib/facts";
+import { TechDetails } from "../../components/ui";
+import { RawData } from "../../components/raw-data";
 import { Fragment, type ReactNode } from "react";
 import {
   changeCounts,
   extractPages,
   generatedClosing,
   generatedProvenance,
+  provenanceFacts,
   joinBrokenLines,
   inlineParts,
   newDocumentText,
@@ -137,10 +141,10 @@ function NewDocument({ blocks }: { blocks: TextBlock[] }) {
     <div className="proposal-text">
       <Blocks blocks={before} />
       {system ? (
-        <details className="proposal-system">
-          <summary>Procedencia que añadió AKP al incorporarlo</summary>
-          <Blocks blocks={blocks.slice(system.from + 1, system.to)} />
-        </details>
+        <TechDetails
+          summary="Procedencia que añade AKP"
+          items={provenanceFacts(blocks[system.from + 1])}
+        />
       ) : null}
       {extracted ? (
         <Extract blocks={text.slice(1)} />
@@ -240,7 +244,7 @@ export function Proposal({
         ) : (
           <EditedDocument file={file} />
         )}
-        <Records summary="Cabecera, ubicación y comparación exacta">
+        <Records summary="Ficha del documento y texto exacto">
           <Record
             title="Ubicación"
             items={[
@@ -249,16 +253,18 @@ export function Proposal({
             ]}
           />
           <Record
-            title="Datos de la cabecera"
+            title="Ficha que se guarda"
             items={(document?.fields ?? []).map(([name, value]) => [
-              name || "sin nombre",
-              value || "vacío",
+              name ? fieldLabel(name) : "Sin nombre",
+              value || "Vacío",
             ])}
           />
           {index === 0 ? (
-            <Record title="Comparación exacta, línea por línea" wide>
-              <pre>{diff}</pre>
-            </Record>
+            <RawData
+              name="Comparación exacta, línea por línea"
+              file="cambio.diff"
+              value={diff}
+            />
           ) : null}
         </Records>
       </section>

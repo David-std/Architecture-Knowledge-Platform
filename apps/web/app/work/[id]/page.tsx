@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader, Status } from "../../components/ui";
@@ -645,27 +646,27 @@ export default async function WorkObjectPage({
           (event) =>
             event.evidenceRefs.length || Object.keys(event.payload).length,
         ) ? (
-          <Record title="Datos de cada actividad" wide>
-            <pre>
-              {JSON.stringify(
-                newestFirst
-                  .filter(
-                    (event) =>
-                      event.evidenceRefs.length ||
-                      Object.keys(event.payload).length,
-                  )
-                  .map(({ id, action, occurredAt, evidenceRefs, payload }) => ({
-                    id,
-                    action,
-                    occurredAt,
-                    evidenceRefs,
-                    payload,
-                  })),
-                null,
-                2,
-              )}
-            </pre>
-          </Record>
+          <RawData
+            name="Datos de cada actividad"
+            file="actividad.json"
+            value={JSON.stringify(
+              newestFirst
+                .filter(
+                  (event) =>
+                    event.evidenceRefs.length ||
+                    Object.keys(event.payload).length,
+                )
+                .map(({ id, action, occurredAt, evidenceRefs, payload }) => ({
+                  id,
+                  action,
+                  occurredAt,
+                  evidenceRefs,
+                  payload,
+                })),
+              null,
+              2,
+            )}
+          />
         ) : null}
       </Records>
     </main>

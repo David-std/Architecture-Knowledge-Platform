@@ -8,7 +8,7 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher, NO_BASES } from "../base-switcher";
-import { Facts } from "../facts";
+import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 import { COMPATIBILITY, PROFILE_STATUS } from "./labels";
 

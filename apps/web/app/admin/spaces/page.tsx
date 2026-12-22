@@ -1,9 +1,10 @@
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { Empty, PageHeader, Section, TechDetails } from "../../components/ui";
 import { NO_BASES } from "../base-switcher";
-import { Facts } from "../facts";
+import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 
 type Vault = {
@@ -140,18 +141,18 @@ export default async function SpacesPage() {
         );
       })}
       <footer className="page-reference">
-        <TechDetails summary="Datos completos de las bases (JSON)">
-          <pre>{JSON.stringify(response, null, 2)}</pre>
-        </TechDetails>
-        {spaceIds.length ? (
-          <TechDetails
-            summary="Identificadores de los espacios"
-            items={spaceIds.map((id): [string, string] => [
-              named.find((entry) => entry.id === id)?.name ?? "Sin nombre",
-              id,
-            ])}
+        <TechDetails
+          items={spaceIds.map((id): [string, string] => [
+            named.find((entry) => entry.id === id)?.name ?? "Sin nombre",
+            id,
+          ])}
+        >
+          <RawData
+            name="Datos de las bases"
+            file="bases.json"
+            value={JSON.stringify(response, null, 2)}
           />
-        ) : null}
+        </TechDetails>
       </footer>
     </main>
   );

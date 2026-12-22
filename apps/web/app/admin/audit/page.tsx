@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import { Fragment } from "react";
 import Link from "next/link";
 import { akpOptional } from "../../../lib/api";
@@ -15,7 +16,7 @@ import {
   type Decision,
 } from "../../../lib/team-policies";
 import { Empty, PageHeader } from "../../components/ui";
-import { Facts } from "../facts";
+import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 
 type AuditEvent = {
@@ -313,7 +314,11 @@ export default async function AuditPage({
                             ["Traza", event.trace_id],
                           ]}
                         />
-                        <pre>{JSON.stringify(event, null, 2)}</pre>
+                        <RawData
+                          name="Registro completo"
+                          file="evento.json"
+                          value={JSON.stringify(event, null, 2)}
+                        />
                       </ItemRow>
                     );
                   })}

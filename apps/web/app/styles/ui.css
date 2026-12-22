@@ -376,52 +376,245 @@ pre {
 .empty p:last-child {
   margin-bottom: 0;
 }
+/* More of the same page, opened in place: a chevron that turns, and a rule
+   that ties what appears to what opened it. */
+details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 32px;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+details > summary:hover {
+  color: var(--text);
+}
 .tech {
   margin-top: var(--space-4);
   font-size: var(--type-small);
 }
-.tech > summary,
-details > summary {
-  width: fit-content;
-  padding: 4px 0;
-  color: var(--text-secondary);
-  font-size: var(--type-small);
-  font-weight: 600;
-  cursor: pointer;
-}
-.tech > summary:hover {
-  color: var(--text);
-}
 .row .tech {
   margin-top: var(--space-1);
 }
-.facts {
+
+/* Technical data opens beside the page, never inside it. */
+.drawer-open {
+  gap: 7px;
+  min-height: 32px;
+  margin: 10px 8px 0 0;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 550;
+}
+.drawer-open {
+  justify-self: start;
+}
+.page-reference > .drawer-open {
+  margin: 0;
+}
+.drawer-open:hover {
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--text);
+}
+.drawer {
+  width: min(560px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--type-small);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+}
+.drawer::backdrop {
+  background: rgba(35, 31, 27, 0.32);
+}
+.drawer-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.drawer header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 18px 20px 18px 28px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer header h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.drawer header button {
+  flex: none;
+  min-height: 36px;
+  padding: 0;
+}
+.drawer-body {
+  flex: 1;
+  padding: 22px 28px 36px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drawer-body > :first-child {
+  margin-top: 0;
+}
+.drawer-body > .facts + * {
+  margin-top: 24px;
+}
+.drawer-group {
+  margin: 28px 0 0;
+}
+.drawer-group > h3 {
+  margin: 0 0 6px;
+  font-size: 0.9375rem;
+}
+@media (max-width: 480px) {
+  .drawer header {
+    padding: 14px 14px 14px 18px;
+  }
+  .drawer-body {
+    padding: 18px 18px 32px;
+  }
+}
+
+/* A complete record: named, measured, and read only on request. */
+.raw {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.raw + .raw {
+  margin-top: 8px;
+}
+.raw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 8px 8px 14px;
+}
+.raw-name {
   display: grid;
-  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
-  gap: 6px var(--space-5);
-  margin: var(--space-3) 0 0;
-  font-size: 0.875rem;
+}
+.raw-name small {
+  color: var(--text-muted);
+}
+.raw-actions {
+  display: flex;
+}
+.raw-actions button {
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.8125rem;
+}
+.raw > pre {
+  max-height: 380px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 9px 9px;
+  background: var(--bg-subtle);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Label and value on one line, ruled so the eye crosses to the right one. */
+.facts {
+  margin: 0;
+  font-size: var(--type-small);
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: baseline;
+  padding: 8px 0;
+}
+.facts > div + div {
+  border-top: 1px solid var(--border);
 }
 .facts dt {
   color: var(--text-muted);
 }
 .facts dd {
+  min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* Same table, for lists written without a wrapper per pair. */
+.facts:has(> dt) {
+  display: grid;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.facts .status {
+  white-space: normal;
+}
 .copy-value {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+.copy-value code {
+  overflow-wrap: anywhere;
 }
 .copy-value button {
+  width: 24px;
   min-height: 24px;
-  padding: 0 6px;
+  padding: 0;
   border: 0;
   background: none;
+  color: var(--text-muted);
+}
+.copy-value button:hover {
   color: var(--accent);
-  font-size: 0.75rem;
 }
 
 /* Buttons and links that act */

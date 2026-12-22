@@ -1,8 +1,10 @@
+import { RawData } from "../../components/raw-data";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "../../components/icon";
 import {
   Notice,
+  Facts,
   PageHeader,
   Status,
   TechDetails,
@@ -628,41 +630,30 @@ export default async function HealthPage() {
             <p>La API no ha usado proveedores opcionales.</p>
           )}
           {health.providerActivation?.extraction?.length ? (
-            <table className="stack-table">
-              <thead>
-                <tr>
-                  <th>Tipo de archivo</th>
-                  <th>Lector</th>
-                  <th>Intentos</th>
-                  <th>Correctos</th>
-                  <th>Fallidos</th>
-                  <th>Con alternativa</th>
-                  <th>OCR pedido</th>
-                </tr>
-              </thead>
-              <tbody>
-                {health.providerActivation.extraction.map((row) => (
-                  <tr key={`${row.media_type ?? "-"}|${row.provider ?? "-"}`}>
-                    <td data-label="Tipo de archivo">
-                      {row.media_type ?? "—"}
-                    </td>
-                    <td data-label="Lector">{row.provider ?? "—"}</td>
-                    <td data-label="Intentos">{row.attempts}</td>
-                    <td data-label="Correctos">{row.succeeded}</td>
-                    <td data-label="Fallidos">{row.failed}</td>
-                    <td data-label="Con alternativa">{row.fallback}</td>
-                    <td data-label="OCR pedido">{row.ocr_requested}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <section className="drawer-group">
+              <h3>Lectura de documentos</h3>
+              <Facts
+                items={health.providerActivation.extraction.map(
+                  (row): [string, string] => [
+                    `${row.media_type ?? "Sin tipo"}, ${row.provider ?? "sin lector"}`,
+                    `${row.attempts} intentos, ${row.succeeded} correctos, ${row.failed} fallidos, ${row.fallback} con alternativa, ${row.ocr_requested} con OCR pedido`,
+                  ],
+                )}
+              />
+            </section>
           ) : null}
         </TechDetails>
-        <TechDetails summary="Registro de errores (JSON)">
-          <pre>{JSON.stringify(errors, null, 2)}</pre>
-        </TechDetails>
-        <TechDetails summary="Estado completo (JSON)">
-          <pre>{JSON.stringify(health, null, 2)}</pre>
+        <TechDetails summary="Registros completos">
+          <RawData
+            name="Estado del sistema"
+            file="estado.json"
+            value={JSON.stringify(health, null, 2)}
+          />
+          <RawData
+            name="Errores"
+            file="errores.json"
+            value={JSON.stringify(errors, null, 2)}
+          />
         </TechDetails>
       </footer>
     </main>

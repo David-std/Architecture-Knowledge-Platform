@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { isReference } from "../../lib/facts";
 import { CopyValue } from "./copy-value";
+import { Drawer } from "./drawer";
 import { Icon, type IconName } from "./icon";
 
 /** The top of every page: what this is, its state and what can be done. */
@@ -176,12 +178,41 @@ export function Empty({
   );
 }
 
+/** Label and value in two aligned columns; only references can be copied. */
+export function Facts({
+  items,
+}: {
+  items: ReadonlyArray<
+    readonly [label: string, value: string | null | undefined]
+  >;
+}) {
+  const present = items.filter((item): item is [string, string] =>
+    Boolean(item[1]),
+  );
+  return (
+    <dl className="facts">
+      {present.map(([label, value], index) => (
+        <div key={`${label}-${index}`}>
+          <dt>{label}</dt>
+          <dd>
+            {isReference(value) ? (
+              <CopyValue value={value} label={label} />
+            ) : (
+              value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
- * Identifiers, hashes, paths and codes: out of the way, complete and
- * copyable. Entries without a value are left out.
+ * Identifiers, hashes, paths and codes, complete, in a sheet at the side.
+ * Entries without a value are left out.
  */
 export function TechDetails({
-  summary = "Detalle técnico",
+  summary = "Datos técnicos",
   items,
   children,
 }: {
@@ -194,21 +225,9 @@ export function TechDetails({
   );
   if (!present.length && !children) return null;
   return (
-    <details className="tech">
-      <summary>{summary}</summary>
-      {present.length ? (
-        <dl className="facts">
-          {present.map(([label, value]) => (
-            <div key={label} style={{ display: "contents" }}>
-              <dt>{label}</dt>
-              <dd>
-                <CopyValue value={value} label={label} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+    <Drawer label={summary}>
+      {present.length ? <Facts items={present} /> : null}
       {children}
-    </details>
+    </Drawer>
   );
 }

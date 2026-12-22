@@ -1,3 +1,4 @@
+import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { akp } from "../../lib/api";
 import { domainLabel } from "../../lib/knowledge-words";
@@ -178,7 +179,11 @@ export default async function GraphPage({
               ],
             ]}
           >
-            <pre>{JSON.stringify(graph, null, 2)}</pre>
+            <RawData
+              name="Relaciones"
+              file="relaciones.json"
+              value={JSON.stringify(graph, null, 2)}
+            />
           </TechDetails>
         </>
       ) : null}

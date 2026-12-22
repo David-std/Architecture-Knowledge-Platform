@@ -45,7 +45,7 @@ describe("DocumentText", () => {
     expect(html).toContain("<p>Página 2</p>");
     expect(html).toContain("se duplica en cada intento.");
     expect(html).toMatch(
-      /<details><summary>Procedencia que añadió AKP[^]*source:1[^]*<\/details>/u,
+      /<dialog[^>]*>[^]*Procedencia que añade AKP[^]*source:1[^]*<\/dialog>/u,
     );
     expect(html).not.toContain("Machine extract");
     expect(html).not.toContain("This draft preserves");

@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import {
   Notice,
   Row,
@@ -618,9 +619,11 @@ export function ReviewDetails({
               ])}
           />
         ) : null}
-        <Record title="Registro completo (JSON)" wide>
-          <pre>{JSON.stringify({ impact, validation }, null, 2)}</pre>
-        </Record>
+        <RawData
+          name="Registro completo"
+          file="revision.json"
+          value={JSON.stringify({ impact, validation }, null, 2)}
+        />
       </Records>
     </div>
   );

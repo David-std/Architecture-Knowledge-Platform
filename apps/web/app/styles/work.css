@@ -192,10 +192,6 @@ p.section-body {
   border-left: 2px solid var(--border-strong);
   white-space: pre-line;
 }
-.proposal-system {
-  margin-bottom: var(--space-3);
-  font-size: var(--type-small);
-}
 .proposal-text .proposal-page {
   color: var(--text-muted);
   font-size: var(--type-small);
@@ -291,41 +287,6 @@ p.section-body {
 .sheet .records {
   margin-top: var(--space-4);
 }
-.records-body {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: var(--space-5) var(--space-6);
-  padding: var(--space-3) 0 var(--space-2);
-}
-.records-body > * {
-  min-width: 0;
-  margin: 0;
-}
-.records-body > .is-wide {
-  grid-column: 1 / -1;
-}
-.records-body h3 {
-  margin-bottom: var(--space-2);
-}
-.records-body dl {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--type-small);
-}
-.records-body dt {
-  color: var(--text-muted);
-}
-.records-body dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.records-body pre {
-  max-height: 480px;
-  margin: 0;
-  overflow: auto;
-}
-
 /* Session: the last handoff leads; who holds what and who takes part sit
    beside it; activity follows in aligned columns. */
 .quiet-title.quiet-title {
@@ -1062,6 +1023,7 @@ td .cell-note,
   color: var(--accent);
 }
 .sign-in-help summary {
+  display: inline;
   padding: 0;
   font-weight: 500;
   list-style: none;
@@ -1069,7 +1031,7 @@ td .cell-note,
   text-decoration-color: var(--accent-border);
   text-underline-offset: 3px;
 }
-.sign-in-help summary::-webkit-details-marker {
+.sign-in-help summary::before {
   display: none;
 }
 .sign-in-help .copy-value {

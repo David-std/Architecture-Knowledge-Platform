@@ -1,3 +1,4 @@
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
   Empty,
@@ -240,12 +241,13 @@ export default async function JobPage({
                 ["Se puede reintentar", failure.retryable],
               ]}
             >
-              <pre>{JSON.stringify(job.error, null, 2)}</pre>
+              <RawData
+                name="Error completo"
+                file="error.json"
+                value={JSON.stringify(job.error, null, 2)}
+              />
             </TechDetails>
           ) : null}
-          <TechDetails summary={`Pasos con su detalle (${events.length})`}>
-            <pre>{JSON.stringify(events, null, 2)}</pre>
-          </TechDetails>
           <TechDetails
             summary={`Avisos a otros componentes (${outbox.length})`}
           >
@@ -253,8 +255,17 @@ export default async function JobPage({
               <OutboxNotice key={event.event_id} event={event} />
             ))}
           </TechDetails>
-          <TechDetails summary="Todo el trabajo">
-            <pre>{JSON.stringify(result, null, 2)}</pre>
+          <TechDetails summary="Registros completos">
+            <RawData
+              name={`Pasos (${events.length})`}
+              file="pasos.json"
+              value={JSON.stringify(events, null, 2)}
+            />
+            <RawData
+              name="Todo el trabajo"
+              file="trabajo.json"
+              value={JSON.stringify(result, null, 2)}
+            />
           </TechDetails>
         </div>
       </Section>

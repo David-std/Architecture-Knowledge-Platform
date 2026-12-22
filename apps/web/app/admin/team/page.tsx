@@ -27,7 +27,7 @@ import {
 } from "../../components/ui";
 import { AGENT_ACTION_LABELS } from "../../agents/agent-types";
 import { BaseSwitcher } from "../base-switcher";
-import { Facts } from "../facts";
+import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 
 type Scope = {
