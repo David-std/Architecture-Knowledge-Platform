@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { createServer } from "node:http";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
@@ -978,21 +978,35 @@ async function classifierModel() {
   };
 }
 
-/** One bounded worker drain; returns its JSON report line and raw output. */
-function drainWorker(deadlineMs, env = {}, timeout = 180_000) {
-  const drain = spawnSync("pnpm", ["--filter", "@akp/worker", "start"], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      ...RAW_STORE_ENV,
-      AKP_WORKER_DRAIN: "true",
-      AKP_WORKER_DRAIN_DEADLINE_MS: String(deadlineMs),
-      AKP_MANAGED_REPO: MANAGED_REPO,
-      ...env,
-    },
-    encoding: "utf8",
-    timeout,
-    shell: process.platform === "win32",
+/**
+ * One bounded worker drain; returns its JSON report line and raw output. The
+ * child runs asynchronously so a model stand-in served from this process can
+ * answer the worker while it drains.
+ */
+async function drainWorker(deadlineMs, env = {}, timeout = 180_000) {
+  const drain = await new Promise((resolve) => {
+    const child = spawn("pnpm", ["--filter", "@akp/worker", "start"], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        ...RAW_STORE_ENV,
+        AKP_WORKER_DRAIN: "true",
+        AKP_WORKER_DRAIN_DEADLINE_MS: String(deadlineMs),
+        AKP_MANAGED_REPO: MANAGED_REPO,
+        ...env,
+      },
+      shell: process.platform === "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    const timer = setTimeout(() => child.kill(), timeout);
+    child.on("close", () => {
+      clearTimeout(timer);
+      resolve({ stdout, stderr });
+    });
   });
   const output = (drain.stdout ?? "") + "\n" + (drain.stderr ?? "");
   // The drain report is one JSON line, on stderr when the drain fails.
@@ -1873,7 +1887,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
 
         // The worker indexes the publication; a new session finds it.
         const { report: drainReport, output: drainOutput } =
-          drainWorker(20_000);
+          await drainWorker(20_000);
         // The E2E also seeds assurance and connector work that never
         // settles, so the drain ends at its deadline; what matters here is
         // that every index delivery, the publication's included, succeeded.
@@ -1915,6 +1929,8 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           /^\/documents\//u,
         );
       },
+      // Two sign-ins, a keyboard walk and a publication: allow a loaded host.
+      { timeout: 120_000 },
     );
 
     await browserStep(t, "search as of a date", pages, async () => {
@@ -2009,7 +2025,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           /^\/jobs\//u,
         );
 
-        const { output } = drainWorker(15_000);
+        const { output } = await drainWorker(15_000);
         const extracted = await db.query(
           "select s.id from sources s join source_artifacts a " +
             "on a.source_id=s.id and a.kind='document-artifact' " +
@@ -2119,7 +2135,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         const fileName = "browser-scan-" + marker + ".pdf";
         await uploadThroughConsole(fileName, "application/pdf", pdf);
 
-        const { output } = drainWorker(120_000, {}, 300_000);
+        const { output } = await drainWorker(120_000, {}, 300_000);
         const extracted = await db.query(
           "select s.id,a.extractor from sources s join source_artifacts a " +
             "on a.source_id=s.id and a.kind='document-artifact' " +
@@ -2217,8 +2233,9 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "text/markdown",
             Buffer.from(markdown, "utf8"),
           );
-          const { output } = drainWorker(
-            120_000,
+          // The drain extracts the upload; the classification pass follows it.
+          const { output } = await drainWorker(
+            60_000,
             { AKP_SOURCE_ANALYSIS_RUN_ONCE: "true" },
             classifier.standIn ? 180_000 : 600_000,
           );
@@ -2313,7 +2330,15 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         const narrow = await adminPage.context().newPage();
         try {
           await narrow.setViewportSize({ width: 320, height: 640 });
-          for (const route of ["/", "/reviews", "/admin/team-policies"]) {
+          for (const route of [
+            "/",
+            "/reviews",
+            "/admin/team-policies",
+            "/admin/team",
+            "/admin/audit",
+            "/sources",
+            "/search",
+          ]) {
             await narrow.goto(ADMIN_WEB + route);
             await narrow.waitForLoadState("networkidle");
             const overflow = await narrow.evaluate(() => {
@@ -2423,7 +2448,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
 
     await browserStep(
       t,
-      "10 operator pages meet WCAG 2.2 AA",
+      "operator pages meet WCAG 2.2 AA",
       pages,
       async () => {
         const operatorPages = [
@@ -2478,6 +2503,8 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         );
         assert.deepEqual(blocking, []);
       },
+      // An axe scan per page, fifteen pages.
+      { timeout: 180_000 },
     );
   } finally {
     await writeFile(
