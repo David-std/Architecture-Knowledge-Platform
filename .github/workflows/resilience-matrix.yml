@@ -123,7 +123,7 @@ jobs:
       - name: Validate graph mismatch degradation
         run: |
           pnpm --filter @akp/retrieval exec vitest run test/query-planner.test.ts
-          pnpm --filter @akp/api exec vitest run test/retrieval-capabilities.test.ts
+          pnpm --filter @akp/retrieval-engine exec vitest run test/retrieval-capabilities.test.ts
       - name: Validate publication compensation and recovery
         run: >-
           pnpm --filter @akp/api exec vitest run

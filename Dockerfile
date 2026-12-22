@@ -42,6 +42,7 @@ COPY packages/observability/package.json packages/observability/
 COPY packages/postgres/package.json packages/postgres/
 COPY packages/project-adapter/package.json packages/project-adapter/
 COPY packages/retrieval/package.json packages/retrieval/
+COPY packages/retrieval-engine/package.json packages/retrieval-engine/
 COPY packages/validation/package.json packages/validation/
 COPY packages/vault-importer/package.json packages/vault-importer/
 RUN pnpm install --frozen-lockfile

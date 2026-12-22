@@ -74,6 +74,8 @@ jobs:
             fi
           done
           exit 1
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
       - run: pnpm akp-operator db migrate
       - name: Provision registered public product corpus and least-privilege token
         shell: bash

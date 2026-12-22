@@ -354,6 +354,17 @@ for (const baselinePath of stageBaseline) {
     failures.push(`STAGE_BASELINE_STALE ${baselinePath}`);
 }
 
+// The Team Node image installs dependencies from the workspace manifests it
+// copies before the source; a package left out builds without its libraries.
+const dockerfile = readFileSync(path.join(root, "Dockerfile"), "utf8");
+for (const manifest of files.filter((candidate) =>
+  /^(?:apps|packages)\/[^/]+\/package\.json$/.test(candidate),
+)) {
+  const directory = path.posix.dirname(manifest);
+  if (!dockerfile.includes(`COPY ${manifest} ${directory}/`))
+    failures.push(`IMAGE_MANIFEST_MISSING ${manifest}`);
+}
+
 const fixedUuidPattern =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 for (const file of files.filter(

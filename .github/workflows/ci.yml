@@ -69,6 +69,8 @@ jobs:
           git -C "$AKP_MANAGED_REPO" config user.name "AKP CI"
           git -C "$AKP_MANAGED_REPO" config user.email "akp-ci@localhost"
           git -C "$AKP_MANAGED_REPO" commit --allow-empty -m "chore: initialize managed knowledge for CI"
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
       - run: pnpm akp-operator db migrate
       - name: Verify frozen v0.3 schema upgrade
         env:
@@ -595,6 +597,8 @@ jobs:
           cache-dependency-glob: apps/extractor/uv.lock
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres minio
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
       - run: pnpm akp-operator db migrate
       - run: pnpm akp-operator token provision
       - name: Install locked Docling provider
