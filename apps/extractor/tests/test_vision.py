@@ -63,6 +63,7 @@ def vision_server(monkeypatch: pytest.MonkeyPatch) -> Any:
     # OCR finds no text, as for a photo or diagram without labels.
     monkeypatch.setattr(ocr_local, "_tool", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(ocr_local, "_tesseract_tsv", lambda *args, **kwargs: [])
+    monkeypatch.setattr(ocr_local, "_installed_tesseract_languages", lambda: {"eng", "spa"})
     try:
         yield _VisionHandler
     finally:
