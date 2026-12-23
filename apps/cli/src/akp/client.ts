@@ -47,6 +47,10 @@ const RETRIES = 3;
 /** Questions sent with POST: they change nothing, so they need no key. */
 const READS = /^\/v1\/(?:search|answer|context)(?:[/?]|$)/u;
 
+/** Whether a request only asks. */
+export const changesNothing = (method: string, route: string): boolean =>
+  method === "GET" || (method === "POST" && READS.test(route));
+
 const wait = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 

@@ -196,7 +196,10 @@ export function toolCommands(
       ],
       run: async (context) => {
         const method = text(context, 0).toUpperCase();
-        const route = text(context, 1);
+        // Git Bash on Windows turns "/v1/x" into "C:/Program Files/Git/v1/x".
+        const route = text(context, 1)
+          .replace(/^[A-Za-z]:\/.*?(?=\/v1\/)/u, "")
+          .replace(/^v1\//u, "/v1/");
         if (!METHODS.includes(method))
           throw usage(`The method is one of ${METHODS.join(", ")}.`);
         if (!/^\/v1\/[^\s\\]*$/u.test(route) || route.includes(".."))

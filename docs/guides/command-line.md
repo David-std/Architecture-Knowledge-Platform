@@ -34,6 +34,8 @@ When the API is called directly and not through the console, set `AKP_CONSOLE_UR
 | `org`, `space`, `base`, `person`, `policy`, `audit` | Run a team (people only)                                           |
 | `api`                                               | Any other route: `akp api POST /v1/search --field query=retries`   |
 
+There are more groups: `agent`, `model`, `connector`, `ticket`, `graph`, `code`, `project`, `fact`, `conflict`, `error`, `context-packet`, `peer` and `schema`. Every operation of the API has a command, made from its contract when it has none of its own.
+
 `akp <group> --help` explains each one. `akp completion bash|zsh|powershell` prints the script that completes commands with Tab.
 
 For agents and scripts:

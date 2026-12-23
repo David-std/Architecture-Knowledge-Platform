@@ -2733,6 +2733,98 @@
         "method": "POST",
         "path": "/v1/sessions/{id}/decisions/{decisionId}/objections"
       }
+    },
+    {
+      "name": "akp_find_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "search": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 15
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/{operation}"
+      }
+    },
+    {
+      "name": "akp_read_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation"],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "default": {}
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/{operation}"
+      }
+    },
+    {
+      "name": "akp_run_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation", "idempotencyKey"],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "default": {}
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/{operation}"
+      }
     }
   ]
 }

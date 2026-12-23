@@ -40,6 +40,7 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "akp_open_decision",
   "akp_add_decision_option",
   "akp_object_to_decision",
+  "akp_run_operation",
 ]);
 
 /** Tools that only read; every registered tool is in exactly one of the sets. */
@@ -51,6 +52,8 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_list_documents",
   "akp_list_decisions",
   "akp_get_decision",
+  "akp_find_operation",
+  "akp_read_operation",
   "akp_find_graph_nodes",
   "akp_get_graph_node",
   "akp_list_themes",
@@ -91,6 +94,7 @@ const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
   "akp_reindex",
   "akp_decide_ticket_write_intent",
   "akp_request_ticket_action",
+  "akp_run_operation",
 ]);
 
 /**

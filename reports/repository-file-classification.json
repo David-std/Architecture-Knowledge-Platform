@@ -537,6 +537,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/test/agent-route-contract.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/agent-write-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1122,6 +1127,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/src/akp/commands/operations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/akp/commands/team.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1238,6 +1248,11 @@
     },
     {
       "path": "apps/cli/test/doctor.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/every-operation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1502,6 +1517,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/operations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/principal-policy.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1548,6 +1568,11 @@
     },
     {
       "path": "apps/mcp/test/instruction-bundle.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/operations.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4962,6 +4987,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/contracts/src/api-operations.data.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/contracts/src/api-operations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/contracts/src/code-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7588,6 +7623,11 @@
     },
     {
       "path": "scripts/aggregate-agent-benchmark-shards.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/api-operations.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

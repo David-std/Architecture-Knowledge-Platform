@@ -601,7 +601,7 @@ function screenableBody(body: unknown): unknown {
   return head.includes(0) ? null : head.toString("utf8");
 }
 
-function agentProcessRouteAction(
+export function agentProcessRouteAction(
   method: string,
   requestPath: string,
 ): string | null {
@@ -635,6 +635,38 @@ function agentProcessRouteAction(
   // trust and screening floor, as retrieval does.
   if (/^\/v1\/documents\/[^/]+$/.test(requestPath) && method === "GET") {
     return "knowledge:read";
+  }
+  // What a search hit leads to: the passage around it, its evidence, the page
+  // of the original, the rest of a packet, what depends on it. Each route
+  // keeps the agent's vault and leaves out what is under its floor.
+  if (
+    method === "GET" &&
+    (/^\/v1\/documents\/[^/]+\/(?:evidence|units\/[^/]+\/window)$/.test(
+      requestPath,
+    ) ||
+      /^\/v1\/sources\/[^/]+\/pages\/[^/]+\/image$/.test(requestPath) ||
+      /^\/v1\/(?:impact|context-packs)\/[^/]+$/.test(requestPath) ||
+      /^\/v1\/generated-context-packets\/[^/]+(?:\/continuations\/[^/]+)?$/.test(
+        requestPath,
+      ) ||
+      /^\/v1\/vaults\/[^/]+\/(?:themes|entity-graph\/nodes(?:\/[^/]+)?)$/.test(
+        requestPath,
+      ))
+  ) {
+    return "knowledge:read";
+  }
+  // Questions about the code graph, which the route bounds to its vault.
+  if (
+    method === "POST" &&
+    /^\/v1\/code\/(?:symbol|callers|callees|path|impact|change-impact|commit-delta-impact|tests|explain)$/.test(
+      requestPath,
+    )
+  ) {
+    return "knowledge:read";
+  }
+  // Its own vault, so that an agent knows the ids it has to pass.
+  if (requestPath === "/v1/vaults" && method === "GET") {
+    return "workspace:read";
   }
   // The list of its own base; the route leaves the others out.
   if (

@@ -125,6 +125,8 @@ A person's assistant or terminal signs in once and stays connected while it is u
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 
+MCP has a tool for each frequent task. For the rest, `akp_find_operation` searches everything AKP does, and `akp_read_operation` and `akp_run_operation` do it with the authority of the credential: what only a person may do is refused to an agent. Secrets shown once, such as an invitation link, are not available there.
+
 For work from a terminal, the [command line](command-line.md) connects the same way.
 
 ### Issue an agent principal

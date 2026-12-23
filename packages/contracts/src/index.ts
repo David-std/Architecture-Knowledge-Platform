@@ -1,3 +1,4 @@
+export * from "./api-operations.js";
 export * from "./temporal-truth.js";
 export * from "./code-graph.js";
 export * from "./connector-capabilities.js";

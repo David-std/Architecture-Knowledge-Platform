@@ -15,10 +15,11 @@ import {
   requestRawEvidenceExport,
   requestAuditExport,
 } from "./audit-export.js";
-import { AkpClient } from "./akp/client.js";
+import { AkpClient, changesNothing } from "./akp/client.js";
 import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
 import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
 import { TEAM_COMMANDS } from "./akp/commands/team.js";
+import { operationCommands } from "./akp/commands/operations.js";
 import { toolCommands } from "./akp/commands/tools.js";
 import { ConfigStore } from "./akp/config.js";
 import { EXIT, usage } from "./akp/errors.js";
@@ -26,6 +27,7 @@ import { render, type Shape } from "./akp/output.js";
 import {
   addGlobalOptions,
   addSharedOptions,
+  DryRun,
   fail,
   processTerminal,
   register,
@@ -56,6 +58,15 @@ async function api<T = unknown>(
   init?: RequestInit,
   options: { idempotencyKey?: string | undefined } = {},
 ): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (running.shared.dryRun && !changesNothing(method, route))
+    throw new DryRun({
+      method,
+      route,
+      ...(typeof init?.body === "string"
+        ? { body: JSON.parse(init.body) as unknown }
+        : {}),
+    });
   if (process.env.AKP_API_TOKEN)
     return requestAkpApi<T>({
       baseUrl: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
@@ -332,6 +343,7 @@ const profile = program
 
 profile
   .command("list")
+  .description("Profiles of a vault")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .action(async (options: { spaceId: string; vaultId: string }) => {
@@ -344,6 +356,7 @@ profile
 
 profile
   .command("get")
+  .description("One revision of a profile")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--revision-id <uuid>", "KnowledgeProfile revision UUID")
@@ -367,6 +380,7 @@ profile
 
 profile
   .command("validate")
+  .description("Check a profile file")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--file <path>", "KnowledgeProfile JSON file")
@@ -390,6 +404,7 @@ profile
 
 profile
   .command("diff")
+  .description("What changes between two profiles")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
@@ -457,10 +472,13 @@ function profileDryRunCommand(command: Command): Command {
     );
 }
 
-profileDryRunCommand(profile.command("dry-run"));
+profileDryRunCommand(
+  profile.command("dry-run").description("Try a profile without applying it"),
+);
 
 profile
   .command("activate")
+  .description("Activate a profile that was tried")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--revision-id <uuid>", "KnowledgeProfile revision UUID")
@@ -940,6 +958,7 @@ const lint = program
 
 lint
   .command("run")
+  .description("Check the documents for structural problems")
   .option("--trigger <trigger>", "MANUAL or SCHEDULED", "MANUAL")
   .option(
     "--idempotency-key <key>",
@@ -971,32 +990,85 @@ const commands: CommandSpec[] = [
   ...TEAM_COMMANDS,
 ];
 commands.push(...toolCommands(program, () => commands));
+/** The commands there are already, those from before included. */
+const taken = new Set(commands.map(({ path }) => path.join(" ")));
+const note = (command: Command, path: readonly string[]): void => {
+  if (
+    path.length &&
+    command.registeredArguments.length + command.options.length
+  )
+    taken.add(path.join(" "));
+  if (path.length && !command.commands.length) taken.add(path.join(" "));
+  for (const child of command.commands) note(child, [...path, child.name()]);
+};
+note(program, []);
+commands.push(...operationCommands(taken));
 register(
   program,
   [
     { name: "auth", summary: "Sign in and out, and see who you are" },
     { name: "config", summary: "Server, usual base and other settings" },
-    { name: "base", summary: "Knowledge bases" },
+    { name: "base", summary: "Knowledge bases and how they answer" },
     { name: "source", summary: "Add files and follow their processing" },
     { name: "doc", summary: "Approved documents" },
     { name: "proposal", summary: "Propose knowledge" },
+    { name: "review", summary: "Decide proposals" },
     { name: "check", summary: "Quality checks of a base" },
     { name: "org", summary: "Organizations" },
     { name: "space", summary: "Spaces of an organization" },
     { name: "person", summary: "People, their roles and invitations" },
+    { name: "agent", summary: "Applications and agents that act for you" },
     { name: "session", summary: "Work sessions shared by people and agents" },
     { name: "decision", summary: "Decisions of a session" },
+    { name: "ticket", summary: "Jira, Linear and GitHub in a session" },
     { name: "policy", summary: "What agents may do without a person" },
+    { name: "model", summary: "The model of each task" },
+    { name: "connector", summary: "Connections to Jira, Linear and GitHub" },
+    { name: "graph", summary: "How documents and concepts relate" },
+    { name: "code", summary: "The code graph of your repositories" },
+    { name: "project", summary: "Repositories whose code is known" },
+    { name: "fact", summary: "Facts and when they were true" },
+    { name: "conflict", summary: "Documents that contradict each other" },
+    { name: "error", summary: "Known failures and what was learnt" },
+    { name: "context-packet", summary: "Context packets made before" },
+    { name: "peer", summary: "Other AKP servers" },
   ],
   commands,
 );
 
 const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["Start:", ["auth", "config", "base"]],
-  ["Use knowledge:", ["ask", "search", "context", "doc"]],
-  ["Add and review:", ["source", "proposal", "review", "check"]],
-  ["Work together:", ["session", "decision"]],
-  ["Run a team:", ["org", "space", "person", "policy", "audit"]],
+  ["Start:", ["auth", "config", "base", "home"]],
+  [
+    "Use knowledge:",
+    [
+      "ask",
+      "search",
+      "doc",
+      "context",
+      "context-packet",
+      "graph",
+      "fact",
+      "code",
+    ],
+  ],
+  [
+    "Add and review:",
+    ["source", "proposal", "review", "check", "conflict", "error"],
+  ],
+  ["Work together:", ["session", "decision", "ticket"]],
+  [
+    "Run a team:",
+    [
+      "org",
+      "space",
+      "person",
+      "agent",
+      "policy",
+      "audit",
+      "model",
+      "connector",
+    ],
+  ],
   ["For programs:", ["api", "commands", "completion"]],
 ];
 const placeInHelp = (name: string) => {
@@ -1031,5 +1103,7 @@ try {
         running.shared,
         processTerminal(),
       );
-  } else fail(error, running.shared, processTerminal());
+  } else if (error instanceof DryRun)
+    printJson({ dryRun: true, ...error.request });
+  else fail(error, running.shared, processTerminal());
 }

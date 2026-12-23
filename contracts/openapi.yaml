@@ -72,6 +72,8 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getPlatformStatus
+      x-akp-command: status
+      x-akp-command-summary: "Capabilities, corpus and queues of the server"
       x-akp-permission: knowledge:read
       responses:
         "200":
@@ -88,6 +90,7 @@ paths:
     get:
       tags: [Authentication]
       operationId: listSignInMethods
+      x-akp-no-command: The sign-in page of the console asks for it.
       security: []
       description: >
         Interactive sign-in methods the Web console offers. Password sign-in
@@ -98,6 +101,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: signInWithPassword
+      x-akp-no-command: A person signs in at the console.
       security: []
       x-akp-idempotency-exempt: true
       description: >
@@ -134,6 +138,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: startOidcSignIn
+      x-akp-no-command: A person signs in at the console.
       security: []
       x-akp-idempotency-exempt: true
       description: >
@@ -150,6 +155,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: completeOidcSignIn
+      x-akp-no-command: A person signs in at the console.
       security: []
       x-akp-idempotency-exempt: true
       description: >
@@ -178,12 +184,16 @@ paths:
     get:
       tags: [Authentication]
       operationId: inspectWebSession
+      x-akp-agent-action: workspace:read
+      x-akp-command: auth identity
+      x-akp-command-summary: "The identity and permissions of the credential in use"
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [Authentication]
       operationId: createWebSessionFromToken
+      x-akp-no-command: It always refuses.
       security: []
       x-akp-idempotency-exempt: true
       deprecated: true
@@ -202,6 +212,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: revokeWebSession
+      x-akp-no-command: It ends a session of the console.
       security:
         - cookieAuth: []
       parameters:
@@ -216,6 +227,8 @@ paths:
     get:
       tags: [Knowledge]
       operationId: queryTemporalTruthFacts
+      x-akp-command: fact list
+      x-akp-command-summary: "Facts with the time they were true and recorded"
       x-akp-permission: knowledge:read
       parameters:
         - {
@@ -283,6 +296,8 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getTemporalTruthSupportHistory
+      x-akp-command: fact history
+      x-akp-command-summary: "What has supported a fact over time"
       x-akp-permission: knowledge:read
       parameters:
         - {
@@ -314,6 +329,8 @@ paths:
     post:
       tags: [Code]
       operationId: approveCodeKnowledgeLink
+      x-akp-command: code link
+      x-akp-command-summary: "Link a document to code after its review"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -361,6 +378,9 @@ paths:
     post:
       tags: [Code]
       operationId: findCodeSymbol
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code symbol
+      x-akp-command-summary: "Find a symbol in the code graph"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -379,6 +399,9 @@ paths:
     post:
       tags: [Code]
       operationId: findCodeCallers
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code callers
+      x-akp-command-summary: "Who calls a symbol"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -397,6 +420,9 @@ paths:
     post:
       tags: [Code]
       operationId: findCodeCallees
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code callees
+      x-akp-command-summary: "What a symbol calls"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -415,6 +441,9 @@ paths:
     post:
       tags: [Code]
       operationId: findCodeDependencyPath
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code path
+      x-akp-command-summary: "How one symbol reaches another"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -438,6 +467,9 @@ paths:
     post:
       tags: [Code]
       operationId: analyzeCodeImpact
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code impact
+      x-akp-command-summary: "What a change to a symbol affects"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -461,6 +493,9 @@ paths:
     post:
       tags: [Code]
       operationId: analyzeCodeChangeImpact
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code change-impact
+      x-akp-command-summary: "What a change to some files affects"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -485,6 +520,9 @@ paths:
     post:
       tags: [Code]
       operationId: analyzeCodeCommitDeltaImpact
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code commit-impact
+      x-akp-command-summary: "What changed between two commits affects"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -511,6 +549,9 @@ paths:
     post:
       tags: [Code]
       operationId: findCodeTests
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code tests
+      x-akp-command-summary: "Tests linked to a symbol"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -529,6 +570,9 @@ paths:
     post:
       tags: [Code]
       operationId: explainCodePath
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code explain
+      x-akp-command-summary: "How one symbol reaches another, with where it is known from"
       x-akp-permission: knowledge:read
       x-akp-principal-action: knowledge:read
       requestBody:
@@ -553,6 +597,9 @@ paths:
     post:
       tags: [Retrieval]
       operationId: searchKnowledge
+      x-akp-agent-action: knowledge:read
+      x-akp-command: search
+      x-akp-command-summary: "Find passages of the approved knowledge"
       x-akp-permission: knowledge:read
       requestBody:
         required: true
@@ -680,6 +727,9 @@ paths:
     post:
       tags: [Retrieval]
       operationId: answerFromKnowledge
+      x-akp-agent-action: knowledge:read
+      x-akp-command: ask
+      x-akp-command-summary: "Ask a question; the answer cites the documents it comes from"
       x-akp-permission: knowledge:read
       description: >-
         Opt-in (AKP_ANSWER_ENABLED). Runs /v1/search with the caller's
@@ -925,6 +975,9 @@ paths:
     post:
       tags: [Retrieval]
       operationId: buildContextPacket
+      x-akp-agent-action: knowledge:read
+      x-akp-command: context
+      x-akp-command-summary: "Build a context packet for a model"
       x-akp-permission: knowledge:read
       requestBody:
         required: true
@@ -987,6 +1040,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: listWorkspaceHandoffInbox
+      x-akp-agent-action: workspace:read
+      x-akp-command: session inbox
+      x-akp-command-summary: "Work handed over to you"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       description: >
@@ -1024,6 +1080,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: listAgentSessions
+      x-akp-agent-action: workspace:read
+      x-akp-command: session list
+      x-akp-command-summary: "The work sessions you take part in"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       description: >
@@ -1036,6 +1095,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: startAgentSession
+      x-akp-command: session create
+      x-akp-command-summary: "Open a work session for a team and its agents"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:create
       parameters:
@@ -1067,6 +1128,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: getAgentSessionState
+      x-akp-agent-action: workspace:read
+      x-akp-command: session show
+      x-akp-command-summary: "Who is in a session, what is claimed and what happened"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       parameters:
@@ -1085,6 +1149,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: addAgentSessionParticipant
+      x-akp-command: session add-person
+      x-akp-command-summary: "Add a person to a session"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:manage-participants
       parameters:
@@ -1115,6 +1181,8 @@ paths:
     get:
       tags: [Sessions]
       operationId: listWorkActivity
+      x-akp-command: session activity
+      x-akp-command-summary: "What was done about the work of a session"
       x-akp-permission: knowledge:read
       description: >
         Activity recorded against the work objects this session's vault
@@ -1143,6 +1211,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: recordWorkActivity
+      x-akp-command: session record-activity
+      x-akp-command-summary: "Record something done elsewhere about the work"
       x-akp-permission: knowledge:read
       description: >
         Record one observation about a work object. Append-only: correcting an
@@ -1239,6 +1309,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: bootstrapAgentSessionContext
+      x-akp-agent-action: workspace:read
+      x-akp-command: session start
+      x-akp-command-summary: "What an agent needs to begin or resume work in a session"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       parameters:
@@ -1311,6 +1384,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: requestWorkspacePromotion
+      x-akp-agent-action: knowledge:propose
+      x-akp-command: session promote
+      x-akp-command-summary: "Turn findings of a session into a proposal"
       x-akp-permission: knowledge:propose
       x-akp-principal-action: knowledge:propose
       parameters:
@@ -1365,6 +1441,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: updateWorkspaceWorkContext
+      x-akp-command: session finish
+      x-akp-command-summary: "Close a session, or say that it is blocked"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -1410,6 +1488,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: claimAgentSessionWork
+      x-akp-agent-action: workspace:claim
+      x-akp-command: session claim
+      x-akp-command-summary: "Claim a piece of work so that nobody else does it"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:claim
       parameters:
@@ -1443,6 +1524,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: heartbeatAgentSessionClaim
+      x-akp-agent-action: workspace:claim
+      x-akp-command: session keep
+      x-akp-command-summary: "Keep a claim for longer"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:claim
       parameters:
@@ -1473,6 +1557,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: releaseAgentSessionClaim
+      x-akp-agent-action: workspace:claim
+      x-akp-command: session release
+      x-akp-command-summary: "Let go of a piece of work you had claimed"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:claim
       parameters:
@@ -1507,6 +1594,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: handoffAgentSessionClaim
+      x-akp-agent-action: workspace:handoff
+      x-akp-command: session handoff
+      x-akp-command-summary: "Hand a piece of work over with what is done and what is left"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:handoff
       parameters:
@@ -1575,6 +1665,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: importWorkspaceHandoff
+      x-akp-agent-action: workspace:handoff
+      x-akp-command: session accept-handoff
+      x-akp-command-summary: "Take over what was handed to you"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:handoff
       parameters:
@@ -1604,6 +1697,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: appendAgentSessionEvent
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: session note
+      x-akp-command-summary: "Write down a finding, a question or a blocker for the others"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -1658,6 +1754,8 @@ paths:
     post:
       tags: [Sessions, Authentication]
       operationId: issueAgentProcessCredential
+      x-akp-command: agent issue
+      x-akp-command-summary: "Issue the credential of an agent for one session"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:manage-agents
       x-akp-idempotency-exempt: true
@@ -1724,6 +1822,8 @@ paths:
     get:
       tags: [Sessions, Authentication]
       operationId: listOwnedAgentProcesses
+      x-akp-command: agent issued
+      x-akp-command-summary: "The credentials of agents issued in sessions"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:manage-agents
       description: >
@@ -1802,6 +1902,8 @@ paths:
     post:
       tags: [Sessions, Authentication]
       operationId: revokeAgentProcessCredential
+      x-akp-command: agent revoke-issued
+      x-akp-command-summary: "Revoke a credential issued in a session"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:manage-agents
       parameters:
@@ -1824,6 +1926,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getContextPack
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc pack
+      x-akp-command-summary: "Read a curated context pack"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -1836,6 +1941,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getDocument
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc get
+      x-akp-command-summary: "The full text of a document"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -1859,6 +1967,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getDocumentEvidence
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc evidence
+      x-akp-command-summary: "What a document rests on"
       x-akp-permission: source:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -1871,6 +1982,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getDocumentUnitWindow
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc passage
+      x-akp-command-summary: "The text around a passage that a search found"
       summary: Read a bounded passage around one unit of a document.
       description: Returns up to `chars` characters of the document centred on the unit a search hit names, cut at whole lines, so an agent can read the passage without loading the whole document.
       x-akp-permission: knowledge:read
@@ -1897,6 +2011,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: analyzeKnowledgeImpact
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc impact
+      x-akp-command-summary: "Documents that depend on this one"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -1919,6 +2036,9 @@ paths:
     get:
       tags: [Governance]
       operationId: getSpaceModelRoles
+      x-akp-agent-action: knowledge:read
+      x-akp-command: model list
+      x-akp-command-summary: "The model of each task in a space"
       x-akp-permission: knowledge:read
       summary: Which provider and model the space uses for each model role
       responses:
@@ -1932,6 +2052,8 @@ paths:
     get:
       tags: [Organizations]
       operationId: listOrganizations
+      x-akp-command: org list
+      x-akp-command-summary: "Your organizations and your role in each"
       summary: Organizations of the signed-in person and the spaces of each
       x-akp-permission: authenticated
       responses:
@@ -1941,6 +2063,8 @@ paths:
     post:
       tags: [Organizations]
       operationId: createOrganization
+      x-akp-command: org create
+      x-akp-command-summary: "Start an organization of which you are the owner"
       summary: Start an organization; the caller becomes its owner
       x-akp-permission: authenticated
       requestBody:
@@ -1965,6 +2089,8 @@ paths:
     patch:
       tags: [Organizations]
       operationId: renameOrganization
+      x-akp-command: org rename
+      x-akp-command-summary: "Change the name of an organization"
       summary: Change the name of an organization (owner or administrator)
       x-akp-permission: authenticated
       requestBody:
@@ -1989,6 +2115,8 @@ paths:
     get:
       tags: [Organizations]
       operationId: listOrganizationMembers
+      x-akp-command: person list
+      x-akp-command-summary: "Who is in an organization and in which spaces"
       summary: People of an organization (owner or administrator)
       x-akp-permission: authenticated
       responses:
@@ -2013,6 +2141,8 @@ paths:
     put:
       tags: [Organizations]
       operationId: setOrganizationMemberRole
+      x-akp-command: org set-role
+      x-akp-command-summary: "Make someone an owner, administrator or member"
       summary: Decide who runs the organization (owner); it always keeps one owner
       x-akp-permission: authenticated
       x-akp-governance-action: member:manage
@@ -2031,6 +2161,8 @@ paths:
     delete:
       tags: [Organizations]
       operationId: removeOrganizationMember
+      x-akp-command: person remove
+      x-akp-command-summary: "Take someone out of a space, or of the whole organization"
       summary: Take a person out of the organization and all its spaces; their agents are revoked
       x-akp-permission: authenticated
       x-akp-governance-action: member:manage
@@ -2051,6 +2183,8 @@ paths:
     post:
       tags: [Organizations]
       operationId: createSpace
+      x-akp-command: space create
+      x-akp-command-summary: "Create a space that you administer"
       summary: Create a space administered by the caller (owner or administrator)
       x-akp-permission: authenticated
       requestBody:
@@ -2069,6 +2203,8 @@ paths:
     get:
       tags: [Connections]
       operationId: listConnections
+      x-akp-command: agent list
+      x-akp-command-summary: "The applications you connected"
       summary: Applications that signed in as agents of the person or as the person
       x-akp-permission: authenticated
       responses:
@@ -2086,6 +2222,8 @@ paths:
     delete:
       tags: [Connections]
       operationId: revokeConnection
+      x-akp-command: agent revoke
+      x-akp-command-summary: "Disconnect an application at once"
       summary: Disconnect an application of the person at once
       x-akp-permission: authenticated
       responses:
@@ -2097,6 +2235,8 @@ paths:
     post:
       tags: [Connections]
       operationId: startDeviceSignIn
+      x-akp-command: auth login
+      x-akp-command-summary: "Connect this computer: you approve it in the console"
       summary: Start signing in a program; its person approves the code in the console
       security: []
       x-akp-idempotency-exempt: true
@@ -2112,6 +2252,7 @@ paths:
     post:
       tags: [Connections]
       operationId: completeDeviceSignIn
+      x-akp-command: auth login
       summary: Ask whether the person decided; an approval returns the connection token once
       security: []
       x-akp-idempotency-exempt: true
@@ -2131,6 +2272,7 @@ paths:
     get:
       tags: [Connections]
       operationId: readDeviceSignIn
+      x-akp-command: auth login
       summary: What the person at the console is asked to approve
       x-akp-permission: authenticated
       responses:
@@ -2144,6 +2286,7 @@ paths:
     post:
       tags: [Connections]
       operationId: decideDeviceSignIn
+      x-akp-no-command: A person approves a connection at the console.
       summary: Approve or refuse a program (Web session only)
       x-akp-permission: authenticated
       requestBody:
@@ -2161,6 +2304,8 @@ paths:
     get:
       tags: [Connections]
       operationId: readOwnConnection
+      x-akp-command: auth status
+      x-akp-command-summary: "Who you are, what you reach and until when"
       summary: The connection that signs the request with its person and its bases
       security:
         - connectionAuth: []
@@ -2170,6 +2315,8 @@ paths:
     delete:
       tags: [Connections]
       operationId: revokeOwnConnection
+      x-akp-command: auth logout
+      x-akp-command-summary: "Disconnect this computer, here and in the server"
       summary: Sign out, so that the connection revokes itself
       security:
         - connectionAuth: []
@@ -2180,6 +2327,7 @@ paths:
     get:
       tags: [Connections]
       operationId: listOwnConnectionSessions
+      x-akp-command: session list
       summary: Work sessions its person takes part in, which the connection can join
       security:
         - connectionAuth: []
@@ -2190,6 +2338,8 @@ paths:
     post:
       tags: [Connections]
       operationId: exchangeConnection
+      x-akp-command: auth print-access-token
+      x-akp-command-summary: "An hour's token for one base, for other tools"
       summary: Exchange a connection for an agent credential of one base that lasts an hour
       security:
         - connectionAuth: []
@@ -2217,6 +2367,8 @@ paths:
     get:
       tags: [Connections]
       operationId: getSpaceAgentLifetime
+      x-akp-command: space agent-lifetime
+      x-akp-command-summary: "How long an agent may go without use in a space"
       summary: Longest an agent may go without use in the space
       x-akp-permission: authenticated
       responses:
@@ -2226,6 +2378,8 @@ paths:
     put:
       tags: [Connections]
       operationId: setSpaceAgentLifetime
+      x-akp-command: space set-agent-lifetime
+      x-akp-command-summary: "Change how long an agent may go without use"
       summary: Change that limit (administrator in a Web session)
       x-akp-permission: admin
       requestBody:
@@ -2250,6 +2404,8 @@ paths:
     post:
       tags: [Organizations]
       operationId: createBase
+      x-akp-command: base create
+      x-akp-command-summary: "Create an empty base in a space you administer"
       summary: Create an empty knowledge base with a folder of its own
       x-akp-permission: admin
       requestBody:
@@ -2281,6 +2437,8 @@ paths:
     put:
       tags: [Organizations]
       operationId: setSpaceMemberRole
+      x-akp-command: person set-role
+      x-akp-command-summary: "Change what someone can do in a space"
       summary: Give a member exactly one role over the whole space
       x-akp-permission: admin
       x-akp-governance-action: member:manage
@@ -2299,6 +2457,7 @@ paths:
     delete:
       tags: [Organizations]
       operationId: removeSpaceMember
+      x-akp-command: person remove
       summary: Take a person out of a space; their agents in it are revoked
       x-akp-permission: admin
       x-akp-governance-action: member:manage
@@ -2312,6 +2471,8 @@ paths:
     get:
       tags: [Organizations]
       operationId: listInvitations
+      x-akp-command: person invitations
+      x-akp-command-summary: "Invitations of the spaces you administer"
       summary: Invitations to the spaces the caller administers
       x-akp-permission: admin
       responses:
@@ -2321,6 +2482,8 @@ paths:
     post:
       tags: [Organizations]
       operationId: createInvitation
+      x-akp-command: person invite
+      x-akp-command-summary: "Create a link that brings someone into a space"
       x-akp-idempotency-exempt: true
       summary: Invite an e-mail to a space; the one-time token is only in this answer
       x-akp-permission: admin
@@ -2348,6 +2511,8 @@ paths:
     delete:
       tags: [Organizations]
       operationId: revokeInvitation
+      x-akp-command: person uninvite
+      x-akp-command-summary: "Withdraw an invitation: its link stops working"
       summary: Withdraw an invitation nobody has accepted
       x-akp-permission: admin
       x-akp-governance-action: member:manage
@@ -2361,6 +2526,7 @@ paths:
     post:
       tags: [Organizations]
       operationId: previewInvitation
+      x-akp-no-command: The page of the invitation asks for it.
       x-akp-idempotency-exempt: true
       summary: What the holder of a link is invited to
       security: []
@@ -2376,6 +2542,7 @@ paths:
     post:
       tags: [Organizations]
       operationId: acceptInvitation
+      x-akp-no-command: A person joins at the page of the invitation.
       x-akp-idempotency-exempt: true
       summary: Accept with a new account; refused when the e-mail already has one
       security: []
@@ -2394,6 +2561,7 @@ paths:
     post:
       tags: [Organizations]
       operationId: acceptInvitationSignedIn
+      x-akp-no-command: A person joins at the page of the invitation.
       summary: Accept as the person signed in to the Web console
       x-akp-permission: authenticated
       requestBody:
@@ -2417,6 +2585,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listLocalModels
+      x-akp-command: model local
+      x-akp-command-summary: "Models installed on the server itself"
       x-akp-permission: admin
       summary: Models installed on the loopback servers a space may choose
       responses:
@@ -2457,6 +2627,8 @@ paths:
     put:
       tags: [Governance]
       operationId: updateSpaceModelRole
+      x-akp-command: model set
+      x-akp-command-summary: "Choose the model of a task"
       x-akp-permission: admin
       summary: Choose the provider and model for one role (space admin, audited)
       description: >-
@@ -2494,6 +2666,8 @@ paths:
     delete:
       tags: [Governance]
       operationId: resetSpaceModelRole
+      x-akp-command: model reset
+      x-akp-command-summary: "Go back to the server's model for a task"
       x-akp-permission: admin
       summary: Return one role to the deployment default (space admin, audited)
       responses:
@@ -2521,6 +2695,8 @@ paths:
     post:
       tags: [Governance]
       operationId: verifySpaceModelRole
+      x-akp-command: model verify
+      x-akp-command-summary: "Try the model of a task"
       x-akp-permission: admin
       summary: Check a choice can run here without sending knowledge
       requestBody:
@@ -2557,6 +2733,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getVaultScreening
+      x-akp-agent-action: knowledge:read
+      x-akp-command: base screening
+      x-akp-command-summary: "Documents marked as suspicious"
       x-akp-permission: knowledge:read
       summary: Source screening state of the caller's readable documents in one knowledge base
       parameters:
@@ -2608,6 +2787,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: overrideDocumentScreening
+      x-akp-command: doc set-screening
+      x-akp-command-summary: "Decide whether a marked document is safe"
       x-akp-permission: knowledge:review
       summary: Record a reviewer's screening decision for the document's current revision (audited)
       description: >-
@@ -2657,6 +2838,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getVaultRetrievalSettings
+      x-akp-agent-action: knowledge:read
+      x-akp-command: base settings
+      x-akp-command-summary: "How a base searches and answers"
       summary: Retrieval and answer defaults of one knowledge base, and what the deployment allows
       responses:
         "200":
@@ -2669,6 +2853,8 @@ paths:
     put:
       tags: [Knowledge]
       operationId: updateVaultRetrievalSettings
+      x-akp-command: base set-settings
+      x-akp-command-summary: "Change how a base searches and answers"
       summary: Replace the knowledge base's retrieval and answer defaults (admin, audited)
       requestBody:
         required: true
@@ -2696,6 +2882,9 @@ paths:
     get:
       tags: [Retrieval]
       operationId: listEntityThemes
+      x-akp-agent-action: knowledge:read
+      x-akp-command: graph themes
+      x-akp-command-summary: "Themes of the entity graph (beta)"
       x-akp-permission: knowledge:read
       description: >-
         Beta. The themes of the knowledge base's entity graph with the
@@ -2764,6 +2953,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: findEntityGraphNodes
+      x-akp-agent-action: knowledge:read
+      x-akp-command: graph search
+      x-akp-command-summary: "Find entities and concepts of a base (beta)"
       summary: Find entity and concept nodes of the knowledge base's entity graph by name
       description: >-
         Links the query to nodes by the share of each name's tokens it
@@ -2807,6 +2999,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getEntityGraphNode
+      x-akp-agent-action: knowledge:read
+      x-akp-command: graph node
+      x-akp-command-summary: "One entity, its neighbours and where it is mentioned (beta)"
       summary: One entity or concept node with its definition quote, neighbours and source passages
       description: >-
         Every part is read through the caller's vault and path scope and an
@@ -2836,6 +3031,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: listVaultDocuments
+      x-akp-agent-action: knowledge:read
+      x-akp-command: doc list
+      x-akp-command-summary: "The approved documents of a base"
       summary: List the documents of one vault that the caller may read
       parameters:
         - {
@@ -2894,6 +3092,9 @@ paths:
     get:
       tags: [Knowledge]
       operationId: listVaults
+      x-akp-agent-action: workspace:read
+      x-akp-command: vaults
+      x-akp-command-summary: "List vaults visible to the credential"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -2902,6 +3103,8 @@ paths:
     post:
       tags: [Knowledge, Governance]
       operationId: registerVault
+      x-akp-command: vault register
+      x-akp-command-summary: "Register a vault that is already on the server"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       parameters:
@@ -2921,6 +3124,8 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getGraphSummary
+      x-akp-command: graph summary
+      x-akp-command-summary: "Size and state of the graph"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -2931,6 +3136,8 @@ paths:
     get:
       tags: [Sources]
       operationId: listSources
+      x-akp-command: source list
+      x-akp-command-summary: "The sources of your bases"
       x-akp-permission: source:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -2940,6 +3147,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getSource
+      x-akp-command: source show
+      x-akp-command-summary: "One source, what was read from it and what came out of it"
       x-akp-permission: source:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -2952,6 +3161,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getFaithfulSourceMarkdown
+      x-akp-command: source markdown
+      x-akp-command-summary: "The text read from a source, as it was read"
       x-akp-permission: source:read
       description: >
         Retrieves the exact UTF-8 machine-extracted Markdown for an authorized,
@@ -3005,6 +3216,8 @@ paths:
     get:
       tags: [Sources]
       operationId: listRevisionPinnedSourceUnits
+      x-akp-command: source units
+      x-akp-command-summary: "The passages read from a source"
       x-akp-permission: source:read
       description: >
         Lists noncanonical, revision-pinned machine-extracted source units
@@ -3046,6 +3259,8 @@ paths:
     post:
       tags: [Governance, Sources]
       operationId: retireSource
+      x-akp-command: source retire
+      x-akp-command-summary: "Withdraw a source and what rests on it"
       x-akp-permission: knowledge:curate
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3064,6 +3279,9 @@ paths:
     get:
       tags: [Ingestion]
       operationId: listIngestJobs
+      x-akp-agent-action: source:add
+      x-akp-command: source jobs
+      x-akp-command-summary: "What is being processed and what came of it"
       x-akp-permission: source:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -3072,6 +3290,8 @@ paths:
     post:
       tags: [Ingestion]
       operationId: submitIngest
+      x-akp-command: ingest
+      x-akp-command-summary: "Add a file that is already on the server"
       x-akp-permission: source:write
       x-akp-governance-action: source:submit
       requestBody:
@@ -3098,6 +3318,9 @@ paths:
     post:
       tags: [Ingestion]
       operationId: uploadSource
+      x-akp-agent-action: source:add
+      x-akp-command: source add
+      x-akp-command-summary: "Add files or folders; each one becomes a proposal to review"
       x-akp-permission: source:write
       x-akp-governance-action: source:submit
       summary: Upload a file as a new source; it enters the governed ingest pipeline
@@ -3183,6 +3406,9 @@ paths:
     get:
       tags: [Sources]
       operationId: getSourceClassification
+      x-akp-agent-action: knowledge:read
+      x-akp-command: source kinds
+      x-akp-command-summary: "The kinds proposed and confirmed for a source"
       x-akp-permission: source:read
       summary: Proposed and decided knowledge kinds of a source
       description: >-
@@ -3294,6 +3520,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: decideSourceClassification
+      x-akp-command: source set-kinds
+      x-akp-command-summary: "Confirm the kinds of a source"
       x-akp-permission: knowledge:curate
       summary: Record a reviewer's knowledge kinds for the source's current revision (audited)
       parameters:
@@ -3343,6 +3571,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getSourceOriginal
+      x-akp-command: source download
+      x-akp-command-summary: "The original file"
       x-akp-permission: source:read
       summary: The original bytes of a source, for the document viewer
       description: >-
@@ -3378,6 +3608,9 @@ paths:
     get:
       tags: [Sources]
       operationId: getSourcePageImage
+      x-akp-agent-action: knowledge:read
+      x-akp-command: source page
+      x-akp-command-summary: "One page of the original, as an image"
       x-akp-permission: source:read
       summary: One page of a PDF or image source as a bounded PNG
       description: >-
@@ -3417,6 +3650,9 @@ paths:
     get:
       tags: [Ingestion]
       operationId: getIngestStatus
+      x-akp-agent-action: source:add
+      x-akp-command: source job
+      x-akp-command-summary: "One file being processed, step by step"
       x-akp-permission: source:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3429,6 +3665,8 @@ paths:
     post:
       tags: [Ingestion]
       operationId: cancelIngest
+      x-akp-command: source cancel-job
+      x-akp-command-summary: "Stop processing a file"
       x-akp-permission: source:write
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3441,6 +3679,8 @@ paths:
     post:
       tags: [Ingestion]
       operationId: retryIngest
+      x-akp-command: source retry-job
+      x-akp-command-summary: "Process a file again after a failure"
       x-akp-permission: source:write
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3454,6 +3694,8 @@ paths:
     get:
       tags: [Projects]
       operationId: listProjects
+      x-akp-command: project list
+      x-akp-command-summary: "Repositories whose code is known"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -3463,6 +3705,8 @@ paths:
     post:
       tags: [Projects]
       operationId: scanProject
+      x-akp-command: project scan
+      x-akp-command-summary: "Read the code of a repository on the server"
       x-akp-permission: knowledge:propose
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -3490,6 +3734,9 @@ paths:
     post:
       tags: [Reviews]
       operationId: proposeKnowledgeChange
+      x-akp-agent-action: knowledge:propose
+      x-akp-command: proposal create
+      x-akp-command-summary: "Propose a new or corrected document for a person to review"
       x-akp-permission: knowledge:propose
       requestBody:
         required: true
@@ -3511,6 +3758,9 @@ paths:
     get:
       tags: [Reviews]
       operationId: listReviews
+      x-akp-agent-action: knowledge:review
+      x-akp-command: review list
+      x-akp-command-summary: "Proposals and what was decided about them"
       x-akp-permission: knowledge:read
       parameters:
         - in: query
@@ -3524,6 +3774,9 @@ paths:
     get:
       tags: [Reviews]
       operationId: getReview
+      x-akp-agent-action: knowledge:review
+      x-akp-command: review show
+      x-akp-command-summary: "One proposal with its text and what it affects"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3536,6 +3789,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: submitReview
+      x-akp-command: review submit
+      x-akp-command-summary: "Send a draft to review"
       x-akp-permission: knowledge:propose
       x-akp-governance-action: review:submit
       parameters:
@@ -3549,6 +3804,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: reviseReview
+      x-akp-command: review revise
+      x-akp-command-summary: "Correct a proposal after changes were requested"
       x-akp-permission: knowledge:propose
       x-akp-governance-action: review:revise
       parameters:
@@ -3588,6 +3845,9 @@ paths:
     post:
       tags: [Reviews]
       operationId: decideReview
+      x-akp-agent-action: knowledge:review
+      x-akp-command: review approve
+      x-akp-command-summary: "Approve a proposal and publish it"
       x-akp-permission: knowledge:review
       x-akp-principal-action: knowledge:review
       x-akp-governance-action: review:decide
@@ -3632,6 +3892,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: rollbackReview
+      x-akp-command: review rollback
+      x-akp-command-summary: "Undo what an approved proposal published"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3651,6 +3913,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: addReviewComment
+      x-akp-command: review comment
+      x-akp-command-summary: "Comment on a proposal without deciding"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3675,6 +3939,8 @@ paths:
     post:
       tags: [Governance]
       operationId: invalidateKnowledge
+      x-akp-command: doc invalidate
+      x-akp-command-summary: "Say that a document is no longer true"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -3695,6 +3961,8 @@ paths:
     post:
       tags: [Governance]
       operationId: verifyKnowledge
+      x-akp-command: doc verify
+      x-akp-command-summary: "Say that a document is still true"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/StableId" }
@@ -3712,6 +3980,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listContradictions
+      x-akp-command: conflict list
+      x-akp-command-summary: "Documents that contradict each other"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -3720,6 +3990,8 @@ paths:
     post:
       tags: [Governance]
       operationId: createContradiction
+      x-akp-command: conflict create
+      x-akp-command-summary: "Record that documents contradict each other"
       x-akp-permission: knowledge:review
       requestBody:
         required: true
@@ -3745,6 +4017,8 @@ paths:
     post:
       tags: [Governance]
       operationId: resolveContradiction
+      x-akp-command: conflict resolve
+      x-akp-command-summary: "Say which one stands"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3777,6 +4051,8 @@ paths:
     post:
       tags: [Governance]
       operationId: checkKnowledgeIdentity
+      x-akp-command: doc identify
+      x-akp-command-summary: "Whether something is already documented, and under what name"
       x-akp-permission: knowledge:read
       requestBody:
         required: true
@@ -3797,6 +4073,8 @@ paths:
     post:
       tags: [Governance]
       operationId: runKnowledgeLint
+      x-akp-command: lint run
+      x-akp-command-summary: "Check the documents for structural problems"
       x-akp-permission: eval:run
       requestBody:
         content:
@@ -3814,6 +4092,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listErrorBook
+      x-akp-command: error list
+      x-akp-command-summary: "Known failures and what was learnt"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -3822,6 +4102,8 @@ paths:
     post:
       tags: [Governance]
       operationId: createErrorBookEntry
+      x-akp-command: error create
+      x-akp-command-summary: "Record a failure"
       x-akp-permission: knowledge:propose
       requestBody:
         required: true
@@ -3861,6 +4143,8 @@ paths:
     post:
       tags: [Governance, Evaluation]
       operationId: createErrorBookRegression
+      x-akp-command: error add-test
+      x-akp-command-summary: "Add a question that has to keep working"
       x-akp-permission: eval:run
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3888,6 +4172,8 @@ paths:
     post:
       tags: [Governance]
       operationId: resolveErrorBookEntry
+      x-akp-command: error resolve
+      x-akp-command-summary: "Say that a failure is corrected"
       x-akp-permission: knowledge:review
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -3910,6 +4196,8 @@ paths:
     post:
       tags: [Governance]
       operationId: dryRunKnowledgeSchema
+      x-akp-command: schema dry-run
+      x-akp-command-summary: "Try a profile without applying it"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -4004,6 +4292,8 @@ paths:
     post:
       tags: [Governance]
       operationId: adoptKnowledgeProfile
+      x-akp-command: schema adopt
+      x-akp-command-summary: "Adopt a profile for a base"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -4062,6 +4352,8 @@ paths:
     post:
       tags: [Governance]
       operationId: activateKnowledgeProfile
+      x-akp-command: schema activate
+      x-akp-command-summary: "Activate a profile that was tried"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -4136,6 +4428,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listIndexRevisions
+      x-akp-command: base indexes
+      x-akp-command-summary: "The search indexes and their state"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -4145,6 +4439,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listAuditEvents
+      x-akp-command: audit list
+      x-akp-command-summary: "Who did what, most recent first"
       x-akp-permission: admin
       parameters:
         - in: query
@@ -4164,6 +4460,8 @@ paths:
     get:
       tags: [Governance]
       operationId: exportSanitizedAuditBundle
+      x-akp-command: audit export
+      x-akp-command-summary: "Export a sanitized audit ZIP"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       description: >
@@ -4213,6 +4511,8 @@ paths:
     get:
       tags: [Governance]
       operationId: inspectSanitizedAuditBundle
+      x-akp-command: audit inspect
+      x-akp-command-summary: "What an audit export would hold"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       description: >
@@ -4238,6 +4538,8 @@ paths:
     get:
       tags: [Governance]
       operationId: exportRawEvidenceById
+      x-akp-command: evidence get
+      x-akp-command-summary: "Export one piece of raw evidence"
       x-akp-permission: source:read
       x-akp-requires-vault-scope: true
       x-akp-raw-egress: true
@@ -4297,6 +4599,8 @@ paths:
     get:
       tags: [Governance]
       operationId: exportRawEvidenceByLocator
+      x-akp-command: evidence export
+      x-akp-command-summary: "Export raw evidence, where the server allows it"
       x-akp-permission: source:read
       x-akp-requires-vault-scope: true
       x-akp-raw-egress: true
@@ -4344,6 +4648,8 @@ paths:
     post:
       tags: [Governance]
       operationId: reindexCanonicalCorpus
+      x-akp-command: base rebuild
+      x-akp-command-summary: "Rebuild the search indexes of a base"
       x-akp-permission: admin
       x-akp-governance-action: index:rebuild
       x-akp-requires-unrestricted-space: true
@@ -4379,6 +4685,8 @@ paths:
     get:
       tags: [Evaluation]
       operationId: listEvaluationRuns
+      x-akp-command: eval list
+      x-akp-command-summary: "Evaluations and their results"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -4388,6 +4696,8 @@ paths:
     post:
       tags: [Evaluation]
       operationId: runEvaluation
+      x-akp-command: eval run
+      x-akp-command-summary: "Run an evaluation of a base"
       x-akp-permission: eval:run
       x-akp-governance-action: eval:run
       requestBody:
@@ -4403,6 +4713,8 @@ paths:
     post:
       tags: [Evaluation]
       operationId: benchmarkRetrieval
+      x-akp-command: benchmark retrieval
+      x-akp-command-summary: "Compare ways of searching"
       x-akp-permission: eval:run
       x-akp-governance-action: eval:benchmark
       requestBody:
@@ -4419,6 +4731,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getContextFabricCapabilities
+      x-akp-command: peer capabilities
+      x-akp-command-summary: "What this server offers to other servers"
       x-akp-permission: knowledge:read
       responses:
         "200":
@@ -4433,6 +4747,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listContextFabricPeers
+      x-akp-command: peer list
+      x-akp-command-summary: "Other AKP servers you can ask"
       x-akp-permission: knowledge:read
       parameters:
         - name: spaceId
@@ -4456,6 +4772,8 @@ paths:
     post:
       tags: [Governance]
       operationId: upsertContextFabricPeer
+      x-akp-command: peer set
+      x-akp-command-summary: "Add or change another AKP server"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -4502,6 +4820,7 @@ paths:
     post:
       tags: [Governance]
       operationId: serveFederationRemoteQuery
+      x-akp-no-command: Other AKP servers call it.
       x-akp-permission: knowledge:read
       description: >
         Execute an authenticated remote query against this node. The caller
@@ -4529,6 +4848,8 @@ paths:
     post:
       tags: [Governance]
       operationId: queryContextFabricPeer
+      x-akp-command: peer query
+      x-akp-command-summary: "Ask another AKP server"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4556,6 +4877,8 @@ paths:
     post:
       tags: [Governance]
       operationId: revokeContextFabricPeer
+      x-akp-command: peer revoke
+      x-akp-command-summary: "Stop trusting another AKP server"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4573,6 +4896,8 @@ paths:
     post:
       tags: [Governance]
       operationId: fanoutFederationQuery
+      x-akp-command: peer query-all
+      x-akp-command-summary: "Ask several AKP servers at once"
       x-akp-permission: knowledge:read
       description: >
         Run the local search and up to four explicit peer queries. Peer
@@ -4597,6 +4922,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: listSessionExternalObjectRefs
+      x-akp-agent-action: workspace:read
+      x-akp-command: ticket refs
+      x-akp-command-summary: "Tickets linked to a session"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4616,6 +4944,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: upsertSessionExternalObjectRef
+      x-akp-command: ticket link
+      x-akp-command-summary: "Link a ticket to a session by its address"
       x-akp-permission: knowledge:propose
       x-akp-principal-action: knowledge:propose
       parameters:
@@ -4677,6 +5007,8 @@ paths:
     get:
       tags: [Sessions]
       operationId: listSessionProviderObjects
+      x-akp-command: ticket list
+      x-akp-command-summary: "Tickets that can be linked to a session"
       x-akp-permission: knowledge:read
       description: >
         Lists active external objects synchronized into the session vault by
@@ -4699,6 +5031,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: linkSessionProviderObjectRef
+      x-akp-command: ticket link-synced
+      x-akp-command-summary: "Link a synchronized ticket to a session"
       x-akp-permission: knowledge:propose
       x-akp-principal-action: knowledge:propose
       description: >
@@ -4758,6 +5092,8 @@ paths:
     get:
       tags: [Sessions]
       operationId: listSessionOfflineDrafts
+      x-akp-command: session drafts
+      x-akp-command-summary: "Notes made without connection"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4773,6 +5109,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: queueSessionOfflineDraft
+      x-akp-command: session add-draft
+      x-akp-command-summary: "Keep a note made without connection"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4810,6 +5148,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: applySessionOfflineDraft
+      x-akp-command: session apply-draft
+      x-akp-command-summary: "Bring a kept note into the session"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4833,6 +5173,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: captureSessionOfflineSnapshot
+      x-akp-command: session snapshot
+      x-akp-command-summary: "What to take along to work without connection"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4864,6 +5206,8 @@ paths:
     get:
       tags: [Sessions]
       operationId: listSessionPresence
+      x-akp-command: session present
+      x-akp-command-summary: "Who is in the session now"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4881,6 +5225,8 @@ paths:
     post:
       tags: [Sessions]
       operationId: heartbeatSessionPresence
+      x-akp-command: session here
+      x-akp-command-summary: "Say that you are in the session"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4909,6 +5255,9 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextPacket
+      x-akp-agent-action: knowledge:read
+      x-akp-command: context-packet show
+      x-akp-command-summary: "A context packet made before"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4926,6 +5275,9 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextContinuation
+      x-akp-agent-action: knowledge:read
+      x-akp-command: context-packet more
+      x-akp-command-summary: "What was left out of a context packet"
       x-akp-permission: knowledge:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -4949,6 +5301,8 @@ paths:
     post:
       tags: [Reviews]
       operationId: reconcilePublication
+      x-akp-command: review reconcile
+      x-akp-command-summary: "Finish a publication that was cut short"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -4974,6 +5328,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getOperatorIdentity
+      x-akp-command: auth profile
+      x-akp-command-summary: "Your account and roles"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -4984,6 +5340,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getTeamAdminProjection
+      x-akp-command: person overview
+      x-akp-command-summary: "People, roles and credentials of your spaces"
       x-akp-permission: admin
       description: >
         Scoped Team Admin inventory. Returns memberships, vault memberships,
@@ -5001,6 +5359,8 @@ paths:
     post:
       tags: [Governance]
       operationId: revokeTeamCredential
+      x-akp-command: person revoke-credential
+      x-akp-command-summary: "Revoke a credential of someone in your spaces"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -5029,6 +5389,8 @@ paths:
     post:
       tags: [Governance]
       operationId: setTeamVaultMemberAccess
+      x-akp-command: base set-role
+      x-akp-command-summary: "Give someone access to one base"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/VaultIdPath" }
@@ -5067,6 +5429,8 @@ paths:
     post:
       tags: [Governance]
       operationId: removeTeamVaultMember
+      x-akp-command: base remove-person
+      x-akp-command-summary: "Take away someone's access to one base"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/VaultIdPath" }
@@ -5089,6 +5453,8 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getOperatorGraph
+      x-akp-command: graph show
+      x-akp-command-summary: "Documents and how they relate"
       x-akp-permission: knowledge:read
       parameters:
         - name: limit
@@ -5116,6 +5482,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getOperatorSource
+      x-akp-command: source detail
+      x-akp-command-summary: "A source with everything known about it"
       x-akp-permission: source:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -5129,6 +5497,8 @@ paths:
     get:
       tags: [Ingestion]
       operationId: getOperatorJob
+      x-akp-command: source job-detail
+      x-akp-command-summary: "A job with everything known about it"
       x-akp-permission: source:read
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
@@ -5142,6 +5512,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getOperatorHealth
+      x-akp-command: health
+      x-akp-command-summary: "Whether each part of the server works"
       x-akp-permission: admin
       description: >-
         Service, index, outbox, assurance and connector health for the caller's
@@ -5159,6 +5531,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getWorkspaceHome
+      x-akp-command: home
+      x-akp-command-summary: "What needs your attention"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -5169,6 +5543,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getAssuranceCapabilities
+      x-akp-command: check capabilities
+      x-akp-command-summary: "What the checks can detect"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -5179,6 +5555,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listAssuranceRuns
+      x-akp-command: check list
+      x-akp-command-summary: "Checks run on a base"
       x-akp-permission: knowledge:read
       parameters:
         - {
@@ -5206,6 +5584,8 @@ paths:
     post:
       tags: [Governance]
       operationId: createAssuranceRun
+      x-akp-command: check run
+      x-akp-command-summary: "Check the quality of a base"
       x-akp-permission: admin
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -5236,6 +5616,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getAssuranceRun
+      x-akp-command: check show
+      x-akp-command-summary: "One check and its result"
       x-akp-permission: knowledge:read
       parameters:
         - {
@@ -5255,6 +5637,8 @@ paths:
     post:
       tags: [Governance]
       operationId: cancelAssuranceRun
+      x-akp-command: check cancel
+      x-akp-command-summary: "Stop a check"
       x-akp-permission: admin
       x-akp-idempotency-exempt: true
       parameters:
@@ -5276,6 +5660,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listAssuranceFindings
+      x-akp-command: check findings
+      x-akp-command-summary: "Problems the checks found"
       x-akp-permission: knowledge:read
       parameters:
         - {
@@ -5325,6 +5711,8 @@ paths:
     post:
       tags: [Governance]
       operationId: transitionAssuranceFindingStatus
+      x-akp-command: check set-status
+      x-akp-command-summary: "Say what is being done about a problem"
       x-akp-permission: knowledge:curate
       x-akp-idempotency-exempt: true
       parameters:
@@ -5358,6 +5746,8 @@ paths:
     post:
       tags: [Governance]
       operationId: requestAssuranceFindingAction
+      x-akp-command: check request-action
+      x-akp-command-summary: "Ask for a problem to be followed up"
       x-akp-permission: knowledge:curate
       x-akp-idempotency-exempt: true
       parameters:
@@ -5392,6 +5782,8 @@ paths:
     post:
       tags: [Sources]
       operationId: registerSourceConnector
+      x-akp-command: connector register
+      x-akp-command-summary: "Register a connector of your own"
       x-akp-permission: admin
       x-akp-idempotency-exempt: true
       description: >
@@ -5507,6 +5899,8 @@ paths:
     post:
       tags: [Sources]
       operationId: registerProviderSourceConnector
+      x-akp-command: connector create
+      x-akp-command-summary: "Connect Jira, Linear or GitHub"
       x-akp-permission: admin
       x-akp-idempotency-exempt: true
       description: >
@@ -5585,6 +5979,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getTicketWriteBack
+      x-akp-command: connector write-back
+      x-akp-command-summary: "Whether a connector may write to tickets"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -5607,6 +6003,8 @@ paths:
     put:
       tags: [Sources]
       operationId: configureTicketWriteBack
+      x-akp-command: connector set-write-back
+      x-akp-command-summary: "Let a connector write to tickets, or stop it"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -5713,6 +6111,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getTeamPolicies
+      x-akp-command: policy list
+      x-akp-command-summary: "What agents may do in a base without a person"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       description: >
@@ -5747,6 +6147,8 @@ paths:
     put:
       tags: [Governance]
       operationId: setTeamPolicy
+      x-akp-command: policy set
+      x-akp-command-summary: "Change what agents may do"
       x-akp-permission: admin
       x-akp-governance-action: team-policy:update
       x-akp-requires-unrestricted-space: true
@@ -5793,6 +6195,8 @@ paths:
     delete:
       tags: [Governance]
       operationId: resetTeamPolicy
+      x-akp-command: policy reset
+      x-akp-command-summary: "Go back to the default of a policy"
       x-akp-permission: admin
       x-akp-governance-action: team-policy:update
       x-akp-requires-unrestricted-space: true
@@ -5834,6 +6238,9 @@ paths:
     post:
       tags: [Workspace]
       operationId: requestTicketAction
+      x-akp-agent-action: tickets:write
+      x-akp-command: ticket request
+      x-akp-command-summary: "Ask for a change in a ticket or pull request"
       x-akp-permission: knowledge:read
       x-akp-principal-action: tickets:write
       x-akp-governance-action: ticket-write:request
@@ -5916,6 +6323,8 @@ paths:
     get:
       tags: [Sources]
       operationId: listTicketWriteIntents
+      x-akp-command: ticket requests
+      x-akp-command-summary: "Changes asked for in tickets"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -5970,6 +6379,8 @@ paths:
     get:
       tags: [Sources]
       operationId: getTicketWriteIntent
+      x-akp-command: ticket show-request
+      x-akp-command-summary: "One change asked for"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -5989,6 +6400,8 @@ paths:
     post:
       tags: [Sources]
       operationId: decideTicketWriteIntent
+      x-akp-command: ticket decide
+      x-akp-command-summary: "Approve or reject a change asked for"
       x-akp-permission: admin
       x-akp-governance-action: ticket-write:decide
       x-akp-requires-unrestricted-space: true
@@ -6167,6 +6580,8 @@ paths:
     post:
       tags: [Governance]
       operationId: rollbackKnowledgeProfile
+      x-akp-command: schema rollback
+      x-akp-command-summary: "Go back to an earlier profile"
       x-akp-permission: admin
       x-akp-requires-unrestricted-space: true
       x-akp-requires-vault-scope: true
@@ -6211,6 +6626,8 @@ paths:
     get:
       tags: [Governance]
       operationId: listKnowledgeProfiles
+      x-akp-command: schema list
+      x-akp-command-summary: "Profiles of a base"
       x-akp-permission: admin
       parameters:
         - name: spaceId
@@ -6231,6 +6648,8 @@ paths:
     get:
       tags: [Governance]
       operationId: getKnowledgeProfileRevision
+      x-akp-command: schema show
+      x-akp-command-summary: "One revision of a profile"
       x-akp-permission: admin
       parameters:
         - name: revisionId
@@ -6256,6 +6675,8 @@ paths:
     post:
       tags: [Governance]
       operationId: validateKnowledgeProfile
+      x-akp-command: schema check
+      x-akp-command-summary: "Check a profile"
       x-akp-permission: admin
       requestBody:
         required: true
@@ -6279,6 +6700,8 @@ paths:
     post:
       tags: [Governance]
       operationId: diffKnowledgeProfiles
+      x-akp-command: schema compare
+      x-akp-command-summary: "What changes between two profiles"
       x-akp-permission: admin
       requestBody:
         required: true
@@ -6308,6 +6731,8 @@ paths:
     post:
       tags: [Knowledge]
       operationId: exportInteroperabilityBundle
+      x-akp-command: base export
+      x-akp-command-summary: "Export the knowledge of a base"
       x-akp-permission: knowledge:read
       requestBody:
         required: true
@@ -6344,6 +6769,8 @@ paths:
     post:
       tags: [Knowledge]
       operationId: importOkfReviewCandidate
+      x-akp-command: proposal import
+      x-akp-command-summary: "Turn an exported bundle into a proposal"
       x-akp-permission: knowledge:propose
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -6377,6 +6804,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: listWorkspaceDecisions
+      x-akp-agent-action: workspace:read
+      x-akp-command: decision list
+      x-akp-command-summary: "The decisions of a session"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       parameters:
@@ -6393,6 +6823,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: createWorkspaceDecision
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision create
+      x-akp-command-summary: "Raise a decision; only a person takes it"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6470,6 +6903,9 @@ paths:
     get:
       tags: [Sessions]
       operationId: getWorkspaceDecision
+      x-akp-agent-action: workspace:read
+      x-akp-command: decision show
+      x-akp-command-summary: "One decision: its options, opinions and objections"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:read
       parameters:
@@ -6489,6 +6925,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: addWorkspaceDecisionAlternative
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision add-option
+      x-akp-command-summary: "Suggest an alternative for a decision"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6526,6 +6965,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: decideWorkspaceDecisionAlternative
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision set-option
+      x-akp-command-summary: "Accept or discard an alternative"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6563,6 +7005,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: addWorkspaceDecisionObjection
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision object
+      x-akp-command-summary: "Raise an objection: while it is open nothing can be chosen"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6601,6 +7046,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: resolveWorkspaceDecisionObjection
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision resolve-objection
+      x-akp-command-summary: "Say how an objection was settled"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6639,6 +7087,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: requestWorkspaceDecisionConsultation
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision consult
+      x-akp-command-summary: "Ask someone for their opinion"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6672,6 +7123,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: respondWorkspaceDecisionConsultation
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision respond
+      x-akp-command-summary: "Give the opinion you were asked for"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6713,6 +7167,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: selectWorkspaceDecisionAlternative
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: decision choose
+      x-akp-command-summary: "Choose an alternative; only who decides"
       x-akp-permission: knowledge:read
       x-akp-principal-action: workspace:event:append
       parameters:
@@ -6758,6 +7215,9 @@ paths:
     post:
       tags: [Sessions]
       operationId: captureWorkspaceDecisionCandidate
+      x-akp-agent-action: knowledge:propose
+      x-akp-command: decision publish
+      x-akp-command-summary: "Turn a decision into a proposal for the base"
       x-akp-permission: knowledge:propose
       x-akp-principal-action: knowledge:propose
       parameters:
@@ -6779,6 +7239,8 @@ paths:
     post:
       tags: [Sources]
       operationId: searchAuthorizedSourcePassages
+      x-akp-command: source search
+      x-akp-command-summary: "Find passages in sources that are not approved yet"
       summary: Discover current noncanonical SOURCE passage candidates
       description: >
         Independently authorizes source:read for every requested vault and the

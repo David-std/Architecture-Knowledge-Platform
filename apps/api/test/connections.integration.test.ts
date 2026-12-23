@@ -376,6 +376,36 @@ describe("working through a connection", () => {
 });
 
 describe("the end of a connection", () => {
+  it("reads what a document leads to, but nothing under its floor", async () => {
+    const id = randomUUID();
+    await db.pool.query(
+      `insert into knowledge_documents(id,space_id,vault_id,external_id,path,title,type,layer,lifecycle,trust_tier,current_revision,content_hash,body_cache,frontmatter)
+       values($1::uuid,$2,$3,$1::text,$1::text || '.md','Seen','rule','rules','ACTIVE','MACHINE_SUPPORTED','r','h','Text','{}')`,
+      [id, spaceId, base],
+    );
+    const { token } = (await exchange(await connect(owner))).body;
+    const read = async (route: string) =>
+      (await call(token, "GET", route)).status;
+    const routes = [`/v1/documents/${id}/evidence`, `/v1/impact/${id}`];
+    for (const route of routes) expect(await read(route), route).toBe(200);
+    expect(
+      (await call(token, "GET", "/v1/vaults")).body.vaults.map(
+        (vault: { id: string }) => vault.id,
+      ),
+    ).toEqual([base]);
+    const settings = await call(
+      owner,
+      "PUT",
+      `/v1/vaults/${base}/retrieval-settings`,
+      { agents: { minimumTrust: "HUMAN_REVIEWED" } },
+    );
+    expect(settings.status, JSON.stringify(settings.body)).toBe(200);
+    for (const route of routes) expect(await read(route), route).toBe(403);
+    // Its person is not held to the floor of agents.
+    for (const route of routes)
+      expect((await call(owner, "GET", route)).status, route).toBe(200);
+  });
+
   it("is immediate when its person revokes it", async () => {
     const connection = await connect(owner);
     const { body } = await exchange(connection);

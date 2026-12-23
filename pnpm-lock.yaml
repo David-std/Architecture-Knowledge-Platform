@@ -161,6 +161,9 @@ importers:
 
   apps/cli:
     dependencies:
+      "@akp/contracts":
+        specifier: "*"
+        version: link:../../packages/contracts
       "@akp/git-store":
         specifier: "*"
         version: link:../../packages/git-store

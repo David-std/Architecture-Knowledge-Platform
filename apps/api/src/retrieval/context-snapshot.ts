@@ -1,3 +1,4 @@
+import { withinAgentFloor } from "../agent-content-policy.js";
 import {
   PostgresAuthorizationPort,
   pathMatchesVaultPrefix,
@@ -75,6 +76,16 @@ export async function readableContextSnapshot(
   if (!packetResult.success || !requestResult.success) return null;
   const packet = packetResult.data;
   const contextRequest = requestResult.data;
+  // An agent continues only what was put together for its own vault, and
+  // only while its floor lets every section through.
+  if (
+    actor.principalKind === "AGENT_PROCESS" &&
+    packet.scope.vaultIds.some((id) => id !== actor.principalVaultId)
+  )
+    return null;
+  const cited = sections.map((section) => section.documentId);
+  const allowed = await withinAgentFloor(db, actor, cited);
+  if (cited.some((id) => !allowed.has(id))) return null;
   if (
     packet.packetId !== row.id ||
     packet.packetHash !== row.packet_hash ||

@@ -662,3 +662,33 @@ export async function readSourceEvidence(
   );
   return evidence.rows;
 }
+
+/** The trust tier of each document, by its id. */
+export async function readDocumentTrustTiers(
+  db: Postgres,
+  documentIds: readonly string[],
+): Promise<Map<string, string>> {
+  const result = await db.pool.query<{ id: string; trust_tier: string }>(
+    "select id, trust_tier from knowledge_documents where id=any($1::uuid[])",
+    [documentIds],
+  );
+  return new Map(result.rows.map((row) => [row.id, row.trust_tier]));
+}
+
+/** The documents of its vault that cite a source as evidence. */
+export async function readDocumentsCitingSource(
+  db: Postgres,
+  input: { sourceId: string; vaultId: string },
+): Promise<string[]> {
+  const result = await db.pool.query<{ document_id: string }>(
+    `select distinct de.document_id
+       from document_evidence de
+       join evidence e on e.id=de.evidence_id
+       join knowledge_documents d on d.id=de.document_id
+      where e.source_id=$1 and e.vault_id=$2 and d.vault_id=$2
+        and d.lifecycle in ('ACTIVE','DISPUTED')
+      limit 500`,
+    [input.sourceId, input.vaultId],
+  );
+  return result.rows.map((row) => row.document_id);
+}

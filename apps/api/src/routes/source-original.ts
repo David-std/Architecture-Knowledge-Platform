@@ -7,8 +7,13 @@
  * hash is re-checked against the response length.
  */
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { readSourceOriginalObject, type Postgres } from "@akp/postgres";
+import {
+  readDocumentsCitingSource,
+  readSourceOriginalObject,
+  type Postgres,
+} from "@akp/postgres";
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
+import { withinAgentFloor } from "../agent-content-policy.js";
 import { actorOf, requirePermission } from "../auth.js";
 import { authorizedVaultIds } from "./knowledge.js";
 
@@ -58,6 +63,16 @@ async function readableStoredSource(
     vaultIds: scope.vaultIds,
   });
   if (!row) return { status: 404, code: "SOURCE_NOT_FOUND" };
+  // An agent sees the original only of what it could read once approved.
+  const actor = actorOf(request)!;
+  if (actor.principalKind === "AGENT_PROCESS") {
+    const citing = await readDocumentsCitingSource(db, {
+      sourceId: request.params.id,
+      vaultId: actor.principalVaultId!,
+    });
+    if (!(await withinAgentFloor(db, actor, citing)).size)
+      return { status: 404, code: "SOURCE_NOT_FOUND" };
+  }
   if (!rawStore) return { status: 503, code: "RAW_STORE_UNAVAILABLE" };
   const stored = await rawStore.exists(row.sha256);
   if (!stored || stored.key !== row.object_key)

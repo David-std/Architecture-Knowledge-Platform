@@ -14,6 +14,8 @@ export interface Shape {
   /** Where the rows are in the answer, when it is a list. */
   rows?: string;
   columns?: readonly Column[];
+  /** Find the rows and columns in the answer itself. */
+  guess?: boolean;
   /** Text for a person, when a table says it badly. */
   text?: (value: never) => string;
 }
@@ -120,6 +122,47 @@ const csvCell = (text: string) => {
   return /[",\n\r]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
+const FIRST = ["name", "title", "status", "state", "kind", "type"];
+
+/** The only list of an answer, with the columns that say most in a table. */
+export function guessShape(value: unknown): Shape {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const lists = Object.entries(value).filter(
+    ([, entry]) =>
+      Array.isArray(entry) &&
+      entry.every((row) => row && typeof row === "object"),
+  );
+  if (lists.length !== 1) return {};
+  const [rows, entries] = lists[0] as [string, Array<Record<string, unknown>>];
+  const plain = [
+    ...new Set(
+      entries.slice(0, 20).flatMap((row) =>
+        Object.entries(row)
+          .filter(([, cell]) => cell !== null && typeof cell !== "object")
+          .map(([key]) => key),
+      ),
+    ),
+  ];
+  const place = (key: string) =>
+    key === "id"
+      ? 98
+      : FIRST.some((word) => key.toLowerCase().endsWith(word))
+        ? FIRST.findIndex((word) => key.toLowerCase().endsWith(word))
+        : 50;
+  const columns = plain
+    .sort((left, right) => place(left) - place(right))
+    .slice(0, 5);
+  if (plain.includes("id") && !columns.includes("id"))
+    columns[columns.length - 1] = "id";
+  return {
+    rows,
+    columns: columns.map((field) => ({
+      field,
+      title: field.replace(/([a-z])([A-Z])/gu, "$1 $2").replaceAll("_", " "),
+    })),
+  };
+}
+
 /** What a command prints for its answer. */
 export function render(
   value: unknown,
@@ -134,6 +177,7 @@ export function render(
       `There is no format called ${format}.`,
       `Use ${FORMATS.join(", ")}.`,
     );
+  if (shape.guess) shape = guessShape(value);
   const list = shape.rows !== undefined ? at(value, shape.rows) : value;
   const columns = options.fields
     ? options.fields

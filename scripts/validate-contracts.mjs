@@ -1,3 +1,4 @@
+import { staleApiOperations } from "./api-operations.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
@@ -129,6 +130,8 @@ for (const [route, operations] of Object.entries(openapi?.paths ?? {}))
           `contracts/openapi.yaml: ${method.toUpperCase()} ${route} ${status} has unexpected keys ${unknown.join(", ")} (a comma inside a flow-mapping description?)`,
         );
     }
+
+failures.push(...(await staleApiOperations()));
 
 const workspaceCoordinationPaths = {
   "/v1/sessions": { get: "workspace:read", post: "workspace:create" },

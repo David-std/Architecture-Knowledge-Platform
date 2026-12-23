@@ -28,7 +28,7 @@ interface Session {
 }
 
 /** The session a command is about, by its identifier or its purpose. */
-async function session(
+export async function session(
   context: Context,
   wanted: string,
 ): Promise<{ id: string; baseId: string }> {

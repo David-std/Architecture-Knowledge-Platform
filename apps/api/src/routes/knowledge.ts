@@ -62,7 +62,11 @@ import {
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
-import { agentContentFloor, meetsTrustFloor } from "../agent-content-policy.js";
+import {
+  agentContentFloor,
+  meetsTrustFloor,
+  withinAgentFloor,
+} from "../agent-content-policy.js";
 import {
   actorOf,
   audit,
@@ -316,6 +320,9 @@ export function registerKnowledgeRoutes(
       );
       if (!accessible.length)
         return reply.code(404).send({ code: "CONTEXT_PACK_NOT_FOUND" });
+      const id = String(accessible[0]!.id);
+      if (!(await withinAgentFloor(db, actor!, [id])).has(id))
+        return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
       return accessible[0];
     },
   );
@@ -459,6 +466,9 @@ export function registerKnowledgeRoutes(
       );
       if (!row)
         return reply.code(404).send({ code: "DOCUMENT_UNIT_NOT_FOUND" });
+      const id = String(row.id);
+      if (!(await withinAgentFloor(db, actor!, [id])).has(id))
+        return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
       const body = String(row.body ?? "");
       const locator = (row.locator ?? {}) as Record<string, unknown>;
       const span = lineSpan(
@@ -524,10 +534,18 @@ export function registerKnowledgeRoutes(
         vaultId: accessible[0]!.vault_id,
         spaceId: accessible[0]!.space_id,
       });
+      const documentId = String(accessible[0]!.id);
+      const allowed = await withinAgentFloor(db, actor!, [
+        documentId,
+        ...evidenceRelations.map((row) => String(row.id)),
+      ]);
+      if (!allowed.has(documentId))
+        return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
       return {
         document: accessible[0],
         evidence: evidenceRelations.filter(
           (row) =>
+            allowed.has(String(row.id)) &&
             hasPathAccess(
               actor,
               String(accessible[0]!.space_id),
@@ -609,11 +627,19 @@ export function registerKnowledgeRoutes(
         vaultId: accessibleSeeds[0]!.vault_id,
         pathPrefixes: effectivePathPrefixes,
       });
+      const seedId = String(accessibleSeeds[0]!.id);
+      const allowed = await withinAgentFloor(db, actor!, [
+        seedId,
+        ...impacted.map((row) => String(row.id)),
+      ]);
+      if (!allowed.has(seedId))
+        return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
       return {
         seed: accessibleSeeds[0],
         depth,
         impacted: impacted.filter(
           (row) =>
+            allowed.has(String(row.id)) &&
             hasPathAccess(
               actor,
               String(accessibleSeeds[0]!.space_id),
