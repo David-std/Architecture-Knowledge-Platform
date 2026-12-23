@@ -23,14 +23,15 @@ describe("connecting an assistant", () => {
 
   it("writes every command with the address of this console", () => {
     const address = "https://akp.example.com";
-    for (const { id, steps, otherwise } of assistants(address)) {
-      const copied = [...steps, ...(otherwise?.steps ?? [])].flatMap(
-        ({ copy }) =>
+    for (const { id, ways } of assistants(address)) {
+      const copied = ways.flatMap(({ steps }) =>
+        steps.flatMap(({ copy }) =>
           !copy
             ? []
             : typeof copy.value === "string"
               ? [copy.value]
               : Object.values(copy.value),
+        ),
       );
       expect(copied.length, id).toBeGreaterThan(0);
       expect(
@@ -39,6 +40,15 @@ describe("connecting an assistant", () => {
       ).toBe(true);
       expect(copied.join(" "), id).not.toMatch(/127\.0\.0\.1|localhost/u);
     }
+  });
+
+  it("puts first a way that works with the address there is", () => {
+    for (const { id, ways } of assistants("http://127.0.0.1:3000"))
+      expect(ways[0].fromInternet, id).toBe(false);
+    const cloud = assistants("https://akp.example.com").filter(
+      ({ ways }) => ways[0].fromInternet,
+    );
+    expect(cloud.map(({ id }) => id)).toEqual(["claude", "gemini"]);
   });
 
   it("takes nothing but an address from the headers", () => {

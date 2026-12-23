@@ -2,11 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { Assistant, Platform, SetupStep } from "../../../lib/assistants";
+import type {
+  Assistant,
+  Platform,
+  SetupStep,
+  Way,
+} from "../../../lib/assistants";
 import { MARKS, type MarkName } from "../../../lib/assistant-marks";
 import { t } from "../../../lib/i18n";
 import { Icon } from "../../components/icons";
-import { Notice, Status } from "../../components/ui";
+import { Notice } from "../../components/ui";
 import { newConnection } from "./actions";
 
 const EVERY = 4000;
@@ -51,7 +56,7 @@ function CopyBlock({ value, command }: { value: string; command: boolean }) {
               ? t("No se pudo copiar")
               : command
                 ? t("Copiar la orden")
-                : t("Copiar la dirección")}
+                : t("Copiar")}
         </span>
       </button>
     </div>
@@ -81,6 +86,32 @@ function Steps({
         );
       })}
     </ol>
+  );
+}
+
+/** The steps of one way, and what is missing when it cannot work yet. */
+function WaySteps({
+  way,
+  platform,
+  published,
+}: {
+  way: Way;
+  platform: Platform;
+  published: boolean;
+}) {
+  return (
+    <>
+      {way.fromInternet && !published ? (
+        <Notice tone="attention" title={t("Necesita que AKP esté en internet")}>
+          <p>
+            {t(
+              "Se conecta desde la nube y no puede llegar a esta dirección. Cuando AKP tenga un dominio con HTTPS, estos pasos servirán tal cual.",
+            )}
+          </p>
+        </Notice>
+      ) : null}
+      <Steps steps={way.steps} platform={platform} />
+    </>
   );
 }
 
@@ -166,12 +197,12 @@ export function AssistantChooser({
 }) {
   const [chosen, setChosen] = useState(assistants[0]!.id);
   const [platform, setPlatform] = useState(detected);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const tabs = useRef(new Map<string, HTMLButtonElement>());
   const assistant = assistants.find(({ id }) => id === chosen)!;
   const choose = (id: string) => {
     setChosen(id);
-    setOpen(false);
+    setOpen(null);
   };
   const move = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[
@@ -185,8 +216,8 @@ export function AssistantChooser({
     choose(next);
     tabs.current.get(next)?.focus();
   };
-  const blocked = assistant.fromInternet && !published;
-  const perPlatform = assistant.steps.some(
+  const [first, ...others] = assistant.ways;
+  const perPlatform = first.steps.some(
     ({ copy }) => copy && typeof copy.value !== "string",
   );
   return (
@@ -230,7 +261,6 @@ export function AssistantChooser({
         <div className="setup-head">
           <Mark name={assistant.mark} />
           <h2>{assistant.name}</h2>
-          {blocked ? <Status tone="attention">{t("Todavía no")}</Status> : null}
           {perPlatform ? (
             <span
               className="setup-platforms"
@@ -250,39 +280,32 @@ export function AssistantChooser({
             </span>
           ) : null}
         </div>
-        {blocked ? (
-          <Notice
-            tone="attention"
-            title={t("Necesita que AKP esté en internet")}
-          >
-            <p>
-              {t(
-                "Este asistente se conecta desde la nube y no puede llegar a esta dirección. Cuando AKP tenga un dominio con HTTPS, estos pasos servirán tal cual.",
-              )}
-            </p>
-          </Notice>
-        ) : null}
-        <Steps steps={assistant.steps} platform={platform} />
-        {assistant.otherwise ? (
-          <section className="setup-other">
+        <h3 className="setup-way">{first.title}</h3>
+        <WaySteps way={first} platform={platform} published={published} />
+        {others.map((way) => (
+          <section className="setup-other" key={way.id}>
             <button
               type="button"
-              aria-expanded={open}
-              aria-controls="setup-other"
-              onClick={() => setOpen(!open)}
+              aria-expanded={open === way.id}
+              aria-controls={`setup-way-${way.id}`}
+              onClick={() => setOpen(open === way.id ? null : way.id)}
             >
               <span>
-                <strong>{t("Otra forma de conectarlo")}</strong>
-                <span>{assistant.otherwise.title}</span>
+                <strong>{way.title}</strong>
+                <span>
+                  {way.fromInternet && !published
+                    ? t("Cuando AKP esté en internet")
+                    : t("Otra forma de conectarlo")}
+                </span>
               </span>
               <Icon name="next" />
             </button>
-            <div id="setup-other" hidden={!open}>
-              <Steps steps={assistant.otherwise.steps} platform={platform} />
+            <div id={`setup-way-${way.id}`} hidden={open !== way.id}>
+              <WaySteps way={way} platform={platform} published={published} />
             </div>
           </section>
-        ) : null}
-        {blocked ? null : <Check known={known} talks={chosen !== "terminal"} />}
+        ))}
+        <Check known={known} talks={chosen !== "terminal"} />
       </div>
     </div>
   );

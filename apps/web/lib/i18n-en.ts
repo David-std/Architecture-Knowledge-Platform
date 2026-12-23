@@ -1979,7 +1979,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Cambió el rol de alguien en el espacio":
     "Changed someone's role in the space",
   "Copiar la orden": "Copy the command",
-  "Copiar la dirección": "Copy the address",
   "{0} ya está conectado": "{0} is connected",
   "Prueba a pedirle: «usa akp y dime qué bases tengo».":
     "Try asking it: “use akp and tell me which bases I have”.",
@@ -1991,13 +1990,25 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Repasa los pasos y vuelve a comprobarlo.":
     "Go over the steps and check again.",
   "Ya puede trabajar en tu nombre.": "It can now work on your behalf.",
+  "Se conecta desde la nube y no puede llegar a esta dirección. Cuando AKP tenga un dominio con HTTPS, estos pasos servirán tal cual.":
+    "It connects from the cloud and cannot reach this address. Once AKP has a domain with HTTPS, these steps will work as they are.",
+  "Cuando AKP esté en internet": "Once AKP is on the internet",
+  "Web, escritorio, móvil y terminal": "Web, desktop, mobile and terminal",
+  "Escritorio y terminal": "Desktop and terminal",
+  "En la aplicación de escritorio": "In the desktop application",
+  "En la terminal": "In the terminal",
+  "Web y terminal": "Web and terminal",
+  "En la web": "On the web",
+  "En los ajustes, abre las aplicaciones conectadas y añade una personalizada con esta dirección:":
+    "In the settings, open connected apps and add a custom one with this address:",
+  "Abre {0} en la terminal y escribe:": "Open {0} in the terminal and type:",
+  "Por dirección": "By address",
+  "Con una sola línea": "With a single line",
   "Comprobar de nuevo": "Check again",
   "Tu asistente": "Your assistant",
   "Tu sistema": "Your system",
   "macOS y Linux": "macOS and Linux",
   "Necesita que AKP esté en internet": "It needs AKP to be on the internet",
-  "Este asistente se conecta desde la nube y no puede llegar a esta dirección. Cuando AKP tenga un dominio con HTTPS, estos pasos servirán tal cual.":
-    "This assistant connects from the cloud and cannot reach this address. Once AKP has a domain with HTTPS, these steps will work as they are.",
   "Otra forma de conectarlo": "Another way to connect it",
   "Conecta tu asistente": "Connect your assistant",
   "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.":
@@ -2013,13 +2024,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Pega esto en una terminal:": "Paste this into a terminal:",
   "Abre {0}, escribe /mcp, elige {1} e inicia sesión.":
     "Open {0}, type /mcp, choose {1} and sign in.",
-  "En la aplicación de escritorio o en la terminal":
-    "In the desktop application or the terminal",
   "En los ajustes, abre los servidores MCP y añade uno por dirección con el nombre {0}:":
     "In the settings, open MCP servers and add one by address, named {0}:",
   "Guarda y pulsa el botón para autenticarte.":
     "Save it and press the button to authenticate.",
-  "Si usas su orden de terminal": "If you use its terminal command",
   "Añádelo:": "Add it:",
   "Inicia sesión:": "Sign in:",
   "En la web, el escritorio y el móvil": "On the web, desktop and mobile",
