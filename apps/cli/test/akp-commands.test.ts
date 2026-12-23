@@ -10,6 +10,7 @@ import {
   answerText,
   filesIn,
 } from "../src/akp/commands/knowledge.js";
+import { messagesOf, stepsFor } from "../src/akp/commands/connect.js";
 import { TEAM_COMMANDS } from "../src/akp/commands/team.js";
 import { fieldsToBody, toolCommands } from "../src/akp/commands/tools.js";
 import { ConfigStore } from "../src/akp/config.js";
@@ -430,6 +431,32 @@ describe("what is printed and read", () => {
     });
     expect(() => fieldsToBody(["__proto__=x"])).toThrow();
     expect(() => fieldsToBody(["b:=no"])).toThrow();
+  });
+
+  it("tells an assistant of the server in its own way", () => {
+    const url = "https://akp.example.test/mcp";
+    expect(stepsFor("-t, --transport <x>  -s, --scope <s>", url)).toEqual([
+      ["mcp", "add", "--transport", "http", "--scope", "user", "akp", url],
+    ]);
+    expect(stepsFor("--url <URL>", url)?.[0]).toEqual([
+      "mcp",
+      "add",
+      "akp",
+      "--url",
+      url,
+    ]);
+    expect(stepsFor("something else", url)).toBeNull();
+  });
+
+  it("reads the messages of an MCP answer, streamed or not", () => {
+    expect(
+      messagesOf(
+        "text/event-stream",
+        'event: message\ndata: {"id":1}\n\nevent: message\ndata: {"id":2}\n\n',
+      ),
+    ).toEqual(['{"id":1}', '{"id":2}']);
+    expect(messagesOf("application/json", '{ "id": 3 }')).toEqual(['{"id":3}']);
+    expect(messagesOf("", "")).toEqual([]);
   });
 
   it("says when there is no such file", async () => {

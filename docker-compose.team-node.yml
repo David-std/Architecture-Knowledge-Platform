@@ -120,6 +120,16 @@ services:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
     restart: unless-stopped
 
+  mcp:
+    build:
+      context: .
+      target: mcp
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      AKP_API_URL: http://api:8080
+
   web:
     build:
       context: .
@@ -135,6 +145,9 @@ services:
       # The console holds no credential of its own: people sign in with a
       # local password (akp-operator user set-password) or OIDC.
       AKP_API_URL: http://api:8080
+      AKP_MCP_URL: http://mcp:8081
+      # The address the team opens, when a proxy in front changes it.
+      AKP_CONSOLE_URL: ${AKP_CONSOLE_URL:-}
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:

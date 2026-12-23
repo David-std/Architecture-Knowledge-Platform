@@ -29,8 +29,16 @@ const OUTSIDE = new Set([
   "exportRawEvidenceByLocator",
 ]);
 
-export const mcpOperations = (): readonly ApiOperation[] =>
-  apiOperations().filter(({ id }) => !OUTSIDE.has(id));
+/** The operations within reach; an agent's are the ones its actions allow. */
+export const mcpOperations = (
+  agentActions: readonly string[] | null = null,
+): readonly ApiOperation[] =>
+  apiOperations().filter(
+    ({ id, agentAction }) =>
+      !OUTSIDE.has(id) &&
+      (agentActions === null ||
+        (agentAction !== null && agentActions.includes(agentAction))),
+  );
 
 const words = (value: string) =>
   value
@@ -55,6 +63,7 @@ export function findOperations(input: {
   search?: string | undefined;
   operation?: string | undefined;
   limit: number;
+  agentActions?: readonly string[] | null;
 }): unknown {
   if (input.operation) {
     const operation = operationNamed(input.operation);
@@ -88,7 +97,7 @@ export function findOperations(input: {
     };
   }
   const wanted = words(input.search ?? "");
-  const found = mcpOperations()
+  const found = mcpOperations(input.agentActions)
     .map((operation) => {
       const command = words(operation.command);
       const rest = words(

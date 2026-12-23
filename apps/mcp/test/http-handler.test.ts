@@ -15,9 +15,10 @@ let url: string;
 
 beforeAll(async () => {
   const handle = createMcpHttpHandler({
-    token: "right",
     allowedOrigins: ["https://akp.example.test"],
-    createServer: () => {
+    serverFor: async (token) => {
+      if (token === "down") throw new Error("no answer");
+      if (token !== "right") return null;
       const server = new McpServer({ name: "test", version: "1" });
       server.registerTool("ping", { inputSchema: {} }, async () => ({
         content: [{ type: "text", text: "pong" }],
@@ -57,6 +58,9 @@ describe("MCP over HTTP", () => {
   it("refuses another token, path or method", async () => {
     expect((await post("/mcp", { authorization: "Bearer no" })).status).toBe(
       401,
+    );
+    expect((await post("/mcp", { authorization: "Bearer down" })).status).toBe(
+      503,
     );
     expect((await post("/other")).status).toBe(404);
     expect((await fetch(`${url}/mcp`)).status).toBe(405);

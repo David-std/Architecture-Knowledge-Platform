@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { Postgres } from "@akp/postgres";
@@ -372,6 +372,90 @@ describe("working through a connection", () => {
     expect(
       (await exchange(connection, base, { sessionId: randomUUID() })).status,
     ).toBe(404);
+  });
+});
+
+describe("an application that signs in through the browser", () => {
+  const redirectUri = "http://127.0.0.1:53111/callback";
+  const verifier = "v".repeat(43);
+  const codeChallenge = createHash("sha256")
+    .update(verifier)
+    .digest("base64url");
+  const register = async (redirectUris = [redirectUri]) =>
+    call(null, "POST", "/v1/connections/oauth/clients", {
+      clientName: "Assistant",
+      redirectUris,
+    });
+  const authorize = (clientId: string, extra: object = {}) =>
+    call(null, "POST", "/v1/connections/oauth/authorizations", {
+      clientId,
+      redirectUri,
+      codeChallenge,
+      state: "s t&=",
+      ...extra,
+    });
+  const decide = (code: string, approve: boolean) =>
+    call(owner, "POST", `/v1/connections/device/${code}/decision`, { approve });
+  const redeem = (clientId: string, code: string, extra: object = {}) =>
+    call(null, "POST", "/v1/connections/oauth/token", {
+      clientId,
+      redirectUri,
+      code,
+      codeVerifier: verifier,
+      ...extra,
+    });
+
+  it("gets a connection for a code that works once", async () => {
+    const { clientId } = (await register()).body;
+    const { userCode } = (await authorize(clientId)).body;
+    expect(
+      (await call(owner, "GET", `/v1/connections/device/${userCode}`)).body
+        .signIn,
+    ).toMatchObject({ clientName: "Assistant", kind: "AGENT", redirectUri });
+    const back = new URL((await decide(userCode, true)).body.returnTo);
+    expect(back.origin + back.pathname).toBe(redirectUri);
+    expect(back.searchParams.get("state")).toBe("s t&=");
+    const code = back.searchParams.get("code")!;
+    // Neither with another secret, nor another address, nor by another client.
+    const stranger = (await register()).body.clientId;
+    for (const [client, extra] of [
+      [clientId, { codeVerifier: "w".repeat(43) }],
+      [clientId, { redirectUri: "http://127.0.0.1:1/other" }],
+      [stranger, {}],
+    ] as const)
+      expect((await redeem(client, code, extra)).status).toBe(410);
+    const done = await redeem(clientId, code);
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(
+      (await call(done.body.token, "GET", "/v1/connections/self")).status,
+    ).toBe(200);
+    expect((await redeem(clientId, code)).status).toBe(410);
+  });
+
+  it("is told of a no, and gets nothing", async () => {
+    const { clientId } = (await register()).body;
+    const { userCode } = (await authorize(clientId)).body;
+    const back = new URL((await decide(userCode, false)).body.returnTo);
+    expect(back.searchParams.get("error")).toBe("access_denied");
+    expect(back.searchParams.has("code")).toBe(false);
+  });
+
+  it("only sends people where the application registered", async () => {
+    const { clientId } = (await register()).body;
+    const status = async (uri: string) =>
+      (await authorize(clientId, { redirectUri: uri })).status;
+    // A program listens on whichever port is free.
+    expect(await status("http://127.0.0.1:60000/callback")).toBe(201);
+    expect(await status("http://127.0.0.1:53111/other")).toBe(400);
+    expect(await status("https://evil.example.test/callback")).toBe(400);
+    for (const uri of [
+      "javascript:alert(1)",
+      "http://evil.example.test/callback",
+      "https://user:pass@example.test/",
+      "https://example.test/#x",
+    ])
+      expect((await register([uri])).status, uri).toBe(400);
+    expect((await register(["https://app.example.test/cb"])).status).toBe(201);
   });
 });
 

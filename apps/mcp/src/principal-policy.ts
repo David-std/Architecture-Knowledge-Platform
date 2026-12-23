@@ -87,6 +87,71 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_list_ticket_write_intents",
 ]);
 
+/**
+ * What an agent needs for each tool it can use. The rest are for a person's
+ * credential: an agent is not shown them, since the API would refuse them.
+ */
+export const AGENT_TOOL_ACTIONS: Readonly<Record<string, string>> = {
+  akp_context: "knowledge:read",
+  akp_get_current_identity: "workspace:read",
+  akp_list_vaults: "workspace:read",
+  akp_list_sessions: "workspace:read",
+  akp_get_session_state: "workspace:read",
+  akp_list_external_references: "workspace:read",
+  akp_bootstrap_session_context: "workspace:read",
+  akp_claim_workspace_work: "workspace:claim",
+  akp_heartbeat_workspace_claim: "workspace:claim",
+  akp_release_workspace_claim: "workspace:claim",
+  akp_handoff_workspace_claim: "workspace:handoff",
+  akp_append_workspace_event: "workspace:event:append",
+  akp_request_workspace_promotion: "knowledge:propose",
+  akp_answer: "knowledge:read",
+  akp_search: "knowledge:read",
+  akp_build_context: "knowledge:read",
+  akp_get_document: "knowledge:read",
+  akp_read_passage: "knowledge:read",
+  akp_get_source_evidence: "knowledge:read",
+  akp_view_source_page: "knowledge:read",
+  akp_get_context_pack: "knowledge:read",
+  akp_analyze_impact: "knowledge:read",
+  akp_find_code_symbol: "knowledge:read",
+  akp_find_code_callers: "knowledge:read",
+  akp_find_code_callees: "knowledge:read",
+  akp_find_code_path: "knowledge:read",
+  akp_analyze_code_impact: "knowledge:read",
+  akp_analyze_code_change_impact: "knowledge:read",
+  akp_find_code_tests: "knowledge:read",
+  akp_explain_code_path: "knowledge:read",
+  akp_ingest_status: "source:add",
+  akp_propose_knowledge_change: "knowledge:propose",
+  akp_validate_draft: "knowledge:review",
+  akp_approve_review: "knowledge:review",
+  akp_reject_review: "knowledge:review",
+  akp_request_ticket_action: "tickets:write",
+  akp_find_graph_nodes: "knowledge:read",
+  akp_list_themes: "knowledge:read",
+  akp_get_graph_node: "knowledge:read",
+  akp_list_documents: "knowledge:read",
+  akp_add_source: "source:add",
+  akp_list_decisions: "workspace:read",
+  akp_get_decision: "workspace:read",
+  akp_open_decision: "workspace:event:append",
+  akp_add_decision_option: "workspace:event:append",
+  akp_object_to_decision: "workspace:event:append",
+  akp_find_operation: "workspace:read",
+  akp_read_operation: "workspace:read",
+  akp_run_operation: "workspace:read",
+};
+
+/** Whether to show a tool; null means the credential is not an agent's. */
+export const offersTool = (
+  tool: string,
+  agentActions: readonly string[] | null,
+): boolean =>
+  agentActions === null ||
+  (Object.hasOwn(AGENT_TOOL_ACTIONS, tool) &&
+    agentActions.includes(AGENT_TOOL_ACTIONS[tool]!));
+
 /** Tools whose effect is not undone by calling another one. */
 const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
   "akp_approve_review",

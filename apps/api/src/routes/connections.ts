@@ -15,7 +15,9 @@ import {
   listConnections,
   listWorkspaceSessionsForParticipant,
   readDeviceSignIn,
+  readOAuthClient,
   readSpaceAgentLifetime,
+  registerOAuthClient,
   revokeConnection,
   setSpaceAgentLifetime,
   startDeviceSignIn,
@@ -54,6 +56,60 @@ const DeviceCode = z
   .strict();
 const Exchange = z
   .object({ vaultId: Uuid, sessionId: Uuid.optional() })
+  .strict();
+/** Schemes that run something or read files instead of opening an app. */
+const UNSAFE_SCHEME =
+  /^(?:javascript|data|vbscript|file|blob|about|ftp|ws|wss):$/iu;
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function redirectUrl(value: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.hash || url.username || url.password) return null;
+  if (url.protocol === "https:") return url;
+  if (url.protocol === "http:") return LOOPBACK.has(url.hostname) ? url : null;
+  return UNSAFE_SCHEME.test(url.protocol) ? null : url;
+}
+
+/** Equal, but for the port of a program that listens on this computer. */
+function sameRedirect(registered: string, asked: string): boolean {
+  if (registered === asked) return true;
+  const [left, right] = [redirectUrl(registered), redirectUrl(asked)];
+  if (!left || !right || left.protocol !== "http:") return false;
+  left.port = "";
+  right.port = "";
+  return left.href === right.href;
+}
+
+const RedirectUri = z
+  .string()
+  .max(2000)
+  .refine((value) => redirectUrl(value) !== null);
+const OAuthClient = z
+  .object({
+    clientName: z.string().trim().min(1).max(120),
+    redirectUris: z.array(RedirectUri).min(1).max(10),
+  })
+  .strict();
+const OAuthAuthorization = z
+  .object({
+    clientId: Uuid,
+    redirectUri: RedirectUri,
+    codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+    state: z.string().max(2000).optional(),
+  })
+  .strict();
+const OAuthCode = z
+  .object({
+    clientId: Uuid,
+    redirectUri: z.string().max(2000),
+    code: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+    codeVerifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/u),
+  })
   .strict();
 const Decision = z
   .object({
@@ -170,7 +226,83 @@ export function registerConnectionRoutes(
     const token = `${TOKEN_PREFIX}${secret()}`;
     try {
       const connection = await completeDeviceSignIn(db, {
-        deviceCodeHash: sha256(input.data.deviceCode),
+        from: { deviceCodeHash: sha256(input.data.deviceCode) },
+        tokenHash: sha256(token),
+        personScopes: (userId) => membershipScopesForUser(db, userId),
+      });
+      await auditInSpaces(
+        db,
+        request,
+        connection.userId,
+        "connection.create",
+        "connection",
+        connection.id,
+        { kind: connection.kind, clientName: connection.clientName },
+      );
+      return await reply
+        .code(201)
+        .send({ token, connection: described(connection) });
+    } catch (error) {
+      return refused(reply, error);
+    }
+  });
+
+  // An application that signs in through the browser: it registers, sends the
+  // person to the console, and changes the code it gets back for its token.
+  app.post("/v1/connections/oauth/clients", async (request, reply) => {
+    const input = OAuthClient.safeParse(request.body);
+    if (!input.success)
+      return reply.code(400).send({ code: "OAUTH_CLIENT_INVALID" });
+    return reply.code(201).send({
+      clientId: await registerOAuthClient(db, input.data),
+      ...input.data,
+    });
+  });
+
+  app.post("/v1/connections/oauth/authorizations", async (request, reply) => {
+    const input = OAuthAuthorization.safeParse(request.body);
+    if (!input.success)
+      return reply.code(400).send({ code: "OAUTH_REQUEST_INVALID" });
+    const client = await readOAuthClient(db, input.data.clientId);
+    if (
+      !client?.redirectUris.some((registered) =>
+        sameRedirect(registered, input.data.redirectUri),
+      )
+    )
+      return reply.code(400).send({ code: "OAUTH_CLIENT_UNKNOWN" });
+    const code = userCode();
+    const expiresAt = await startDeviceSignIn(db, {
+      // Nobody holds this one: the application gets a code of its own.
+      deviceCodeHash: sha256(secret()),
+      userCode: code,
+      kind: "AGENT",
+      clientName: client.clientName,
+      remoteAddress: request.ip,
+      oauth: {
+        clientId: input.data.clientId,
+        redirectUri: input.data.redirectUri,
+        codeChallenge: input.data.codeChallenge,
+        state: input.data.state ?? null,
+      },
+    });
+    return reply.code(201).send({ userCode: code, expiresAt });
+  });
+
+  app.post("/v1/connections/oauth/token", async (request, reply) => {
+    const input = OAuthCode.safeParse(request.body);
+    if (!input.success)
+      return reply.code(400).send({ code: "OAUTH_REQUEST_INVALID" });
+    const token = `${TOKEN_PREFIX}${secret()}`;
+    try {
+      const connection = await completeDeviceSignIn(db, {
+        from: {
+          codeHash: sha256(input.data.code),
+          clientId: input.data.clientId,
+          redirectUri: input.data.redirectUri,
+          codeChallenge: createHash("sha256")
+            .update(input.data.codeVerifier)
+            .digest("base64url"),
+        },
         tokenHash: sha256(token),
         personScopes: (userId) => membershipScopesForUser(db, userId),
       });
@@ -346,15 +478,22 @@ export function registerConnectionRoutes(
       if (!input.success)
         return reply.code(400).send({ code: "INVALID_REQUEST" });
       try {
-        await decideDeviceSignIn(db, {
+        const code = secret();
+        const back = await decideDeviceSignIn(db, {
           userCode: normalizedUserCode(request.params.userCode),
           userId: actor.id,
           approved: input.data.approve,
           allowedActions: input.data.actions ?? DEFAULT_CONNECTION_ACTIONS,
           vaultIds: input.data.vaultIds,
           lifetimeDays: input.data.lifetimeDays,
+          authorizationCodeHash: sha256(code),
         });
-        return { approved: input.data.approve };
+        if (!back) return { approved: input.data.approve, returnTo: null };
+        const returnTo = new URL(back.redirectUri);
+        if (input.data.approve) returnTo.searchParams.set("code", code);
+        else returnTo.searchParams.set("error", "access_denied");
+        if (back.state !== null) returnTo.searchParams.set("state", back.state);
+        return { approved: input.data.approve, returnTo: returnTo.toString() };
       } catch (error) {
         return refused(reply, error);
       }

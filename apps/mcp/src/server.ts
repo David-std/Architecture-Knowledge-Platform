@@ -1,6 +1,7 @@
 import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
-import { createAkpApi } from "./api.js";
+import { createAkpApi, type AkpApi } from "./api.js";
+import { ConnectionApi } from "./connection-api.js";
 import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +29,7 @@ import {
   assertNoCredentialInWrite,
   assertGovernanceToolAllowed,
   assertNoPersonTokenGovernanceOverride,
+  offersTool,
   toolAnnotations,
 } from "./principal-policy.js";
 import { findOperations, requestOf } from "./operations.js";
@@ -43,9 +45,6 @@ config({
   ),
 });
 
-const apiBase = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
-const token = process.env.AKP_API_TOKEN;
-if (!token) throw new Error("AKP_API_TOKEN is required for MCP.");
 assertNoPersonTokenGovernanceOverride();
 
 function instructionIntegrityMode(): AgentInstructionIntegrityMode {
@@ -70,12 +69,6 @@ const instructionIntegrity = verifyAgentInstructionBundle(
     mode: instructionIntegrityMode(),
   },
 );
-
-const {
-  json: api,
-  write: writeApi,
-  raw: rawApi,
-} = createAkpApi({ base: apiBase, token });
 
 function textResult(value: unknown) {
   return {
@@ -155,7 +148,9 @@ const codeImpactOptionsInput = codePathOptionsInput.extend({
  * team policy lets it run governance actions. Read before each governance
  * tool call, so a policy change applies at once.
  */
-async function resolveTokenCredential(): Promise<GovernanceCredential | null> {
+async function resolveTokenCredential(
+  api: AkpApi["json"],
+): Promise<GovernanceCredential | null> {
   const session = (await api("/v1/auth/session")) as {
     actor?: {
       principalKind?: string;
@@ -173,7 +168,18 @@ async function resolveTokenCredential(): Promise<GovernanceCredential | null> {
     : null;
 }
 
-export function createMcpServer(): McpServer {
+export interface McpServerOptions {
+  api: AkpApi;
+  /** What the agent may do, to show only its tools; null for a person. */
+  agentActions?: readonly string[] | null;
+}
+
+export function createMcpServer(options: McpServerOptions): McpServer {
+  const agentActions = options.agentActions ?? null;
+  const api: AkpApi["json"] = (route, init) => options.api.json(route, init);
+  const writeApi: AkpApi["write"] = (route, idempotencyKey, body) =>
+    options.api.write(route, idempotencyKey, body);
+  const rawApi: AkpApi["raw"] = (route, init) => options.api.raw(route, init);
   const server = new McpServer({
     name: "architecture-knowledge-platform",
     version: "0.11.0",
@@ -186,6 +192,7 @@ export function createMcpServer(): McpServer {
     config: unknown,
     handler: (...args: unknown[]) => unknown,
   ) =>
+    offersTool(name, agentActions) &&
     register(
       name,
       { annotations: toolAnnotations(name), ...(config as object) } as never,
@@ -194,10 +201,10 @@ export function createMcpServer(): McpServer {
         // credential, whatever this server's token.
         assertNoCredentialInWrite(name, args[0]);
         if (GOVERNANCE_TOOLS.has(name))
-          assertGovernanceToolAllowed(name, await resolveTokenCredential());
+          assertGovernanceToolAllowed(name, await resolveTokenCredential(api));
         return handler(...args);
       }) as never,
-    )) as typeof server.registerTool;
+    )) as unknown as typeof server.registerTool;
 
   server.registerResource(
     "akp-agent-instructions",
@@ -1619,7 +1626,7 @@ export function createMcpServer(): McpServer {
         limit: z.number().int().min(1).max(200).default(15),
       },
     },
-    async (input) => textResult(findOperations(input)),
+    async (input) => textResult(findOperations({ ...input, agentActions })),
   );
 
   server.registerTool(
@@ -1669,8 +1676,39 @@ export function createMcpServer(): McpServer {
   return server;
 }
 
+/** The server for one credential: a connection, an agent's or a person's. */
+export async function serverFor(token: string): Promise<McpServer> {
+  const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
+  if (token.startsWith("akpc_")) {
+    const api = new ConnectionApi({ base, connection: token });
+    const { connection } = await api.self();
+    return createMcpServer({
+      api,
+      agentActions:
+        connection.kind === "AGENT" ? connection.allowedActions : null,
+    });
+  }
+  const api = createAkpApi({ base, token });
+  // Without an answer every tool is offered; the API decides anyway.
+  const session = (await api.json("/v1/auth/session").catch(() => null)) as {
+    actor?: {
+      principalKind?: string;
+      principalAllowedActions?: string[];
+    } | null;
+  } | null;
+  return createMcpServer({
+    api,
+    agentActions:
+      session?.actor?.principalKind === "AGENT_PROCESS"
+        ? (session.actor.principalAllowedActions ?? [])
+        : null,
+  });
+}
+
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? "")) {
-  const server = createMcpServer();
+  const token = process.env.AKP_API_TOKEN;
+  if (!token) throw new Error("AKP_API_TOKEN is required for MCP.");
+  const server = await serverFor(token);
   const transport = new StdioServerTransport();
   process.once("SIGTERM", () => void shutdownOpenTelemetry());
   process.once("SIGINT", () => void shutdownOpenTelemetry());

@@ -17,6 +17,7 @@ import {
 } from "./audit-export.js";
 import { AkpClient, changesNothing } from "./akp/client.js";
 import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
+import { CONNECT_COMMANDS } from "./akp/commands/connect.js";
 import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
 import { TEAM_COMMANDS } from "./akp/commands/team.js";
 import { operationCommands } from "./akp/commands/operations.js";
@@ -986,6 +987,7 @@ for (const command of program.commands) shareWith(command);
 
 const commands: CommandSpec[] = [
   ...ACCOUNT_COMMANDS,
+  ...CONNECT_COMMANDS,
   ...KNOWLEDGE_COMMANDS,
   ...TEAM_COMMANDS,
 ];
@@ -1037,7 +1039,7 @@ register(
 );
 
 const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["Start:", ["auth", "config", "base", "home"]],
+  ["Start:", ["auth", "connect", "config", "base", "home"]],
   [
     "Use knowledge:",
     [
@@ -1069,7 +1071,7 @@ const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
       "connector",
     ],
   ],
-  ["For programs:", ["api", "commands", "completion"]],
+  ["For programs:", ["api", "commands", "completion", "mcp"]],
 ];
 const placeInHelp = (name: string) => {
   const place = HELP_GROUPS.findIndex(([, names]) => names.includes(name));

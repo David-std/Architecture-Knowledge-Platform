@@ -1,5 +1,7 @@
 export interface McpRuntimeConfig {
   port: number;
+  /** Only this computer, unless the console runs in another one. */
+  host: string;
   allowedOrigins: string[];
 }
 
@@ -10,8 +12,9 @@ export function loadMcpRuntimeConfig(
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
+  const host = env.AKP_MCP_HTTP_HOST?.trim() || "127.0.0.1";
   const raw = env.AKP_MCP_HTTP_PORT;
-  if (raw === undefined) return { port: 8081, allowedOrigins };
+  if (raw === undefined) return { port: 8081, host, allowedOrigins };
   const port = Number(raw);
   if (
     raw.trim() === "" ||
@@ -23,5 +26,5 @@ export function loadMcpRuntimeConfig(
       `AKP_MCP_HTTP_PORT must be an integer between 1 and 65535; received ${JSON.stringify(raw)}.`,
     );
   }
-  return { port, allowedOrigins };
+  return { port, host, allowedOrigins };
 }

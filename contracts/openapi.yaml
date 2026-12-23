@@ -2323,6 +2323,80 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/connections/oauth/clients:
+    post:
+      tags: [Connections]
+      operationId: registerOAuthClient
+      x-akp-no-command: Applications call it when they connect.
+      summary: Register an application that signs in through the browser. It grants nothing
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientName, redirectUris]
+              properties:
+                clientName: { type: string, minLength: 1, maxLength: 120 }
+                redirectUris:
+                  {
+                    type: array,
+                    minItems: 1,
+                    maxItems: 10,
+                    items: { type: string, maxLength: 2000 },
+                  }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /v1/connections/oauth/authorizations:
+    post:
+      tags: [Connections]
+      operationId: startOAuthSignIn
+      x-akp-no-command: Applications call it when they connect.
+      summary: Ask a person to approve the application at the console
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientId, redirectUri, codeChallenge]
+              properties:
+                clientId: { type: string, format: uuid }
+                redirectUri: { type: string, maxLength: 2000 }
+                codeChallenge: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                state: { type: string, maxLength: 2000 }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /v1/connections/oauth/token:
+    post:
+      tags: [Connections]
+      operationId: completeOAuthSignIn
+      x-akp-no-command: Applications call it when they connect.
+      summary: Change the code of an approval for the token of the connection. It works once
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientId, redirectUri, code, codeVerifier]
+              properties:
+                clientId: { type: string, format: uuid }
+                redirectUri: { type: string, maxLength: 2000 }
+                code: { type: string }
+                codeVerifier: { type: string, minLength: 43, maxLength: 128 }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "410": { description: The code expired or was already used }
   /v1/connections/self/sessions:
     get:
       tags: [Connections]
@@ -5255,7 +5329,6 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextPacket
-      x-akp-agent-action: knowledge:read
       x-akp-command: context-packet show
       x-akp-command-summary: "A context packet made before"
       x-akp-permission: knowledge:read
@@ -5275,7 +5348,6 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextContinuation
-      x-akp-agent-action: knowledge:read
       x-akp-command: context-packet more
       x-akp-command-summary: "What was left out of a context packet"
       x-akp-permission: knowledge:read

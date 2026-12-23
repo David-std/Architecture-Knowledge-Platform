@@ -1122,6 +1122,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/src/akp/commands/connect.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/akp/commands/knowledge.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1487,6 +1492,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/connection-api.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/context-facade.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1518,6 +1528,11 @@
     },
     {
       "path": "apps/mcp/src/operations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/mcp/src/people.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1577,6 +1592,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/mcp/test/people.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/mcp/test/principal-policy.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1598,6 +1618,16 @@
     },
     {
       "path": "apps/web/AGENTS.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/.well-known/oauth-authorization-server/[[...path]]/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/.well-known/oauth-protected-resource/[[...path]]/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2187,7 +2217,27 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/mcp/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/not-found.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/oauth/authorize/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/oauth/register/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/oauth/token/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2577,6 +2627,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/oauth.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/organizations.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2593,6 +2648,11 @@
     },
     {
       "path": "apps/web/lib/packet-limits.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/pass-through.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3913,6 +3973,11 @@
     },
     {
       "path": "db/migrations/127_agent_connections.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/128_oauth_connections.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },

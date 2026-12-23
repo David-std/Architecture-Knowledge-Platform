@@ -91,6 +91,15 @@ FROM runtime AS worker
 CMD ["node", "apps/worker/dist/apps/worker/src/worker.js"]
 
 
+# One MCP server for the whole team: each request brings the connection of its
+# person, so it holds no credential. People reach it through the console.
+FROM runtime AS mcp
+ENV AKP_MCP_HTTP_PORT=8081 \
+    AKP_MCP_HTTP_HOST=0.0.0.0
+EXPOSE 8081
+CMD ["node", "apps/mcp/dist/apps/mcp/src/http.js"]
+
+
 FROM runtime AS web
 ENV PORT=3000 \
     HOSTNAME=0.0.0.0 \

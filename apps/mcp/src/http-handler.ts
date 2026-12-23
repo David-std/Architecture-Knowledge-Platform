@@ -1,13 +1,8 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 const LOCAL_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/u;
-
-const digest = (value: string) => createHash("sha256").update(value).digest();
-const same = (left: string, right: string) =>
-  timingSafeEqual(digest(left), digest(right));
 
 function answer(response: ServerResponse, status: number, code: string): void {
   if (response.headersSent) {
@@ -24,8 +19,8 @@ function answer(response: ServerResponse, status: number, code: string): void {
 
 /** Serves MCP at /mcp, without sessions: each request stands on its own. */
 export function createMcpHttpHandler(options: {
-  token: string;
-  createServer: () => McpServer;
+  /** The server for the credential of a request; null when it is not valid. */
+  serverFor: (token: string) => Promise<McpServer | null>;
   /** Origins of web pages that may call it, besides this computer's. */
   allowedOrigins?: readonly string[];
 }): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
@@ -43,14 +38,21 @@ export function createMcpHttpHandler(options: {
       !options.allowedOrigins?.includes(origin)
     )
       return answer(response, 403, "ORIGIN_NOT_ALLOWED");
-    if (!same(request.headers.authorization ?? "", `Bearer ${options.token}`))
-      return answer(response, 401, "AUTHENTICATION_REQUIRED");
-    const server = options.createServer();
+    const token = /^Bearer (\S{1,512})$/u.exec(
+      request.headers.authorization ?? "",
+    )?.[1];
+    let server: McpServer | null;
+    try {
+      server = token ? await options.serverFor(token) : null;
+    } catch {
+      return answer(response, 503, "AKP_UNAVAILABLE");
+    }
+    if (!server) return answer(response, 401, "AUTHENTICATION_REQUIRED");
     const transport = new StreamableHTTPServerTransport();
     // Before handling it: a client that leaves early closes them too.
     response.on("close", () => {
       void transport.close();
-      void server.close();
+      void server?.close();
     });
     try {
       await server.connect(transport as never);

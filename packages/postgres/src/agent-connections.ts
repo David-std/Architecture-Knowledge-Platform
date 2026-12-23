@@ -115,6 +115,53 @@ export interface DeviceSignIn {
   remoteAddress: string | null;
   createdAt: Date;
   expiresAt: Date;
+  /** Where an application that signs in through the browser gets its answer. */
+  redirectUri: string | null;
+}
+
+export interface OAuthRequest {
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  state: string | null;
+}
+
+/** Clients that nobody used for this long are forgotten. */
+const OAUTH_CLIENT_DAYS = 400;
+
+export async function registerOAuthClient(
+  db: Postgres,
+  input: { clientName: string; redirectUris: readonly string[] },
+): Promise<string> {
+  await db.pool.query(
+    `delete from oauth_clients
+      where last_used_at < now()-make_interval(days => $1)`,
+    [OAUTH_CLIENT_DAYS],
+  );
+  const created = await db.pool.query<{ id: string }>(
+    `insert into oauth_clients(client_name,redirect_uris)
+     values($1,$2::text[]) returning id`,
+    [input.clientName, input.redirectUris],
+  );
+  return created.rows[0]!.id;
+}
+
+export async function readOAuthClient(
+  db: Postgres,
+  clientId: string,
+): Promise<{ clientName: string; redirectUris: string[] } | null> {
+  const found = await db.pool.query<{
+    client_name: string;
+    redirect_uris: string[];
+  }>(
+    `update oauth_clients set last_used_at=now() where id=$1
+     returning client_name,redirect_uris`,
+    [clientId],
+  );
+  const row = found.rows[0];
+  return row
+    ? { clientName: row.client_name, redirectUris: row.redirect_uris }
+    : null;
 }
 
 export async function startDeviceSignIn(
@@ -125,6 +172,7 @@ export async function startDeviceSignIn(
     kind: ConnectionKind;
     clientName: string;
     remoteAddress: string | null;
+    oauth?: OAuthRequest;
   },
 ): Promise<Date> {
   await db.pool.query(
@@ -132,8 +180,9 @@ export async function startDeviceSignIn(
   );
   const created = await db.pool.query<{ expires_at: Date }>(
     `insert into device_sign_ins(
-       device_code_hash,user_code,kind,client_name,remote_address,expires_at
-     ) values($1,$2,$3,$4,$5,now()+make_interval(mins => $6))
+       device_code_hash,user_code,kind,client_name,remote_address,expires_at,
+       oauth_client_id,redirect_uri,code_challenge,oauth_state
+     ) values($1,$2,$3,$4,$5,now()+make_interval(mins => $6),$7,$8,$9,$10)
      returning expires_at`,
     [
       input.deviceCodeHash,
@@ -142,6 +191,10 @@ export async function startDeviceSignIn(
       input.clientName,
       input.remoteAddress,
       DEVICE_SIGN_IN_MINUTES,
+      input.oauth?.clientId ?? null,
+      input.oauth?.redirectUri ?? null,
+      input.oauth?.codeChallenge ?? null,
+      input.oauth?.state ?? null,
     ],
   );
   return created.rows[0]!.expires_at;
@@ -159,8 +212,10 @@ export async function readDeviceSignIn(
     remote_address: string | null;
     created_at: Date;
     expires_at: Date;
+    redirect_uri: string | null;
   }>(
-    `select user_code,kind,client_name,remote_address,created_at,expires_at
+    `select user_code,kind,client_name,remote_address,created_at,expires_at,
+            redirect_uri
        from device_sign_ins
       where user_code=$1 and decided_at is null and expires_at>now()`,
     [userCode],
@@ -174,6 +229,7 @@ export async function readDeviceSignIn(
         remoteAddress: row.remote_address,
         createdAt: row.created_at,
         expiresAt: row.expires_at,
+        redirectUri: row.redirect_uri,
       }
     : null;
 }
@@ -187,13 +243,21 @@ export async function decideDeviceSignIn(
     allowedActions: readonly string[];
     vaultIds: readonly string[] | null;
     lifetimeDays: number;
+    /** Kept only when an application waits for a code of its own. */
+    authorizationCodeHash: string;
   },
-): Promise<void> {
-  const decided = await db.pool.query(
+): Promise<{ redirectUri: string; state: string | null } | null> {
+  const decided = await db.pool.query<{
+    redirect_uri: string | null;
+    oauth_state: string | null;
+  }>(
     `update device_sign_ins
         set decided_at=now(),user_id=$2,approved=$3,allowed_actions=$4::text[],
-            vault_ids=$5::uuid[],lifetime_days=$6
-      where user_code=$1 and decided_at is null and expires_at>now()`,
+            vault_ids=$5::uuid[],lifetime_days=$6,
+            authorization_code_hash=case
+              when $3 and oauth_client_id is not null then $7 end
+      where user_code=$1 and decided_at is null and expires_at>now()
+      returning redirect_uri,oauth_state`,
     [
       input.userCode,
       input.userId,
@@ -201,10 +265,23 @@ export async function decideDeviceSignIn(
       input.allowedActions,
       input.vaultIds,
       input.lifetimeDays,
+      input.authorizationCodeHash,
     ],
   );
-  if (!decided.rowCount)
-    throw new ConnectionError("DEVICE_SIGN_IN_NOT_FOUND", 404);
+  const row = decided.rows[0];
+  if (!row) throw new ConnectionError("DEVICE_SIGN_IN_NOT_FOUND", 404);
+  return row.redirect_uri
+    ? { redirectUri: row.redirect_uri, state: row.oauth_state }
+    : null;
+}
+
+/** What proves that an authorization code is used by who asked for it. */
+export interface AuthorizationCodeProof {
+  codeHash: string;
+  clientId: string;
+  redirectUri: string;
+  /** SHA-256 of the verifier, as the application sent it at the start. */
+  codeChallenge: string;
 }
 
 /**
@@ -214,7 +291,8 @@ export async function decideDeviceSignIn(
 export async function completeDeviceSignIn(
   db: Postgres,
   input: {
-    deviceCodeHash: string;
+    /** The code of the program, or the proof of an application. */
+    from: { deviceCodeHash: string } | AuthorizationCodeProof;
     tokenHash: string;
     /** For a PERSON connection, the scopes its API token gets. */
     personScopes: (userId: string) => Promise<Record<string, unknown>>;
@@ -232,16 +310,33 @@ export async function completeDeviceSignIn(
       lifetime_days: number | null;
       expired: boolean;
       consumed_at: Date | null;
+      oauth_client_id: string | null;
+      redirect_uri: string | null;
+      code_challenge: string | null;
     }>(
       `select id,kind,client_name,user_id,approved,allowed_actions,vault_ids,
               lifetime_days,consumed_at,
               case when approved then decided_at+interval '10 minutes'
-                   else expires_at end <= now() expired
-         from device_sign_ins where device_code_hash=$1 for update`,
-      [input.deviceCodeHash],
+                   else expires_at end <= now() expired,
+              oauth_client_id,redirect_uri,code_challenge
+         from device_sign_ins
+        where ${"codeHash" in input.from ? "authorization_code_hash" : "oauth_client_id is null and device_code_hash"}=$1
+          for update`,
+      [
+        "codeHash" in input.from
+          ? input.from.codeHash
+          : input.from.deviceCodeHash,
+      ],
     );
     const row = found.rows[0];
     if (!row || row.consumed_at || row.expired)
+      throw new ConnectionError("DEVICE_SIGN_IN_EXPIRED", 410);
+    if (
+      "codeHash" in input.from &&
+      (row.oauth_client_id !== input.from.clientId ||
+        row.redirect_uri !== input.from.redirectUri ||
+        row.code_challenge !== input.from.codeChallenge)
+    )
       throw new ConnectionError("DEVICE_SIGN_IN_EXPIRED", 410);
     if (row.approved === null)
       throw new ConnectionError("DEVICE_SIGN_IN_PENDING", 428);

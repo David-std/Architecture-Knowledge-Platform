@@ -31,6 +31,16 @@ const RESULTS = () => ({
   },
 });
 
+/** Who receives the answer, in words that let the person notice a stranger. */
+function returnPlace(uri: string): string {
+  const url = new URL(uri);
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+    return t("una aplicación de este ordenador");
+  return url.protocol === "https:"
+    ? url.host
+    : t`la aplicación ${url.protocol.replace(":", "")}`;
+}
+
 export default async function ConnectPage({
   searchParams,
 }: {
@@ -55,6 +65,7 @@ export default async function ConnectPage({
             kind: "AGENT" | "PERSON";
             remoteAddress: string | null;
             createdAt: string;
+            redirectUri: string | null;
           };
           actions: string[];
           defaultActions: string[];
@@ -95,8 +106,18 @@ export default async function ConnectPage({
             {t`${pending.signIn.clientName} quiere conectarse`}
           </h2>
           <p>
-            {t`Lo pidió ${timeAgo(pending.signIn.createdAt)}${pending.signIn.remoteAddress ? t` desde ${pending.signIn.remoteAddress}` : ""}. Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.`}
+            {t`Lo pidió ${timeAgo(pending.signIn.createdAt)}${pending.signIn.remoteAddress ? t` desde ${pending.signIn.remoteAddress}` : ""}.`}{" "}
+            {pending.signIn.redirectUri
+              ? t("Sigue solo si acabas de iniciarlo tú.")
+              : t(
+                  "Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.",
+                )}
           </p>
+          {pending.signIn.redirectUri ? (
+            <p>
+              {t`Al terminar vuelves a ${returnPlace(pending.signIn.redirectUri)}.`}
+            </p>
+          ) : null}
           <p>
             {personal
               ? t(

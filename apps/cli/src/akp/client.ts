@@ -40,6 +40,7 @@ export interface CallOptions {
   /** Signed with the connection itself and not with a base's credential. */
   asConnection?: boolean;
   anonymous?: boolean;
+  accept?: string;
 }
 
 const LOCAL_SERVER = "http://127.0.0.1:8080";
@@ -208,6 +209,7 @@ export class AkpClient {
     const method = (options.method ?? "GET").toUpperCase();
     const token = await this.token(options, renew);
     const headers = new Headers();
+    if (options.accept) headers.set("accept", options.accept);
     if (token) headers.set("authorization", `Bearer ${token}`);
     let body: Uint8Array<ArrayBuffer> | string | undefined;
     if (options.bytes) {

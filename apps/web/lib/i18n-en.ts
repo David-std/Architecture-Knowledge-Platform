@@ -1962,8 +1962,14 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "What was found did not fit in the context agents receive.",
   "Lo indica la ficha del modelo.": "The model's data sheet states it.",
   "Lo marcó el modelo{0}": "Flagged by the model{0}",
-  "Lo pidió {0}{1}. Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.":
-    "It was requested {0}{1}. Continue only if you started it and the code is the one you see in the application.",
+  "Lo pidió {0}{1}.": "Requested {0}{1}.",
+  "Sigue solo si acabas de iniciarlo tú.":
+    "Go on only if you have just started it yourself.",
+  "Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.":
+    "Go on only if you started it and the code is the one you see in the application.",
+  "Al terminar vuelves a {0}.": "When you finish you go back to {0}.",
+  "una aplicación de este ordenador": "an application on this computer",
+  "la aplicación {0}": "the {0} application",
   "Lo pidió un agente": "An agent asked for it",
   "Lo primero que resolver": "First thing to resolve",
   "Lo primero: decidir si se publica": "First: decide whether it is published",

@@ -56,7 +56,7 @@ const described = (self: Self, context: Context) => ({
   bases: self.bases.map(({ name }) => name),
 });
 
-function serverOf(value: string): string {
+export function serverOf(value: string): string {
   let url: URL;
   try {
     url = new URL(value);
@@ -73,7 +73,11 @@ function serverOf(value: string): string {
   return url.origin;
 }
 
-async function signIn(context: Context): Promise<unknown> {
+export async function signIn(
+  context: Context,
+  /** Open the browser even when nobody sees this terminal. */
+  { browser = false } = {},
+): Promise<unknown> {
   const { store } = context;
   const requested = option(context, "server");
   if (requested) store.set("server", serverOf(requested));
@@ -100,7 +104,7 @@ async function signIn(context: Context): Promise<unknown> {
   process.stderr.write(
     `Open this page and approve the code ${started.userCode}:\n\n  ${url}\n\nWaiting for the approval…\n`,
   );
-  if (context.options.browser !== false && process.stderr.isTTY)
+  if (browser || (context.options.browser !== false && process.stderr.isTTY))
     openBrowser(url);
   const until = Date.parse(started.expiresAt);
   while (Date.now() < until) {
@@ -189,7 +193,7 @@ export const ACCOUNT_COMMANDS: readonly CommandSpec[] = [
       "akp auth login --server https://akp.example.com",
       "akp auth login --as-me",
     ],
-    run: signIn,
+    run: (context) => signIn(context),
   },
   {
     path: ["auth", "status"],

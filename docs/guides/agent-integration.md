@@ -125,6 +125,17 @@ A person's assistant or terminal signs in once and stays connected while it is u
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 
+An assistant connects in one of two ways, and none of them needs a token copied by hand:
+
+| The assistant              | What to do                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| Accepts remote MCP servers | Give it `https://akp.example.com/mcp`; it opens the console and the person approves it |
+| Only starts programs       | `npx -y https://akp.example.com/cli/akp.tgz mcp --server https://akp.example.com`      |
+
+`akp connect <assistant>`, with the command that starts it, does the first one for assistants that have `mcp add`. The address has to be one the assistant can reach: an assistant that runs in this computer or network can use a local address, and one that runs in the cloud needs a public one with HTTPS. `npx` keeps a copy of the package: to update it, delete the `_npx` folder inside `npm config get cache`, or install the package instead.
+
+The MCP server (`node apps/mcp/dist/apps/mcp/src/http.js`, or the `mcp` service of `docker-compose.team-node.yml`) holds no credential. Applications register themselves, which grants nothing. Read the name and the return address on the approval page: approve only what you have just started.
+
 MCP has a tool for each frequent task. For the rest, `akp_find_operation` searches everything AKP does, and `akp_read_operation` and `akp_run_operation` do it with the authority of the credential: what only a person may do is refused to an agent. Secrets shown once, such as an invitation link, are not available there.
 
 For work from a terminal, the [command line](command-line.md) connects the same way.
