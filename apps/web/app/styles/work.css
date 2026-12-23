@@ -905,39 +905,24 @@ td .cell-note,
   padding: 24px;
   outline: none;
 }
-/* Lines crossing the wall behind, one way and without end. The pattern
-   repeats every 260px along the diagonal: 367.7px along the horizontal. */
-.shell-auth::before {
+/* The wall behind: one tile of lines, moved by its own width. */
+.sign-in-lines {
   position: absolute;
   z-index: -1;
   inset: 0 0 0 -368px;
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 38px,
-    var(--border-hover) 38px 39.5px,
-    transparent 39.5px 84px,
-    rgba(201, 136, 47, 0.5) 84px 90px,
-    transparent 90px 128px,
-    var(--border-hover) 128px 129.5px,
-    transparent 129.5px 170px,
-    rgba(168, 58, 22, 0.42) 170px 173px,
-    transparent 173px 214px,
-    rgba(35, 31, 27, 0.1) 214px 232px,
-    transparent 232px 260px
-  );
-  content: "";
+  background-size: 368px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .shell-auth::before {
+  .sign-in-lines {
     animation: diagonals 26s linear infinite;
   }
-  .shell-auth:has(.sign-in-art.is-still)::before {
+  .shell-auth:has(.sign-in-art.is-still) .sign-in-lines {
     animation-play-state: paused;
   }
 }
 @keyframes diagonals {
   to {
-    transform: translateX(367.696px);
+    transform: translateX(368px);
   }
 }
 .sign-in {

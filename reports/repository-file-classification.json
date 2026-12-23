@@ -2247,6 +2247,16 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/web/lib/diagonals.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/diagonals.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/facts.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

@@ -1,3 +1,4 @@
+import { diagonalsImage } from "../../lib/diagonals";
 import { Brand } from "../components/brand";
 import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
@@ -54,82 +55,93 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const alert = error ? LOGIN_ERRORS[error] : undefined;
 
   return (
-    <main className="sign-in">
-      <SignInArt />
-      <div className="sign-in-panel">
-        <div className="sign-in-brand">
-          <Brand />
-        </div>
-        <h1>Acceso a la consola</h1>
-        <p className="sign-in-lead">
-          El conocimiento de tu equipo: consultarlo, revisarlo y saber de dónde
-          sale.
-        </p>
+    <>
+      <div
+        className="sign-in-lines"
+        aria-hidden="true"
+        style={{ backgroundImage: diagonalsImage() }}
+      />
+      <main className="sign-in">
+        <SignInArt />
+        <div className="sign-in-panel">
+          <div className="sign-in-brand">
+            <Brand />
+          </div>
+          <h1>Acceso a la consola</h1>
+          <p className="sign-in-lead">
+            El conocimiento de tu equipo: consultarlo, revisarlo y saber de
+            dónde sale.
+          </p>
 
-        {alert ? (
-          <Notice tone="critical" role="alert" title={alert.title}>
-            <p>{alert.detail}</p>
-          </Notice>
-        ) : null}
+          {alert ? (
+            <Notice tone="critical" role="alert" title={alert.title}>
+              <p>{alert.detail}</p>
+            </Notice>
+          ) : null}
 
-        <form className="sign-in-form" action="/api/auth/session" method="post">
-          <label htmlFor="email">Correo electrónico</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            required
-            autoComplete="username"
-            placeholder="nombre@organizacion"
-            autoFocus
-          />
-          <label htmlFor="password">Contraseña</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
-          <button type="submit" className="button-primary">
-            Entrar a la consola
-          </button>
-        </form>
-
-        {methods.oidc.enabled ? (
           <form
             className="sign-in-form"
-            action="/api/auth/oidc/start"
+            action="/api/auth/session"
             method="post"
           >
-            <button type="submit">
-              Entrar con{" "}
-              {methods.oidc.displayName ?? "el proveedor de identidad"}
+            <label htmlFor="email">Correo electrónico</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="username"
+              placeholder="nombre@organizacion"
+              autoFocus
+            />
+            <label htmlFor="password">Contraseña</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+            <button type="submit" className="button-primary">
+              Entrar a la consola
             </button>
           </form>
-        ) : null}
 
-        <ul className="sign-in-help">
-          <li>
-            <Icon name="key" />
-            <details>
-              <summary>¿Sin contraseña? Pídela a quien administra</summary>
-              <CopyValue
-                label="la orden"
-                value="akp-operator user set-password --email tu@correo"
-              />
-            </details>
-          </li>
-          <li>
-            <Icon name="agent" />
-            Los programas entran con un token de API, no aquí
-          </li>
-          <li>
-            <Icon name="audit" />
-            Cada cambio queda en la auditoría
-          </li>
-        </ul>
-      </div>
-    </main>
+          {methods.oidc.enabled ? (
+            <form
+              className="sign-in-form"
+              action="/api/auth/oidc/start"
+              method="post"
+            >
+              <button type="submit">
+                Entrar con{" "}
+                {methods.oidc.displayName ?? "el proveedor de identidad"}
+              </button>
+            </form>
+          ) : null}
+
+          <ul className="sign-in-help">
+            <li>
+              <Icon name="key" />
+              <details>
+                <summary>¿Sin contraseña? Pídela a quien administra</summary>
+                <CopyValue
+                  label="la orden"
+                  value="akp-operator user set-password --email tu@correo"
+                />
+              </details>
+            </li>
+            <li>
+              <Icon name="agent" />
+              Los programas entran con un token de API, no aquí
+            </li>
+            <li>
+              <Icon name="audit" />
+              Cada cambio queda en la auditoría
+            </li>
+          </ul>
+        </div>
+      </main>
+    </>
   );
 }
