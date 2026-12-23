@@ -6,7 +6,8 @@ import ts from "typescript";
  * The texts of the console, read from its own source: what goes through
  * `t()`, and Spanish that was left outside it. Used by the tests only.
  */
-const LEFT_OUT = /[áéíóúñ¿¡«»]/iu;
+const LEFT_OUT =
+  /[áéíóúñ¿¡«»]|(?:^|[\s(])(?:de|del|la|el|que|los|las|una|un|sin|con|por|para|solo|se|su|al|ya|lo)(?=\s|$)/iu;
 /** Text that is not shown by the console: drawings, and Markdown it writes. */
 const NOT_SHOWN =
   /(\.test|i18n[^/]*|document-template|proposal-text|proposal-excerpt)\.tsx?$/u;

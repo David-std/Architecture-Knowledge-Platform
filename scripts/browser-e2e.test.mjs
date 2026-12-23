@@ -1198,8 +1198,8 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
     await Promise.all([waitForUrl(ADMIN_WEB), waitForUrl(READER_WEB)]);
 
     browser = await chromium.launch({ headless: true });
-    const adminContext = await browser.newContext();
-    const readerContext = await browser.newContext();
+    const adminContext = await browser.newContext({ locale: "es-ES" });
+    const readerContext = await browser.newContext({ locale: "es-ES" });
     adminPage = await adminContext.newPage();
     readerPage = await readerContext.newPage();
     // The console has no credential of its own and an API token cannot open

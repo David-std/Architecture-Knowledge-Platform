@@ -704,3 +704,46 @@
     display: none;
   }
 }
+
+/* The language, at the top of the sidebar and of the sign-in. */
+.language {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 0 0 auto;
+  color: var(--text-secondary);
+}
+.language > svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+.language select {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 8px 0 32px;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.language select:hover {
+  background-color: rgba(35, 31, 27, 0.05);
+}
+.side-top > .language {
+  margin-right: 2px;
+}
+.side-top > .side-square {
+  flex: none;
+}
+/* Beside the mark there is room for the two letters, not for an arrow. */
+.side-top > .language select {
+  padding: 0 7px 0 28px;
+}
+.side-top > .language > svg {
+  left: 7px;
+}
+.side-top > .language select::picker-icon {
+  display: none;
+}

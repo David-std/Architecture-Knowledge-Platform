@@ -3,6 +3,7 @@ import { diagonalsImage } from "../../lib/diagonals";
 import { Brand } from "../components/brand";
 import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
+import { Language } from "../components/language";
 import { Notice } from "../components/ui";
 import { SignInArt } from "./sign-in-art";
 
@@ -71,6 +72,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="sign-in-panel">
           <div className="sign-in-brand">
             <Brand />
+            <Language />
           </div>
           <h1>{t("Acceso a la consola")}</h1>
           <p className="sign-in-lead">
@@ -97,7 +99,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               type="email"
               required
               autoComplete="username"
-              placeholder="nombre@organizacion"
+              placeholder={t("nombre@organizacion")}
               autoFocus
             />
             <label htmlFor="password">{t("Contraseña")}</label>

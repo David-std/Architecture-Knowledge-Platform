@@ -172,10 +172,10 @@ function promotionContent(
     "",
     "## Decision",
     selected?.description ??
-      t("Selected alternative recorded in governed evidence."),
+      "Selected alternative recorded in governed evidence.",
     "",
     "## Consequences",
-    candidate.consequences ?? t("See captured decision evidence."),
+    candidate.consequences ?? "See captured decision evidence.",
     "",
     "## Verification",
     candidate.verificationPlan,

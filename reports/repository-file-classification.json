@@ -1767,6 +1767,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/language.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/list-field.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2278,6 +2283,26 @@
     },
     {
       "path": "apps/web/lib/findings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/i18n-en.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/i18n-texts.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/i18n.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/i18n.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

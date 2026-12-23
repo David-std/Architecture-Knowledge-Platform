@@ -1,13 +1,18 @@
+import { localized, t } from "../../lib/i18n";
+
 /**
  * A document written with the form: what a person fills in, and the Markdown
  * the base keeps. The form reads its own Markdown back, so there is one text.
  */
-export const KINDS = {
-  rule: { label: "Regla", layer: "rules" },
-  decision: { label: "Decisión", layer: "decisions" },
-  concept: { label: "Concepto", layer: "concepts" },
-  workflow: { label: "Proceso", layer: "workflows" },
-} as const;
+export const KINDS = localized(
+  () =>
+    ({
+      rule: { label: t("Regla"), layer: "rules" },
+      decision: { label: t("Decisión"), layer: "decisions" },
+      concept: { label: t("Concepto"), layer: "concepts" },
+      workflow: { label: t("Proceso"), layer: "workflows" },
+    }) as const,
+);
 export type Kind = keyof typeof KINDS;
 
 export interface DocumentParts {

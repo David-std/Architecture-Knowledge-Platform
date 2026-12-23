@@ -12,6 +12,7 @@ import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
 import { usePreference, type Preference } from "../../lib/preferences";
 import { AccountMenu, type Account } from "./account-menu";
 import { Icon, type IconName } from "./icons";
+import { Language } from "./language";
 import { Switch } from "./switch";
 import { Status } from "./ui";
 
@@ -213,14 +214,10 @@ function DayChart() {
   const actions = `${activity.atLeast ? t("Al menos ") : ""}${activity.total} ${activity.total === 1 ? t("acción") : t("acciones")}`;
   const who = `${activity.actors} ${activity.actors === 1 ? t("autor") : t("autores")}`;
   return (
-    <Link
-      className="side-day"
-      href="/admin/audit"
-      aria-label={t`Últimas 24 horas: ${actions}, ${who}. Abrir la auditoría`}
-    >
+    <Link className="side-day" href="/admin/audit">
       <span className="side-day-head">
         <span>{t("Últimas 24 horas")}</span>
-        <small>{t("hora UTC")}</small>
+        <small aria-hidden="true">{t("hora UTC")}</small>
       </span>
       <span className="side-bars" aria-hidden="true">
         {activity.hours.map((value, index) => (
@@ -240,6 +237,7 @@ function DayChart() {
       <span className="side-day-foot">
         <span>{actions}</span>
         <span>{who}</span>
+        <span className="visually-hidden">{t("Abrir la auditoría")}</span>
       </span>
     </Link>
   );
@@ -468,6 +466,7 @@ export function Sidebar({
             <span className="visually-hidden">{t(", ir al inicio")}</span>
           </Link>
         )}
+        <Language />
         <Link
           className="side-square"
           href="/ingest"

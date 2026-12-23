@@ -13,11 +13,11 @@ const FINDINGS: Readonly<Record<string, [title: string, impact: string]>> =
     ],
     STALE_KNOWLEDGE: [
       t("Conocimiento sin revisar hace tiempo"),
-      "Puede haber quedado anticuado; conviene confirmarlo o retirarlo.",
+      t("Puede haber quedado anticuado; conviene confirmarlo o retirarlo."),
     ],
     FRESHNESS_STALE: [
       t("Conocimiento sin revisar hace tiempo"),
-      "Puede haber quedado anticuado; conviene confirmarlo o retirarlo.",
+      t("Puede haber quedado anticuado; conviene confirmarlo o retirarlo."),
     ],
     ORPHAN_ACTIVE_KNOWLEDGE: [
       t("Documento sin relación con los demás"),
@@ -47,7 +47,9 @@ const FINDINGS: Readonly<Record<string, [title: string, impact: string]>> =
     ],
     EXPIRED_WORKSPACE_CLAIM: [
       t("Una reserva de trabajo ha vencido"),
-      "Nadie tiene ya ese trabajo reservado; otra persona o agente puede tomarlo.",
+      t(
+        "Nadie tiene ya ese trabajo reservado; otra persona o agente puede tomarlo.",
+      ),
     ],
     STALE_WORKSPACE_HANDOFF: [
       t("Un traspaso se escribió con conocimiento anterior"),

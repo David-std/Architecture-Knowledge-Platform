@@ -90,15 +90,16 @@ export const ACTION_INFO: Record<
   },
   MERGE_PULL_REQUEST: {
     label: t("Fusionar un pull request"),
-    description:
+    description: t(
       "Fusiona solo si GitHub confirma las comprobaciones y revisiones que exige; nunca lo fuerza.",
+    ),
     risk: t(
       "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.",
     ),
   },
   CLOSE_PULL_REQUEST: {
     label: t("Cerrar un pull request sin fusionar"),
-    description: "Cierra el pull request; la rama no se toca.",
+    description: t("Cierra el pull request; la rama no se toca."),
     risk: t("los agentes descartan pull requests abiertos."),
   },
   REVIEW_DECISION: {
@@ -169,8 +170,9 @@ export const FIXED_RULE_INFO: Record<
   },
   SEPARATE_READ_WRITE_CREDENTIALS: {
     label: t("Credenciales de lectura y escritura separadas"),
-    description:
+    description: t(
       "La escritura usa su propia referencia de credencial; el secreto nunca se guarda.",
+    ),
   },
   AUTHORIZATION_SCOPE: {
     label: t("El alcance de permisos siempre se comprueba"),

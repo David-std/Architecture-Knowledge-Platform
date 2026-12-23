@@ -125,7 +125,7 @@ const ADMISSION_LABELS: Record<
   string
 > = localized(() => ({
   DETERMINISTIC: t("Reglas fijas, sin modelo"),
-  SHADOW: "Reglas fijas; un modelo opina sin decidir",
+  SHADOW: t("Reglas fijas; un modelo opina sin decidir"),
   ENFORCE: t("Reglas fijas y un modelo que puede rechazar"),
   LAYERED: t("Solo lo que confirma el Lector"),
 }));

@@ -282,10 +282,7 @@ export function TestComparison({
   const lost = dropped(edited.hits, saved.hits);
   return (
     <>
-      <h3>
-        {t("Resultados para «")}
-        {question}»
-      </h3>
+      <h3>{t`Resultados para «${question}»`}</h3>
       <div className="test-meaning">
         <p>{t("De cada pasaje se dicen dos cosas distintas:")}</p>
         <dl>

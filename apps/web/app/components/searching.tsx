@@ -57,7 +57,7 @@ export function SearchScene({
   return (
     <>
       <Searching
-        busy={pending ? t`Buscando${words ? ` «${words}»` : ""}…` : null}
+        busy={pending ? t`Buscando${words ? t` «${words}»` : ""}…` : null}
       />
       {pending ? null : children}
     </>

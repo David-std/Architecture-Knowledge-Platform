@@ -198,7 +198,7 @@ export default async function TicketWriteBackPage({
                 note: pending.length ? t`${pending.length} esperan` : null,
                 stopped: pending.length > 0,
               },
-              { icon: "ticket", name: "AKP la escribe" },
+              { icon: "ticket", name: t("AKP la escribe") },
             ]}
           />
           <div className="columns">

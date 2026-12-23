@@ -196,7 +196,7 @@ function ActionCard({
           <strong>{DECISION_LABELS[action.effectiveDecision]}</strong>
           {action.currentDecision
             ? t`. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
-            : " (por defecto)"}
+            : t(" (por defecto)")}
         </p>
         <PolicyForm
           action={action}

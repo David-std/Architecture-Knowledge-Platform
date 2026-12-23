@@ -648,8 +648,7 @@ export default async function TeamAdminPage({
                 ? t("1 agente ya no funciona")
                 : t`${ended.length} agentes ya no funcionan`}
               <span>
-                {t("El último, «")}
-                {last.principalName}»,{" "}
+                {t`El último, «${last.principalName}»,`}{" "}
                 {lifecycle(last) === "REVOKED" ? t("revocado") : t("vencido")}{" "}
                 {timeAgo(endedAt(last))}
               </span>
