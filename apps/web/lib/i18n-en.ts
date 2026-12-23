@@ -2009,23 +2009,21 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Whoever asks gets the answer from their own assistant, with their plan and no keys on this server. AKP checks the citations all the same.",
   "Lo hacen los asistentes conectados del equipo, con la suscripción de cada persona y sin claves en este servidor. Leerán documentos que nadie ha revisado todavía, y el trabajo espera hasta que alguno esté abierto.":
     "The connected assistants of the team do it, with each person's plan and no keys on this server. They will read documents nobody has reviewed yet, and the work waits until one of them is open.",
-  "Sin coste por uso ni modelo en el servidor.":
-    "No cost per use and no model on the server.",
   "El texto lo lee el asistente que haga la tarea.":
     "The text is read by whichever assistant does the task.",
   "La hacen los asistentes del equipo": "The assistants of the team do it",
-  "La pregunta espera a tu asistente":
-    "The question is waiting for your assistant",
-  "En este espacio responde el asistente de cada persona.":
-    "In this space each person's assistant answers.",
-  "Pídele: «haz el trabajo pendiente de akp». La respuesta aparecerá aquí sola.":
-    "Ask it: “do the pending akp work”. The answer will appear here by itself.",
   Ajustar: "Adjust",
   "Cuánto dura": "How long it lasts",
   "Qué podrá hacer, a qué bases llega y cuánto dura":
     "What it can do, which bases it reaches and how long it lasts",
   "Hacer el trabajo de modelo de AKP": "Do AKP's model work",
   "hace el trabajo de modelo": "does model work",
+  "Pídele a tu asistente que responda en AKP… {0} s":
+    "Ask your assistant to answer in AKP… {0} s",
+  "La dirección de ahora solo funciona en este ordenador.":
+    "The current address only works on this computer.",
+  "La dirección de ahora solo funciona en tu red.":
+    "The current address only works in your network.",
   "Comprobar de nuevo": "Check again",
   "Tu asistente": "Your assistant",
   "Tu sistema": "Your system",
@@ -2035,10 +2033,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Conecta tu asistente": "Connect your assistant",
   "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.":
     "Your assistant will work in AKP as an agent of yours: it reads, proposes and adds sources, and can never do more than you. You approve it once and disconnect it whenever you like.",
-  "Esta dirección solo funciona en este ordenador. Cuando AKP se publique, aquí aparecerá la suya.":
-    "This address only works on this computer. Once AKP is published, its own will appear here.",
-  "Esta dirección funciona en tu red. Desde fuera hará falta un dominio con HTTPS.":
-    "This address works in your network. From outside, a domain with HTTPS is needed.",
   "Conectar un asistente": "Connect an assistant",
   "Aprueba la conexión en la página de AKP que se abre.":
     "Approve the connection on the AKP page that opens.",

@@ -78,8 +78,18 @@ export function AskPanel({
   /** The question as it was sent, to ask for its answer again. */
   const waiting = useRef<Record<string, unknown> | null>(null);
 
-  // An assistant answers in its own time: the answer comes here by itself.
+  // Whoever writes the answer, waiting for it looks the same.
   const awaiting = result?.status === "AWAITING_ASSISTANT";
+  const busy = pending || awaiting;
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [busy]);
   useEffect(() => {
     if (!awaiting) return;
     const until = Date.now() + 30 * 60_000;
@@ -98,16 +108,6 @@ export function AskPanel({
     }, 6000);
     return () => clearInterval(timer);
   }, [awaiting]);
-
-  useEffect(() => {
-    if (!pending) return;
-    const started = Date.now();
-    const timer = setInterval(
-      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-      1000,
-    );
-    return () => clearInterval(timer);
-  }, [pending]);
 
   async function submit(
     event: React.SyntheticEvent,
@@ -171,14 +171,18 @@ export function AskPanel({
         ref={resultRef}
         tabIndex={-1}
         aria-live="polite"
-        aria-busy={pending}
+        aria-busy={busy}
       >
-        {pending ? (
+        {busy ? (
           <Searching
-            busy={t`Leyendo ${asked?.vaultName ?? t("la base")} y redactando la respuesta… ${elapsed} s`}
+            busy={
+              awaiting && elapsed > 15
+                ? t`Pídele a tu asistente que responda en AKP… ${elapsed} s`
+                : t`Leyendo ${asked?.vaultName ?? t("la base")} y redactando la respuesta… ${elapsed} s`
+            }
           />
         ) : null}
-        {result && asked ? (
+        {result && asked && !awaiting ? (
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
@@ -408,7 +412,7 @@ export function AskPanel({
           </div>
         </details>
       </form>
-      {!result && !pending && topics[vaultId]?.length ? (
+      {(!result || awaiting) && topics[vaultId]?.length ? (
         <section className="topics" aria-labelledby="ask-topics">
           <h2 id="ask-topics">{t("Hay conocimiento sobre")}</h2>
           <ul>
@@ -542,11 +546,6 @@ function NoAnswer({
           <button type="button" onClick={onStandard}>
             {t("Hacer una pregunta puntual")}
           </button>
-        ) : null}
-        {status === "AWAITING_ASSISTANT" ? (
-          <Link className="button" href="/agents/connect">
-            {t("Conectar un asistente")}
-          </Link>
         ) : null}
         {canSearch ? (
           <Link className="button" href={searchHref}>

@@ -26,3 +26,4 @@ apps/extractor/__pycache__/
 
 # Disposable authenticated benchmarks, original corpora and local credentials
 reports/local/
+.env.public

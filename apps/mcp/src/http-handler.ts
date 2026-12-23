@@ -48,7 +48,10 @@ export function createMcpHttpHandler(options: {
       return answer(response, 503, "AKP_UNAVAILABLE");
     }
     if (!server) return answer(response, 401, "AUTHENTICATION_REQUIRED");
-    const transport = new StreamableHTTPServerTransport();
+    const transport = new StreamableHTTPServerTransport({
+      // Each call has one answer, and some tunnels hold back a stream.
+      enableJsonResponse: true,
+    });
     // Before handling it: a client that leaves early closes them too.
     response.on("close", () => {
       void transport.close();

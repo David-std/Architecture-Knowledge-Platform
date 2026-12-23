@@ -18,9 +18,22 @@ export default async function ConnectAssistantPage() {
     <main>
       <PageHeader
         title={t("Conecta tu asistente")}
-        help={t(
-          "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.",
-        )}
+        help={
+          <>
+            {t(
+              "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.",
+            )}
+            {reach === "INTERNET"
+              ? null
+              : ` ${
+                  reach === "COMPUTER"
+                    ? t(
+                        "La dirección de ahora solo funciona en este ordenador.",
+                      )
+                    : t("La dirección de ahora solo funciona en tu red.")
+                }`}
+          </>
+        }
         actions={
           <Link className="button" href="/agents">
             {t("Ver las conectadas")}
@@ -35,17 +48,6 @@ export default async function ConnectAssistantPage() {
         }
         known={(connected?.connections ?? []).map(({ id }) => id)}
       />
-      {reach === "INTERNET" ? null : (
-        <p className="muted setup-reach">
-          {reach === "COMPUTER"
-            ? t(
-                "Esta dirección solo funciona en este ordenador. Cuando AKP se publique, aquí aparecerá la suya.",
-              )
-            : t(
-                "Esta dirección funciona en tu red. Desde fuera hará falta un dominio con HTTPS.",
-              )}
-        </p>
-      )}
     </main>
   );
 }

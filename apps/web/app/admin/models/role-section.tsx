@@ -78,9 +78,7 @@ export function RoleSection({
             providerKind="ASSISTANT"
             returnTo={returnTo}
           >
-            <p className="muted">
-              {t("Sin coste por uso ni modelo en el servidor.")}
-            </p>
+            {null}
           </ProviderForm>
         ) : null}
         <ProviderForm

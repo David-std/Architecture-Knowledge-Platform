@@ -95,6 +95,7 @@ import { registerTicketWriteBackRoutes } from "./routes/ticket-write-back.js";
 import { registerTeamPolicyRoutes } from "./routes/team-policies.js";
 import { registerAnswerRoutes } from "./routes/answer.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
+import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
@@ -532,9 +533,12 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   if (
     process.env.AKP_ANSWER_ENABLED === "true" &&
     answerWriterProvider !== "ollama" &&
-    answerWriterProvider !== "anthropic"
+    answerWriterProvider !== "anthropic" &&
+    answerWriterProvider !== "assistant"
   )
-    throw new Error("AKP_ANSWER_WRITER_PROVIDER must be ollama or anthropic");
+    throw new Error(
+      "AKP_ANSWER_WRITER_PROVIDER must be ollama, anthropic or assistant",
+    );
   const answerPromptGuidance =
     process.env.AKP_ANSWER_PROMPT_GUIDANCE ?? "BASELINE";
   if (
@@ -548,23 +552,27 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     dependencies.answerWriterProvider ??
     (process.env.AKP_ANSWER_ENABLED !== "true"
       ? undefined
-      : answerWriterProvider === "anthropic"
-        ? new AnthropicAnswerWriter({
-            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
-            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-          })
-        : new PinnedOllamaAnswerWriter({
-            model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
-            modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
-            codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
-            ...(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS
-              ? { timeoutMs: Number(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS) }
-              : {}),
-            ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
-            "http://127.0.0.1:11439"
-              ? { baseUrl: "http://127.0.0.1:11439" as const }
-              : {}),
-          }));
+      : answerWriterProvider === "assistant"
+        ? new AssistantAnswerWriter(process.env.AKP_BUILD_COMMIT_SHA ?? "")
+        : answerWriterProvider === "anthropic"
+          ? new AnthropicAnswerWriter({
+              model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+            })
+          : new PinnedOllamaAnswerWriter({
+              model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+              modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
+              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+              ...(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS
+                ? {
+                    timeoutMs: Number(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS),
+                  }
+                : {}),
+              ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
+              "http://127.0.0.1:11439"
+                ? { baseUrl: "http://127.0.0.1:11439" as const }
+                : {}),
+            }));
   if (answerWriter)
     registerAnswerRoutes(app, db, {
       writer: answerWriter,
@@ -574,8 +582,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       resolveWriter: createSpaceWriterResolver(
         db,
         process.env.AKP_BUILD_COMMIT_SHA ?? "",
-        dependencies.answerWriterProvider ||
-          answerWriterProvider !== "anthropic"
+        dependencies.answerWriterProvider || answerWriterProvider === "ollama"
           ? "LOCAL_ONLY"
           : "EXTERNAL_ALLOWED",
       ),

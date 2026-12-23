@@ -170,14 +170,8 @@ export function answerProblem(
           "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.",
         ),
       };
+    // The page waits for it instead of showing it.
     case "AWAITING_ASSISTANT":
-      return {
-        title: t("La pregunta espera a tu asistente"),
-        meaning: t("En este espacio responde el asistente de cada persona."),
-        action: t(
-          "Pídele: «haz el trabajo pendiente de akp». La respuesta aparecerá aquí sola.",
-        ),
-      };
     case "OVERVIEW_UNAVAILABLE":
       return {
         title: t("El panorama general no está disponible en esta base"),

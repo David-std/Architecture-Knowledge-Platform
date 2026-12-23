@@ -1,0 +1,106 @@
+# A Team Node on the internet: HTTPS in front, nothing else reachable, no
+# default passwords and a backup every day. ops/public/setup.sh writes the
+# settings and starts it:
+#
+#   sh ops/public/setup.sh akp.example.com you@example.com
+#
+# It adds to docker-compose.yml and docker-compose.team-node.yml, and its paths
+# start at the root of the repository, like theirs. !reset needs
+# Docker Compose 2.24 or later.
+x-secrets: &secrets
+  DATABASE_URL: postgres://akp:${AKP_DATABASE_PASSWORD:?run ops/public/setup.sh}@postgres:5432/akp
+  AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:?run ops/public/setup.sh}
+  AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:?run ops/public/setup.sh}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${AKP_DATABASE_PASSWORD:?run ops/public/setup.sh}
+    ports: !reset []
+    restart: unless-stopped
+
+  minio:
+    environment:
+      MINIO_ROOT_PASSWORD: ${AKP_RAW_SECRET_KEY:?run ops/public/setup.sh}
+    ports: !reset []
+    restart: unless-stopped
+
+  extractor:
+    environment:
+      AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:?run ops/public/setup.sh}
+    ports: !reset []
+    restart: unless-stopped
+
+  migrate:
+    environment:
+      <<: *secrets
+
+  api:
+    environment:
+      <<: *secrets
+      AKP_CONSOLE_URL: https://${AKP_DOMAIN:?run ops/public/setup.sh}
+      AKP_CORS_ORIGINS: https://${AKP_DOMAIN}
+      AKP_COOKIE_SECURE: "true"
+      # Answers come from the assistant of whoever asks: no key and no model
+      # here. A space can choose another in "Administración → Modelos".
+      AKP_ANSWER_ENABLED: ${AKP_ANSWER_ENABLED:-true}
+      AKP_ANSWER_WRITER_PROVIDER: ${AKP_ANSWER_WRITER_PROVIDER:-assistant}
+      AKP_ANSWER_WRITER_MODEL: ${AKP_ANSWER_WRITER_MODEL:-}
+      AKP_BUILD_COMMIT_SHA: ${AKP_BUILD_COMMIT_SHA:?run ops/public/setup.sh}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports: !reset []
+    restart: unless-stopped
+
+  worker:
+    environment:
+      <<: *secrets
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+  mcp:
+    environment:
+      AKP_MCP_ALLOWED_ORIGINS: https://${AKP_DOMAIN}
+    restart: unless-stopped
+
+  web:
+    environment:
+      AKP_CONSOLE_URL: https://${AKP_DOMAIN}
+    ports: !reset []
+    restart: unless-stopped
+
+  # HTTPS: it asks for the certificate of the domain and renews it.
+  proxy:
+    image: caddy:2-alpine
+    depends_on: [web]
+    environment:
+      AKP_DOMAIN: ${AKP_DOMAIN}
+      AKP_CONTACT_EMAIL: ${AKP_CONTACT_EMAIL:?run ops/public/setup.sh}
+    volumes:
+      - ./ops/public/Caddyfile:/etc/caddy/Caddyfile:ro
+      - akp_caddy:/data
+    ports:
+      - "${AKP_PUBLIC_BIND:-0.0.0.0}:${AKP_HTTP_PORT:-80}:80"
+      - "${AKP_PUBLIC_BIND:-0.0.0.0}:443:443"
+      - "${AKP_PUBLIC_BIND:-0.0.0.0}:443:443/udp"
+    restart: unless-stopped
+
+  backup:
+    build:
+      context: ./ops/public
+      dockerfile: backup.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: akp
+      PGDATABASE: akp
+      PGPASSWORD: ${AKP_DATABASE_PASSWORD}
+      AKP_BACKUP_KEEP: ${AKP_BACKUP_KEEP:-14}
+    volumes:
+      - akp_managed_knowledge:/var/lib/akp/managed-knowledge
+      - akp_minio:/minio
+      - ${AKP_BACKUP_DIRECTORY:-./backups/node}:/backups
+    restart: unless-stopped
+
+volumes:
+  akp_caddy:

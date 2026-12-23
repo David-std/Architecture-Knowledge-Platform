@@ -4,6 +4,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- A Team Node can be put on the internet with `ops/public/setup.sh`: HTTPS, generated passwords, no internal port open, daily backups with their restore, and answers written by each person's assistant, so that no key or GPU is needed (`AKP_ANSWER_WRITER_PROVIDER=assistant`). `ops/public/try-online.ps1` gives an AKP that runs in a computer a temporary public address. See [enterprise deployment](docs/guides/enterprise-deployment.md#a-node-on-the-internet).
+- MCP over HTTP answers with plain JSON instead of a stream of one event.
 - The assistants people connect can do the model work of a space, with their own plans and no key or model on the server. In "Administración → Modelos" a space chooses "El asistente de cada persona" for writing answers, screening sources, classifying documents or summarizing themes. The work waits until an assistant takes it (`akp_next_model_task`, `akp_answer_model_task`; `akp task next` and `task answer`). An answer goes to the assistant of whoever asked and passes the same citation checks. Agents need the new action `model:serve`, which new connections have.
   **Upgrade:** migration 129. Relations and the Evidence Reader still need a model of the server or a hosted one.
 - The console has a page to connect an assistant or a terminal: the command or address of each one ready to copy, with the address the console is reached at, and a notice when it has connected. `/install.ps1` and `/install.sh` install the command line and sign in with one line.

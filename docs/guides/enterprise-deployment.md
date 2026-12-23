@@ -108,6 +108,30 @@ A provider subject maps to an existing AKP user through a recorded link (`akp-op
 
 Behind a reverse proxy, set `AKP_COOKIE_SECURE=true` (or serve over HTTPS) and list the proxy in `AKP_TRUST_PROXY` so sign-in throttling sees client addresses; the Team Node compose file trusts its private network.
 
+## A node on the internet
+
+`ops/public/docker-compose.yml` puts a Team Node on the internet: Caddy asks for the certificate and renews it, only ports 80 and 443 are open, every password is generated, and a backup is made each day. It needs a Linux server with Docker Compose 2.24 or later and a domain that points to it. No GPU and no model key are needed: by default each person's assistant writes the answers, and a space can choose another model.
+
+```bash
+git clone <this repository> akp && cd akp
+sh ops/public/setup.sh akp.example.com you@example.com
+sh ops/public/node.sh password admin@localhost
+```
+
+| To                     | Run                                            |
+| ---------------------- | ---------------------------------------------- |
+| See how it is          | `sh ops/public/node.sh status`, or `logs`      |
+| Make a backup now      | `sh ops/public/node.sh backup`                 |
+| Put one back           | `sh ops/public/node.sh restore <name> replace` |
+| Update, after a backup | `sh ops/public/node.sh update`                 |
+
+- `.env.public` holds the passwords and is not in Git. Keep a copy away from the server.
+- Backups are in `backups/node`, the last 14, each with the database, the original files and the approved knowledge of the same moment. **They are on the same server until you copy them elsewhere**, and they are not encrypted.
+- A local model has to listen on the loopback address of the API, so in this arrangement use assistants or a hosted model.
+- Open only 80 and 443 in the firewall of the provider, and 22 for yourself.
+
+To try AKP online from a computer that already runs it, without a server, a domain or an account: `pwsh ops/public/try-online.ps1`. It uses a temporary Cloudflare address, which changes each time and lasts while the command runs. Whoever has the address reaches the sign-in page, so use strong passwords. Cloudflare sees the traffic.
+
 ## Degraded and offline behavior
 
 The API exposes liveness separately from readiness. PostgreSQL, object storage or extractor outages can make readiness fail while the process remains alive.

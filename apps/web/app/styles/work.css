@@ -1969,9 +1969,6 @@ aside .agent-form > :not(.permit-list) {
     transition: none;
   }
 }
-.setup-reach {
-  margin-top: var(--space-4);
-}
 @media (min-width: 900px) {
   .setup {
     grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
