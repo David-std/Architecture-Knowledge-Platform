@@ -18,6 +18,7 @@ export {
   managedPathsOfOtherVaults,
   readVaultManagedRoot,
 } from "./vault-managed-root.js";
+export * from "./agent-connections.js";
 export * from "./organizations.js";
 export * from "./team-context-fabric.js";
 export * from "./decision-workflow.js";

@@ -33,11 +33,12 @@ export const GOVERNED_ACTIONS = [
   "REVIEW_SELF_APPROVAL",
   "REVIEW_PERSON_SELF_APPROVAL",
   "PERSON_TOKEN_GOVERNANCE",
+  "AGENT_SOURCE_SUBMISSION",
 ] as const;
 export type GovernedAction = (typeof GOVERNED_ACTIONS)[number];
 
 export type GovernedActionGroup =
-  "TICKET_WRITE_BACK" | "REVIEW" | "CREDENTIALS";
+  "TICKET_WRITE_BACK" | "REVIEW" | "CREDENTIALS" | "SOURCES";
 
 export interface GovernedActionDescriptor {
   action: GovernedAction;
@@ -171,6 +172,16 @@ export const GOVERNED_ACTION_CATALOG: Readonly<
     defaultDecision: "ALLOW",
     relaxationRisk:
       "A person approves proposals written by themselves or by their own agents. With a quorum of one, nobody else reads them before they become canonical knowledge.",
+  },
+  AGENT_SOURCE_SUBMISSION: {
+    action: "AGENT_SOURCE_SUBMISSION",
+    group: "SOURCES",
+    scope: "VAULT",
+    perAgent: true,
+    decisions: GRANT_DECISIONS,
+    defaultDecision: "ALLOW",
+    relaxationRisk:
+      "Agents add files as sources. Each one is processed and screened like a person's and becomes a proposal somebody reviews; a misled agent can fill the queue.",
   },
   PERSON_TOKEN_GOVERNANCE: {
     action: "PERSON_TOKEN_GOVERNANCE",

@@ -12,6 +12,7 @@ import {
   listIngestJobs,
   readIngestJob,
   retryIngestJob,
+  vaultGovernancePolicyRules,
   withPostgresTransaction,
   type AppendOutboxEventInput,
   type Postgres,
@@ -20,6 +21,7 @@ import {
   IngestRequest,
   ModelResidency,
   mostRestrictiveModelResidency,
+  resolveGovernedActionDecision,
 } from "@akp/contracts";
 import type { ObjectStore } from "@akp/object-store";
 import { z } from "zod";
@@ -166,6 +168,13 @@ async function authorizedOperationalVaults(
       }
     }),
   );
+  // An agent works in one base, whatever else its person can reach.
+  if (actor.principalKind === "AGENT_PROCESS")
+    return {
+      spaces,
+      vaultIds: [...vaultIds].filter((id) => id === actor.principalVaultId),
+      accessByVault,
+    };
   return { spaces, vaultIds: [...vaultIds], accessByVault };
 }
 
@@ -192,6 +201,20 @@ async function refuseIngestTarget(
   }
   const actor = actorOf(request);
   if (!actor) return reply(401, { code: "AUTH_REQUIRED" });
+  if (actor.principalKind === "AGENT_PROCESS") {
+    if (actor.principalVaultId !== target.vaultId)
+      return reply(403, { code: "PRINCIPAL_VAULT_SCOPE_DENIED" });
+    const granted = resolveGovernedActionDecision(
+      await vaultGovernancePolicyRules(db.pool, target.vaultId),
+      "AGENT_SOURCE_SUBMISSION",
+      actor.principalId,
+    );
+    if (granted !== "ALLOW")
+      return reply(403, {
+        code: "TEAM_POLICY_DENIED",
+        action: "AGENT_SOURCE_SUBMISSION",
+      });
+  }
   try {
     const scope = await resolveVaultScope(db, {
       userId: actor.id,

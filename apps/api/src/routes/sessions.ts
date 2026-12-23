@@ -11,7 +11,9 @@ import {
 } from "@akp/contracts/knowledge-profile";
 import {
   AGENT_PROCESS_ALLOWED_ACTIONS,
+  CONNECTION_DEFAULT_DAYS,
   DEFAULT_AGENT_PROCESS_ACTIONS,
+  readSpaceAgentLifetime,
   addWorkspaceParticipant,
   appendWorkspaceEvent,
   appendWorkspaceEventInTransaction,
@@ -1613,13 +1615,20 @@ export function registerSessionRoutes(
       const allowedActions = [...new Set(requestedActions)] as Array<
         (typeof AGENT_PROCESS_ALLOWED_ACTIONS)[number]
       >;
-      const durationMinutes = Math.max(
-        5,
-        Math.min(Number(request.body?.durationMinutes ?? 60), 720),
+      // A month unless said otherwise, and never longer than whoever runs the
+      // space allows. Revoking it is always immediate.
+      const longestMinutes =
+        ((await readSpaceAgentLifetime(db, session.spaceId)) ?? 1) * 1440;
+      const requestedMinutes = Number(
+        request.body?.durationMinutes ?? CONNECTION_DEFAULT_DAYS * 1440,
       );
-      if (!Number.isFinite(durationMinutes)) {
+      if (!Number.isFinite(requestedMinutes) || requestedMinutes <= 0) {
         return reply.code(400).send({ code: "INVALID_AGENT_DURATION" });
       }
+      const durationMinutes = Math.min(
+        Math.max(5, requestedMinutes),
+        longestMinutes,
+      );
       // The permissions an agent token may carry; review only when the owner
       // issues that action.
       const agentPermissions = [
@@ -1627,6 +1636,9 @@ export function registerSessionRoutes(
         "knowledge:propose",
         ...(allowedActions.includes("knowledge:review")
           ? (["knowledge:review"] as const)
+          : []),
+        ...(allowedActions.includes("source:add")
+          ? (["source:read", "source:write"] as const)
           : []),
       ] as const;
       const effectiveScopes = serializeEffectiveScopes(actor);

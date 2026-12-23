@@ -594,6 +594,13 @@ export function requirePermission(
   };
 }
 
+/** What of an uploaded file is text, so that it is screened like the rest. */
+function screenableBody(body: unknown): unknown {
+  if (!Buffer.isBuffer(body)) return body;
+  const head = body.subarray(0, 1024 * 1024);
+  return head.includes(0) ? null : head.toString("utf8");
+}
+
 function agentProcessRouteAction(
   method: string,
   requestPath: string,
@@ -735,6 +742,14 @@ function agentProcessRouteAction(
   ) {
     return "knowledge:read";
   }
+  // A file from the agent's own machine. A path on the server stays with
+  // people: it would let an agent read what the server can.
+  if (
+    (requestPath === "/v1/ingest/upload" && method === "POST") ||
+    (/^\/v1\/ingest(?:\/[^/]+)?$/.test(requestPath) && method === "GET")
+  ) {
+    return "source:add";
+  }
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
@@ -790,6 +805,13 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   // The holder of an invitation has no account yet.
   "POST /v1/invitations/preview",
   "POST /v1/invitations/accept",
+  // A program that signs in shows a code and has no credential yet; with a
+  // connection it asks for a credential of one base. They check their own.
+  "POST /v1/connections/device",
+  "POST /v1/connections/device/token",
+  "POST /v1/connections/token",
+  "GET /v1/connections/self",
+  "DELETE /v1/connections/self",
 ]);
 
 export function isPublicSignInRoute(method: string, path: string): boolean {
@@ -1044,7 +1066,7 @@ export function registerAuthentication(
         return;
       }
       if (isWriteAction(requiredAction)) {
-        const findings = findCredentials(request.body);
+        const findings = findCredentials(screenableBody(request.body));
         if (findings.length) {
           await reply.code(422).send({
             code: AGENT_WRITE_CREDENTIAL_BLOCKED,
@@ -1184,6 +1206,37 @@ export async function auditInOrganization(
       request.id,
     ],
   );
+}
+
+/**
+ * Audits what a person does with their own access, in every organization it
+ * reaches: whoever runs one has to be able to see it.
+ */
+export async function auditInSpaces(
+  db: Postgres,
+  request: FastifyRequest,
+  userId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  const organizations = await db.pool.query<{ organization_id: string }>(
+    `select distinct s.organization_id
+       from memberships m join spaces s on s.id=m.space_id where m.user_id=$1`,
+    [userId],
+  );
+  for (const { organization_id } of organizations.rows)
+    await auditInOrganization(
+      db,
+      request,
+      organization_id,
+      action,
+      resourceType,
+      resourceId,
+      metadata,
+      userId,
+    );
 }
 
 async function writeAuditEvent(

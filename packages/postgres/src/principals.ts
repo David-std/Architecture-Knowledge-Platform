@@ -24,13 +24,16 @@ export type PrincipalAction =
   | "knowledge:read"
   | "knowledge:propose"
   | "knowledge:review"
-  | "tickets:write";
+  | "tickets:write"
+  | "source:add";
 
 /**
  * Actions an agent principal may be issued. `knowledge:review` (read and
  * decide reviews in the agent's vault) and `tickets:write` (request governed
  * ticket actions) are never issued by default; even when issued, the team
- * governance policy decides whether the agent may use them.
+ * governance policy decides whether the agent may use them. `source:add`
+ * uploads a file that is processed like a person's and ends as a proposal; a
+ * base may switch it off (AGENT_SOURCE_SUBMISSION).
  */
 export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "workspace:read",
@@ -41,6 +44,7 @@ export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "knowledge:propose",
   "knowledge:review",
   "tickets:write",
+  "source:add",
 ] as const;
 
 export const DEFAULT_AGENT_PROCESS_ACTIONS: readonly PrincipalAction[] = [
@@ -72,6 +76,7 @@ export const AGENT_ACTION_OWNER_PERMISSION: Readonly<
   "knowledge:propose": "knowledge:propose",
   "knowledge:review": "knowledge:review",
   "tickets:write": "knowledge:propose",
+  "source:add": "source:write",
 });
 
 /** The requested agent actions the owner's permissions do not cover. */
@@ -317,7 +322,7 @@ export type AgentRevocationAuthority =
  * a PrincipalRevoked event in the same transaction. Already revoked
  * principals are returned unchanged.
  */
-async function revokeLockedAgentPrincipal(
+export async function revokeLockedAgentPrincipal(
   client: PostgresPoolClient,
   current: Record<string, unknown>,
   authority: AgentRevocationAuthority,

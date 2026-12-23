@@ -48,6 +48,8 @@ const FORMAT_RULES: ReadonlyArray<{
   },
   { kind: "ACCESS_TOKEN", pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },
   { kind: "ACCESS_TOKEN", pattern: /\bsk-[A-Za-z0-9_-]{20,}/ },
+  // AKP's own: the token of an agent connection.
+  { kind: "ACCESS_TOKEN", pattern: /\bakpc_[A-Za-z0-9_-]{40,}/ },
   {
     kind: "ACCESS_TOKEN",
     pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,

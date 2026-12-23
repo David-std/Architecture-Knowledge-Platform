@@ -20,6 +20,7 @@ export type GovernedActionName =
   | "REVIEW_DECISION"
   | "REVIEW_SELF_APPROVAL"
   | "REVIEW_PERSON_SELF_APPROVAL"
+  | "AGENT_SOURCE_SUBMISSION"
   | "PERSON_TOKEN_GOVERNANCE";
 export type GovernanceDecisionName = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
 

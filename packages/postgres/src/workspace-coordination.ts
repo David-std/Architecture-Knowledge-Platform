@@ -432,6 +432,8 @@ export async function createWorkspaceSession(
     projectId?: string | null;
     purpose: string;
     contextBudget: number;
+    /** Opened by an agent connection for itself, not by a person. */
+    connectionId?: string;
   },
 ): Promise<WorkspaceSessionAccess> {
   const client = await db.pool.connect();
@@ -455,7 +457,8 @@ export async function createWorkspaceSession(
           outcome: null,
           followUps: [],
           touchedResources: [],
-          createdBy: "api",
+          createdBy: input.connectionId ? "connection" : "api",
+          ...(input.connectionId ? { connectionId: input.connectionId } : {}),
         }),
       ],
     );

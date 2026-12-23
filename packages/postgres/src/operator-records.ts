@@ -302,6 +302,7 @@ export async function readOperatorWorkspaceRecords(
               and coalesce(s.state->>'workStatus','OPEN') not in (
                 'COMPLETED','ABANDONED'
               )
+              and coalesce(s.state->>'createdBy','')<>'connection'
             group by s.id,r.revision_set_hash,r.pinned_at
             order by s.updated_at desc
             limit 30`,
