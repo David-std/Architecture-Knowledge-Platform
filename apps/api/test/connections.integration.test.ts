@@ -507,6 +507,49 @@ describe("the end of a connection", () => {
     expect((await exchange(connection)).status).toBe(401);
   });
 
+  it("is seen in the audit by who runs the organization, once", async () => {
+    // Running a second organization does not repeat what a person does.
+    await call(owner, "POST", "/v1/organizations", { name: `Second ${run}` });
+    const connection = await connect(owner);
+    const { id } = (await call(connection, "GET", "/v1/connections/self")).body
+      .connection;
+    const seen = await call(
+      owner,
+      "GET",
+      `/v1/audit-events?action=connection.create&resourceId=${id}`,
+    );
+    expect(seen.body.events).toHaveLength(1);
+    const outsiderId = await createAccount(db, {
+      email: mail("outsider"),
+      name: "Outsider",
+      password,
+    });
+    await db.pool.query(
+      `insert into organization_memberships(organization_id,user_id,role)
+       select id,$1,'OWNER' from organizations where slug='local'`,
+      [outsiderId],
+    );
+    const outsider = await signInAtConsole(app, {
+      email: mail("outsider"),
+      password,
+    });
+    const own = await call(outsider, "POST", "/v1/organizations", {
+      name: `Third ${run}`,
+    });
+    await call(
+      outsider,
+      "POST",
+      `/v1/organizations/${own.body.organization.id}/spaces`,
+      { name: "Theirs" },
+    );
+    const spaces = await call(
+      outsider,
+      "GET",
+      "/v1/audit-events?action=space.create&limit=500",
+    );
+    expect(spaces.body.events).toHaveLength(1);
+  });
+
   it("is also what the program does when it signs out", async () => {
     const connection = await connect(owner);
     expect(

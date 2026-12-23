@@ -4,6 +4,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- Fixed: the audit page and `GET /v1/audit-events` left out what is not of a knowledge base: connections, invitations, members, organizations and spaces. Who administers them sees them now.
 - One MCP server for the whole team, at `/mcp` of the console: each person signs in from their assistant with the standard browser flow (OAuth 2.1 with PKCE), approves it at the console, and every request works with their own connection and vaults. `akp connect <assistant>` sets it up in the ones with an `mcp add` command; `npx -y <console>/cli/akp.tgz mcp --server <console>` does it for applications that only start programs. An agent is shown only the tools its actions allow. `AKP_API_TOKEN` is no longer required for MCP over HTTP; when set, that token still works.
   **Upgrade:** migration 128. Run the `mcp` service and point the console at it with `AKP_MCP_URL`; behind a proxy, set `AKP_CONSOLE_URL` to the public address.
 - Everything the platform does has a command and is within reach of MCP. The contract names the command of each operation (`x-akp-command`); the command line makes the ones not written by hand, and MCP finds and runs any with `akp_find_operation`, `akp_read_operation` and `akp_run_operation`. A new operation without a command fails the checks. Commands whose effect cannot be undone need `--yes`.

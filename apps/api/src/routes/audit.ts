@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
+  administeredOrganizationIds,
   listAuditEvents,
   resolveAuthorizedVaultScope,
   type Postgres,
@@ -60,11 +61,11 @@ export function registerAuditRoutes(app: FastifyInstance, db: Postgres): void {
         actorOf(request),
         "admin",
       );
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       if (!spaceIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const actor = actorOf(request);
-      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       const vaultIds = new Set<string>();
       for (const spaceId of spaceIds) {
         try {
@@ -86,10 +87,10 @@ export function registerAuditRoutes(app: FastifyInstance, db: Postgres): void {
           // records in the audit stream.
         }
       }
-      if (!vaultIds.size) return { events: [], nextBefore: null };
       const rows = await listAuditEvents(db, {
         spaceIds,
         vaultIds: [...vaultIds],
+        organizationIds: await administeredOrganizationIds(db, actor.id),
         before,
         action,
         resourceType,

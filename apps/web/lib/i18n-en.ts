@@ -1963,6 +1963,21 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Lo indica la ficha del modelo.": "The model's data sheet states it.",
   "Lo marcó el modelo{0}": "Flagged by the model{0}",
   "Lo pidió {0}{1}.": "Requested {0}{1}.",
+  "Conectó una aplicación": "Connected an application",
+  "Desconectó una aplicación": "Disconnected an application",
+  "Aceptó una invitación": "Accepted an invitation",
+  "Invitó a alguien": "Invited someone",
+  "Retiró una invitación": "Withdrew an invitation",
+  "Creó una organización": "Created an organization",
+  "Quitó a alguien de la organización": "Removed someone from the organization",
+  "Cambió el rol de alguien en la organización":
+    "Changed someone's role in the organization",
+  "Cambió el nombre de la organización": "Renamed the organization",
+  "Cambió la duración de los agentes": "Changed how long agents last",
+  "Creó un espacio": "Created a space",
+  "Quitó a alguien del espacio": "Removed someone from the space",
+  "Cambió el rol de alguien en el espacio":
+    "Changed someone's role in the space",
   "Sigue solo si acabas de iniciarlo tú.":
     "Go on only if you have just started it yourself.",
   "Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.":
