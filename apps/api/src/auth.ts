@@ -636,6 +636,13 @@ function agentProcessRouteAction(
   if (/^\/v1\/documents\/[^/]+$/.test(requestPath) && method === "GET") {
     return "knowledge:read";
   }
+  // The list of its own base; the route leaves the others out.
+  if (
+    /^\/v1\/vaults\/[^/]+\/documents$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
   if (
     /^\/v1\/sessions\/[^/]+\/promotions$/.test(requestPath) &&
     method === "POST"
@@ -811,6 +818,7 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   "POST /v1/connections/device/token",
   "POST /v1/connections/token",
   "GET /v1/connections/self",
+  "GET /v1/connections/self/sessions",
   "DELETE /v1/connections/self",
 ]);
 

@@ -16,6 +16,7 @@ const productGuides = [
   "docs/guides/team-context.md",
   "docs/guides/enterprise-deployment.md",
   "docs/guides/agent-integration.md",
+  "docs/guides/command-line.md",
   "docs/guides/graph-model.md",
   "docs/guides/code-context.md",
   "docs/guides/temporal-truth.md",

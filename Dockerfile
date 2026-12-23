@@ -93,6 +93,7 @@ CMD ["node", "apps/worker/dist/apps/worker/src/worker.js"]
 
 FROM runtime AS web
 ENV PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    AKP_CLI_PACKAGE=/app/apps/cli/dist/akp-cli.tgz
 EXPOSE 3000
 CMD ["node", "apps/web/.next/standalone/apps/web/server.js"]

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   cancelIngestJob,
+  findStandingIngestJob,
   insertIngestJobSubmittedEvent,
   insertReceivedIngestJob,
   listIngestJobEvents,
@@ -89,6 +90,8 @@ function sanitizeOperationalPayload(value: unknown): unknown {
       "[REDACTED_PATH]",
     );
   }
+  // A date has no entries of its own: without this it would come out as {}.
+  if (value instanceof Date) return value;
   if (!value || typeof value !== "object") return value;
   const sensitiveKeys =
     /^(?:source(?:uri|_uri|path|_path)|local(?:path|_path)|absolute(?:path|_path)|repository(?:path|_path)|object(?:key|_key)|key)$/i;
@@ -333,6 +336,7 @@ const UploadQuery = z
     title: z.string().trim().min(1).max(300).optional(),
     modelResidency: ModelResidency.optional(),
     costPolicy: z.enum(["NO_PAID", "STANDARD", "QUALITY"]).optional(),
+    skipExisting: z.enum(["true", "false"]).optional(),
   })
   .strict();
 
@@ -381,6 +385,25 @@ export function registerIngestRoutes(
           mediaType: media.mediaType,
         });
         const sourceUri = `akp-upload:${raw.sha256}`;
+        const stored = {
+          sha256: raw.sha256,
+          bytes: raw.bytes,
+          mediaType: media.mediaType,
+        };
+        const standing =
+          query.data.skipExisting === "true"
+            ? await findStandingIngestJob(db.pool, {
+                vaultId: query.data.vaultId,
+                sourceUri,
+              })
+            : null;
+        if (standing)
+          return reply.code(200).send({
+            jobId: standing.id,
+            state: standing.state,
+            alreadyAdded: true,
+            ...stored,
+          });
         const ingest = IngestRequest.parse({
           spaceId: query.data.spaceId,
           vaultId: query.data.vaultId,
@@ -407,9 +430,8 @@ export function registerIngestRoutes(
         return reply.code(202).send({
           jobId,
           state: "RECEIVED",
-          sha256: raw.sha256,
-          bytes: raw.bytes,
-          mediaType: media.mediaType,
+          alreadyAdded: false,
+          ...stored,
         });
       },
     );

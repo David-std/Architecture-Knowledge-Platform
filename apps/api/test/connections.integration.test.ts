@@ -8,6 +8,7 @@ import {
   signInAtConsole,
   type ConsoleSession,
 } from "./console-session.js";
+import { MemoryObjectStore } from "./support/memory-object-store.js";
 
 const run = randomUUID().slice(0, 8);
 const password = `correct horse ${run}`;
@@ -101,7 +102,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = "test";
   db = new Postgres(process.env.DATABASE_URL!);
   const { buildServer } = await import("../src/server.js");
-  app = buildServer();
+  app = buildServer({ rawObjectStore: new MemoryObjectStore() });
   ownerId = await createAccount(db, {
     email: mail("owner"),
     name: "Owner",
@@ -329,12 +330,13 @@ describe("working through a connection", () => {
     expect(second.sessionId).toBe(first.sessionId);
     expect(second.principalId).toBe(first.principalId);
     const proposed = await propose(owner, base, "published");
-    await call(
+    const approved = await call(
       owner,
       "POST",
       `/v1/reviews/${proposed.body.reviewId}/decision`,
       { decision: "APPROVE", reason: "Checked" },
     );
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     const third = (await exchange(connection)).body;
     expect(third.sessionId).not.toBe(first.sessionId);
     // Those sessions are not the team's work, so the home page leaves them out.
@@ -355,6 +357,18 @@ describe("working through a connection", () => {
     const connection = await connect(owner);
     const joined = await exchange(connection, base, { sessionId });
     expect(joined.body.sessionId).toBe(sessionId);
+    const mine = await call(connection, "GET", "/v1/connections/self/sessions");
+    expect(mine.body.sessions).toMatchObject([
+      { id: sessionId, purpose: "Shared work", vaultId: base },
+    ]);
+    // It lists the documents of its base, and does not know of another one.
+    const { token } = joined.body;
+    expect(
+      (await call(token, "GET", `/v1/vaults/${base}/documents`)).status,
+    ).toBe(200);
+    expect(
+      (await call(token, "GET", `/v1/vaults/${otherBase}/documents`)).status,
+    ).toBe(404);
     expect(
       (await exchange(connection, base, { sessionId: randomUUID() })).status,
     ).toBe(404);

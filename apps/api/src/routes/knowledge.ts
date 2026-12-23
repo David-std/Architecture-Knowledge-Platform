@@ -727,9 +727,25 @@ export function registerKnowledgeRoutes(
         vaultId,
         filter,
       });
-      const readable = documents.filter((row) =>
+      let readable = documents.filter((row) =>
         readableDocument(actor, row, "knowledge:read", scope.accessByVault),
       );
+      // An agent is not told of a document it could not read by its id.
+      const floor = await agentContentFloor(db, actor!);
+      if (floor) {
+        readable = readable.filter((row) =>
+          meetsTrustFloor(String(row.trust_tier), floor.minimumTrust),
+        );
+        if (floor.flaggedSources === "EXCLUDE") {
+          const screenings = await documentScreenings(
+            db,
+            readable.map((row) => String(row.id)),
+          );
+          readable = readable.filter(
+            (row) => screenings.get(String(row.id))?.outcome !== "FLAGGED",
+          );
+        }
+      }
       return {
         documents: readable.slice(offset, offset + limit),
         total: readable.length,

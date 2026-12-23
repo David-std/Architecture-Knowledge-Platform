@@ -16,7 +16,7 @@ import {
   grantVaultMembership,
   recordSourceClassification,
 } from "@akp/postgres";
-import type { ObjectStore, RawObjectRef } from "@akp/object-store";
+import { MemoryObjectStore } from "./support/memory-object-store.js";
 import { personWebSessionHeaders } from "./support/person-web-session.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -33,37 +33,6 @@ const readerToken = randomBytes(32).toString("hex");
 const outsiderToken = randomBytes(32).toString("hex");
 const outsiderId = randomUUID();
 const otherSpaceId = randomUUID();
-
-class MemoryObjectStore implements ObjectStore {
-  readonly objects = new Map<string, Buffer>();
-  async putImmutable(input: {
-    stream: Readable;
-    mediaType?: string;
-  }): Promise<RawObjectRef> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of input.stream) chunks.push(Buffer.from(chunk));
-    const bytes = Buffer.concat(chunks);
-    const hash = sha(bytes);
-    this.objects.set(hash, bytes);
-    return this.ref(hash, bytes.length, input.mediaType);
-  }
-  async get(ref: RawObjectRef): Promise<Readable> {
-    return Readable.from(this.objects.get(ref.sha256) ?? Buffer.alloc(0));
-  }
-  async exists(hash: string): Promise<RawObjectRef | null> {
-    const bytes = this.objects.get(hash);
-    return bytes ? this.ref(hash, bytes.length) : null;
-  }
-  private ref(hash: string, bytes: number, mediaType?: string): RawObjectRef {
-    return {
-      bucket: "memory",
-      key: `sha256/${hash.slice(0, 2)}/${hash}`,
-      sha256: hash,
-      bytes,
-      ...(mediaType ? { mediaType } : {}),
-    };
-  }
-}
 
 const store = new MemoryObjectStore();
 const pdf = Buffer.from(
@@ -234,6 +203,35 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
       originalName: "Design review.pdf",
     });
     expect(job.rows[0]!.payload.title).toBe("Design review.pdf");
+  });
+
+  it("does not queue again what the vault has, when asked not to", async () => {
+    const file = Buffer.concat([pdf, Buffer.from("% once\n")]);
+    const send = (query: string) =>
+      upload(writerToken, file, "once.pdf", query);
+    const first = (await send("&skipExisting=true")).json();
+    expect(first.alreadyAdded).toBe(false);
+    const again = await send("&skipExisting=true");
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({
+      jobId: first.jobId,
+      alreadyAdded: true,
+    });
+    // One that ended badly does not stand in the way.
+    await db.pool.query("update ingest_jobs set state='FAILED' where id=$1", [
+      first.jobId,
+    ]);
+    const retried = (await send("&skipExisting=true")).json();
+    expect(retried.jobId).not.toBe(first.jobId);
+    // Without asking, it is a new job, as always.
+    const forced = (await send("")).json();
+    expect(forced.jobId).not.toBe(retried.jobId);
+    const read = await app.inject({
+      method: "GET",
+      url: `/v1/ingest/${forced.jobId}`,
+      headers: { authorization: `Bearer ${writerToken}` },
+    });
+    expect(Date.parse(read.json().created_at)).not.toBeNaN();
   });
 
   it("carries a local-only, no-paid boundary from the upload into the job", async () => {

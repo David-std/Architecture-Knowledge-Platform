@@ -1,7 +1,7 @@
-import "dotenv/config";
+import { config as loadEnvironment } from "dotenv";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Command } from "commander";
+import { Command, CommanderError } from "commander";
 import {
   compareEvaluationRuns,
   summarizePacketBenchmark,
@@ -15,28 +15,123 @@ import {
   requestRawEvidenceExport,
   requestAuditExport,
 } from "./audit-export.js";
+import { AkpClient } from "./akp/client.js";
+import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
+import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
+import { TEAM_COMMANDS } from "./akp/commands/team.js";
+import { toolCommands } from "./akp/commands/tools.js";
+import { ConfigStore } from "./akp/config.js";
+import { EXIT, usage } from "./akp/errors.js";
+import { render, type Shape } from "./akp/output.js";
+import {
+  addGlobalOptions,
+  addSharedOptions,
+  fail,
+  processTerminal,
+  register,
+  sharedOptions,
+  type CommandSpec,
+  type GlobalOptions,
+} from "./akp/spec.js";
 import { positiveInteger, requestAkpApi } from "./api-client.js";
 import { resolveCliVaultSelection } from "./vault-selection.js";
 import { vaultRegistrationRequest } from "./vault-registration.js";
 
+/** Set in the package people install, which has no .env of its own to read. */
+declare const AKP_PACKAGED: boolean | undefined;
+if (typeof AKP_PACKAGED === "undefined") loadEnvironment({ quiet: true });
+
+/** The shared options of the command that is running. */
+let running: { name: string; shared: GlobalOptions } = {
+  name: "",
+  shared: {},
+};
+
+/**
+ * The commands from before 'akp auth login' call the API through here: with
+ * AKP_API_TOKEN as always, or with the connection when there is no token.
+ */
 async function api<T = unknown>(
   route: string,
   init?: RequestInit,
   options: { idempotencyKey?: string | undefined } = {},
 ): Promise<T> {
-  return requestAkpApi<T>({
-    baseUrl: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-    token: process.env.AKP_API_TOKEN,
-    route,
-    init,
-    ...(options.idempotencyKey
-      ? { idempotencyKey: options.idempotencyKey }
+  if (process.env.AKP_API_TOKEN)
+    return requestAkpApi<T>({
+      baseUrl: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
+      token: process.env.AKP_API_TOKEN,
+      route,
+      init,
+      ...(options.idempotencyKey
+        ? { idempotencyKey: options.idempotencyKey }
+        : {}),
+    });
+  const client = new AkpClient(storeFor(running.shared));
+  // An agent lists the bases of its connection; the answer has the same shape.
+  if (route === "/v1/vaults" && client.signedInAs === "AGENT")
+    return {
+      vaults: (await client.self()).bases.map((base) => ({
+        id: base.id,
+        space_id: base.spaceId,
+        vault_key: base.key,
+        name: base.name,
+      })),
+    } as T;
+  return client.call<T>(route, {
+    method: init?.method,
+    ...(typeof init?.body === "string"
+      ? { body: JSON.parse(init.body) as unknown }
       : {}),
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
+const storeFor = (shared: GlobalOptions) =>
+  new ConfigStore(undefined, {
+    ...process.env,
+    ...(shared.configuration
+      ? { AKP_CONFIGURATION: shared.configuration }
+      : {}),
+  });
+
+/** What the older commands show to a person; programs still get JSON. */
+const SHAPES: Readonly<Record<string, Shape>> = {
+  search: {
+    rows: "hits",
+    columns: [
+      { field: "title", title: "title" },
+      { field: "document.path", title: "path" },
+      { field: "trust", title: "trust" },
+      { field: "documentId", title: "document" },
+    ],
+  },
+  vaults: {
+    rows: "vaults",
+    columns: [
+      { field: "name", title: "name" },
+      { field: "vault_key", title: "key" },
+      { field: "id", title: "id" },
+    ],
+  },
+  reviews: {
+    rows: "reviews",
+    columns: [
+      { field: "id", title: "id" },
+      { field: "status", title: "status" },
+      { field: "impact_manifest.summary", title: "summary" },
+      { field: "updated_at", title: "updated" },
+    ],
+  },
+};
+
 function printJson(value: unknown): void {
-  console.log(JSON.stringify(value, null, 2));
+  const terminal = processTerminal();
+  const shape = SHAPES[running.name];
+  const format =
+    running.shared.format ?? (shape && terminal.interactive ? "table" : "json");
+  // Their own --limit already went to the server.
+  const { limit: _limit, ...shared } = running.shared;
+  terminal.out(render(value, shape ?? {}, { ...shared, format }, terminal));
 }
 
 async function runEvaluationTarget(options: {
@@ -72,8 +167,8 @@ async function runAuditExportCommand(
   try {
     printJson(
       await requestAuditExport({
-        apiBase: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-        token: process.env.AKP_API_TOKEN ?? "",
+        apiBase: serverAddress(),
+        token: personToken(),
         vaultId: options.vaultId,
         confirmation: options.confirm,
         ...(options.output ? { outputPath: options.output } : {}),
@@ -113,8 +208,8 @@ async function runRawEvidenceExportCommand(
   try {
     printJson(
       await requestRawEvidenceExport({
-        apiBase: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-        token: process.env.AKP_API_TOKEN ?? "",
+        apiBase: serverAddress(),
+        token: personToken(),
         vaultId: options.vaultId,
         ...(options.evidenceId ? { evidenceId: options.evidenceId } : {}),
         ...(options.locator ? { locator: options.locator } : {}),
@@ -140,19 +235,45 @@ async function runRawEvidenceExportCommand(
   }
 }
 
+const interactive = processTerminal().interactive;
 const program = new Command()
   .name("akp")
-  .description("Architecture Knowledge Platform command-line interface")
-  .version("0.1.0")
+  .description(
+    "Architecture Knowledge Platform: ask, add sources, propose and decide with your team",
+  )
+  .version("0.2.0")
+  // A command written wrongly ends with its own exit code, and as JSON when
+  // a program is reading: both are handled where the command line is parsed.
+  .exitOverride()
+  .configureOutput({
+    outputError: (message, write) => {
+      if (interactive) write(message);
+    },
+  })
   .addHelpText(
     "after",
     [
       "",
-      "Client commands use AKP_API_URL + AKP_API_TOKEN and enforce the same authorization as Web/MCP.",
-      "Node operator work that needs the database itself (migrations, vault import, doctor) uses 'akp-operator'.",
-      "Use 'akp vaults' to discover vault names/keys visible to the current API credential.",
+      "Start with 'akp auth login --server <address>'. Then 'akp base list', 'akp ask', 'akp source add'.",
+      "Programs: 'akp commands --format json' lists everything with its options and exit codes.",
+      "AKP_API_URL and AKP_API_TOKEN, when set, are used instead of the login.",
+      "Work on the server itself (migrations, vault import, doctor) uses 'akp-operator'.",
     ].join("\n"),
   );
+addGlobalOptions(program);
+program.hook("preAction", (_program, command) => {
+  running = {
+    name: command.name(),
+    shared: sharedOptions(program, command),
+  };
+});
+
+/** The person's own token, for the exports, which an agent cannot ask for. */
+const personToken = () =>
+  process.env.AKP_API_TOKEN ??
+  storeFor(running.shared).credential()?.token ??
+  "";
+const serverAddress = () => new AkpClient(storeFor(running.shared)).server;
 
 const auditExport = program
   .command("audit")
@@ -425,9 +546,12 @@ vault
     },
   );
 
-program.command("status").action(async () => {
-  console.log(JSON.stringify(await api("/v1/status"), null, 2));
-});
+program
+  .command("status")
+  .description("Capabilities, corpus and queues of the server")
+  .action(async () => {
+    printJson(await api("/v1/status"));
+  });
 
 program
   .command("vaults")
@@ -438,6 +562,7 @@ program
 
 program
   .command("search")
+  .description("Find passages of the approved knowledge")
   .argument("<query>")
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
@@ -500,6 +625,7 @@ program
 
 program
   .command("context")
+  .description("Build a context packet for a model")
   .argument("<query>")
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
@@ -555,6 +681,9 @@ program
 
 program
   .command("ingest")
+  .description(
+    "Add a file that is already on the server; from this computer use 'akp source add'",
+  )
   .argument(
     "<server-path>",
     "Path visible to the AKP API/worker and allowed by AKP_INGEST_ROOTS",
@@ -598,15 +727,19 @@ program
     },
   );
 
-program.command("reviews").action(async () => {
-  console.log(JSON.stringify(await api("/v1/reviews"), null, 2));
-});
+program
+  .command("reviews")
+  .description("Every review you can see")
+  .action(async () => {
+    printJson(await api("/v1/reviews"));
+  });
 
 program
   .command("review")
+  .description("Decide a review, or work with them: list, show, approve…")
   .argument("<id>")
-  .requiredOption("--decision <decision>", "APPROVE, REJECT or REQUEST_CHANGES")
-  .requiredOption("--reason <reason>", "Human decision rationale")
+  .option("--decision <decision>", "APPROVE, REJECT or REQUEST_CHANGES")
+  .option("--reason <reason>", "Human decision rationale")
   .option(
     "--idempotency-key <key>",
     "Stable retry key; reuse it after a lost/uncertain response",
@@ -615,11 +748,16 @@ program
     async (
       id: string,
       options: {
-        decision: string;
-        reason: string;
+        decision?: string;
+        reason?: string;
         idempotencyKey?: string;
       },
     ) => {
+      if (!options.decision || !options.reason)
+        throw usage(
+          "A decision needs --decision and --reason.",
+          "Or use 'akp review approve <id> --reason <text>'.",
+        );
       printJson(
         await api(
           `/v1/reviews/${id}/decision`,
@@ -820,8 +958,78 @@ lint
     );
   });
 
-program.configureOutput({
-  outputError: (message, write) => write(`ERROR: ${message}`),
-});
+/** The commands from before take the shared options too. */
+const shareWith = (command: Command): void => {
+  if (!command.commands.length) addSharedOptions(command);
+  for (const child of command.commands) shareWith(child);
+};
+for (const command of program.commands) shareWith(command);
 
-await program.parseAsync(process.argv);
+const commands: CommandSpec[] = [
+  ...ACCOUNT_COMMANDS,
+  ...KNOWLEDGE_COMMANDS,
+  ...TEAM_COMMANDS,
+];
+commands.push(...toolCommands(program, () => commands));
+register(
+  program,
+  [
+    { name: "auth", summary: "Sign in and out, and see who you are" },
+    { name: "config", summary: "Server, usual base and other settings" },
+    { name: "base", summary: "Knowledge bases" },
+    { name: "source", summary: "Add files and follow their processing" },
+    { name: "doc", summary: "Approved documents" },
+    { name: "proposal", summary: "Propose knowledge" },
+    { name: "check", summary: "Quality checks of a base" },
+    { name: "org", summary: "Organizations" },
+    { name: "space", summary: "Spaces of an organization" },
+    { name: "person", summary: "People, their roles and invitations" },
+    { name: "session", summary: "Work sessions shared by people and agents" },
+    { name: "decision", summary: "Decisions of a session" },
+    { name: "policy", summary: "What agents may do without a person" },
+  ],
+  commands,
+);
+
+const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["Start:", ["auth", "config", "base"]],
+  ["Use knowledge:", ["ask", "search", "context", "doc"]],
+  ["Add and review:", ["source", "proposal", "review", "check"]],
+  ["Work together:", ["session", "decision"]],
+  ["Run a team:", ["org", "space", "person", "policy", "audit"]],
+  ["For programs:", ["api", "commands", "completion"]],
+];
+const placeInHelp = (name: string) => {
+  const place = HELP_GROUPS.findIndex(([, names]) => names.includes(name));
+  return place < 0 ? HELP_GROUPS.length : place;
+};
+(program.commands as Command[]).sort(
+  (left, right) => placeInHelp(left.name()) - placeInHelp(right.name()),
+);
+for (const command of program.commands)
+  command.helpGroup(
+    HELP_GROUPS.find(([, names]) => names.includes(command.name()))?.[0] ??
+      "Server and evaluation:",
+  );
+
+try {
+  await program.parseAsync(process.argv);
+} catch (error) {
+  if (error instanceof CommanderError) {
+    // Help and version end well; the rest was already said to a person.
+    if (error.exitCode === 0) process.exitCode = 0;
+    else if (interactive) process.exitCode = EXIT.USAGE;
+    else
+      fail(
+        usage(
+          error.message.replace(/^error: /u, ""),
+          process.platform === "win32" &&
+            error.code === "commander.excessArguments"
+            ? 'In PowerShell, a list with commas goes between quotes: --fields "id,title". Add --help to see how it is written.'
+            : "Add --help to see how it is written.",
+        ),
+        running.shared,
+        processTerminal(),
+      );
+  } else fail(error, running.shared, processTerminal());
+}

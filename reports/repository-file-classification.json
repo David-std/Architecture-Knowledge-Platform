@@ -1002,6 +1002,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/support/memory-object-store.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/support/person-web-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1097,6 +1102,56 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/package.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/client.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/commands/account.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/commands/knowledge.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/commands/team.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/commands/tools.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/config.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/errors.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/output.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/spec.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/api-client.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1165,6 +1220,11 @@
       "path": "apps/cli/src/vault-selection.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/test/akp-commands.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/cli/test/api-client.test.ts",
@@ -1757,6 +1817,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/cli/akp.tgz/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/account-menu.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2228,6 +2293,11 @@
     },
     {
       "path": "apps/web/app/styles/work.css",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/v1/[...path]/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4173,6 +4243,11 @@
     },
     {
       "path": "docs/guides/code-context.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/guides/command-line.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },

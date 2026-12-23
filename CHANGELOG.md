@@ -4,6 +4,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- The command line covers the work of a team and its agents: `akp auth login` connects it with a code, and `ask`, `source add` (whole folders), `doc`, `proposal`, `review`, `session`, `decision`, `org`, `space`, `base`, `person`, `policy`, `audit` and `api` do the rest, with fixed exit codes, `--dry-run`, output formats and `akp commands` for programs. The commands there were keep working, with `AKP_API_TOKEN` or with the connection. See [Command line](docs/guides/command-line.md).
+- Each console serves the command line at `/cli/akp.tgz` and passes `/v1` on to the API for requests with their own token, so a team needs one address.
+- `POST /v1/ingest/upload` accepts `skipExisting=true`: a file whose content the vault already has is not queued again. Agents may list the documents of their own vault, above its agent trust floor. `GET /v1/connections/self/sessions` lists the sessions a connection can join.
+- Fixed: `GET /v1/ingest` and `GET /v1/ingest/{id}` returned empty objects instead of dates.
 - Applications connect once, as an agent of the person: a program shows a code, the person approves it at `/conectar`, and the connection lasts 30 days from its last use (1 to 365, as they choose). For each base it is exchanged for an agent credential of an hour, so every rule about agents applies; disconnecting it, or losing access to the base, takes effect at once. Administrators set the longest an agent may go without use per space.
 - Agents may upload sources (`source:add`). Each file is processed and screened like a person's and ends as a proposal. The team policy `AGENT_SOURCE_SUBMISSION` (default `ALLOW`) switches it off per base or agent. A path on the server stays with people.
 - Agents issued in a session last 30 days by default instead of one hour, and up to a year instead of twelve hours, within the limit of their space.

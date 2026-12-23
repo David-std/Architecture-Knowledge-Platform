@@ -315,6 +315,7 @@ Install, configure and operate:
 
 Integrate agents and contribute:
 
+- [Command line](docs/guides/command-line.md)
 - [Agent Integration](docs/guides/agent-integration.md) and [Code Context](docs/guides/code-context.md)
 - [Contributor and reviewer guide](docs/guides/contributor-reviewer.md) and [Contributing](CONTRIBUTING.md)
 - [Release history](CHANGELOG.md)

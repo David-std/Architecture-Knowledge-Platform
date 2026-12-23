@@ -125,6 +125,8 @@ A person's assistant or terminal signs in once and stays connected while it is u
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 
+For work from a terminal, the [command line](command-line.md) connects the same way.
+
 ### Issue an agent principal
 
 A person with `workspace:manage-agents` issues the principal from a session they own, then gives the agent only the returned token:

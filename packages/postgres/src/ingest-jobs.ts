@@ -29,6 +29,28 @@ export async function insertReceivedIngestJob(
   );
 }
 
+/**
+ * The latest job of a base for this very source that has not ended badly, so
+ * the same file is not read and proposed again.
+ */
+export async function findStandingIngestJob(
+  db: PostgresQueryable,
+  input: { vaultId: string; sourceUri: string },
+): Promise<{ id: string; state: string } | null> {
+  const found = await db.query(
+    `
+      select id, state from ingest_jobs
+       where vault_id = $1 and source_uri = $2
+         and state not in ('FAILED', 'CANCELLED', 'QUARANTINED')
+       order by created_at desc
+       limit 1
+      `,
+    [input.vaultId, input.sourceUri],
+  );
+  const row = found.rows[0] as { id: string; state: string } | undefined;
+  return row ? { id: String(row.id), state: String(row.state) } : null;
+}
+
 /** Records the submission event of a received ingest job. */
 export async function insertIngestJobSubmittedEvent(
   client: PostgresQueryable,

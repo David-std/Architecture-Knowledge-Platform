@@ -2176,6 +2176,16 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/connections/self/sessions:
+    get:
+      tags: [Connections]
+      operationId: listOwnConnectionSessions
+      summary: Work sessions its person takes part in, which the connection can join
+      security:
+        - connectionAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/connections/token:
     post:
       tags: [Connections]
@@ -3131,12 +3141,20 @@ paths:
           required: false
           description: NO_PAID keeps every model stage of this source on providers that cost nothing per call.
           schema: { type: string, enum: [NO_PAID, STANDARD, QUALITY] }
+        - name: skipExisting
+          in: query
+          required: false
+          description: >-
+            With true, a file whose content is already in this vault is not
+            queued again. The answer is the job it has, with alreadyAdded.
+          schema: { type: string, enum: ["true", "false"] }
       requestBody:
         required: true
         content:
           application/octet-stream:
             schema: { type: string, format: binary }
       responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
         "202":
           description: Stored and queued
           content:

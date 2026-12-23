@@ -13,6 +13,7 @@ import {
   isAgentProcessAction,
   listConnectionBases,
   listConnections,
+  listWorkspaceSessionsForParticipant,
   readDeviceSignIn,
   readSpaceAgentLifetime,
   revokeConnection,
@@ -153,6 +154,10 @@ export function registerConnectionRoutes(
       userCode: code,
       /** Path of the console where the person writes the code. */
       verificationPath: "/conectar",
+      /** The whole address, when the operator says which one it is. */
+      verificationUrl: process.env.AKP_CONSOLE_URL
+        ? `${process.env.AKP_CONSOLE_URL.replace(/\/+$/u, "")}/conectar`
+        : null,
       expiresAt,
       intervalSeconds: POLL_SECONDS,
     });
@@ -201,6 +206,31 @@ export function registerConnectionRoutes(
         name: person.rows[0]?.display_name ?? null,
       },
       bases: await listConnectionBases(db, connection),
+    };
+  });
+
+  // The sessions its person takes part in: it can join them (sessionId).
+  app.get("/v1/connections/self/sessions", async (request, reply) => {
+    const connection = await connectionOf(request, reply);
+    if (!connection) return;
+    const bases = await listConnectionBases(db, connection);
+    const sessions = await listWorkspaceSessionsForParticipant(
+      db,
+      connection.userId,
+      [...new Set(bases.map(({ spaceId }) => spaceId))],
+      bases.map(({ id }) => id),
+    );
+    return {
+      sessions: sessions
+        .filter(({ state }) => state?.createdBy !== "connection")
+        .map(({ id, purpose, vaultId, spaceId, workStatus, role }) => ({
+          id,
+          purpose,
+          vaultId,
+          spaceId,
+          workStatus,
+          role,
+        })),
     };
   });
 
