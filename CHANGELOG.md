@@ -4,6 +4,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- Organizations, spaces and empty knowledge bases can be created from the Web console, and people join through an invitation link that works once and expires. Running an organization (`OWNER`, `ADMIN`) gives no access to what its spaces hold. Only an owner of an organization may start another, unless the operator sets `AKP_ORGANIZATION_CREATION=anyone`.
+  **Upgrade:** migration 126 makes whoever administers every space of an organization its owner. With several spaces and no such person, add one to `organization_memberships`.
+- Each knowledge base has its own folder in the managed repository. Two bases that wrote the same path, for example by ingesting the same file, used to write one file.
+  **Upgrade:** migration 125 leaves bases that already hold knowledge at the repository root; their files do not move. Two such bases may not write a path the other one holds (`PATH_OWNED_BY_ANOTHER_BASE`).
 - The Web console is available in Spanish and English. It starts in the language of the browser and remembers the one chosen with the globe at the top of the sidebar or at sign-in. Documents, proposals and names are shown as they were written.
 - Curation is a permission of its own, `knowledge:curate`, so the `CURATOR` role no longer equals `CONTRIBUTOR`. It covers triaging quality findings and asking for their follow-up, confirming a source's kinds and retiring a source. Curators, reviewers, architects and administrators hold it; `knowledge:review` implies it, so stored grants and tokens keep working. Approving, invalidating, verifying and recording contradictions still need `knowledge:review`. Confirming a source's kinds now also checks the role in the source's own knowledge base, not only in the space.
   **Upgrade:** migration 124 adds the permission to curators whose grant was the unmodified default. A contributor, or a token with only `source:write`, can no longer retire a source: give the person the `CURATOR` role, or add `knowledge:curate` to the token's scopes.

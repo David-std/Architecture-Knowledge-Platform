@@ -150,6 +150,66 @@ describe("organizations, spaces and people", () => {
     });
   });
 
+  it("publishes the same path in two bases without mixing them", async () => {
+    const second = await call(owner, "POST", `/v1/spaces/${spaceId}/bases`, {
+      name: `Decisiones ${run}`,
+    });
+    const path = `20-knowledge/rules/reintentos-${run}.md`;
+    const publish = async (vaultId: string, text: string) => {
+      const proposed = await call(owner, "POST", "/v1/proposals", {
+        spaceId,
+        vaultId,
+        summary: text,
+        changes: [
+          {
+            path,
+            content: [
+              "---",
+              `id: RULE-${run.toUpperCase()}`,
+              "type: rule",
+              "title: Reintentos",
+              "status: ACTIVE",
+              "knowledge_layer: rules",
+              "---",
+              "",
+              "# Reintentos",
+              "",
+              `${text} Se aplica a todas las entregas que un receptor no acepta.`,
+              "",
+            ].join("\n"),
+          },
+        ],
+      });
+      expect(proposed.status, JSON.stringify(proposed.body)).toBe(201);
+      const review = await call(
+        owner,
+        "GET",
+        `/v1/reviews/${proposed.body.reviewId}`,
+      );
+      const decided = await call(
+        owner,
+        "POST",
+        `/v1/reviews/${proposed.body.reviewId}/decision`,
+        { decision: "APPROVE", reason: "Comprobado" },
+      );
+      expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+      return review.body;
+    };
+    await publish(baseId, "Cinco intentos en la primera base.");
+    const other = await publish(
+      second.body.base.id,
+      "Tres intentos en la segunda base.",
+    );
+    // For the second base it is a new document, and its reader sees no trace
+    // of the first one's text or folder.
+    expect(other.impact_manifest.proposedChanges).toMatchObject([
+      { path, operation: "CREATE" },
+    ]);
+    expect(other.diff).toContain("Tres intentos");
+    expect(other.diff).toContain(`+++ b/${path}`);
+    expect(other.diff).not.toMatch(/Cinco intentos|bases\//u);
+  });
+
   it("brings in a new person through a link that works once", async () => {
     const token = await invite(owner, spaceId, "ana", { role: "CONTRIBUTOR" });
     const preview = await call(null, "POST", "/v1/invitations/preview", {
@@ -312,7 +372,7 @@ describe("organizations, spaces and people", () => {
     expect(accepted.status).toBe(200);
     // Without signing in again, she can already read the base.
     const vaults = await call(carla, "GET", "/v1/vaults");
-    expect(vaults.body.vaults).toHaveLength(1);
+    expect(vaults.body.vaults).toHaveLength(2);
   });
 
   it("does not hand a password-less account of another organization to a link", async () => {
@@ -335,6 +395,30 @@ describe("organizations, spaces and people", () => {
         })
       ).body.code,
     ).toBe("INVITATION_SIGN_IN_REQUIRED");
+  });
+
+  it("does not keep the link, even for a request that can be repeated", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/invitations",
+      headers: {
+        cookie: owner.cookie,
+        "x-csrf-token": owner.csrf,
+        "idempotency-key": `invitation-${run}`,
+      },
+      payload: { spaceId, email: mail("repeated") },
+    });
+    expect(response.statusCode).toBe(201);
+    const { token } = response.json();
+    const kept = await db.pool.query(
+      `select count(*)::int total from (
+         select to_jsonb(i)::text entry from idempotency_records i
+         union all select to_jsonb(a)::text from audit_events a
+         union all select to_jsonb(v)::text from invitations v
+       ) entries where position($1 in entry)>0`,
+      [token],
+    );
+    expect(kept.rows[0].total).toBe(0);
   });
 
   it("stops a link that was withdrawn, replaced or is out of date", async () => {

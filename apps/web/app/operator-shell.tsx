@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { parentForPath } from "../lib/navigation";
 import { Icon } from "./components/icons";
+import { WAITING } from "../lib/invitation";
 import { Sidebar, useNavData } from "./components/sidebar";
 
 export function OperatorShell({ children }: { children: React.ReactNode }) {
@@ -19,6 +20,12 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => dialogRef.current?.close(), [pathname]);
+
+  // Someone who had to sign in to accept an invitation goes back to it.
+  useEffect(() => {
+    if (pathname === "/" && window.sessionStorage.getItem(WAITING))
+      router.replace("/invitacion");
+  }, [pathname, router]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -36,7 +43,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
     return () => document.body.classList.remove("menu-open");
   }, [menuOpen]);
 
-  if (pathname === "/login")
+  if (pathname === "/login" || pathname === "/invitacion")
     return (
       <div className="shell-auth">
         <div id="main-content" tabIndex={-1}>

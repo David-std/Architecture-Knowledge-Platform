@@ -387,6 +387,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/organizations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/profile-activation.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -753,6 +758,11 @@
     },
     {
       "path": "apps/api/test/operator.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/organizations.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1537,6 +1547,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/spaces/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/spaces/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1548,6 +1563,16 @@
     },
     {
       "path": "apps/web/app/admin/team-policies/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/team/invite-actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/team/invite-form.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1623,6 +1648,11 @@
     },
     {
       "path": "apps/web/app/api/auth/session/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/invitation/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1923,6 +1953,16 @@
     },
     {
       "path": "apps/web/app/ingest/upload-panel.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/invitacion/accept.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/invitacion/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2317,6 +2357,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/invitation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/job-state.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2383,6 +2428,16 @@
     },
     {
       "path": "apps/web/lib/navigation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/organizations.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/organizations.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3693,6 +3748,16 @@
     },
     {
       "path": "db/migrations/124_curation_permission.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/125_base_folders.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/126_organizations_and_invitations.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -5492,6 +5557,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/git-store/test/base-folders.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/git-store/test/isolated-drafts.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -5917,6 +5987,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/organizations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/outbox.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5993,6 +6068,11 @@
     },
     {
       "path": "packages/postgres/src/transactions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/vault-managed-root.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

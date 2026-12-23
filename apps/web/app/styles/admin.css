@@ -1191,3 +1191,17 @@ pre.is-wrapped {
     align-content: center;
   }
 }
+.lead-card h2 + .actions {
+  margin-top: 16px;
+}
+.organization + .organization {
+  margin-top: 64px;
+}
+.invite-done {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.invite-done .copy-value code {
+  overflow-wrap: anywhere;
+}

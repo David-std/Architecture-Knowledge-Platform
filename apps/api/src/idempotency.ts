@@ -58,6 +58,8 @@ export function registerWriteIdempotency(
     // response in the generic idempotency journal would turn the journal into a
     // credential store, so this endpoint is deliberately excluded as well.
     if (/^\/v1\/sessions\/[^/]+\/agent-processes$/.test(requestPath)) return;
+    // The same for the link of an invitation, which is only in its answer.
+    if (requestPath === "/v1/invitations") return;
     const keyHeader = request.headers["idempotency-key"];
     const bodyKey =
       request.url.split("?")[0] === "/v1/ingest" &&

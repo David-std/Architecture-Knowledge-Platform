@@ -52,7 +52,7 @@ function current(pathname: string, href: string): "page" | "true" | undefined {
 export function useNavData(pathname: string): NavData | null {
   const [data, setData] = useState<NavData | null>(null);
   useEffect(() => {
-    if (pathname === "/login") return;
+    if (pathname === "/login" || pathname === "/invitacion") return;
     let active = true;
     const load = () =>
       fetch("/api/nav")

@@ -21,7 +21,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
           );
         }}
       >
-        <Icon name={state === "Copiado" ? "approved" : "copy"} size={14} />
+        <Icon name={state === t("Copiado") ? "approved" : "copy"} size={14} />
         <span className="visually-hidden" aria-live="polite">
           {state}
         </span>

@@ -1925,6 +1925,304 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SpaceModelRolesResponse" }
         "404": { description: Space not found or not readable }
+  /v1/organizations:
+    get:
+      tags: [Organizations]
+      operationId: listOrganizations
+      summary: Organizations of the signed-in person and the spaces of each
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Organizations]
+      operationId: createOrganization
+      summary: Start an organization; the caller becomes its owner
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/organizations/{organizationId}:
+    parameters:
+      - {
+          name: organizationId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [Organizations]
+      operationId: renameOrganization
+      summary: Change the name of an organization (owner or administrator)
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationNameInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/organizations/{organizationId}/members:
+    parameters:
+      - {
+          name: organizationId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Organizations]
+      operationId: listOrganizationMembers
+      summary: People of an organization (owner or administrator)
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/organizations/{organizationId}/members/{userId}:
+    parameters:
+      - {
+          name: organizationId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: userId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      tags: [Organizations]
+      operationId: setOrganizationMemberRole
+      summary: Decide who runs the organization (owner); it always keeps one owner
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationRoleInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Organizations]
+      operationId: removeOrganizationMember
+      summary: Take a person out of the organization and all its spaces; their agents are revoked
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/organizations/{organizationId}/spaces:
+    parameters:
+      - {
+          name: organizationId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [Organizations]
+      operationId: createSpace
+      summary: Create a space administered by the caller (owner or administrator)
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SpaceInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/spaces/{spaceId}/bases:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [Organizations]
+      operationId: createBase
+      summary: Create an empty knowledge base with a folder of its own
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BaseInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/spaces/{spaceId}/members/{userId}:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: userId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      tags: [Organizations]
+      operationId: setSpaceMemberRole
+      summary: Give a member exactly one role over the whole space
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SpaceRoleInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Organizations]
+      operationId: removeSpaceMember
+      summary: Take a person out of a space; their agents in it are revoked
+      x-akp-permission: admin
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/invitations:
+    get:
+      tags: [Organizations]
+      operationId: listInvitations
+      summary: Invitations to the spaces the caller administers
+      x-akp-permission: admin
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Organizations]
+      operationId: createInvitation
+      x-akp-idempotency-exempt: true
+      summary: Invite an e-mail to a space; the one-time token is only in this answer
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/invitations/{invitationId}:
+    parameters:
+      - {
+          name: invitationId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    delete:
+      tags: [Organizations]
+      operationId: revokeInvitation
+      summary: Withdraw an invitation nobody has accepted
+      x-akp-permission: admin
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/invitations/preview:
+    post:
+      tags: [Organizations]
+      operationId: previewInvitation
+      x-akp-idempotency-exempt: true
+      summary: What the holder of a link is invited to
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/invitations/accept:
+    post:
+      tags: [Organizations]
+      operationId: acceptInvitation
+      x-akp-idempotency-exempt: true
+      summary: Accept with a new account; refused when the e-mail already has one
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationAcceptance" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: The password does not meet the policy }
+  /v1/invitations/accept-signed-in:
+    post:
+      tags: [Organizations]
+      operationId: acceptInvitationSignedIn
+      summary: Accept as the person signed in to the Web console
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/spaces/{spaceId}/local-models:
     parameters:
       - {
@@ -6524,6 +6822,85 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    OrganizationNameInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+    OrganizationInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,47}$" }
+    OrganizationRoleInput:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { type: string, enum: [OWNER, ADMIN, MEMBER] }
+    SpaceRole:
+      type: string
+      enum: [VIEWER, CONTRIBUTOR, CURATOR, REVIEWER, ARCHITECT, ADMIN]
+    SpaceRoleInput:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/SpaceRole" }
+    SpaceInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,47}$" }
+        visibility:
+          { type: string, enum: [PRIVATE, TEAM, CENTRAL], default: TEAM }
+    BaseInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        key: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }
+        visibility:
+          { type: string, enum: [PRIVATE, TEAM, CENTRAL], default: TEAM }
+    InvitationInput:
+      type: object
+      additionalProperties: false
+      required: [spaceId, email]
+      properties:
+        spaceId: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 320 }
+        role: { $ref: "#/components/schemas/SpaceRole" }
+        bases:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [vaultId, role]
+            properties:
+              vaultId: { type: string, format: uuid }
+              role: { $ref: "#/components/schemas/SpaceRole" }
+        expiresInDays: { type: integer, minimum: 1, maximum: 30, default: 7 }
+    InvitationToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+    InvitationAcceptance:
+      type: object
+      additionalProperties: false
+      required: [token, displayName, password]
+      properties:
+        token: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        password: { type: string, minLength: 12, maxLength: 256 }
     GovernedAction:
       type: string
       enum:

@@ -68,7 +68,7 @@ export const navigation: readonly NavArea[] = localized(() => [
             label: t("Políticas del equipo"),
             icon: "policy",
           },
-          { href: "/admin/spaces", label: t("Espacios"), icon: "space" },
+          { href: "/admin/spaces", label: t("Organización"), icon: "space" },
         ],
       },
       {

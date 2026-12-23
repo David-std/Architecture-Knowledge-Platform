@@ -8,7 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 const InsideDrawer = createContext(false);
 
@@ -20,10 +20,15 @@ const InsideDrawer = createContext(false);
 export function Drawer({
   label,
   title = label,
+  icon = "record",
+  className = "drawer-open",
   children,
 }: {
   label: string;
   title?: string;
+  icon?: IconName;
+  /** A button of the page, when it opens a form and not technical data. */
+  className?: string;
   children: ReactNode;
 }) {
   const nested = useContext(InsideDrawer);
@@ -42,11 +47,11 @@ export function Drawer({
     <>
       <button
         type="button"
-        className="drawer-open"
+        className={className}
         aria-haspopup="dialog"
         onClick={() => dialogRef.current?.showModal()}
       >
-        <Icon name="record" />
+        <Icon name={icon} />
         {label}
       </button>
       <dialog

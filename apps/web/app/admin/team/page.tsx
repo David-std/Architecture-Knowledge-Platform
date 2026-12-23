@@ -1,3 +1,10 @@
+import { Drawer } from "../../components/drawer";
+import {
+  organizationResult,
+  type Organization,
+} from "../../../lib/organizations";
+import { revokeInvitation } from "./invite-actions";
+import { InviteForm } from "./invite-form";
 import { localized, t } from "../../../lib/i18n";
 import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
@@ -157,6 +164,17 @@ type FederationResponse = {
   boundary: string;
 };
 
+type Invitation = {
+  id: string;
+  spaceName: string;
+  email: string;
+  role: string;
+  bases: Array<{ name: string }>;
+  invitedBy: string | null;
+  expiresAt: string;
+  state: string;
+};
+
 const DESCRIPTION = () =>
   t(
     "Quién entra en cada base, qué puede hacer y qué agentes actúan en su nombre.",
@@ -227,7 +245,7 @@ function scopeText(scopes: Scope[]): string {
 export default async function TeamAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vaultId?: string; notice?: string }>;
+  searchParams: Promise<{ vaultId?: string; result?: string }>;
 }) {
   const query = await searchParams;
   const team = await akpOptional<TeamResponse>("/v1/operator/team");
@@ -252,7 +270,7 @@ export default async function TeamAdminPage({
 
   const selected =
     team.vaults.find((vault) => vault.id === query.vaultId) ?? team.vaults[0];
-  const [{ actor }, home, federation] = await Promise.all([
+  const [{ actor }, home, federation, invited, mine] = await Promise.all([
     akp<{ actor: { id: string } | null }>("/v1/auth/session"),
     selected ? akpOptional<WorkspaceHome>("/v1/operator/workspace-home") : null,
     selected
@@ -260,7 +278,26 @@ export default async function TeamAdminPage({
           `/v1/context-fabric/peers?spaceId=${encodeURIComponent(selected.space_id)}&vaultId=${encodeURIComponent(selected.id)}`,
         )
       : null,
+    akpOptional<{ invitations: Invitation[] }>("/v1/invitations"),
+    akp<{ organizations: Organization[] }>("/v1/organizations"),
   ]);
+  // Two organizations may each have a "Proyecto final".
+  const invitable = team.spaces.map((space) => {
+    const organization = mine.organizations.find(({ spaces }) =>
+      spaces.some(({ id }) => id === space.id),
+    );
+    return {
+      id: space.id,
+      name:
+        mine.organizations.length > 1 && organization
+          ? `${space.name} (${organization.name})`
+          : space.name,
+    };
+  });
+  const waiting = (invited?.invitations ?? []).filter(
+    (invitation) => invitation.state === "PENDING",
+  );
+  const result = organizationResult(query.result);
 
   async function revokeCredential(formData: FormData) {
     "use server";
@@ -465,18 +502,86 @@ export default async function TeamAdminPage({
           ) : null
         }
         actions={
-          <Link
-            className="button"
-            href={`/admin/team-policies${selected ? `?vaultId=${selected.id}` : ""}`}
-          >
-            {t("Qué pueden decidir los agentes")}
-          </Link>
+          <>
+            <Link
+              className="button"
+              href={`/admin/team-policies${selected ? `?vaultId=${selected.id}` : ""}`}
+            >
+              {t("Qué pueden decidir los agentes")}
+            </Link>
+            <Drawer
+              label={t("Invitar")}
+              title={t("Invitar a una persona")}
+              icon="add"
+              className="button button-primary"
+            >
+              <InviteForm spaces={invitable} bases={team.vaults} />
+            </Drawer>
+          </>
         }
       />
-      {query.notice ? (
-        <Notice role="status">
-          <p>{query.notice}</p>
+      {result ? (
+        <Notice
+          tone={result.tone}
+          role={result.tone === "ok" ? "status" : "alert"}
+        >
+          <p>{result.text}</p>
         </Notice>
+      ) : null}
+      {waiting.length ? (
+        <Section id="invitations" title={t("Invitaciones sin aceptar")}>
+          <table className="stack-table">
+            <thead>
+              <tr>
+                <th>{t("Correo")}</th>
+                <th>{t("Entrará en")}</th>
+                <th>{t("Rol")}</th>
+                <th>{t("Caduca")}</th>
+                <th>
+                  <span className="visually-hidden">{t("Acciones")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {waiting.map((invitation) => (
+                <tr key={invitation.id}>
+                  <td data-label={t("Correo")}>
+                    <strong>{invitation.email}</strong>
+                    {invitation.invitedBy ? (
+                      <span className="cell-support">
+                        {t`La invitó ${invitation.invitedBy}`}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td data-label={t("Entrará en")}>
+                    {[
+                      invitation.spaceName,
+                      ...invitation.bases.map(({ name }) => name),
+                    ].join(", ")}
+                  </td>
+                  <td data-label={t("Rol")}>{roleLabel(invitation.role)}</td>
+                  <td data-label={t("Caduca")}>
+                    {dateTimeLabel(invitation.expiresAt)}
+                  </td>
+                  <td className="is-action">
+                    <form action={revokeInvitation}>
+                      <input
+                        type="hidden"
+                        name="invitationId"
+                        value={invitation.id}
+                      />
+                      <ConfirmSubmit
+                        label={t("Anular")}
+                        question={t`¿Anular la invitación de ${invitation.email}? El enlace dejará de servir.`}
+                        confirmLabel={t("Sí, anular")}
+                      />
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
       ) : null}
 
       {selected ? (
