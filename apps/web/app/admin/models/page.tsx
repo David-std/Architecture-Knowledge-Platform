@@ -99,8 +99,6 @@ export default async function ModelsPage({
           ))}
         </div>
       )}
-
-      <footer className="page-reference"></footer>
     </main>
   );
 }

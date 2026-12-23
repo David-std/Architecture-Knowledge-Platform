@@ -1,3 +1,4 @@
+import { Flow } from "../../components/flow";
 import { Field } from "../../components/field";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
@@ -180,6 +181,20 @@ export default async function TicketWriteBackPage({
         </>
       ) : (
         <>
+          <Flow
+            label="Qué recorre una escritura"
+            steps={[
+              { icon: "agent", name: "Un agente la pide" },
+              { icon: "policy", name: "La política decide" },
+              {
+                icon: "review",
+                name: "Una persona aprueba",
+                note: pending.length ? `${pending.length} esperan` : null,
+                stopped: pending.length > 0,
+              },
+              { icon: "ticket", name: "AKP la escribe" },
+            ]}
+          />
           <div className="columns">
             <div>
               <Section id="ticket-pending" title="Pendientes de aprobación">
@@ -192,10 +207,7 @@ export default async function TicketWriteBackPage({
                     />
                   ))
                 ) : (
-                  <Empty>
-                    No hay nada que aprobar. Cuando la política pida aprobación,
-                    la petición aparecerá aquí con el texto que se escribiría.
-                  </Empty>
+                  <Empty>No hay nada que aprobar.</Empty>
                 )}
               </Section>
               <Section id="ticket-history" title="Historial">

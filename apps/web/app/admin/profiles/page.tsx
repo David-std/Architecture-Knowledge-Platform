@@ -1,3 +1,4 @@
+import { documentTypeLabel, relationLabel } from "../../../lib/knowledge-words";
 import { akp } from "../../../lib/api";
 import { dateTimeLabel } from "../../../lib/labels";
 import {
@@ -41,12 +42,24 @@ type ProfilesResponse = {
     version: string;
     profileHash: string;
     status: string;
+    kinds?: string[];
+    relations?: string[];
   };
   revisions: ProfileRevision[];
 };
 
 const DESCRIPTION =
   "Un perfil define qué tipos de conocimiento admite una base y cómo se revisan. Aquí se consulta; esta página no lo cambia.";
+
+const KIND_MEANING: Readonly<Record<string, string>> = {
+  claim: "Algo que se da por cierto y necesita respaldo",
+  decision: "Lo que se eligió y por qué",
+  rule: "Lo que hay que cumplir",
+  workflow: "Los pasos para hacer algo",
+  concept: "Qué significa un término",
+  example: "Un caso que ilustra",
+  counterexample: "Un caso que no se debe imitar",
+};
 
 /** What is still needed before a revision takes effect. */
 function nextStep(revision: ProfileRevision): string | null {
@@ -107,60 +120,74 @@ export default async function ProfilesPage({
         }
       />
 
-      <Section id="profile-active" title="Configuración en uso">
-        <div className="setting">
-          <div>
-            <h3>Perfil de la base</h3>
-            <p>
-              {builtIn
-                ? "La base no tiene un perfil propio, así que usa el que trae AKP para bases existentes."
-                : "Se aplica a todo lo que se procesa y revisa en esta base."}
-            </p>
-          </div>
-          <div>
-            <p className="setting-value">
-              <strong>
-                {builtIn
-                  ? "Perfil incluido en AKP"
-                  : `${active.profileId}, versión ${active.version}`}
-              </strong>
-              <Status tone="ok">En uso</Status>
-            </p>
-            <TechDetails
-              items={[
-                ["Perfil", active.profileId],
-                ["Versión", active.version],
-                ["Origen", active.source],
-                ["Estado", active.status],
-                ["Huella", active.profileHash],
-                ["Revisión", active.revisionId],
-                ["Clave de la base", selected.vault_key],
-              ]}
-            />
-          </div>
+      <section className="lead-card" aria-labelledby="profile-active">
+        <div>
+          <Status tone="ok">En uso</Status>
+          <h2 id="profile-active">
+            {builtIn
+              ? "Perfil incluido en AKP"
+              : `${active.profileId}, versión ${active.version}`}
+          </h2>
+          <p>
+            {builtIn
+              ? "La base no tiene uno propio."
+              : "Se aplica a todo lo que se procesa y revisa en esta base."}
+          </p>
+          <TechDetails
+            items={[
+              ["Perfil", active.profileId],
+              ["Versión", active.version],
+              ["Origen", active.source],
+              ["Estado", active.status],
+              ["Huella", active.profileHash],
+              ["Revisión", active.revisionId],
+              ["Clave de la base", selected.vault_key],
+            ]}
+          />
         </div>
-        <div className="setting">
+        <dl className="figures">
           <div>
-            <h3>Versiones propias</h3>
-            <p>
-              Antes de activar una versión se ensaya, para saber a qué
-              documentos afecta. Desde aquí no se puede activar.
-            </p>
+            <dt>Tipos de conocimiento</dt>
+            <dd>{active.kinds?.length ?? "—"}</dd>
           </div>
           <div>
-            <p className="setting-value">
-              <strong>
-                {revisions.length
-                  ? `${revisions.length} ${revisions.length === 1 ? "guardada" : "guardadas"}`
-                  : "Ninguna guardada"}
-              </strong>
-              {pending.length ? (
-                <Status tone="attention">{pending.length} sin activar</Status>
-              ) : null}
-            </p>
+            <dt>Relaciones</dt>
+            <dd>{active.relations?.length ?? "—"}</dd>
           </div>
-        </div>
-      </Section>
+          <div>
+            <dt>Versiones propias</dt>
+            <dd>{revisions.length}</dd>
+          </div>
+          {pending.length ? (
+            <div>
+              <dt>Sin activar</dt>
+              <dd>{pending.length}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </section>
+
+      {active.kinds?.length ? (
+        <Section id="profile-kinds" title="Qué se puede guardar">
+          <ul className="tiles">
+            {active.kinds.map((kind) => (
+              <li key={kind}>
+                <strong>{documentTypeLabel(kind)}</strong>
+                <small>{KIND_MEANING[kind] ?? kind}</small>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+      {active.relations?.length ? (
+        <Section id="profile-relations" title="Cómo se puede relacionar">
+          <ul className="chips">
+            {active.relations.map((relation) => (
+              <li key={relation}>{relationLabel(relation)}</li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
 
       {revisions.length ? (
         <Section id="profile-history" title="Historial de versiones">

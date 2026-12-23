@@ -1,3 +1,6 @@
+import { documentTypeLabel } from "../../lib/knowledge-words";
+import { SearchScene } from "../components/searching";
+import Form from "next/form";
 import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
@@ -396,22 +399,33 @@ export default async function SearchPage({
     ),
   ];
   const reasoning = packet?.retrievalConfiguration?.reasoning;
+  const topics =
+    !query && selected
+      ? ((
+          await akpOptional<{
+            documents: Array<{ id: string; title: string; type?: string }>;
+          }>(`/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=8`)
+        )?.documents ?? [])
+      : [];
 
   return (
     <main>
       <PageHeader
         title="Buscar"
-        description={
-          query ? null : (
-            <>
-              Encuentra documentos y pasajes a los que tienes acceso. Para una
-              respuesta redactada con citas, usa{" "}
-              <Link href="/ask">Preguntar</Link>.
-            </>
-          )
+        help={
+          <>
+            Encuentra documentos y pasajes a los que tienes acceso. Para una
+            respuesta redactada con citas, usa{" "}
+            <Link href="/ask">Preguntar</Link>.
+          </>
         }
       />
-      <form className="search-form">
+      <Form
+        className="search-form"
+        action="/search"
+        // The address decides what the fields show.
+        key={JSON.stringify(params)}
+      >
         <div className="search-line">
           <label className="visually-hidden" htmlFor="search-q">
             Qué buscas
@@ -470,7 +484,28 @@ export default async function SearchPage({
             max={new Date().toISOString().slice(0, 10)}
           />
         </div>
-      </form>
+        <SearchScene resting={!query}>
+          {topics.length ? (
+            <section className="topics is-wide" aria-labelledby="search-topics">
+              <h2 id="search-topics">Hay conocimiento sobre</h2>
+              <ul>
+                {topics.map(({ id, title, type }) => (
+                  <li key={id}>
+                    <Link
+                      href={`/search?vaultId=${encodeURIComponent(selected!.id)}&q=${encodeURIComponent(title)}`}
+                    >
+                      <strong>{title}</strong>
+                      <small>
+                        {type ? documentTypeLabel(type) : "Documento"}
+                      </small>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </SearchScene>
+      </Form>
 
       {query && !selected ? (
         <Notice tone="attention" role="alert">

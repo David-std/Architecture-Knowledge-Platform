@@ -1747,6 +1747,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/flow.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/help.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1768,6 +1773,11 @@
     },
     {
       "path": "apps/web/app/components/raw-data.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/searching.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2438,6 +2448,16 @@
     },
     {
       "path": "apps/web/lib/settings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/shelf.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/shelf.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

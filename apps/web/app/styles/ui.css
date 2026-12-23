@@ -1473,3 +1473,75 @@ button.drawer-open.drawer-open {
     display: none;
   }
 }
+
+.page-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  min-height: 60vh;
+}
+
+/* Motion that says where something comes from, short and once. The mark's
+   faces go on only while a page is arriving. */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] {
+    animation: from-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .drawer[open]::backdrop,
+  .help-bubble:popover-open {
+    animation: appear 0.16s ease-out;
+  }
+  .calendar,
+  .known-list,
+  .notice[role="alert"],
+  .notice[role="status"] {
+    animation: settle 0.2s ease-out;
+  }
+  .page-loading path {
+    animation: face 1.5s ease-in-out infinite;
+  }
+  .page-loading path:nth-child(1) {
+    --from: 0 -5px;
+  }
+  .page-loading path:nth-child(2) {
+    --from: -5px 3px;
+    animation-delay: 0.12s;
+  }
+  .page-loading path:nth-child(3) {
+    --from: 5px 3px;
+    animation-delay: 0.24s;
+  }
+}
+.page-loading svg {
+  overflow: visible;
+}
+@keyframes from-right {
+  from {
+    translate: 40px 0;
+    opacity: 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes settle {
+  from {
+    translate: 0 -4px;
+    opacity: 0;
+  }
+}
+@keyframes face {
+  0%,
+  100% {
+    translate: var(--from);
+    opacity: 0.35;
+  }
+  40%,
+  70% {
+    translate: 0 0;
+    opacity: 1;
+  }
+}

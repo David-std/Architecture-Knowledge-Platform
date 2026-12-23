@@ -11,6 +11,8 @@ const DEFAULTS = {
   reviewedOnly: true,
   /** Uploaded files are read by models on this server only. */
   localModelsOnly: false,
+  /** Drawings that move on their own. */
+  animations: true,
 } as const;
 
 export type Preference = keyof typeof DEFAULTS;

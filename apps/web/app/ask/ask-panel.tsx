@@ -1,5 +1,6 @@
 "use client";
 
+import { Searching } from "../components/searching";
 import { documentTypeLabel } from "../../lib/knowledge-words";
 import { Help } from "../components/help";
 import { readableExcerpt } from "../search/search-result";
@@ -149,10 +150,9 @@ export function AskPanel({
         aria-busy={pending}
       >
         {pending ? (
-          <p className="answer-progress">
-            Buscando en {asked?.vaultName} y redactando la respuesta. Han pasado{" "}
-            {elapsed} s.
-          </p>
+          <Searching
+            busy={`Leyendo ${asked?.vaultName ?? "la base"} y redactando la respuesta… ${elapsed} s`}
+          />
         ) : null}
         {result && asked ? (
           <>

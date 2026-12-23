@@ -1,11 +1,17 @@
+import { Icon } from "../../components/icons";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
-import { codeLabel, dateTimeLabel } from "../../../lib/labels";
-import { Empty, PageHeader, Section, TechDetails } from "../../components/ui";
+import { codeLabel, timeAgo } from "../../../lib/labels";
+import {
+  Empty,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
 import { NO_BASES } from "../base-switcher";
 import { Facts } from "../../components/ui";
-import { ItemRow } from "../item-row";
 
 type Vault = {
   id: string;
@@ -63,65 +69,56 @@ export default async function SpacesPage() {
             }
           >
             {vaults.length ? (
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th>Base de conocimiento</th>
-                    <th>Visibilidad</th>
-                    <th>Última importación</th>
-                    <th className="is-number">Con acceso propio</th>
-                    <th>
-                      <span className="visually-hidden">Acciones</span>
-                    </th>
-                  </tr>
-                </thead>
+              <ul className="base-cards">
                 {vaults.map((vault) => (
-                  <ItemRow
-                    key={vault.id}
-                    name={vault.name}
-                    toggle="Detalle"
-                    columns={5}
-                    cells={
-                      <>
-                        <td className="item-name">
-                          <strong>
-                            <Link href={`/knowledge-bases/${vault.id}`}>
-                              {vault.name}
-                            </Link>
-                          </strong>
-                          {vault.enabled === false ? (
-                            <small>Desactivada</small>
-                          ) : null}
-                        </td>
-                        <td data-label="Visibilidad">
-                          {codeLabel(vault.visibility)}
-                        </td>
-                        <td data-label="Importada">
-                          {vault.last_imported_at
-                            ? dateTimeLabel(vault.last_imported_at)
-                            : "No consta"}
-                        </td>
-                        <td data-label="Personas" className="is-number">
-                          {team?.vaultMemberships
-                            ? people(vault.id)
-                            : "Sin permiso"}
-                        </td>
-                      </>
-                    }
-                    action={
-                      <Link
-                        className="button"
-                        href={`/admin/team?vaultId=${vault.id}`}
-                      >
-                        Ver personas
-                        <span className="visually-hidden">
-                          {" "}
-                          de {vault.name}
-                        </span>
+                  <li key={vault.id}>
+                    <div className="base-card-head">
+                      <h3>
+                        <Link href={`/knowledge-bases/${vault.id}`}>
+                          {vault.name}
+                        </Link>
+                      </h3>
+                      <Status tone={vault.enabled === false ? "quiet" : "ok"}>
+                        {vault.enabled === false ? "Desactivada" : "Activa"}
+                      </Status>
+                    </div>
+                    <dl className="figures">
+                      <div>
+                        <dt>Personas</dt>
+                        <dd>
+                          {team?.vaultMemberships ? people(vault.id) : "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Quién la ve</dt>
+                        <dd>{codeLabel(vault.visibility)}</dd>
+                      </div>
+                      {vault.last_imported_at ? (
+                        <div>
+                          <dt>Importada</dt>
+                          <dd>{timeAgo(vault.last_imported_at)}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                    <nav aria-label={`Administrar ${vault.name}`}>
+                      <Link href={`/admin/team?vaultId=${vault.id}`}>
+                        <Icon name="people" size={16} />
+                        Personas
                       </Link>
-                    }
-                  >
-                    <Facts
+                      <Link href={`/admin/team-policies?vaultId=${vault.id}`}>
+                        <Icon name="policy" size={16} />
+                        Políticas
+                      </Link>
+                      <Link href={`/knowledge-bases/${vault.id}?tab=settings`}>
+                        <Icon name="settings" size={16} />
+                        Configuración
+                      </Link>
+                      <Link href={`/admin/profiles?vaultId=${vault.id}`}>
+                        <Icon name="profile" size={16} />
+                        Perfil
+                      </Link>
+                    </nav>
+                    <TechDetails
                       items={[
                         ["Clave", vault.vault_key],
                         ["Identificador", vault.id],
@@ -131,9 +128,9 @@ export default async function SpacesPage() {
                         ["Nombre corto del espacio", space?.slug],
                       ]}
                     />
-                  </ItemRow>
+                  </li>
                 ))}
-              </table>
+              </ul>
             ) : (
               <Empty>Este espacio no tiene bases que puedas ver.</Empty>
             )}

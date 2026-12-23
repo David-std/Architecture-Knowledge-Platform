@@ -1,3 +1,4 @@
+import { Flow } from "../../components/flow";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
 import { connectorState, retryText } from "../../../lib/connectors";
@@ -176,6 +177,29 @@ function ConnectorView({
   const retry = retryText(connector);
   return (
     <section className="connector" aria-labelledby="connector-title">
+      <Flow
+        label="Por dónde llegan los cambios"
+        steps={[
+          {
+            icon: "connector",
+            name: connector.source_system,
+            note: "Donde cambian las cosas",
+          },
+          {
+            icon: "processing",
+            name: "Conector",
+            note: connector.pending_events
+              ? `${connector.pending_events} sin aplicar`
+              : "Al día",
+            stopped: state.tone !== "ok",
+          },
+          {
+            icon: "base",
+            name: "AKP",
+            note: `${connector.active_objects} ${connector.active_objects === 1 ? "elemento" : "elementos"}`,
+          },
+        ]}
+      />
       <div className="connector-main">
         <Status tone={state.tone}>{state.label}</Status>
         <h2 id="connector-title">{connector.connector_key}</h2>

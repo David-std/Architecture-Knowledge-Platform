@@ -87,6 +87,14 @@ async function authorizeProfileAdmin(
   }
 }
 
+/** What a profile admits, by name: enough to tell a person what it is for. */
+const profileContents = (
+  profile: ReturnType<typeof canonicalProfile>["profile"],
+) => ({
+  kinds: Object.keys(profile.knowledgeKinds),
+  relations: Object.keys(profile.relationTypes),
+});
+
 async function effectiveProfile(
   db: Postgres,
   spaceId: string,
@@ -101,6 +109,7 @@ async function effectiveProfile(
       version: binding.revision.version,
       profileHash: binding.revision.profileHash,
       status: binding.revision.status,
+      ...profileContents(canonicalProfile(binding.revision.profile).profile),
     };
   }
   const fallback = canonicalProfile(DEFAULT_KNOWLEDGE_PROFILE_V1);
@@ -111,6 +120,7 @@ async function effectiveProfile(
     version: fallback.profile.version,
     profileHash: fallback.profileHash,
     status: "ACTIVE" as const,
+    ...profileContents(fallback.profile),
   };
 }
 

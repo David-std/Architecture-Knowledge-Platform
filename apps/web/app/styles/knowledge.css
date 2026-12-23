@@ -188,10 +188,6 @@ main:has(> .answer-result > h2) > .page-head p {
   font-weight: 600;
   letter-spacing: -0.016em;
 }
-.answer-progress {
-  margin: var(--space-5) 0;
-  color: var(--text-secondary);
-}
 .ask-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -1500,6 +1496,7 @@ td.is-action {
   padding: 0;
   list-style: none;
 }
+.topics a,
 .topics button {
   display: grid;
   gap: 4px;
@@ -1515,6 +1512,7 @@ td.is-action {
   background: var(--surface);
   text-align: left;
 }
+.topics a:hover,
 .topics button:hover {
   border-color: var(--border-strong);
 }
@@ -1546,4 +1544,154 @@ td.is-action {
 .start li div {
   display: grid;
   gap: 6px;
+}
+.topics a {
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.topics.is-wide {
+  width: 100%;
+  max-width: none;
+  margin-top: 24px;
+}
+
+/* A lens along the shelves. Both layers hold the same books; the lit one only
+   shows inside the lens, which moves by two values shared with its rim. */
+@property --lens-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 34%;
+}
+@property --lens-y {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 46%;
+}
+.searching {
+  position: relative;
+  margin-top: 20px;
+}
+.searching-scene {
+  position: relative;
+  height: clamp(220px, 40vh, 430px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  animation: lens-path 34s ease-in-out infinite;
+}
+.is-busy .searching-scene {
+  height: clamp(180px, 28vh, 280px);
+  animation-duration: 9s;
+}
+.is-still .searching-scene {
+  animation-play-state: paused;
+}
+.searching-scene > div {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+.searching-scene > .searching-lit {
+  mask-image: radial-gradient(
+    circle 82px at var(--lens-x) var(--lens-y),
+    #000 98%,
+    transparent
+  );
+}
+.searching-lens {
+  position: absolute;
+  top: var(--lens-y);
+  left: var(--lens-x);
+  width: 172px;
+  height: 172px;
+  border: 7px solid var(--primary);
+  border-radius: 50%;
+  box-shadow:
+    0 14px 30px -8px rgba(35, 31, 27, 0.45),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  translate: -50% -50%;
+}
+.searching-lens::after {
+  position: absolute;
+  top: 92%;
+  left: 80%;
+  width: 20px;
+  height: 84px;
+  border-radius: 5px 5px 10px 10px;
+  background: linear-gradient(var(--primary) 16%, var(--accent) 16%);
+  content: "";
+  rotate: -42deg;
+  transform-origin: top center;
+}
+@keyframes lens-path {
+  0%,
+  100% {
+    --lens-x: 12%;
+    --lens-y: 34%;
+  }
+  12%,
+  16% {
+    --lens-x: 27%;
+    --lens-y: 62%;
+  }
+  30%,
+  34% {
+    --lens-x: 44%;
+    --lens-y: 28%;
+  }
+  48%,
+  52% {
+    --lens-x: 61%;
+    --lens-y: 66%;
+  }
+  66%,
+  70% {
+    --lens-x: 86%;
+    --lens-y: 36%;
+  }
+  84%,
+  88% {
+    --lens-x: 48%;
+    --lens-y: 52%;
+  }
+}
+.searching-text {
+  margin: 14px 0 0;
+  color: var(--text-secondary);
+}
+.searching-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+@media (max-width: 640px) {
+  .searching-scene {
+    height: 200px;
+  }
+  .searching-lens {
+    width: 122px;
+    height: 122px;
+  }
+  .searching-scene > .searching-lit {
+    mask-image: radial-gradient(
+      circle 57px at var(--lens-x) var(--lens-y),
+      #000 98%,
+      transparent
+    );
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searching-scene {
+    animation: none;
+  }
+  .searching-toggle {
+    display: none;
+  }
 }
