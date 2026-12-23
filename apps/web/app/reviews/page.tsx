@@ -8,7 +8,7 @@ import {
   type Tone,
 } from "../components/ui";
 import { akp } from "../../lib/api";
-import { codeLabel, timeAgo } from "../../lib/labels";
+import { codeLabel, dateTimeLabel, timeAgo } from "../../lib/labels";
 import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
 import { describeReview } from "../../lib/review-title";
 import { ProposalExcerpt } from "./excerpt";
@@ -36,14 +36,15 @@ function State({ status }: { status: string }) {
   return <Status tone={TONES[status] ?? "quiet"}>{codeLabel(status)}</Status>;
 }
 
-/** How many proposals show their text; the rest are listed by name. */
-const SHEETS = 6;
-const DECIDED = 12;
+/** How many of each group the summary shows; the group's own view has all. */
+const SUMMARY = { pendientes: 3, devueltas: 3, procesadas: 5 };
+/** How many proposals of a full list bring their text with them. */
+const SHEETS = 12;
 /** Originals without pages to draw: their text is shown instead. */
 const PLAIN_TEXT = /\.(?:md|markdown|txt|html?|json|csv|ya?ml)\b/iu;
 
 /** A proposal that waits: what it says first, then who and since when. */
-function Sheet({ review, preview }: { review: ReviewRow; preview: boolean }) {
+function Sheet({ review }: { review: ReviewRow }) {
   const about = describeReview(review);
   const when = review.updated_at ?? review.created_at;
   const sourceId = review.impact_manifest.sourceId;
@@ -51,15 +52,13 @@ function Sheet({ review, preview }: { review: ReviewRow; preview: boolean }) {
   return (
     <li>
       <Link href={`/reviews/${review.id}`}>
-        {preview ? (
-          <span className="sheet-view" aria-hidden="true">
-            {typeof sourceId === "string" && !PLAIN_TEXT.test(about.title) ? (
-              <PageImage sourceId={sourceId}>{text}</PageImage>
-            ) : (
-              text
-            )}
-          </span>
-        ) : null}
+        <span className="sheet-view" aria-hidden="true">
+          {typeof sourceId === "string" && !PLAIN_TEXT.test(about.title) ? (
+            <PageImage sourceId={sourceId}>{text}</PageImage>
+          ) : (
+            text
+          )}
+        </span>
         <span className="sheet-text">
           <strong>{about.title}</strong>
           <span>
@@ -75,54 +74,114 @@ function Sheet({ review, preview }: { review: ReviewRow; preview: boolean }) {
   );
 }
 
-function Decided({ reviews, all }: { reviews: ReviewRow[]; all: boolean }) {
-  const shown = all ? reviews : reviews.slice(0, DECIDED);
+/** A proposal with what is needed to know if it is the one to decide now. */
+function Detailed({
+  review,
+  preview,
+}: {
+  review: ReviewRow;
+  preview: boolean;
+}) {
+  const about = describeReview(review);
+  const sourceId = review.impact_manifest.sourceId;
   return (
-    <>
-      <table className="stack-table">
-        <thead>
-          <tr>
-            <th>Propuesta</th>
-            <th>Resultado</th>
-            <th>Motivo</th>
-            <th className="is-number">Decidida</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((review) => {
-            const about = describeReview(review);
-            const when =
-              review.decision_at ?? review.updated_at ?? review.created_at;
-            return (
-              <tr key={review.id}>
-                <td data-label="Propuesta">
-                  <Link className="cell-title" href={`/reviews/${review.id}`}>
-                    {about.title}
-                  </Link>
-                  <span className="cell-support">{about.kind}</span>
-                </td>
-                <td data-label="Resultado">
-                  <State status={review.status} />
-                </td>
-                <td data-label="Motivo" className="muted">
-                  {review.decision_reason ?? "—"}
-                </td>
-                <td className="is-number" data-label="Decidida">
-                  <time dateTime={when}>{timeAgo(when)}</time>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {shown.length < reviews.length ? (
-        <p>
-          <Link href="/reviews?grupo=procesadas">
-            Ver las {reviews.length} decididas
+    <li>
+      <div className="review-detail-text">
+        <h3>
+          <Link href={`/reviews/${review.id}`}>{about.title}</Link>
+        </h3>
+        {about.reason ? <p>{about.reason}</p> : null}
+        <dl className="split-facts">
+          <div>
+            <dt>Tipo</dt>
+            <dd>{about.kind}</dd>
+          </div>
+          <div>
+            <dt>Base</dt>
+            <dd>{review.vault_name ?? "Sin nombre disponible"}</dd>
+          </div>
+          <div>
+            <dt>Propuesta de</dt>
+            <dd>{review.author_name ?? "Sin nombre disponible"}</dd>
+          </div>
+          <div>
+            <dt>Espera desde</dt>
+            <dd>{timeAgo(review.created_at)}</dd>
+          </div>
+        </dl>
+        {preview ? <ProposalExcerpt reviewId={review.id} limit={8} /> : null}
+        <span className="actions">
+          <Link className="button-primary" href={`/reviews/${review.id}`}>
+            Abrir y decidir
           </Link>
-        </p>
+          {typeof sourceId === "string" ? (
+            <Link className="button" href={`/sources/${sourceId}`}>
+              Leer el original
+            </Link>
+          ) : null}
+        </span>
+      </div>
+      {preview &&
+      typeof sourceId === "string" &&
+      !PLAIN_TEXT.test(about.title) ? (
+        <PageImage sourceId={sourceId} />
       ) : null}
-    </>
+    </li>
+  );
+}
+
+function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
+  return (
+    <table className="stack-table">
+      <thead>
+        <tr>
+          <th>Propuesta</th>
+          <th>Resultado</th>
+          <th>Motivo</th>
+          {full ? (
+            <>
+              <th>Base</th>
+              <th>Propuesta de</th>
+            </>
+          ) : null}
+          <th className="is-number">Decidida</th>
+        </tr>
+      </thead>
+      <tbody>
+        {reviews.map((review) => {
+          const about = describeReview(review);
+          const when =
+            review.decision_at ?? review.updated_at ?? review.created_at;
+          return (
+            <tr key={review.id}>
+              <td data-label="Propuesta">
+                <Link className="cell-title" href={`/reviews/${review.id}`}>
+                  {about.title}
+                </Link>
+                <span className="cell-support">{about.kind}</span>
+              </td>
+              <td data-label="Resultado">
+                <State status={review.status} />
+              </td>
+              <td data-label="Motivo" className="muted">
+                {review.decision_reason ?? "—"}
+              </td>
+              {full ? (
+                <>
+                  <td data-label="Base">{review.vault_name ?? "—"}</td>
+                  <td data-label="Propuesta de">{review.author_name ?? "—"}</td>
+                </>
+              ) : null}
+              <td className="is-number" data-label="Decidida">
+                <time dateTime={when}>
+                  {full ? dateTimeLabel(when) : timeAgo(when)}
+                </time>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -164,7 +223,7 @@ export default async function ReviewsPage({
           <>
             {only ? (
               <Link className="button" href="/reviews">
-                Ver todas
+                Ver el resumen
               </Link>
             ) : null}
             <Link className="button" href="/author">
@@ -173,37 +232,60 @@ export default async function ReviewsPage({
           </>
         }
       />
-      {groups.map((group) => (
-        <section
-          key={group.id}
-          className="review-group"
-          aria-labelledby={group.id}
-        >
-          <h2 id={group.id}>
-            {group.id === "pendientes" ? "Esperan tu decisión" : group.title}{" "}
-            <span className="count">{group.items.length}</span>
-          </h2>
-          {!group.items.length ? (
-            <Empty>
-              {group.id === "pendientes"
-                ? "No hay nada por decidir."
-                : "No hay propuestas en este grupo."}
-            </Empty>
-          ) : group.id === "pendientes" ? (
-            <ul className="sheets">
-              {group.items.map((review, index) => (
-                <Sheet
-                  key={review.id}
-                  review={review}
-                  preview={index < SHEETS}
-                />
-              ))}
-            </ul>
-          ) : (
-            <Decided reviews={group.items} all={Boolean(only)} />
-          )}
-        </section>
-      ))}
+      {groups.map((group) => {
+        const shown = only
+          ? group.items
+          : group.items.slice(0, SUMMARY[group.id]);
+        return (
+          <section
+            key={group.id}
+            className="review-group"
+            aria-labelledby={group.id}
+          >
+            <div className="review-group-head">
+              <h2 id={group.id}>
+                {group.id === "pendientes"
+                  ? "Esperan tu decisión"
+                  : group.title}{" "}
+                <span className="count">{group.items.length}</span>
+              </h2>
+              {!only && group.items.length ? (
+                <Link
+                  href={`/reviews?grupo=${group.id}`}
+                  aria-label={`Ver todas con detalle: ${group.title}`}
+                >
+                  Ver todas con detalle
+                </Link>
+              ) : null}
+            </div>
+            {!shown.length ? (
+              <Empty>
+                {group.id === "pendientes"
+                  ? "No hay nada por decidir."
+                  : "No hay propuestas en este grupo."}
+              </Empty>
+            ) : group.id !== "pendientes" ? (
+              <Decided reviews={shown} full={Boolean(only)} />
+            ) : only ? (
+              <ul className="review-details">
+                {shown.map((review, index) => (
+                  <Detailed
+                    key={review.id}
+                    review={review}
+                    preview={index < SHEETS}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <ul className="sheets">
+                {shown.map((review) => (
+                  <Sheet key={review.id} review={review} />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </main>
   );
 }

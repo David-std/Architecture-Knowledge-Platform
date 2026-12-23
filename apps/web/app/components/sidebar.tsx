@@ -4,7 +4,7 @@ import { artworkUrl, lightAt } from "../../lib/artwork";
 import { Brand } from "./brand";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { timeAgo } from "../../lib/labels";
 import { areaForPath, navigation, parentForPath } from "../../lib/navigation";
 import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
@@ -29,6 +29,7 @@ type NavData = {
     kind: string;
     sourceId: string | null;
   } | null;
+  sessions: Array<{ id: string; purpose: string }>;
   session: {
     id: string;
     purpose: string;
@@ -40,6 +41,8 @@ type NavData = {
 
 function current(pathname: string, href: string): "page" | "true" | undefined {
   if (pathname === href) return "page";
+  // Sessions have their own section, though they are reached from the start.
+  if (pathname.startsWith("/sessions/")) return undefined;
   return parentForPath(pathname)?.href === href ? "true" : undefined;
 }
 
@@ -242,22 +245,123 @@ function DayChart() {
 
 type Child = { href: string; label: string; count: number | null };
 
-/** The parts of a section, shown while the person is inside it. */
-function childrenOf(href: string, pathname: string, data: NavData | null) {
-  if (!data || !`${pathname}/`.startsWith(`${href}/`)) return [];
-  if (href === "/reviews")
-    return REVIEW_GROUPS.map(({ id, label }): Child => ({
-      href: `/reviews?grupo=${id}`,
-      label,
-      count: data.reviews[id],
-    })).filter((child) => child.count);
-  if (href === "/knowledge-bases")
-    return data.bases.map(({ id, name, documents }): Child => ({
-      href: `/knowledge-bases/${id}`,
-      label: name,
-      count: documents,
+type SectionLink =
+  (typeof navigation)[number]["groups"][number]["links"][number];
+
+/** Sessions have no list page: the section exists while there are any. */
+const SESSIONS: SectionLink = {
+  href: "/sessions",
+  label: "Sesiones de trabajo",
+  icon: "people",
+};
+
+/** The parts a section can be opened into; none if it is a single page. */
+function childrenOf(link: SectionLink, data: NavData | null): Child[] {
+  const all: Child = { href: link.href, label: "Todas", count: null };
+  if (link.parts)
+    return [all, ...link.parts.map((part) => ({ ...part, count: null }))];
+  if (link.href === "/reviews" && data)
+    return [
+      { ...all, label: "Resumen" },
+      ...REVIEW_GROUPS.filter(
+        // Sent back is the exception; the other two are always there.
+        ({ id }) => id !== "devueltas" || data.reviews[id],
+      ).map(({ id, label }) => ({
+        href: `/reviews?grupo=${id}`,
+        label,
+        count: data.reviews[id],
+      })),
+    ];
+  if (link.href === "/knowledge-bases" && data?.bases.length)
+    return [
+      all,
+      ...data.bases.map(({ id, name, documents }) => ({
+        href: `/knowledge-bases/${id}`,
+        label: name,
+        count: documents,
+      })),
+    ];
+  if (link === SESSIONS)
+    return (data?.sessions ?? []).map(({ id, purpose }) => ({
+      href: `/sessions/${id}`,
+      label: purpose,
+      count: null,
     }));
   return [];
+}
+
+/**
+ * A section with parts. Pressing it only shows or hides them; the page
+ * changes when one is chosen, and that one is what is marked. Closed, the
+ * section itself is marked while the person is somewhere inside.
+ */
+function Section({
+  link,
+  parts,
+  pathname,
+  waiting,
+}: {
+  link: SectionLink;
+  parts: Child[];
+  pathname: string;
+  /** Proposals to decide, said on the closed section. */
+  waiting: number;
+}) {
+  const id = useId();
+  const grupo = useSearchParams().get("grupo");
+  const here = grupo ? `${pathname}?grupo=${grupo}` : pathname;
+  // Its own page, one of them, or what hangs from one of them.
+  const chosen =
+    parts.find((part) => part.href === here) ??
+    parts.find((part) => current(pathname, part.href));
+  const inside = Boolean(chosen) || pathname.startsWith(`${link.href}/`);
+  // Arriving opens it and leaving closes it; in between the person decides.
+  const [state, setState] = useState({ inside, open: inside });
+  if (state.inside !== inside) setState({ inside, open: inside });
+  const { open } = state;
+  return (
+    <>
+      <button
+        type="button"
+        className="side-link side-section"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-current={inside && !(open && chosen) ? "true" : undefined}
+        onClick={() => setState({ inside, open: !open })}
+      >
+        <Icon name={link.icon} size={18} />
+        <span>{link.label}</span>
+        {!open && waiting ? (
+          <span className="side-count">
+            {waiting}
+            <span className="visually-hidden"> pendientes</span>
+          </span>
+        ) : null}
+        <Icon name="next" size={14} />
+      </button>
+      {open ? (
+        <ul id={id} className="side-tree" aria-label={link.label}>
+          {parts.map((part) => (
+            <li key={part.href}>
+              <Link
+                href={part.href}
+                aria-current={
+                  part !== chosen
+                    ? undefined
+                    : part.href === here
+                      ? "page"
+                      : "true"
+                }
+              >
+                <span>{part.label}</span>
+                {part.count === null ? null : <span>{part.count}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
 }
 
 function Thumbnail({ sourceId }: { sourceId: string | null }) {
@@ -345,8 +449,6 @@ export function Sidebar({
   const area = navigation.find(
     (item) => item.id === (admin ? "admin" : "daily"),
   )!;
-  const search = useSearchParams();
-  const grupo = search.get("grupo");
   return (
     <>
       <div className="side-top">
@@ -399,49 +501,33 @@ export function Sidebar({
           {area.groups.map((group, index) => (
             <div className="side-group" key={group.label ?? index}>
               {group.label ? <h2>{group.label}</h2> : null}
-              {group.links.map((link) => {
-                const parts = childrenOf(link.href, pathname, data);
-                const total =
-                  link.href === "/reviews" ? data?.reviews.pendientes : null;
-                return (
-                  <Fragment key={link.href}>
-                    <Link
-                      className="side-link"
-                      href={link.href}
-                      aria-current={current(pathname, link.href)}
-                    >
-                      <Icon name={link.icon} size={18} />
-                      <span>{link.label}</span>
-                      {total && !parts.length ? (
-                        <span className="side-count">
-                          {total}
-                          <span className="visually-hidden"> pendientes</span>
-                        </span>
-                      ) : null}
-                    </Link>
-                    {parts.length ? (
-                      <ul className="side-tree" aria-label={link.label}>
-                        {parts.map((part) => (
-                          <li key={part.href}>
-                            <Link
-                              href={part.href}
-                              aria-current={
-                                part.href === pathname ||
-                                (grupo && part.href.endsWith(`=${grupo}`))
-                                  ? "true"
-                                  : undefined
-                              }
-                            >
-                              <span>{part.label}</span>
-                              {part.count === null ? null : (
-                                <span>{part.count}</span>
-                              )}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </Fragment>
+              {(!admin && index === 0 && data?.sessions.length
+                ? [...group.links, SESSIONS]
+                : group.links
+              ).map((link) => {
+                const parts = childrenOf(link, data);
+                return parts.length ? (
+                  <Section
+                    key={link.href}
+                    link={link}
+                    parts={parts}
+                    pathname={pathname}
+                    waiting={
+                      link.href === "/reviews"
+                        ? (data?.reviews.pendientes ?? 0)
+                        : 0
+                    }
+                  />
+                ) : (
+                  <Link
+                    key={link.href}
+                    className="side-link"
+                    href={link.href}
+                    aria-current={current(pathname, link.href)}
+                  >
+                    <Icon name={link.icon} size={18} />
+                    <span>{link.label}</span>
+                  </Link>
                 );
               })}
             </div>

@@ -10,12 +10,23 @@ describe("operator navigation", () => {
   it("keeps all primary destinations reachable exactly once", () => {
     const routes = [
       ...navigation.flatMap((area) =>
-        area.groups.flatMap((group) => group.links.map((link) => link.href)),
+        area.groups.flatMap((group) =>
+          group.links.flatMap((link) => [
+            link.href,
+            ...(link.parts ?? []).map((part) => part.href),
+          ]),
+        ),
       ),
       ...shortcuts.map((link) => link.href),
     ];
     expect(new Set(routes).size).toBe(routes.length);
-    for (const route of ["/ingest", "/getting-started", "/ask", "/search"])
+    for (const route of [
+      "/ingest",
+      "/jobs",
+      "/getting-started",
+      "/ask",
+      "/search",
+    ])
       expect(routes).toContain(route);
     expect(routes).toContain("/admin/audit");
   });

@@ -1524,8 +1524,58 @@ td .cell-note,
 .review-group + .review-group {
   margin-top: 44px;
 }
-.review-group > h2 {
-  margin: 0 0 16px;
+.review-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  margin-bottom: 16px;
+}
+.review-group-head h2 {
+  margin: 0;
+}
+.review-group-head a {
+  font-size: 0.875rem;
+}
+/* Every proposal that waits, with its text and its original side by side. */
+.review-details {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-details > li {
+  display: grid;
+  gap: 28px;
+  align-items: start;
+  padding: 24px 26px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.review-detail-text {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.review-detail-text > * {
+  margin: 0;
+}
+.review-detail-text h3 {
+  font-size: 1.125rem;
+}
+.review-details .page-image {
+  overflow: hidden;
+  max-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+@media (min-width: 1100px) {
+  .review-details > li:has(.page-image) {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  }
 }
 .review-group .count {
   color: var(--text-muted);

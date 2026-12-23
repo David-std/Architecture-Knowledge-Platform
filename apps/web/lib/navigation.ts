@@ -1,6 +1,12 @@
 import type { IconName } from "../app/components/icons";
 
-type NavLink = { href: string; label: string; icon: IconName };
+type NavLink = {
+  href: string;
+  label: string;
+  icon: IconName;
+  /** Pages of the same matter, opened from it; its own page is the first. */
+  parts?: ReadonlyArray<{ href: string; label: string }>;
+};
 type NavArea = {
   id: "daily" | "admin";
   label: string;
@@ -33,10 +39,17 @@ export const navigation: readonly NavArea[] = [
             label: "Bases de conocimiento",
             icon: "base",
           },
-          { href: "/sources", label: "Fuentes", icon: "source" },
+          {
+            href: "/sources",
+            label: "Fuentes",
+            icon: "source",
+            parts: [
+              { href: "/ingest", label: "Añadir" },
+              { href: "/jobs", label: "Procesamiento" },
+            ],
+          },
           { href: "/graph", label: "Relaciones", icon: "relations" },
           { href: "/author", label: "Proponer", icon: "draft" },
-          { href: "/jobs", label: "Procesamiento", icon: "processing" },
         ],
       },
     ],
@@ -91,17 +104,26 @@ export const navigation: readonly NavArea[] = [
 export const shortcuts: readonly NavLink[] = [
   { href: "/ask", label: "Preguntar", icon: "ask" },
   { href: "/search", label: "Buscar", icon: "search" },
-  { href: "/ingest", label: "Añadir fuentes", icon: "add" },
   { href: "/getting-started", label: "Primeros pasos", icon: "help" },
 ];
 
 const links = [
   ...navigation.flatMap((area) =>
     area.groups.flatMap((group) =>
-      group.links.map((link) => ({ ...link, area: area.id })),
+      group.links.flatMap((link) =>
+        [link, ...(link.parts ?? [])].map(({ href, label }) => ({
+          href,
+          label,
+          area: area.id,
+        })),
+      ),
     ),
   ),
-  ...shortcuts.map((link) => ({ ...link, area: "daily" as const })),
+  ...shortcuts.map(({ href, label }) => ({
+    href,
+    label,
+    area: "daily" as const,
+  })),
 ];
 
 const within = (pathname: string, href: string) =>

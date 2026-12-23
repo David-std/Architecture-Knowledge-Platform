@@ -97,6 +97,11 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
         id="mobile-navigation"
         className="shell-dialog"
         aria-label="Navegación"
+        // Choosing closes it, also when only the part of a page changes.
+        onClick={(event) => {
+          if ((event.target as Element).closest("a"))
+            dialogRef.current?.close();
+        }}
         onClose={() => {
           setMenuOpen(false);
           menuButtonRef.current?.focus();

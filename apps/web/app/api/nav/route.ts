@@ -120,6 +120,9 @@ export async function GET(request: Request) {
               sourceId: typeof sourceId === "string" ? sourceId : null,
             }
           : null,
+      sessions: (home?.activeSessions ?? [])
+        .slice(0, 5)
+        .map(({ id, purpose }) => ({ id, purpose })),
       session: session
         ? {
             id: session.id,

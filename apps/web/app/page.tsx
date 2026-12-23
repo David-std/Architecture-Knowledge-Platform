@@ -315,7 +315,7 @@ export default async function Home() {
                 <Link className="button-primary" href={`/reviews/${first.id}`}>
                   Leer y decidir
                 </Link>
-                <Link className="button" href="/reviews">
+                <Link className="button" href="/reviews?grupo=pendientes">
                   Ver las {pending.length} pendientes
                 </Link>
               </div>

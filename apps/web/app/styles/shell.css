@@ -263,6 +263,32 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* A section with parts is a button that looks like its neighbours. */
+.side-section {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.side-section > svg:last-child {
+  margin-left: auto;
+}
+.side-section > .side-count + svg {
+  margin-left: 0;
+}
+.side-section[aria-expanded="true"] > svg:last-child {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .side-section > svg:last-child {
+    transition: rotate 0.18s ease-out;
+  }
+  .side-section[aria-expanded="true"] + .side-tree {
+    animation: rise 0.18s ease-out;
+  }
+}
 /* The parts of the open section hang from it by a fine branch. */
 .side-tree {
   margin: 2px 0 4px;
@@ -316,6 +342,7 @@
   color: var(--text);
 }
 .side-tree a[aria-current] {
+  background: var(--selected);
   color: var(--text);
   font-weight: 550;
 }
