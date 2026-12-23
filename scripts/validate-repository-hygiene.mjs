@@ -197,6 +197,8 @@ const constructionMarker = /\b(?:TODO|FIXME|HACK)\b/;
 const constructionNarrative =
   /\b(?:later|next)\s+(?:[A-Za-z-]+\s+){0,2}phase\b|\bin this phase\b/i;
 const assistantToolResidue = /\b(?:ChatGPT|Codex|Claude)\b/i;
+// The page that tells a person how to connect their assistant has to name it.
+const namesAssistants = new Set(["apps/web/lib/assistants.ts"]);
 const legacyVerificationToken =
   /\b(?:final-proof|recovery-proof|federation-proof|two-node-proof)\b/i;
 const legacyProofCommand =
@@ -342,7 +344,7 @@ for (const entry of entries) {
       failures.push(`CONSTRUCTION_MARKER ${entry.path}`);
     if (constructionNarrative.test(content))
       failures.push(`CONSTRUCTION_NARRATIVE ${entry.path}`);
-    if (assistantToolResidue.test(content))
+    if (assistantToolResidue.test(content) && !namesAssistants.has(entry.path))
       failures.push(`ASSISTANT_TOOL_RESIDUE ${entry.path}`);
     if (legacyVerificationToken.test(content))
       failures.push(`LEGACY_VERIFICATION_TERMINOLOGY ${entry.path}`);

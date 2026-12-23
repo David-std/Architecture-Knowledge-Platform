@@ -1978,6 +1978,68 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Quitó a alguien del espacio": "Removed someone from the space",
   "Cambió el rol de alguien en el espacio":
     "Changed someone's role in the space",
+  "Copiar la orden": "Copy the command",
+  "Copiar la dirección": "Copy the address",
+  "{0} ya está conectado": "{0} is connected",
+  "Prueba a pedirle: «usa akp y dime qué bases tengo».":
+    "Try asking it: “use akp and tell me which bases I have”.",
+  "Ver las conectadas": "See what is connected",
+  "Esperando a tu asistente": "Waiting for your assistant",
+  "Cuando apruebes la conexión, lo verás aquí. No hace falta recargar.":
+    "Once you approve the connection you will see it here. No need to reload.",
+  "Todavía no se ha conectado nadie": "Nothing has connected yet",
+  "Repasa los pasos y vuelve a comprobarlo.":
+    "Go over the steps and check again.",
+  "Ya puede trabajar en tu nombre.": "It can now work on your behalf.",
+  "Comprobar de nuevo": "Check again",
+  "Tu asistente": "Your assistant",
+  "Tu sistema": "Your system",
+  "macOS y Linux": "macOS and Linux",
+  "Necesita que AKP esté en internet": "It needs AKP to be on the internet",
+  "Este asistente se conecta desde la nube y no puede llegar a esta dirección. Cuando AKP tenga un dominio con HTTPS, estos pasos servirán tal cual.":
+    "This assistant connects from the cloud and cannot reach this address. Once AKP has a domain with HTTPS, these steps will work as they are.",
+  "Otra forma de conectarlo": "Another way to connect it",
+  "Conecta tu asistente": "Connect your assistant",
+  "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.":
+    "Your assistant will work in AKP as an agent of yours: it reads, proposes and adds sources, and can never do more than you. You approve it once and disconnect it whenever you like.",
+  "Esta dirección solo funciona en este ordenador. Cuando AKP se publique, aquí aparecerá la suya.":
+    "This address only works on this computer. Once AKP is published, its own will appear here.",
+  "Esta dirección funciona en tu red. Desde fuera hará falta un dominio con HTTPS.":
+    "This address works in your network. From outside, a domain with HTTPS is needed.",
+  "Conectar un asistente": "Connect an assistant",
+  "Aprueba la conexión en la página de AKP que se abre.":
+    "Approve the connection on the AKP page that opens.",
+  "En la terminal o en el editor": "In the terminal or the editor",
+  "Pega esto en una terminal:": "Paste this into a terminal:",
+  "Abre {0}, escribe /mcp, elige {1} e inicia sesión.":
+    "Open {0}, type /mcp, choose {1} and sign in.",
+  "En la aplicación de escritorio o en la terminal":
+    "In the desktop application or the terminal",
+  "En los ajustes, abre los servidores MCP y añade uno por dirección con el nombre {0}:":
+    "In the settings, open MCP servers and add one by address, named {0}:",
+  "Guarda y pulsa el botón para autenticarte.":
+    "Save it and press the button to authenticate.",
+  "Si usas su orden de terminal": "If you use its terminal command",
+  "Añádelo:": "Add it:",
+  "Inicia sesión:": "Sign in:",
+  "En la web, el escritorio y el móvil": "On the web, desktop and mobile",
+  "En los ajustes, abre los conectores y añade uno personalizado con esta dirección:":
+    "In the settings, open connectors and add a custom one with this address:",
+  "Pulsa para conectarlo.": "Press to connect it.",
+  "Otro asistente": "Another assistant",
+  "Cualquiera que hable MCP": "Any that speaks MCP",
+  "Añade un servidor MCP remoto con esta dirección:":
+    "Add a remote MCP server with this address:",
+  "Si solo sabe arrancar programas": "If it can only start programs",
+  "Dale esta orden. Necesita Node 20 o posterior:":
+    "Give it this command. It needs Node 20 or later:",
+  "Para ti, tus guiones y tus agentes": "For you, your scripts and your agents",
+  "Pega esto en una terminal. Instala la orden akp e inicia sesión:":
+    "Paste this into a terminal. It installs the akp command and signs in:",
+  "Prueba que funciona:": "Check that it works:",
+  "Con tu propio Node, versión 20 o posterior":
+    "With your own Node, version 20 or later",
+  "Instala la orden akp:": "Install the akp command:",
   "Sigue solo si acabas de iniciarlo tú.":
     "Go on only if you have just started it yourself.",
   "Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.":

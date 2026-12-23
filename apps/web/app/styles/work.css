@@ -1731,3 +1731,242 @@ aside .agent-form > :not(.permit-list) {
   grid-row: auto;
   grid-column: 1;
 }
+
+/* Connecting an assistant: which one at the side, what to do beside it */
+.setup {
+  display: grid;
+  gap: var(--space-4);
+}
+.setup-list {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.setup-list button {
+  display: flex;
+  justify-content: start;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+}
+.setup-name {
+  display: grid;
+  gap: 2px;
+}
+.setup-name span {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.setup-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--rail);
+  color: #ffffff;
+}
+.setup-mark.is-spark,
+.setup-mark.is-pixels {
+  background: #d97757;
+}
+.setup-mark.is-knot {
+  background: #000000;
+}
+.setup-mark.is-link {
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--surface);
+  color: #000000;
+}
+.setup-list button:hover {
+  background: var(--surface-hover);
+}
+.setup-list [aria-selected="true"] {
+  border-color: var(--border-strong);
+  background: var(--selected);
+}
+.setup-list [aria-selected="true"] .setup-name span {
+  color: var(--text-secondary);
+}
+.setup-panel {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.setup-head h2 {
+  margin: 0;
+}
+.setup-steps {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: setup;
+}
+.setup-steps li {
+  position: relative;
+  min-width: 0;
+  padding-inline-start: 40px;
+  counter-increment: setup;
+}
+.setup-steps li::before {
+  content: counter(setup);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-light);
+  color: var(--accent-hover);
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+.setup-steps p {
+  margin: 2px 0 0;
+}
+.setup-copy {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.setup-copy code {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--rail);
+  color: var(--rail-text-active);
+  font-family: var(--font-mono);
+  font-size: var(--type-small);
+  line-height: 1.6;
+  /* Two dashes are two dashes in a command. */
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+.setup-copy .is-command {
+  padding-inline-start: 38px;
+  text-indent: -20px;
+}
+.setup-copy .is-command::before {
+  content: "$" / "";
+  display: inline-block;
+  width: 20px;
+  color: var(--rail-text);
+  text-indent: 0;
+}
+.setup-copy button {
+  justify-self: start;
+}
+.setup-platforms {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+.setup-platforms button {
+  min-height: 34px;
+  background: none;
+  color: var(--text-secondary);
+}
+.setup-platforms [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.setup-other {
+  margin-top: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.setup-other > button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 16px;
+  background: none;
+  color: var(--text);
+  text-align: start;
+}
+.setup-other > button > span,
+.setup-check p {
+  display: grid;
+  gap: 2px;
+}
+.setup-other > button span span,
+.setup-check p span {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.setup-other > button svg {
+  transition: transform 0.18s ease;
+}
+.setup-other > [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.setup-other > div {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+.setup-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+.setup-check p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.setup-check-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: var(--amber-text);
+}
+.setup-check.is-done {
+  background: var(--success-bg);
+}
+.setup-check.is-done .setup-check-mark {
+  background: var(--surface);
+  color: var(--success-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-other > button svg {
+    transition: none;
+  }
+}
+.setup-reach {
+  margin-top: var(--space-4);
+}
+@media (min-width: 900px) {
+  .setup {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}

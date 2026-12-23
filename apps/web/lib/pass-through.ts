@@ -45,11 +45,22 @@ export async function passThrough(
 }
 
 /** The address people and programs reach this console at. */
-export function publicAddress(request: Request): string {
+export function consoleAddress(
+  headers: Pick<Headers, "get">,
+  fallback = "http://127.0.0.1:3000",
+): string {
   const configured = process.env.AKP_CONSOLE_URL?.trim().replace(/\/+$/u, "");
   if (configured) return configured;
-  const { protocol, host } = new URL(request.url);
-  const first = (name: string) =>
-    request.headers.get(name)?.split(",")[0]?.trim();
-  return `${first("x-forwarded-proto") ?? protocol.replace(":", "")}://${first("x-forwarded-host") ?? request.headers.get("host") ?? host}`;
+  const own = new URL(fallback);
+  const first = (name: string) => headers.get(name)?.split(",")[0]?.trim();
+  const protocol = first("x-forwarded-proto") ?? own.protocol.replace(":", "");
+  const host = first("x-forwarded-host") ?? headers.get("host") ?? own.host;
+  // Only an address, whatever the headers say: it goes into commands.
+  return /^https?$/u.test(protocol) &&
+    /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::\d{1,5})?$/u.test(host)
+    ? new URL(`${protocol}://${host}`).origin
+    : own.origin;
 }
+
+export const publicAddress = (request: Request): string =>
+  consoleAddress(request.headers, request.url);

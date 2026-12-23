@@ -15,6 +15,10 @@ This file is generated from the [third-party license audit](docs/architecture/th
 
 libvips is loaded dynamically as a separate shared library and is not statically linked into AKP; you may replace it with a modified build of a compatible version. The source of the prebuilt package, including the versions of libvips and each bundled library it was built from, is at [lovell/sharp-libvips, tag v1.3.4](https://github.com/lovell/sharp-libvips/tree/v1.3.4); libvips itself is at [libvips/libvips](https://github.com/libvips/libvips). The full LGPL-3.0 text ships with the package (`node_modules/@img/sharp-libvips-linux-x64/`) and is available at <https://www.gnu.org/licenses/lgpl-3.0.txt>.
 
+### Marks of other products
+
+The page that connects an assistant shows the marks of the products it names, from Simple Icons (CC0-1.0). The marks belong to their owners, who neither endorse AKP nor are affiliated with it.
+
 ### Attribution-only data
 
 `caniuse-lite` 1.0.30001806 is licensed under CC-BY-4.0. Data © the [Can I use](https://caniuse.com/) contributors.

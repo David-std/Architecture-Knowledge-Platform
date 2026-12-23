@@ -40,9 +40,14 @@ export function Connections({
         "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.",
       )}
       action={
-        <Link className="button" href="/conectar">
-          {t("Tengo un código")}
-        </Link>
+        <span className="actions">
+          <Link className="button button-primary" href="/agents/connect">
+            {t("Conectar un asistente")}
+          </Link>
+          <Link className="button" href="/conectar">
+            {t("Tengo un código")}
+          </Link>
+        </span>
       }
     >
       {active.length ? (

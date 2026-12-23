@@ -23,6 +23,10 @@ The files are in `%APPDATA%\akp` or `~/.config/akp` (`AKP_CONFIG_DIR` changes it
 
 When the API is called directly and not through the console, set `AKP_CONSOLE_URL` on the API to the address of the console, so that the sign-in link opens the right page.
 
+The console has these steps ready to copy, with its own address, in **Mis agentes → Conectar un asistente**. For a terminal it is one line that installs the command and signs in: `irm https://akp.example.com/install.ps1 | iex` on Windows and `curl -fsSL https://akp.example.com/install.sh | sh` elsewhere. Neither installs Node.
+
+`pnpm --filter @akp/cli build` leaves in `apps/cli/dist/package` a package that can also be published to a registry. Nothing publishes it. A public package lets anybody download it, and LICENSE grants no right to use it: decide that first.
+
 ## Normal workflow
 
 | Group                                               | For                                                                |

@@ -125,7 +125,7 @@ A person's assistant or terminal signs in once and stays connected while it is u
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 
-An assistant connects in one of two ways, and none of them needs a token copied by hand:
+The console explains it for each assistant, with its own address ready to copy, in **Mis agentes → Conectar un asistente**, and says there when the assistant has connected. An assistant connects in one of two ways, and none of them needs a token copied by hand:
 
 | The assistant              | What to do                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------- |

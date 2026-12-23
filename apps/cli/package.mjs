@@ -1,6 +1,13 @@
 // Builds the package people install: one file, without dependencies.
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -39,10 +46,20 @@ await writeFile(
       bin: { akp: "akp.mjs" },
       engines: { node: ">=20" },
       files: ["akp.mjs"],
+      license: "SEE LICENSE IN LICENSE",
+      keywords: ["mcp", "knowledge", "agents", "cli"],
     },
     null,
     2,
   )}\n`,
+);
+await copyFile(
+  path.join(root, "README.package.md"),
+  path.join(output, "README.md"),
+);
+await copyFile(
+  path.join(root, "..", "..", "LICENSE"),
+  path.join(output, "LICENSE"),
 );
 const packed = spawnSync("npm pack --pack-destination ..", {
   cwd: output,

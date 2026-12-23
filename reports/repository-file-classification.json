@@ -1112,6 +1112,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/README.package.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/akp/client.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1752,6 +1757,21 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/agents/connect/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/connect/chooser.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/agents/connect/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/agents/connections.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2132,6 +2152,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/install.ps1/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/install.sh/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/invitacion/accept.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2448,6 +2478,21 @@
     },
     {
       "path": "apps/web/lib/artwork.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/assistant-marks.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/assistants.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/assistants.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

@@ -4,6 +4,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- The console has a page to connect an assistant or a terminal: the command or address of each one ready to copy, with the address the console is reached at, and a notice when it has connected. `/install.ps1` and `/install.sh` install the command line and sign in with one line.
 - Fixed: the audit page and `GET /v1/audit-events` left out what is not of a knowledge base: connections, invitations, members, organizations and spaces. Who administers them sees them now.
 - One MCP server for the whole team, at `/mcp` of the console: each person signs in from their assistant with the standard browser flow (OAuth 2.1 with PKCE), approves it at the console, and every request works with their own connection and vaults. `akp connect <assistant>` sets it up in the ones with an `mcp add` command; `npx -y <console>/cli/akp.tgz mcp --server <console>` does it for applications that only start programs. An agent is shown only the tools its actions allow. `AKP_API_TOKEN` is no longer required for MCP over HTTP; when set, that token still works.
   **Upgrade:** migration 128. Run the `mcp` service and point the console at it with `AKP_MCP_URL`; behind a proxy, set `AKP_CONSOLE_URL` to the public address.
