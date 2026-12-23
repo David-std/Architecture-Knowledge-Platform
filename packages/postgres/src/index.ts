@@ -14,6 +14,11 @@ export * from "./workspace-presence.js";
 export * from "./context-revision-set.js";
 export * from "./principals.js";
 export * from "./vault-member-access.js";
+export {
+  managedPathsOfOtherVaults,
+  readVaultManagedRoot,
+} from "./vault-managed-root.js";
+export * from "./organizations.js";
 export * from "./team-context-fabric.js";
 export * from "./decision-workflow.js";
 export * from "./federated-graph.js";

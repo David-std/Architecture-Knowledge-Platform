@@ -240,7 +240,17 @@ export interface GitKnowledgeStoreOptions {
   commandTimeoutMs?: number;
   /** Aborting kills the running Git child process. */
   signal?: AbortSignal;
+  /**
+   * In the managed repository, the folder of one base (`bases/<id>`), or ''
+   * for a base kept at the repository root. Paths are given and returned
+   * relative to it, and nothing of another base can be read, written or
+   * listed. Left out, the store works on the whole of any repository.
+   */
+  root?: string;
 }
+
+/** Where bases with a folder of their own live; never part of the root. */
+const BASES_FOLDER = "bases";
 
 export interface DraftPruneResult {
   removed: string[];
@@ -306,6 +316,8 @@ export class GitKnowledgeStore {
 
   private housekeepingConfigured = false;
 
+  private readonly root: string | null;
+
   constructor(repositoryPath: string, options: GitKnowledgeStoreOptions = {}) {
     this.repositoryPath = path.resolve(repositoryPath);
     const timeout = options.commandTimeoutMs ?? DEFAULT_GIT_COMMAND_TIMEOUT_MS;
@@ -314,6 +326,18 @@ export class GitKnowledgeStore {
     }
     this.commandTimeoutMs = timeout;
     this.signal = options.signal;
+    this.root = options.root ?? null;
+    if (this.root && !/^bases\/[0-9a-f-]{36}$/u.test(this.root))
+      throw new Error("MANAGED_ROOT_INVALID");
+  }
+
+  /** The same repository seen from one base's folder. */
+  scoped(root: string): GitKnowledgeStore {
+    return new GitKnowledgeStore(this.repositoryPath, {
+      commandTimeoutMs: this.commandTimeoutMs,
+      ...(this.signal ? { signal: this.signal } : {}),
+      root,
+    });
   }
 
   /** Inspect the managed repository on disk; see inspectManagedRepositoryHealth. */
@@ -634,7 +658,19 @@ export class GitKnowledgeStore {
         const [mode, type, blob] = header;
         if (!mode || type !== "blob" || !blob || !relativePath) return [];
         const normalized = this.safePath(relativePath);
-        return [{ path: normalized, blob, mode }];
+        const own = this.root
+          ? normalized.startsWith(`${this.root}/`)
+          : this.root === null || normalized.split("/")[0] !== BASES_FOLDER;
+        if (!own) return [];
+        return [
+          {
+            path: this.root
+              ? normalized.slice(this.root.length + 1)
+              : normalized,
+            blob,
+            mode,
+          },
+        ];
       });
   }
 
@@ -771,14 +807,14 @@ export class GitKnowledgeStore {
 
   /** Stage a file for the active draft's next commit. Nothing touches disk. */
   async writeDraftFile(relativePath: string, content: string): Promise<void> {
-    const normalized = this.safePath(relativePath);
+    const normalized = this.locate(relativePath);
     if (!this.activeDraft) throw new Error("No draft is active.");
     this.activeDraft.pending.set(normalized, content);
   }
 
   /** Stage the removal of a file from the active draft's next commit. */
   async removeDraftFile(relativePath: string): Promise<void> {
-    const normalized = this.safePath(relativePath);
+    const normalized = this.locate(relativePath);
     if (!this.activeDraft) throw new Error("No draft is active.");
     this.activeDraft.pending.set(normalized, null);
   }
@@ -877,7 +913,7 @@ export class GitKnowledgeStore {
   }
 
   async showFile(revision: string, relativePath: string): Promise<string> {
-    const normalized = this.safePath(relativePath);
+    const normalized = this.locate(relativePath);
     try {
       await this.git(["cat-file", "-e", `${revision}:${normalized}`]);
     } catch (error) {
@@ -898,7 +934,7 @@ export class GitKnowledgeStore {
     revision: string,
     relativePath: string,
   ): Promise<boolean> {
-    const normalized = this.safePath(relativePath);
+    const normalized = this.locate(relativePath);
     try {
       await this.git(["cat-file", "-e", `${revision}:${normalized}`]);
       return true;
@@ -932,7 +968,9 @@ export class GitKnowledgeStore {
       "--name-status",
       "--no-renames",
       "-z",
+      ...(this.root ? [`--relative=${this.root}/`] : []),
       `${base}..${headRevision}`,
+      ...this.rootPathspec(),
     ]);
     const fields = output.split("\0").filter(Boolean);
     const changes: Array<{
@@ -969,7 +1007,9 @@ export class GitKnowledgeStore {
     return this.git([
       "diff",
       "--no-ext-diff",
+      ...(this.root ? [`--relative=${this.root}/`] : []),
       `${baseRevision}..${headRevision}`,
+      ...this.rootPathspec(),
     ]);
   }
 
@@ -1388,6 +1428,23 @@ export class GitKnowledgeStore {
     ) {
       throw new Error("Unsafe draft branch name");
     }
+  }
+
+  /** Seen from the repository root, other bases' folders do not exist. */
+  private rootPathspec(): string[] {
+    return this.root === "" ? ["--", ".", `:(exclude)${BASES_FOLDER}/`] : [];
+  }
+
+  /** A path of this store's folder, as Git names it in the repository. */
+  private locate(relativePath: string): string {
+    const normalized = this.safePath(relativePath);
+    if (this.root) return `${this.root}/${normalized}`;
+    if (
+      this.root === "" &&
+      normalized.split("/")[0]!.toLowerCase() === BASES_FOLDER
+    )
+      throw new Error("Unsafe knowledge path");
+    return normalized;
   }
 
   private safePath(relativePath: string): string {

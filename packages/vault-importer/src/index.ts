@@ -1632,6 +1632,11 @@ export async function importVaultReadOnly(
       ],
     );
     let vault = insertedVault.rows[0];
+    if (vault)
+      await client.query(
+        "update vaults set managed_root='bases/'||id::text where id=$1",
+        [vault.id],
+      );
     if (!vault) {
       const existingVault = await client.query<{
         id: string;

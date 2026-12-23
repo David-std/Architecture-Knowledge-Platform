@@ -26,7 +26,7 @@ export interface AsOfContext {
   requested: string;
   revision: string;
   committedAt: string;
-  /** Managed document paths whose indexed text is not their text at R. */
+  /** `<vault>:<path>` of the documents whose indexed text is not their text at R. */
   replaced: ReadonlySet<string>;
   /** Units of those documents as they stood at R (absent ones omitted). */
   units: readonly HistoricalUnit[];
@@ -51,12 +51,18 @@ const MANAGED_REVISION = /(?:^|\+)managed:([0-9a-f]{40})\b/u;
 /** Historical documents read per request; beyond it the response says so. */
 export const MAX_AS_OF_DOCUMENTS = 200;
 
+type AsOfStore = Pick<
+  GitKnowledgeStore,
+  "commitAt" | "changedPathsBetween" | "showFile"
+>;
+
+/** One document of one base: two bases may use the same path. */
+const replacedKey = (vaultId: string, path: string) => `${vaultId}:${path}`;
+
 export async function resolveAsOfContext(
   db: Postgres,
-  store: Pick<
-    GitKnowledgeStore,
-    "commitAt" | "changedPathsBetween" | "showFile"
-  >,
+  /** The managed repository as each base sees it: its own folder. */
+  storeOf: (vaultId: string) => Promise<AsOfStore>,
   input: {
     asOf: string;
     spaceId: string;
@@ -65,29 +71,38 @@ export async function resolveAsOfContext(
     authorize: (path: string, vaultId?: string) => boolean;
   },
 ): Promise<AsOfContext> {
-  const commit = await store.commitAt(input.asOf);
+  const stores = new Map<string, AsOfStore>();
+  for (const vaultId of input.vaultIds)
+    stores.set(vaultId, await storeOf(vaultId));
+  const [anyStore] = stores.values();
+  // The history of commits is one for the repository, whichever base asks.
+  const commit = (await anyStore?.commitAt(input.asOf)) ?? null;
   if (!commit) throw new Error("AS_OF_BEFORE_FIRST_REVISION");
   const projections = await readVaultLexicalRevisions(db, {
     spaceId: input.spaceId,
     vaultIds: input.vaultIds,
   });
-  const projected = new Set(
-    projections
-      .map((row) => MANAGED_REVISION.exec(row.lexical_revision ?? "")?.[1])
-      .filter((value): value is string => Boolean(value)),
-  );
   const warnings = ["AS_OF_MANAGED_KNOWLEDGE_ONLY"];
+  const replaced = new Set<string>();
   const changedPaths = new Set<string>();
-  for (const head of projected) {
-    if (head === commit.revision) continue;
-    for (const change of await store.changedPathsBetween(commit.revision, head))
-      changedPaths.add(managedPath(change.path));
+  for (const row of projections) {
+    const head = MANAGED_REVISION.exec(row.lexical_revision ?? "")?.[1];
+    const store = stores.get(row.vault_id);
+    if (!head || !store || head === commit.revision) continue;
+    for (const change of await store.changedPathsBetween(
+      commit.revision,
+      head,
+    )) {
+      const path = managedPath(change.path);
+      changedPaths.add(path);
+      replaced.add(replacedKey(row.vault_id, path));
+    }
   }
   if (!changedPaths.size)
     return {
       ...commit,
       requested: input.asOf,
-      replaced: changedPaths,
+      replaced,
       units: [],
       warnings,
     };
@@ -100,12 +115,20 @@ export async function resolveAsOfContext(
     paths: [...changedPaths],
   });
   const rows = documents
-    .filter((row) => input.authorize(row.path, row.vault_id))
+    .filter(
+      (row) =>
+        replaced.has(replacedKey(row.vault_id, row.path)) &&
+        input.authorize(row.path, row.vault_id),
+    )
     .slice(0, MAX_AS_OF_DOCUMENTS);
   if (documents.length > rows.length) warnings.push("AS_OF_HISTORY_TRUNCATED");
   const units: HistoricalUnit[] = [];
   for (const row of rows) {
-    const raw = await readAt(store, commit.revision, row.path);
+    const raw = await readAt(
+      stores.get(row.vault_id)!,
+      commit.revision,
+      row.path,
+    );
     if (raw === null) continue; // created after R
     const parsed = matter(raw);
     const data = parsed.data as Record<string, unknown>;
@@ -131,7 +154,7 @@ export async function resolveAsOfContext(
   return {
     ...commit,
     requested: input.asOf,
-    replaced: changedPaths,
+    replaced,
     units,
     warnings,
   };
@@ -187,7 +210,9 @@ export function asOfPathAuthorizer(
   return (path, vaultId) =>
     base(path, vaultId) &&
     path.startsWith("managed/") &&
-    !context.replaced.has(path);
+    !(vaultId
+      ? context.replaced.has(replacedKey(vaultId, path))
+      : [...context.replaced].some((key) => key.endsWith(`:${path}`)));
 }
 
 const TOKEN = /[\p{L}\p{N}]+/gu;

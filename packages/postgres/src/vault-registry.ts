@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Postgres } from "./index.js";
 
 export type VaultVisibility = "PRIVATE" | "TEAM" | "CENTRAL";
@@ -317,8 +318,9 @@ export async function registerVault(
     insert into vaults(
       space_id,canonical_path,name,read_only,vault_key,git_repository,
       default_branch,local_path,content_roots,source_roots,schema_profile,
-      eval_pack,retrieval_config,permissions,visibility,enabled
-    ) values($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15)
+      eval_pack,retrieval_config,permissions,visibility,enabled,id,managed_root
+    ) values($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15,
+             $16::uuid,'bases/'||$16::uuid::text)
     on conflict(vault_key) do update set
       name=excluded.name,git_repository=excluded.git_repository,
       default_branch=excluded.default_branch,canonical_path=excluded.canonical_path,
@@ -348,6 +350,7 @@ export async function registerVault(
       JSON.stringify(registration.permissions),
       registration.visibility,
       registration.enabled,
+      randomUUID(),
     ],
   );
   const vault = result.rows[0];

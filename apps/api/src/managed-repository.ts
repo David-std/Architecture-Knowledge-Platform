@@ -1,10 +1,15 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  GitKnowledgeStore,
   canonicalRepositoryPath,
   repositoryPublicationKey,
 } from "@akp/git-store";
-import { type Postgres, withManagedRepositoryDraftLock } from "@akp/postgres";
+import {
+  readVaultManagedRoot,
+  type Postgres,
+  withManagedRepositoryDraftLock,
+} from "@akp/postgres";
 
 /** How long an API draft operation waits for running repository maintenance. */
 const DRAFT_LOCK_WAIT_MS = 30_000;
@@ -19,6 +24,19 @@ export function managedRepositoryPath(): string {
     path.join(tmpdir(), "akp-managed-knowledge");
   assertManagedRepositoryBoundary(managed);
   return managed;
+}
+
+/**
+ * The managed repository seen from one base: its own folder, so that no base
+ * reads or writes another one's files.
+ */
+export async function knowledgeStoreOf(
+  db: Postgres,
+  vaultId: string,
+): Promise<GitKnowledgeStore> {
+  return new GitKnowledgeStore(managedRepositoryPath(), {
+    root: await readVaultManagedRoot(db, vaultId),
+  });
 }
 
 /**

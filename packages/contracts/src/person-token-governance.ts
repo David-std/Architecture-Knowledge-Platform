@@ -37,7 +37,8 @@ export type GovernanceAction =
   | "eval:benchmark"
   | "ticket-write:decide"
   | "ticket-write:request"
-  | "team-policy:update";
+  | "team-policy:update"
+  | "member:manage";
 
 /** MCP tools that run a governance action, and the action each one runs. */
 export const GOVERNANCE_TOOL_ACTIONS: Readonly<
@@ -73,6 +74,18 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
   ],
   ["POST", /^\/v1\/sessions\/[^/]+\/ticket-actions$/u, "ticket-write:request"],
   ["PUT", /^\/v1\/team-policies$/u, "team-policy:update"],
+  ["POST", /^\/v1\/invitations$/u, "member:manage"],
+  ["DELETE", /^\/v1\/invitations\/[^/]+$/u, "member:manage"],
+  [
+    "PUT",
+    /^\/v1\/(?:organizations|spaces)\/[^/]+\/members\/[^/]+$/u,
+    "member:manage",
+  ],
+  [
+    "DELETE",
+    /^\/v1\/(?:organizations|spaces)\/[^/]+\/members\/[^/]+$/u,
+    "member:manage",
+  ],
   ["DELETE", /^\/v1\/team-policies$/u, "team-policy:update"],
 ];
 

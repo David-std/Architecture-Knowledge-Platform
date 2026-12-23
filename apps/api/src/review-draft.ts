@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { GitKnowledgeStore } from "@akp/git-store";
-import type { Postgres } from "@akp/postgres";
-import { withManagedRepositoryDraft } from "./managed-repository.js";
+import { managedPathsOfOtherVaults, type Postgres } from "@akp/postgres";
+import {
+  knowledgeStoreOf,
+  managedRepositoryPath,
+  withManagedRepositoryDraft,
+} from "./managed-repository.js";
 
 export interface ReviewDraftChange {
   path: string;
@@ -9,10 +12,19 @@ export interface ReviewDraftChange {
   reason?: string;
 }
 
+/** Two bases that share the repository root may not write the same path. */
+export class ManagedPathOwnedError extends Error {
+  readonly code = "PATH_OWNED_BY_ANOTHER_BASE";
+  readonly statusCode = 409;
+  constructor(readonly paths: readonly string[]) {
+    super("PATH_OWNED_BY_ANOTHER_BASE");
+    this.name = "ManagedPathOwnedError";
+  }
+}
+
 export async function createReviewDraft(
   db: Postgres,
   input: {
-    repositoryPath: string;
     spaceId: string;
     vaultId: string;
     authorId: string | null;
@@ -35,9 +47,14 @@ export async function createReviewDraft(
     reasons: string[];
   }>;
 }> {
-  return withManagedRepositoryDraft(db, input.repositoryPath, async () => {
+  const taken = await managedPathsOfOtherVaults(db.pool, {
+    vaultId: input.vaultId,
+    paths: input.changes.map((change) => change.path),
+  });
+  if (taken.length) throw new ManagedPathOwnedError(taken);
+  return withManagedRepositoryDraft(db, managedRepositoryPath(), async () => {
     const reviewId = randomUUID();
-    const store = new GitKnowledgeStore(input.repositoryPath);
+    const store = await knowledgeStoreOf(db, input.vaultId);
     const baseRevision = await store.ensureRepository(
       process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
       process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",

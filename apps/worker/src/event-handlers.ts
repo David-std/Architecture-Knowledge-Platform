@@ -5,7 +5,11 @@ import {
   type ManagedChange,
 } from "@akp/indexing";
 import { withSpan } from "@akp/observability";
-import { submitAssuranceRun, type Postgres } from "@akp/postgres";
+import {
+  readVaultManagedRoot,
+  submitAssuranceRun,
+  type Postgres,
+} from "@akp/postgres";
 import type { EventHandlers } from "./event-worker.js";
 
 type IndexEvent = Parameters<
@@ -190,6 +194,8 @@ export async function withPublishedCatchUp(
   git: Partial<CatchUpStore>,
   scope: { spaceId: string; vaultId: string; revision: string },
   changes: ManagedChange[],
+  /** The folder the store works in; empty for the repository root. */
+  managedRoot = "",
 ): Promise<ManagedChange[]> {
   if (
     typeof git.changedPathsBetween !== "function" ||
@@ -209,7 +215,10 @@ export async function withPublishedCatchUp(
   if (projected && !(await git.isAncestor(projected, scope.revision)))
     return changes;
   const published = await git.changedPathsBetween(projected, scope.revision);
-  const owners = await managedPathOwners(db);
+  // A base with a folder of its own sees only its own files.
+  const owners = managedRoot
+    ? new Map<string, string>()
+    : await managedPathOwners(db);
   const publishedByOtherVault = [...owners.values()].some(
     (vaultId) => vaultId !== scope.vaultId,
   );
@@ -239,7 +248,8 @@ async function managedPathOwners(db: Postgres): Promise<Map<string, string>> {
        cross join lateral jsonb_array_elements(
          coalesce(r.impact_manifest->'proposedChanges','[]'::jsonb)
        ) change
-      where r.merged_commit is not null and r.vault_id is not null
+       join vaults v on v.id=r.vault_id and v.managed_root=''
+      where r.merged_commit is not null
         and change->>'path' is not null
       order by change->>'path', r.decision_at desc nulls last,
                r.updated_at desc`,
@@ -357,6 +367,9 @@ export function createIndexEventHandlers(
       // newer commit may belong to another vault, though, whose event never
       // projects this one; so a stale event projects this vault at main, from
       // the paths this vault published since its last projected revision.
+      const managedRoot = await readVaultManagedRoot(db, vaultId);
+      const store =
+        typeof git.scoped === "function" ? git.scoped(managedRoot) : git;
       let indexRevision = revision;
       let ownChanges = changesFromEvent(event);
       if (typeof git.revision === "function") {
@@ -371,15 +384,16 @@ export function createIndexEventHandlers(
       // path published since the last projected revision, not only its own.
       const changes = await withPublishedCatchUp(
         db,
-        git,
+        store,
         { spaceId, vaultId, revision: indexRevision },
         ownChanges,
+        managedRoot,
       );
       await withSpan(
         "index.incremental",
         { "akp.event.type": event.eventType },
         () =>
-          incrementalIndex(db, git, {
+          incrementalIndex(db, store, {
             spaceId,
             vaultId,
             revision: indexRevision,

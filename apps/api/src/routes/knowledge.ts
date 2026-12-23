@@ -1,6 +1,5 @@
-import { GitKnowledgeStore } from "@akp/git-store";
 import { documentBodyAt } from "@akp/retrieval-engine";
-import { managedRepositoryPath } from "../managed-repository.js";
+import { knowledgeStoreOf } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { boundedUnitLexicalRecallQuery } from "@akp/retrieval";
@@ -381,7 +380,7 @@ export function registerKnowledgeRoutes(
       ) {
         const body = String(document.path).startsWith("managed/")
           ? await documentBodyAt(
-              new GitKnowledgeStore(managedRepositoryPath()),
+              await knowledgeStoreOf(db, String(document.vault_id)),
               requestedRevision,
               String(document.path),
             ).catch(() => null)

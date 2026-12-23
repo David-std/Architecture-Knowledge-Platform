@@ -74,6 +74,7 @@ import { registerGovernanceRoutes } from "./routes/governance.js";
 import { registerOperatorRoutes } from "./routes/operator.js";
 import { registerAuthentication } from "./auth.js";
 import { registerWriteIdempotency } from "./idempotency.js";
+import { registerOrganizationRoutes } from "./routes/organizations.js";
 import { registerWebAuthRoutes } from "./routes/web-auth.js";
 import { trustedProxySetting } from "./trusted-proxy.js";
 import { registerSchemaGovernanceRoutes } from "./routes/schema-governance.js";
@@ -356,6 +357,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerTicketWriteBackRoutes(app, db);
   registerTeamPolicyRoutes(app, db);
   registerOperatorRoutes(app, db);
+  registerOrganizationRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.
   const queryTransformer =

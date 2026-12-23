@@ -1,0 +1,474 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { Postgres, hashPassword } from "@akp/postgres";
+
+const seedAdminId = "00000000-0000-0000-0000-000000000002";
+const run = randomUUID().slice(0, 8);
+const mail = (name: string) => `${name}-${run}@example.test`;
+const password = `correct horse ${run}`;
+
+let db: Postgres;
+let app: FastifyInstance;
+
+/** Someone at the console: their cookies and CSRF token. */
+interface Session {
+  cookie: string;
+  csrf: string;
+}
+
+async function signIn(email: string): Promise<Session> {
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/auth/sign-in/password",
+    payload: { email, password },
+  });
+  expect(response.statusCode, response.body).toBe(201);
+  const cookies = [response.headers["set-cookie"]].flat().map(String);
+  const value = (name: string) =>
+    cookies
+      .find((cookie) => cookie.startsWith(`${name}=`))!
+      .split(";")[0]!
+      .slice(name.length + 1);
+  return {
+    cookie: `akp_session=${value("akp_session")}`,
+    csrf: decodeURIComponent(value("akp_csrf")),
+  };
+}
+
+async function call(
+  session: Session | null,
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  url: string,
+  payload?: object,
+) {
+  const response = await app.inject({
+    method,
+    url,
+    ...(payload ? { payload } : {}),
+    headers: session
+      ? { cookie: session.cookie, "x-csrf-token": session.csrf }
+      : {},
+  });
+  return { status: response.statusCode, body: response.json() };
+}
+
+async function account(name: string): Promise<string> {
+  const result = await db.pool.query<{ id: string }>(
+    `insert into users(email,display_name,password_hash,password_updated_at)
+     values($1,$2,$3,now()) returning id`,
+    [mail(name), name, await hashPassword(password)],
+  );
+  return result.rows[0]!.id;
+}
+
+/** Invites an e-mail to a space and returns the token of the link. */
+async function invite(
+  session: Session,
+  spaceId: string,
+  name: string,
+  extra: object = {},
+): Promise<string> {
+  const invited = await call(session, "POST", "/v1/invitations", {
+    spaceId,
+    email: mail(name),
+    ...extra,
+  });
+  expect(invited.status, JSON.stringify(invited.body)).toBe(201);
+  return invited.body.token;
+}
+
+let owner: Session;
+let ownerId: string;
+let organizationId: string;
+let spaceId: string;
+let baseId: string;
+
+beforeAll(async () => {
+  process.env.NODE_ENV = "test";
+  db = new Postgres(process.env.DATABASE_URL!);
+  const { buildServer } = await import("../src/server.js");
+  app = buildServer();
+  ownerId = await account("owner");
+  // The first owner comes from the operator; from there on, from the console.
+  await db.pool.query(
+    `insert into organization_memberships(organization_id,user_id,role)
+     select id,$1,'OWNER' from organizations where slug='local'`,
+    [ownerId],
+  );
+  owner = await signIn(mail("owner"));
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.pool.end().catch(() => undefined);
+});
+
+describe("organizations, spaces and people", () => {
+  it("lets an owner start an organization, a space and an empty base", async () => {
+    const organization = await call(owner, "POST", "/v1/organizations", {
+      name: `Curso de Diseño ${run}`,
+    });
+    expect(organization.status).toBe(201);
+    expect(organization.body.organization.slug).toBe(`curso-de-diseno-${run}`);
+    organizationId = organization.body.organization.id;
+
+    const space = await call(
+      owner,
+      "POST",
+      `/v1/organizations/${organizationId}/spaces`,
+      { name: "Proyecto final" },
+    );
+    expect(space.status).toBe(201);
+    spaceId = space.body.space.id;
+
+    // The session it was created with can already work in it.
+    const base = await call(owner, "POST", `/v1/spaces/${spaceId}/bases`, {
+      name: `Apuntes ${run}`,
+    });
+    expect(base.status, JSON.stringify(base.body)).toBe(201);
+    baseId = base.body.base.id;
+    const stored = await db.pool.query(
+      "select managed_root from vaults where id=$1",
+      [baseId],
+    );
+    expect(stored.rows[0].managed_root).toBe(`bases/${baseId}`);
+    const vaults = await call(owner, "GET", "/v1/vaults");
+    expect(vaults.body.vaults.map((vault: { id: string }) => vault.id)).toEqual(
+      [baseId],
+    );
+  });
+
+  it("refuses a second base with a key that is taken", async () => {
+    const again = await call(owner, "POST", `/v1/spaces/${spaceId}/bases`, {
+      name: "Otra",
+      key: `apuntes-${run}`,
+    });
+    expect(again).toMatchObject({
+      status: 409,
+      body: { code: "VAULT_KEY_CONFLICT" },
+    });
+  });
+
+  it("brings in a new person through a link that works once", async () => {
+    const token = await invite(owner, spaceId, "ana", { role: "CONTRIBUTOR" });
+    const preview = await call(null, "POST", "/v1/invitations/preview", {
+      token,
+    });
+    expect(preview).toMatchObject({
+      status: 200,
+      body: {
+        email: mail("ana"),
+        space: "Proyecto final",
+        accountExists: false,
+      },
+    });
+
+    const weak = await call(null, "POST", "/v1/invitations/accept", {
+      token,
+      displayName: "Ana",
+      password: "short",
+    });
+    expect(weak).toMatchObject({
+      status: 422,
+      body: { code: "PASSWORD_NOT_ACCEPTED" },
+    });
+
+    const accept = () =>
+      call(null, "POST", "/v1/invitations/accept", {
+        token,
+        displayName: "Ana",
+        password,
+      });
+    expect((await accept()).status).toBe(201);
+    expect(await accept()).toMatchObject({
+      status: 404,
+      body: { code: "INVITATION_NOT_VALID" },
+    });
+
+    const ana = await signIn(mail("ana"));
+    const seen = await call(ana, "GET", "/v1/organizations");
+    expect(seen.body).toMatchObject({
+      mayCreate: false,
+      organizations: [
+        { id: organizationId, role: "MEMBER", spaces: [{ id: spaceId }] },
+      ],
+    });
+    // A member neither runs the organization nor administers the space.
+    for (const [method, url, body, status] of [
+      ["POST", "/v1/organizations", { name: "Mía" }, 403],
+      [
+        "POST",
+        `/v1/organizations/${organizationId}/spaces`,
+        { name: "x" },
+        403,
+      ],
+      ["GET", `/v1/organizations/${organizationId}/members`, undefined, 403],
+      ["POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }, 404],
+      ["POST", "/v1/invitations", { spaceId, email: mail("friend") }, 404],
+    ] as const)
+      expect((await call(ana, method, url, body)).status, url).toBe(status);
+  });
+
+  it("shows nothing of an organization to someone outside it", async () => {
+    await account("stranger");
+    const stranger = await signIn(mail("stranger"));
+    expect((await call(stranger, "GET", "/v1/organizations")).body).toEqual({
+      organizations: [],
+      mayCreate: false,
+    });
+    for (const [method, url, body] of [
+      ["PATCH", `/v1/organizations/${organizationId}`, { name: "x" }],
+      ["GET", `/v1/organizations/${organizationId}/members`, undefined],
+      ["DELETE", `/v1/organizations/${organizationId}/members/${ownerId}`],
+      ["POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }],
+      ["DELETE", `/v1/spaces/${spaceId}/members/${ownerId}`],
+    ] as const)
+      expect((await call(stranger, method, url, body)).status, url).toBe(404);
+  });
+
+  it("gives who runs an organization no access to a space they are not in", async () => {
+    const token = await invite(owner, spaceId, "manager");
+    await call(null, "POST", "/v1/invitations/accept", {
+      token,
+      displayName: "Manager",
+      password,
+    });
+    const manager = await signIn(mail("manager"));
+    const { rows } = await db.pool.query(
+      "select id from users where email=$1",
+      [mail("manager")],
+    );
+    const managerId = rows[0].id;
+    await call(
+      owner,
+      "PUT",
+      `/v1/organizations/${organizationId}/members/${managerId}`,
+      { role: "ADMIN" },
+    );
+    const secret = await call(
+      owner,
+      "POST",
+      `/v1/organizations/${organizationId}/spaces`,
+      { name: "Notas del docente", visibility: "PRIVATE" },
+    );
+    const secretId = secret.body.space.id;
+    // They see that it exists, and that is all.
+    const seen = await call(manager, "GET", "/v1/organizations");
+    const listed = seen.body.organizations[0].spaces.find(
+      (space: { id: string }) => space.id === secretId,
+    );
+    expect(listed).toMatchObject({ roles: [], bases: 0 });
+    expect(
+      (
+        await call(manager, "POST", "/v1/invitations", {
+          spaceId: secretId,
+          email: mail("manager"),
+        })
+      ).status,
+    ).toBe(404);
+    // An administrator does not remove an owner either.
+    expect(
+      (
+        await call(
+          manager,
+          "DELETE",
+          `/v1/organizations/${organizationId}/members/${ownerId}`,
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it("never takes over an account that exists through a link", async () => {
+    await account("carla");
+    const token = await invite(owner, spaceId, "carla");
+    const preview = await call(null, "POST", "/v1/invitations/preview", {
+      token,
+    });
+    expect(preview.body.accountExists).toBe(true);
+    expect(
+      await call(null, "POST", "/v1/invitations/accept", {
+        token,
+        displayName: "Intruder",
+        password: "another long password",
+      }),
+    ).toMatchObject({
+      status: 409,
+      body: { code: "INVITATION_SIGN_IN_REQUIRED" },
+    });
+    expect(
+      await call(owner, "POST", "/v1/invitations/accept-signed-in", { token }),
+    ).toMatchObject({
+      status: 403,
+      body: { code: "INVITATION_FOR_ANOTHER_ACCOUNT" },
+    });
+    const carla = await signIn(mail("carla"));
+    const accepted = await call(
+      carla,
+      "POST",
+      "/v1/invitations/accept-signed-in",
+      { token },
+    );
+    expect(accepted.status).toBe(200);
+    // Without signing in again, she can already read the base.
+    const vaults = await call(carla, "GET", "/v1/vaults");
+    expect(vaults.body.vaults).toHaveLength(1);
+  });
+
+  it("does not hand a password-less account of another organization to a link", async () => {
+    await db.pool.query(
+      "insert into users(email,display_name) values($1,'Pending')",
+      [mail("pending")],
+    );
+    await db.pool.query(
+      `insert into memberships(user_id,space_id,role)
+       select id,'00000000-0000-0000-0000-000000000003','VIEWER' from users where email=$1`,
+      [mail("pending")],
+    );
+    const token = await invite(owner, spaceId, "pending");
+    expect(
+      (
+        await call(null, "POST", "/v1/invitations/accept", {
+          token,
+          displayName: "Intruder",
+          password,
+        })
+      ).body.code,
+    ).toBe("INVITATION_SIGN_IN_REQUIRED");
+  });
+
+  it("stops a link that was withdrawn, replaced or is out of date", async () => {
+    const replaced = await invite(owner, spaceId, "late");
+    const current = await invite(owner, spaceId, "late");
+    const list = await call(owner, "GET", "/v1/invitations");
+    const open = list.body.invitations.find(
+      (entry: { email: string; state: string }) =>
+        entry.email === mail("late") && entry.state === "PENDING",
+    );
+    expect(JSON.stringify(list.body)).not.toContain(current);
+    const valid = async (token: string) =>
+      (await call(null, "POST", "/v1/invitations/preview", { token })).status;
+    expect(await valid(replaced)).toBe(404);
+    expect(await valid(current)).toBe(200);
+    await db.pool.query(
+      "update invitations set expires_at=now()-interval '1 minute' where id=$1",
+      [open.id],
+    );
+    expect(await valid(current)).toBe(404);
+    const withdrawn = await invite(owner, spaceId, "late");
+    const again = (
+      await call(owner, "GET", "/v1/invitations")
+    ).body.invitations.find(
+      (entry: { email: string; state: string }) =>
+        entry.email === mail("late") && entry.state === "PENDING",
+    );
+    expect(
+      (await call(owner, "DELETE", `/v1/invitations/${again.id}`)).status,
+    ).toBe(200);
+    expect(await valid(withdrawn)).toBe(404);
+  });
+
+  it("keeps at least one owner, and lets a person go for good", async () => {
+    const role = `/v1/organizations/${organizationId}/members/${ownerId}`;
+    expect((await call(owner, "PUT", role, { role: "MEMBER" })).body.code).toBe(
+      "ORGANIZATION_LAST_OWNER",
+    );
+    expect((await call(owner, "DELETE", role)).body.code).toBe(
+      "ORGANIZATION_LAST_OWNER",
+    );
+    const ana = await signIn(mail("ana"));
+    const members = await call(
+      owner,
+      "GET",
+      `/v1/organizations/${organizationId}/members`,
+    );
+    const anaId = members.body.members.find(
+      (member: { email: string }) => member.email === mail("ana"),
+    ).userId;
+    expect((await call(ana, "GET", "/v1/vaults")).status).toBe(200);
+    const removed = await call(
+      owner,
+      "DELETE",
+      `/v1/organizations/${organizationId}/members/${anaId}`,
+    );
+    expect(removed.status).toBe(200);
+    // At once, with the session she had open.
+    expect((await call(ana, "GET", "/v1/vaults")).status).toBe(403);
+    expect((await call(ana, "GET", "/v1/organizations")).body).toMatchObject({
+      organizations: [],
+    });
+  });
+
+  it("changes a role in a space at once, but not one's own", async () => {
+    const { rows } = await db.pool.query(
+      "select id from users where email=$1",
+      [mail("carla")],
+    );
+    const url = `/v1/spaces/${spaceId}/members/${rows[0].id}`;
+    const carla = await signIn(mail("carla"));
+    expect((await call(owner, "PUT", url, { role: "ADMIN" })).status).toBe(200);
+    // The session keeps what it was opened with; the next one has the rest.
+    const again = await signIn(mail("carla"));
+    expect((await call(again, "GET", "/v1/invitations")).status).toBe(200);
+    expect((await call(owner, "PUT", url, { role: "VIEWER" })).status).toBe(
+      200,
+    );
+    expect(
+      (await call(again, "POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }))
+        .status,
+    ).toBe(404);
+    expect((await call(carla, "GET", "/v1/vaults")).status).toBe(200);
+    expect(
+      (
+        await call(owner, "PUT", `/v1/spaces/${spaceId}/members/${ownerId}`, {
+          role: "VIEWER",
+        })
+      ).body.code,
+    ).toBe("SPACE_MEMBER_SELF_CHANGE_DENIED");
+  });
+
+  it("does not let a person's API token manage people", async () => {
+    const { createHash } = await import("node:crypto");
+    const token = `organization-token-${run}`;
+    await db.pool.query(
+      `insert into api_tokens(user_id,token_hash,label,scopes)
+       values($1,$2,'organizations',$3::jsonb)`,
+      [
+        ownerId,
+        createHash("sha256").update(token).digest("hex"),
+        JSON.stringify({
+          spaces: [{ spaceId, pathPrefix: null, permissions: ["admin"] }],
+        }),
+      ],
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/invitations",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { spaceId, email: mail("friend") },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
+  });
+
+  it("keeps who did what, under the right organization and without the link", async () => {
+    const events = await db.pool.query(
+      `select action,actor_id,metadata from audit_events
+        where organization_id=$1 order by created_at`,
+      [organizationId],
+    );
+    const actions = events.rows.map((row) => row.action);
+    for (const action of [
+      "organization.create",
+      "space.create",
+      "vault.register",
+      "invitation.create",
+      "invitation.accept",
+      "organization.member.remove",
+      "space.member.role",
+    ])
+      expect(actions).toContain(action);
+    expect(events.rows.every((row) => row.actor_id)).toBe(true);
+    expect(seedAdminId).not.toBe(ownerId);
+  });
+});

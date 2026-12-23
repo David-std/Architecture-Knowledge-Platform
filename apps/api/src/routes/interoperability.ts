@@ -1,4 +1,3 @@
-import { managedRepositoryPath } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -378,7 +377,6 @@ export function registerInteroperabilityRoutes(
           plan.reviewKinds,
         );
         const created = await createReviewDraft(db, {
-          repositoryPath: managedRepositoryPath(),
           spaceId,
           vaultId,
           authorId: actor?.id ?? null,

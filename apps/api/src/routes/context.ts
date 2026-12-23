@@ -1,4 +1,3 @@
-import { GitKnowledgeStore } from "@akp/git-store";
 import {
   type AsOfContext,
   asOfPathAuthorizer,
@@ -39,7 +38,7 @@ import {
   RetrievalRuntimeDependencies,
   type AuthorizedRetrievalScope,
 } from "@akp/retrieval-engine";
-import { managedRepositoryPath } from "../managed-repository.js";
+import { knowledgeStoreOf } from "../managed-repository.js";
 import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
@@ -361,7 +360,7 @@ export function registerContextRoutes(
         try {
           asOfContext = await resolveAsOfContext(
             db,
-            new GitKnowledgeStore(managedRepositoryPath()),
+            (vaultId) => knowledgeStoreOf(db, vaultId),
             {
               asOf: requestedAsOf,
               spaceId: requestedSpace,

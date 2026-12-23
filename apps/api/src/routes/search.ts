@@ -30,8 +30,7 @@ import {
   RetrievalRuntimeDependencies,
   type AuthorizedRetrievalScope,
 } from "@akp/retrieval-engine";
-import { GitKnowledgeStore } from "@akp/git-store";
-import { managedRepositoryPath } from "../managed-repository.js";
+import { knowledgeStoreOf } from "../managed-repository.js";
 import { scopedRetrievalOptions } from "./scoped-retrieval-options.js";
 import { briefSearchResponse } from "../search-brief.js";
 import {
@@ -236,7 +235,7 @@ export function registerSearchRoutes(
         try {
           asOfContext = await resolveAsOfContext(
             db,
-            new GitKnowledgeStore(managedRepositoryPath()),
+            (vaultId) => knowledgeStoreOf(db, vaultId),
             {
               asOf: parsed.data.asOf,
               spaceId: requestedSpace,

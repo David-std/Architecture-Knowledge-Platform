@@ -78,16 +78,16 @@ describe("as-of context", () => {
   });
 
   it("brings back a document deleted since R and leaves out one added since", async () => {
-    const context = await resolveAsOfContext(db, store, {
+    const context = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
       authorize: () => true,
     });
     expect([...context.replaced].sort()).toEqual([
-      "managed/notes/added.md",
-      "managed/notes/deleted.md",
-      "managed/notes/old-status.md",
+      "v:managed/notes/added.md",
+      "v:managed/notes/deleted.md",
+      "v:managed/notes/old-status.md",
     ]);
     expect(new Set(context.units.map((unit) => unit.documentId))).toEqual(
       new Set(["doc-deleted"]),
@@ -102,7 +102,7 @@ describe("as-of context", () => {
   });
 
   it("keeps every replaced or unmanaged path out of indexed channels", async () => {
-    const context = await resolveAsOfContext(db, store, {
+    const context = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
@@ -118,14 +118,14 @@ describe("as-of context", () => {
   });
 
   it("never reads history the caller cannot read now, nor below the trust floor", async () => {
-    const restricted = await resolveAsOfContext(db, store, {
+    const restricted = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
       authorize: (path) => !path.includes("deleted"),
     });
     expect(restricted.units).toHaveLength(0);
-    const open = await resolveAsOfContext(db, store, {
+    const open = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
@@ -138,7 +138,7 @@ describe("as-of context", () => {
   });
 
   it("finds history by meaning through the vault's active embedding generation", async () => {
-    const context = await resolveAsOfContext(db, store, {
+    const context = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],
@@ -195,7 +195,7 @@ describe("as-of context", () => {
   });
 
   it("states when no generation can embed the history", async () => {
-    const context = await resolveAsOfContext(db, store, {
+    const context = await resolveAsOfContext(db, async () => store, {
       asOf: "2026-03-01",
       spaceId: "s",
       vaultIds: ["v"],

@@ -787,6 +787,9 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   "POST /v1/auth/oidc/start",
   "POST /v1/auth/oidc/callback",
   "POST /v1/auth/session",
+  // The holder of an invitation has no account yet.
+  "POST /v1/invitations/preview",
+  "POST /v1/invitations/accept",
 ]);
 
 export function isPublicSignInRoute(method: string, path: string): boolean {
@@ -1145,6 +1148,41 @@ export async function auditSignedInPerson(
     resourceType,
     resourceId,
     metadata,
+  );
+}
+
+/**
+ * Audits an action on an organization itself, which has no space, or one of
+ * a person who has just joined it and has no credential yet.
+ */
+export async function auditInOrganization(
+  db: Postgres,
+  request: FastifyRequest,
+  organizationId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown> = {},
+  userId: string | null = actorOf(request)?.id ?? null,
+): Promise<void> {
+  await db.pool.query(
+    `insert into audit_events(
+       organization_id,space_id,actor_id,principal_id,action,resource_type,
+       resource_id,metadata,trace_id
+     ) values($1,null,$2,
+              coalesce($3::uuid,(select id from principals
+                                  where kind='HUMAN' and user_id=$2 limit 1)),
+              $4,$5,$6,$7::jsonb,$8)`,
+    [
+      organizationId,
+      userId,
+      actorOf(request)?.principalId ?? null,
+      action,
+      resourceType,
+      resourceId,
+      JSON.stringify(sanitizeAuditMetadata(metadata)),
+      request.id,
+    ],
   );
 }
 

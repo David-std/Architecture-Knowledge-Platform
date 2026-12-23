@@ -11,10 +11,9 @@
  * Authorization and revisions are re-checked after inference; any change
  * returns 409 and no answer text.
  */
-import { GitKnowledgeStore } from "@akp/git-store";
 import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "@akp/retrieval-engine";
-import { managedRepositoryPath } from "../managed-repository.js";
+import { knowledgeStoreOf } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -843,14 +842,11 @@ export function registerAnswerRoutes(
     // As of a revision, every passage binds to the document's text at that
     // revision, read from Git; a document absent then cannot be cited.
     const asOf = searchBody.asOf;
-    const store = asOf
-      ? new GitKnowledgeStore(managedRepositoryPath())
-      : undefined;
     const bodies = new Map<string, string>();
-    if (asOf && store)
+    if (asOf)
       for (const row of documentRows) {
         const body = await documentBodyAt(
-          store,
+          await knowledgeStoreOf(db, row.vault_id),
           asOf.revision,
           paths.get(row.id) ?? "",
         );

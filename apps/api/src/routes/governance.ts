@@ -827,6 +827,9 @@ export function registerGovernanceRoutes(
         if (!canonical) {
           return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
         }
+        // A base created in AKP has no folder of its own to read again.
+        if (canonical.canonical_path.startsWith("managed:"))
+          return reply.code(409).send({ code: "VAULT_HAS_NO_SOURCE_FOLDER" });
         const imported = await importVaultReadOnly(
           db,
           canonical.canonical_path,

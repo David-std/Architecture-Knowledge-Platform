@@ -21,6 +21,8 @@ import {
   claimNextAssuranceRun,
   claimNextIngestJob,
   resolveContextFabricIdentity,
+  managedPathsOfOtherVaults,
+  readVaultManagedRoot,
   runKnowledgeLint,
   submitAssuranceRun,
   withManagedRepositoryDraftLock,
@@ -1059,10 +1061,18 @@ async function processJob(
     // A store per stage: its Git children die with the stage's signal, and
     // an abandoned stage cannot share an active draft with the next job.
     // The draft lock keeps the stage out of repository maintenance.
+    if (!vaultId) throw new Error("KNOWLEDGE_COMPILER_VAULT_REQUIRED");
     const draftStore = new GitKnowledgeStore(managedRepository, {
       commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
       signal,
+      root: await readVaultManagedRoot(db, vaultId),
     });
+    const taken = await managedPathsOfOtherVaults(db.pool, {
+      vaultId,
+      paths: plan.proposedChanges.map((change) => change.path),
+    });
+    if (taken.length)
+      throw new Error(`PATH_OWNED_BY_ANOTHER_BASE:${taken.join(",")}`);
     await withManagedRepositoryDraftLock(db, managedRepositoryKey, async () => {
       const baseRevision = await draftStore.ensureRepository(
         authorName,
