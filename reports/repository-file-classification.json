@@ -1462,6 +1462,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/mcp/src/api.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/mcp/src/brief-text.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1473,6 +1478,11 @@
     },
     {
       "path": "apps/mcp/src/context-request.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/mcp/src/http-handler.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1528,6 +1538,11 @@
     },
     {
       "path": "apps/mcp/test/credential-write-screen.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/mcp/test/http-handler.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

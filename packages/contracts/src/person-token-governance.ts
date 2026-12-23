@@ -49,6 +49,7 @@ export const GOVERNANCE_TOOL_ACTIONS: Readonly<
   akp_approve_review: "review:decide",
   akp_reject_review: "review:decide",
   akp_submit_source: "source:submit",
+  akp_add_source: "source:submit",
   akp_reindex: "index:rebuild",
   akp_run_eval: "eval:run",
   akp_benchmark_retrieval: "eval:benchmark",

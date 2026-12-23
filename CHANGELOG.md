@@ -4,6 +4,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- MCP: new tools to list documents (`akp_list_documents`), add files (`akp_add_source`) and take part in decisions (`akp_list_decisions`, `akp_get_decision`, `akp_open_decision`, `akp_add_decision_option`, `akp_object_to_decision`). Every tool tells the client whether it only reads and whether it can be undone. Results are compact JSON, and a failure that does not come from AKP is explained.
+- MCP over HTTP refuses pages of other sites: requests with an `Origin` other than this computer's need it in `AKP_MCP_ALLOWED_ORIGINS`. Paths other than `/mcp` answer 404.
 - The command line covers the work of a team and its agents: `akp auth login` connects it with a code, and `ask`, `source add` (whole folders), `doc`, `proposal`, `review`, `session`, `decision`, `org`, `space`, `base`, `person`, `policy`, `audit` and `api` do the rest, with fixed exit codes, `--dry-run`, output formats and `akp commands` for programs. The commands there were keep working, with `AKP_API_TOKEN` or with the connection. See [Command line](docs/guides/command-line.md).
 - Each console serves the command line at `/cli/akp.tgz` and passes `/v1` on to the API for requests with their own token, so a team needs one address.
 - `POST /v1/ingest/upload` accepts `skipExisting=true`: a file whose content the vault already has is not queued again. Agents may list the documents of their own vault, above its agent trust floor. `GET /v1/connections/self/sessions` lists the sessions a connection can join.

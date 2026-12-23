@@ -37,6 +37,9 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "akp_append_workspace_event",
   "akp_request_workspace_promotion",
   "akp_propose_knowledge_change",
+  "akp_open_decision",
+  "akp_add_decision_option",
+  "akp_object_to_decision",
 ]);
 
 /** Tools that only read; every registered tool is in exactly one of the sets. */
@@ -45,6 +48,9 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_status",
   "akp_get_current_identity",
   "akp_list_vaults",
+  "akp_list_documents",
+  "akp_list_decisions",
+  "akp_get_decision",
   "akp_find_graph_nodes",
   "akp_get_graph_node",
   "akp_list_themes",
@@ -77,6 +83,34 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_export_audit_bundle",
   "akp_list_ticket_write_intents",
 ]);
+
+/** Tools whose effect is not undone by calling another one. */
+const DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
+  "akp_approve_review",
+  "akp_reject_review",
+  "akp_reindex",
+  "akp_decide_ticket_write_intent",
+  "akp_request_ticket_action",
+]);
+
+/**
+ * What a client may tell its person, or decide without asking, before calling
+ * a tool. Hints only: the API decides what is allowed.
+ */
+export function toolAnnotations(tool: string) {
+  const readOnlyHint = READ_TOOLS.has(tool);
+  return {
+    readOnlyHint,
+    ...(readOnlyHint
+      ? {}
+      : {
+          destructiveHint: DESTRUCTIVE_TOOLS.has(tool),
+          // Every write takes an idempotencyKey; repeating it does nothing.
+          idempotentHint: true,
+        }),
+    openWorldHint: tool === "akp_request_ticket_action",
+  };
+}
 
 export class CredentialInToolArgumentsError extends Error {
   readonly code = CREDENTIAL_WRITE_BLOCKED;
