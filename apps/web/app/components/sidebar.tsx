@@ -345,6 +345,7 @@ function Section({
             <li key={part.href}>
               <Link
                 href={part.href}
+                data-tip={part.label.length > 24 ? part.label : undefined}
                 aria-current={
                   part !== chosen
                     ? undefined

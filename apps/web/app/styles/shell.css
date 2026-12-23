@@ -330,8 +330,12 @@
   font-size: 0.8125rem;
   font-weight: 500;
 }
+/* One line each: a long name is cut here and whole on its page. */
 .side-tree a > span:first-child {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side-tree a > span + span {
   color: var(--text-muted);
