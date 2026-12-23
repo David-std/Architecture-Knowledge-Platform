@@ -32,7 +32,7 @@ async function readableSource(
   db: Postgres,
   request: Parameters<typeof actorOf>[0],
   sourceId: string,
-  permission: "source:read",
+  permission: "source:read" | "knowledge:curate",
 ): Promise<{ spaceId: string; vaultId: string } | null> {
   if (!UUID.test(sourceId)) return null;
   const scope = await authorizedVaultIds(
@@ -141,7 +141,7 @@ export function registerSourceClassificationRoutes(
 
   app.post<{ Params: { id: string }; Body: unknown }>(
     "/v1/sources/:id/classification-decision",
-    { preHandler: requirePermission("knowledge:review") },
+    { preHandler: requirePermission("knowledge:curate") },
     async (request, reply) => {
       const parsed = Decision.safeParse(request.body);
       if (!parsed.success)
@@ -152,7 +152,7 @@ export function registerSourceClassificationRoutes(
         db,
         request,
         request.params.id,
-        "source:read",
+        "knowledge:curate",
       );
       const actor = actorOf(request)!;
       if (

@@ -184,7 +184,7 @@ function readableDocument(
 export async function authorizedVaultIds(
   db: Postgres,
   actor: ReturnType<typeof actorOf>,
-  permission: "knowledge:read" | "source:read",
+  permission: "knowledge:read" | "source:read" | "knowledge:curate",
   unrestricted: boolean,
 ): Promise<{
   spaces: string[];

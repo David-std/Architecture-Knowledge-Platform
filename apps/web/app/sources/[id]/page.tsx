@@ -1,6 +1,7 @@
+import { may, type SignedIn } from "../../../lib/permissions";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
-import { akpPage, akpOptional } from "../../../lib/api";
+import { akp, akpPage, akpOptional } from "../../../lib/api";
 import {
   ClassificationPanel,
   type ClassificationView,
@@ -150,6 +151,10 @@ export default async function SourcePage({
   const classification = await akpOptional<ClassificationView>(
     `/v1/sources/${encodeURIComponent(id)}/classification`,
   );
+  const canCurate = may(
+    await akp<SignedIn>("/v1/operator/me"),
+    "knowledge:curate",
+  );
   const { source } = result;
   // Label evidence and cited evidence the extractor located on a page.
   const passages: HighlightPassage[] = [
@@ -226,6 +231,7 @@ export default async function SourcePage({
             sourceId={source.id}
             mediaType={source.media_type}
             view={classification}
+            canCurate={canCurate}
             result={actionResult}
           />
         ) : null}

@@ -118,13 +118,20 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
   ],
-  REVIEWER: ["knowledge:read", "source:read", "knowledge:review"],
+  REVIEWER: [
+    "knowledge:read",
+    "source:read",
+    "knowledge:curate",
+    "knowledge:review",
+  ],
   ARCHITECT: [
     "knowledge:read",
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
   ],
@@ -133,6 +140,7 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
     "admin",
@@ -152,9 +160,25 @@ export function permissionsForVaultRole(role: string): readonly string[] {
   return ROLE_PERMISSIONS[role] ?? [];
 }
 
+/**
+ * Whoever may decide a review may also look after what is already there, so
+ * grants and tokens stored before curation was its own permission keep it.
+ */
+export function withImpliedPermissions<T extends string>(
+  permissions: readonly T[],
+): Array<T | "knowledge:curate"> {
+  const held: ReadonlyArray<T | "knowledge:curate"> = permissions;
+  return held.includes("knowledge:curate") ||
+    !(permissions as readonly string[]).includes("knowledge:review")
+    ? [...held]
+    : [...held, "knowledge:curate"];
+}
+
 function parsePermissions(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string");
+  return withImpliedPermissions(
+    value.filter((entry): entry is string => typeof entry === "string"),
+  );
 }
 
 /** Normalize a relative path prefix before it is persisted or compared. */

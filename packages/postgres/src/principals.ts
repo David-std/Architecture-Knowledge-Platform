@@ -1,6 +1,10 @@
 import type { Postgres, PostgresPoolClient } from "./index.js";
 import { appendOutboxEvent } from "./outbox.js";
-import { canAccessVault, type VaultVisibility } from "./vault-registry.js";
+import {
+  canAccessVault,
+  withImpliedPermissions,
+  type VaultVisibility,
+} from "./vault-registry.js";
 
 export type PrincipalKind =
   | "HUMAN"
@@ -153,7 +157,7 @@ export async function ownerVaultPermissions(
             role: row.vault_role,
             pathPrefix: row.vault_path_prefix,
             permissions: Array.isArray(row.vault_permissions)
-              ? row.vault_permissions.map(String)
+              ? withImpliedPermissions(row.vault_permissions.map(String))
               : [],
             enabled: row.vault_enabled !== false,
           }

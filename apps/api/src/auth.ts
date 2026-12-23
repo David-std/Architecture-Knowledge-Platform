@@ -1,6 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { spaceGovernancePolicyDecisions, type Postgres } from "@akp/postgres";
+import {
+  spaceGovernancePolicyDecisions,
+  withImpliedPermissions,
+  type Postgres,
+} from "@akp/postgres";
 import {
   PERSON_TOKEN_GOVERNANCE_DENIED,
   governanceRouteAction,
@@ -19,6 +23,7 @@ export type Permission =
   | "source:read"
   | "source:write"
   | "knowledge:propose"
+  | "knowledge:curate"
   | "knowledge:review"
   | "eval:run"
   | "admin";
@@ -92,13 +97,20 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
   ],
-  REVIEWER: ["knowledge:read", "source:read", "knowledge:review"],
+  REVIEWER: [
+    "knowledge:read",
+    "source:read",
+    "knowledge:curate",
+    "knowledge:review",
+  ],
   ARCHITECT: [
     "knowledge:read",
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
   ],
@@ -107,6 +119,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
     "admin",
@@ -163,7 +176,9 @@ function intersectPathPrefixes(
 }
 
 function permissionsForMembership(membership: Actor["memberships"][number]) {
-  return membership.permissions ?? ROLE_PERMISSIONS[membership.role] ?? [];
+  return withImpliedPermissions(
+    membership.permissions ?? ROLE_PERMISSIONS[membership.role] ?? [],
+  );
 }
 
 function isPermission(value: unknown): value is Permission {
@@ -174,6 +189,7 @@ function isPermission(value: unknown): value is Permission {
       "source:read",
       "source:write",
       "knowledge:propose",
+      "knowledge:curate",
       "knowledge:review",
       "eval:run",
       "admin",
@@ -190,7 +206,7 @@ function parseTokenScopes(value: unknown): PersistedTokenScope[] {
     const scope = candidate as Record<string, unknown>;
     if (typeof scope.spaceId !== "string") return [];
     const permissions = Array.isArray(scope.permissions)
-      ? scope.permissions.filter(isPermission)
+      ? withImpliedPermissions(scope.permissions.filter(isPermission))
       : [];
     if (!permissions.length) return [];
     const pathPrefix =

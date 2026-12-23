@@ -1,3 +1,4 @@
+import { may, type SignedIn } from "../../../lib/permissions";
 import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -150,12 +151,13 @@ export default async function AssurancePage({
   if (query.category) findingParams.set("category", query.category);
   if (query.detector) findingParams.set("detector", query.detector);
 
-  const [runResponse, findingResponse, capabilities] = await Promise.all([
+  const [runResponse, findingResponse, capabilities, me] = await Promise.all([
     akp<{ runs: AssuranceRun[] }>(`/v1/assurance/runs?${runParams.toString()}`),
     akp<{ findings: AssuranceFinding[] }>(
       `/v1/assurance/findings?${findingParams.toString()}`,
     ),
     akp<Capabilities>("/v1/assurance/capabilities"),
+    akp<SignedIn>("/v1/operator/me"),
   ]);
 
   async function runAssurance(formData: FormData) {
@@ -283,18 +285,20 @@ export default async function AssurancePage({
           </>
         }
         actions={
-          <form action={runAssurance}>
-            <input type="hidden" name="spaceId" value={selected.space_id} />
-            <input type="hidden" name="vaultId" value={selected.id} />
-            <input
-              type="hidden"
-              name="idempotencyKey"
-              value={`web-assurance-${randomUUID()}`}
-            />
-            <button type="submit" className="button-primary">
-              Comprobar ahora
-            </button>
-          </form>
+          may(me, "admin", selected.space_id) ? (
+            <form action={runAssurance}>
+              <input type="hidden" name="spaceId" value={selected.space_id} />
+              <input type="hidden" name="vaultId" value={selected.id} />
+              <input
+                type="hidden"
+                name="idempotencyKey"
+                value={`web-assurance-${randomUUID()}`}
+              />
+              <button type="submit" className="button-primary">
+                Comprobar ahora
+              </button>
+            </form>
+          ) : null
         }
       />
 
@@ -401,6 +405,7 @@ export default async function AssurancePage({
             key={shown.id}
             finding={shown}
             back={here()}
+            canCurate={may(me, "knowledge:curate", selected.space_id)}
             update={updateFinding}
             request={requestFindingAction}
           />
@@ -470,7 +475,9 @@ function FindingView({
   back,
   update,
   request,
+  canCurate,
 }: {
+  canCurate: boolean;
   finding: AssuranceFinding;
   back: string;
   update: (formData: FormData) => Promise<void>;
@@ -525,7 +532,9 @@ function FindingView({
         <>
           <h3>Qué hacer</h3>
           <p className="finding-next">{next}</p>
-          {action?.button && OPEN_STATES.includes(finding.status) ? (
+          {canCurate &&
+          action?.button &&
+          OPEN_STATES.includes(finding.status) ? (
             <details>
               <summary>{action.button}</summary>
               <form action={request} className="form-line">
@@ -545,32 +554,36 @@ function FindingView({
           ) : null}
         </>
       ) : null}
-      <h3>Gestionar</h3>
-      <form action={update} className="form-line">
-        <input type="hidden" name="findingId" value={finding.id} />
-        <Field label="Estado">
-          <select
-            key={`${finding.id}:${finding.status}`}
-            name="status"
-            defaultValue={finding.status}
-            aria-label="Estado del hallazgo"
-          >
-            {FINDING_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Motivo" optional className="is-wide">
-          <input
-            name="reason"
-            aria-label="Motivo del cambio de estado (opcional)"
-            maxLength={2000}
-          />
-        </Field>
-        <button type="submit">Guardar estado</button>
-      </form>
+      {canCurate ? (
+        <>
+          <h3>Gestionar</h3>
+          <form action={update} className="form-line">
+            <input type="hidden" name="findingId" value={finding.id} />
+            <Field label="Estado">
+              <select
+                key={`${finding.id}:${finding.status}`}
+                name="status"
+                defaultValue={finding.status}
+                aria-label="Estado del hallazgo"
+              >
+                {FINDING_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Motivo" optional className="is-wide">
+              <input
+                name="reason"
+                aria-label="Motivo del cambio de estado (opcional)"
+                maxLength={2000}
+              />
+            </Field>
+            <button type="submit">Guardar estado</button>
+          </form>
+        </>
+      ) : null}
       <TechDetails
         items={[
           ["Código", finding.code],

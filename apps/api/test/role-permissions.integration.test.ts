@@ -15,6 +15,8 @@ import { signInPerson } from "./support/person-web-session.js";
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const vaultId = randomUUID();
 const otherVaultId = randomUUID();
+const sourceId = randomUUID();
+const findingId = randomUUID();
 const ROLES = [
   "VIEWER",
   "CONTRIBUTOR",
@@ -48,6 +50,44 @@ beforeAll(async () => {
        values($1,$2,$3,$4,true,'roles:r1',$5,$3,'PRIVATE',true)`,
       [id, spaceId, `/tmp/roles-${id}`, name, `roles-${id.slice(0, 8)}`],
     );
+  await db.pool.query(
+    `insert into sources(id,space_id,vault_id,title,source_uri,media_type,sha256,
+                         byte_size,object_key,metadata,model_residency,status)
+     values($1,$2,$3,'Role check',$4,'text/plain',$5,1,$4,'{}'::jsonb,'EXTERNAL_ALLOWED','STAGED')`,
+    [
+      sourceId,
+      spaceId,
+      vaultId,
+      `akp-upload:${sourceId}`,
+      sourceId.replaceAll("-", "").padEnd(64, "0"),
+    ],
+  );
+  const runId = randomUUID();
+  await db.pool.query(
+    `insert into assurance_runs(id,space_id,vault_id,trigger,detectors,status,
+                                idempotency_key,completed_at,result_summary)
+     values($1,$2,$3,'MANUAL',array['FRESHNESS'],'COMPLETED',$4,now(),'{}'::jsonb)`,
+    [runId, spaceId, vaultId, `roles-${runId}`],
+  );
+  await db.pool.query(
+    `insert into assurance_findings(id,run_id,space_id,vault_id,detector,
+       detector_version,severity,finding_key,subject_kind,subject_id,code,summary,
+       evidence_refs,metadata,status,category,scope_id,target_ids,support_set_ids,
+       first_seen_at,last_seen_at,proposed_action,revision_set)
+     values($1,$2,$3,$4,'FRESHNESS','1.0.0','LOW',$5,'DOCUMENT',$6,'ROLE_CHECK',
+       'Role check','[]'::jsonb,'{}'::jsonb,'OPEN','FRESHNESS',$7,$8::jsonb,
+       '[]'::jsonb,now(),now(),'None','{}'::jsonb)`,
+    [
+      findingId,
+      runId,
+      spaceId,
+      vaultId,
+      findingId.replaceAll("-", "").padEnd(64, "0"),
+      sourceId,
+      vaultId,
+      JSON.stringify([sourceId]),
+    ],
+  );
   app = (await import("../src/server.js")).buildServer();
   await app.ready();
   for (const role of ROLES) {
@@ -126,6 +166,33 @@ const ACTIONS: Array<{
     name: "propose knowledge",
     allowed: ["CONTRIBUTOR", "CURATOR", "ARCHITECT", "ADMIN"],
     request: () => propose(vaultId),
+  },
+  {
+    name: "retire a source",
+    allowed: ["CURATOR", "REVIEWER", "ARCHITECT", "ADMIN"],
+    request: () => ({
+      method: "POST",
+      url: `/v1/sources/${sourceId}/retire`,
+      payload: { reason: "Role check" },
+    }),
+  },
+  {
+    name: "look after a quality finding",
+    allowed: ["CURATOR", "REVIEWER", "ARCHITECT", "ADMIN"],
+    request: () => ({
+      method: "POST",
+      url: `/v1/assurance/findings/${findingId}/status`,
+      payload: { status: "ACKNOWLEDGED" },
+    }),
+  },
+  {
+    name: "confirm what kind of source it is",
+    allowed: ["CURATOR", "REVIEWER", "ARCHITECT", "ADMIN"],
+    request: () => ({
+      method: "POST",
+      url: `/v1/sources/${sourceId}/classification-decision`,
+      payload: { kinds: [], note: "Role check" },
+    }),
   },
   {
     name: "change team policies",

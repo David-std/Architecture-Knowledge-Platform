@@ -570,8 +570,10 @@ docker @node user set-password --email ana@example.org   # prompts without echo
 Repeat for each person. `user add` creates the account when the e-mail is
 new and records the space role; vault access is a separate grant, and the
 person cannot sign in until a password is set (or OIDC is configured). Roles:
-`VIEWER` reads, `CONTRIBUTOR` and `CURATOR` also add sources and propose,
-`REVIEWER` reads and reviews, `ARCHITECT` proposes and reviews, `ADMIN` also
+`VIEWER` reads; `CONTRIBUTOR` also adds sources and proposes; `CURATOR` also
+looks after what is already there (`knowledge:curate`: triage quality findings,
+confirm a source's kinds, retire a source); `REVIEWER` reads, curates and
+decides reviews; `ARCHITECT` proposes, curates and reviews; `ADMIN` also
 administers the space.
 
 Each person then signs in to the console and issues their own agent under

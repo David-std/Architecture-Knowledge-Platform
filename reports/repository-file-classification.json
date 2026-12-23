@@ -2347,6 +2347,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/permissions.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/permissions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/preferences.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3608,6 +3618,11 @@
     },
     {
       "path": "db/migrations/123_validate_password_hash_format.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/124_curation_permission.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },

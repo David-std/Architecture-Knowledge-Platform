@@ -13,6 +13,7 @@ const PERMISSIONS: Readonly<Record<string, string>> = {
   "source:read": "abrir fuentes",
   "source:write": "añadir fuentes",
   "knowledge:propose": "proponer cambios",
+  "knowledge:curate": "cuidar lo que ya hay",
   "knowledge:review": "decidir revisiones",
   "eval:run": "lanzar evaluaciones",
   admin: "administrar personas y ajustes",
@@ -38,10 +39,11 @@ export const ROLE_EFFECT: Readonly<
 > = {
   VIEWER: "Consulta el conocimiento y abre las fuentes.",
   CONTRIBUTOR: "Además, añade fuentes y propone cambios.",
-  CURATOR: "Hoy permite lo mismo que Colaboración.",
+  CURATOR:
+    "Además de colaborar, cuida lo que ya hay: resuelve hallazgos de calidad, confirma el tipo de cada fuente y retira las que ya no valen.",
   REVIEWER:
-    "Consulta y decide revisiones, pero no añade fuentes ni propone cambios.",
-  ARCHITECT: "Añade, propone, decide revisiones y lanza evaluaciones.",
+    "Decide revisiones y cuida lo que ya hay, pero no añade fuentes ni propone cambios.",
+  ARCHITECT: "Añade, propone, cuida, decide revisiones y lanza evaluaciones.",
   ADMIN: "Todo lo anterior y administra personas, credenciales y ajustes.",
 };
 
@@ -49,6 +51,7 @@ const SHORT: Readonly<Record<string, string>> = {
   "knowledge:read": "consulta",
   "source:write": "añade fuentes",
   "knowledge:propose": "propone",
+  "knowledge:curate": "cuida lo que hay",
   "knowledge:review": "decide revisiones",
   admin: "administra",
 };

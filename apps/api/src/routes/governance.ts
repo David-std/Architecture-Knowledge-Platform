@@ -62,6 +62,7 @@ type GovernancePermission =
   | "source:read"
   | "source:write"
   | "knowledge:propose"
+  | "knowledge:curate"
   | "knowledge:review"
   | "eval:run"
   | "admin";
@@ -144,12 +145,12 @@ export function registerGovernanceRoutes(
 ): void {
   app.post<{ Params: { id: string }; Body: { reason?: string } }>(
     "/v1/sources/:id/retire",
-    { preHandler: requirePermission("source:write") },
+    { preHandler: requirePermission("knowledge:curate") },
     async (request, reply) => {
       const actor = actorOf(request);
       const candidateSource = await readSourceScope(db, {
         sourceId: request.params.id,
-        spaceIds: spaceIdsForPermission(actor, "source:write"),
+        spaceIds: spaceIdsForPermission(actor, "knowledge:curate"),
       });
       if (!candidateSource) {
         return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
@@ -159,7 +160,7 @@ export function registerGovernanceRoutes(
         actor,
         candidateSource.space_id,
         candidateSource.vault_id,
-        "source:write",
+        "knowledge:curate",
       );
       if (
         !sourceAccess ||
@@ -167,14 +168,14 @@ export function registerGovernanceRoutes(
         !hasUnrestrictedPathAccess(
           actor,
           candidateSource.space_id,
-          "source:write",
+          "knowledge:curate",
         )
       ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
       const row = await retireSource(db, {
         sourceId: request.params.id,
-        spaceIds: spaceIdsForPermission(actor, "source:write"),
+        spaceIds: spaceIdsForPermission(actor, "knowledge:curate"),
         vaultId: candidateSource.vault_id,
         metadataJson: JSON.stringify({
           retiredAt: new Date().toISOString(),

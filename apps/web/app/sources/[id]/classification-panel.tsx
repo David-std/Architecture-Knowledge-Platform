@@ -79,11 +79,14 @@ export function ClassificationPanel({
   sourceId,
   mediaType,
   view,
+  canCurate,
   result,
 }: {
   sourceId: string;
   mediaType: string;
   view: ClassificationView;
+  /** Whether this person may confirm or change the kinds. */
+  canCurate: boolean;
   result: string | undefined;
 }) {
   const message = resultMessage(result);
@@ -168,37 +171,39 @@ export function ClassificationPanel({
             tipos a mano.
           </p>
         ) : null}
-        <form action={decideClassification} className="kind-form">
-          <input type="hidden" name="sourceId" value={sourceId} />
-          <fieldset>
-            <legend>Elegir los tipos</legend>
-            <div className="kind-options">
-              {view.profile.kinds.map((kind) => (
-                <label key={kind}>
-                  <input
-                    type="checkbox"
-                    name="kinds"
-                    value={kind}
-                    defaultChecked={current.has(kind)}
-                  />
-                  {documentTypeLabel(kind)}
-                </label>
-              ))}
+        {canCurate ? (
+          <form action={decideClassification} className="kind-form">
+            <input type="hidden" name="sourceId" value={sourceId} />
+            <fieldset>
+              <legend>Elegir los tipos</legend>
+              <div className="kind-options">
+                {view.profile.kinds.map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="checkbox"
+                      name="kinds"
+                      value={kind}
+                      defaultChecked={current.has(kind)}
+                    />
+                    {documentTypeLabel(kind)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="note-line">
+              <label>
+                Nota del revisor
+                <input
+                  name="note"
+                  required
+                  maxLength={500}
+                  placeholder="Por qué estos tipos"
+                />
+              </label>
+              <button type="submit">Guardar tipos</button>
             </div>
-          </fieldset>
-          <div className="note-line">
-            <label>
-              Nota del revisor
-              <input
-                name="note"
-                required
-                maxLength={500}
-                placeholder="Por qué estos tipos"
-              />
-            </label>
-            <button type="submit">Guardar tipos</button>
-          </div>
-        </form>
+          </form>
+        ) : null}
         <TechDetails
           items={[
             ["Perfil de la base", view.profile.profileId],

@@ -5,6 +5,7 @@ const PERMISSIONS = new Set([
   "source:read",
   "source:write",
   "knowledge:propose",
+  "knowledge:curate",
   "knowledge:review",
   "eval:run",
   "admin",

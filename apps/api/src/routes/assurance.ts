@@ -283,7 +283,7 @@ export function registerAssuranceRoutes(
 
   app.post<{ Params: { id: string } }>(
     "/v1/assurance/findings/:id/status",
-    { preHandler: requirePermission("knowledge:review") },
+    { preHandler: requirePermission("knowledge:curate") },
     async (request, reply) => {
       if (!UUID.safeParse(request.params.id).success) {
         return reply.code(400).send({ code: "INVALID_ASSURANCE_FINDING_ID" });
@@ -304,7 +304,7 @@ export function registerAssuranceRoutes(
           db,
           request,
           reply,
-          "knowledge:review",
+          "knowledge:curate",
           scope.space_id,
           scope.vault_id,
         ))
@@ -345,7 +345,7 @@ export function registerAssuranceRoutes(
 
   app.post<{ Params: { id: string } }>(
     "/v1/assurance/findings/:id/actions",
-    { preHandler: requirePermission("knowledge:review") },
+    { preHandler: requirePermission("knowledge:curate") },
     async (request, reply) => {
       if (!UUID.safeParse(request.params.id).success) {
         return reply.code(400).send({ code: "INVALID_ASSURANCE_FINDING_ID" });
@@ -366,7 +366,7 @@ export function registerAssuranceRoutes(
           db,
           request,
           reply,
-          "knowledge:review",
+          "knowledge:curate",
           scope.space_id,
           scope.vault_id,
         ))

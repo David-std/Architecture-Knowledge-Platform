@@ -2565,7 +2565,7 @@ paths:
     post:
       tags: [Governance, Sources]
       operationId: retireSource
-      x-akp-permission: source:write
+      x-akp-permission: knowledge:curate
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -2805,7 +2805,7 @@ paths:
     post:
       tags: [Reviews]
       operationId: decideSourceClassification
-      x-akp-permission: knowledge:review
+      x-akp-permission: knowledge:curate
       summary: Record a reviewer's knowledge kinds for the source's current revision (audited)
       parameters:
         - {
@@ -4836,7 +4836,7 @@ paths:
     post:
       tags: [Governance]
       operationId: transitionAssuranceFindingStatus
-      x-akp-permission: knowledge:review
+      x-akp-permission: knowledge:curate
       x-akp-idempotency-exempt: true
       parameters:
         - {
@@ -4869,7 +4869,7 @@ paths:
     post:
       tags: [Governance]
       operationId: requestAssuranceFindingAction
-      x-akp-permission: knowledge:review
+      x-akp-permission: knowledge:curate
       x-akp-idempotency-exempt: true
       parameters:
         - {
@@ -8463,6 +8463,7 @@ components:
                 source:read,
                 source:write,
                 knowledge:propose,
+                knowledge:curate,
                 knowledge:review,
                 eval:run,
                 admin,

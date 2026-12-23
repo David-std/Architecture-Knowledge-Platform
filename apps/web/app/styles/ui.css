@@ -1466,3 +1466,10 @@ button.drawer-open.drawer-open {
 .page-reference > button.drawer-open.drawer-open {
   margin: 0 8px 0 -8px;
 }
+
+/* The narrowest phones keep the letters and drop the tag beside them. */
+@media (max-width: 420px) {
+  .shell-topbar .brand-tag {
+    display: none;
+  }
+}
