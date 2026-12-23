@@ -53,3 +53,20 @@ export async function resetTeamPolicy(form: FormData): Promise<void> {
   }
   done(form, code);
 }
+
+/** The longest an agent may go without use in a whole space. */
+export async function saveAgentLifetime(form: FormData): Promise<void> {
+  let code = "SAVED";
+  try {
+    await akp(
+      `/v1/spaces/${encodeURIComponent(String(form.get("spaceId") ?? ""))}/agent-lifetime`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ days: Number(form.get("days") ?? 365) }),
+      },
+    );
+  } catch (error) {
+    code = errorCode(error);
+  }
+  done(form, code);
+}

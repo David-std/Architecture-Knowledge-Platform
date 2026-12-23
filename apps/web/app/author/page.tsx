@@ -1,6 +1,6 @@
 import { t } from "../../lib/i18n";
 import { knownReferences } from "../../lib/known-references";
-import { akp } from "../../lib/api";
+import { akpVaults } from "../../lib/api";
 import { Empty, PageHeader } from "../components/ui";
 import { AuthoringForm } from "./authoring-form";
 
@@ -12,7 +12,7 @@ type Vault = {
 };
 
 export default async function AuthorPage() {
-  const result = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const result = await akpVaults<Vault>();
   const known = Object.fromEntries(
     await Promise.all(
       result.vaults.map(

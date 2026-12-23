@@ -112,6 +112,19 @@ Writing code, commits and branches stays with the agent's own tools; AKP governs
 
 A team that accepts the risk can also allow governance actions with a person's API token (`PERSON_TOKEN_GOVERNANCE`, a space setting that asks to acknowledge its warning). A token then runs them only when every space it reaches allows it. `akp_decide_ticket_write_intent` is usable only that way. Prefer agent principals.
 
+### Connect an application
+
+A person's assistant or terminal signs in once and stays connected while it is used:
+
+1. The program calls `POST /v1/connections/device` with its name and shows the `userCode` it gets.
+2. The person opens `/conectar` in the console, writes the code, chooses the bases, the actions and how long it may go unused, and approves.
+3. The program, which asks `POST /v1/connections/device/token` every few seconds, receives the connection token once. Only its hash is stored.
+4. To work in a base it sends `POST /v1/connections/token` with the `vaultId` and gets an `AGENT_PROCESS` credential for that base that lasts an hour. With a `sessionId` it works in a session its person takes part in; without one, in a session of its own.
+
+`GET /v1/connections/self` lists the bases the connection reaches and what it can do in each: never more than its person at that moment. `DELETE /v1/connections/self` signs out. The person disconnects it from "Mis agentes"; an administrator who revokes the agent in a base keeps the connection out of that base.
+
+A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
+
 ### Issue an agent principal
 
 A person with `workspace:manage-agents` issues the principal from a session they own, then gives the agent only the returned token:
@@ -131,7 +144,7 @@ curl -sS -X POST "$AKP_API_URL/v1/sessions/<session-id>/agent-processes" \
 AKP_API_TOKEN=<agent-token> node apps/mcp/dist/apps/mcp/src/server.js
 ```
 
-The token expires after `durationMinutes` (5 to 720), is bound to the session's vault and stops working when the issuing person's principal is revoked; `POST /v1/agent-processes/{id}/revoke` revokes it earlier. An agent proposes changes (`akp_propose_knowledge_change`, workspace promotion); by default a person reviews and publishes them in the Web console.
+The token expires after `durationMinutes` (30 days by default, up to a year, within the limit of the space), is bound to the session's vault and stops working when the issuing person's principal is revoked; `POST /v1/agent-processes/{id}/revoke` revokes it earlier. An agent proposes changes (`akp_propose_knowledge_change`, workspace promotion); by default a person reviews and publishes them in the Web console.
 
 ### Per-member agents on a shared vault
 

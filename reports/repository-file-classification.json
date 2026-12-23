@@ -327,6 +327,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/connections.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/context-fabric.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -623,6 +628,16 @@
     },
     {
       "path": "apps/api/test/collaborative-journey.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/connections.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/console-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1607,6 +1622,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/agents/connections.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/agents/issue-agent-form.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1838,6 +1858,26 @@
     },
     {
       "path": "apps/web/app/components/ui.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/conectar/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/conectar/approve-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/conectar/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/conectar/sign-in-first.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2357,11 +2397,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/lib/invitation.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/web/lib/job-state.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2508,6 +2543,11 @@
     },
     {
       "path": "apps/web/lib/rag-settings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/return-to.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3758,6 +3798,11 @@
     },
     {
       "path": "db/migrations/126_organizations_and_invitations.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/127_agent_connections.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -5788,6 +5833,11 @@
     },
     {
       "path": "packages/postgres/package.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/agent-connections.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

@@ -2,7 +2,7 @@ import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import { Field } from "../../components/field";
 import Link from "next/link";
-import { akp } from "../../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import {
   ACTION_INFO,
   DECISION_LABELS,
@@ -22,11 +22,16 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher, NO_BASES } from "../base-switcher";
-import { resetTeamPolicy, saveTeamPolicy } from "./actions";
+import { resetTeamPolicy, saveAgentLifetime, saveTeamPolicy } from "./actions";
 
 type Vault = { id: string; space_id: string; vault_key: string; name: string };
 
-const GROUPS = ["TICKET_WRITE_BACK", "REVIEW", "CREDENTIALS"] as const;
+const GROUPS = [
+  "SOURCES",
+  "REVIEW",
+  "TICKET_WRITE_BACK",
+  "CREDENTIALS",
+] as const;
 
 const DESCRIPTION = () =>
   t(
@@ -40,7 +45,7 @@ export default async function TeamPoliciesPage({
   searchParams: Promise<{ vaultId?: string; result?: string }>;
 }) {
   const query = await searchParams;
-  const { vaults } = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const { vaults } = await akpVaults<Vault>();
   const selected =
     vaults.find((vault) => vault.id === query.vaultId) ?? vaults[0];
   if (!selected) {
@@ -60,6 +65,9 @@ export default async function TeamPoliciesPage({
   } catch (error) {
     unavailable = error instanceof Error ? error.message : "REQUEST_FAILED";
   }
+  const lifetime = await akpOptional<{ days: number }>(
+    `/v1/spaces/${encodeURIComponent(selected.space_id)}/agent-lifetime`,
+  );
   const result = query.result ? policyResult(query.result) : null;
   const changed =
     view?.actions.filter((action) => action.currentDecision !== null).length ??
@@ -121,6 +129,32 @@ export default async function TeamPoliciesPage({
                 ))}
             </Section>
           ))}
+          <Section
+            id="agent-lifetime"
+            title={t("Cuánto dura un agente sin usarse")}
+            help={t(
+              "Vale para todo el espacio. Cada persona puede elegir menos al conectar una aplicación, nunca más.",
+            )}
+          >
+            <form action={saveAgentLifetime} className="lifetime-form">
+              <input type="hidden" name="vaultId" value={selected.id} />
+              <input type="hidden" name="spaceId" value={selected.space_id} />
+              <select
+                name="days"
+                aria-label={t("Máximo")}
+                defaultValue={String(lifetime?.days ?? 365)}
+              >
+                {[...new Set([1, 7, 30, 90, 180, 365, lifetime?.days ?? 365])]
+                  .sort((left, right) => left - right)
+                  .map((days) => (
+                    <option key={days} value={days}>
+                      {days === 1 ? t("1 día") : t`${days} días`}
+                    </option>
+                  ))}
+              </select>
+              <button type="submit">{t("Guardar")}</button>
+            </form>
+          </Section>
           <Section
             id="fixed-rules"
             title={t("Reglas fijas")}

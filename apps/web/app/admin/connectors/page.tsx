@@ -1,7 +1,7 @@
 import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import Link from "next/link";
-import { akp } from "../../../lib/api";
+import { akp, akpVaults } from "../../../lib/api";
 import { connectorState, retryText } from "../../../lib/connectors";
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import { Empty, PageHeader, Status, TechDetails } from "../../components/ui";
@@ -70,7 +70,7 @@ export default async function ConnectorsPage({
 }) {
   const query = await searchParams;
   const [vaultResponse, health] = await Promise.all([
-    akp<{ vaults: Vault[] }>("/v1/vaults"),
+    akpVaults<Vault>(),
     akp<HealthResponse>("/v1/operator/health"),
   ]);
   const selected =

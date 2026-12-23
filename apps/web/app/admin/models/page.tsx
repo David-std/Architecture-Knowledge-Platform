@@ -1,6 +1,6 @@
 import { t } from "../../../lib/i18n";
 import Link from "next/link";
-import { akp, akpOptional } from "../../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import {
   isSuccessCode,
   resultMessage,
@@ -26,7 +26,7 @@ export default async function ModelsPage({
     akp<{ actor: { spaceIds: string[]; roles: string[] } | null }>(
       "/v1/auth/session",
     ),
-    akp<{ vaults: Vault[] }>("/v1/vaults"),
+    akpVaults<Vault>(),
   ]);
   const spaceIds = actor?.spaceIds ?? [];
   const spaceId = spaceIds.includes(query.space ?? "")

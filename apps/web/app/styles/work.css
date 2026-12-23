@@ -1704,3 +1704,30 @@ td .cell-note,
     grid-column: 1;
   }
 }
+
+.connect-code {
+  max-width: 260px;
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.connect-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 18px 0;
+}
+.connect-empty p {
+  margin: 0;
+}
+/* Beside the list there is room for one column only. */
+aside .work-form.agent-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+aside .agent-form > .permit-list,
+aside .agent-form > :not(.permit-list) {
+  grid-row: auto;
+  grid-column: 1;
+}

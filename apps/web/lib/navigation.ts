@@ -138,7 +138,9 @@ const within = (pathname: string, href: string) =>
 export function areaForPath(pathname: string): NavArea["id"] | null {
   const direct = links.find((link) => within(pathname, link.href));
   if (direct) return direct.area;
-  return /^\/(work|services|sessions|documents|knowledge)(\/|$)/.test(pathname)
+  return /^\/(work|services|sessions|documents|knowledge|conectar)(\/|$)/.test(
+    pathname,
+  )
     ? "daily"
     : null;
 }

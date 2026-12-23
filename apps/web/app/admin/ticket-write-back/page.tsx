@@ -2,7 +2,7 @@ import { localized, t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import { Field } from "../../components/field";
 import Link from "next/link";
-import { akp } from "../../../lib/api";
+import { akp, akpVaults } from "../../../lib/api";
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import {
   ticketProvider,
@@ -107,7 +107,7 @@ export default async function TicketWriteBackPage({
   searchParams: Promise<{ vaultId?: string; result?: string }>;
 }) {
   const query = await searchParams;
-  const vaultResponse = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const vaultResponse = await akpVaults<Vault>();
   const selected =
     vaultResponse.vaults.find((vault) => vault.id === query.vaultId) ??
     vaultResponse.vaults[0];

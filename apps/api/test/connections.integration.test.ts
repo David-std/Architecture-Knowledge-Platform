@@ -340,6 +340,8 @@ describe("working through a connection", () => {
     // Those sessions are not the team's work, so the home page leaves them out.
     const home = await call(owner, "GET", "/v1/operator/workspace-home");
     expect(home.body.activeSessions).toEqual([]);
+    const own = await call(owner, "GET", "/v1/agent-processes");
+    expect(own.body).toMatchObject({ agents: [], sessions: [] });
   });
 
   it("joins a session its person takes part in, and no other", async () => {

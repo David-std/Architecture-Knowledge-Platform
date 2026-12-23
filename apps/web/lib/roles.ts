@@ -69,6 +69,7 @@ const SHORT_ACTIONS: Readonly<Record<string, string>> = localized(() => ({
   "workspace:event:append": t("anota"),
   "knowledge:propose": t("propone"),
   "knowledge:review": t("decide revisiones"),
+  "source:add": t("añade fuentes"),
   "tickets:write": t("escribe en tickets"),
 }));
 

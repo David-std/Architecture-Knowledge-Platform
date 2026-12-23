@@ -9,7 +9,7 @@ import {
   TechDetails,
 } from "../components/ui";
 import { isReviewed, trustLabel } from "../../lib/answer";
-import { akp, akpOptional } from "../../lib/api";
+import { akpOptional, akpVaults } from "../../lib/api";
 import { indexState, type IndexRevision } from "../../lib/knowledge-base";
 import { dateText, documentTypeLabel } from "../../lib/knowledge-words";
 import { relativeTime, timeAgo } from "../../lib/labels";
@@ -37,7 +37,7 @@ interface DocumentList {
 
 export default async function KnowledgeBasesPage() {
   const [{ vaults }, indexes] = await Promise.all([
-    akp<{ vaults: Vault[] }>("/v1/vaults"),
+    akpVaults<Vault>(),
     akpOptional<{ indexes: IndexRevision[] }>("/v1/indexes"),
   ]);
   // One base is shown with its first documents; several, as a table.

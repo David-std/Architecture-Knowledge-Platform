@@ -1,6 +1,6 @@
 import { localized, t } from "../../../lib/i18n";
 import { documentTypeLabel, relationLabel } from "../../../lib/knowledge-words";
-import { akp } from "../../../lib/api";
+import { akp, akpVaults } from "../../../lib/api";
 import { dateTimeLabel } from "../../../lib/labels";
 import {
   Empty,
@@ -81,7 +81,7 @@ export default async function ProfilesPage({
   searchParams: Promise<{ vaultId?: string }>;
 }) {
   const query = await searchParams;
-  const vaultResponse = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const vaultResponse = await akpVaults<Vault>();
   const selected =
     vaultResponse.vaults.find((vault) => vault.id === query.vaultId) ??
     vaultResponse.vaults[0];

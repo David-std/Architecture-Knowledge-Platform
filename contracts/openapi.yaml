@@ -34,6 +34,8 @@ tags:
   - { name: Evaluation }
   - { name: Projects }
   - { name: Sessions }
+  - { name: Organizations }
+  - { name: Connections }
 paths:
   /health/liveness:
     get:
@@ -1684,7 +1686,7 @@ paths:
               properties:
                 label: { type: string, minLength: 1, maxLength: 200 }
                 durationMinutes:
-                  { type: number, minimum: 5, maximum: 720, default: 60 }
+                  { type: number, minimum: 5, maximum: 525600, default: 43200 }
                 allowedActions:
                   type: array
                   minItems: 1
@@ -1700,6 +1702,7 @@ paths:
                       - knowledge:propose
                       - knowledge:review
                       - tickets:write
+                      - source:add
       responses:
         "201":
           description: Newly issued principal metadata plus one-time raw bearer token.
@@ -2012,6 +2015,7 @@ paths:
       operationId: setOrganizationMemberRole
       summary: Decide who runs the organization (owner); it always keeps one owner
       x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2021,7 +2025,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
     delete:
@@ -2029,10 +2033,11 @@ paths:
       operationId: removeOrganizationMember
       summary: Take a person out of the organization and all its spaces; their agents are revoked
       x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/organizations/{organizationId}/spaces:
@@ -2060,6 +2065,170 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/connections:
+    get:
+      tags: [Connections]
+      operationId: listConnections
+      summary: Applications that signed in as agents of the person or as the person
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/connections/{connectionId}:
+    parameters:
+      - {
+          name: connectionId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    delete:
+      tags: [Connections]
+      operationId: revokeConnection
+      summary: Disconnect an application of the person at once
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/connections/device:
+    post:
+      tags: [Connections]
+      operationId: startDeviceSignIn
+      summary: Start signing in a program; its person approves the code in the console
+      security: []
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceSignInInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /v1/connections/device/token:
+    post:
+      tags: [Connections]
+      operationId: completeDeviceSignIn
+      summary: Ask whether the person decided; an approval returns the connection token once
+      security: []
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceCodeInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "410": { description: The code expired or was already used }
+        "428": { description: The person has not decided yet }
+  /v1/connections/device/{userCode}:
+    parameters:
+      - { name: userCode, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Connections]
+      operationId: readDeviceSignIn
+      summary: What the person at the console is asked to approve
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/connections/device/{userCode}/decision:
+    parameters:
+      - { name: userCode, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Connections]
+      operationId: decideDeviceSignIn
+      summary: Approve or refuse a program (Web session only)
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceDecisionInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/connections/self:
+    get:
+      tags: [Connections]
+      operationId: readOwnConnection
+      summary: The connection that signs the request with its person and its bases
+      security:
+        - connectionAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [Connections]
+      operationId: revokeOwnConnection
+      summary: Sign out, so that the connection revokes itself
+      security:
+        - connectionAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/connections/token:
+    post:
+      tags: [Connections]
+      operationId: exchangeConnection
+      summary: Exchange a connection for an agent credential of one base that lasts an hour
+      security:
+        - connectionAuth: []
+      x-akp-idempotency-exempt: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectionExchangeInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/spaces/{spaceId}/agent-lifetime:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Connections]
+      operationId: getSpaceAgentLifetime
+      summary: Longest an agent may go without use in the space
+      x-akp-permission: authenticated
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Connections]
+      operationId: setSpaceAgentLifetime
+      summary: Change that limit (administrator in a Web session)
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentLifetimeInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/spaces/{spaceId}/bases:
     parameters:
       - {
@@ -2104,6 +2273,7 @@ paths:
       operationId: setSpaceMemberRole
       summary: Give a member exactly one role over the whole space
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2113,7 +2283,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
     delete:
@@ -2121,10 +2291,11 @@ paths:
       operationId: removeSpaceMember
       summary: Take a person out of a space; their agents in it are revoked
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations:
@@ -2143,6 +2314,7 @@ paths:
       x-akp-idempotency-exempt: true
       summary: Invite an e-mail to a space; the one-time token is only in this answer
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2152,7 +2324,7 @@ paths:
         "201": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations/{invitationId}:
@@ -2168,10 +2340,11 @@ paths:
       operationId: revokeInvitation
       summary: Withdraw an invitation nobody has accepted
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations/preview:
@@ -6643,6 +6816,10 @@ paths:
 
 components:
   securitySchemes:
+    connectionAuth:
+      type: http
+      scheme: bearer
+      description: Token of an application connection (akpc_...); it signs only these routes
     bearerAuth:
       type: http
       scheme: bearer
@@ -6822,6 +6999,47 @@ components:
                 type: string
                 enum: [REBUILD_DERIVED_PROJECTIONS, REIMPORT_AND_REBUILD]
   schemas:
+    DeviceSignInInput:
+      type: object
+      additionalProperties: false
+      required: [clientName]
+      properties:
+        clientName: { type: string, minLength: 1, maxLength: 120 }
+        kind: { type: string, enum: [AGENT, PERSON], default: AGENT }
+    DeviceCodeInput:
+      type: object
+      additionalProperties: false
+      required: [deviceCode]
+      properties:
+        deviceCode: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+    DeviceDecisionInput:
+      type: object
+      additionalProperties: false
+      required: [approve]
+      properties:
+        approve: { type: boolean }
+        actions:
+          type: array
+          minItems: 1
+          items: { type: string }
+        vaultIds:
+          type: [array, "null"]
+          description: Bases it reaches; null means every base of the person
+          items: { type: string, format: uuid }
+        lifetimeDays: { type: integer, minimum: 1, maximum: 365, default: 30 }
+    ConnectionExchangeInput:
+      type: object
+      additionalProperties: false
+      required: [vaultId]
+      properties:
+        vaultId: { type: string, format: uuid }
+        sessionId: { type: string, format: uuid }
+    AgentLifetimeInput:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days: { type: integer, minimum: 1, maximum: 365 }
     OrganizationNameInput:
       type: object
       additionalProperties: false
@@ -6915,6 +7133,7 @@ components:
           REVIEW_DECISION,
           REVIEW_SELF_APPROVAL,
           REVIEW_PERSON_SELF_APPROVAL,
+          AGENT_SOURCE_SUBMISSION,
           PERSON_TOKEN_GOVERNANCE,
         ]
     TeamPolicies:

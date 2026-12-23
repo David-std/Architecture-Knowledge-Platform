@@ -9,7 +9,7 @@ export type Decision = "ALLOW" | "REQUIRE_APPROVAL" | "DENY";
 
 export interface GovernedActionView {
   action: string;
-  group: "TICKET_WRITE_BACK" | "REVIEW" | "CREDENTIALS";
+  group: "TICKET_WRITE_BACK" | "REVIEW" | "CREDENTIALS" | "SOURCES";
   scope: "VAULT" | "SPACE";
   perAgent: boolean;
   decisions: Decision[];
@@ -39,6 +39,7 @@ export const DECISION_LABELS: Record<Decision, string> = localized(() => ({
 
 export const GROUP_LABELS: Record<GovernedActionView["group"], string> =
   localized(() => ({
+    SOURCES: t("Fuentes"),
     TICKET_WRITE_BACK: t("Tickets y pull requests"),
     REVIEW: t("Revisiones"),
     CREDENTIALS: t("Credenciales (todo el espacio)"),
@@ -127,6 +128,13 @@ export const ACTION_INFO: Record<
     denyWarning: t(
       "si esta base tiene una sola persona que revisa, nadie podrá aprobar sus propuestas. Comprueba antes que haya al menos otra persona con permiso de revisión.",
     ),
+  },
+  AGENT_SOURCE_SUBMISSION: {
+    label: t("Los agentes añaden fuentes"),
+    description: t(
+      "Permite que un agente suba archivos. Cada uno se lee, se comprueba y queda como propuesta que revisa una persona.",
+    ),
+    risk: "",
   },
   PERSON_TOKEN_GOVERNANCE: {
     label: t("Gobernar con el token de API de una persona"),

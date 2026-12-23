@@ -40,6 +40,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Cancel {0}'s invitation? The link will stop working.",
   "¿Descartar el texto de este navegador? No se puede recuperar. Los borradores ya guardados no cambian.":
     "Discard the text in this browser? It cannot be recovered. Drafts already saved do not change.",
+  "¿Desconectar «{0}»? Dejará de funcionar al momento.":
+    "Disconnect “{0}”? It will stop working at once.",
   "¿Qué dice «{0}»?": "What does “{0}” say?",
   "¿Qué quieres saber?": "What do you want to know?",
   "¿Quitar a {0} el acceso a {1}? Sus agentes en esta base quedan revocados y eso no se puede deshacer. El acceso se le puede volver a dar.":
@@ -126,6 +128,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "{0} por permisos dudosos": "{0} because of doubtful permissions",
   "{0} porque no se conocen sus permisos.":
     "{0} because their permissions are not known.",
+  "{0} quiere conectarse": "{0} wants to connect",
   "{0} se relaciona con {1}": "{0} is related to {1}",
   "{0} segundos": "{0} seconds",
   "{0} sin aplicar": "{0} not applied",
@@ -164,13 +167,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Entrando…</title></head><body><p>Entrando a la consola… <a href="/">Continuar</a></p></body></html>':
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Signing in…</title></head><body><p>Signing in to the console… <a href="/">Continue</a></p></body></html>',
   "1 agente ya no funciona": "1 agent no longer works",
+  "1 año": "1 year",
   "1 día": "1 day",
   "1 hora": "1 hour",
-  "12 horas": "12 hours",
-  "2 horas": "2 hours",
+  "3 meses": "3 months",
   "30 días": "30 days",
-  "30 minutos": "30 minutes",
-  "4 horas": "4 hours",
   "7 días": "7 days",
   "8 horas": "8 hours",
   "A favor": "In favour",
@@ -178,6 +179,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The header at the start is missing a value or is not valid.",
   "A partir del": "From",
   "A qué afecta": "What it affects",
+  "A qué bases llega": "Which bases it reaches",
   Abandonada: "Abandoned",
   Abierta: "Open",
   Abierto: "Open",
@@ -259,6 +261,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Agente de {0}": "Agent of {0}",
   "Agente de trabajo": "Work agent",
   "agente más ya no actúa": "more agent no longer acts",
+  "Agente para una sesión concreta": "Agent for a specific session",
   Agentes: "Agents",
   "agentes activos": "active agents",
   "Agentes activos": "Active agents",
@@ -390,6 +393,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "It appears isolated when exploring relations.",
   Apartada: "Set aside",
   "Apartado por seguridad": "Set aside for security",
+  "Aplicaciones conectadas": "Connected applications",
   Aplicar: "Apply",
   "Aplicar {0}": "Apply {0}",
   "Aplicar rol": "Apply role",
@@ -527,7 +531,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Every decision goes through consultation and review before it is published.",
   "Cada decisión pertenece a una sesión de trabajo y solo se muestra lo que esa sesión te permite ver.":
     "Each decision belongs to a work session and only what that session lets you see is shown.",
+  "Cada uso vuelve a empezar la cuenta. Puedes revocarla cuando quieras y deja de funcionar al momento.":
+    "Each use starts the count again. You can revoke it whenever you like and it stops working at once.",
   Caduca: "Expires",
+  "Caduca a los 10 minutos. Pide otro en la aplicación.":
+    "It expires after 10 minutes. Ask the application for another.",
   "Caduca el {0}.": "Expires on {0}.",
   Caducado: "Expired",
   "Calidad declarada": "Declared quality",
@@ -626,6 +634,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Código: "Code",
   "Código del documento": "Document code",
   "Código en {0}": "Code in {0}",
+  "Código que muestra la aplicación": "Code shown by the application",
   "código relacionado": "related code",
   Códigos: "Codes",
   "Códigos de los permisos": "Permission codes",
@@ -650,6 +659,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Comentarios de revisión": "Review comments",
   "Comentó una revisión": "Commented on a review",
   "Commit esperado": "Expected commit",
+  "Como agente tuyo": "As your agent",
   "Cómo aparecen las relaciones": "How relations appear",
   "Cómo escribirlo": "How to write it",
   "como panorama general (beta)": "as an overview (beta)",
@@ -725,8 +735,12 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "What each document or code element is connected to, and where that connection comes from.",
   "Con qué se buscó": "What was used to search",
   "Con traducción o variantes": "With translation or variants",
+  "Con tus permisos": "With your permissions",
   "Con un problema": "With a problem",
   Concepto: "Concept",
+  Conectada: "Connected",
+  Conectar: "Connect",
+  "Conectar una aplicación": "Connect an application",
   "Conectó otro servidor": "Connected another server",
   Conector: "Connector",
   "Conector {0}": "Connector {0}",
@@ -855,7 +869,9 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Cuando haya una, podrás comparar el original, el texto extraído y lo que se propuso a partir de él.":
     "When there is one, you will be able to compare the original, the extracted text and what was proposed from it.",
   Cuántas: "How many",
+  "Cuánto dura un agente sin usarse": "How long an agent lasts without use",
   "Cuánto tiempo": "How long",
+  "Cuánto tiempo sin usarla": "How long without being used",
   "Cuántos hay en cada paso": "How many are at each step",
   Cuenta: "Account",
   "Cuenta {0}": "Account {0}",
@@ -943,9 +959,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Descartar cambios": "Discard changes",
   "Descartar lo que he escrito": "Discard what I have written",
   "Descartar: {0}": "Discard: {0}",
+  Desconectar: "Disconnect",
   "Desconectó otro servidor": "Disconnected another server",
   desconocida: "unknown",
   Descripción: "Description",
+  "desde {0}": "from {0}",
   "Desde el elemento de partida se llega a {0} {1}.":
     "From the starting item {0} {1} can be reached.",
   "Desde este elemento": "From this item",
@@ -1056,6 +1074,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The draft is already saved in the base; the copy in this browser was deleted.",
   "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.":
     "the code reaches the target branch at an agent's request. Protect the branch on GitHub.",
+  "El código ya no sirve": "The code no longer works",
   "el comentario se publica sin que nadie lo lea antes.":
     "the comment is posted without anyone reading it first.",
   "El conocimiento cambió desde que empezó la sesión":
@@ -1319,6 +1338,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Entorno: "Environment",
   "Entra con ella y volverás aquí para aceptar.":
     "Sign in with it and you will come back here to accept.",
+  "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.":
+    "They sign in once and stay connected while you use them. If you stop using them, they disconnect on their own.",
   Entrar: "Sign in",
   "Entrar a la consola": "Sign in to the console",
   "Entrar con": "Sign in with",
@@ -1363,6 +1384,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "es un ejemplo de": "is an example of",
   "Es una política del espacio. Los servidores externos permitidos los fija el operador.":
     "It is a policy of the space. The operator sets the allowed external servers.",
+  "Esa aplicación no tiene ningún acceso a tu cuenta.":
+    "That application has no access to your account.",
   "Esa base no existe o no tienes acceso a ella. Elige otra.":
     "That base does not exist or you do not have access to it. Choose another.",
   "Esa contraseña es muy conocida. Elige otra.":
@@ -1918,6 +1941,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "líneas quitadas": "lines removed",
   "líneas restantes": "remaining lines",
   "llama a": "calls",
+  "Llega a": "Reaches",
   "Llega más allá de lo que administras":
     "It reaches beyond what you administer",
   "Llegan de tu código y tus herramientas":
@@ -1938,6 +1962,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "What was found did not fit in the context agents receive.",
   "Lo indica la ficha del modelo.": "The model's data sheet states it.",
   "Lo marcó el modelo{0}": "Flagged by the model{0}",
+  "Lo pidió {0}{1}. Sigue solo si lo has iniciado tú y el código es el que ves en la aplicación.":
+    "It was requested {0}{1}. Continue only if you started it and the code is the one you see in the application.",
   "Lo pidió un agente": "An agent asked for it",
   "Lo primero que resolver": "First thing to resolve",
   "Lo primero: decidir si se publica": "First: decide whether it is published",
@@ -1985,6 +2011,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Lo tuvo {0}.": "{0} had it.",
   "Lo último que pasó": "The last thing that happened",
   "Lo último que se añadió": "Latest added",
+  "Los agentes añaden fuentes": "Agents add sources",
   "los agentes descartan pull requests abiertos.":
     "agents discard open pull requests.",
   "los agentes notifican a personas directamente.":
@@ -2039,6 +2066,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Material original. Dice de dónde sale algo, pero nadie lo ha aprobado.":
     "Original material. It says where something comes from, but nobody has approved it.",
   "Máxima precisión": "Maximum precision",
+  Máximo: "Maximum",
   mayo: "May",
   Media: "Medium",
   Medio: "Medium",
@@ -2259,6 +2287,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No hay un nuevo intento con fecha.": "There is no new attempt with a date.",
   "No hay una respuesta que se pueda citar":
     "There is no answer that can be cited",
+  "No he sido yo": "It was not me",
   "No hizo falta": "It was not needed",
   "No la publica todavía.": "It does not publish it yet.",
   "No lo causó otro aviso.": "It was not caused by another notice.",
@@ -2277,6 +2306,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No se anotó ninguna.": "None was noted.",
   "No se buscó nada: elige primero una base a la que tengas acceso.":
     "Nothing was searched: first choose a base you have access to.",
+  "No se conectó": "It was not connected",
   "No se conocen los permisos de un elemento externo":
     "The permissions of an external item are not known",
   "No se encontró contenido legible.": "No readable content was found.",
@@ -2311,6 +2341,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No se pudo cargar esta página": "This page could not be loaded",
   "No se pudo cargar la imagen con el pasaje.":
     "The image with the passage could not be loaded.",
+  "No se pudo completar": "It could not be completed",
   "No se pudo completar ({0}).": "It could not be completed ({0}).",
   "No se pudo completar el acceso": "Sign-in could not be completed",
   "No se pudo completar la acción": "The action could not be completed",
@@ -2382,8 +2413,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Nuevo: "New",
   "Nuevo espacio": "New space",
   Nunca: "Never",
-  "Nunca puede hacer más que tú, y solo actúa dentro de su sesión.":
-    "It can never do more than you, and it acts only within its session.",
+  "Nunca puede hacer más que tú.": "It can never do more than you.",
   Objeción: "Objection",
   "objeción abierta": "open objection",
   "Objeción añadida": "Objection added",
@@ -2397,6 +2427,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Observada en ejecución": "Observed at run time",
   "Obtenida al analizar el código": "Obtained by analysing the code",
   "Obtenido automáticamente": "Obtained automatically",
+  "Ocho letras, como BCDF-GHJK.": "Eight letters, such as BCDF-GHJK.",
   octubre: "October",
   Ocultar: "Hide",
   "Ocultos por permisos": "Hidden by permissions",
@@ -2513,6 +2544,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Perfil de la base": "Profile of the base",
   "Perfil incluido en AKP": "Profile included in AKP",
   Perfiles: "Profiles",
+  Permisos: "Permissions",
   "Permisos de conectores": "Connector permissions",
   "Permisos rechazados": "Rejected permissions",
   "Permite buscar y ver relaciones. No hace más cierto lo que encuentra.":
@@ -2523,6 +2555,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Lets the command line, programs and tools connected through MCP decide reviews, add sources and update the search with a person's token. It only works if every space of the token allows it.",
   "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación. Lo que puede hacer una persona con lo suyo lo decide la política siguiente.":
     "Lets an agent approve a proposal written by itself, by its owner or by another agent of the same owner. It also needs the previous policy. Rejecting them is always possible, and a person and their agents count as a single approval. What a person can do with their own is decided by the next policy.",
+  "Permite que un agente suba archivos. Cada uno se lee, se comprueba y queda como propuesta que revisa una persona.":
+    "Lets an agent upload files. Each one is read, checked and left as a proposal that a person reviews.",
   "Permite que una persona apruebe una propuesta escrita por ella misma o por uno de sus agentes. Si la deniegas, tiene que aprobarla otra persona (o el agente de otra persona, si los agentes pueden decidir), y sus agentes tampoco pueden aprobarla por ella aunque la política anterior lo permita: gana la regla más estricta. Rechazar y solicitar cambios siempre se puede.":
     "Lets a person approve a proposal written by themselves or by one of their agents. If you deny it, another person has to approve it (or another person's agent, if agents can decide), and their agents cannot approve it for them either even if the previous policy allows it: the stricter rule wins. Rejecting and requesting changes is always possible.",
   Permitir: "Allow",
@@ -2617,6 +2651,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Primera página del original": "First page of the original",
   "Primera vez": "First time",
   "Primero elige un elemento de partida.": "First choose a starting item.",
+  "Primero entra con tu cuenta…": "First sign in with your account…",
   "Primeros pasos": "First steps",
   Privacidad: "Privacy",
   Privado: "Private",
@@ -2646,8 +2681,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   produce: "produces",
   Programada: "Scheduled",
   "Programado, sin hora conocida": "Scheduled, time not known",
-  "Programas que actúan en tu nombre dentro de una sesión, con los permisos y el plazo que tú les das.":
-    "Programs that act on your behalf within a session, with the permissions and the time limit you give them.",
+  "Programas que actúan en tu nombre, con los permisos y el plazo que tú les das.":
+    "Programs that act on your behalf, with the permissions and the time limit you give them.",
   Propietario: "Owner",
   "Propietario: decide quién la dirige. Administración: crea espacios. Miembro: solo entra en los espacios donde está.":
     "Owner: decides who runs it. Administration: creates spaces. Member: only enters the spaces they are in.",
@@ -2753,6 +2788,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Que pase no garantiza la calidad en el uso real.":
     "Passing does not guarantee quality in real use.",
   "Qué permite cada rol": "What each role allows",
+  "Qué podrá hacer": "What it will be able to do",
   "Qué puede hacer": "What it can do",
   "Qué pueden decidir los agentes": "What agents can decide",
   "Qué pueden hacer los agentes sin que intervenga una persona, y si alguien puede aprobar lo que escribió.":
@@ -3121,6 +3157,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Se ve en el código": "Seen in the code",
   "Se volverá a intentar solo a partir del {0}.":
     "It will be tried again on its own from {0}.",
+  Seguir: "Continue",
   "según cada modelo": "depends on each model",
   "según lo aprobado al {0}": "according to what was approved on {0}",
   "Según los pesos de abajo": "By the weights below",
@@ -3163,11 +3200,14 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Si la relajas,": "If you relax it,",
   "Si lo quitas, la respuesta también puede apoyarse en documentos que nadie ha revisado. Se avisará.":
     "If you clear it, the answer can also rely on documents nobody has reviewed. You will be told.",
+  "Si no se usa, deja de funcionar el {0}.":
+    "If it is not used, it stops working on {0}.",
   "Si pierdes el acceso, deja de funcionar.":
     "If you lose access, it stops working.",
   "Si se comprobó que responde": "Whether it was checked that it answers",
   "Sí, anular": "Yes, cancel it",
   "Sí, descartar": "Yes, discard",
+  "Sí, desconectar": "Yes, disconnect",
   "Sí, quitar": "Yes, remove",
   "Sí, rechazar": "Yes, reject",
   "Sí, revocar": "Yes, revoke",
@@ -3277,6 +3317,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Solo en local": "Local only",
   "Solo falta activarlo.": "It only has to be activated.",
   "Solo la original": "Only the original",
+  "Solo las que elija": "Only the ones I choose",
   "Solo las registradas de forma explícita. Que dos cosas coincidan no prueba que una cause la otra.":
     "Only those recorded explicitly. Two things coinciding does not prove that one causes the other.",
   "Solo lo que apruebes aquí pasa a ser conocimiento que se cita.":
@@ -3366,7 +3407,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Temas: "Topics",
   "Temas para resumir": "Topics to summarise",
   "Temas que se leyeron:": "Topics that were read:",
+  "Tendrá tus mismos permisos, incluida la administración. Es para que la uses tú, no una inteligencia artificial.":
+    "It will have your same permissions, administration included. It is for you to use, not for an artificial intelligence.",
   "Tener acceso a una base de conocimiento": "Have access to a knowledge base",
+  "Tengo un código": "I have a code",
   Terminada: "Finished",
   Terminado: "Finished",
   Terminados: "Finished",
@@ -3415,14 +3459,19 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Todas las acciones": "All actions",
   "todas las carpetas": "all folders",
   "Todas las identidades registradas": "All registered identities",
+  "Todas las mías, también las que tenga después":
+    "All of mine, also the ones I have later",
   "Todas las palabras: el fragmento debe contenerlas":
     "All the words: the piece must contain them",
+  "Todas tus bases": "All your bases",
   "Todavía no": "Not yet",
   "Todavía no consta ninguno": "None recorded yet",
   "Todavía no consta ninguno.": "None is recorded yet.",
   "Todavía no ha aplicado ningún cambio.": "It has not applied any change yet.",
   "Todavía no había conocimiento aprobado":
     "There was no approved knowledge yet",
+  "Todavía no has conectado ninguna. Desde la terminal de tu equipo:":
+    "You have not connected any yet. From the terminal of your computer:",
   "Todavía no hay acciones registradas.": "There are no recorded actions yet.",
   "Todavía no hay alternativas. Para elegir hacen falta al menos dos consideradas.":
     "There are no alternatives yet. At least two considered ones are needed to choose.",
@@ -3482,6 +3531,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra.":
     "Tokens with which a program acts as a person or a service. Their value is never shown.",
   "Tokens de API": "API tokens",
+  "Trabajará como un agente tuyo: nunca podrá más que tú, y lo que proponga lo revisa una persona.":
+    "It will work as your agent: it can never do more than you, and a person reviews what it proposes.",
   trabajo: "work",
   Trabajo: "Work",
   "Trabajo {0}": "Job {0}",
@@ -3548,6 +3599,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Último ensayo": "Last rehearsal",
   "Último error de telemetría": "Last telemetry error",
   "Último punto aplicado": "Last point applied",
+  "Último uso": "Last use",
   "Un agente aprueba propuestas de su propio lado":
     "An agent approves proposals from its own side",
   "un agente desorientado puede llenar el tablero.":
@@ -3609,6 +3661,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Una acción": "An action",
   "una alternativa que ya no aparece (id {0})":
     "an alternative that no longer appears (id {0})",
+  "una base que ya no ves": "a base you no longer see",
   "Una consulta independiente respondida (hay {0})":
     "One independent consultation answered (there are {0})",
   "Una consulta por ese nombre puede encontrar el documento equivocado.":
@@ -3651,6 +3704,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Una reserva de trabajo ha vencido": "A work claim has expired",
   "Una reserva sigue puesta en trabajo ya cerrado":
     "A claim is still set on work already closed",
+  "Una terminal, un asistente o un editor que trabajará en AKP en tu nombre. No le das tu contraseña.":
+    "A terminal, an assistant or an editor that will work in AKP on your behalf. You do not give it your password.",
   "Une personas, cosas y conceptos que aparecen en varios documentos. Ayuda sobre todo en preguntas que encadenan varios documentos; en las corrientes puede no cambiar nada. Necesita un modelo en la tarea «Extractor de relaciones», que lee cada documento: la ingesta tarda más.":
     "It joins people, things and concepts that appear in several documents. It helps mostly with questions that chain several documents; with ordinary ones it may change nothing. It needs a model in the “Relation extractor” task, which reads each document: ingestion takes longer.",
   usa: "uses",
@@ -3664,6 +3719,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Vale desde {0}{1}.": "Valid from {0}{1}.",
   "Vale hasta": "Valid until",
   "Vale para {0}.": "Applies to {0}.",
+  "Vale para todo el espacio. Cada persona puede elegir menos al conectar una aplicación, nunca más.":
+    "It applies to the whole space. Each person can choose less when connecting an application, never more.",
   "Válida desde": "Valid from",
   "Válida desde el": "Valid from",
   "Válida hasta": "Valid until",
@@ -3737,6 +3794,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver los pasajes en Buscar": "See the passages in Search",
   "Ver los primeros pasos": "See the first steps",
   "Ver mis agentes": "See my agents",
+  "Ver mis aplicaciones": "See my applications",
   "Ver primeros pasos": "See first steps",
   "Ver progreso": "See progress",
   "Ver qué pasó": "See what happened",
@@ -3811,8 +3869,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Volvió al modelo predeterminado": "Went back to the default model",
   "Vuelve a enviar desde {0} el cambio que falta.":
     "Send the missing change again from {0}.",
+  "Vuelve a intentarlo con un código nuevo.": "Try again with a new code.",
   "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.":
     "Try again in a few minutes. Meanwhile you can read the passages in Search.",
+  "Vuelve a la aplicación: ya puede trabajar en tu nombre.":
+    "Go back to the application: it can now work on your behalf.",
   "Vuelve a mirar dentro de unos minutos.": "Look again in a few minutes.",
   "Vuelve a preguntar o lee los pasajes encontrados en Buscar.":
     "Ask again or read the passages found in Search.",

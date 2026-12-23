@@ -4,7 +4,7 @@ import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { akp } from "../../../lib/api";
+import { akp, akpVaults } from "../../../lib/api";
 import {
   CATEGORY_LABELS,
   DETECTOR_LABELS,
@@ -127,7 +127,7 @@ export default async function AssurancePage({
   }>;
 }) {
   const query = await searchParams;
-  const vaultResponse = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const vaultResponse = await akpVaults<Vault>();
   const selected =
     vaultResponse.vaults.find((vault) => vault.id === query.vaultId) ??
     vaultResponse.vaults[0];

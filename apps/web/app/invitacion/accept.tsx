@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../lib/i18n";
 import { dateTimeLabel, roleLabel } from "../../lib/labels";
-import { WAITING } from "../../lib/invitation";
+import { WAITING, rememberPage } from "../../lib/return-to";
 import { organizationRefusal } from "../../lib/organizations";
 import { Field } from "../components/field";
 import { Notice } from "../components/ui";
@@ -74,6 +74,7 @@ export function AcceptInvitation() {
     setSending(false);
     if (status === 401) {
       window.sessionStorage.setItem(WAITING, token);
+      rememberPage("/invitacion");
       setSignInFirst(true);
     } else setProblem(refusal(result));
   }

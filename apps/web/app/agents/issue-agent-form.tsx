@@ -53,13 +53,14 @@ export function IssueAgentForm({
         label={t("Cuánto tiempo")}
         help={t("Al cumplirse deja de funcionar solo. Puedes revocarlo antes.")}
       >
-        <select name="durationMinutes" defaultValue="240">
-          <option value="30">{t("30 minutos")}</option>
+        <select name="durationMinutes" defaultValue="43200">
           <option value="60">{t("1 hora")}</option>
-          <option value="120">{t("2 horas")}</option>
-          <option value="240">{t("4 horas")}</option>
           <option value="480">{t("8 horas")}</option>
-          <option value="720">{t("12 horas")}</option>
+          <option value="1440">{t("1 día")}</option>
+          <option value="10080">{t("7 días")}</option>
+          <option value="43200">{t("30 días")}</option>
+          <option value="129600">{t("3 meses")}</option>
+          <option value="525600">{t("1 año")}</option>
         </select>
       </Field>
       <fieldset className="permit-list" aria-describedby="agent-limits">

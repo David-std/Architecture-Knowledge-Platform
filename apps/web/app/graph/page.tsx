@@ -3,7 +3,7 @@ import { Icon } from "../components/icons";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
-import { akp } from "../../lib/api";
+import { akp, akpVaults } from "../../lib/api";
 import { domainLabel } from "../../lib/knowledge-words";
 import { dateTimeLabel } from "../../lib/labels";
 import { selectVault, type VaultOption } from "../../lib/vault-scope";
@@ -16,7 +16,7 @@ export default async function GraphPage({
   searchParams: Promise<{ vaultId?: string; asOf?: string }>;
 }) {
   const params = await searchParams;
-  const registry = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const registry = await akpVaults<VaultOption>();
   const selection = selectVault(registry.vaults ?? [], params.vaultId);
   const selected = selection.vault;
   const asOf = params.asOf?.trim() ?? "";

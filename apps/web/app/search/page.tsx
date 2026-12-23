@@ -16,7 +16,7 @@ import {
   TechDetails,
 } from "../components/ui";
 import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
-import { akp, akpOptional } from "../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
 import { noAnswerText } from "../../lib/labels";
 import {
   scopedSearchRequest,
@@ -339,7 +339,7 @@ export default async function SearchPage({
     : undefined;
   const requestedReasoningMode =
     params.reasoningMode === "PLAN" ? "PLAN" : "DIRECT";
-  const registry = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const registry = await akpVaults<VaultOption>();
   const selection = selectVault(registry.vaults ?? [], params.vaultId);
   const selected = selection.vault;
   const commonRequest =

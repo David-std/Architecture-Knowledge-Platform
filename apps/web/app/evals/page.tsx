@@ -1,7 +1,7 @@
 import { localized, t } from "../../lib/i18n";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
-import { akp } from "../../lib/api";
+import { akp, akpVaults } from "../../lib/api";
 import { dateTimeLabel, relativeTime } from "../../lib/labels";
 import {
   Empty,
@@ -107,7 +107,7 @@ function measures(metrics: EvalRun["metrics"]) {
 export default async function EvalsPage() {
   const [result, registry] = await Promise.all([
     akp<{ runs: EvalRun[] }>("/v1/evals"),
-    akp<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+    akpVaults<{ id: string; name: string }>(),
   ]);
   const runs = result.runs ?? [];
   const finished = runs.filter((run) => measures(run.metrics).length);

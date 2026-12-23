@@ -1,6 +1,6 @@
 import { t } from "../../lib/i18n";
 import Link from "next/link";
-import { akp, akpOptional } from "../../lib/api";
+import { akpOptional, akpVaults } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
 import { Empty, PageHeader } from "../components/ui";
 import { AskPanel, type Topic } from "./ask-panel";
@@ -11,7 +11,7 @@ export default async function AskPage({
   searchParams: Promise<{ vaultId?: string }>;
 }) {
   const { vaultId } = await searchParams;
-  const { vaults } = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const { vaults } = await akpVaults<VaultOption>();
   const topics = Object.fromEntries(
     await Promise.all(
       vaults.slice(0, 12).map(async (vault) => {

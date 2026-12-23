@@ -11,7 +11,7 @@ import {
   TechDetails,
   type Tone,
 } from "../../components/ui";
-import { akp } from "../../../lib/api";
+import { akp, akpVaults } from "../../../lib/api";
 import { describeFinding } from "../../../lib/findings";
 import { jobState, waitsForPerson } from "../../../lib/job-state";
 import { codeLabel, dateTimeLabel, relativeTime } from "../../../lib/labels";
@@ -183,7 +183,7 @@ export default async function HealthPage() {
   const [health, errors, registry] = await Promise.all([
     akp<HealthResponse>("/v1/operator/health"),
     akp<Record<string, unknown>>("/v1/error-book"),
-    akp<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+    akpVaults<{ id: string; name: string }>(),
   ]);
   const baseName = (id: string) =>
     registry.vaults.find((vault) => vault.id === id)?.name ??

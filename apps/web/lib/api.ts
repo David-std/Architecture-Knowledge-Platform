@@ -92,3 +92,11 @@ export async function akpPage<T = Record<string, unknown>>(
     throw new Error(`AKP ${response.status}: ${JSON.stringify(body)}`);
   return body;
 }
+
+/**
+ * The bases the person can read. Someone in a new organization has none yet:
+ * the API refuses the list, and here that is an empty one.
+ */
+export async function akpVaults<T>(): Promise<{ vaults: T[] }> {
+  return (await akpOptional<{ vaults: T[] }>("/v1/vaults")) ?? { vaults: [] };
+}

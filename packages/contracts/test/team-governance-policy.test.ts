@@ -37,6 +37,7 @@ describe("team governance policy", () => {
       REVIEW_SELF_APPROVAL: "DENY",
       REVIEW_PERSON_SELF_APPROVAL: "ALLOW",
       PERSON_TOKEN_GOVERNANCE: "DENY",
+      AGENT_SOURCE_SUBMISSION: "ALLOW",
     });
     expect(FIXED_GOVERNANCE_RULES).toHaveLength(4);
   });

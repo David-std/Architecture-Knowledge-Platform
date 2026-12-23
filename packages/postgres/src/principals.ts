@@ -524,6 +524,8 @@ export async function listOwnedAgentProcesses(
          join agent_sessions s on s.id=p.session_id
          join vaults v on v.id=p.vault_id
         where p.kind='AGENT_PROCESS' and p.user_id=$1
+          -- What a connection works with is shown as the connection.
+          and p.connection_id is null
         order by p.created_at desc,p.id
         limit $2`,
       [input.userId, limit],
@@ -537,6 +539,7 @@ export async function listOwnedAgentProcesses(
           and participant.user_id=$1
           and participant.left_at is null
          join vaults v on v.id=s.vault_id and v.enabled
+        where coalesce(s.state->>'createdBy','')<>'connection'
         order by s.updated_at desc,s.id
         limit $2`,
       [input.userId, limit],

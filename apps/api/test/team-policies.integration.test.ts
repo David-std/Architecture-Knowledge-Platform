@@ -244,7 +244,7 @@ describe("team governance policies", () => {
     );
     expect(response.statusCode, response.body).toBe(200);
     const view = response.json();
-    expect(view.actions).toHaveLength(11);
+    expect(view.actions).toHaveLength(12);
     expect(
       view.actions.find(
         (entry: { action: string }) => entry.action === "MERGE_PULL_REQUEST",

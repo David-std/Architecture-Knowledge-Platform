@@ -16,7 +16,7 @@ export async function issueAgent(
 ): Promise<IssueAgentState> {
   const sessionId = String(formData.get("sessionId") ?? "").trim();
   const label = String(formData.get("label") ?? "").trim();
-  const durationMinutes = Number(formData.get("durationMinutes") ?? 240);
+  const durationMinutes = Number(formData.get("durationMinutes") ?? 43200);
   const allowedActions = formData.getAll("allowedActions").map(String);
   if (!sessionId || !allowedActions.length) {
     return {
@@ -65,6 +65,16 @@ export async function revokeOwnAgent(formData: FormData) {
   await akp(`/v1/agent-processes/${encodeURIComponent(principalId)}/revoke`, {
     method: "POST",
     headers: { "idempotency-key": `web-agent-revoke-${randomUUID()}` },
+  });
+  revalidatePath("/agents");
+}
+
+/** Disconnects one of the person's own applications, at once. */
+export async function revokeConnection(formData: FormData) {
+  const connectionId = String(formData.get("connectionId") ?? "").trim();
+  if (!connectionId) throw new Error("CONNECTION_REQUIRED");
+  await akp(`/v1/connections/${encodeURIComponent(connectionId)}`, {
+    method: "DELETE",
   });
   revalidatePath("/agents");
 }

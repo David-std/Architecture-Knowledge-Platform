@@ -1205,3 +1205,16 @@ pre.is-wrapped {
 .invite-done .copy-value code {
   overflow-wrap: anywhere;
 }
+.lifetime-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+}
+.lifetime-form select {
+  width: 200px;
+  margin: 0;
+}
+.lifetime-form button {
+  margin: 0;
+}

@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { parentForPath } from "../lib/navigation";
 import { Icon } from "./components/icons";
-import { WAITING } from "../lib/invitation";
+import { takeRememberedPage } from "../lib/return-to";
 import { Sidebar, useNavData } from "./components/sidebar";
 
 export function OperatorShell({ children }: { children: React.ReactNode }) {
@@ -21,10 +21,11 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => dialogRef.current?.close(), [pathname]);
 
-  // Someone who had to sign in to accept an invitation goes back to it.
+  // Someone who had to sign in on the way to a page goes on to it.
   useEffect(() => {
-    if (pathname === "/" && window.sessionStorage.getItem(WAITING))
-      router.replace("/invitacion");
+    if (pathname !== "/") return;
+    const page = takeRememberedPage();
+    if (page) router.replace(page);
   }, [pathname, router]);
 
   useEffect(() => {

@@ -4,6 +4,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- Applications connect once, as an agent of the person: a program shows a code, the person approves it at `/conectar`, and the connection lasts 30 days from its last use (1 to 365, as they choose). For each base it is exchanged for an agent credential of an hour, so every rule about agents applies; disconnecting it, or losing access to the base, takes effect at once. Administrators set the longest an agent may go without use per space.
+- Agents may upload sources (`source:add`). Each file is processed and screened like a person's and ends as a proposal. The team policy `AGENT_SOURCE_SUBMISSION` (default `ALLOW`) switches it off per base or agent. A path on the server stays with people.
+- Agents issued in a session last 30 days by default instead of one hour, and up to a year instead of twelve hours, within the limit of their space.
+  **Upgrade:** migration 127. Clients that omit `durationMinutes` now get 30 days.
 - Organizations, spaces and empty knowledge bases can be created from the Web console, and people join through an invitation link that works once and expires. Running an organization (`OWNER`, `ADMIN`) gives no access to what its spaces hold. Only an owner of an organization may start another, unless the operator sets `AKP_ORGANIZATION_CREATION=anyone`.
   **Upgrade:** migration 126 makes whoever administers every space of an organization its owner. With several spaces and no such person, add one to `organization_memberships`.
 - Each knowledge base has its own folder in the managed repository. Two bases that wrote the same path, for example by ingesting the same file, used to write one file.

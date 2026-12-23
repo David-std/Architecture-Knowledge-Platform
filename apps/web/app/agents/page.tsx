@@ -7,6 +7,7 @@ import { dateTimeLabel } from "../../lib/labels";
 import { sentenceList } from "../../lib/work-labels";
 import { Record, Records } from "../work/records";
 import { revokeOwnAgent } from "./actions";
+import { Connections, type Connection } from "./connections";
 import {
   agentActionPhrase,
   agentExpired,
@@ -17,7 +18,7 @@ import { IssueAgentForm } from "./issue-agent-form";
 
 const DESCRIPTION = () =>
   t(
-    "Programas que actúan en tu nombre dentro de una sesión, con los permisos y el plazo que tú les das.",
+    "Programas que actúan en tu nombre, con los permisos y el plazo que tú les das.",
   );
 
 const abilities = (agent: OwnedAgent) =>
@@ -34,7 +35,20 @@ function sessionLink(agent: OwnedAgent) {
 }
 
 export default async function MyAgentsPage() {
-  const owned = await akpOptional<OwnedAgentsResponse>("/v1/agent-processes");
+  const [owned, connected, vaults] = await Promise.all([
+    akpOptional<OwnedAgentsResponse>("/v1/agent-processes"),
+    akpOptional<{ connections: Connection[] }>("/v1/connections"),
+    akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+  ]);
+  const connections = (
+    <Connections
+      connections={connected?.connections ?? []}
+      baseName={(id) =>
+        vaults?.vaults.find((vault) => vault.id === id)?.name ??
+        t("una base que ya no ves")
+      }
+    />
+  );
   if (!owned) {
     return (
       <main>
@@ -70,9 +84,7 @@ export default async function MyAgentsPage() {
   );
   const limits = (
     <ul className="agent-limits">
-      <li>
-        {t("Nunca puede hacer más que tú, y solo actúa dentro de su sesión.")}
-      </li>
+      <li>{t("Nunca puede hacer más que tú.")}</li>
       <li>{t("Todo lo que hace queda registrado a su nombre y al tuyo.")}</li>
       <li>{t("Si pierdes el acceso, deja de funcionar.")}</li>
       <li>{t("Puedes revocarlo cuando quieras; no se puede deshacer.")}</li>
@@ -128,11 +140,12 @@ export default async function MyAgentsPage() {
     return (
       <main>
         <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
+        {connections}
         <div className="home">
           <div>
             <section className="lead" aria-labelledby="emitir">
               <p className="lead-kind">{t("No tienes agentes activos")}</p>
-              <h2 id="emitir">{t("Emitir un agente")}</h2>
+              <h2 id="emitir">{t("Agente para una sesión concreta")}</h2>
               {issue}
             </section>
             {revokedList}
@@ -151,6 +164,7 @@ export default async function MyAgentsPage() {
   return (
     <main>
       <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
+      {connections}
       <div className="home agents">
         <div>
           <section aria-labelledby="agents-active">
@@ -217,7 +231,7 @@ export default async function MyAgentsPage() {
         </div>
         <aside className="home-side" aria-label={t("Emitir un agente")}>
           <section aria-labelledby="emitir">
-            <h2 id="emitir">{t("Emitir un agente")}</h2>
+            <h2 id="emitir">{t("Agente para una sesión concreta")}</h2>
             {issue}
           </section>
           <section aria-labelledby="agent-rules">

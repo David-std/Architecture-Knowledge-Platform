@@ -3,7 +3,7 @@ import { Field } from "../components/field";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
-import { akp, akpOptional } from "../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
 import { dateText, mediaLabel } from "../../lib/knowledge-words";
 import { timeAgo } from "../../lib/labels";
 import type { VaultOption } from "../../lib/vault-scope";
@@ -23,7 +23,7 @@ export default async function IngestPage({
   searchParams: Promise<{ vaultId?: string }>;
 }) {
   const { vaultId: initialVaultId } = await searchParams;
-  const response = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
+  const response = await akpVaults<VaultOption>();
   const vaults = response.vaults ?? [];
   const sources = await akpOptional<{ sources: SourceRow[] }>("/v1/sources");
   const recent = (sources?.sources ?? [])

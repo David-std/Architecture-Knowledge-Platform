@@ -2,7 +2,7 @@ import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { akp, akpOptional } from "../../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import { trustLabel, isReviewed } from "../../../lib/answer";
 import {
   Authority,
@@ -84,7 +84,7 @@ export default async function KnowledgeBasePage({
     query.tab === "security"
       ? query.tab
       : "documents";
-  const { vaults } = await akp<{ vaults: Vault[] }>("/v1/vaults");
+  const { vaults } = await akpVaults<Vault>();
   const vault = vaults.find((item) => item.id === vaultId);
   if (!vault) notFound();
   const indexes = await akpOptional<{ indexes: IndexRevision[] }>(
