@@ -2397,6 +2397,60 @@ paths:
         "201": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "410": { description: The code expired or was already used }
+  /v1/model-tasks:
+    get:
+      tags: [Models]
+      operationId: listModelTasks
+      x-akp-agent-action: model:serve
+      x-akp-command: task list
+      x-akp-command-summary: "Model work that waits for an assistant"
+      x-akp-permission: source:read
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/model-tasks/next:
+    post:
+      tags: [Models]
+      operationId: takeModelTask
+      x-akp-agent-action: model:serve
+      x-akp-command: task next
+      x-akp-command-summary: "Take the next piece of model work, for ten minutes"
+      x-akp-permission: source:read
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/model-tasks/{id}/answer:
+    post:
+      tags: [Models]
+      operationId: answerModelTask
+      x-akp-agent-action: model:serve
+      x-akp-command: task answer
+      x-akp-command-summary: "Answer the piece of work you took"
+      x-akp-permission: source:read
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answer]
+              properties:
+                answer:
+                  type: object
+                  description: In the shape of the answerSchema of the task.
+                  additionalProperties: true
+                model: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: The answer does not have the shape asked for }
   /v1/connections/self/sessions:
     get:
       tags: [Connections]

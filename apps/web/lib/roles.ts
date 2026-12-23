@@ -70,6 +70,7 @@ const SHORT_ACTIONS: Readonly<Record<string, string>> = localized(() => ({
   "knowledge:propose": t("propone"),
   "knowledge:review": t("decide revisiones"),
   "source:add": t("añade fuentes"),
+  "model:serve": t("hace el trabajo de modelo"),
   "tickets:write": t("escribe en tickets"),
 }));
 

@@ -56,6 +56,10 @@ import {
 } from "@akp/retrieval";
 import { loadVaultRetrievalSettings } from "./retrieval-settings.js";
 import { actorOf } from "../auth.js";
+import {
+  AnswerAwaitsAssistant,
+  AssistantAnswerWriter,
+} from "../answer-writer-assistant.js";
 import type { AnswerWriterProvider } from "../answer-writer-ollama.js";
 import {
   buildOverviewContext,
@@ -633,7 +637,9 @@ export interface AnswerRouteDependencies {
 export function answerWriterActivationLabel(writerId: string): string {
   return writerId.includes("anthropic")
     ? "anthropic-answer-writer"
-    : "local-answer-writer";
+    : writerId.startsWith("assistant")
+      ? "assistant-answer-writer"
+      : "local-answer-writer";
 }
 
 export function registerAnswerRoutes(
@@ -694,6 +700,24 @@ export function registerAnswerRoutes(
       )
         return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
       throw error;
+    }
+    if (writer instanceof AssistantAnswerWriter) {
+      const [vaultId, another] = [
+        ...new Set([
+          ...(input.vaultId ? [input.vaultId] : []),
+          ...input.vaultIds,
+        ]),
+      ];
+      // An assistant works in one knowledge base at a time.
+      if (!vaultId || another)
+        return reply.code(400).send({ code: "ANSWER_ASSISTANT_ONE_VAULT" });
+      writer = writer.for({
+        db,
+        spaceId: input.spaceId,
+        vaultId,
+        userId: actor.id,
+        title: input.query,
+      });
     }
     reply.header("Cache-Control", "no-store");
     // Stage timings only: no question, passage or answer text.
@@ -794,9 +818,11 @@ export function registerAnswerRoutes(
         ranked,
         minimumTrust,
         flaggedSources: flaggedSources ?? "WARN",
-        writerResidency: writer.id.includes("anthropic")
-          ? "EXTERNAL_ALLOWED"
-          : "LOCAL_ONLY",
+        writerResidency:
+          writer.id.includes("anthropic") ||
+          writer instanceof AssistantAnswerWriter
+            ? "EXTERNAL_ALLOWED"
+            : "LOCAL_ONLY",
       });
       if ("unavailable" in built)
         return {
@@ -1011,7 +1037,17 @@ export function registerAnswerRoutes(
         if (focused.observation.status === "STRUCTURALLY_VALID")
           attempt = focused;
       }
-    } catch {
+    } catch (error) {
+      // Nothing failed: the assistant of whoever asked has it to answer.
+      if (error instanceof AnswerAwaitsAssistant)
+        return reply.code(202).send({
+          status: "AWAITING_ASSISTANT",
+          taskId: error.taskId,
+          answer: null,
+          claims: [],
+          evidence: [],
+          next: "Take it with POST /v1/model-tasks/next, answer it, and ask the same question again.",
+        });
       return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
     }
     const { citations, observation } = attempt;

@@ -178,7 +178,8 @@ export type ModelRoleSetting =
       baseUrl: string;
       credentialEnv: string;
       timeoutMs?: number;
-    };
+    }
+  | { providerKind: "ASSISTANT"; model: "assistant" };
 
 export interface ModelRoleView {
   role: string;
@@ -244,6 +245,8 @@ export function modelRoleFromForm(form: FormData): ModelRoleSetting {
       baseUrl: text(form, "baseUrl").replace(/\/+$/u, ""),
       credentialEnv: text(form, "credentialEnv"),
     };
+  if (text(form, "providerKind") === "ASSISTANT")
+    return { providerKind: "ASSISTANT", model: "assistant" };
   const effort = text(form, "effort");
   return {
     providerKind: "ANTHROPIC",
@@ -254,6 +257,14 @@ export function modelRoleFromForm(form: FormData): ModelRoleSetting {
       : {}),
   };
 }
+
+/** Tasks that can wait for an assistant; the API has the last word. */
+export const ASSISTANT_ROLES: ReadonlySet<string> = new Set([
+  "ANSWER_WRITER",
+  "SOURCE_SCREENING",
+  "DOCUMENT_CLASSIFIER",
+  "COMMUNITY_SUMMARY",
+]);
 
 export const MODEL_ROLE_INFO: Record<
   string,
@@ -298,11 +309,13 @@ export const MODEL_ROLE_INFO: Record<
 }));
 
 export function providerLabel(setting: ModelRoleSetting): string {
-  return setting.providerKind === "OLLAMA_LOCAL"
-    ? t("Modelo local (Ollama)")
-    : setting.providerKind === "OPENAI_COMPATIBLE"
-      ? t("Servidor externo compatible con OpenAI")
-      : t("Anthropic (servicio externo)");
+  return setting.providerKind === "ASSISTANT"
+    ? t("El asistente de cada persona")
+    : setting.providerKind === "OLLAMA_LOCAL"
+      ? t("Modelo local (Ollama)")
+      : setting.providerKind === "OPENAI_COMPATIBLE"
+        ? t("Servidor externo compatible con OpenAI")
+        : t("Anthropic (servicio externo)");
 }
 
 const RESULT_MESSAGES: Record<string, string> = localized(() => ({

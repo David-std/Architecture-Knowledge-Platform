@@ -787,6 +787,14 @@ export function agentProcessRouteAction(
   ) {
     return "source:add";
   }
+  // Model work the space gave to assistants; people see what waits.
+  if (
+    (requestPath === "/v1/model-tasks" && method === "GET") ||
+    (/^\/v1\/model-tasks\/(?:next|[^/]+\/answer)$/.test(requestPath) &&
+      method === "POST")
+  ) {
+    return "model:serve";
+  }
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }

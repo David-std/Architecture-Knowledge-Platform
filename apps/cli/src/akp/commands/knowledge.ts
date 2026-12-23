@@ -311,6 +311,7 @@ const CAN: Readonly<Record<string, string>> = {
   "knowledge:read": "read",
   "knowledge:propose": "propose",
   "source:add": "add sources",
+  "model:serve": "do model work",
   "source:write": "add sources",
   "workspace:claim": "work in sessions",
   "knowledge:review": "review",

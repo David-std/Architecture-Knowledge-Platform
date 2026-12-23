@@ -16,7 +16,7 @@ export interface ScreeningFinding {
 }
 
 export interface ScreenerIdentity {
-  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC";
+  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
   model: string;
   modelDigest?: string;
   promptVersion: string;
@@ -38,6 +38,7 @@ export function screenerKey(identity: ScreenerIdentity): string {
 export interface PendingScreeningDocument {
   documentId: string;
   contentHash: string;
+  vaultId: string;
   path: string;
   body: string;
   /**
@@ -62,12 +63,13 @@ export async function pendingScreeningDocuments(
   const result = await db.pool.query<{
     id: string;
     content_hash: string;
+    vault_id: string;
     path: string;
     body_cache: string;
     model_residency: PendingScreeningDocument["modelResidency"];
     model_cost_policy: PendingScreeningDocument["modelCostPolicy"];
   }>(
-    `select d.id,d.content_hash,d.path,d.body_cache,
+    `select d.id,d.content_hash,d.vault_id,d.path,d.body_cache,
             case when bool_or(src.model_residency='LOCAL_ONLY') then 'LOCAL_ONLY'
                  when bool_or(src.model_residency='ORG_APPROVED') then 'ORG_APPROVED'
                  else 'EXTERNAL_ALLOWED' end model_residency,
@@ -92,6 +94,7 @@ export async function pendingScreeningDocuments(
   return result.rows.map((row) => ({
     documentId: row.id,
     contentHash: row.content_hash,
+    vaultId: row.vault_id,
     path: row.path,
     body: row.body_cache,
     modelResidency: row.model_residency,

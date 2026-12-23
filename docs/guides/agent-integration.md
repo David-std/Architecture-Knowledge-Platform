@@ -140,6 +140,20 @@ MCP has a tool for each frequent task. For the rest, `akp_find_operation` search
 
 For work from a terminal, the [command line](command-line.md) connects the same way.
 
+### Let assistants do the model work
+
+A space can do without a model of its own. For each task in "Administración → Modelos" an administrator chooses a local model, a hosted one with a key, or **the assistant of each person**:
+
+| Task                                       | Who does it with that choice                                |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| Writing an answer                          | An assistant of whoever asked, and nobody else's            |
+| Screening, classifying, summarizing themes | Any assistant of the vault with `model:serve`               |
+| Extracting relations, Evidence Reader      | Not available: they run while something else waits for them |
+
+Ask the assistant to "do the pending akp work". It takes one task at a time with `akp_next_model_task`, has ten minutes, and answers in the shape the task asks for; anything else is refused with the reason. AKP then goes on as with any other model: it checks that citations are exact, records which kind of model it was, and a person still approves what is published. The name an assistant gives itself is kept as declared and never verified. Work nobody asks for in 14 days is forgotten.
+
+Nothing advances while no assistant is open, and quality depends on the model each person uses. Screening and classifying mean reading documents nobody has reviewed, so an assistant sees text that may try to give it orders: keep these tasks on another model when that is not acceptable, and take `model:serve` away from a connection when approving it.
+
 ### Issue an agent principal
 
 A person with `workspace:manage-agents` issues the principal from a session they own, then gives the agent only the returned token:

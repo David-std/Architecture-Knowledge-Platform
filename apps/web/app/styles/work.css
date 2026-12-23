@@ -1978,3 +1978,26 @@ aside .agent-form > :not(.permit-list) {
     gap: var(--space-5);
   }
 }
+
+/* Approving a connection: say yes first, adjust it only if wanted */
+.connect-form .setup-other {
+  margin-top: 0;
+}
+.agent-options:not([hidden]) {
+  display: grid;
+  gap: var(--space-4);
+}
+@media (min-width: 900px) {
+  .agent-options:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 16px 36px;
+    align-items: start;
+  }
+  .agent-options > .permit-list {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+  }
+  .agent-options > :not(.permit-list) {
+    grid-column: 1;
+  }
+}

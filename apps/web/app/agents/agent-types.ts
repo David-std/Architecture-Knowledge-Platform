@@ -48,6 +48,7 @@ export const AGENT_ACTION_LABELS: Record<string, string> = localized(() => ({
   "knowledge:review": t("Decidir revisiones (si la política lo permite)"),
   "tickets:write": t("Pedir acciones en tickets (según la política)"),
   "source:add": t("Añadir fuentes"),
+  "model:serve": t("Hacer el trabajo de modelo de AKP"),
 }));
 
 /** The same permission inside a sentence such as "Puede leer la sesión". */

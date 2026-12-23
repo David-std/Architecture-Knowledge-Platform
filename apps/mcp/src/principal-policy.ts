@@ -41,6 +41,8 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "akp_add_decision_option",
   "akp_object_to_decision",
   "akp_run_operation",
+  "akp_next_model_task",
+  "akp_answer_model_task",
 ]);
 
 /** Tools that only read; every registered tool is in exactly one of the sets. */
@@ -138,6 +140,8 @@ export const AGENT_TOOL_ACTIONS: Readonly<Record<string, string>> = {
   akp_open_decision: "workspace:event:append",
   akp_add_decision_option: "workspace:event:append",
   akp_object_to_decision: "workspace:event:append",
+  akp_next_model_task: "model:serve",
+  akp_answer_model_task: "model:serve",
   akp_find_operation: "workspace:read",
   akp_read_operation: "workspace:read",
   akp_run_operation: "workspace:read",

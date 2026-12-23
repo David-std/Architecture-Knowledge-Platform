@@ -2004,6 +2004,28 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Abre {0} en la terminal y escribe:": "Open {0} in the terminal and type:",
   "Por dirección": "By address",
   "Con una sola línea": "With a single line",
+  "El asistente de cada persona": "Each person's assistant",
+  "Quien pregunta recibe la respuesta de su propio asistente, con su suscripción y sin claves en este servidor. AKP comprueba las citas igual.":
+    "Whoever asks gets the answer from their own assistant, with their plan and no keys on this server. AKP checks the citations all the same.",
+  "Lo hacen los asistentes conectados del equipo, con la suscripción de cada persona y sin claves en este servidor. Leerán documentos que nadie ha revisado todavía, y el trabajo espera hasta que alguno esté abierto.":
+    "The connected assistants of the team do it, with each person's plan and no keys on this server. They will read documents nobody has reviewed yet, and the work waits until one of them is open.",
+  "Sin coste por uso ni modelo en el servidor.":
+    "No cost per use and no model on the server.",
+  "El texto lo lee el asistente que haga la tarea.":
+    "The text is read by whichever assistant does the task.",
+  "La hacen los asistentes del equipo": "The assistants of the team do it",
+  "La pregunta espera a tu asistente":
+    "The question is waiting for your assistant",
+  "En este espacio responde el asistente de cada persona.":
+    "In this space each person's assistant answers.",
+  "Pídele: «haz el trabajo pendiente de akp». La respuesta aparecerá aquí sola.":
+    "Ask it: “do the pending akp work”. The answer will appear here by itself.",
+  Ajustar: "Adjust",
+  "Cuánto dura": "How long it lasts",
+  "Qué podrá hacer, a qué bases llega y cuánto dura":
+    "What it can do, which bases it reaches and how long it lasts",
+  "Hacer el trabajo de modelo de AKP": "Do AKP's model work",
+  "hace el trabajo de modelo": "does model work",
   "Comprobar de nuevo": "Check again",
   "Tu asistente": "Your assistant",
   "Tu sistema": "Your system",

@@ -36,6 +36,19 @@ export interface Topic {
   type?: string | undefined;
 }
 
+async function askOnce(
+  question: Record<string, unknown>,
+): Promise<AnswerResult> {
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(question),
+  });
+  return response.ok
+    ? ((await response.json()) as AnswerResult)
+    : { status: "FAILED", answer: null, claims: [], evidence: [] };
+}
+
 export function AskPanel({
   vaults,
   initialVaultId,
@@ -62,6 +75,29 @@ export function AskPanel({
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const resultRef = useRef<HTMLElement>(null);
+  /** The question as it was sent, to ask for its answer again. */
+  const waiting = useRef<Record<string, unknown> | null>(null);
+
+  // An assistant answers in its own time: the answer comes here by itself.
+  const awaiting = result?.status === "AWAITING_ASSISTANT";
+  useEffect(() => {
+    if (!awaiting) return;
+    const until = Date.now() + 30 * 60_000;
+    const timer = setInterval(async () => {
+      if (Date.now() > until) return clearInterval(timer);
+      const question = waiting.current;
+      if (document.hidden || !question) return;
+      const answer = await askOnce(question).catch(() => null);
+      // Another question may have been asked meanwhile.
+      if (
+        answer &&
+        answer.status !== "AWAITING_ASSISTANT" &&
+        waiting.current === question
+      )
+        setResult(answer);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [awaiting]);
 
   useEffect(() => {
     if (!pending) return;
@@ -94,29 +130,16 @@ export function AskPanel({
       reviewedOnly: onlyReviewed,
       asOfDate,
     });
+    waiting.current = {
+      vaultId,
+      query,
+      language,
+      reviewedOnly: onlyReviewed,
+      ...(asOfDate ? { asOfDate } : {}),
+      mode: chosenMode,
+    };
     try {
-      const response = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          vaultId,
-          query,
-          language,
-          reviewedOnly: onlyReviewed,
-          ...(asOfDate ? { asOfDate } : {}),
-          mode: chosenMode,
-        }),
-      });
-      setResult(
-        response.ok
-          ? ((await response.json()) as AnswerResult)
-          : ({
-              status: "FAILED",
-              answer: null,
-              claims: [],
-              evidence: [],
-            } as AnswerResult),
-      );
+      setResult(await askOnce(waiting.current));
     } catch {
       setResult({ status: "FAILED", answer: null, claims: [], evidence: [] });
     } finally {
@@ -519,6 +542,11 @@ function NoAnswer({
           <button type="button" onClick={onStandard}>
             {t("Hacer una pregunta puntual")}
           </button>
+        ) : null}
+        {status === "AWAITING_ASSISTANT" ? (
+          <Link className="button" href="/agents/connect">
+            {t("Conectar un asistente")}
+          </Link>
         ) : null}
         {canSearch ? (
           <Link className="button" href={searchHref}>

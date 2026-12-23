@@ -2825,6 +2825,73 @@
         "method": "POST",
         "path": "/v1/{operation}"
       }
+    },
+    {
+      "name": "akp_next_model_task",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idempotencyKey"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/model-tasks/next"
+      }
+    },
+    {
+      "name": "akp_answer_model_task",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["taskId", "answer", "idempotencyKey"],
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/model-tasks/{id}/answer"
+      }
     }
   ]
 }

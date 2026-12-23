@@ -34,6 +34,7 @@ import {
 } from "@akp/postgres";
 import { loadVaultKnowledgeProfile } from "./compilation-stage.js";
 import {
+  ModelCallDeferred,
   createJsonModel,
   type JsonModel,
   type ModelIdentity,
@@ -269,7 +270,11 @@ export function classificationWithheldReason(
     return source.modelResidency === "LOCAL_ONLY"
       ? "SOURCE_LOCAL_ONLY"
       : "SOURCE_ORG_APPROVED";
-  if (source.modelCostPolicy === "NO_PAID" && !local) return "SOURCE_NO_PAID";
+  if (
+    source.modelCostPolicy === "NO_PAID" &&
+    classifier.providerKind === "ANTHROPIC"
+  )
+    return "SOURCE_NO_PAID";
   if (!isModelResidencyCompatible(profileResidency, classifierResidency))
     return "PROFILE_RESIDENCY";
   return null;
@@ -306,6 +311,8 @@ export interface ClassificationPassSummary {
   unavailable: number;
   /** Sources whose data boundary forbade the space's classifier. */
   withheld: number;
+  /** Sources left for an assistant to answer about. */
+  deferred: number;
 }
 
 /**
@@ -320,7 +327,6 @@ export async function runSourceClassificationPass(
     createModel?: (setting: ModelRoleSetting) => JsonModel | null;
   } = {},
 ): Promise<ClassificationPassSummary> {
-  const create = options.createModel ?? createJsonModel;
   const summary: ClassificationPassSummary = {
     spaces: 0,
     classified: 0,
@@ -328,6 +334,7 @@ export async function runSourceClassificationPass(
     failed: 0,
     unavailable: 0,
     withheld: 0,
+    deferred: 0,
   };
   for (const { spaceId, row } of await listModelRoleAssignments(
     db,
@@ -352,7 +359,15 @@ export async function runSourceClassificationPass(
       ),
       modelRoleResidency(setting),
     );
-    const model = residencyAllowed ? create(setting) : null;
+    const model = !residencyAllowed
+      ? null
+      : options.createModel
+        ? options.createModel(setting)
+        : createJsonModel(setting, {
+            db,
+            spaceId,
+            role: "DOCUMENT_CLASSIFIER",
+          });
     if (!model) {
       summary.unavailable += 1;
       continue;
@@ -377,7 +392,8 @@ export async function runSourceClassificationPass(
           context.profileHash,
         ]),
       ),
-      limit: options.batchSize ?? 5,
+      limit:
+        options.batchSize ?? (setting.providerKind === "ASSISTANT" ? 100 : 5),
     });
     for (const source of pending) {
       const profile = profiles.get(source.vaultId)!;
@@ -413,12 +429,17 @@ export async function runSourceClassificationPass(
       let result: ClassificationResult | null = null;
       try {
         result = await classifyDocument(
-          model,
+          model.about?.({ vaultId: source.vaultId, title: source.title }) ??
+            model,
           taxonomy,
           source.title,
           source.markdown,
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof ModelCallDeferred) {
+          summary.deferred += 1;
+          continue;
+        }
         summary.failed += 1;
       }
       await recordSourceClassification(db, {

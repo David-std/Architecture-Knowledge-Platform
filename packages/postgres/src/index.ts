@@ -67,6 +67,7 @@ export * from "./ingest-jobs.js";
 export * from "./audit-export-records.js";
 export * from "./knowledge-governance.js";
 export * from "./knowledge-records.js";
+export * from "./model-tasks.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";
 export * from "./review-records.js";

@@ -182,6 +182,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/answer-writer-assistant.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/answer-writer-ollama.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -383,6 +388,11 @@
     },
     {
       "path": "apps/api/src/routes/model-roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/routes/model-tasks.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -763,6 +773,11 @@
     },
     {
       "path": "apps/api/test/local-models.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/model-tasks.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4027,6 +4042,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/129_model_tasks.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6258,6 +6278,11 @@
     },
     {
       "path": "packages/postgres/src/model-roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/model-tasks.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

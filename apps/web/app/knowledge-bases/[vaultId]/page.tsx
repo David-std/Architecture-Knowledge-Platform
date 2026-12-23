@@ -479,10 +479,13 @@ async function Security({
             <>
               <Status tone="ok">{t("Activada")}</Status>
               <span className="muted">
-                {summary.screener.model},{" "}
-                {summary.screener.providerKind === "OLLAMA_LOCAL"
-                  ? t("un modelo local")
-                  : t("un modelo externo")}
+                {summary.screener.providerKind === "ASSISTANT"
+                  ? t("La hacen los asistentes del equipo")
+                  : `${summary.screener.model}, ${
+                      summary.screener.providerKind === "OLLAMA_LOCAL"
+                        ? t("un modelo local")
+                        : t("un modelo externo")
+                    }`}
               </span>
             </>
           ) : (

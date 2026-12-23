@@ -60,6 +60,7 @@ import {
   type AdmissionObservation,
 } from "@akp/retrieval-engine";
 import { registerIngestRoutes } from "./routes/ingest.js";
+import { registerModelTaskRoutes } from "./routes/model-tasks.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerSourceOriginalRoutes } from "./routes/source-original.js";
 import { registerSourceClassificationRoutes } from "./routes/source-classification.js";
@@ -591,6 +592,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerIngestRoutes(app, db, rawObjectStore);
+  registerModelTaskRoutes(app, db);
   registerKnowledgeRoutes(app, db);
   registerSourceOriginalRoutes(app, db, rawObjectStore);
   registerSourceClassificationRoutes(app, db);

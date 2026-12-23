@@ -26,6 +26,7 @@ export const DEFAULT_CONNECTION_ACTIONS: readonly PrincipalAction[] = [
   "knowledge:read",
   "knowledge:propose",
   "source:add",
+  "model:serve",
 ];
 
 export class ConnectionError extends Error {

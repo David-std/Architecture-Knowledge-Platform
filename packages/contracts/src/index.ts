@@ -624,18 +624,40 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
       timeoutMs: z.number().int().min(1000).max(600000).optional(),
     })
     .strict(),
+  // The assistant each person connected does it, with their own plan: the
+  // server holds no key and calls no model.
+  z
+    .object({
+      providerKind: z.literal("ASSISTANT"),
+      model: z.literal("assistant").default("assistant"),
+    })
+    .strict(),
 ]);
 export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
 
 /**
+ * Roles a connected assistant can take: they wait for an answer without
+ * holding anything up. Relations are read while a source is being compiled,
+ * and the Evidence Reader answers about each passage of a question.
+ */
+const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
+  "ANSWER_WRITER",
+  "SOURCE_SCREENING",
+  "DOCUMENT_CLASSIFIER",
+  "COMMUNITY_SUMMARY",
+]);
+
+/**
  * Provider kinds each role can run: the Evidence Reader speaks the
  * chat-completions protocol (a loopback Ollama or an allowed hosted
- * endpoint); the other roles use a loopback Ollama or Anthropic.
+ * endpoint); the other roles use a loopback Ollama or Anthropic, and most of
+ * them a connected assistant.
  */
 export function modelRoleAcceptsProvider(
   role: ModelRole,
   providerKind: ModelRoleSetting["providerKind"],
 ): boolean {
+  if (providerKind === "ASSISTANT") return ASSISTANT_ROLES.has(role);
   return role === "EVIDENCE_READER"
     ? providerKind === "OLLAMA_LOCAL" || providerKind === "OPENAI_COMPATIBLE"
     : providerKind === "OLLAMA_LOCAL" || providerKind === "ANTHROPIC";
@@ -672,34 +694,36 @@ export function modelRoleFromStored(
   const role = ModelRole.safeParse(row.role);
   const options = row.options;
   const setting = ModelRoleSetting.safeParse(
-    row.providerKind === "OLLAMA_LOCAL"
-      ? {
-          providerKind: row.providerKind,
-          model: row.model,
-          modelDigest: row.modelDigest,
-          baseUrl: row.baseUrl ?? undefined,
-          ...(typeof options.timeoutMs === "number"
-            ? { timeoutMs: options.timeoutMs }
-            : {}),
-        }
-      : row.providerKind === "OPENAI_COMPATIBLE"
+    row.providerKind === "ASSISTANT"
+      ? { providerKind: row.providerKind, model: row.model }
+      : row.providerKind === "OLLAMA_LOCAL"
         ? {
             providerKind: row.providerKind,
             model: row.model,
+            modelDigest: row.modelDigest,
             baseUrl: row.baseUrl ?? undefined,
-            credentialEnv: row.credentialEnv ?? undefined,
             ...(typeof options.timeoutMs === "number"
               ? { timeoutMs: options.timeoutMs }
               : {}),
           }
-        : {
-            providerKind: row.providerKind,
-            model: row.model,
-            credentialEnv: row.credentialEnv ?? undefined,
-            ...(typeof options.effort === "string"
-              ? { effort: options.effort }
-              : {}),
-          },
+        : row.providerKind === "OPENAI_COMPATIBLE"
+          ? {
+              providerKind: row.providerKind,
+              model: row.model,
+              baseUrl: row.baseUrl ?? undefined,
+              credentialEnv: row.credentialEnv ?? undefined,
+              ...(typeof options.timeoutMs === "number"
+                ? { timeoutMs: options.timeoutMs }
+                : {}),
+            }
+          : {
+              providerKind: row.providerKind,
+              model: row.model,
+              credentialEnv: row.credentialEnv ?? undefined,
+              ...(typeof options.effort === "string"
+                ? { effort: options.effort }
+                : {}),
+            },
   );
   return role.success &&
     setting.success &&

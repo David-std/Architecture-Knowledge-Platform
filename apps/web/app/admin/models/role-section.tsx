@@ -2,6 +2,7 @@ import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import { Field } from "../../components/field";
 import {
+  ASSISTANT_ROLES,
   localModelValue,
   MODEL_ROLE_INFO,
   type LocalModel,
@@ -60,6 +61,28 @@ export function RoleSection({
   const forms = (
     <>
       <div className="model-options">
+        {hostedAllowed && ASSISTANT_ROLES.has(role.role) ? (
+          <ProviderForm
+            title={t("El asistente de cada persona")}
+            note={
+              role.role === "ANSWER_WRITER"
+                ? t(
+                    "Quien pregunta recibe la respuesta de su propio asistente, con su suscripción y sin claves en este servidor. AKP comprueba las citas igual.",
+                  )
+                : t(
+                    "Lo hacen los asistentes conectados del equipo, con la suscripción de cada persona y sin claves en este servidor. Leerán documentos que nadie ha revisado todavía, y el trabajo espera hasta que alguno esté abierto.",
+                  )
+            }
+            spaceId={spaceId}
+            role={role.role}
+            providerKind="ASSISTANT"
+            returnTo={returnTo}
+          >
+            <p className="muted">
+              {t("Sin coste por uso ni modelo en el servidor.")}
+            </p>
+          </ProviderForm>
+        ) : null}
         <ProviderForm
           title={t("Modelo local (Ollama)")}
           note={
@@ -253,6 +276,7 @@ export function RoleSection({
         </div>
         {current &&
         current.providerKind !== "OLLAMA_LOCAL" &&
+        current.providerKind !== "ASSISTANT" &&
         !role.credentialPresent ? (
           <Notice
             tone="critical"
@@ -281,7 +305,11 @@ export function RoleSection({
           {current || fallback ? (
             <>
               {t("En uso: ")}
-              <strong>{current?.model ?? fallback}</strong>
+              <strong>
+                {current?.providerKind === "ASSISTANT"
+                  ? t("El asistente de cada persona")
+                  : (current?.model ?? fallback)}
+              </strong>
               <Status tone="ok">
                 {role.source === "SPACE"
                   ? t("Elegido por este espacio")
@@ -303,7 +331,9 @@ export function RoleSection({
           <p className="muted">
             {current.providerKind === "OLLAMA_LOCAL"
               ? t("El texto no sale de este servidor.")
-              : t("El texto se envía a un servicio externo.")}
+              : current.providerKind === "ASSISTANT"
+                ? t("El texto lo lee el asistente que haga la tarea.")
+                : t("El texto se envía a un servicio externo.")}
           </p>
         ) : null}
         <div className="disclosures">

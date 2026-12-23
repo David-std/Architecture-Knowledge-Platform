@@ -5,11 +5,12 @@
  * so both use the same pinned local models and the same hosted client.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import type { ModelRoleSetting } from "@akp/contracts";
+import type { ModelRole, ModelRoleSetting } from "@akp/contracts";
 import { observeProviderCall } from "@akp/observability";
+import { askAssistant, type Postgres } from "@akp/postgres";
 
 export interface ModelIdentity {
-  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC";
+  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
   model: string;
   modelDigest?: string;
 }
@@ -21,6 +22,8 @@ export interface JsonModel {
     user: string,
     schema: Record<string, unknown>,
   ): Promise<unknown>;
+  /** The same model, told what the next calls are about. */
+  about?(subject: { vaultId: string; title: string }): JsonModel;
 }
 
 /**
@@ -32,6 +35,46 @@ export class ModelCallDeferred extends Error {
   constructor() {
     super("MODEL_CALL_DEFERRED");
     this.name = "ModelCallDeferred";
+  }
+}
+
+/**
+ * The assistant of someone on the team does the call when it next works. The
+ * first time it is left for them, and the call is made again on a later pass.
+ */
+export class AssistantJsonModel implements JsonModel {
+  readonly identity: ModelIdentity = {
+    providerKind: "ASSISTANT",
+    model: "assistant",
+  };
+
+  constructor(
+    private readonly queue: { db: Postgres; spaceId: string; role: ModelRole },
+    private readonly subject?: { vaultId: string; title: string },
+  ) {}
+
+  about(subject: { vaultId: string; title: string }): JsonModel {
+    return new AssistantJsonModel(this.queue, subject);
+  }
+
+  async complete(
+    system: string,
+    user: string,
+    schema: Record<string, unknown>,
+  ): Promise<unknown> {
+    if (!this.subject) throw new Error("ASSISTANT_TASK_SUBJECT_REQUIRED");
+    const { answer } = await askAssistant(this.queue.db, {
+      spaceId: this.queue.spaceId,
+      vaultId: this.subject.vaultId,
+      role: this.queue.role,
+      title: this.subject.title,
+      instructions: system,
+      material: user,
+      answerSchema: schema,
+      requestedBy: null,
+    });
+    if (answer === null) throw new ModelCallDeferred();
+    return answer;
   }
 }
 
@@ -155,7 +198,12 @@ export class AnthropicJsonModel implements JsonModel {
 }
 
 /** The space's model for a role, or null when its credential is absent. */
-export function createJsonModel(setting: ModelRoleSetting): JsonModel | null {
+export function createJsonModel(
+  setting: ModelRoleSetting,
+  queue?: { db: Postgres; spaceId: string; role: ModelRole },
+): JsonModel | null {
+  if (setting.providerKind === "ASSISTANT")
+    return queue ? new AssistantJsonModel(queue) : null;
   if (setting.providerKind === "OLLAMA_LOCAL")
     return observedJsonModel(new OllamaJsonModel(setting));
   // Hosted chat-completions endpoints serve only the Evidence Reader role.

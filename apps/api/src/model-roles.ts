@@ -22,6 +22,7 @@ import {
   type Postgres,
 } from "@akp/postgres";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
+import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
@@ -102,7 +103,8 @@ export function modelRoleRejection(
 
 /** Whether the role's credential is present, without revealing it. */
 export function credentialPresent(setting: ModelRoleSetting): boolean {
-  return setting.providerKind === "OLLAMA_LOCAL"
+  return setting.providerKind === "OLLAMA_LOCAL" ||
+    setting.providerKind === "ASSISTANT"
     ? true
     : !!process.env[setting.credentialEnv]?.trim();
 }
@@ -139,22 +141,24 @@ export function createSpaceWriterResolver(
     const cached = cache.get(key);
     if (cached) return cached;
     const writer =
-      choice.providerKind === "OLLAMA_LOCAL"
-        ? new PinnedOllamaAnswerWriter({
-            model: choice.model,
-            modelDigestSha256: choice.modelDigest,
-            codeCommitSha,
-            baseUrl: choice.baseUrl,
-            ...(choice.timeoutMs ? { timeoutMs: choice.timeoutMs } : {}),
-          })
-        : new AnthropicAnswerWriter({
-            model: choice.model,
-            codeCommitSha,
-            client: new Anthropic({
-              apiKey: process.env[choice.credentialEnv],
-            }),
-            ...(choice.effort ? { effort: choice.effort } : {}),
-          });
+      choice.providerKind === "ASSISTANT"
+        ? new AssistantAnswerWriter(codeCommitSha)
+        : choice.providerKind === "OLLAMA_LOCAL"
+          ? new PinnedOllamaAnswerWriter({
+              model: choice.model,
+              modelDigestSha256: choice.modelDigest,
+              codeCommitSha,
+              baseUrl: choice.baseUrl,
+              ...(choice.timeoutMs ? { timeoutMs: choice.timeoutMs } : {}),
+            })
+          : new AnthropicAnswerWriter({
+              model: choice.model,
+              codeCommitSha,
+              client: new Anthropic({
+                apiKey: process.env[choice.credentialEnv],
+              }),
+              ...(choice.effort ? { effort: choice.effort } : {}),
+            });
     cache.set(key, writer);
     return writer;
   };
@@ -217,6 +221,9 @@ export async function verifyModelRole(
       ? { ok: true, code: "CREDENTIAL_PRESENT" }
       : { ok: false, code: "CREDENTIAL_MISSING" };
   }
+  // There is nothing to call: it works when a person of the team connects one.
+  if (setting.providerKind === "ASSISTANT")
+    return { ok: true, code: "ASSISTANT_WHEN_CONNECTED" };
   if (setting.providerKind === "ANTHROPIC")
     return credentialPresent(setting)
       ? { ok: true, code: "CREDENTIAL_PRESENT" }

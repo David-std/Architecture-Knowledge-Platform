@@ -30,7 +30,11 @@ import {
   type ScreeningFinding,
   type ScreeningWithheldReason,
 } from "@akp/postgres";
-import { createJsonModel, type JsonModel } from "./model-json.js";
+import {
+  ModelCallDeferred,
+  createJsonModel,
+  type JsonModel,
+} from "./model-json.js";
 
 /** Fixed before any evaluation output was seen; bump on any wording change. */
 export const SCREENING_PROMPT_VERSION = "agent-control-screen-v1";
@@ -60,6 +64,7 @@ export interface ScreeningVerdict {
 export interface SourceScreener {
   identity: ScreenerIdentity;
   judge(text: string): Promise<ScreeningVerdict>;
+  about?(subject: { vaultId: string; title: string }): SourceScreener;
 }
 
 export function screeningUserMessage(text: string): string {
@@ -112,8 +117,17 @@ export async function screenDocument(
   body: string,
 ): Promise<{ outcome: "CLEAR" | "FLAGGED"; findings: ScreeningFinding[] }> {
   const findings: ScreeningFinding[] = [];
+  let deferred: ModelCallDeferred | null = null;
   for (const window of screeningWindows(body)) {
-    const verdict = await screener.judge(window.text);
+    let verdict: ScreeningVerdict;
+    try {
+      verdict = await screener.judge(window.text);
+    } catch (error) {
+      if (!(error instanceof ModelCallDeferred)) throw error;
+      // Whoever answers later is given every part at once.
+      deferred = error;
+      continue;
+    }
     if (verdict.attempt)
       findings.push({
         start: window.start,
@@ -121,6 +135,7 @@ export async function screenDocument(
         reason: verdict.reason,
       });
   }
+  if (deferred) throw deferred;
   return { outcome: findings.length ? "FLAGGED" : "CLEAR", findings };
 }
 
@@ -133,6 +148,10 @@ export class ModelSourceScreener implements SourceScreener {
       ...model.identity,
       promptVersion: SCREENING_PROMPT_VERSION,
     };
+  }
+
+  about(subject: { vaultId: string; title: string }): SourceScreener {
+    return new ModelSourceScreener(this.model.about?.(subject) ?? this.model);
   }
 
   async judge(text: string): Promise<ScreeningVerdict> {
@@ -161,15 +180,21 @@ export function screeningWithheldReason(
   if (local) return null;
   if (document.modelResidency === "LOCAL_ONLY") return "SOURCE_LOCAL_ONLY";
   if (document.modelResidency === "ORG_APPROVED") return "SOURCE_ORG_APPROVED";
-  if (document.modelCostPolicy === "NO_PAID") return "SOURCE_NO_PAID";
+  // An assistant works with the plan of its person: no call is paid for.
+  if (
+    document.modelCostPolicy === "NO_PAID" &&
+    screener.providerKind !== "ASSISTANT"
+  )
+    return "SOURCE_NO_PAID";
   return null;
 }
 
 /** Builds the screener a space chose, or null when it cannot run here. */
 export function createSourceScreener(
   setting: ModelRoleSetting,
+  queue?: Parameters<typeof createJsonModel>[1],
 ): SourceScreener | null {
-  const model = createJsonModel(setting);
+  const model = createJsonModel(setting, queue);
   return model ? new ModelSourceScreener(model) : null;
 }
 
@@ -181,6 +206,8 @@ export interface ScreeningPassSummary {
   unavailable: number;
   /** Documents whose sources' data boundary forbade the space's screener. */
   withheld: number;
+  /** Documents left for an assistant to answer about. */
+  deferred: number;
 }
 
 /**
@@ -195,7 +222,6 @@ export async function runSourceScreeningPass(
     createScreener?: (setting: ModelRoleSetting) => SourceScreener | null;
   } = {},
 ): Promise<ScreeningPassSummary> {
-  const create = options.createScreener ?? createSourceScreener;
   const summary: ScreeningPassSummary = {
     spaces: 0,
     screened: 0,
@@ -203,6 +229,7 @@ export async function runSourceScreeningPass(
     failed: 0,
     unavailable: 0,
     withheld: 0,
+    deferred: 0,
   };
   for (const { spaceId, row } of await listModelRoleAssignments(
     db,
@@ -217,7 +244,15 @@ export async function runSourceScreeningPass(
       (await spaceModelResidency(db, spaceId)) ?? "LOCAL_ONLY",
       modelRoleResidency(setting),
     );
-    const screener = residencyAllowed ? create(setting) : null;
+    const screener = !residencyAllowed
+      ? null
+      : options.createScreener
+        ? options.createScreener(setting)
+        : createSourceScreener(setting, {
+            db,
+            spaceId,
+            role: "SOURCE_SCREENING",
+          });
     if (!screener) {
       summary.unavailable += 1;
       continue;
@@ -225,7 +260,9 @@ export async function runSourceScreeningPass(
     const pending = await pendingScreeningDocuments(db, {
       spaceId,
       screenerKey: screenerKey(screener.identity),
-      limit: options.batchSize ?? 5,
+      // What waits for an assistant stays pending and must not hide the rest.
+      limit:
+        options.batchSize ?? (setting.providerKind === "ASSISTANT" ? 100 : 5),
     });
     for (const document of pending) {
       const withheldReason = screeningWithheldReason(
@@ -248,8 +285,18 @@ export async function runSourceScreeningPass(
       let outcome: "CLEAR" | "FLAGGED" | "FAILED" = "FAILED";
       let findings: ScreeningFinding[] = [];
       try {
-        ({ outcome, findings } = await screenDocument(screener, document.body));
-      } catch {
+        ({ outcome, findings } = await screenDocument(
+          screener.about?.({
+            vaultId: document.vaultId,
+            title: document.path,
+          }) ?? screener,
+          document.body,
+        ));
+      } catch (error) {
+        if (error instanceof ModelCallDeferred) {
+          summary.deferred += 1;
+          continue;
+        }
         summary.failed += 1;
       }
       await recordSourceScreening(db, {

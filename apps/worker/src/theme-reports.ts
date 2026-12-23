@@ -94,7 +94,14 @@ export async function runThemeReportPass(
     createModel?: (setting: ModelRoleSetting) => JsonModel | null;
   },
 ): Promise<ThemeReportPassSummary> {
-  const create = options.createModel ?? createJsonModel;
+  const create = (setting: ModelRoleSetting, spaceId: string) =>
+    options.createModel
+      ? options.createModel(setting)
+      : createJsonModel(setting, {
+          db,
+          spaceId,
+          role: THEME_REPORT_MODEL_ROLE,
+        });
   const summary: ThemeReportPassSummary = {
     spaces: 0,
     written: 0,
@@ -131,7 +138,7 @@ export async function runThemeReportPass(
     );
     const residency = modelRoleResidency(setting);
     const model = isModelResidencyCompatible(spaceBound, residency)
-      ? create(setting)
+      ? create(setting, spaceId)
       : null;
     if (!model) {
       summary.unavailable += 1;
@@ -234,7 +241,8 @@ export async function runThemeReportPass(
                   boundary.modelResidency,
                   residency,
                 ) &&
-                (local || boundary.modelCostPolicy !== "NO_PAID")
+                (setting.providerKind !== "ANTHROPIC" ||
+                  boundary.modelCostPolicy !== "NO_PAID")
               );
             });
           if (!allowed) {
@@ -246,11 +254,9 @@ export async function runThemeReportPass(
           const request = themeReportRequest(material);
           try {
             const report = validateThemeReport(
-              await model.complete(
-                request.system,
-                request.user,
-                request.schema,
-              ),
+              await (
+                model.about?.({ vaultId, title: "Themes" }) ?? model
+              ).complete(request.system, request.user, request.schema),
               material,
             );
             if (report) {

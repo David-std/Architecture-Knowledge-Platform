@@ -39,7 +39,8 @@ export type ModelRoleRecord =
       baseUrl: string;
       credentialEnv: string;
       timeoutMs?: number | undefined;
-    };
+    }
+  | { providerKind: "ASSISTANT"; model: string };
 
 interface RoleRow {
   space_id: string;
@@ -115,7 +116,7 @@ export async function saveModelRole(
       ? setting.effort
         ? { effort: setting.effort }
         : {}
-      : setting.timeoutMs
+      : setting.providerKind !== "ASSISTANT" && setting.timeoutMs
         ? { timeoutMs: setting.timeoutMs }
         : {};
   await db.pool.query(
@@ -133,8 +134,8 @@ export async function saveModelRole(
       setting.providerKind,
       setting.model,
       setting.providerKind === "OLLAMA_LOCAL" ? setting.modelDigest : null,
-      setting.providerKind === "ANTHROPIC" ? null : setting.baseUrl,
-      setting.providerKind === "OLLAMA_LOCAL" ? null : setting.credentialEnv,
+      "baseUrl" in setting ? setting.baseUrl : null,
+      "credentialEnv" in setting ? setting.credentialEnv : null,
       JSON.stringify(options),
       actorId,
     ],

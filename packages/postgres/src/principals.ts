@@ -25,7 +25,8 @@ export type PrincipalAction =
   | "knowledge:propose"
   | "knowledge:review"
   | "tickets:write"
-  | "source:add";
+  | "source:add"
+  | "model:serve";
 
 /**
  * Actions an agent principal may be issued. `knowledge:review` (read and
@@ -33,7 +34,9 @@ export type PrincipalAction =
  * ticket actions) are never issued by default; even when issued, the team
  * governance policy decides whether the agent may use them. `source:add`
  * uploads a file that is processed like a person's and ends as a proposal; a
- * base may switch it off (AGENT_SOURCE_SUBMISSION).
+ * base may switch it off (AGENT_SOURCE_SUBMISSION). `model:serve` does the
+ * model work a space gave to assistants, which includes reading sources that
+ * nobody reviewed yet.
  */
 export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "workspace:read",
@@ -45,6 +48,7 @@ export const AGENT_PROCESS_ALLOWED_ACTIONS: readonly PrincipalAction[] = [
   "knowledge:review",
   "tickets:write",
   "source:add",
+  "model:serve",
 ] as const;
 
 export const DEFAULT_AGENT_PROCESS_ACTIONS: readonly PrincipalAction[] = [
@@ -77,6 +81,7 @@ export const AGENT_ACTION_OWNER_PERMISSION: Readonly<
   "knowledge:review": "knowledge:review",
   "tickets:write": "knowledge:propose",
   "source:add": "source:write",
+  "model:serve": "source:read",
 });
 
 /** The requested agent actions the owner's permissions do not cover. */
