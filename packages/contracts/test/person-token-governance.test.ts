@@ -136,7 +136,7 @@ describe("person-token governance rule", () => {
       if (actionMatch) action = actionMatch[1]!;
     }
     close();
-    expect(marked.size).toBe(12);
+    expect(marked.size).toBe(18);
     for (const [key, declared] of marked) {
       const [routeMethod, routePath] = key.split(" ");
       expect(governanceRouteAction(routeMethod!, routePath!), key).toBe(

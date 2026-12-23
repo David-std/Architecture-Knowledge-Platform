@@ -2012,6 +2012,7 @@ paths:
       operationId: setOrganizationMemberRole
       summary: Decide who runs the organization (owner); it always keeps one owner
       x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2021,7 +2022,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
     delete:
@@ -2029,10 +2030,11 @@ paths:
       operationId: removeOrganizationMember
       summary: Take a person out of the organization and all its spaces; their agents are revoked
       x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/organizations/{organizationId}/spaces:
@@ -2104,6 +2106,7 @@ paths:
       operationId: setSpaceMemberRole
       summary: Give a member exactly one role over the whole space
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2113,7 +2116,7 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
     delete:
@@ -2121,10 +2124,11 @@ paths:
       operationId: removeSpaceMember
       summary: Take a person out of a space; their agents in it are revoked
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations:
@@ -2143,6 +2147,7 @@ paths:
       x-akp-idempotency-exempt: true
       summary: Invite an e-mail to a space; the one-time token is only in this answer
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       requestBody:
         required: true
         content:
@@ -2152,7 +2157,7 @@ paths:
         "201": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations/{invitationId}:
@@ -2168,10 +2173,11 @@ paths:
       operationId: revokeInvitation
       summary: Withdraw an invitation nobody has accepted
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
   /v1/invitations/preview:
