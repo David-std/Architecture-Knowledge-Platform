@@ -1772,6 +1772,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/page-image.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/raw-data.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

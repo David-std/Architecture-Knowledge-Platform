@@ -23,7 +23,11 @@ export function IssueAgentForm({
 }) {
   const [state, action, pending] = useActionState(issueAgent, INITIAL_STATE);
   return (
-    <form action={action} className="work-form" aria-label="Emitir agente">
+    <form
+      action={action}
+      className="work-form agent-form"
+      aria-label="Emitir agente"
+    >
       <Field label="Sesión de trabajo">
         <select name="sessionId" required>
           {sessions.map((session) => (
@@ -53,7 +57,7 @@ export function IssueAgentForm({
           <option value="720">12 horas</option>
         </select>
       </Field>
-      <fieldset aria-describedby="agent-limits">
+      <fieldset className="permit-list" aria-describedby="agent-limits">
         <legend>Acciones permitidas</legend>
         {allowedActions.map((value) => (
           <label key={value}>

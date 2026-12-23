@@ -1069,6 +1069,7 @@ pre.is-wrapped {
   list-style: none;
 }
 .flow li {
+  align-content: start;
   position: relative;
   display: grid;
   justify-items: center;

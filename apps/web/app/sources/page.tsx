@@ -1,3 +1,4 @@
+import { PageImage } from "../components/page-image";
 import Link from "next/link";
 import { Empty, PageHeader, Status, TechDetails } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
@@ -255,29 +256,41 @@ function Preview({
           ))}
         </p>
       ) : null}
-      <h3>Lo que se leyó</h3>
-      {fragments.length ? (
-        <blockquote className="excerpt">
-          {fragments.slice(0, PREVIEW).map((fragment) => (
-            <p
-              key={fragment.key}
-              className={
-                fragment.kind === "heading" ? "excerpt-heading" : undefined
-              }
-            >
-              {joinBrokenLines(fragment.text)}
+      <div className="original-and-text">
+        {source.media_type?.startsWith("text/") ? null : (
+          <Link
+            href={href}
+            aria-label={`Leer el original de ${nameOf(source)}`}
+          >
+            <PageImage key={source.id} sourceId={source.id} />
+          </Link>
+        )}
+        <div>
+          <h3>Lo que se leyó</h3>
+          {fragments.length ? (
+            <blockquote className="excerpt">
+              {fragments.slice(0, PREVIEW).map((fragment) => (
+                <p
+                  key={fragment.key}
+                  className={
+                    fragment.kind === "heading" ? "excerpt-heading" : undefined
+                  }
+                >
+                  {joinBrokenLines(fragment.text)}
+                </p>
+              ))}
+              {fragments.length > PREVIEW ? (
+                <p className="muted">El texto continúa.</p>
+              ) : null}
+            </blockquote>
+          ) : (
+            <p className="muted">
+              Todavía no hay texto. La lectura sigue en curso o falló: su estado
+              está en <Link href="/jobs">Procesamiento</Link>.
             </p>
-          ))}
-          {fragments.length > PREVIEW ? (
-            <p className="muted">El texto continúa.</p>
-          ) : null}
-        </blockquote>
-      ) : (
-        <p className="muted">
-          Todavía no hay texto. La lectura sigue en curso o falló: su estado
-          está en <Link href="/jobs">Procesamiento</Link>.
-        </p>
-      )}
+          )}
+        </div>
+      </div>
       <TechDetails
         items={[
           ["Identificador", source.id],

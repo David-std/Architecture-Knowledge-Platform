@@ -130,6 +130,15 @@ export default async function KnowledgeBasesPage() {
   );
 }
 
+/** The most recent change among the documents shown. */
+function lastChange(list: DocumentList): string {
+  const last = list.documents
+    .map((document) => dateText(document.updated_at) ?? "")
+    .sort()
+    .at(-1);
+  return last ? timeAgo(last) : "—";
+}
+
 const baseHref = (vault: Vault) =>
   `/knowledge-bases/${encodeURIComponent(vault.id)}`;
 
@@ -147,31 +156,47 @@ function OneBase({
   const more = (list?.total ?? 0) - (list?.documents.length ?? 0);
   return (
     <div className="base-only">
-      <section aria-labelledby="base-name">
-        <div className="base-head">
+      <section className="base-hero" aria-labelledby="base-name">
+        <span className="base-hero-cover" aria-hidden="true" />
+        <div className="base-hero-text">
           <div>
             <h2 id="base-name">
               <Link href={href}>{vault.name}</Link>
             </h2>
-            <p className="muted">
-              {list
-                ? `${list.total} ${list.total === 1 ? "documento" : "documentos"}`
-                : "Tu cuenta no puede ver sus documentos"}
-              {imported ? `, importada ${timeAgo(imported)}` : ""}
-            </p>
+            {state ? <Status tone={state.tone}>{state.label}</Status> : null}
           </div>
+          <dl className="figures">
+            <div>
+              <dt>Documentos aprobados</dt>
+              <dd>{list?.total ?? "—"}</dd>
+            </div>
+            {list?.documents[0] ? (
+              <div>
+                <dt>Último cambio</dt>
+                <dd>{lastChange(list)}</dd>
+              </div>
+            ) : null}
+            {imported ? (
+              <div>
+                <dt>Importada</dt>
+                <dd>{timeAgo(imported)}</dd>
+              </div>
+            ) : null}
+          </dl>
           <span className="actions">
-            <Link className="button" href={href}>
-              Abrir la base
-            </Link>
             <Link
               className="button-primary"
               href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
             >
               Preguntar a esta base
             </Link>
+            <Link className="button" href={href}>
+              Abrir la base
+            </Link>
           </span>
         </div>
+      </section>
+      <section aria-label="Documentos">
         {list?.documents.length ? (
           <>
             <table className="stack-table">
@@ -191,7 +216,7 @@ function OneBase({
                       <td data-label="Documento">
                         <Link
                           className="cell-title"
-                          href={`/knowledge/${encodeURIComponent(document.id)}`}
+                          href={`/documents/${encodeURIComponent(document.id)}`}
                         >
                           {document.title || document.path}
                         </Link>
@@ -239,33 +264,39 @@ function OneBase({
           </Empty>
         ) : null}
       </section>
-      <aside className="side-panel" aria-label="Estado y ajustes de la base">
+      <aside className="base-about" aria-label="Estado y ajustes de la base">
         <dl className="aside-facts">
-          <dt>Búsqueda</dt>
-          <dd>
-            {state ? (
-              <>
-                <Status tone={state.tone}>{state.label}</Status>
-                <p>{state.detail}</p>
-                <Link href={`${href}?tab=retrieval`}>Probar la búsqueda</Link>
-              </>
-            ) : (
-              "No visible para tu cuenta."
-            )}
-          </dd>
-          <dt>Cómo se cambia</dt>
-          <dd>
-            <p>
-              Los cambios se publican al aprobarlos.
-              {vault.read_only ? " La carpeta de origen no se toca." : ""}
-            </p>
-            <Link href="/author">Proponer conocimiento</Link>
-          </dd>
-          <dt>Ajustes</dt>
-          <dd>
-            <Link href={`${href}?tab=settings`}>Configuración</Link>
-            <Link href={`${href}?tab=security`}>Seguridad</Link>
-          </dd>
+          <div>
+            <dt>Búsqueda</dt>
+            <dd>
+              {state ? (
+                <>
+                  <Status tone={state.tone}>{state.label}</Status>
+                  <p>{state.detail}</p>
+                  <Link href={`${href}?tab=retrieval`}>Probar la búsqueda</Link>
+                </>
+              ) : (
+                "No visible para tu cuenta."
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Cómo se cambia</dt>
+            <dd>
+              <p>
+                Los cambios se publican al aprobarlos.
+                {vault.read_only ? " La carpeta de origen no se toca." : ""}
+              </p>
+              <Link href="/author">Proponer conocimiento</Link>
+            </dd>
+          </div>
+          <div>
+            <dt>Ajustes</dt>
+            <dd>
+              <Link href={`${href}?tab=settings`}>Configuración</Link>
+              <Link href={`${href}?tab=security`}>Seguridad</Link>
+            </dd>
+          </div>
         </dl>
         <TechDetails
           items={[

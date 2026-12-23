@@ -1,3 +1,4 @@
+import { Flow } from "../components/flow";
 import {
   knownReferences,
   workObjectReferences,
@@ -294,6 +295,16 @@ export default async function DecisionsPage({
                 </Link>
               ) : null}
             </div>
+            <Flow
+              label="Qué recorre una decisión"
+              steps={[
+                { icon: "draft", name: "Plantearla", note: "Ahora" },
+                { icon: "decision", name: "Alternativas" },
+                { icon: "people", name: "Consultas" },
+                { icon: "approved", name: "Elegir" },
+                { icon: "review", name: "Revisión" },
+              ]}
+            />
             {humanPrincipals.length ? (
               <form action={createDecision} className="work-form is-split">
                 <input type="hidden" name="sessionId" value={selected.id} />

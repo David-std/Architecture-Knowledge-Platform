@@ -1,3 +1,5 @@
+import { Flow, type FlowStep } from "../components/flow";
+import type { IconName } from "../components/icons";
 import Link from "next/link";
 import { Empty, PageHeader, Status } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
@@ -29,6 +31,38 @@ interface JobDetail {
   };
   outbox: Array<{ event_type: string; payload?: unknown }>;
 }
+
+const PIPELINE: ReadonlyArray<{
+  name: string;
+  icon: IconName;
+  states: readonly string[];
+}> = [
+  { name: "En cola", icon: "source", states: ["RECEIVED", "HASHED", "STORED"] },
+  { name: "Leyendo", icon: "search", states: ["NORMALIZING"] },
+  {
+    name: "Preparando la propuesta",
+    icon: "draft",
+    states: ["ANALYZING", "PLANNED", "DRAFTED", "VALIDATING"],
+  },
+  { name: "Espera revisión", icon: "review", states: ["REVIEW_REQUIRED"] },
+  {
+    name: "Se puede buscar",
+    icon: "base",
+    states: ["AUTO_APPROVED", "MERGED", "INDEXED", "EVALUATED", "COMPLETED"],
+  },
+];
+
+/** How many documents are at each step; people are what holds one of them. */
+const pipeline = (jobs: readonly JobRow[]): FlowStep[] =>
+  PIPELINE.map(({ name, icon, states }) => {
+    const here = jobs.filter((job) => states.includes(job.state)).length;
+    return {
+      name,
+      icon,
+      note: here ? `${here} ${here === 1 ? "documento" : "documentos"}` : "—",
+      stopped: here > 0 && states.some(waitsForPerson),
+    };
+  });
 
 /** Jobs whose document and problem are read one by one; the list has neither. */
 const DETAILED = 25;
@@ -92,6 +126,7 @@ export default async function JobsPage() {
       />
       {jobs.length ? (
         <>
+          <Flow label="Cuántos hay en cada paso" steps={pipeline(jobs)} />
           <table className="stack-table jobs">
             <thead>
               <tr>

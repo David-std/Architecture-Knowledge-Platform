@@ -1695,3 +1695,67 @@ td.is-action {
     display: none;
   }
 }
+
+/* The original beside what was read from it. */
+.original-and-text {
+  display: grid;
+  margin-top: 22px;
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 1240px) {
+  .original-and-text:has(.page-image) {
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  }
+}
+.original-and-text > a:not(:has(.page-image)) {
+  display: none;
+}
+.original-and-text .page-image {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 14px rgba(35, 31, 27, 0.1);
+}
+.original-and-text h3:first-child {
+  margin-top: 0;
+}
+
+/* The only base there is gets a cover, then its documents at full width. */
+.base-only {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+.base-hero {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.base-hero-cover {
+  display: block;
+  height: clamp(120px, 20vh, 210px);
+  background: url("/api/artwork") center 44% / cover;
+}
+.base-hero-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 40px;
+  padding: 22px 26px;
+}
+.base-hero h2 {
+  margin: 0 0 4px;
+  font-size: 1.375rem;
+}
+.base-about .aside-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.base-about .aside-facts > div {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+}

@@ -1,3 +1,4 @@
+import { PageImage } from "../components/page-image";
 import Link from "next/link";
 import {
   Authority,
@@ -7,7 +8,7 @@ import {
   type Tone,
 } from "../components/ui";
 import { akp } from "../../lib/api";
-import { codeLabel, dateTimeLabel, relativeTime } from "../../lib/labels";
+import { codeLabel, timeAgo } from "../../lib/labels";
 import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
 import { describeReview } from "../../lib/review-title";
 import { ProposalExcerpt } from "./excerpt";
@@ -35,50 +36,102 @@ function State({ status }: { status: string }) {
   return <Status tone={TONES[status] ?? "quiet"}>{codeLabel(status)}</Status>;
 }
 
-function Entry({
-  review,
-  selected,
-  query,
-}: {
-  review: ReviewRow;
-  selected: boolean;
-  query: string;
-}) {
+/** How many proposals show their text; the rest are listed by name. */
+const SHEETS = 6;
+const DECIDED = 12;
+/** Originals without pages to draw: their text is shown instead. */
+const PLAIN_TEXT = /\.(?:md|markdown|txt|html?|json|csv|ya?ml)\b/iu;
+
+/** A proposal that waits: what it says first, then who and since when. */
+function Sheet({ review, preview }: { review: ReviewRow; preview: boolean }) {
   const about = describeReview(review);
-  const when = review.decision_at ?? review.updated_at ?? review.created_at;
-  const content = (
-    <>
-      <strong>{about.title}</strong>
-      <span className="pick-meta">
-        <State status={review.status} />
-        <time dateTime={when}>{relativeTime(when)}</time>
-      </span>
-    </>
-  );
-  // Wide screens preview beside the list; narrow ones open the proposal.
+  const when = review.updated_at ?? review.created_at;
+  const sourceId = review.impact_manifest.sourceId;
+  const text = <ProposalExcerpt reviewId={review.id} limit={7} />;
   return (
     <li>
-      <Link
-        className="pick pick-wide"
-        href={`/reviews?${query}ver=${review.id}`}
-        aria-current={selected ? "true" : undefined}
-        scroll={false}
-      >
-        {content}
-      </Link>
-      <Link className="pick pick-narrow" href={`/reviews/${review.id}`}>
-        {content}
+      <Link href={`/reviews/${review.id}`}>
+        {preview ? (
+          <span className="sheet-view" aria-hidden="true">
+            {typeof sourceId === "string" && !PLAIN_TEXT.test(about.title) ? (
+              <PageImage sourceId={sourceId}>{text}</PageImage>
+            ) : (
+              text
+            )}
+          </span>
+        ) : null}
+        <span className="sheet-text">
+          <strong>{about.title}</strong>
+          <span>
+            {about.kind}, de {review.author_name ?? "autor sin nombre"}
+          </span>
+          <span className="sheet-foot">
+            <Authority kind="draft" />
+            <time dateTime={when}>{timeAgo(when)}</time>
+          </span>
+        </span>
       </Link>
     </li>
+  );
+}
+
+function Decided({ reviews, all }: { reviews: ReviewRow[]; all: boolean }) {
+  const shown = all ? reviews : reviews.slice(0, DECIDED);
+  return (
+    <>
+      <table className="stack-table">
+        <thead>
+          <tr>
+            <th>Propuesta</th>
+            <th>Resultado</th>
+            <th>Motivo</th>
+            <th className="is-number">Decidida</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((review) => {
+            const about = describeReview(review);
+            const when =
+              review.decision_at ?? review.updated_at ?? review.created_at;
+            return (
+              <tr key={review.id}>
+                <td data-label="Propuesta">
+                  <Link className="cell-title" href={`/reviews/${review.id}`}>
+                    {about.title}
+                  </Link>
+                  <span className="cell-support">{about.kind}</span>
+                </td>
+                <td data-label="Resultado">
+                  <State status={review.status} />
+                </td>
+                <td data-label="Motivo" className="muted">
+                  {review.decision_reason ?? "—"}
+                </td>
+                <td className="is-number" data-label="Decidida">
+                  <time dateTime={when}>{timeAgo(when)}</time>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {shown.length < reviews.length ? (
+        <p>
+          <Link href="/reviews?grupo=procesadas">
+            Ver las {reviews.length} decididas
+          </Link>
+        </p>
+      ) : null}
+    </>
   );
 }
 
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ver?: string; grupo?: string }>;
+  searchParams: Promise<{ grupo?: string }>;
 }) {
-  const [{ ver, grupo }, { reviews }] = await Promise.all([
+  const [{ grupo }, { reviews }] = await Promise.all([
     searchParams,
     akp<{ reviews: ReviewRow[] }>("/v1/reviews"),
   ]);
@@ -90,16 +143,23 @@ export default async function ReviewsPage({
       items: reviews.filter((review) => reviewGroup(review.status) === id),
     }))
     .filter((group) => group.items.length || only || group.id === "pendientes");
-  const listed = groups.flatMap((group) => group.items);
-  const selected = listed.find((review) => review.id === ver) ?? listed[0];
-  const about = selected ? describeReview(selected) : null;
-  const open = selected?.status === "PENDING";
+  const count = (status: string) =>
+    reviews.filter((review) => review.status === status).length;
 
   return (
     <main>
       <PageHeader
         title="Revisiones"
         help="Solo lo que apruebes aquí pasa a ser conocimiento que se cita."
+        state={
+          <>
+            <span>{count("APPROVED")} aprobadas</span>
+            <span>{count("REJECTED")} rechazadas</span>
+            {count("CHANGES_REQUESTED") ? (
+              <span>{count("CHANGES_REQUESTED")} con cambios pedidos</span>
+            ) : null}
+          </>
+        }
         actions={
           <>
             {only ? (
@@ -113,85 +173,37 @@ export default async function ReviewsPage({
           </>
         }
       />
-      <div className="split">
-        <div className="split-list">
-          {groups.map((group) => (
-            <section key={group.id} aria-labelledby={group.id}>
-              <h2 id={group.id}>
-                {group.title} <span>{group.items.length}</span>
-              </h2>
-              {group.items.length ? (
-                <ul>
-                  {group.items.map((review) => (
-                    <Entry
-                      key={review.id}
-                      review={review}
-                      selected={review.id === selected?.id}
-                      query={only ? `grupo=${only}&` : ""}
-                    />
-                  ))}
-                </ul>
-              ) : (
-                <Empty>No hay propuestas en este grupo.</Empty>
-              )}
-            </section>
-          ))}
-        </div>
-        {selected && about ? (
-          <section className="split-view" aria-labelledby="preview-title">
-            <div className="split-view-head">
-              <div>
-                <h2 id="preview-title">{about.title}</h2>
-                {about.reason ? <p>{about.reason}</p> : null}
-              </div>
-              <Link
-                className={open ? "button-primary" : "button"}
-                href={`/reviews/${selected.id}`}
-              >
-                {open ? "Abrir y decidir" : "Abrir"}
-              </Link>
-            </div>
-            <dl className="split-facts">
-              <div>
-                <dt>Estado</dt>
-                <dd>
-                  <State status={selected.status} />
-                </dd>
-              </div>
-              <div>
-                <dt>Tipo</dt>
-                <dd>{about.kind}</dd>
-              </div>
-              <div>
-                <dt>Base</dt>
-                <dd>{selected.vault_name ?? "Sin nombre disponible"}</dd>
-              </div>
-              <div>
-                <dt>Propuesta de</dt>
-                <dd>{selected.author_name ?? "Sin nombre disponible"}</dd>
-              </div>
-              <div>
-                <dt>{selected.decision_at ? "Decidida" : "Actualizada"}</dt>
-                <dd>
-                  {dateTimeLabel(
-                    selected.decision_at ??
-                      selected.updated_at ??
-                      selected.created_at,
-                  )}
-                </dd>
-              </div>
-            </dl>
-            {selected.decision_reason ? (
-              <p>
-                <strong>Motivo de la decisión:</strong>{" "}
-                {selected.decision_reason}
-              </p>
-            ) : null}
-            <h3>Texto propuesto</h3>
-            <ProposalExcerpt reviewId={selected.id} limit={12} />
-          </section>
-        ) : null}
-      </div>
+      {groups.map((group) => (
+        <section
+          key={group.id}
+          className="review-group"
+          aria-labelledby={group.id}
+        >
+          <h2 id={group.id}>
+            {group.id === "pendientes" ? "Esperan tu decisión" : group.title}{" "}
+            <span className="count">{group.items.length}</span>
+          </h2>
+          {!group.items.length ? (
+            <Empty>
+              {group.id === "pendientes"
+                ? "No hay nada por decidir."
+                : "No hay propuestas en este grupo."}
+            </Empty>
+          ) : group.id === "pendientes" ? (
+            <ul className="sheets">
+              {group.items.map((review, index) => (
+                <Sheet
+                  key={review.id}
+                  review={review}
+                  preview={index < SHEETS}
+                />
+              ))}
+            </ul>
+          ) : (
+            <Decided reviews={group.items} all={Boolean(only)} />
+          )}
+        </section>
+      ))}
     </main>
   );
 }

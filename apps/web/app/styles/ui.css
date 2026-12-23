@@ -1472,6 +1472,10 @@ button.drawer-open.drawer-open {
   .shell-topbar .brand-tag {
     display: none;
   }
+  .shell-topbar > .button,
+  .shell-topbar > button {
+    padding-inline: 11px;
+  }
 }
 
 .page-loading {
@@ -1488,9 +1492,12 @@ button.drawer-open.drawer-open {
   .drawer[open] {
     animation: from-right 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .drawer[open]::backdrop,
-  .help-bubble:popover-open {
+  .drawer[open]::backdrop {
     animation: appear 0.16s ease-out;
+  }
+  /* Read at once, so it moves but is never faint. */
+  .help-bubble:popover-open {
+    animation: rise 0.16s ease-out;
   }
   .calendar,
   .known-list,
@@ -1525,6 +1532,11 @@ button.drawer-open.drawer-open {
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    translate: 0 4px;
   }
 }
 @keyframes settle {
