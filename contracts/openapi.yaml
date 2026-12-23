@@ -5255,7 +5255,6 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextPacket
-      x-akp-agent-action: knowledge:read
       x-akp-command: context-packet show
       x-akp-command-summary: "A context packet made before"
       x-akp-permission: knowledge:read
@@ -5275,7 +5274,6 @@ paths:
     get:
       tags: [Retrieval]
       operationId: getGeneratedContextContinuation
-      x-akp-agent-action: knowledge:read
       x-akp-command: context-packet more
       x-akp-command-summary: "What was left out of a context packet"
       x-akp-permission: knowledge:read

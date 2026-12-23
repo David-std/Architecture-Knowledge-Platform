@@ -637,8 +637,9 @@ export function agentProcessRouteAction(
     return "knowledge:read";
   }
   // What a search hit leads to: the passage around it, its evidence, the page
-  // of the original, the rest of a packet, what depends on it. Each route
-  // keeps the agent's vault and leaves out what is under its floor.
+  // of the original, what depends on it. Each route keeps the agent's vault
+  // and leaves out what is under its floor. Stored context packets are not
+  // here: an agent does not redeem what may have been built for somebody else.
   if (
     method === "GET" &&
     (/^\/v1\/documents\/[^/]+\/(?:evidence|units\/[^/]+\/window)$/.test(
@@ -646,9 +647,6 @@ export function agentProcessRouteAction(
     ) ||
       /^\/v1\/sources\/[^/]+\/pages\/[^/]+\/image$/.test(requestPath) ||
       /^\/v1\/(?:impact|context-packs)\/[^/]+$/.test(requestPath) ||
-      /^\/v1\/generated-context-packets\/[^/]+(?:\/continuations\/[^/]+)?$/.test(
-        requestPath,
-      ) ||
       /^\/v1\/vaults\/[^/]+\/(?:themes|entity-graph\/nodes(?:\/[^/]+)?)$/.test(
         requestPath,
       ))
