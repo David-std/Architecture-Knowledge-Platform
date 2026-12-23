@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import { Flow, type FlowStep } from "../components/flow";
 import type { IconName } from "../components/icons";
 import Link from "next/link";
@@ -36,21 +37,25 @@ const PIPELINE: ReadonlyArray<{
   name: string;
   icon: IconName;
   states: readonly string[];
-}> = [
-  { name: "En cola", icon: "source", states: ["RECEIVED", "HASHED", "STORED"] },
-  { name: "Leyendo", icon: "search", states: ["NORMALIZING"] },
+}> = localized(() => [
   {
-    name: "Preparando la propuesta",
+    name: t("En cola"),
+    icon: "source",
+    states: ["RECEIVED", "HASHED", "STORED"],
+  },
+  { name: t("Leyendo"), icon: "search", states: ["NORMALIZING"] },
+  {
+    name: t("Preparando la propuesta"),
     icon: "draft",
     states: ["ANALYZING", "PLANNED", "DRAFTED", "VALIDATING"],
   },
-  { name: "Espera revisión", icon: "review", states: ["REVIEW_REQUIRED"] },
+  { name: t("Espera revisión"), icon: "review", states: ["REVIEW_REQUIRED"] },
   {
-    name: "Se puede buscar",
+    name: t("Se puede buscar"),
     icon: "base",
     states: ["AUTO_APPROVED", "MERGED", "INDEXED", "EVALUATED", "COMPLETED"],
   },
-];
+]);
 
 /** How many documents are at each step; people are what holds one of them. */
 const pipeline = (jobs: readonly JobRow[]): FlowStep[] =>
@@ -59,7 +64,9 @@ const pipeline = (jobs: readonly JobRow[]): FlowStep[] =>
     return {
       name,
       icon,
-      note: here ? `${here} ${here === 1 ? "documento" : "documentos"}` : "—",
+      note: here
+        ? `${here} ${here === 1 ? t("documento") : t("documentos")}`
+        : "—",
       stopped: here > 0 && states.some(waitsForPerson),
     };
   });
@@ -87,26 +94,26 @@ export default async function JobsPage() {
   const groups = [
     {
       id: "jobs-problem",
-      title: "Con un problema",
+      title: t("Con un problema"),
       jobs: jobs.filter((job) => ["FAILED", "QUARANTINED"].includes(job.state)),
     },
     {
       id: "jobs-review",
-      title: "Esperan revisión",
-      note: "Ya se leyeron y su propuesta está lista: no están atascados.",
+      title: t("Esperan revisión"),
+      note: t("Ya se leyeron y su propuesta está lista: no están atascados."),
       jobs: jobs.filter((job) => waitsForPerson(job.state)),
     },
     {
       id: "jobs-running",
-      title: "En curso",
-      note: "Avanzan solos.",
+      title: t("En curso"),
+      note: t("Avanzan solos."),
       jobs: jobs.filter(
         (job) => !waitsForPerson(job.state) && !isFinished(job),
       ),
     },
     {
       id: "jobs-finished",
-      title: "Terminados",
+      title: t("Terminados"),
       jobs: jobs.filter(
         (job) =>
           isFinished(job) && !["FAILED", "QUARANTINED"].includes(job.state),
@@ -116,26 +123,28 @@ export default async function JobsPage() {
   return (
     <main>
       <PageHeader
-        title="Procesamiento"
-        help="Qué pasa con cada documento desde que se añade hasta que se puede buscar."
+        title={t("Procesamiento")}
+        help={t(
+          "Qué pasa con cada documento desde que se añade hasta que se puede buscar.",
+        )}
         actions={
           <Link className="button" href="/ingest">
-            Añadir fuentes
+            {t("Añadir fuentes")}
           </Link>
         }
       />
       {jobs.length ? (
         <>
-          <Flow label="Cuántos hay en cada paso" steps={pipeline(jobs)} />
+          <Flow label={t("Cuántos hay en cada paso")} steps={pipeline(jobs)} />
           <table className="stack-table jobs">
             <thead>
               <tr>
-                <th>Documento</th>
-                <th>Etapa</th>
-                <th className="is-number">Añadido</th>
-                <th className="is-number">Última actividad</th>
+                <th>{t("Documento")}</th>
+                <th>{t("Etapa")}</th>
+                <th className="is-number">{t("Añadido")}</th>
+                <th className="is-number">{t("Última actividad")}</th>
                 <th>
-                  <span className="visually-hidden">Acción</span>
+                  <span className="visually-hidden">{t("Acción")}</span>
                 </th>
               </tr>
             </thead>
@@ -158,18 +167,18 @@ export default async function JobsPage() {
             ))}
           </table>
           {jobs.length >= 100 ? (
-            <p className="muted">Se muestran los 100 más recientes.</p>
+            <p className="muted">{t("Se muestran los 100 más recientes.")}</p>
           ) : null}
         </>
       ) : (
         <Empty
           action={
             <Link className="button-primary" href="/ingest">
-              Añadir una fuente
+              {t("Añadir una fuente")}
             </Link>
           }
         >
-          Todavía no se ha añadido ningún documento en tus bases.
+          {t("Todavía no se ha añadido ningún documento en tus bases.")}
         </Empty>
       )}
     </main>
@@ -186,32 +195,36 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
   const review = detail?.job.stage_outputs?.reviewId;
   // Only the first jobs are read in full; the others are named by their id.
   const name =
-    title ?? (detail ? "Documento sin título registrado" : `Trabajo ${job.id}`);
+    title ??
+    (detail ? t("Documento sin título registrado") : t`Trabajo ${job.id}`);
   const href = `/jobs/${encodeURIComponent(job.id)}`;
   return (
     <tr>
-      <td data-label="Documento">
+      <td data-label={t("Documento")}>
         <Link className="cell-title" href={href}>
           {name}
         </Link>
         {failure ? (
           <span className="cell-support is-problem">
-            {failure.message ?? "No quedó registrado el motivo."}
+            {failure.message ?? t("No quedó registrado el motivo.")}
           </span>
         ) : null}
       </td>
-      <td data-label="Etapa">
+      <td data-label={t("Etapa")}>
         <Status tone={state.tone}>{state.label}</Status>
         {job.attempts > 0 ? (
           <span className="cell-support">
-            {job.attempts} de {job.max_attempts} intentos fallidos
+            {job.attempts}
+            {t(" de ")}
+            {job.max_attempts}
+            {t(" intentos fallidos")}
           </span>
         ) : null}
       </td>
-      <td className="is-number" data-label="Añadido">
+      <td className="is-number" data-label={t("Añadido")}>
         <When value={added} />
       </td>
-      <td className="is-number" data-label="Última actividad">
+      <td className="is-number" data-label={t("Última actividad")}>
         <When value={signal} />
       </td>
       <td className="is-action">
@@ -219,17 +232,17 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
           <Link
             className="button"
             href={`/reviews/${encodeURIComponent(review)}`}
-            aria-label={`Revisar la propuesta de ${name}`}
+            aria-label={t`Revisar la propuesta de ${name}`}
           >
-            Revisar
+            {t("Revisar")}
           </Link>
         ) : (
           <Link
             className="button"
             href={href}
-            aria-label={`Ver el procesamiento de ${name}`}
+            aria-label={t`Ver el procesamiento de ${name}`}
           >
-            Ver
+            {t("Ver")}
           </Link>
         )}
       </td>

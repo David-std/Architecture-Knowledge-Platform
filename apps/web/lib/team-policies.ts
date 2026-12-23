@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 /**
  * Spanish wording and form parsing for the team policies page. The API owns
  * the catalog (actions, defaults, supported decisions) and validates every
@@ -30,17 +31,18 @@ export interface TeamPoliciesView {
   fixedRules: Array<{ code: string; description: string }>;
 }
 
-export const DECISION_LABELS: Record<Decision, string> = {
-  ALLOW: "Permitir",
-  REQUIRE_APPROVAL: "Requiere aprobación",
-  DENY: "Denegar",
-};
+export const DECISION_LABELS: Record<Decision, string> = localized(() => ({
+  ALLOW: t("Permitir"),
+  REQUIRE_APPROVAL: t("Requiere aprobación"),
+  DENY: t("Denegar"),
+}));
 
-export const GROUP_LABELS: Record<GovernedActionView["group"], string> = {
-  TICKET_WRITE_BACK: "Tickets y pull requests",
-  REVIEW: "Revisiones",
-  CREDENTIALS: "Credenciales (todo el espacio)",
-};
+export const GROUP_LABELS: Record<GovernedActionView["group"], string> =
+  localized(() => ({
+    TICKET_WRITE_BACK: t("Tickets y pull requests"),
+    REVIEW: t("Revisiones"),
+    CREDENTIALS: t("Credenciales (todo el espacio)"),
+  }));
 
 export const ACTION_INFO: Record<
   string,
@@ -52,120 +54,150 @@ export const ACTION_INFO: Record<
     /** What to check before denying an action that is allowed by default. */
     denyWarning?: string;
   }
-> = {
+> = localized(() => ({
   COMMENT: {
-    label: "Comentar un traspaso",
-    description: "Publica en el ticket el resumen de un traspaso de trabajo.",
-    risk: "el comentario se publica sin que nadie lo lea antes.",
+    label: t("Comentar un traspaso"),
+    description: t(
+      "Publica en el ticket el resumen de un traspaso de trabajo.",
+    ),
+    risk: t("el comentario se publica sin que nadie lo lea antes."),
   },
   TRANSITION: {
-    label: "Pasar a en curso",
-    description:
+    label: t("Pasar a en curso"),
+    description: t(
       "Mueve el ticket reservado a «en curso»; en GitHub solo le pone una etiqueta.",
-    risk: "una reserva cambia el estado del ticket sin revisión.",
+    ),
+    risk: t("una reserva cambia el estado del ticket sin revisión."),
   },
   CLOSE: {
-    label: "Cerrar el ticket al completar",
-    description:
+    label: t("Cerrar el ticket al completar"),
+    description: t(
       "Cierra el ticket cuando el trabajo termina con evidencia. En un pull request de GitHub solo cambia la etiqueta.",
-    risk: "el ticket se cierra sin que una persona confirme que está hecho.",
+    ),
+    risk: t("el ticket se cierra sin que una persona confirme que está hecho."),
   },
   CREATE_ISSUE: {
-    label: "Crear tickets",
-    description:
+    label: t("Crear tickets"),
+    description: t(
       "Abre tickets o incidencias en los proyectos, equipos o repositorios configurados.",
-    risk: "un agente desorientado puede llenar el tablero.",
+    ),
+    risk: t("un agente desorientado puede llenar el tablero."),
   },
   REQUEST_REVIEWERS: {
-    label: "Pedir revisores en un pull request",
-    description: "Solicita la revisión de personas concretas.",
-    risk: "los agentes notifican a personas directamente.",
+    label: t("Pedir revisores en un pull request"),
+    description: t("Solicita la revisión de personas concretas."),
+    risk: t("los agentes notifican a personas directamente."),
   },
   MERGE_PULL_REQUEST: {
-    label: "Fusionar un pull request",
+    label: t("Fusionar un pull request"),
     description:
       "Fusiona solo si GitHub confirma las comprobaciones y revisiones que exige; nunca lo fuerza.",
-    risk: "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.",
+    risk: t(
+      "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.",
+    ),
   },
   CLOSE_PULL_REQUEST: {
-    label: "Cerrar un pull request sin fusionar",
+    label: t("Cerrar un pull request sin fusionar"),
     description: "Cierra el pull request; la rama no se toca.",
-    risk: "los agentes descartan pull requests abiertos.",
+    risk: t("los agentes descartan pull requests abiertos."),
   },
   REVIEW_DECISION: {
-    label: "Aprobar o rechazar revisiones de conocimiento",
-    description:
+    label: t("Aprobar o rechazar revisiones de conocimiento"),
+    description: t(
       "Permite decidir a los agentes. Sin esta política solo deciden personas. El agente necesita además la acción «Decidir revisiones».",
-    risk: "lo que un agente aprueba pasa a ser conocimiento aprobado.",
+    ),
+    risk: t("lo que un agente aprueba pasa a ser conocimiento aprobado."),
   },
   REVIEW_SELF_APPROVAL: {
-    label: "Un agente aprueba propuestas de su propio lado",
-    description:
+    label: t("Un agente aprueba propuestas de su propio lado"),
+    description: t(
       "Permite que un agente apruebe una propuesta escrita por él, por su dueño o por otro agente del mismo dueño. Necesita además la política anterior. Rechazarlas siempre se puede, y una persona y sus agentes cuentan como una sola aprobación. Lo que puede hacer una persona con lo suyo lo decide la política siguiente.",
-    risk: "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento aprobado.",
+    ),
+    risk: t(
+      "ADVERTENCIA: nadie más revisa lo que el agente escribe. Si basta una aprobación, sus propias propuestas pasan a ser conocimiento aprobado.",
+    ),
   },
   REVIEW_PERSON_SELF_APPROVAL: {
-    label: "Una persona aprueba sus propias propuestas",
-    description:
+    label: t("Una persona aprueba sus propias propuestas"),
+    description: t(
       "Permite que una persona apruebe una propuesta escrita por ella misma o por uno de sus agentes. Si la deniegas, tiene que aprobarla otra persona (o el agente de otra persona, si los agentes pueden decidir), y sus agentes tampoco pueden aprobarla por ella aunque la política anterior lo permita: gana la regla más estricta. Rechazar y solicitar cambios siempre se puede.",
+    ),
     risk: "",
-    denyWarning:
+    denyWarning: t(
       "si esta base tiene una sola persona que revisa, nadie podrá aprobar sus propuestas. Comprueba antes que haya al menos otra persona con permiso de revisión.",
+    ),
   },
   PERSON_TOKEN_GOVERNANCE: {
-    label: "Gobernar con el token de API de una persona",
-    description:
+    label: t("Gobernar con el token de API de una persona"),
+    description: t(
       "Permite que la línea de comandos, los programas y las herramientas conectadas por MCP decidan revisiones, añadan fuentes y actualicen la búsqueda con el token de una persona. Solo vale si todos los espacios del token lo permiten.",
-    risk: "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propia identidad.",
+    ),
+    risk: t(
+      "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propia identidad.",
+    ),
   },
-};
+}));
 
 /** Why an approval was refused and what to do, for the review page. */
 export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
-  {
+  localized(() => ({
     REVIEW_PERSON_SELF_APPROVAL_DENIED: {
-      why: "Esta propuesta la escribiste tú o uno de tus agentes, y la política de esta base no permite que una persona apruebe sus propias propuestas. Este intento no ha registrado ninguna aprobación.",
-      next: "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
+      why: t(
+        "Esta propuesta la escribiste tú o uno de tus agentes, y la política de esta base no permite que una persona apruebe sus propias propuestas. Este intento no ha registrado ninguna aprobación.",
+      ),
+      next: t(
+        "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
+      ),
     },
-  };
+  }));
 
 export const FIXED_RULE_INFO: Record<
   string,
   { label: string; description: string }
-> = {
+> = localized(() => ({
   NO_ACTION_FROM_UNTRUSTED_TEXT: {
-    label: "Ninguna acción sale del texto de un ticket o documento",
-    description:
+    label: t("Ninguna acción sale del texto de un ticket o documento"),
+    description: t(
       "AKP solo escribe a partir de sus propios registros de coordinación o de una petición con formato fijo de una identidad autenticada.",
+    ),
   },
   EVERY_ACTION_AUDITED: {
-    label: "Todo queda auditado",
-    description:
+    label: t("Todo queda auditado"),
+    description: t(
       "Cada cambio de política, petición, decisión y escritura queda registrado.",
+    ),
   },
   SEPARATE_READ_WRITE_CREDENTIALS: {
-    label: "Credenciales de lectura y escritura separadas",
+    label: t("Credenciales de lectura y escritura separadas"),
     description:
       "La escritura usa su propia referencia de credencial; el secreto nunca se guarda.",
   },
   AUTHORIZATION_SCOPE: {
-    label: "El alcance de permisos siempre se comprueba",
-    description:
+    label: t("El alcance de permisos siempre se comprueba"),
+    description: t(
       "Una política concede una acción, nunca acceso a un espacio, una base o una carpeta que la identidad no tenga. AKP no sube código, commits ni ramas.",
+    ),
   },
-};
+}));
 
-const POLICY_RESULTS: Record<string, string> = {
-  SAVED: "Política guardada. Se aplica desde la siguiente petición.",
-  RESET: "Regla quitada. Se aplica la regla de la base o el valor por defecto.",
-  TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED:
+const POLICY_RESULTS: Record<string, string> = localized(() => ({
+  SAVED: t("Política guardada. Se aplica desde la siguiente petición."),
+  RESET: t(
+    "Regla quitada. Se aplica la regla de la base o el valor por defecto.",
+  ),
+  TEAM_POLICY_RISK_ACKNOWLEDGEMENT_REQUIRED: t(
     "No se ha cambiado nada: marca «Entiendo el riesgo de permitirlo» para poder permitirlo.",
-  INVALID_TEAM_POLICY: "No se ha cambiado nada: esa combinación no es válida.",
-  SPACE_ACCESS_DENIED:
+  ),
+  INVALID_TEAM_POLICY: t(
+    "No se ha cambiado nada: esa combinación no es válida.",
+  ),
+  SPACE_ACCESS_DENIED: t(
     "No se ha cambiado nada: hace falta administrar todo el espacio.",
-  VAULT_ACCESS_DENIED:
+  ),
+  VAULT_ACCESS_DENIED: t(
     "No se ha cambiado nada: hace falta administrar toda la base.",
-};
+  ),
+}));
 
 /** The outcome of saving a policy; an unknown code is kept in the text. */
 export function policyResult(code: string): { ok: boolean; text: string } {
@@ -173,15 +205,15 @@ export function policyResult(code: string): { ok: boolean; text: string } {
     ok: code === "SAVED" || code === "RESET",
     text: Object.hasOwn(POLICY_RESULTS, code)
       ? POLICY_RESULTS[code]!
-      : `No se pudo completar (${code}).`,
+      : t`No se pudo completar (${code}).`,
   };
 }
 
-const PROVIDER_NAMES: Record<string, string> = {
-  jira: "Jira",
-  linear: "Linear",
+const PROVIDER_NAMES: Record<string, string> = localized(() => ({
+  jira: t("Jira"),
+  linear: t("Linear"),
   github: "GitHub",
-};
+}));
 
 export function providersLabel(providers: string[] | undefined): string {
   return (providers ?? [])

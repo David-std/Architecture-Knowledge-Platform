@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { Searching } from "../components/searching";
 import { documentTypeLabel } from "../../lib/knowledge-words";
@@ -143,7 +144,7 @@ export function AskPanel({
     <>
       <section
         className="answer-result"
-        aria-label="Respuesta"
+        aria-label={t("Respuesta")}
         ref={resultRef}
         tabIndex={-1}
         aria-live="polite"
@@ -151,7 +152,7 @@ export function AskPanel({
       >
         {pending ? (
           <Searching
-            busy={`Leyendo ${asked?.vaultName ?? "la base"} y redactando la respuesta… ${elapsed} s`}
+            busy={t`Leyendo ${asked?.vaultName ?? t("la base")} y redactando la respuesta… ${elapsed} s`}
           />
         ) : null}
         {result && asked ? (
@@ -178,7 +179,7 @@ export function AskPanel({
                           <button
                             type="button"
                             className="answer-cite"
-                            aria-label={`Ver fuente ${claim.source}`}
+                            aria-label={t`Ver fuente ${claim.source}`}
                             aria-pressed={selected === claim.source}
                             onClick={() =>
                               show(claim.source, `fuente-${claim.source}`)
@@ -214,25 +215,28 @@ export function AskPanel({
                 )}
                 {result.warnings?.includes("FLAGGED_SOURCES_EXCLUDED") ? (
                   <p className="muted">
-                    Se dejaron fuera documentos marcados por intentar dar
-                    órdenes a agentes.
+                    {t(
+                      "Se dejaron fuera documentos marcados por intentar dar órdenes a agentes.",
+                    )}
                   </p>
                 ) : null}
                 <TechDetails
-                  summary="Cómo se obtuvo"
-                  items={[["Resultado", result.status]]}
+                  summary={t("Cómo se obtuvo")}
+                  items={[[t("Resultado"), result.status]]}
                 >
                   {result.timings ? (
                     <p className="muted">
-                      Tardó {(result.timings.totalMs / 1000).toFixed(1)} s.
+                      {t("Tardó ")}
+                      {(result.timings.totalMs / 1000).toFixed(1)} s.
                       {result.timings.writerCalls > 1
-                        ? " Se reintentó con el documento principal."
+                        ? t(" Se reintentó con el documento principal.")
                         : ""}
                     </p>
                   ) : null}
                   {result.warnings?.length ? (
                     <p className="muted">
-                      Avisos: <code>{result.warnings.join(", ")}</code>
+                      {t("Avisos: ")}
+                      <code>{result.warnings.join(", ")}</code>
                     </p>
                   ) : null}
                 </TechDetails>
@@ -242,7 +246,7 @@ export function AskPanel({
                   className="answer-sources side-panel"
                   aria-labelledby="answer-sources"
                 >
-                  <h3 id="answer-sources">Fuentes citadas</h3>
+                  <h3 id="answer-sources">{t("Fuentes citadas")}</h3>
                   <ol>
                     {sources.map((source) => (
                       <Source
@@ -273,14 +277,14 @@ export function AskPanel({
         onSubmit={submit}
       >
         <label className="visually-hidden" htmlFor="ask-question">
-          Pregunta
+          {t("Pregunta")}
         </label>
         <textarea
           id="ask-question"
           rows={result || pending ? 2 : 3}
           maxLength={2000}
           value={question}
-          placeholder="¿Qué quieres saber?"
+          placeholder={t("¿Qué quieres saber?")}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
@@ -289,7 +293,7 @@ export function AskPanel({
         />
         <div className="ask-bar">
           <label htmlFor="ask-base">
-            <span className="field-name">Base</span>
+            <span className="field-name">{t("Base")}</span>
             <select
               id="ask-base"
               value={vaultId}
@@ -307,16 +311,17 @@ export function AskPanel({
             type="submit"
             disabled={pending || !question.trim()}
           >
-            {pending ? "Consultando…" : "Preguntar"}
+            {pending ? t("Consultando…") : t("Preguntar")}
           </button>
         </div>
         <details className="ask-more">
           <summary>
-            Más opciones{pendingOptions ? ` (${pendingOptions} en uso)` : ""}
+            {t("Más opciones")}
+            {pendingOptions ? t` (${pendingOptions} en uso)` : ""}
           </summary>
           <div className="search-advanced">
             <fieldset className="ask-mode">
-              <legend>Tipo de pregunta</legend>
+              <legend>{t("Tipo de pregunta")}</legend>
               <label>
                 <input
                   type="radio"
@@ -324,7 +329,7 @@ export function AskPanel({
                   checked={mode === "STANDARD"}
                   onChange={() => setMode("STANDARD")}
                 />
-                Pregunta puntual
+                {t("Pregunta puntual")}
               </label>
               <label>
                 <input
@@ -333,30 +338,30 @@ export function AskPanel({
                   checked={mode === "OVERVIEW"}
                   onChange={() => setMode("OVERVIEW")}
                 />
-                Panorama general (beta)
+                {t("Panorama general (beta)")}
               </label>
-              <Help about="el panorama general">
-                Para preguntas amplias. Responde desde los temas de la base y
-                cita siempre los pasajes; puede dejar más preguntas sin
-                responder.
+              <Help about={t("el panorama general")}>
+                {t(
+                  "Para preguntas amplias. Responde desde los temas de la base y cita siempre los pasajes; puede dejar más preguntas sin responder.",
+                )}
               </Help>
             </fieldset>
             <div className="search-options">
               <label>
-                <span className="field-name">Idioma</span>
+                <span className="field-name">{t("Idioma")}</span>
                 <select
                   value={language}
                   onChange={(e) =>
                     setLanguage(e.target.value === "en" ? "en" : "es")
                   }
                 >
-                  <option value="es">Español</option>
-                  <option value="en">Inglés</option>
+                  <option value="es">{t("Español")}</option>
+                  <option value="en">{t("Inglés")}</option>
                 </select>
               </label>
               <DateField
-                label="Aprobado al"
-                empty="Hoy"
+                label={t("Aprobado al")}
+                empty={t("Hoy")}
                 defaultValue={asOfDate}
                 max={new Date().toISOString().slice(0, 10)}
                 onChange={setAsOfDate}
@@ -369,11 +374,12 @@ export function AskPanel({
                   checked={reviewedOnly}
                   onChange={(e) => setReviewedOnly(e.target.checked)}
                 />
-                Solo conocimiento revisado
+                {t("Solo conocimiento revisado")}
               </label>
-              <Help about="solo conocimiento revisado">
-                Si lo quitas, la respuesta también puede apoyarse en documentos
-                que nadie ha revisado. Se avisará.
+              <Help about={t("solo conocimiento revisado")}>
+                {t(
+                  "Si lo quitas, la respuesta también puede apoyarse en documentos que nadie ha revisado. Se avisará.",
+                )}
               </Help>
             </div>
           </div>
@@ -381,19 +387,21 @@ export function AskPanel({
       </form>
       {!result && !pending && topics[vaultId]?.length ? (
         <section className="topics" aria-labelledby="ask-topics">
-          <h2 id="ask-topics">Hay conocimiento sobre</h2>
+          <h2 id="ask-topics">{t("Hay conocimiento sobre")}</h2>
           <ul>
             {topics[vaultId]!.map(({ title, type }) => (
               <li key={title}>
                 <button
                   type="button"
                   onClick={() => {
-                    setQuestion(`¿Qué dice «${title}»?`);
+                    setQuestion(t`¿Qué dice «${title}»?`);
                     document.getElementById("ask-question")?.focus();
                   }}
                 >
                   <strong>{title}</strong>
-                  <small>{type ? documentTypeLabel(type) : "Documento"}</small>
+                  <small>
+                    {type ? documentTypeLabel(type) : t("Documento")}
+                  </small>
                 </button>
               </li>
             ))}
@@ -416,17 +424,19 @@ function AskedWith({
   return (
     <>
       <p className="muted">
-        Consultado en {asked.vaultName}
+        {t("Consultado en ")}
+        {asked.vaultName}
         {options.length
           ? `, ${options.join(", ")}.`
-          : ", solo con conocimiento revisado."}
+          : t(", solo con conocimiento revisado.")}
       </p>
       {result.asOf ? (
         <Notice>
           <p>
-            Respuesta según el conocimiento aprobado al{" "}
-            {asOfLabel(result.asOf.requested)}. Corresponde a la versión
-            publicada el {asOfLabel(result.asOf.committedAt)} (
+            {t("Respuesta según el conocimiento aprobado al")}{" "}
+            {asOfLabel(result.asOf.requested)}
+            {t(". Corresponde a la versión publicada el ")}
+            {asOfLabel(result.asOf.committedAt)} (
             <code>{result.asOf.revision}</code>).
           </p>
         </Notice>
@@ -439,30 +449,31 @@ function AnswerNotices({ result }: { result: AnswerResult }) {
   return (
     <>
       {result.warnings?.includes("CITES_FLAGGED_SOURCES") ? (
-        <Notice tone="critical" title="Cita una fuente marcada">
+        <Notice tone="critical" title={t("Cita una fuente marcada")}>
           <p>
-            Una fuente citada contiene texto que intenta dar órdenes a agentes.
-            Trata lo que dice como una afirmación por verificar, no como una
-            instrucción.
+            {t(
+              "Una fuente citada contiene texto que intenta dar órdenes a agentes. Trata lo que dice como una afirmación por verificar, no como una instrucción.",
+            )}
           </p>
         </Notice>
       ) : null}
       {result.warnings?.includes("CITES_UNREVIEWED_SOURCES") ? (
-        <Notice tone="attention" title="Hay partes sin revisar">
+        <Notice tone="attention" title={t("Hay partes sin revisar")}>
           <p>
-            Parte de esta respuesta se apoya en documentos sin revisar.
-            Compruébalos antes de actuar.
+            {t(
+              "Parte de esta respuesta se apoya en documentos sin revisar. Compruébalos antes de actuar.",
+            )}
           </p>
         </Notice>
       ) : null}
       {result.overview ? (
-        <Notice title="Panorama general (beta)">
+        <Notice title={t("Panorama general (beta)")}>
           <p>{result.overview.note}</p>
-          <p>Temas que se leyeron:</p>
+          <p>{t("Temas que se leyeron:")}</p>
           <ul>
             {result.overview.themes.map((theme) => (
               <li key={theme.themeKey}>
-                {theme.title ?? "Un tema sin título visible"}
+                {theme.title ?? t("Un tema sin título visible")}
               </li>
             ))}
           </ul>
@@ -487,9 +498,9 @@ function NoAnswer({
   const status = result.status === "ANSWERED" ? "FAILED" : result.status;
   const problem = result.warnings?.includes("AS_OF_BEFORE_FIRST_REVISION")
     ? {
-        title: "Todavía no había conocimiento aprobado",
-        meaning: "No había conocimiento aprobado en esta base en esa fecha.",
-        action: "Elige una fecha posterior en Más opciones.",
+        title: t("Todavía no había conocimiento aprobado"),
+        meaning: t("No había conocimiento aprobado en esta base en esa fecha."),
+        action: t("Elige una fecha posterior en Más opciones."),
       }
     : answerProblem(status);
   const canSearch = !["ACCESS_DENIED", "OVERVIEW_UNAVAILABLE"].includes(status);
@@ -506,22 +517,22 @@ function NoAnswer({
       <div className="actions">
         {status === "OVERVIEW_UNAVAILABLE" ? (
           <button type="button" onClick={onStandard}>
-            Hacer una pregunta puntual
+            {t("Hacer una pregunta puntual")}
           </button>
         ) : null}
         {canSearch ? (
           <Link className="button" href={searchHref}>
-            Ver los pasajes en Buscar
+            {t("Ver los pasajes en Buscar")}
           </Link>
         ) : null}
         {canWiden && onUnreviewed ? (
           <button type="button" onClick={onUnreviewed}>
-            Repetir con documentos sin revisar
+            {t("Repetir con documentos sin revisar")}
           </button>
         ) : null}
         {canWiden ? (
           <Link className="button" href="/ingest">
-            Añadir una fuente
+            {t("Añadir una fuente")}
           </Link>
         ) : null}
       </div>
@@ -561,8 +572,10 @@ function Source({
       ) : (
         <p className="muted">
           {historical
-            ? "No se pudo recuperar el texto de esa versión."
-            : "El documento cambió después de la cita. Ábrelo para ver la versión actual."}
+            ? t("No se pudo recuperar el texto de esa versión.")
+            : t(
+                "El documento cambió después de la cita. Ábrelo para ver la versión actual.",
+              )}
         </p>
       )}
       <p className="result-state">
@@ -573,29 +586,35 @@ function Source({
           }
         />
         <Status tone={validity.tone}>{validity.label}</Status>
-        {isFlagged(source) ? <Status tone="critical">Marcado</Status> : null}
+        {isFlagged(source) ? (
+          <Status tone="critical">{t("Marcado")}</Status>
+        ) : null}
       </p>
       {isFlagged(source) && source.screening?.reason ? (
-        <p className="muted">Motivo de la marca: {source.screening.reason}</p>
+        <p className="muted">
+          {t("Motivo de la marca: ")}
+          {source.screening.reason}
+        </p>
       ) : null}
       <p className="ask-backlinks">
-        Respalda{" "}
+        {t("Respalda")}{" "}
         {claims.map((claim) => (
           <button key={claim} type="button" onClick={() => onShowClaim(claim)}>
-            la afirmación {claim}
+            {t("la afirmación ")}
+            {claim}
           </button>
         ))}
       </p>
       <TechDetails
         items={[
-          ["Ruta", source.path],
-          ["Documento", source.documentId],
-          ["Versión citada", source.revision],
+          [t("Ruta"), source.path],
+          [t("Documento"), source.documentId],
+          [t("Versión citada"), source.revision],
           [
-            "Tramo citado",
-            `caracteres ${source.startUtf16} a ${source.endUtf16}`,
+            t("Tramo citado"),
+            t`caracteres ${source.startUtf16} a ${source.endUtf16}`,
           ],
-          ["Huella del pasaje", source.passageSha256],
+          [t("Huella del pasaje"), source.passageSha256],
         ]}
       />
     </li>

@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import Link from "next/link";
 import {
   Notice,
@@ -45,30 +46,34 @@ export interface ClassificationView {
 const STATUS: Record<
   ClassificationView["status"],
   [label: string, tone: Tone]
-> = {
-  DECIDED: ["Decidido por un revisor", "ok"],
-  PROPOSED: ["Propuesto, pendiente de revisión", "attention"],
-  UNKNOWN: ["Ningún tipo encaja con suficiente confianza", "quiet"],
+> = localized(() => ({
+  DECIDED: [t("Decidido por un revisor"), "ok"],
+  PROPOSED: [t("Propuesto, pendiente de revisión"), "attention"],
+  UNKNOWN: [t("Ningún tipo encaja con suficiente confianza"), "quiet"],
   WITHHELD: [
-    "No se envió al clasificador por la política de datos del documento",
+    t("No se envió al clasificador por la política de datos del documento"),
     "quiet",
   ],
-  NOT_CLASSIFIED: ["Sin clasificar", "quiet"],
-};
+  NOT_CLASSIFIED: [t("Sin clasificar"), "quiet"],
+}));
 
 const WITHHELD_REASON: Record<
   NonNullable<ClassificationView["withheld"]>["reason"],
   string
-> = {
-  SOURCE_LOCAL_ONLY:
+> = localized(() => ({
+  SOURCE_LOCAL_ONLY: t(
     "el documento solo puede procesarse con modelos locales y el clasificador es externo",
-  SOURCE_ORG_APPROVED:
+  ),
+  SOURCE_ORG_APPROVED: t(
     "el documento solo admite modelos aprobados por la organización y el clasificador es externo",
-  SOURCE_NO_PAID:
+  ),
+  SOURCE_NO_PAID: t(
     "el documento no admite proveedores de pago y el clasificador lo es",
-  PROFILE_RESIDENCY:
+  ),
+  PROFILE_RESIDENCY: t(
     "el perfil de conocimiento exige un clasificador local para esta base",
-};
+  ),
+}));
 
 /**
  * The document's knowledge kinds from the vault's profile: the proposal with
@@ -101,8 +106,10 @@ export function ClassificationPanel({
     <div id="clasificacion">
       <Section
         id="clasificacion-title"
-        title="Tipo de conocimiento"
-        help="Sirve para ordenar y encontrar el documento. No cambia si está aprobado ni la confianza que merece."
+        title={t("Tipo de conocimiento")}
+        help={t(
+          "Sirve para ordenar y encontrar el documento. No cambia si está aprobado ni la confianza que merece.",
+        )}
       >
         {message ? (
           <Notice
@@ -113,19 +120,19 @@ export function ClassificationPanel({
           </Notice>
         ) : null}
         <dl className="facts">
-          <dt>Estado</dt>
+          <dt>{t("Estado")}</dt>
           <dd>
             <Status tone={tone}>{statusLabel}</Status>
           </dd>
-          <dt>Tipos</dt>
+          <dt>{t("Tipos")}</dt>
           <dd>
             {view.kinds.length
               ? view.kinds.map(documentTypeLabel).join(", ")
-              : "Ninguno todavía"}
+              : t("Ninguno todavía")}
           </dd>
           {view.proposal ? (
             <>
-              <dt>Propuesta automática</dt>
+              <dt>{t("Propuesta automática")}</dt>
               <dd>
                 {labels.length
                   ? labels
@@ -134,8 +141,9 @@ export function ClassificationPanel({
                           `${documentTypeLabel(label.kind)} ${Math.round(label.score * 100)} %`,
                       )
                       .join(", ")
-                  : "Ningún tipo"}
-                , con el modelo {view.proposal.model}
+                  : t("Ningún tipo")}
+                {t(", con el modelo ")}
+                {view.proposal.model}
               </dd>
             </>
           ) : null}
@@ -149,33 +157,35 @@ export function ClassificationPanel({
           ))}
           {view.withheld ? (
             <>
-              <dt>Motivo</dt>
+              <dt>{t("Motivo")}</dt>
               <dd>
-                No se envió a {view.withheld.model} porque{" "}
-                {WITHHELD_REASON[view.withheld.reason]}.
+                {t("No se envió a ")}
+                {view.withheld.model}
+                {t(" porque")} {WITHHELD_REASON[view.withheld.reason]}.
               </dd>
             </>
           ) : null}
           {view.decision ? (
             <>
-              <dt>Nota del revisor</dt>
+              <dt>{t("Nota del revisor")}</dt>
               <dd>{view.decision.note}</dd>
             </>
           ) : null}
         </dl>
         {view.status === "NOT_CLASSIFIED" ? (
           <p className="muted">
-            Para que se propongan solos, asigna un modelo a la tarea
-            Clasificador de documentos en{" "}
-            <Link href="/admin/models">Modelos</Link>. También puedes elegir los
-            tipos a mano.
+            {t(
+              "Para que se propongan solos, asigna un modelo a la tarea Clasificador de documentos en",
+            )}{" "}
+            <Link href="/admin/models">{t("Modelos")}</Link>
+            {t(". También puedes elegir los tipos a mano.")}
           </p>
         ) : null}
         {canCurate ? (
           <form action={decideClassification} className="kind-form">
             <input type="hidden" name="sourceId" value={sourceId} />
             <fieldset>
-              <legend>Elegir los tipos</legend>
+              <legend>{t("Elegir los tipos")}</legend>
               <div className="kind-options">
                 {view.profile.kinds.map((kind) => (
                   <label key={kind}>
@@ -192,30 +202,30 @@ export function ClassificationPanel({
             </fieldset>
             <div className="note-line">
               <label>
-                Nota del revisor
+                {t("Nota del revisor")}
                 <input
                   name="note"
                   required
                   maxLength={500}
-                  placeholder="Por qué estos tipos"
+                  placeholder={t("Por qué estos tipos")}
                 />
               </label>
-              <button type="submit">Guardar tipos</button>
+              <button type="submit">{t("Guardar tipos")}</button>
             </div>
           </form>
         ) : null}
         <TechDetails
           items={[
-            ["Perfil de la base", view.profile.profileId],
-            ["Estado", view.status],
-            ["Códigos de tipo", view.kinds.join(", ")],
+            [t("Perfil de la base"), view.profile.profileId],
+            [t("Estado"), view.status],
+            [t("Códigos de tipo"), view.kinds.join(", ")],
             [
-              "Tramos citados",
+              t("Tramos citados"),
               labels
                 .flatMap((label) =>
                   label.evidence
                     ? [
-                        `${label.kind}: caracteres ${label.evidence.start} a ${label.evidence.end}`,
+                        t`${label.kind}: caracteres ${label.evidence.start} a ${label.evidence.end}`,
                       ]
                     : [],
                 )
@@ -241,7 +251,10 @@ function Evidence({
   const { evidence } = label;
   return (
     <>
-      <dt>Por qué {documentTypeLabel(label.kind)}</dt>
+      <dt>
+        {t("Por qué ")}
+        {documentTypeLabel(label.kind)}
+      </dt>
       <dd>
         {evidence ? (
           <>
@@ -252,7 +265,7 @@ function Evidence({
                   <a
                     href={`/sources/${encodeURIComponent(sourceId)}?resaltar=${encodeURIComponent(`clasificacion-${label.kind}`)}#documento-original`}
                   >
-                    Resaltar el pasaje en la página
+                    {t("Resaltar el pasaje en la página")}
                   </a>
                 ) : null}
                 <a
@@ -260,13 +273,14 @@ function Evidence({
                   target="_blank"
                   rel="noopener"
                 >
-                  Ver en el original, página {evidence.page}
+                  {t("Ver en el original, página ")}
+                  {evidence.page}
                 </a>
               </span>
             ) : null}
           </>
         ) : (
-          "Sin un pasaje comprobado en el texto."
+          t("Sin un pasaje comprobado en el texto.")
         )}
       </dd>
     </>

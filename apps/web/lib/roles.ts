@@ -1,3 +1,4 @@
+import { locale, localized, t } from "./i18n";
 /** Roles that can be given in a base, from least to most access. */
 export const VAULT_ROLES = [
   "VIEWER",
@@ -8,26 +9,26 @@ export const VAULT_ROLES = [
   "ADMIN",
 ] as const;
 
-const PERMISSIONS: Readonly<Record<string, string>> = {
-  "knowledge:read": "consultar",
-  "source:read": "abrir fuentes",
-  "source:write": "añadir fuentes",
-  "knowledge:propose": "proponer cambios",
-  "knowledge:curate": "cuidar lo que ya hay",
-  "knowledge:review": "decidir revisiones",
-  "eval:run": "lanzar evaluaciones",
-  admin: "administrar personas y ajustes",
-};
+const PERMISSIONS: Readonly<Record<string, string>> = localized(() => ({
+  "knowledge:read": t("consultar"),
+  "source:read": t("abrir fuentes"),
+  "source:write": t("añadir fuentes"),
+  "knowledge:propose": t("proponer cambios"),
+  "knowledge:curate": t("cuidar lo que ya hay"),
+  "knowledge:review": t("decidir revisiones"),
+  "eval:run": t("lanzar evaluaciones"),
+  admin: t("administrar personas y ajustes"),
+}));
 
 /** What a set of permissions lets someone do, as one sentence. */
 export function abilities(permissions: readonly string[]): string {
-  if (!permissions.length) return "No puede hacer nada en esta base.";
+  if (!permissions.length) return t("No puede hacer nada en esta base.");
   const names = permissions.map((permission) =>
     Object.hasOwn(PERMISSIONS, permission)
       ? PERMISSIONS[permission]!
       : permission,
   );
-  return `Puede ${new Intl.ListFormat("es", { type: "conjunction" }).format(names)}.`;
+  return t`Puede ${new Intl.ListFormat(locale(), { type: "conjunction" }).format(names)}.`;
 }
 
 /**
@@ -36,36 +37,40 @@ export function abilities(permissions: readonly string[]): string {
  */
 export const ROLE_EFFECT: Readonly<
   Record<(typeof VAULT_ROLES)[number], string>
-> = {
-  VIEWER: "Consulta el conocimiento y abre las fuentes.",
-  CONTRIBUTOR: "Además, añade fuentes y propone cambios.",
-  CURATOR:
+> = localized(() => ({
+  VIEWER: t("Consulta el conocimiento y abre las fuentes."),
+  CONTRIBUTOR: t("Además, añade fuentes y propone cambios."),
+  CURATOR: t(
     "Además de colaborar, cuida lo que ya hay: resuelve hallazgos de calidad, confirma el tipo de cada fuente y retira las que ya no valen.",
-  REVIEWER:
+  ),
+  REVIEWER: t(
     "Decide revisiones y cuida lo que ya hay, pero no añade fuentes ni propone cambios.",
-  ARCHITECT: "Añade, propone, cuida, decide revisiones y lanza evaluaciones.",
-  ADMIN: "Todo lo anterior y administra personas, credenciales y ajustes.",
-};
+  ),
+  ARCHITECT: t(
+    "Añade, propone, cuida, decide revisiones y lanza evaluaciones.",
+  ),
+  ADMIN: t("Todo lo anterior y administra personas, credenciales y ajustes."),
+}));
 
-const SHORT: Readonly<Record<string, string>> = {
-  "knowledge:read": "consulta",
-  "source:write": "añade fuentes",
-  "knowledge:propose": "propone",
-  "knowledge:curate": "cuida lo que hay",
-  "knowledge:review": "decide revisiones",
-  admin: "administra",
-};
+const SHORT: Readonly<Record<string, string>> = localized(() => ({
+  "knowledge:read": t("consulta"),
+  "source:write": t("añade fuentes"),
+  "knowledge:propose": t("propone"),
+  "knowledge:curate": t("cuida lo que hay"),
+  "knowledge:review": t("decide revisiones"),
+  admin: t("administra"),
+}));
 
-const SHORT_ACTIONS: Readonly<Record<string, string>> = {
-  "knowledge:read": "lee",
-  "workspace:read": "lee",
-  "workspace:claim": "reserva trabajo",
-  "workspace:handoff": "traspasa",
-  "workspace:event:append": "anota",
-  "knowledge:propose": "propone",
-  "knowledge:review": "decide revisiones",
-  "tickets:write": "escribe en tickets",
-};
+const SHORT_ACTIONS: Readonly<Record<string, string>> = localized(() => ({
+  "knowledge:read": t("lee"),
+  "workspace:read": t("lee"),
+  "workspace:claim": t("reserva trabajo"),
+  "workspace:handoff": t("traspasa"),
+  "workspace:event:append": t("anota"),
+  "knowledge:propose": t("propone"),
+  "knowledge:review": t("decide revisiones"),
+  "tickets:write": t("escribe en tickets"),
+}));
 
 /** The codes in the order of the table, so equal sets read equal. */
 function brief(
@@ -74,8 +79,10 @@ function brief(
 ): string {
   const known = Object.keys(words).filter((code) => codes.includes(code));
   const names = [...new Set(known.map((code) => words[code]!))];
-  if (!names.length) return codes.length ? "Ver el detalle" : "Nada";
-  const text = new Intl.ListFormat("es", { type: "conjunction" }).format(names);
+  if (!names.length) return codes.length ? t("Ver el detalle") : t("Nada");
+  const text = new Intl.ListFormat(locale(), { type: "conjunction" }).format(
+    names,
+  );
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -84,4 +91,4 @@ export const briefAbilities = (permissions: readonly string[]) =>
   brief(permissions, SHORT);
 
 export const briefActions = (actions: readonly string[]) =>
-  actions.includes("*") ? "Todo" : brief(actions, SHORT_ACTIONS);
+  actions.includes("*") ? t("Todo") : brief(actions, SHORT_ACTIONS);

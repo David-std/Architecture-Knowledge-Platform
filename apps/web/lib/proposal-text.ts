@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 /**
  * Reads a proposal's Git diff and its Markdown so a reviewer sees text, not
  * markup. Nothing is dropped: a comment that would be invisible once
@@ -284,12 +285,14 @@ export function generatedClosing(blocks: readonly TextBlock[]): number {
     : -1;
 }
 
-const PROVENANCE_LABELS: ReadonlyArray<readonly [string, string]> = [
-  ["Immutable raw object SHA-256: ", "Huella del original"],
-  ["Stable source reference: ", "Referencia de la fuente"],
-  ["Canonical source artifact ID: ", "Lectura guardada"],
-  ["Extraction status: ", "Cómo se leyó"],
-];
+const PROVENANCE_LABELS: ReadonlyArray<readonly [string, string]> = localized(
+  () => [
+    ["Immutable raw object SHA-256: ", t("Huella del original")],
+    ["Stable source reference: ", t("Referencia de la fuente")],
+    ["Canonical source artifact ID: ", t("Lectura guardada")],
+    ["Extraction status: ", t("Cómo se leyó")],
+  ],
+);
 const READ_BY_MACHINE = "machine-generated; human review required";
 
 /** The provenance block as label and value; other wording stays as written. */
@@ -297,12 +300,12 @@ export function provenanceFacts(block: TextBlock | undefined) {
   if (block?.kind !== "list") return [];
   return block.items.map(({ text }): [string, string] => {
     const known = PROVENANCE_LABELS.find(([start]) => text.startsWith(start));
-    if (!known) return ["Otro dato", text];
+    if (!known) return [t("Otro dato"), text];
     const value = text.slice(known[0].length).replace(/^`([^`]*)`$/u, "$1");
     return [
       known[1],
       value === READ_BY_MACHINE
-        ? "Lo leyó una máquina; tiene que revisarlo una persona"
+        ? t("Lo leyó una máquina; tiene que revisarlo una persona")
         : value,
     ];
   });

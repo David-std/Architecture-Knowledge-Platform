@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -220,7 +221,7 @@ export default async function WorkObjectPage({
   const actorName = (event: Activity) =>
     event.actorPrincipalId
       ? principalName(event.actorPrincipalId)
-      : (event.actorExternalId ?? "Alguien sin identificar");
+      : (event.actorExternalId ?? t("Alguien sin identificar"));
   const kind = objectClassLabel(object.workObjectClass);
   const session = sessionState(state.session.workStatus);
   const context = contextState(state.contextRevision.status);
@@ -235,7 +236,9 @@ export default async function WorkObjectPage({
     return relationSentence(
       event,
       object.id,
-      other ? title(other, other.id) : "un elemento que no está en esta sesión",
+      other
+        ? title(other, other.id)
+        : t("un elemento que no está en esta sesión"),
     );
   };
 
@@ -253,33 +256,33 @@ export default async function WorkObjectPage({
       <span>
         {relationText(event) ?? activityLabel(event.action)}
         <span className="cell-note">
-          {derivationLabel(event.derivation)}, en{" "}
-          {providersLabel([event.sourceSystem])}
+          {derivationLabel(event.derivation)}
+          {t(", en")} {providersLabel([event.sourceSystem])}
         </span>
       </span>
     </li>
   );
-  const yesNo = (value: boolean) => (value ? "Sí" : "No");
+  const yesNo = (value: boolean) => (value ? t("Sí") : t("No"));
 
   return (
     <main>
       <PageHeader
         title={title(object, object.id)}
-        description={`${kind} de ${provider}, vinculado a una sesión de trabajo.`}
+        description={t`${kind} de ${provider}, vinculado a una sesión de trabajo.`}
         state={
           <>
             {finished ? (
               <Status tone="ok">{activityLabel(finished.action)}</Status>
             ) : (
-              <Status tone="quiet">No consta como terminado</Status>
+              <Status tone="quiet">{t("No consta como terminado")}</Status>
             )}
             <span>
               {object.owners.length
-                ? `Responsables: ${sentenceList(object.owners)}`
-                : "El origen no indica responsables"}
+                ? t`Responsables: ${sentenceList(object.owners)}`
+                : t("El origen no indica responsables")}
             </span>
             <span>
-              Sesión:{" "}
+              {t("Sesión:")}{" "}
               <Link href={`/sessions/${sessionId}`}>
                 {state.session.purpose}
               </Link>
@@ -294,7 +297,8 @@ export default async function WorkObjectPage({
               target="_blank"
               rel="noreferrer"
             >
-              Abrir en {provider}
+              {t("Abrir en ")}
+              {provider}
             </a>
           ) : null
         }
@@ -303,7 +307,7 @@ export default async function WorkObjectPage({
       <div className="home">
         <div>
           <section aria-labelledby="work-claims">
-            <h2 id="work-claims">Quién lo tiene</h2>
+            <h2 id="work-claims">{t("Quién lo tiene")}</h2>
             {objectClaims.length ? (
               <ul className="findings">
                 {objectClaims.map((claim) => {
@@ -315,19 +319,19 @@ export default async function WorkObjectPage({
                     <li className="has-action" key={claim.id}>
                       <strong>
                         {current
-                          ? `Lo tiene ${owner} hasta el ${until}`
+                          ? t`Lo tiene ${owner} hasta el ${until}`
                           : over
-                            ? `Lo tenía ${owner} hasta el ${until}`
-                            : `Lo tuvo ${owner}`}
+                            ? t`Lo tenía ${owner} hasta el ${until}`
+                            : t`Lo tuvo ${owner}`}
                       </strong>
                       <span>{claim.workKey}</span>
                       <Status
                         tone={current ? "ok" : over ? "attention" : "quiet"}
                       >
                         {current
-                          ? "Reserva vigente"
+                          ? t("Reserva vigente")
                           : over
-                            ? "Reserva vencida"
+                            ? t("Reserva vencida")
                             : codeLabel(claim.status)}
                       </Status>
                     </li>
@@ -336,14 +340,16 @@ export default async function WorkObjectPage({
               </ul>
             ) : (
               <p className="session-empty">
-                Nadie ha reservado trabajo sobre este elemento en la sesión.
+                {t(
+                  "Nadie ha reservado trabajo sobre este elemento en la sesión.",
+                )}
               </p>
             )}
           </section>
 
           {findings.length || terminalActivity.length ? (
             <section className="session-part" aria-labelledby="work-findings">
-              <h2 id="work-findings">Resultado y hallazgos</h2>
+              <h2 id="work-findings">{t("Resultado y hallazgos")}</h2>
               <ul className="findings">
                 {terminalActivity.map((event) => (
                   <li key={event.id}>
@@ -351,8 +357,10 @@ export default async function WorkObjectPage({
                       {relationText(event) ?? activityLabel(event.action)}
                     </strong>
                     <span>
-                      {derivationLabel(event.derivation)}. Lo registró{" "}
-                      {actorName(event)} el {dateTimeLabel(event.occurredAt)}
+                      {derivationLabel(event.derivation)}
+                      {t(". Lo registró")} {actorName(event)}
+                      {t(" el ")}
+                      {dateTimeLabel(event.occurredAt)}
                     </span>
                   </li>
                 ))}
@@ -364,8 +372,9 @@ export default async function WorkObjectPage({
                         : display(finding.payload.summary)}
                     </strong>
                     <span>
-                      Hallazgo nº {finding.id} de{" "}
-                      {principalName(finding.actor_principal_id)},{" "}
+                      {t("Hallazgo nº ")}
+                      {finding.id}
+                      {t(" de")} {principalName(finding.actor_principal_id)},{" "}
                       {dateTimeLabel(finding.created_at)}
                     </span>
                   </li>
@@ -376,7 +385,7 @@ export default async function WorkObjectPage({
 
           {decisionsResponse.decisions.length ? (
             <section className="session-part" aria-labelledby="work-decisions">
-              <h2 id="work-decisions">Decisiones</h2>
+              <h2 id="work-decisions">{t("Decisiones")}</h2>
               <ul className="findings">
                 {decisionsResponse.decisions.map((decision) => {
                   const about = decisionState(decision.status);
@@ -394,8 +403,8 @@ export default async function WorkObjectPage({
                         {decision.reviewId ? (
                           <Link href={`/reviews/${decision.reviewId}`}>
                             {decision.reviewStatus
-                              ? `Revisión ${reviewState(decision.reviewStatus).label.toLowerCase()}`
-                              : "Ver su revisión"}
+                              ? t`Revisión ${reviewState(decision.reviewStatus).label.toLowerCase()}`
+                              : t("Ver su revisión")}
                           </Link>
                         ) : null}
                       </span>
@@ -412,15 +421,15 @@ export default async function WorkObjectPage({
               className="session-part"
               aria-labelledby="service-dependencies"
             >
-              <h2 id="service-dependencies">Dependencias</h2>
+              <h2 id="service-dependencies">{t("Dependencias")}</h2>
               <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Dependencia</th>
-                    <th>Declarada</th>
-                    <th>En el código</th>
-                    <th>Observada</th>
-                    <th>Resultado</th>
+                    <th>{t("Dependencia")}</th>
+                    <th>{t("Declarada")}</th>
+                    <th>{t("En el código")}</th>
+                    <th>{t("Observada")}</th>
+                    <th>{t("Resultado")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -428,13 +437,19 @@ export default async function WorkObjectPage({
                     const other = byId.get(row.relatedId);
                     return (
                       <tr key={row.relatedId}>
-                        <td data-label="Dependencia">
+                        <td data-label={t("Dependencia")}>
                           {other ? objectLink(other) : row.relatedId}
                         </td>
-                        <td data-label="Declarada">{yesNo(row.declared)}</td>
-                        <td data-label="En el código">{yesNo(row.static)}</td>
-                        <td data-label="Observada">{yesNo(row.observed)}</td>
-                        <td data-label="Resultado">
+                        <td data-label={t("Declarada")}>
+                          {yesNo(row.declared)}
+                        </td>
+                        <td data-label={t("En el código")}>
+                          {yesNo(row.static)}
+                        </td>
+                        <td data-label={t("Observada")}>
+                          {yesNo(row.observed)}
+                        </td>
+                        <td data-label={t("Resultado")}>
                           <Status
                             tone={row.status === "ALIGNED" ? "ok" : "attention"}
                           >
@@ -447,23 +462,24 @@ export default async function WorkObjectPage({
                 </tbody>
               </table>
               <p className="session-empty">
-                Que las vistas no coincidan puede ser un desacuerdo real o una
-                vista que aún no la ha observado.
+                {t(
+                  "Que las vistas no coincidan puede ser un desacuerdo real o una vista que aún no la ha observado.",
+                )}
               </p>
             </section>
           ) : null}
 
           <section className="session-part" aria-labelledby="work-relations">
-            <h2 id="work-relations">Relaciones registradas</h2>
+            <h2 id="work-relations">{t("Relaciones registradas")}</h2>
             {relational.length ? (
               <>
                 <table className="stack-table">
                   <thead>
                     <tr>
-                      <th>Relación</th>
-                      <th>Tipo</th>
-                      <th>Cómo se sabe</th>
-                      <th className="is-end">Fecha</th>
+                      <th>{t("Relación")}</th>
+                      <th>{t("Tipo")}</th>
+                      <th>{t("Cómo se sabe")}</th>
+                      <th className="is-end">{t("Fecha")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -472,10 +488,10 @@ export default async function WorkObjectPage({
                       const other = relatedId ? byId.get(relatedId) : undefined;
                       return (
                         <tr key={event.id}>
-                          <td data-label="Relación">
+                          <td data-label={t("Relación")}>
                             {other
                               ? objectLink(other)
-                              : "Un elemento que no está en esta sesión"}
+                              : t("Un elemento que no está en esta sesión")}
                             <span className="cell-note">
                               {relationText(event) ??
                                 `${relationDirectionLabel(relationDirection(event, object.id))}: ${
@@ -487,13 +503,13 @@ export default async function WorkObjectPage({
                                 }.`}
                             </span>
                           </td>
-                          <td data-label="Tipo">
+                          <td data-label={t("Tipo")}>
                             {objectClassLabel(other?.workObjectClass)}
                           </td>
-                          <td data-label="Cómo se sabe">
+                          <td data-label={t("Cómo se sabe")}>
                             {derivationLabel(event.derivation)}
                           </td>
-                          <td className="is-end" data-label="Fecha">
+                          <td className="is-end" data-label={t("Fecha")}>
                             {dateTimeLabel(event.occurredAt)}
                           </td>
                         </tr>
@@ -502,45 +518,47 @@ export default async function WorkObjectPage({
                   </tbody>
                 </table>
                 <p className="session-empty">
-                  Solo las registradas de forma explícita. Que dos cosas
-                  coincidan no prueba que una cause la otra.
+                  {t(
+                    "Solo las registradas de forma explícita. Que dos cosas coincidan no prueba que una cause la otra.",
+                  )}
                 </p>
               </>
             ) : (
               <p className="session-empty">
-                No hay código, incidentes ni otros elementos vinculados de forma
-                explícita.
+                {t(
+                  "No hay código, incidentes ni otros elementos vinculados de forma explícita.",
+                )}
               </p>
             )}
           </section>
 
           {newestFirst.length ? (
             <section className="session-part" aria-labelledby="work-activity">
-              <h2 id="work-activity">Actividad</h2>
+              <h2 id="work-activity">{t("Actividad")}</h2>
               <ol className="activity">
                 {newestFirst.slice(0, ACTIVITY_AT_FIRST).map(activityItem)}
               </ol>
               {newestFirst.length > ACTIVITY_AT_FIRST ? (
                 <details className="tech">
                   <summary>
-                    Actividad anterior ({newestFirst.length - ACTIVITY_AT_FIRST}
-                    )
+                    {t("Actividad anterior (")}
+                    {newestFirst.length - ACTIVITY_AT_FIRST})
                   </summary>
                   <ol className="activity">
                     {newestFirst.slice(ACTIVITY_AT_FIRST).map(activityItem)}
                   </ol>
                 </details>
               ) : null}
-              <p className="session-empty">Horas en UTC.</p>
+              <p className="session-empty">{t("Horas en UTC.")}</p>
             </section>
           ) : null}
         </div>
 
-        <aside className="home-side" aria-label="Estado">
+        <aside className="home-side" aria-label={t("Estado")}>
           <section aria-labelledby="work-state">
-            <h2 id="work-state">Estado</h2>
+            <h2 id="work-state">{t("Estado")}</h2>
             <dl className="side-facts">
-              <dt>Verificación</dt>
+              <dt>{t("Verificación")}</dt>
               <dd>
                 <Status
                   tone={
@@ -550,46 +568,46 @@ export default async function WorkObjectPage({
                   }
                 >
                   {verification.status === "PROVIDER_VERIFIED"
-                    ? "Verificado"
-                    : "Sin verificar"}
+                    ? t("Verificado")
+                    : t("Sin verificar")}
                 </Status>
                 <span className="cell-note">{verification.label}.</span>
               </dd>
               {verification.providerHealth ? (
                 <>
-                  <dt>Integración</dt>
+                  <dt>{t("Integración")}</dt>
                   <dd>{providerHealthLabel(verification.providerHealth)}</dd>
                 </>
               ) : null}
-              <dt>Autoridad</dt>
+              <dt>{t("Autoridad")}</dt>
               <dd>{sourceAuthorityLabel(object.authority)}</dd>
-              <dt>Sesión</dt>
+              <dt>{t("Sesión")}</dt>
               <dd>{session.label}</dd>
-              <dt>Conocimiento usado</dt>
+              <dt>{t("Conocimiento usado")}</dt>
               <dd>
                 <Status tone={context.tone}>{context.label}</Status>
               </dd>
-              <dt>Contexto usado por el agente</dt>
+              <dt>{t("Contexto usado por el agente")}</dt>
               <dd>
                 {contextPackets.length
                   ? quantity(
                       contextPackets.length,
-                      "paquete de contexto",
-                      "paquetes de contexto",
+                      t("paquete de contexto"),
+                      t("paquetes de contexto"),
                     )
-                  : "Ninguno sobre este elemento"}
+                  : t("Ninguno sobre este elemento")}
               </dd>
-              <dt>Visto en el origen</dt>
+              <dt>{t("Visto en el origen")}</dt>
               <dd>{dateTimeLabel(object.observedAt)}</dd>
-              <dt>Actualizado</dt>
+              <dt>{t("Actualizado")}</dt>
               <dd>{dateTimeLabel(object.updatedAt)}</dd>
             </dl>
           </section>
           {decisionsResponse.decisions.length ? null : (
             <section aria-labelledby="no-decisions">
-              <h2 id="no-decisions">Decisiones</h2>
+              <h2 id="no-decisions">{t("Decisiones")}</h2>
               <p className="side-note">
-                No hay ninguna vinculada a este elemento.
+                {t("No hay ninguna vinculada a este elemento.")}
               </p>
             </section>
           )}
@@ -598,50 +616,53 @@ export default async function WorkObjectPage({
 
       <Records>
         <Record
-          title="Identificadores y versiones"
+          title={t("Identificadores y versiones")}
           items={[
-            ["Identificador en el origen", object.externalId],
-            ["Elemento", object.id],
-            ["Tipo en el origen", object.objectType],
-            ["Clase", object.workObjectClass ?? "REFERENCE"],
-            ["Versión en el origen", object.sourceRevision],
-            ["Estado en el origen", verification.lifecycle],
-            ["Verificación", verification.status],
-            ["Versión del conocimiento", state.session.contextRevisionSetHash],
+            [t("Identificador en el origen"), object.externalId],
+            [t("Elemento"), object.id],
+            [t("Tipo en el origen"), object.objectType],
+            [t("Clase"), object.workObjectClass ?? "REFERENCE"],
+            [t("Versión en el origen"), object.sourceRevision],
+            [t("Estado en el origen"), verification.lifecycle],
+            [t("Verificación"), verification.status],
+            [
+              t("Versión del conocimiento"),
+              state.session.contextRevisionSetHash,
+            ],
           ]}
         />
         <Record
-          title={`Datos que aporta ${provider}`}
+          title={t`Datos que aporta ${provider}`}
           items={Object.entries(object.metadata)
             .sort(([left], [right]) => left.localeCompare(right))
             .map(([key, value]) => [key, display(value)])}
         />
         <Record
-          title="Reservas"
+          title={t("Reservas")}
           items={objectClaims.map((claim) => [
-            `${claim.workKey}, turno ${claim.fencingToken}, hasta ${claim.leaseExpiresAt}`,
+            t`${claim.workKey}, turno ${claim.fencingToken}, hasta ${claim.leaseExpiresAt}`,
             claim.ownerPrincipalId,
           ])}
         />
         <Record
-          title="Relaciones"
+          title={t("Relaciones")}
           items={relational.map((event) => [
             `${event.action}${event.relationKind ? `, ${event.relationKind}` : ""}`,
             relatedObjectId(event, object.id),
           ])}
         />
         <Record
-          title="Decisiones publicadas"
+          title={t("Decisiones publicadas")}
           items={decisionsResponse.decisions.map((decision) => [
             decision.title,
             decision.publishedRevision,
           ])}
         />
         <Record
-          title="Paquetes de contexto"
+          title={t("Paquetes de contexto")}
           items={contextPackets.map((packet) => [
             dateTimeLabel(packet.createdAt),
-            `${packet.id}, huella ${packet.packetHash}, versión del contenido ${packet.corpusRevision}`,
+            t`${packet.id}, huella ${packet.packetHash}, versión del contenido ${packet.corpusRevision}`,
           ])}
         />
         {newestFirst.some(
@@ -649,7 +670,7 @@ export default async function WorkObjectPage({
             event.evidenceRefs.length || Object.keys(event.payload).length,
         ) ? (
           <RawData
-            name="Datos de cada actividad"
+            name={t("Datos de cada actividad")}
             file="actividad.json"
             value={JSON.stringify(
               newestFirst

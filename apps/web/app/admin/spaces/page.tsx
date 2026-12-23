@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Icon } from "../../components/icons";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
@@ -50,10 +51,12 @@ export default async function SpacesPage() {
   return (
     <main className="admin-page">
       <PageHeader
-        title="Espacios"
-        help="Un espacio reúne a un grupo de personas y las bases de conocimiento que comparten. Aquí se consultan; los accesos se cambian en Equipo."
+        title={t("Espacios")}
+        help={t(
+          "Un espacio reúne a un grupo de personas y las bases de conocimiento que comparten. Aquí se consultan; los accesos se cambian en Equipo.",
+        )}
       />
-      {spaceIds.length ? null : <Empty>{NO_BASES}</Empty>}
+      {spaceIds.length ? null : <Empty>{NO_BASES()}</Empty>}
       {spaceIds.map((id) => {
         const space = named.find((entry) => entry.id === id);
         const vaults = response.vaults.filter((vault) => vault.space_id === id);
@@ -61,11 +64,13 @@ export default async function SpacesPage() {
           <Section
             key={id}
             id={`space-${id}`}
-            title={space?.name ?? `Espacio ${id.slice(0, 8)}`}
+            title={space?.name ?? t`Espacio ${id.slice(0, 8)}`}
             description={
               space
-                ? `Visibilidad: ${codeLabel(space.visibility).toLowerCase()}.`
-                : "Tu cuenta no administra este espacio, así que no puede ver su nombre."
+                ? t`Visibilidad: ${codeLabel(space.visibility).toLowerCase()}.`
+                : t(
+                    "Tu cuenta no administra este espacio, así que no puede ver su nombre.",
+                  )
             }
           >
             {vaults.length ? (
@@ -79,60 +84,62 @@ export default async function SpacesPage() {
                         </Link>
                       </h3>
                       <Status tone={vault.enabled === false ? "quiet" : "ok"}>
-                        {vault.enabled === false ? "Desactivada" : "Activa"}
+                        {vault.enabled === false
+                          ? t("Desactivada")
+                          : t("Activa")}
                       </Status>
                     </div>
                     <dl className="figures">
                       <div>
-                        <dt>Personas</dt>
+                        <dt>{t("Personas")}</dt>
                         <dd>
                           {team?.vaultMemberships ? people(vault.id) : "—"}
                         </dd>
                       </div>
                       <div>
-                        <dt>Quién la ve</dt>
+                        <dt>{t("Quién la ve")}</dt>
                         <dd>{codeLabel(vault.visibility)}</dd>
                       </div>
                       {vault.last_imported_at ? (
                         <div>
-                          <dt>Importada</dt>
+                          <dt>{t("Importada")}</dt>
                           <dd>{timeAgo(vault.last_imported_at)}</dd>
                         </div>
                       ) : null}
                     </dl>
-                    <nav aria-label={`Administrar ${vault.name}`}>
+                    <nav aria-label={t`Administrar ${vault.name}`}>
                       <Link href={`/admin/team?vaultId=${vault.id}`}>
                         <Icon name="people" size={16} />
-                        Personas
+                        {t("Personas")}
                       </Link>
                       <Link href={`/admin/team-policies?vaultId=${vault.id}`}>
                         <Icon name="policy" size={16} />
-                        Políticas
+                        {t("Políticas")}
                       </Link>
                       <Link href={`/knowledge-bases/${vault.id}?tab=settings`}>
                         <Icon name="settings" size={16} />
-                        Configuración
+                        {t("Configuración")}
                       </Link>
                       <Link href={`/admin/profiles?vaultId=${vault.id}`}>
                         <Icon name="profile" size={16} />
-                        Perfil
+                        {t("Perfil")}
                       </Link>
                     </nav>
                     <TechDetails
                       items={[
-                        ["Clave", vault.vault_key],
-                        ["Identificador", vault.id],
-                        ["Rama", vault.default_branch],
-                        ["Versión publicada", vault.current_revision],
-                        ["Espacio", id],
-                        ["Nombre corto del espacio", space?.slug],
+                        [t("Clave"), vault.vault_key],
+                        [t("Identificador"), vault.id],
+                        [t("Rama"), vault.default_branch],
+                        [t("Versión publicada"), vault.current_revision],
+                        [t("Espacio"), id],
+                        [t("Nombre corto del espacio"), space?.slug],
                       ]}
                     />
                   </li>
                 ))}
               </ul>
             ) : (
-              <Empty>Este espacio no tiene bases que puedas ver.</Empty>
+              <Empty>{t("Este espacio no tiene bases que puedas ver.")}</Empty>
             )}
           </Section>
         );
@@ -140,12 +147,12 @@ export default async function SpacesPage() {
       <footer className="page-reference">
         <TechDetails
           items={spaceIds.map((id): [string, string] => [
-            named.find((entry) => entry.id === id)?.name ?? "Sin nombre",
+            named.find((entry) => entry.id === id)?.name ?? t("Sin nombre"),
             id,
           ])}
         >
           <RawData
-            name="Datos de las bases"
+            name={t("Datos de las bases")}
             file="bases.json"
             value={JSON.stringify(response, null, 2)}
           />

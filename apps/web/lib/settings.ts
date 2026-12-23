@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 /**
  * Shapes and wording for team settings: knowledge base retrieval defaults
  * (their form is in rag-settings.ts) and the model each space uses per role. The API validates every
@@ -47,11 +48,13 @@ export interface RetrievalSettings {
 
 export const HYBRID_CHANNELS = ["exact", "lexical", "vector"] as const;
 export type HybridChannel = (typeof HYBRID_CHANNELS)[number];
-export const HYBRID_CHANNEL_LABELS: Record<HybridChannel, string> = {
-  exact: "identificadores exactos",
-  lexical: "léxico (palabras)",
-  vector: "semántico (significado)",
-};
+export const HYBRID_CHANNEL_LABELS: Record<HybridChannel, string> = localized(
+  () => ({
+    exact: t("identificadores exactos"),
+    lexical: t("léxico (palabras)"),
+    vector: t("semántico (significado)"),
+  }),
+);
 
 export interface RetrievalCapabilities {
   rerankAvailable: boolean;
@@ -125,18 +128,24 @@ export interface OverviewState {
 
 /** What the settings page says about overview answers' themes and reports. */
 export function overviewStateText(state: OverviewState | undefined): string {
-  if (!state) return "Sin datos de temas.";
+  if (!state) return t("Sin datos de temas.");
   if (state.themes === "NOT_BUILT")
-    return "Aún no hay temas: se detectan solos cuando existe el grafo de entidades.";
+    return t(
+      "Aún no hay temas: se detectan solos cuando existe el grafo de entidades.",
+    );
   const reports = state.reports;
-  const base = `${reports.themes} temas detectados; informes: ${reports.ready} escritos, ${reports.pending} pendientes, ${reports.failed} con error, ${reports.withheld} retenidos por la política de una fuente, ${reports.empty} sin frases válidas.`;
+  const base = t`${reports.themes} temas detectados; informes: ${reports.ready} escritos, ${reports.pending} pendientes, ${reports.failed} con error, ${reports.withheld} retenidos por la política de una fuente, ${reports.empty} sin frases válidas.`;
   const stale =
     state.themes === "STALE"
-      ? " Los temas son de una versión anterior del grafo: el panorama general no se usa hasta que se actualicen."
+      ? t(
+          " Los temas son de una versión anterior del grafo: el panorama general no se usa hasta que se actualicen.",
+        )
       : "";
   const model = state.summaryModel
     ? ""
-    : " Falta elegir un modelo en la tarea «Redactor de temas (beta)»: sin él no se escriben informes.";
+    : t(
+        " Falta elegir un modelo en la tarea «Redactor de temas (beta)»: sin él no se escriben informes.",
+      );
   return base + stale + model;
 }
 
@@ -249,97 +258,130 @@ export function modelRoleFromForm(form: FormData): ModelRoleSetting {
 export const MODEL_ROLE_INFO: Record<
   string,
   { label: string; description: string }
-> = {
+> = localized(() => ({
   ANSWER_WRITER: {
-    label: "Redactor de respuestas",
-    description:
+    label: t("Redactor de respuestas"),
+    description: t(
       "Escribe la respuesta citada a partir de los pasajes recuperados. No ve otras bases ni puede ejecutar acciones.",
+    ),
   },
   EVIDENCE_READER: {
-    label: "Lector de evidencia",
-    description:
+    label: t("Lector de evidencia"),
+    description: t(
       "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el servidor tiene activada la comprobación con Lector; un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+    ),
   },
   DOCUMENT_CLASSIFIER: {
-    label: "Clasificador de documentos",
-    description:
+    label: t("Clasificador de documentos"),
+    description: t(
       "Propone los tipos de conocimiento de cada documento incorporado según el perfil activo de su base (varios tipos o ninguno). Es una propuesta: un revisor la confirma o corrige, y nunca cambia la confianza del documento.",
+    ),
   },
   RELATION_EXTRACTOR: {
-    label: "Extractor de relaciones",
-    description:
+    label: t("Extractor de relaciones"),
+    description: t(
       "Propone en el borrador de cada documento incorporado las relaciones entre las entidades que nombra. Solo se guardan las que aparecen literalmente en el texto, y un revisor las aprueba o las quita.",
+    ),
   },
   COMMUNITY_SUMMARY: {
-    label: "Redactor de temas (beta)",
-    description:
+    label: t("Redactor de temas (beta)"),
+    description: t(
       "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+    ),
   },
   SOURCE_SCREENING: {
-    label: "Revisor de fuentes",
-    description:
+    label: t("Revisor de fuentes"),
+    description: t(
       "Lee cada documento nuevo o modificado y marca el texto que intenta dar órdenes a los agentes que lo lean (ignorar reglas, aprobar o publicar por sí mismo, pedir secretos). Solo marca: nunca borra ni cambia el documento.",
+    ),
   },
-};
+}));
 
 export function providerLabel(setting: ModelRoleSetting): string {
   return setting.providerKind === "OLLAMA_LOCAL"
-    ? "Modelo local (Ollama)"
+    ? t("Modelo local (Ollama)")
     : setting.providerKind === "OPENAI_COMPATIBLE"
-      ? "Servidor externo compatible con OpenAI"
-      : "Anthropic (servicio externo)";
+      ? t("Servidor externo compatible con OpenAI")
+      : t("Anthropic (servicio externo)");
 }
 
-const RESULT_MESSAGES: Record<string, string> = {
-  SAVED: "Cambios guardados.",
-  SAVED_REINDEX_REQUIRED:
+const RESULT_MESSAGES: Record<string, string> = localized(() => ({
+  SAVED: t("Cambios guardados."),
+  SAVED_REINDEX_REQUIRED: t(
     "Cambios guardados. Reindexa esta base para usar el nuevo modelo de embeddings; hasta entonces la búsqueda sigue con el índice actual.",
-  REINDEX_STARTED:
+  ),
+  REINDEX_STARTED: t(
     "Reindexado en curso. El índice nuevo se activa cuando esté completo.",
-  EMBEDDING_MODEL_DIMENSIONS_MISMATCH:
+  ),
+  EMBEDDING_MODEL_DIMENSIONS_MISMATCH: t(
     "El modelo responde con vectores de otro tamaño. Revisa las dimensiones.",
-  RESET: "La tarea vuelve a usar el modelo predeterminado del servidor.",
-  CREDENTIAL_PRESENT: "La variable de credencial está definida en el servidor.",
-  CREDENTIAL_MISSING:
+  ),
+  RESET: t("La tarea vuelve a usar el modelo predeterminado del servidor."),
+  CREDENTIAL_PRESENT: t(
+    "La variable de credencial está definida en el servidor.",
+  ),
+  CREDENTIAL_MISSING: t(
     "La variable de credencial no está definida en el servidor. Las respuestas de este espacio fallarán hasta que el operador la configure.",
-  MODEL_DIGEST_MATCHES: "El modelo está instalado y su huella coincide.",
-  MODEL_DIGEST_MISMATCH:
+  ),
+  MODEL_DIGEST_MATCHES: t("El modelo está instalado y su huella coincide."),
+  MODEL_DIGEST_MISMATCH: t(
     "El modelo instalado tiene otra huella. Revisa la huella o vuelve a descargar el modelo.",
-  MODEL_NOT_INSTALLED: "El modelo no está instalado en ese servidor local.",
-  PROVIDER_UNREACHABLE:
+  ),
+  MODEL_NOT_INSTALLED: t("El modelo no está instalado en ese servidor local."),
+  PROVIDER_UNREACHABLE: t(
     "No se pudo contactar con el servidor local del modelo.",
-  INVALID_MODEL_ROLE_SETTING:
+  ),
+  INVALID_MODEL_ROLE_SETTING: t(
     "Valores no válidos. Revisa el nombre del modelo, la huella de 64 caracteres y la variable de credencial.",
-  INVALID_RETRIEVAL_SETTINGS: "Valores fuera de los límites permitidos.",
-  SPACE_NOT_FOUND: "Solo un administrador de todo el espacio puede cambiarlo.",
-  VAULT_NOT_FOUND:
+  ),
+  INVALID_RETRIEVAL_SETTINGS: t("Valores fuera de los límites permitidos."),
+  SPACE_NOT_FOUND: t(
+    "Solo un administrador de todo el espacio puede cambiarlo.",
+  ),
+  VAULT_NOT_FOUND: t(
     "Solo un administrador de toda la base puede cambiar su configuración.",
-  PERMISSION_DENIED: "Tu cuenta no tiene permiso de administración.",
-  MODEL_RESIDENCY_FORBIDS_PROVIDER:
+  ),
+  PERMISSION_DENIED: t("Tu cuenta no tiene permiso de administración."),
+  MODEL_RESIDENCY_FORBIDS_PROVIDER: t(
     "La política del espacio exige procesar los textos en local; elige un modelo local.",
-  ENDPOINT_NOT_ALLOWED:
+  ),
+  ENDPOINT_NOT_ALLOWED: t(
     "El servidor no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
-  MODEL_ROLE_PROVIDER_NOT_SUPPORTED:
+  ),
+  MODEL_ROLE_PROVIDER_NOT_SUPPORTED: t(
     "Esa tarea no puede usar ese tipo de proveedor.",
-  EVIDENCE_READER_NOT_DEPLOYED:
+  ),
+  EVIDENCE_READER_NOT_DEPLOYED: t(
     "Este servidor no usa Lector de evidencia, así que no hay modelo que probar.",
-  SETTINGS_TEST_FORBIDDEN:
+  ),
+  SETTINGS_TEST_FORBIDDEN: t(
     "Solo un administrador de toda la base puede probar su configuración; para probar otro Lector, de todo el espacio.",
-  INVALID_SEARCH_REQUEST:
+  ),
+  INVALID_SEARCH_REQUEST: t(
     "Algún valor no es válido. Revisa los campos marcados y el modelo en prueba.",
-  OVERRIDE_SAVED: "Decisión registrada para la versión actual del documento.",
-  CLASSIFICATION_SAVED: "Tipos guardados para la versión actual del documento.",
-  KIND_NOT_IN_PROFILE: "Ese tipo no existe en el perfil activo de la base.",
-  INVALID_CLASSIFICATION_DECISION: "Escribe una nota de hasta 500 caracteres.",
-  SOURCE_NOT_FOUND:
+  ),
+  OVERRIDE_SAVED: t(
+    "Decisión registrada para la versión actual del documento.",
+  ),
+  CLASSIFICATION_SAVED: t(
+    "Tipos guardados para la versión actual del documento.",
+  ),
+  KIND_NOT_IN_PROFILE: t("Ese tipo no existe en el perfil activo de la base."),
+  INVALID_CLASSIFICATION_DECISION: t(
+    "Escribe una nota de hasta 500 caracteres.",
+  ),
+  SOURCE_NOT_FOUND: t(
     "Solo un revisor de todo el espacio puede decidir los tipos.",
-  INVALID_SCREENING_OVERRIDE: "Escribe una nota de hasta 500 caracteres.",
-  DOCUMENT_NOT_FOUND: "Solo un revisor con acceso al documento puede decidir.",
-};
+  ),
+  INVALID_SCREENING_OVERRIDE: t("Escribe una nota de hasta 500 caracteres."),
+  DOCUMENT_NOT_FOUND: t(
+    "Solo un revisor con acceso al documento puede decidir.",
+  ),
+}));
 
 export function resultMessage(code: string | undefined): string | null {
   if (!code) return null;
-  return RESULT_MESSAGES[code] ?? `No se pudo completar (${code}).`;
+  return RESULT_MESSAGES[code] ?? t`No se pudo completar (${code}).`;
 }
 
 export function isSuccessCode(code: string | undefined): boolean {

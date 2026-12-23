@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { documentTypeLabel, relationLabel } from "../../../lib/knowledge-words";
 import { akp } from "../../../lib/api";
 import { dateTimeLabel } from "../../../lib/labels";
@@ -48,28 +49,30 @@ type ProfilesResponse = {
   revisions: ProfileRevision[];
 };
 
-const DESCRIPTION =
-  "Un perfil define qué tipos de conocimiento admite una base y cómo se revisan. Aquí se consulta; esta página no lo cambia.";
+const DESCRIPTION = () =>
+  t(
+    "Un perfil define qué tipos de conocimiento admite una base y cómo se revisan. Aquí se consulta; esta página no lo cambia.",
+  );
 
-const KIND_MEANING: Readonly<Record<string, string>> = {
-  claim: "Algo que se da por cierto y necesita respaldo",
-  decision: "Lo que se eligió y por qué",
-  rule: "Lo que hay que cumplir",
-  workflow: "Los pasos para hacer algo",
-  concept: "Qué significa un término",
-  example: "Un caso que ilustra",
-  counterexample: "Un caso que no se debe imitar",
-};
+const KIND_MEANING: Readonly<Record<string, string>> = localized(() => ({
+  claim: t("Algo que se da por cierto y necesita respaldo"),
+  decision: t("Lo que se eligió y por qué"),
+  rule: t("Lo que hay que cumplir"),
+  workflow: t("Los pasos para hacer algo"),
+  concept: t("Qué significa un término"),
+  example: t("Un caso que ilustra"),
+  counterexample: t("Un caso que no se debe imitar"),
+}));
 
 /** What is still needed before a revision takes effect. */
 function nextStep(revision: ProfileRevision): string | null {
   if (["ACTIVE", "SUPERSEDED", "RETIRED"].includes(revision.status))
     return null;
   if (!revision.compatibility_class)
-    return "Falta ensayarlo para saber a cuántos documentos afecta.";
+    return t("Falta ensayarlo para saber a cuántos documentos afecta.");
   if (revision.compatibility_class !== "NON_BREAKING")
-    return "Hay que revisarlo y adaptar los documentos antes de activarlo.";
-  return revision.status === "VALIDATED" ? "Solo falta activarlo." : null;
+    return t("Hay que revisarlo y adaptar los documentos antes de activarlo.");
+  return revision.status === "VALIDATED" ? t("Solo falta activarlo.") : null;
 }
 
 export default async function ProfilesPage({
@@ -86,8 +89,8 @@ export default async function ProfilesPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Perfiles" help={DESCRIPTION} />
-        <Empty>{NO_BASES}</Empty>
+        <PageHeader title={t("Perfiles")} help={DESCRIPTION()} />
+        <Empty>{NO_BASES()}</Empty>
       </main>
     );
   }
@@ -107,8 +110,8 @@ export default async function ProfilesPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Perfiles"
-        help={DESCRIPTION}
+        title={t("Perfiles")}
+        help={DESCRIPTION()}
         state={
           <>
             <BaseSwitcher
@@ -122,45 +125,45 @@ export default async function ProfilesPage({
 
       <section className="lead-card" aria-labelledby="profile-active">
         <div>
-          <Status tone="ok">En uso</Status>
+          <Status tone="ok">{t("En uso")}</Status>
           <h2 id="profile-active">
             {builtIn
-              ? "Perfil incluido en AKP"
-              : `${active.profileId}, versión ${active.version}`}
+              ? t("Perfil incluido en AKP")
+              : t`${active.profileId}, versión ${active.version}`}
           </h2>
           <p>
             {builtIn
-              ? "La base no tiene uno propio."
-              : "Se aplica a todo lo que se procesa y revisa en esta base."}
+              ? t("La base no tiene uno propio.")
+              : t("Se aplica a todo lo que se procesa y revisa en esta base.")}
           </p>
           <TechDetails
             items={[
-              ["Perfil", active.profileId],
-              ["Versión", active.version],
-              ["Origen", active.source],
-              ["Estado", active.status],
-              ["Huella", active.profileHash],
-              ["Revisión", active.revisionId],
-              ["Clave de la base", selected.vault_key],
+              [t("Perfil"), active.profileId],
+              [t("Versión"), active.version],
+              [t("Origen"), active.source],
+              [t("Estado"), active.status],
+              [t("Huella"), active.profileHash],
+              [t("Revisión"), active.revisionId],
+              [t("Clave de la base"), selected.vault_key],
             ]}
           />
         </div>
         <dl className="figures">
           <div>
-            <dt>Tipos de conocimiento</dt>
+            <dt>{t("Tipos de conocimiento")}</dt>
             <dd>{active.kinds?.length ?? "—"}</dd>
           </div>
           <div>
-            <dt>Relaciones</dt>
+            <dt>{t("Relaciones")}</dt>
             <dd>{active.relations?.length ?? "—"}</dd>
           </div>
           <div>
-            <dt>Versiones propias</dt>
+            <dt>{t("Versiones propias")}</dt>
             <dd>{revisions.length}</dd>
           </div>
           {pending.length ? (
             <div>
-              <dt>Sin activar</dt>
+              <dt>{t("Sin activar")}</dt>
               <dd>{pending.length}</dd>
             </div>
           ) : null}
@@ -168,7 +171,7 @@ export default async function ProfilesPage({
       </section>
 
       {active.kinds?.length ? (
-        <Section id="profile-kinds" title="Qué se puede guardar">
+        <Section id="profile-kinds" title={t("Qué se puede guardar")}>
           <ul className="tiles">
             {active.kinds.map((kind) => (
               <li key={kind}>
@@ -180,7 +183,7 @@ export default async function ProfilesPage({
         </Section>
       ) : null}
       {active.relations?.length ? (
-        <Section id="profile-relations" title="Cómo se puede relacionar">
+        <Section id="profile-relations" title={t("Cómo se puede relacionar")}>
           <ul className="chips">
             {active.relations.map((relation) => (
               <li key={relation}>{relationLabel(relation)}</li>
@@ -190,16 +193,16 @@ export default async function ProfilesPage({
       ) : null}
 
       {revisions.length ? (
-        <Section id="profile-history" title="Historial de versiones">
+        <Section id="profile-history" title={t("Historial de versiones")}>
           <table className="data">
             <thead>
               <tr>
-                <th>Versión</th>
-                <th>Estado</th>
-                <th>Qué supone activarla</th>
-                <th className="is-number">Documentos</th>
+                <th>{t("Versión")}</th>
+                <th>{t("Estado")}</th>
+                <th>{t("Qué supone activarla")}</th>
+                <th className="is-number">{t("Documentos")}</th>
                 <th>
-                  <span className="visually-hidden">Acciones</span>
+                  <span className="visually-hidden">{t("Acciones")}</span>
                 </th>
               </tr>
             </thead>
@@ -211,8 +214,8 @@ export default async function ProfilesPage({
               return (
                 <ItemRow
                   key={revision.id}
-                  name={`la versión ${revision.version}`}
-                  toggle="Detalle"
+                  name={t`la versión ${revision.version}`}
+                  toggle={t("Detalle")}
                   columns={5}
                   cells={
                     <>
@@ -220,31 +223,34 @@ export default async function ProfilesPage({
                         <strong>{revision.version}</strong>
                         <small>{dateTimeLabel(revision.created_at)}</small>
                       </td>
-                      <td data-label="Estado">
+                      <td data-label={t("Estado")}>
                         <Status tone={tone}>{label}</Status>
                       </td>
-                      <td data-label="Efecto">
+                      <td data-label={t("Efecto")}>
                         {revision.compatibility_class
                           ? (COMPATIBILITY[revision.compatibility_class] ??
                             revision.compatibility_class)
                           : null}{" "}
                         {nextStep(revision)}
                       </td>
-                      <td data-label="Documentos" className="is-number">
-                        {revision.affected_document_count ?? "Sin ensayar"}
+                      <td data-label={t("Documentos")} className="is-number">
+                        {revision.affected_document_count ?? t("Sin ensayar")}
                       </td>
                     </>
                   }
                 >
                   <Facts
                     items={[
-                      ["Revisión", revision.id],
-                      ["Perfil", revision.profile_id],
-                      ["Huella", revision.profile_hash],
-                      ["Compatibilidad", revision.compatibility_class],
-                      ["Sustituye a", revision.supersedes_revision_id],
-                      ["Versión de los documentos", revision.corpus_revision],
-                      ["Último ensayo", revision.latest_dry_run_id],
+                      [t("Revisión"), revision.id],
+                      [t("Perfil"), revision.profile_id],
+                      [t("Huella"), revision.profile_hash],
+                      [t("Compatibilidad"), revision.compatibility_class],
+                      [t("Sustituye a"), revision.supersedes_revision_id],
+                      [
+                        t("Versión de los documentos"),
+                        revision.corpus_revision,
+                      ],
+                      [t("Último ensayo"), revision.latest_dry_run_id],
                     ]}
                   />
                 </ItemRow>

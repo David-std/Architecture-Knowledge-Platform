@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -45,20 +46,20 @@ export function AccountMenu({ account }: { account: Account | null }) {
           {(account?.email ?? "?").slice(0, 1).toUpperCase()}
         </span>
         <span className="side-account-text">
-          <span>{account?.email ?? "Tu sesión"}</span>
+          <span>{account?.email ?? t("Tu sesión")}</span>
           <small>
-            {account?.roles.map(roleLabel).join(", ") || "Cuenta y salida"}
+            {account?.roles.map(roleLabel).join(", ") || t("Cuenta y salida")}
           </small>
         </span>
         <Icon name="updown" />
       </button>
       {open ? (
         <div className="side-account-menu">
-          <Link href="/getting-started">Primeros pasos</Link>
-          <Link href="/login">Entrar con otra cuenta</Link>
+          <Link href="/getting-started">{t("Primeros pasos")}</Link>
+          <Link href="/login">{t("Entrar con otra cuenta")}</Link>
           <form action="/api/auth/session" method="post">
             <input type="hidden" name="action" value="logout" />
-            <button type="submit">Cerrar sesión</button>
+            <button type="submit">{t("Cerrar sesión")}</button>
           </form>
         </div>
       ) : null}

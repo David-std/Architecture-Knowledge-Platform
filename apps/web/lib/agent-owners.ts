@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n";
 /** The owner fields of an agent credential in the team projection. */
 export interface OwnedAgentCredential {
   principalKind: string;
@@ -29,7 +30,7 @@ export function agentsByOwner<T extends OwnedAgentCredential>(
       ownerName:
         credential.ownerDisplayName ??
         credential.ownerEmail ??
-        "Sin propietario",
+        t("Sin propietario"),
       ownerEmail: credential.ownerEmail,
       agents: [],
     };
@@ -37,6 +38,6 @@ export function agentsByOwner<T extends OwnedAgentCredential>(
     groups.set(ownerUserId, group);
   }
   return [...groups.values()].sort((left, right) =>
-    left.ownerName.localeCompare(right.ownerName, "es"),
+    left.ownerName.localeCompare(right.ownerName, locale()),
   );
 }

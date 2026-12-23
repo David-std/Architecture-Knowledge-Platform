@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
@@ -383,7 +384,8 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
         {selected ? (
           <p className="graph-from">
             <span>
-              Punto de partida: <strong>{selected.title}</strong>
+              {t("Punto de partida: ")}
+              <strong>{selected.title}</strong>
             </span>
             <button
               type="button"
@@ -393,7 +395,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                 setTargetId("");
               }}
             >
-              Elegir otro
+              {t("Elegir otro")}
             </button>
           </p>
         ) : null}
@@ -402,14 +404,14 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
             <div className="actions">
               <button
                 type="button"
-                aria-label="Acercar el dibujo"
+                aria-label={t("Acercar el dibujo")}
                 onClick={() => setZoom((value) => clamp(value * 1.2, 0.4, 2.5))}
               >
                 +
               </button>
               <button
                 type="button"
-                aria-label="Alejar el dibujo"
+                aria-label={t("Alejar el dibujo")}
                 onClick={() => setZoom((value) => clamp(value / 1.2, 0.4, 2.5))}
               >
                 −
@@ -421,7 +423,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                   setPan({ x: 0, y: 0 });
                 }}
               >
-                Centrar
+                {t("Centrar")}
               </button>
               <span className="muted" aria-live="polite">
                 {Math.round(zoom * 100)} %
@@ -431,7 +433,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               viewBox="0 0 960 680"
               preserveAspectRatio="xMidYMid slice"
               role="group"
-              aria-label="Dibujo de las relaciones cercanas"
+              aria-label={t("Dibujo de las relaciones cercanas")}
               aria-describedby="graph-render-status"
               onPointerDown={(event) => {
                 dragging.current = {
@@ -490,7 +492,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                       key={node.id}
                       role="button"
                       tabIndex={0}
-                      aria-label={`Seleccionar ${node.title}`}
+                      aria-label={t`Seleccionar ${node.title}`}
                       className={
                         isSelected
                           ? "is-selected"
@@ -527,28 +529,32 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               </g>
             </svg>
             <p id="graph-render-status" className="muted" role="status">
-              Se dibujan {visualNodes.length}{" "}
-              {visualNodes.length === 1 ? "elemento" : "elementos"} cercanos y{" "}
-              {visualEdges.length}{" "}
-              {visualEdges.length === 1 ? "relación" : "relaciones"}
+              {t("Se dibujan ")}
+              {visualNodes.length}{" "}
+              {visualNodes.length === 1 ? t("elemento") : t("elementos")}
+              {t(" cercanos y")} {visualEdges.length}{" "}
+              {visualEdges.length === 1 ? t("relación") : t("relaciones")}
               {visualNodes.length >= VISUAL_NODE_LIMIT
-                ? `. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
+                ? t`. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
                 : ""}
               {selected
-                ? ". El punto grande es el de partida; los rellenos, aquellos a los que se llega desde él. "
-                : ". Los demás están en la lista de abajo. "}
-              Pulsa cualquiera para partir de él.
+                ? t(
+                    ". El punto grande es el de partida; los rellenos, aquellos a los que se llega desde él. ",
+                  )
+                : t(". Los demás están en la lista de abajo. ")}
+              {t("Pulsa cualquiera para partir de él.")}
             </p>
           </div>
         ) : null}
         {selected && targetId ? (
-          <Section id="graph-path" title="Por qué están conectados">
+          <Section id="graph-path" title={t("Por qué están conectados")}>
             {pathEdges.length ? (
               <EdgeList edges={pathEdges} names={names} />
             ) : (
               <p>
-                No hay un camino en ese sentido con los filtros actuales. Prueba
-                a partir del otro elemento.
+                {t(
+                  "No hay un camino en ese sentido con los filtros actuales. Prueba a partir del otro elemento.",
+                )}
               </p>
             )}
           </Section>
@@ -556,11 +562,11 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
         {selected ? (
           <Section
             id="graph-relations"
-            title={`Relaciones de «${selected.title}»`}
+            title={t`Relaciones de «${selected.title}»`}
             action={
               selected.nodeSource === "KNOWLEDGE" ? (
                 <Link href={`/documents/${selected.entityId}`}>
-                  Abrir documento
+                  {t("Abrir documento")}
                 </Link>
               ) : null
             }
@@ -571,10 +577,12 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
             ) : (
               <p>
                 {filtered
-                  ? "No tiene relaciones con los filtros actuales."
+                  ? t("No tiene relaciones con los filtros actuales.")
                   : graph.asOf
-                    ? "En esa fecha no tenía relaciones registradas."
-                    : "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él."}
+                    ? t("En esa fecha no tenía relaciones registradas.")
+                    : t(
+                        "No tiene relaciones registradas. Aparecerán cuando un documento lo enlace o declare una relación con él.",
+                      )}
               </p>
             )}
           </Section>
@@ -582,12 +590,14 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
         {selected ? null : (
           <Section
             id="graph-start"
-            title="Elige por dónde empezar"
-            help="Busca un documento o un elemento de código y verás con qué está relacionado."
+            title={t("Elige por dónde empezar")}
+            help={t(
+              "Busca un documento o un elemento de código y verás con qué está relacionado.",
+            )}
           >
             <div className="section-body">
               <label className="graph-search">
-                Buscar por título, código o ruta
+                {t("Buscar por título, código o ruta")}
                 <input
                   type="search"
                   value={catalogQuery}
@@ -602,12 +612,12 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                   <table className="stack-table graph-list">
                     <thead>
                       <tr>
-                        <th>Elemento</th>
-                        <th>Qué es</th>
-                        <th>Relaciones</th>
-                        <th>Vigencia</th>
+                        <th>{t("Elemento")}</th>
+                        <th>{t("Qué es")}</th>
+                        <th>{t("Relaciones")}</th>
+                        <th>{t("Vigencia")}</th>
                         <th>
-                          <span className="visually-hidden">Elegir</span>
+                          <span className="visually-hidden">{t("Elegir")}</span>
                         </th>
                       </tr>
                     </thead>
@@ -619,14 +629,14 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                         );
                         return (
                           <tr key={node.id}>
-                            <td data-label="Elemento">
+                            <td data-label={t("Elemento")}>
                               <strong>{node.title}</strong>
                             </td>
-                            <td data-label="Qué es">{kindOf(node)}</td>
-                            <td data-label="Relaciones">
+                            <td data-label={t("Qué es")}>{kindOf(node)}</td>
+                            <td data-label={t("Relaciones")}>
                               {relationCounts.get(node.id) ?? 0}
                             </td>
-                            <td data-label="Vigencia">
+                            <td data-label={t("Vigencia")}>
                               <Status tone={validity.tone}>
                                 {validity.label}
                               </Status>
@@ -634,10 +644,10 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                             <td data-label="">
                               <button
                                 type="button"
-                                aria-label={`Seleccionar: ${node.title}`}
+                                aria-label={t`Seleccionar: ${node.title}`}
                                 onClick={() => choose(node.id)}
                               >
-                                Seleccionar
+                                {t("Seleccionar")}
                               </button>
                             </td>
                           </tr>
@@ -653,14 +663,17 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                         setCatalogPage(Math.max(1, effectiveCatalogPage - 1))
                       }
                     >
-                      Anterior
+                      {t("Anterior")}
                     </button>
                     <span>
                       {matchingCatalogNodes.length}{" "}
                       {matchingCatalogNodes.length === 1
-                        ? "elemento"
-                        : "elementos"}
-                      , página {effectiveCatalogPage} de {catalogPageCount}
+                        ? t("elemento")
+                        : t("elementos")}
+                      {t(", página ")}
+                      {effectiveCatalogPage}
+                      {t(" de ")}
+                      {catalogPageCount}
                     </span>
                     <button
                       type="button"
@@ -671,16 +684,16 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                         )
                       }
                     >
-                      Siguiente
+                      {t("Siguiente")}
                     </button>
                   </div>
                 </>
               ) : (
                 <p role="status">
-                  Ningún elemento coincide
+                  {t("Ningún elemento coincide")}
                   {filtered
-                    ? " con la búsqueda y los filtros"
-                    : " con la búsqueda"}
+                    ? t(" con la búsqueda y los filtros")
+                    : t(" con la búsqueda")}
                   .
                 </p>
               )}
@@ -688,18 +701,18 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
           </Section>
         )}
       </div>
-      <aside className="graph-side side-panel" aria-label="Controles">
+      <aside className="graph-side side-panel" aria-label={t("Controles")}>
         {graph.edges.length ? (
           <fieldset>
-            <legend>Camino hasta otro elemento</legend>
+            <legend>{t("Camino hasta otro elemento")}</legend>
             <label>
-              Documento de destino
+              {t("Documento de destino")}
               <select
                 value={targetId}
                 onChange={(event) => setTargetId(event.target.value)}
                 disabled={!selected}
               >
-                <option value="">Sin destino</option>
+                <option value="">{t("Sin destino")}</option>
                 {filteredNodes
                   .filter((node) => node.id !== selectedId)
                   .map((node) => (
@@ -710,7 +723,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               </select>
             </label>
             <label>
-              Hasta cuántos pasos se sigue el efecto
+              {t("Hasta cuántos pasos se sigue el efecto")}
               <select
                 value={impactDepth}
                 onChange={(event) => setImpactDepth(Number(event.target.value))}
@@ -724,45 +737,48 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
             </label>
             <p role="status">
               {!selected
-                ? "Primero elige un elemento de partida."
+                ? t("Primero elige un elemento de partida.")
                 : targetId
                   ? path.nodes.size
-                    ? `Hay un camino que pasa por ${path.nodes.size} elementos.`
-                    : "No hay un camino desde el elemento de partida hasta el destino con lo que se ve."
-                  : `Desde el elemento de partida se llega a ${impact.size - 1} ${impact.size === 2 ? "elemento" : "elementos"}.`}
+                    ? t`Hay un camino que pasa por ${path.nodes.size} elementos.`
+                    : t(
+                        "No hay un camino desde el elemento de partida hasta el destino con lo que se ve.",
+                      )
+                  : t`Desde el elemento de partida se llega a ${impact.size - 1} ${impact.size === 2 ? t("elemento") : t("elementos")}.`}
             </p>
           </fieldset>
         ) : null}
         <details className="graph-advanced-controls">
           <summary>
-            Filtrar lo que se ve{filtered ? " (hay filtros puestos)" : ""}
+            {t("Filtrar lo que se ve")}
+            {filtered ? t(" (hay filtros puestos)") : ""}
           </summary>
           <div className="graph-tools">
             <fieldset>
-              <legend>Qué elementos se ven</legend>
+              <legend>{t("Qué elementos se ven")}</legend>
               <label>
-                Revisión
+                {t("Revisión")}
                 <select
                   value={trust}
                   onChange={(event) => setTrust(event.target.value)}
                 >
-                  <option value="ALL">Todos</option>
+                  <option value="ALL">{t("Todos")}</option>
                   {trustTiers.map((tier) => (
                     <option key={tier} value={tier}>
                       {tier === "DERIVED"
-                        ? "Obtenido automáticamente"
+                        ? t("Obtenido automáticamente")
                         : trustLabel(tier)}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                Vigencia
+                {t("Vigencia")}
                 <select
                   value={freshness}
                   onChange={(event) => setFreshness(event.target.value)}
                 >
-                  <option value="ALL">Todos</option>
+                  <option value="ALL">{t("Todos")}</option>
                   {freshnessStates.map((state) => (
                     <option key={state} value={state}>
                       {validityState("ACTIVE", state).label} ({state})
@@ -782,7 +798,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               ))}
             </fieldset>
             <fieldset>
-              <legend>Qué relaciones se ven</legend>
+              <legend>{t("Qué relaciones se ven")}</legend>
               {relationTypes.length ? (
                 relationTypes.map((type) => (
                   <label key={type}>
@@ -795,11 +811,11 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                   </label>
                 ))
               ) : (
-                <p className="muted">No hay relaciones que filtrar.</p>
+                <p className="muted">{t("No hay relaciones que filtrar.")}</p>
               )}
               {derivationSummary.length ? (
                 <>
-                  <p className="muted">De dónde salen las que se ven:</p>
+                  <p className="muted">{t("De dónde salen las que se ven:")}</p>
                   <ul className="muted">
                     {derivationSummary.map(([derivation, count]) => (
                       <li key={derivation}>
@@ -850,23 +866,23 @@ function SelectedElement({ node }: { node: GraphNode }) {
       </p>
       <TechDetails
         items={[
-          ["Identificador", node.id],
-          ["Código", node.canonical_key],
+          [t("Identificador"), node.id],
+          [t("Código"), node.canonical_key],
           [
-            "Archivo",
+            t("Archivo"),
             file && lines.length
-              ? `${file}, líneas ${lines.join(" a ")}`
+              ? t`${file}, líneas ${lines.join(" a ")}`
               : file,
           ],
-          ["Dominio", node.graph_domain],
-          ["Grupo", node.layer],
-          ["Origen y clase", `${node.nodeSource}, ${node.kind}`],
-          ["Alcance", node.scope_id],
-          ["Versión", node.current_revision],
-          ["Confianza", node.trust_tier],
-          ["Estado", `${node.lifecycle}, ${node.refresh_status}`],
+          [t("Dominio"), node.graph_domain],
+          [t("Grupo"), node.layer],
+          [t("Origen y clase"), `${node.nodeSource}, ${node.kind}`],
+          [t("Alcance"), node.scope_id],
+          [t("Versión"), node.current_revision],
+          [t("Confianza"), node.trust_tier],
+          [t("Estado"), `${node.lifecycle}, ${node.refresh_status}`],
           [
-            "Actualizado",
+            t("Actualizado"),
             node.updated_at ? dateTimeLabel(node.updated_at) : null,
           ],
         ]}
@@ -907,41 +923,45 @@ function EdgeList({
             <p className="row-meta">
               <span>{derivationLabel(edge.derivation)}</span>
               {edge.confidence !== null && edge.confidence !== undefined ? (
-                <span>Confianza {Math.round(edge.confidence * 100)} %</span>
+                <span>
+                  {t("Confianza ")}
+                  {Math.round(edge.confidence * 100)} %
+                </span>
               ) : null}
               {edge.valid_from ? (
                 <span>
-                  Válida desde el {dateTimeLabel(edge.valid_from)}
+                  {t("Válida desde el ")}
+                  {dateTimeLabel(edge.valid_from)}
                   {edge.valid_to
-                    ? ` hasta el ${dateTimeLabel(edge.valid_to)}`
+                    ? t` hasta el ${dateTimeLabel(edge.valid_to)}`
                     : ""}
                 </span>
               ) : null}
               {edge.assertion_lifecycle === "SUPERSEDED" ? (
-                <span>Sustituida después por otra</span>
+                <span>{t("Sustituida después por otra")}</span>
               ) : edge.assertion_lifecycle === "RETIRED" ? (
-                <span>Retirada después</span>
+                <span>{t("Retirada después")}</span>
               ) : edge.assertion_lifecycle === "DISPUTED" ? (
-                <span>En disputa</span>
+                <span>{t("En disputa")}</span>
               ) : null}
             </p>
             <TechDetails
-              summary="Procedencia"
+              summary={t("Procedencia")}
               items={[
-                ["Relación", edge.entityId],
-                ["Tipo", edge.type],
-                ["Origen", edge.derivation],
-                ["Versión de origen", edge.provenance_revision],
-                ["Conjunto de respaldo", edge.support_set_id],
-                ["Válida desde", edge.valid_from],
-                ["Válida hasta", edge.valid_to],
-                ["Registrada", edge.recorded_at],
-                ["Estado de la afirmación", edge.assertion_lifecycle],
-                ["Estado en el tiempo", edge.temporal_state],
+                [t("Relación"), edge.entityId],
+                [t("Tipo"), edge.type],
+                [t("Origen"), edge.derivation],
+                [t("Versión de origen"), edge.provenance_revision],
+                [t("Conjunto de respaldo"), edge.support_set_id],
+                [t("Válida desde"), edge.valid_from],
+                [t("Válida hasta"), edge.valid_to],
+                [t("Registrada"), edge.recorded_at],
+                [t("Estado de la afirmación"), edge.assertion_lifecycle],
+                [t("Estado en el tiempo"), edge.temporal_state],
               ]}
             >
               <RawData
-                name="Procedencia completa"
+                name={t("Procedencia completa")}
                 file="procedencia.json"
                 value={JSON.stringify(
                   {

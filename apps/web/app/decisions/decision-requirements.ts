@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import type { DecisionReadiness } from "./decision-readiness";
 
 export interface Requirement {
@@ -14,17 +15,17 @@ export function selectionRequirements(
   return [
     {
       met: consideredAlternatives >= 2,
-      text: `Dos alternativas consideradas (hay ${consideredAlternatives})`,
+      text: t`Dos alternativas consideradas (hay ${consideredAlternatives})`,
     },
     {
       met: respondedConsultations >= 1,
-      text: `Una consulta independiente respondida (hay ${respondedConsultations})`,
+      text: t`Una consulta independiente respondida (hay ${respondedConsultations})`,
     },
     {
       met: openObjections === 0,
       text: openObjections
-        ? `Ninguna objeción abierta (hay ${openObjections})`
-        : "Ninguna objeción abierta",
+        ? t`Ninguna objeción abierta (hay ${openObjections})`
+        : t("Ninguna objeción abierta"),
     },
   ];
 }
@@ -37,18 +38,20 @@ export function nextStep(
 ): string {
   if (readiness.editable) {
     if (readiness.selectionReady)
-      return "La persona responsable ya puede elegir una alternativa.";
+      return t("La persona responsable ya puede elegir una alternativa.");
     if (readiness.consideredAlternatives < 2)
-      return "Añadir alternativas y que la persona responsable considere al menos dos.";
+      return t(
+        "Añadir alternativas y que la persona responsable considere al menos dos.",
+      );
     if (readiness.respondedConsultations < 1)
-      return "Pedir opinión a otra persona y esperar su respuesta.";
-    return "Resolver las objeciones abiertas.";
+      return t("Pedir opinión a otra persona y esperar su respuesta.");
+    return t("Resolver las objeciones abiertas.");
   }
   if (status === "READY_FOR_REVIEW")
     return capturedEventId
-      ? "Enviarla a revisión."
-      : "Guardarla como evidencia de la sesión.";
+      ? t("Enviarla a revisión.")
+      : t("Guardarla como evidencia de la sesión.");
   if (status === "PENDING_REVIEW")
-    return "Esperar a que una persona la apruebe en su revisión.";
+    return t("Esperar a que una persona la apruebe en su revisión.");
   return "";
 }

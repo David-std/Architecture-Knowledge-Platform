@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { quantity, sentenceList } from "../../../lib/work-labels";
 
 export type SessionEvent = {
@@ -131,13 +132,13 @@ export function handoffOpenText(handoff: HandoffView): string {
   return sentenceList(
     [
       handoff.questions.length
-        ? quantity(handoff.questions.length, "pregunta", "preguntas")
+        ? quantity(handoff.questions.length, t("pregunta"), t("preguntas"))
         : "",
       handoff.remaining.length
-        ? quantity(handoff.remaining.length, "pendiente", "pendientes")
+        ? quantity(handoff.remaining.length, t("pendiente"), "pendientes")
         : "",
       handoff.blockers.length
-        ? quantity(handoff.blockers.length, "bloqueo", "bloqueos")
+        ? quantity(handoff.blockers.length, t("bloqueo"), t("bloqueos"))
         : "",
     ].filter(Boolean),
   );
@@ -152,7 +153,7 @@ export function openHandoffText(pending: SessionPending): string | null {
   if (!open) return null;
   const which =
     open.id === pending.handoffs[0]?.id
-      ? "El último traspaso"
-      : "Un traspaso anterior";
-  return `${which} deja ${handoffOpenText(open)}, y AKP no registra si se resolvió.`;
+      ? t("El último traspaso")
+      : t("Un traspaso anterior");
+  return t`${which} deja ${handoffOpenText(open)}, y AKP no registra si se resolvió.`;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../../lib/i18n";
 
 import { Help } from "../../components/help";
 import {
@@ -31,18 +32,18 @@ import { saveRetrievalSettings } from "./actions";
 import { NumberField, SelectField, type Option } from "./rag-fields";
 import { SettingsTestPanel } from "./settings-test-panel";
 
-const TRUST_OPTIONS: readonly Option[] = [
-  ["UNVERIFIED", "Cualquier documento, también sin verificar"],
-  ["MACHINE_SUPPORTED", "Al menos respaldado por máquina"],
-  ["HUMAN_REVIEWED", "Solo revisados por una persona"],
-  ["ATTESTED", "Solo atestiguados"],
-];
+const TRUST_OPTIONS: readonly Option[] = localized(() => [
+  ["UNVERIFIED", t("Cualquier documento, también sin verificar")],
+  ["MACHINE_SUPPORTED", t("Al menos respaldado por máquina")],
+  ["HUMAN_REVIEWED", t("Solo revisados por una persona")],
+  ["ATTESTED", t("Solo atestiguados")],
+]);
 
-const CHANNEL_HELP: Record<HybridChannel, string> = {
-  exact: "Códigos, rutas y nombres que coinciden letra por letra.",
-  lexical: "Súbelo si tus preguntas usan las mismas palabras que el texto.",
-  vector: "Súbelo si se pregunta con palabras distintas a las del texto.",
-};
+const CHANNEL_HELP: Record<HybridChannel, string> = localized(() => ({
+  exact: t("Códigos, rutas y nombres que coinciden letra por letra."),
+  lexical: t("Súbelo si tus preguntas usan las mismas palabras que el texto."),
+  vector: t("Súbelo si se pregunta con palabras distintas a las del texto."),
+}));
 
 const EMBEDDING_FIELDS = [
   "embeddingModel",
@@ -51,16 +52,19 @@ const EMBEDDING_FIELDS = [
   "embeddingDimensions",
 ] as const;
 
-const PARTS = [
-  ["ajustes-partida", "Punto de partida"],
-  ["ajustes-significado", "Por significado"],
-  ["ajustes-busqueda", "Búsqueda"],
-  ["ajustes-grafo", "Grafo (beta)"],
-  ["ajustes-orden", "Orden"],
-  ["ajustes-comprobacion", "Comprobación"],
-  ["ajustes-respuesta", "Respuesta"],
-  ["ajustes-confianza", "Confianza"],
-] as const;
+const PARTS = localized(
+  () =>
+    [
+      ["ajustes-partida", t("Punto de partida")],
+      ["ajustes-significado", t("Por significado")],
+      ["ajustes-busqueda", t("Búsqueda")],
+      ["ajustes-grafo", t("Grafo (beta)")],
+      ["ajustes-orden", t("Orden")],
+      ["ajustes-comprobacion", t("Comprobación")],
+      ["ajustes-respuesta", t("Respuesta")],
+      ["ajustes-confianza", t("Confianza")],
+    ] as const,
+);
 type Part = (typeof PARTS)[number][0];
 
 export interface RagSettingsFormProps extends RetrievalSettingsView {
@@ -145,7 +149,10 @@ export function RagSettingsForm({
 
   const ownEmbedding = draft.embeddingProvider === "OLLAMA_LOCAL";
   const embeddingChoices: Option[] = [
-    ["", installed.length ? "Elige un modelo" : "No hay ninguno instalado"],
+    [
+      "",
+      installed.length ? t("Elige un modelo") : t("No hay ninguno instalado"),
+    ],
     ...[
       ...(saved.embeddingDigest &&
       !installed.some((each) => each.modelDigest === saved.embeddingDigest)
@@ -175,21 +182,19 @@ export function RagSettingsForm({
           <fieldset id="ajustes-partida" hidden={part !== "ajustes-partida"}>
             <legend>
               <span className="with-help">
-                Punto de partida
-                <Help about="punto de partida">
-                  Un perfil rellena los demás apartados y después puedes cambiar
-                  cualquiera. No toca el modelo de embeddings, la confianza de
-                  las fuentes ni las reglas para agentes. Lo que tarda y acierta
-                  cada uno depende de tu servidor, tus modelos y tus documentos:
-                  compáralo abajo con preguntas tuyas.
+                {t("Punto de partida")}
+                <Help about={t("punto de partida")}>
+                  {t(
+                    "Un perfil rellena los demás apartados y después puedes cambiar cualquiera. No toca el modelo de embeddings, la confianza de las fuentes ni las reglas para agentes. Lo que tarda y acierta cada uno depende de tu servidor, tus modelos y tus documentos: compáralo abajo con preguntas tuyas.",
+                  )}
                 </Help>
               </span>
             </legend>
             <p role="status">
-              Perfil actual:{" "}
+              {t("Perfil actual:")}{" "}
               <strong>
                 {profile === "custom"
-                  ? "Personalizado"
+                  ? t("Personalizado")
                   : RAG_PROFILES[profile].label}
               </strong>
             </p>
@@ -201,26 +206,29 @@ export function RagSettingsForm({
                 >
                   <h3>
                     {RAG_PROFILES[id].label}
-                    {profile === id ? <Status tone="ok">En uso</Status> : null}
+                    {profile === id ? (
+                      <Status tone="ok">{t("En uso")}</Status>
+                    ) : null}
                   </h3>
                   <p id={`perfil-${id}-detalle`}>{RAG_PROFILES[id].summary}</p>
                   <p id={`perfil-${id}-tiempo`}>
-                    <strong>Coste:</strong> {RAG_PROFILES[id].cost}
+                    <strong>{t("Coste:")}</strong> {RAG_PROFILES[id].cost}
                   </p>
                   <button
                     type="button"
                     aria-describedby={`perfil-${id}-detalle perfil-${id}-tiempo`}
                     onClick={() => setDraft((now) => applyProfile(now, id))}
                   >
-                    {`Aplicar ${RAG_PROFILES[id].label}`}
+                    {t`Aplicar ${RAG_PROFILES[id].label}`}
                   </button>
                 </div>
               ))}
             </div>
             {capabilities.rerankAvailable ? null : (
               <p className="muted">
-                Este servidor no tiene reordenador: «Máxima precisión» solo
-                cambiará la redacción.
+                {t(
+                  "Este servidor no tiene reordenador: «Máxima precisión» solo cambiará la redacción.",
+                )}
               </p>
             )}
           </fieldset>
@@ -231,35 +239,37 @@ export function RagSettingsForm({
           >
             <legend>
               <span className="with-help">
-                Búsqueda por significado
-                <Help about="búsqueda por significado">
-                  Un modelo de embeddings convierte cada pasaje en números para
-                  encontrar textos que dicen lo mismo con otras palabras.
+                {t("Búsqueda por significado")}
+                <Help about={t("búsqueda por significado")}>
+                  {t(
+                    "Un modelo de embeddings convierte cada pasaje en números para encontrar textos que dicen lo mismo con otras palabras.",
+                  )}
                 </Help>
               </span>
             </legend>
             <p className="muted">
               {indexedEmbedding ? (
                 <>
-                  Ahora se usa {indexedEmbedding.model} (
-                  {indexedEmbedding.dimensions} dimensiones).
+                  {t("Ahora se usa ")}
+                  {indexedEmbedding.model} ({indexedEmbedding.dimensions}
+                  {t(" dimensiones).")}
                 </>
               ) : (
-                "Esta base solo busca por palabras."
+                t("Esta base solo busca por palabras.")
               )}
             </p>
-            {choice("embeddingProvider", "Modelo", [
+            {choice("embeddingProvider", t("Modelo"), [
               [
                 "",
-                `Valor del servidor (${deployment.embedding?.model ?? "sin configurar"})`,
+                t`Valor del servidor (${deployment.embedding?.model ?? t("sin configurar")})`,
               ],
-              ["OLLAMA_LOCAL", "Otro modelo local (Ollama)"],
+              ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
             ])}
             {ownEmbedding ? (
               <>
                 <SelectField
                   field="embeddingModel"
-                  label="Cuál"
+                  label={t("Cuál")}
                   value={
                     draft.embeddingDigest
                       ? localModelValue({
@@ -270,7 +280,9 @@ export function RagSettingsForm({
                       : ""
                   }
                   error={errors.embeddingModel ?? errors.embeddingDigest}
-                  help="Los instalados en este servidor. Tiene que ser un modelo de embeddings."
+                  help={t(
+                    "Los instalados en este servidor. Tiene que ser un modelo de embeddings.",
+                  )}
                   options={embeddingChoices}
                   onChange={(value) => {
                     const { model, modelDigest, baseUrl } =
@@ -285,79 +297,87 @@ export function RagSettingsForm({
                 />
                 {number(
                   "embeddingDimensions",
-                  "Tamaño de los vectores",
+                  t("Tamaño de los vectores"),
                   "1024",
-                  "Lo indica la ficha del modelo.",
+                  t("Lo indica la ficha del modelo."),
                 )}
               </>
             ) : null}
             {embeddingPending ? (
               <Notice tone="attention" role="status">
                 <p>
-                  Cambiar este modelo exige reindexar la base. Al guardar, la
-                  búsqueda sigue con el índice actual hasta que pulses
-                  «Reindexar esta base» y el nuevo esté completo. La prueba de
-                  abajo también usa el índice actual.
+                  {t(
+                    "Cambiar este modelo exige reindexar la base. Al guardar, la búsqueda sigue con el índice actual hasta que pulses «Reindexar esta base» y el nuevo esté completo. La prueba de abajo también usa el índice actual.",
+                  )}
                 </p>
               </Notice>
             ) : null}
           </fieldset>
 
           <fieldset id="ajustes-busqueda" hidden={part !== "ajustes-busqueda"}>
-            <legend>Búsqueda</legend>
+            <legend>{t("Búsqueda")}</legend>
             {choice(
               "queryTransform",
               transform?.kind === "DECOMPOSITION"
-                ? "Variantes de la pregunta"
-                : "Traducción de la pregunta",
+                ? t("Variantes de la pregunta")
+                : t("Traducción de la pregunta"),
               [
                 [
                   "",
                   !transform
-                    ? "Valor del servidor (no disponible)"
+                    ? t("Valor del servidor (no disponible)")
                     : transform.mode === "ALWAYS"
-                      ? "Valor del servidor (siempre)"
-                      : "Valor del servidor (solo si la original no basta)",
+                      ? t("Valor del servidor (siempre)")
+                      : t("Valor del servidor (solo si la original no basta)"),
                 ],
-                ["ALWAYS", "Siempre"],
-                ["ON_WEAK_RETRIEVAL", "Solo si la pregunta original no basta"],
-                ["OFF", "Nunca"],
+                ["ALWAYS", t("Siempre")],
+                [
+                  "ON_WEAK_RETRIEVAL",
+                  t("Solo si la pregunta original no basta"),
+                ],
+                ["OFF", t("Nunca")],
               ],
               !transform
-                ? "Este servidor no tiene traductor de preguntas: el valor se guarda, pero no cambia nada."
+                ? t(
+                    "Este servidor no tiene traductor de preguntas: el valor se guarda, pero no cambia nada.",
+                  )
                 : [
                     transform.kind === "TRANSLATION"
-                      ? `Busca también con la pregunta traducida (${transform.languages.join(", ")}) por ${transform.model}.`
-                      : "Busca también con variantes de la pregunta.",
-                    "La respuesta se comprueba siempre contra la pregunta original.",
+                      ? t`Busca también con la pregunta traducida (${transform.languages.join(", ")}) por ${transform.model}.`
+                      : t("Busca también con variantes de la pregunta."),
+                    t(
+                      "La respuesta se comprueba siempre contra la pregunta original.",
+                    ),
                   ].join(" "),
             )}
-            {choice("lexicalRanking", "Coincidencia de palabras", [
+            {choice("lexicalRanking", t("Coincidencia de palabras"), [
               [
                 "",
                 capabilities.deploymentLexicalRanking === "BM25"
-                  ? "Valor del servidor (puntuar por términos)"
-                  : "Valor del servidor (todas las palabras)",
+                  ? t("Valor del servidor (puntuar por términos)")
+                  : t("Valor del servidor (todas las palabras)"),
               ],
               [
                 "BM25",
-                "Puntuar por términos: los raros pesan más y pueden faltar otros",
+                t(
+                  "Puntuar por términos: los raros pesan más y pueden faltar otros",
+                ),
               ],
               [
                 "ALL_TERMS",
-                "Todas las palabras: el fragmento debe contenerlas",
+                t("Todas las palabras: el fragmento debe contenerlas"),
               ],
             ])}
-            {choice("fusion", "Cómo se combinan los resultados", [
-              ["", "Valor del servidor (según los pesos)"],
-              ["WEIGHTED_RRF", "Según los pesos de abajo"],
-              ["RRF", "Sin pesos: todas las búsquedas valen igual"],
+            {choice("fusion", t("Cómo se combinan los resultados"), [
+              ["", t("Valor del servidor (según los pesos)")],
+              ["WEIGHTED_RRF", t("Según los pesos de abajo")],
+              ["RRF", t("Sin pesos: todas las búsquedas valen igual")],
             ])}
             <>
               {HYBRID_CHANNELS.map((channel) =>
                 number(
                   `weight_${channel}`,
-                  `Peso: ${HYBRID_CHANNEL_LABELS[channel]}`,
+                  t`Peso: ${HYBRID_CHANNEL_LABELS[channel]}`,
                   String(capabilities.deploymentHybrid.weights[channel]),
                   CHANNEL_HELP[channel],
                   draft.fusion === "RRF",
@@ -366,68 +386,78 @@ export function RagSettingsForm({
             </>
             {choice(
               "adaptiveAlpha",
-              "Ajustar los pesos a cada pregunta",
+              t("Ajustar los pesos a cada pregunta"),
               [
-                ["", "Valor del servidor (no)"],
-                ["on", "Sí"],
-                ["off", "No"],
+                ["", t("Valor del servidor (no)")],
+                ["on", t("Sí")],
+                ["off", t("No")],
               ],
-              "Con códigos, comillas o cifras pesan más las palabras; en preguntas largas, el significado.",
+              t(
+                "Con códigos, comillas o cifras pesan más las palabras; en preguntas largas, el significado.",
+              ),
               draft.fusion === "RRF",
             )}
             {number(
               "documentLengthPrior",
-              "Corrección de documentos largos",
+              t("Corrección de documentos largos"),
               "0.2",
-              "De 0 a 2. Evita que un documento muy largo gane solo por tener más fragmentos; 0 la desactiva.",
+              t(
+                "De 0 a 2. Evita que un documento muy largo gane solo por tener más fragmentos; 0 la desactiva.",
+              ),
             )}
           </fieldset>
 
           <fieldset id="ajustes-grafo" hidden={part !== "ajustes-grafo"}>
             <legend>
               <span className="with-help">
-                Grafo de entidades (beta)
-                <Help about="grafo de entidades (beta)">
-                  Une personas, cosas y conceptos que aparecen en varios
-                  documentos. Ayuda sobre todo en preguntas que encadenan varios
-                  documentos; en las corrientes puede no cambiar nada. Necesita
-                  un modelo en la tarea «Extractor de relaciones», que lee cada
-                  documento: la ingesta tarda más.
+                {t("Grafo de entidades (beta)")}
+                <Help about={t("grafo de entidades (beta)")}>
+                  {t(
+                    "Une personas, cosas y conceptos que aparecen en varios documentos. Ayuda sobre todo en preguntas que encadenan varios documentos; en las corrientes puede no cambiar nada. Necesita un modelo en la tarea «Extractor de relaciones», que lee cada documento: la ingesta tarda más.",
+                  )}
                 </Help>
               </span>
             </legend>
             {choice(
               "entityGraph",
-              "Buscar también por el grafo de entidades",
+              t("Buscar también por el grafo de entidades"),
               [
                 [
                   "",
-                  `Valor del servidor (${deployment.entityGraph ? "sí" : "no"})`,
+                  t`Valor del servidor (${deployment.entityGraph ? t("sí") : "no"})`,
                 ],
-                ["on", "Sí"],
-                ["off", "No"],
+                ["on", t("Sí")],
+                ["off", t("No")],
               ],
-              "Parte de las personas, cosas y conceptos que nombran la pregunta y los primeros pasajes, y sigue sus relaciones hasta otros pasajes.",
+              t(
+                "Parte de las personas, cosas y conceptos que nombran la pregunta y los primeros pasajes, y sigue sus relaciones hasta otros pasajes.",
+              ),
             )}
             <p role="status" className="setting-state">
               {entityGraph
-                ? `Grafo construido: ${entityGraph.entities} entidades, ${entityGraph.facts} relaciones y ${entityGraph.mentions} menciones.${
+                ? t`Grafo construido: ${entityGraph.entities} entidades, ${entityGraph.facts} relaciones y ${entityGraph.mentions} menciones.${
                     entityGraph.current
                       ? ""
-                      : " Es de un índice anterior: no se usa hasta que se actualice."
+                      : t(
+                          " Es de un índice anterior: no se usa hasta que se actualice.",
+                        )
                   }`
-                : "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada por ahora."}
+                : t(
+                    "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada por ahora.",
+                  )}
             </p>
-            <h3>Respuestas de panorama general (beta)</h3>
+            <h3>{t("Respuestas de panorama general (beta)")}</h3>
             {choice(
               "overview",
-              "Permitir preguntas de panorama general",
+              t("Permitir preguntas de panorama general"),
               [
-                ["", "No (predeterminado)"],
-                ["on", "Sí"],
-                ["off", "No"],
+                ["", t("No (predeterminado)")],
+                ["on", t("Sí")],
+                ["off", t("No")],
               ],
-              "Para preguntas amplias sobre temas bien conectados. Un modelo escribe un informe breve de cada tema y la respuesta cita siempre los pasajes, nunca el informe. Puede dejar preguntas sin responder y usa más texto del modelo. Cada persona ve solo lo que puede leer.",
+              t(
+                "Para preguntas amplias sobre temas bien conectados. Un modelo escribe un informe breve de cada tema y la respuesta cita siempre los pasajes, nunca el informe. Puede dejar preguntas sin responder y usa más texto del modelo. Cada persona ve solo lo que puede leer.",
+              ),
             )}
             <p role="status" className="setting-state">
               {overviewStateText(overview)}
@@ -435,29 +465,33 @@ export function RagSettingsForm({
           </fieldset>
 
           <fieldset id="ajustes-orden" hidden={part !== "ajustes-orden"}>
-            <legend>Orden de los resultados</legend>
+            <legend>{t("Orden de los resultados")}</legend>
             {choice(
               "rerank",
-              "Releer y reordenar los primeros resultados",
+              t("Releer y reordenar los primeros resultados"),
               [
                 [
                   "",
                   capabilities.rerankAvailable
-                    ? "Valor del servidor (sí)"
-                    : "Valor del servidor (no disponible)",
+                    ? t("Valor del servidor (sí)")
+                    : t("Valor del servidor (no disponible)"),
                 ],
-                ["on", "Sí"],
-                ["off", "No"],
+                ["on", t("Sí")],
+                ["off", t("No")],
               ],
               capabilities.rerankAvailable
-                ? "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos."
-                : "Este servidor no tiene reordenador cargado: el valor se guarda, pero no cambia nada.",
+                ? t(
+                    "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
+                  )
+                : t(
+                    "Este servidor no tiene reordenador cargado: el valor se guarda, pero no cambia nada.",
+                  ),
             )}
             {number(
               "rerankCandidates",
-              "Candidatos que se reordenan",
+              t("Candidatos que se reordenan"),
               String(fallbackCandidates),
-              `De 1 a ${capabilities.maxRerankCandidates}. Cada uno suma tiempo, mucho más en un servidor sin tarjeta gráfica.`,
+              t`De 1 a ${capabilities.maxRerankCandidates}. Cada uno suma tiempo, mucho más en un servidor sin tarjeta gráfica.`,
               draft.rerank === "off",
             )}
           </fieldset>
@@ -468,44 +502,47 @@ export function RagSettingsForm({
           >
             <legend>
               <span className="with-help">
-                Comprobación de los pasajes
-                <Help about="comprobación de los pasajes">
-                  Antes de dar un pasaje por bueno, un modelo Lector lo lee y
-                  confirma solo los que responden, citando el texto exacto. Sin
-                  Lector lo decide una regla estricta.
+                {t("Comprobación de los pasajes")}
+                <Help about={t("comprobación de los pasajes")}>
+                  {t(
+                    "Antes de dar un pasaje por bueno, un modelo Lector lo lee y confirma solo los que responden, citando el texto exacto. Sin Lector lo decide una regla estricta.",
+                  )}
                 </Help>
               </span>
             </legend>
             {deployment.reader ? null : (
               <p className="muted">
-                Este servidor no usa un modelo Lector: estos valores se guardan,
-                pero no cambian nada.
+                {t(
+                  "Este servidor no usa un modelo Lector: estos valores se guardan, pero no cambian nada.",
+                )}
               </p>
             )}
             {number(
               "readPassages",
-              "Pasajes que lee por pregunta",
+              t("Pasajes que lee por pregunta"),
               deploymentValue("readPassages", capabilities) ?? "4",
-              `De 1 a 16. Cada pasaje es una llamada al modelo${deployment.reader?.confirmQuote ? ", o dos porque confirma la cita" : ""}.`,
+              t`De 1 a 16. Cada pasaje es una llamada al modelo${deployment.reader?.confirmQuote ? t(", o dos porque confirma la cita") : ""}.`,
             )}
             {choice(
               "readerRankingMode",
-              "Usar su veredicto para ordenar",
+              t("Usar su veredicto para ordenar"),
               [
                 [
                   "",
                   deployment.reader && deployment.reader.rankingMode !== "OFF"
-                    ? "Valor del servidor (sí)"
-                    : "Valor del servidor (no)",
+                    ? t("Valor del servidor (sí)")
+                    : t("Valor del servidor (no)"),
                 ],
-                ["OFF", "No: solo decide qué se admite"],
-                ["PROMOTE_CONFIRMED", "Subir los pasajes que confirma"],
+                ["OFF", t("No: solo decide qué se admite")],
+                ["PROMOTE_CONFIRMED", t("Subir los pasajes que confirma")],
                 [
                   "PROMOTE_AND_DEMOTE",
-                  "Subir los que confirma y bajar los que descarta",
+                  t("Subir los que confirma y bajar los que descarta"),
                 ],
               ],
-              "Subir los pasajes confirmados ayuda más cuanto mejor es el modelo que los lee.",
+              t(
+                "Subir los pasajes confirmados ayuda más cuanto mejor es el modelo que los lee.",
+              ),
             )}
           </fieldset>
 
@@ -513,34 +550,38 @@ export function RagSettingsForm({
             id="ajustes-respuesta"
             hidden={part !== "ajustes-respuesta"}
           >
-            <legend>Respuesta</legend>
+            <legend>{t("Respuesta")}</legend>
             {number(
               "contextPassages",
-              "Pasajes que recibe el redactor",
+              t("Pasajes que recibe el redactor"),
               "4",
-              "De 1 a 8.",
+              t("De 1 a 8."),
             )}
             {number(
               "expandedDocuments",
-              "Documentos ampliados",
+              t("Documentos ampliados"),
               String(deployment.answer.expandedDocuments),
-              "De 1 a 8. De estos documentos el redactor recibe las secciones cercanas, no solo el pasaje encontrado.",
+              t(
+                "De 1 a 8. De estos documentos el redactor recibe las secciones cercanas, no solo el pasaje encontrado.",
+              ),
             )}
             {number(
               "contextChars",
-              "Texto de los documentos ampliados",
+              t("Texto de los documentos ampliados"),
               String(deployment.answer.contextChars),
-              "En caracteres, de 4000 a 48000, repartidos entre ellos.",
+              t("En caracteres, de 4000 a 48000, repartidos entre ellos."),
             )}
             {choice(
               "focusedRetry",
-              "Reintentar si no hay respuesta",
+              t("Reintentar si no hay respuesta"),
               [
-                ["", "Valor del servidor (sí)"],
-                ["on", "Sí"],
-                ["off", "No"],
+                ["", t("Valor del servidor (sí)")],
+                ["on", t("Sí")],
+                ["off", t("No")],
               ],
-              "Vuelve a preguntar solo con el documento principal. Cuesta una segunda llamada al modelo.",
+              t(
+                "Vuelve a preguntar solo con el documento principal. Cuesta una segunda llamada al modelo.",
+              ),
             )}
           </fieldset>
 
@@ -548,35 +589,45 @@ export function RagSettingsForm({
             id="ajustes-confianza"
             hidden={part !== "ajustes-confianza"}
           >
-            <legend>Confianza en las fuentes</legend>
-            {choice("minimumTrust", "Documentos que puede usar una respuesta", [
-              ["", "Valor del servidor (al menos respaldado por máquina)"],
-              ...TRUST_OPTIONS,
-            ])}
-            {choice("flaggedSources", "Documentos marcados como sospechosos", [
-              ["", "Valor del servidor (citarlos con aviso)"],
-              ["WARN", "Citarlos con aviso"],
-              ["EXCLUDE", "Dejarlos fuera"],
-            ])}
+            <legend>{t("Confianza en las fuentes")}</legend>
+            {choice(
+              "minimumTrust",
+              t("Documentos que puede usar una respuesta"),
+              [
+                ["", t("Valor del servidor (al menos respaldado por máquina)")],
+                ...TRUST_OPTIONS,
+              ],
+            )}
+            {choice(
+              "flaggedSources",
+              t("Documentos marcados como sospechosos"),
+              [
+                ["", t("Valor del servidor (citarlos con aviso)")],
+                ["WARN", t("Citarlos con aviso")],
+                ["EXCLUDE", t("Dejarlos fuera")],
+              ],
+            )}
             {choice(
               "agentMinimumTrust",
-              "Documentos que puede recibir un agente",
-              [["", "Sin mínimo propio"], ...TRUST_OPTIONS],
-              "Se aplica en búsqueda, contexto y respuestas. Un agente puede pedir algo más estricto, nunca más laxo. No afecta a las personas.",
+              t("Documentos que puede recibir un agente"),
+              [["", t("Sin mínimo propio")], ...TRUST_OPTIONS],
+              t(
+                "Se aplica en búsqueda, contexto y respuestas. Un agente puede pedir algo más estricto, nunca más laxo. No afecta a las personas.",
+              ),
             )}
             {choice(
               "agentFlaggedSources",
-              "Documentos marcados, para agentes",
+              t("Documentos marcados, para agentes"),
               [
-                ["", "Valor del servidor (dejarlos fuera)"],
-                ["EXCLUDE", "Dejarlos fuera"],
-                ["WARN", "Entregarlos con aviso"],
+                ["", t("Valor del servidor (dejarlos fuera)")],
+                ["EXCLUDE", t("Dejarlos fuera")],
+                ["WARN", t("Entregarlos con aviso")],
               ],
             )}
           </fieldset>
         </div>
         <aside className="settings-side">
-          <nav aria-label="Ajustes de esta página">
+          <nav aria-label={t("Ajustes de esta página")}>
             {PARTS.map(([id, label]) => (
               <button
                 type="button"
@@ -591,10 +642,10 @@ export function RagSettingsForm({
           <div className={changed ? "save-bar is-pending" : "save-bar"}>
             <p role="status">
               {invalid
-                ? "Hay valores no válidos: revisa los campos marcados."
+                ? t("Hay valores no válidos: revisa los campos marcados.")
                 : changed
-                  ? "Hay cambios sin guardar."
-                  : "Sin cambios pendientes."}
+                  ? t("Hay cambios sin guardar.")
+                  : t("Sin cambios pendientes.")}
             </p>
             <div className="actions">
               <button
@@ -602,14 +653,14 @@ export function RagSettingsForm({
                 disabled={!changed}
                 onClick={() => setDraft(saved)}
               >
-                Descartar cambios
+                {t("Descartar cambios")}
               </button>
               <button
                 type="submit"
                 className="button-primary"
                 disabled={!changed || invalid}
               >
-                Guardar
+                {t("Guardar")}
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useId, useRef, useState, type ReactNode } from "react";
 
@@ -58,7 +59,7 @@ export function Help({
         ref={buttonRef}
         type="button"
         className="help-mark"
-        aria-label={`Ayuda: ${about}`}
+        aria-label={t`Ayuda: ${about}`}
         aria-describedby={open ? id : undefined}
         onFocus={show}
         onBlur={hide}

@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import { isReference } from "../../lib/facts";
 import { CopyValue } from "./copy-value";
@@ -26,7 +27,7 @@ export function PageHeader({
       <div className="page-head-text">
         <div className="with-help">
           <h1>{title}</h1>
-          {help ? <Help about="qué es esta página">{help}</Help> : null}
+          {help ? <Help about={t("qué es esta página")}>{help}</Help> : null}
         </div>
         {description ? <p>{description}</p> : null}
         {state ? <div className="page-head-state">{state}</div> : null}
@@ -56,7 +57,7 @@ export function Section({
       <div className="section-head">
         <div className="with-help">
           <h2 id={id}>{title}</h2>
-          {help ? <Help about="esta parte">{help}</Help> : null}
+          {help ? <Help about={t("esta parte")}>{help}</Help> : null}
         </div>
         {action}
         {description ? <p>{description}</p> : null}
@@ -133,11 +134,14 @@ export function Status({
   );
 }
 
-const AUTHORITY = {
-  source: "Fuente",
-  draft: "Borrador",
-  approved: "Aprobado",
-} as const;
+const AUTHORITY = localized(
+  () =>
+    ({
+      source: t("Fuente"),
+      draft: t("Borrador"),
+      approved: t("Aprobado"),
+    }) as const,
+);
 
 /** What a text is: captured material, a proposal or approved knowledge. */
 export function Authority({
@@ -237,7 +241,7 @@ export function Facts({
  * Entries without a value are left out.
  */
 export function TechDetails({
-  summary = "Detalles técnicos",
+  summary = t("Detalles técnicos"),
   items,
   children,
 }: {

@@ -1,4 +1,5 @@
 "use server";
+import { t } from "../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -29,7 +30,7 @@ export async function issueAgent(
     {
       method: "POST",
       body: JSON.stringify({
-        label: label || "Agente de trabajo",
+        label: label || t("Agente de trabajo"),
         durationMinutes,
         allowedActions,
       }),

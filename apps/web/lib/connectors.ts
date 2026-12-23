@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 import type { Tone } from "../app/components/ui";
 
 /** The connector figures the state is worked out from. */
@@ -24,18 +25,19 @@ export interface ConnectorProblem {
   next: string;
 }
 
-const ERRORS: Readonly<Record<string, string>> = {
-  PROVIDER_TIMEOUT: "la herramienta externa tardó demasiado en responder",
-  PROVIDER_UNAVAILABLE: "la herramienta externa no responde",
-  PROVIDER_CREDENTIAL_UNAVAILABLE:
+const ERRORS: Readonly<Record<string, string>> = localized(() => ({
+  PROVIDER_TIMEOUT: t("la herramienta externa tardó demasiado en responder"),
+  PROVIDER_UNAVAILABLE: t("la herramienta externa no responde"),
+  PROVIDER_CREDENTIAL_UNAVAILABLE: t(
     "el servidor no tiene la credencial de la herramienta externa",
-  PROVIDER_EVENTS_UNAPPLIED: "quedan cambios leídos sin aplicar",
-};
+  ),
+  PROVIDER_EVENTS_UNAPPLIED: t("quedan cambios leídos sin aplicar"),
+}));
 
 const reason = (code: string | null | undefined) =>
   code && Object.hasOwn(ERRORS, code)
     ? ERRORS[code]!
-    : "el motivo solo consta como código, en el detalle técnico";
+    : t("el motivo solo consta como código, en el detalle técnico");
 
 const count = (total: number, one: string, many: string) =>
   `${total} ${total === 1 ? one : many}`;
@@ -53,9 +55,9 @@ export function connectorState(
   const source = connector.source_system;
   if (connector.state !== "ACTIVE")
     return {
-      label: "Desactivado",
+      label: t("Desactivado"),
       tone: "quiet",
-      summary: `No recibe cambios de ${source}. Lo que ya trajo puede estar anticuado.`,
+      summary: t`No recibe cambios de ${source}. Lo que ya trajo puede estar anticuado.`,
       problems: [],
     };
 
@@ -68,29 +70,29 @@ export function connectorState(
 
   if (rejected)
     problems.push({
-      what: `${count(rejected, "cambio descartado", "cambios descartados")} tras agotar los reintentos: ${reason(connector.last_error_code)}.`,
-      means: "Esa información no va a llegar sola.",
-      next: `Corrige la causa y vuelve a enviar el cambio desde ${source}.`,
+      what: t`${count(rejected, t("cambio descartado"), t("cambios descartados"))} tras agotar los reintentos: ${reason(connector.last_error_code)}.`,
+      means: t("Esa información no va a llegar sola."),
+      next: t`Corrige la causa y vuelve a enviar el cambio desde ${source}.`,
     });
   if (pending && connector.last_error_code && !rejected)
     problems.push({
-      what: `${count(pending, "cambio", "cambios")} sin aplicar: ${reason(connector.last_error_code)}.`,
-      means: `Lo que consultas aquí puede no incluir lo último de ${source}.`,
+      what: t`${count(pending, t("cambio"), t("cambios"))} sin aplicar: ${reason(connector.last_error_code)}.`,
+      means: t`Lo que consultas aquí puede no incluir lo último de ${source}.`,
       next: connector.retry_events
-        ? `No tienes que hacer nada todavía: AKP lo reintentará solo. Si sigue igual, comprueba que ${source} responde.`
-        : `Comprueba que ${source} responde.`,
+        ? t`No tienes que hacer nada todavía: AKP lo reintentará solo. Si sigue igual, comprueba que ${source} responde.`
+        : t`Comprueba que ${source} responde.`,
     });
   else if (pending && blocked === pending)
     problems.push({
-      what: `${count(pending, "cambio espera", "cambios esperan")} a otro anterior que no ha llegado.`,
-      means: `Se aplican en orden, así que lo último de ${source} no aparece todavía.`,
-      next: `Vuelve a enviar desde ${source} el cambio que falta.`,
+      what: t`${count(pending, t("cambio espera"), t("cambios esperan"))} a otro anterior que no ha llegado.`,
+      means: t`Se aplican en orden, así que lo último de ${source} no aparece todavía.`,
+      next: t`Vuelve a enviar desde ${source} el cambio que falta.`,
     });
   else if (pending)
     problems.push({
-      what: `${count(pending, "cambio recibido", "cambios recibidos")} sin aplicar todavía.`,
-      means: `Lo que consultas aquí puede no incluir lo último de ${source}.`,
-      next: "Vuelve a mirar dentro de unos minutos.",
+      what: t`${count(pending, t("cambio recibido"), t("cambios recibidos"))} sin aplicar todavía.`,
+      means: t`Lo que consultas aquí puede no incluir lo último de ${source}.`,
+      next: t("Vuelve a mirar dentro de unos minutos."),
     });
   if (
     connector.connector_mode === "PROVIDER_PULL" &&
@@ -98,22 +100,27 @@ export function connectorState(
       !["AVAILABLE", null, undefined].includes(connector.provider_health))
   )
     problems.push({
-      what: `La última lectura de ${source} no terminó bien: ${reason(connector.provider_last_error_code)}.`,
-      means: "Puede haber cambios que todavía no se han leído.",
-      next: "Quien opera el servidor debe comprobar la conexión y la credencial.",
+      what: t`La última lectura de ${source} no terminó bien: ${reason(connector.provider_last_error_code)}.`,
+      means: t("Puede haber cambios que todavía no se han leído."),
+      next: t(
+        "Quien opera el servidor debe comprobar la conexión y la credencial.",
+      ),
     });
   if (hidden)
     problems.push({
-      what: `${count(hidden, "elemento oculto", "elementos ocultos")} porque no se conocen sus permisos.`,
-      means:
+      what: t`${count(hidden, t("elemento oculto"), t("elementos ocultos"))} porque no se conocen sus permisos.`,
+      means: t(
         "Nadie los encuentra al buscar, para no mostrarlos a quien no debe.",
-      next: `Revisa en ${source} quién puede verlos.`,
+      ),
+      next: t`Revisa en ${source} quién puede verlos.`,
     });
   if (withheld)
     problems.push({
-      what: `${count(withheld, "elemento retirado", "elementos retirados")} de la vista porque ${source} ya no los devuelve.`,
-      means: "No aparecen al buscar mientras no vuelvan a ser visibles allí.",
-      next: `Si deberían verse, revisa el acceso de la conexión en ${source}.`,
+      what: t`${count(withheld, t("elemento retirado"), t("elementos retirados"))} de la vista porque ${source} ya no los devuelve.`,
+      means: t(
+        "No aparecen al buscar mientras no vuelvan a ser visibles allí.",
+      ),
+      next: t`Si deberían verse, revisa el acceso de la conexión en ${source}.`,
     });
   const sla = connector.descriptor.freshnessSlaSeconds;
   const last = connector.last_event_at
@@ -121,33 +128,33 @@ export function connectorState(
     : null;
   if (sla && last && now.valueOf() - last > sla * 1000)
     problems.push({
-      what: "Lleva más tiempo sin novedades que el plazo que declara.",
-      means: `Lo que consultas aquí puede no incluir lo último de ${source}.`,
-      next: `Comprueba si ${source} ha tenido cambios desde entonces.`,
+      what: t("Lleva más tiempo sin novedades que el plazo que declara."),
+      means: t`Lo que consultas aquí puede no incluir lo último de ${source}.`,
+      next: t`Comprueba si ${source} ha tenido cambios desde entonces.`,
     });
 
   if (problems.length)
     return {
-      label: rejected ? "Ha perdido cambios" : "No está al día",
+      label: rejected ? t("Ha perdido cambios") : t("No está al día"),
       tone: rejected ? "critical" : "attention",
       summary: problems[0]!.what,
       problems,
     };
   return last
     ? {
-        label: "Al día",
+        label: t("Al día"),
         tone: "ok",
-        summary: `Todo lo recibido de ${source} está aplicado.`,
+        summary: t`Todo lo recibido de ${source} está aplicado.`,
         problems,
       }
     : {
-        label: "Sin datos todavía",
+        label: t("Sin datos todavía"),
         tone: "quiet",
-        summary: `Está activo, pero aún no ha recibido nada de ${source}.`,
+        summary: t`Está activo, pero aún no ha recibido nada de ${source}.`,
         problems,
       };
 }
 
 /** When a failed change is tried again, as far as this page can know. */
 export const retryText = (connector: ConnectorState): string | null =>
-  Number(connector.retry_events) ? "Programado, sin hora conocida" : null;
+  Number(connector.retry_events) ? t("Programado, sin hora conocida") : null;

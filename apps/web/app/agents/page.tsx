@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import { Empty, PageHeader, Status } from "../components/ui";
@@ -14,18 +15,20 @@ import {
 } from "./agent-types";
 import { IssueAgentForm } from "./issue-agent-form";
 
-const DESCRIPTION =
-  "Programas que actúan en tu nombre dentro de una sesión, con los permisos y el plazo que tú les das.";
+const DESCRIPTION = () =>
+  t(
+    "Programas que actúan en tu nombre dentro de una sesión, con los permisos y el plazo que tú les das.",
+  );
 
 const abilities = (agent: OwnedAgent) =>
   agent.allowedActions.length
-    ? `Puede ${sentenceList(agent.allowedActions.map(agentActionPhrase))}.`
-    : "No tiene ningún permiso.";
+    ? t`Puede ${sentenceList(agent.allowedActions.map(agentActionPhrase))}.`
+    : t("No tiene ningún permiso.");
 
 function sessionLink(agent: OwnedAgent) {
   return (
     <Link href={`/sessions/${agent.sessionId}`}>
-      {agent.sessionPurpose ?? "Sesión sin nombre"}
+      {agent.sessionPurpose ?? t("Sesión sin nombre")}
     </Link>
   );
 }
@@ -35,16 +38,17 @@ export default async function MyAgentsPage() {
   if (!owned) {
     return (
       <main>
-        <PageHeader title="Mis agentes" help={DESCRIPTION} />
+        <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
         <Empty
           action={
             <Link className="button" href="/getting-started">
-              Ver primeros pasos
+              {t("Ver primeros pasos")}
             </Link>
           }
         >
-          Tu cuenta no puede emitir agentes en ninguna base de conocimiento.
-          Pide permiso a quien administra el equipo.
+          {t(
+            "Tu cuenta no puede emitir agentes en ninguna base de conocimiento. Pide permiso a quien administra el equipo.",
+          )}
         </Empty>
       </main>
     );
@@ -59,39 +63,47 @@ export default async function MyAgentsPage() {
     />
   ) : (
     <p className="side-note">
-      Un agente trabaja dentro de una sesión y no participas en ninguna. Únete a
-      una o crea una para poder emitirlo.
+      {t(
+        "Un agente trabaja dentro de una sesión y no participas en ninguna. Únete a una o crea una para poder emitirlo.",
+      )}
     </p>
   );
   const limits = (
     <ul className="agent-limits">
-      <li>Nunca puede hacer más que tú, y solo actúa dentro de su sesión.</li>
-      <li>Todo lo que hace queda registrado a su nombre y al tuyo.</li>
-      <li>Si pierdes el acceso, deja de funcionar.</li>
-      <li>Puedes revocarlo cuando quieras; no se puede deshacer.</li>
+      <li>
+        {t("Nunca puede hacer más que tú, y solo actúa dentro de su sesión.")}
+      </li>
+      <li>{t("Todo lo que hace queda registrado a su nombre y al tuyo.")}</li>
+      <li>{t("Si pierdes el acceso, deja de funcionar.")}</li>
+      <li>{t("Puedes revocarlo cuando quieras; no se puede deshacer.")}</li>
     </ul>
   );
   const revokedList = revoked.length ? (
     <section className="session-part" aria-labelledby="agents-revoked">
-      <h2 id="agents-revoked">Agentes revocados ({revoked.length})</h2>
+      <h2 id="agents-revoked">
+        {t("Agentes revocados (")}
+        {revoked.length})
+      </h2>
       <table className="stack-table">
         <thead>
           <tr>
-            <th>Agente</th>
-            <th>Sesión</th>
-            <th className="is-end">Dejó de funcionar</th>
+            <th>{t("Agente")}</th>
+            <th>{t("Sesión")}</th>
+            <th className="is-end">{t("Dejó de funcionar")}</th>
           </tr>
         </thead>
         <tbody>
           {revoked.map((agent) => (
             <tr key={agent.id}>
-              <td data-label="Agente">{agent.displayName}</td>
-              <td data-label="Sesión">
+              <td data-label={t("Agente")}>{agent.displayName}</td>
+              <td data-label={t("Sesión")}>
                 {sessionLink(agent)}
                 <span className="cell-note">{agent.vaultName}</span>
               </td>
-              <td className="is-end" data-label="Dejó de funcionar">
-                {agent.revokedAt ? dateTimeLabel(agent.revokedAt) : "No consta"}
+              <td className="is-end" data-label={t("Dejó de funcionar")}>
+                {agent.revokedAt
+                  ? dateTimeLabel(agent.revokedAt)
+                  : t("No consta")}
               </td>
             </tr>
           ))}
@@ -102,11 +114,11 @@ export default async function MyAgentsPage() {
   const records = owned.agents.length ? (
     <Records>
       <Record
-        title="Agentes"
+        title={t("Agentes")}
         items={owned.agents.flatMap((agent): Array<[string, string]> => [
           [agent.displayName, agent.id],
-          [`${agent.displayName}, sesión`, agent.sessionId],
-          [`${agent.displayName}, permisos`, agent.allowedActions.join(", ")],
+          [t`${agent.displayName}, sesión`, agent.sessionId],
+          [t`${agent.displayName}, permisos`, agent.allowedActions.join(", ")],
         ])}
       />
     </Records>
@@ -115,19 +127,19 @@ export default async function MyAgentsPage() {
   if (!active.length)
     return (
       <main>
-        <PageHeader title="Mis agentes" help={DESCRIPTION} />
+        <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
         <div className="home">
           <div>
             <section className="lead" aria-labelledby="emitir">
-              <p className="lead-kind">No tienes agentes activos</p>
-              <h2 id="emitir">Emitir un agente</h2>
+              <p className="lead-kind">{t("No tienes agentes activos")}</p>
+              <h2 id="emitir">{t("Emitir un agente")}</h2>
               {issue}
             </section>
             {revokedList}
           </div>
-          <aside className="home-side" aria-label="Límites de un agente">
+          <aside className="home-side" aria-label={t("Límites de un agente")}>
             <section aria-labelledby="agent-rules">
-              <h2 id="agent-rules">Lo que debes saber</h2>
+              <h2 id="agent-rules">{t("Lo que debes saber")}</h2>
               {limits}
             </section>
           </aside>
@@ -138,19 +150,22 @@ export default async function MyAgentsPage() {
 
   return (
     <main>
-      <PageHeader title="Mis agentes" help={DESCRIPTION} />
+      <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
       <div className="home agents">
         <div>
           <section aria-labelledby="agents-active">
-            <h2 id="agents-active">Agentes activos ({active.length})</h2>
+            <h2 id="agents-active">
+              {t("Agentes activos (")}
+              {active.length})
+            </h2>
             <table className="stack-table">
               <thead>
                 <tr>
-                  <th>Agente</th>
-                  <th>Qué puede hacer</th>
-                  <th className="is-end">Funciona hasta</th>
+                  <th>{t("Agente")}</th>
+                  <th>{t("Qué puede hacer")}</th>
+                  <th className="is-end">{t("Funciona hasta")}</th>
                   <th>
-                    <span className="visually-hidden">Acción</span>
+                    <span className="visually-hidden">{t("Acción")}</span>
                   </th>
                 </tr>
               </thead>
@@ -159,7 +174,7 @@ export default async function MyAgentsPage() {
                   const expired = agentExpired(agent, Date.now());
                   return (
                     <tr key={agent.id}>
-                      <td data-label="Agente">
+                      <td data-label={t("Agente")}>
                         <strong>{agent.displayName}</strong>
                         <span className="cell-note">
                           {sessionLink(agent)}
@@ -167,13 +182,15 @@ export default async function MyAgentsPage() {
                           {agent.vaultName}
                         </span>
                       </td>
-                      <td data-label="Qué puede hacer">{abilities(agent)}</td>
-                      <td className="is-end" data-label="Funciona hasta">
+                      <td data-label={t("Qué puede hacer")}>
+                        {abilities(agent)}
+                      </td>
+                      <td className="is-end" data-label={t("Funciona hasta")}>
                         {agent.expiresAt
                           ? dateTimeLabel(agent.expiresAt)
-                          : "Sin fecha registrada"}
+                          : t("Sin fecha registrada")}
                         <Status tone={expired ? "quiet" : "ok"}>
-                          {expired ? "Caducado" : "Activo"}
+                          {expired ? t("Caducado") : t("Activo")}
                         </Status>
                       </td>
                       <td className="is-end">
@@ -184,9 +201,9 @@ export default async function MyAgentsPage() {
                             value={agent.id}
                           />
                           <ConfirmSubmit
-                            label="Revocar"
-                            question={`¿Revocar «${agent.displayName}»? Dejará de funcionar al momento y no se puede deshacer.`}
-                            confirmLabel="Sí, revocar"
+                            label={t("Revocar")}
+                            question={t`¿Revocar «${agent.displayName}»? Dejará de funcionar al momento y no se puede deshacer.`}
+                            confirmLabel={t("Sí, revocar")}
                           />
                         </form>
                       </td>
@@ -198,13 +215,13 @@ export default async function MyAgentsPage() {
           </section>
           {revokedList}
         </div>
-        <aside className="home-side" aria-label="Emitir un agente">
+        <aside className="home-side" aria-label={t("Emitir un agente")}>
           <section aria-labelledby="emitir">
-            <h2 id="emitir">Emitir un agente</h2>
+            <h2 id="emitir">{t("Emitir un agente")}</h2>
             {issue}
           </section>
           <section aria-labelledby="agent-rules">
-            <h2 id="agent-rules">Lo que debes saber</h2>
+            <h2 id="agent-rules">{t("Lo que debes saber")}</h2>
             {limits}
           </section>
         </aside>

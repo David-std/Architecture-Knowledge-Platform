@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { Flow } from "../components/flow";
 import {
   knownReferences,
@@ -101,18 +102,21 @@ export default async function DecisionsPage({
     return (
       <main>
         <PageHeader
-          title="Decisiones de arquitectura"
-          help="Cada decisión pasa por consulta y revisión antes de publicarse."
+          title={t("Decisiones de arquitectura")}
+          help={t(
+            "Cada decisión pasa por consulta y revisión antes de publicarse.",
+          )}
         />
         <Empty
           action={
             <Link className="button" href="/getting-started">
-              Ver primeros pasos
+              {t("Ver primeros pasos")}
             </Link>
           }
         >
-          Una decisión se toma dentro de una sesión de trabajo y no tienes
-          ninguna visible. Pide a quien lleva el trabajo que te añada a la suya.
+          {t(
+            "Una decisión se toma dentro de una sesión de trabajo y no tienes ninguna visible. Pide a quien lleva el trabajo que te añada a la suya.",
+          )}
         </Empty>
       </main>
     );
@@ -148,10 +152,10 @@ export default async function DecisionsPage({
     OPEN_STATES.includes(decision.status),
   );
   const groups = [
-    { id: "decisions-open", title: "En curso", items: open },
+    { id: "decisions-open", title: t("En curso"), items: open },
     {
       id: "decisions-closed",
-      title: "Cerradas",
+      title: t("Cerradas"),
       items: decisions.filter((decision) => !open.includes(decision)),
     },
   ].filter((group) => group.items.length);
@@ -169,12 +173,14 @@ export default async function DecisionsPage({
   return (
     <main>
       <PageHeader
-        title="Decisiones de arquitectura"
-        help="Cada decisión pasa por consulta y revisión antes de publicarse."
+        title={t("Decisiones de arquitectura")}
+        help={t(
+          "Cada decisión pasa por consulta y revisión antes de publicarse.",
+        )}
         actions={
           humanPrincipals.length && !creating ? (
             <Link className="button" href={`${listHref}&nueva=1`}>
-              Nueva decisión
+              {t("Nueva decisión")}
             </Link>
           ) : null
         }
@@ -185,14 +191,15 @@ export default async function DecisionsPage({
       <div className="split">
         <div className="split-list">
           <section aria-labelledby="decision-session">
-            <h2 id="decision-session">Sesión de trabajo</h2>
+            <h2 id="decision-session">{t("Sesión de trabajo")}</h2>
             <div className="decision-session">
               <Link href={`/sessions/${selected.id}`}>{selected.purpose}</Link>
               <Status tone={work.tone}>{work.label}</Status>
               {sessionsResponse.sessions.length > 1 ? (
                 <details>
                   <summary>
-                    Cambiar de sesión ({sessionsResponse.sessions.length})
+                    {t("Cambiar de sesión (")}
+                    {sessionsResponse.sessions.length})
                   </summary>
                   <ul>
                     {sessionsResponse.sessions.map((session) => (
@@ -262,11 +269,13 @@ export default async function DecisionsPage({
           {decisions.length ? null : (
             <section aria-labelledby="decisions-none">
               <h2 id="decisions-none">
-                Decisiones <span>0</span>
+                {t("Decisiones ")}
+                <span>0</span>
               </h2>
               <p className="decision-none">
-                Esta sesión todavía no tiene ninguna. Plantea la primera con el
-                formulario.
+                {t(
+                  "Esta sesión todavía no tiene ninguna. Plantea la primera con el formulario.",
+                )}
               </p>
             </section>
           )}
@@ -287,30 +296,32 @@ export default async function DecisionsPage({
           >
             <div className="split-view-head">
               <div>
-                <h2 id="new-decision">Nueva decisión</h2>
+                <h2 id="new-decision">{t("Nueva decisión")}</h2>
               </div>
               {decisions.length ? (
                 <Link className="button" href={listHref}>
-                  Cancelar
+                  {t("Cancelar")}
                 </Link>
               ) : null}
             </div>
             <Flow
-              label="Qué recorre una decisión"
+              label={t("Qué recorre una decisión")}
               steps={[
-                { icon: "draft", name: "Plantearla", note: "Ahora" },
-                { icon: "decision", name: "Alternativas" },
-                { icon: "people", name: "Consultas" },
-                { icon: "approved", name: "Elegir" },
-                { icon: "review", name: "Revisión" },
+                { icon: "draft", name: t("Plantearla"), note: t("Ahora") },
+                { icon: "decision", name: t("Alternativas") },
+                { icon: "people", name: t("Consultas") },
+                { icon: "approved", name: t("Elegir") },
+                { icon: "review", name: t("Revisión") },
               ]}
             />
             {humanPrincipals.length ? (
               <form action={createDecision} className="work-form is-split">
                 <input type="hidden" name="sessionId" value={selected.id} />
                 <Field
-                  label="Quién decide"
-                  help="Solo una persona puede decidir. Lo que sugiera un agente no cuenta hasta que ella lo marque como considerado."
+                  label={t("Quién decide")}
+                  help={t(
+                    "Solo una persona puede decidir. Lo que sugiera un agente no cuenta hasta que ella lo marque como considerado.",
+                  )}
                   className="is-wide"
                 >
                   <select name="decisionAuthorityPrincipalId" required>
@@ -319,59 +330,60 @@ export default async function DecisionsPage({
                       return (
                         <option key={principal.id} value={principal.id}>
                           {principalName(principal.id)}
-                          {role ? `, ${codeLabel(role)} de la sesión` : ""}
+                          {role ? t`, ${codeLabel(role)} de la sesión` : ""}
                         </option>
                       );
                     })}
                   </select>
                 </Field>
-                <Field label="Título" className="is-wide">
+                <Field label={t("Título")} className="is-wide">
                   <input name="title" required maxLength={200} />
                 </Field>
-                <Field label="Problema">
+                <Field label={t("Problema")}>
                   <textarea name="problem" required />
                 </Field>
-                <Field label="Contexto">
+                <Field label={t("Contexto")}>
                   <textarea name="context" required />
                 </Field>
                 <ListField
                   name="drivers"
                   required
-                  label="Motivos"
-                  placeholder="Por qué hay que decidir ahora"
+                  label={t("Motivos")}
+                  placeholder={t("Por qué hay que decidir ahora")}
                 />
                 <ListField
                   name="qualityAttributes"
                   required
-                  label="Qué tiene que cuidar"
-                  placeholder="Otra cualidad"
+                  label={t("Qué tiene que cuidar")}
+                  placeholder={t("Otra cualidad")}
                   suggestions={[
-                    "Seguridad",
-                    "Rendimiento",
-                    "Coste",
-                    "Facilidad de cambio",
-                    "Disponibilidad",
-                    "Privacidad",
+                    t("Seguridad"),
+                    t("Rendimiento"),
+                    t("Coste"),
+                    t("Facilidad de cambio"),
+                    t("Disponibilidad"),
+                    t("Privacidad"),
                   ]}
                 />
                 <ListField
                   name="evidenceRefs"
                   required
-                  label="Evidencia"
-                  placeholder="Busca o pega un enlace"
+                  label={t("Evidencia")}
+                  placeholder={t("Busca o pega un enlace")}
                   known={known}
                   help={
-                    <Help about="evidencia">
-                      En qué se apoya: un ticket, una medición, un documento o
-                      un enlace.
+                    <Help about={t("evidencia")}>
+                      {t(
+                        "En qué se apoya: un ticket, una medición, un documento o un enlace.",
+                      )}
                     </Help>
                   }
                 />
-                <Field label="Cómo se sabrá que funcionó">
+                <Field label={t("Cómo se sabrá que funcionó")}>
                   <textarea name="verificationPlan" required />
                 </Field>
                 <fieldset className="is-wide">
-                  <legend>Elementos de trabajo afectados</legend>
+                  <legend>{t("Elementos de trabajo afectados")}</legend>
                   {workObjects.length ? (
                     workObjects.map((ref) => (
                       <label key={ref.id}>
@@ -381,43 +393,45 @@ export default async function DecisionsPage({
                           value={ref.id}
                         />
                         {ref.title?.trim() || ref.externalId} (
-                        {objectClassLabel(ref.workObjectClass).toLowerCase()} en{" "}
-                        {providersLabel([ref.provider])})
+                        {objectClassLabel(ref.workObjectClass).toLowerCase()}
+                        {t(" en")} {providersLabel([ref.provider])})
                       </label>
                     ))
                   ) : (
                     <p className="muted">
-                      Esta sesión no tiene elementos de trabajo vinculados.
+                      {t(
+                        "Esta sesión no tiene elementos de trabajo vinculados.",
+                      )}
                     </p>
                   )}
                 </fieldset>
                 <details className="is-wide">
-                  <summary>Plazos y otros datos</summary>
+                  <summary>{t("Plazos y otros datos")}</summary>
                   <div className="work-form is-split">
                     <DateField
-                      label="Comprobar antes de"
-                      empty="Sin plazo"
+                      label={t("Comprobar antes de")}
+                      empty={t("Sin plazo")}
                       name="verificationDueAt"
                       time="end"
                       min={new Date().toISOString().slice(0, 10)}
                     />
                     <DateField
-                      label="Decidir antes de"
-                      empty="Sin plazo"
+                      label={t("Decidir antes de")}
+                      empty={t("Sin plazo")}
                       name="decisionDeadline"
                       time="end"
                       min={new Date().toISOString().slice(0, 10)}
                     />
                     <ListField
                       name="affectedRefs"
-                      label="También afecta a"
-                      placeholder="Servicio, repositorio o documento"
+                      label={t("También afecta a")}
+                      placeholder={t("Servicio, repositorio o documento")}
                       known={known}
                     />
                     {decisions.length ? (
-                      <Field label="Sustituye a" optional>
+                      <Field label={t("Sustituye a")} optional>
                         <select name="supersedesCandidateId" defaultValue="">
-                          <option value="">Ninguna</option>
+                          <option value="">{t("Ninguna")}</option>
                           {decisions.map((decision) => (
                             <option key={decision.id} value={decision.id}>
                               {decision.title}
@@ -429,13 +443,14 @@ export default async function DecisionsPage({
                   </div>
                 </details>
                 <button type="submit" className="button-primary">
-                  Crear decisión
+                  {t("Crear decisión")}
                 </button>
               </form>
             ) : (
               <Empty>
-                No hay personas activas en esta sesión que puedan decidir. Añade
-                a una para plantear una decisión.
+                {t(
+                  "No hay personas activas en esta sesión que puedan decidir. Añade a una para plantear una decisión.",
+                )}
               </Empty>
             )}
           </section>
@@ -444,33 +459,33 @@ export default async function DecisionsPage({
 
       <Records>
         <Record
-          title="Sesión"
+          title={t("Sesión")}
           items={[
-            ["Sesión", selected.id],
-            ["Versión del conocimiento", selected.contextRevisionSetHash],
+            [t("Sesión"), selected.id],
+            [t("Versión del conocimiento"), selected.contextRevisionSetHash],
           ]}
         />
         <Record
-          title="Personas que pueden decidir"
+          title={t("Personas que pueden decidir")}
           items={humanPrincipals.map((principal) => [
             principalName(principal.id),
             principal.user_id
-              ? `${principal.id} (usuario ${principal.user_id})`
+              ? t`${principal.id} (usuario ${principal.user_id})`
               : principal.id,
           ])}
         />
         <Record
-          title="Decisiones"
+          title={t("Decisiones")}
           items={decisions.flatMap((decision): Array<[string, string]> => [
             [decision.title, decision.id],
             [
-              `${decision.title}, identidad de quien decide`,
+              t`${decision.title}, identidad de quien decide`,
               decision.decisionAuthorityPrincipalId,
             ],
             ...(decision.publishedRevision
               ? [
                   [
-                    `${decision.title}, versión publicada`,
+                    t`${decision.title}, versión publicada`,
                     decision.publishedRevision,
                   ] as [string, string],
                 ]

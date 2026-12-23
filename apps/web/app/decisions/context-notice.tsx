@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { Notice } from "../components/ui";
 import { contextState } from "../../lib/work-labels";
 
@@ -10,7 +11,7 @@ export function ContextNotice({ status }: { status: string }) {
       tone="attention"
       title={
         status === "CHANGED"
-          ? "El conocimiento cambió desde que empezó la sesión"
+          ? t("El conocimiento cambió desde que empezó la sesión")
           : context.label
       }
     >

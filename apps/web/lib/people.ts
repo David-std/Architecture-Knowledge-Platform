@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /** A person or agent as a session names them. */
 export interface NamedPrincipal {
   id: string;
@@ -20,9 +21,9 @@ export function principalNamer(principals: readonly NamedPrincipal[]) {
     uses.set(name, (uses.get(name) ?? 0) + 1);
   }
   return (id: string | null | undefined): string => {
-    if (!id) return "alguien sin identificar";
+    if (!id) return t("alguien sin identificar");
     const name = names.get(id);
-    if (!name) return `alguien sin nombre conocido (id ${shortId(id)})`;
+    if (!name) return t`alguien sin nombre conocido (id ${shortId(id)})`;
     return uses.get(name)! > 1 ? `${name} (id ${shortId(id)})` : name;
   };
 }

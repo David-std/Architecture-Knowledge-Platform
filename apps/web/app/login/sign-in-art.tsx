@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useEffect, useState } from "react";
 import { artworkUrl, LIGHT_ORDER } from "../../lib/artwork";
@@ -57,9 +58,9 @@ export function SignInArt() {
         ))}
       </div>
       <figcaption>
-        <span>Lo que sabe tu equipo, con su origen a la vista.</span>
+        <span>{t("Lo que sabe tu equipo, con su origen a la vista.")}</span>
         <button type="button" onClick={() => setMoving(!moving)}>
-          {moving ? "Detener el movimiento" : "Activar el movimiento"}
+          {moving ? t("Detener el movimiento") : t("Activar el movimiento")}
         </button>
       </figcaption>
     </figure>

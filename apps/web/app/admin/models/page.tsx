@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
 import {
@@ -33,7 +34,7 @@ export default async function ModelsPage({
     : spaceIds[0];
   const spaceName = (id: string) => {
     const names = vaults.filter((v) => v.space_id === id).map((v) => v.name);
-    return names.length ? names.join(", ") : `Espacio ${id.slice(0, 8)}`;
+    return names.length ? names.join(", ") : t`Espacio ${id.slice(0, 8)}`;
   };
   const view = spaceId
     ? await akpOptional<ModelRolesResponse>(
@@ -50,11 +51,13 @@ export default async function ModelsPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Modelos"
-        help="Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio."
+        title={t("Modelos")}
+        help={t(
+          "Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio.",
+        )}
         state={
           spaceIds.length > 1 ? (
-            <nav className="base-switcher" aria-label="Espacios">
+            <nav className="base-switcher" aria-label={t("Espacios")}>
               {spaceIds.map((id) => (
                 <Link
                   key={id}
@@ -66,7 +69,10 @@ export default async function ModelsPage({
               ))}
             </nav>
           ) : spaceId ? (
-            <span>Bases de este espacio: {spaceName(spaceId)}</span>
+            <span>
+              {t("Bases de este espacio: ")}
+              {spaceName(spaceId)}
+            </span>
           ) : null
         }
       />
@@ -82,8 +88,9 @@ export default async function ModelsPage({
 
       {!view ? (
         <Empty>
-          Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien
-          administra el equipo.
+          {t(
+            "Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien administra el equipo.",
+          )}
         </Empty>
       ) : (
         <div className="section model-list">

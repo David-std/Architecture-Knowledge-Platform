@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
 import Link from "next/link";
 import {
@@ -62,7 +63,9 @@ function Sheet({ review }: { review: ReviewRow }) {
         <span className="sheet-text">
           <strong>{about.title}</strong>
           <span>
-            {about.kind}, de {review.author_name ?? "autor sin nombre"}
+            {about.kind}
+            {t(", de ")}
+            {review.author_name ?? t("autor sin nombre")}
           </span>
           <span className="sheet-foot">
             <Authority kind="draft" />
@@ -93,30 +96,30 @@ function Detailed({
         {about.reason ? <p>{about.reason}</p> : null}
         <dl className="split-facts">
           <div>
-            <dt>Tipo</dt>
+            <dt>{t("Tipo")}</dt>
             <dd>{about.kind}</dd>
           </div>
           <div>
-            <dt>Base</dt>
-            <dd>{review.vault_name ?? "Sin nombre disponible"}</dd>
+            <dt>{t("Base")}</dt>
+            <dd>{review.vault_name ?? t("Sin nombre disponible")}</dd>
           </div>
           <div>
-            <dt>Propuesta de</dt>
-            <dd>{review.author_name ?? "Sin nombre disponible"}</dd>
+            <dt>{t("Propuesta de")}</dt>
+            <dd>{review.author_name ?? t("Sin nombre disponible")}</dd>
           </div>
           <div>
-            <dt>Espera desde</dt>
+            <dt>{t("Espera desde")}</dt>
             <dd>{timeAgo(review.created_at)}</dd>
           </div>
         </dl>
         {preview ? <ProposalExcerpt reviewId={review.id} limit={8} /> : null}
         <span className="actions">
           <Link className="button-primary" href={`/reviews/${review.id}`}>
-            Abrir y decidir
+            {t("Abrir y decidir")}
           </Link>
           {typeof sourceId === "string" ? (
             <Link className="button" href={`/sources/${sourceId}`}>
-              Leer el original
+              {t("Leer el original")}
             </Link>
           ) : null}
         </span>
@@ -135,16 +138,16 @@ function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
     <table className="stack-table">
       <thead>
         <tr>
-          <th>Propuesta</th>
-          <th>Resultado</th>
-          <th>Motivo</th>
+          <th>{t("Propuesta")}</th>
+          <th>{t("Resultado")}</th>
+          <th>{t("Motivo")}</th>
           {full ? (
             <>
-              <th>Base</th>
-              <th>Propuesta de</th>
+              <th>{t("Base")}</th>
+              <th>{t("Propuesta de")}</th>
             </>
           ) : null}
-          <th className="is-number">Decidida</th>
+          <th className="is-number">{t("Decidida")}</th>
         </tr>
       </thead>
       <tbody>
@@ -154,25 +157,27 @@ function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
             review.decision_at ?? review.updated_at ?? review.created_at;
           return (
             <tr key={review.id}>
-              <td data-label="Propuesta">
+              <td data-label={t("Propuesta")}>
                 <Link className="cell-title" href={`/reviews/${review.id}`}>
                   {about.title}
                 </Link>
                 <span className="cell-support">{about.kind}</span>
               </td>
-              <td data-label="Resultado">
+              <td data-label={t("Resultado")}>
                 <State status={review.status} />
               </td>
-              <td data-label="Motivo" className="muted">
+              <td data-label={t("Motivo")} className="muted">
                 {review.decision_reason ?? "—"}
               </td>
               {full ? (
                 <>
-                  <td data-label="Base">{review.vault_name ?? "—"}</td>
-                  <td data-label="Propuesta de">{review.author_name ?? "—"}</td>
+                  <td data-label={t("Base")}>{review.vault_name ?? "—"}</td>
+                  <td data-label={t("Propuesta de")}>
+                    {review.author_name ?? "—"}
+                  </td>
                 </>
               ) : null}
-              <td className="is-number" data-label="Decidida">
+              <td className="is-number" data-label={t("Decidida")}>
                 <time dateTime={when}>
                   {full ? dateTimeLabel(when) : timeAgo(when)}
                 </time>
@@ -208,14 +213,25 @@ export default async function ReviewsPage({
   return (
     <main>
       <PageHeader
-        title="Revisiones"
-        help="Solo lo que apruebes aquí pasa a ser conocimiento que se cita."
+        title={t("Revisiones")}
+        help={t(
+          "Solo lo que apruebes aquí pasa a ser conocimiento que se cita.",
+        )}
         state={
           <>
-            <span>{count("APPROVED")} aprobadas</span>
-            <span>{count("REJECTED")} rechazadas</span>
+            <span>
+              {count("APPROVED")}
+              {t(" aprobadas")}
+            </span>
+            <span>
+              {count("REJECTED")}
+              {t(" rechazadas")}
+            </span>
             {count("CHANGES_REQUESTED") ? (
-              <span>{count("CHANGES_REQUESTED")} con cambios pedidos</span>
+              <span>
+                {count("CHANGES_REQUESTED")}
+                {t(" con cambios pedidos")}
+              </span>
             ) : null}
           </>
         }
@@ -223,11 +239,11 @@ export default async function ReviewsPage({
           <>
             {only ? (
               <Link className="button" href="/reviews">
-                Ver el resumen
+                {t("Ver el resumen")}
               </Link>
             ) : null}
             <Link className="button" href="/author">
-              Proponer conocimiento
+              {t("Proponer conocimiento")}
             </Link>
           </>
         }
@@ -245,24 +261,24 @@ export default async function ReviewsPage({
             <div className="review-group-head">
               <h2 id={group.id}>
                 {group.id === "pendientes"
-                  ? "Esperan tu decisión"
+                  ? t("Esperan tu decisión")
                   : group.title}{" "}
                 <span className="count">{group.items.length}</span>
               </h2>
               {!only && group.items.length ? (
                 <Link
                   href={`/reviews?grupo=${group.id}`}
-                  aria-label={`Ver todas con detalle: ${group.title}`}
+                  aria-label={t`Ver todas con detalle: ${group.title}`}
                 >
-                  Ver todas con detalle
+                  {t("Ver todas con detalle")}
                 </Link>
               ) : null}
             </div>
             {!shown.length ? (
               <Empty>
                 {group.id === "pendientes"
-                  ? "No hay nada por decidir."
-                  : "No hay propuestas en este grupo."}
+                  ? t("No hay nada por decidir.")
+                  : t("No hay propuestas en este grupo.")}
               </Empty>
             ) : group.id !== "pendientes" ? (
               <Decided reviews={shown} full={Boolean(only)} />

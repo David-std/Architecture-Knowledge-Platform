@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import { Field } from "../../components/field";
 import Link from "next/link";
@@ -56,15 +57,15 @@ type Intent = {
   createdAt: string;
 };
 
-const ACTION_LABEL: Record<Intent["actionType"], string> = {
-  COMMENT: "Comentar el traspaso",
-  TRANSITION: "Pasar a en curso",
-  CLOSE: "Cerrar ticket",
-  CREATE_ISSUE: "Crear un ticket",
-  REQUEST_REVIEWERS: "Pedir revisores en el pull request",
-  MERGE_PULL_REQUEST: "Fusionar el pull request",
-  CLOSE_PULL_REQUEST: "Cerrar el pull request sin fusionar",
-};
+const ACTION_LABEL: Record<Intent["actionType"], string> = localized(() => ({
+  COMMENT: t("Comentar el traspaso"),
+  TRANSITION: t("Pasar a en curso"),
+  CLOSE: t("Cerrar ticket"),
+  CREATE_ISSUE: t("Crear un ticket"),
+  REQUEST_REVIEWERS: t("Pedir revisores en el pull request"),
+  MERGE_PULL_REQUEST: t("Fusionar el pull request"),
+  CLOSE_PULL_REQUEST: t("Cerrar el pull request sin fusionar"),
+}));
 
 /**
  * What an intent does on its provider. GitHub has no workflow states: AKP
@@ -80,21 +81,25 @@ function actionLabel(intent: Intent): string {
   const pullRequest = intent.observed?.kind === "PULL_REQUEST";
   if (intent.actionType === "TRANSITION") {
     return pullRequest
-      ? "Etiquetar el pull request como en curso"
-      : "Etiquetar la incidencia como en curso";
+      ? t("Etiquetar el pull request como en curso")
+      : t("Etiquetar la incidencia como en curso");
   }
   if (intent.actionType === "CLOSE") {
     return pullRequest
-      ? "Etiquetar el pull request como terminado (sin cerrarlo ni fusionarlo)"
-      : "Cerrar la incidencia como completada";
+      ? t(
+          "Etiquetar el pull request como terminado (sin cerrarlo ni fusionarlo)",
+        )
+      : t("Cerrar la incidencia como completada");
   }
   return pullRequest
-    ? "Comentar el traspaso en el pull request"
-    : "Comentar el traspaso en la incidencia";
+    ? t("Comentar el traspaso en el pull request")
+    : t("Comentar el traspaso en la incidencia");
 }
 
-const DESCRIPTION =
-  "Lo que AKP quiere escribir en Jira, Linear o GitHub: comentarios, cambios de estado y cierres.";
+const DESCRIPTION = () =>
+  t(
+    "Lo que AKP quiere escribir en Jira, Linear o GitHub: comentarios, cambios de estado y cierres.",
+  );
 
 export default async function TicketWriteBackPage({
   searchParams,
@@ -109,8 +114,8 @@ export default async function TicketWriteBackPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Escritura en tickets" help={DESCRIPTION} />
-        <Empty>{NO_BASES}</Empty>
+        <PageHeader title={t("Escritura en tickets")} help={DESCRIPTION()} />
+        <Empty>{NO_BASES()}</Empty>
       </main>
     );
   }
@@ -139,8 +144,8 @@ export default async function TicketWriteBackPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Escritura en tickets"
-        help={DESCRIPTION}
+        title={t("Escritura en tickets")}
+        help={DESCRIPTION()}
         state={
           <>
             <BaseSwitcher
@@ -151,8 +156,8 @@ export default async function TicketWriteBackPage({
             {unavailable ? null : (
               <Status tone={pending.length ? "attention" : "ok"}>
                 {pending.length
-                  ? `${pending.length} ${pending.length === 1 ? "espera" : "esperan"} tu decisión`
-                  : "Nada espera tu decisión"}
+                  ? t`${pending.length} ${pending.length === 1 ? t("espera") : t("esperan")} tu decisión`
+                  : t("Nada espera tu decisión")}
               </Status>
             )}
           </>
@@ -162,7 +167,7 @@ export default async function TicketWriteBackPage({
             className="button"
             href={`/admin/team-policies?vaultId=${selected.id}`}
           >
-            Qué se permite sin preguntar
+            {t("Qué se permite sin preguntar")}
           </Link>
         }
       />
@@ -174,22 +179,23 @@ export default async function TicketWriteBackPage({
       {unavailable ? (
         <>
           <Empty>
-            Solo quien administra toda la base puede ver y decidir estas
-            escrituras.
+            {t(
+              "Solo quien administra toda la base puede ver y decidir estas escrituras.",
+            )}
           </Empty>
-          <TechDetails items={[["Respuesta", unavailable]]} />
+          <TechDetails items={[[t("Respuesta"), unavailable]]} />
         </>
       ) : (
         <>
           <Flow
-            label="Qué recorre una escritura"
+            label={t("Qué recorre una escritura")}
             steps={[
-              { icon: "agent", name: "Un agente la pide" },
-              { icon: "policy", name: "La política decide" },
+              { icon: "agent", name: t("Un agente la pide") },
+              { icon: "policy", name: t("La política decide") },
               {
                 icon: "review",
-                name: "Una persona aprueba",
-                note: pending.length ? `${pending.length} esperan` : null,
+                name: t("Una persona aprueba"),
+                note: pending.length ? t`${pending.length} esperan` : null,
                 stopped: pending.length > 0,
               },
               { icon: "ticket", name: "AKP la escribe" },
@@ -197,7 +203,10 @@ export default async function TicketWriteBackPage({
           />
           <div className="columns">
             <div>
-              <Section id="ticket-pending" title="Pendientes de aprobación">
+              <Section
+                id="ticket-pending"
+                title={t("Pendientes de aprobación")}
+              >
                 {pending.length ? (
                   pending.map((intent) => (
                     <PendingIntent
@@ -207,19 +216,21 @@ export default async function TicketWriteBackPage({
                     />
                   ))
                 ) : (
-                  <Empty>No hay nada que aprobar.</Empty>
+                  <Empty>{t("No hay nada que aprobar.")}</Empty>
                 )}
               </Section>
-              <Section id="ticket-history" title="Historial">
+              <Section id="ticket-history" title={t("Historial")}>
                 {history.length ? (
                   <table className="data">
                     <thead>
                       <tr>
-                        <th>Qué y dónde</th>
-                        <th>Resultado</th>
-                        <th className="is-number">Pedida hace</th>
+                        <th>{t("Qué y dónde")}</th>
+                        <th>{t("Resultado")}</th>
+                        <th className="is-number">{t("Pedida hace")}</th>
                         <th>
-                          <span className="visually-hidden">Acciones</span>
+                          <span className="visually-hidden">
+                            {t("Acciones")}
+                          </span>
                         </th>
                       </tr>
                     </thead>
@@ -229,7 +240,7 @@ export default async function TicketWriteBackPage({
                         <ItemRow
                           key={intent.id}
                           name={`${intent.provider} ${intent.ticketKey}`}
-                          toggle="Detalle"
+                          toggle={t("Detalle")}
                           columns={4}
                           cells={
                             <>
@@ -240,21 +251,22 @@ export default async function TicketWriteBackPage({
                                   {intent.ticketKey}
                                 </small>
                               </td>
-                              <td data-label="Resultado">
+                              <td data-label={t("Resultado")}>
                                 <Status tone={tone}>{label}</Status>
                                 {intent.executionMode === "DRY_RUN" ? (
-                                  <small>Modo de prueba</small>
+                                  <small>{t("Modo de prueba")}</small>
                                 ) : null}
                               </td>
-                              <td data-label="Hace" className="is-number">
+                              <td data-label={t("Hace")} className="is-number">
                                 {relativeTime(intent.createdAt)}
                               </td>
                             </>
                           }
                         >
                           <p>
-                            {ticketReason(intent.reason)}. Pedida el{" "}
-                            {dateTimeLabel(intent.createdAt)}.
+                            {ticketReason(intent.reason)}
+                            {t(". Pedida el")} {dateTimeLabel(intent.createdAt)}
+                            .
                           </p>
                           <Facts items={intentFacts(intent)} />
                         </ItemRow>
@@ -262,27 +274,32 @@ export default async function TicketWriteBackPage({
                     })}
                   </table>
                 ) : (
-                  <Empty>Todavía no se ha escrito en ningún ticket.</Empty>
+                  <Empty>
+                    {t("Todavía no se ha escrito en ningún ticket.")}
+                  </Empty>
                 )}
               </Section>
             </div>
             <aside className="page-aside" aria-labelledby="ticket-limits">
-              <h2 id="ticket-limits">Qué pasa al aprobar</h2>
+              <h2 id="ticket-limits">{t("Qué pasa al aprobar")}</h2>
               <p>
-                AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si
-                cambió, lo anota como conflicto y no escribe.
+                {t(
+                  "AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si cambió, lo anota como conflicto y no escribe.",
+                )}
               </p>
-              <h2>Límites que siempre se cumplen</h2>
+              <h2>{t("Límites que siempre se cumplen")}</h2>
               <ul>
                 <li>
-                  AKP solo escribe con un conector habilitado y una credencial
-                  de escritura propia.
+                  {t(
+                    "AKP solo escribe con un conector habilitado y una credencial de escritura propia.",
+                  )}
                 </li>
                 <li>
-                  Un pull request solo se fusiona si GitHub confirma las
-                  comprobaciones y revisiones.
+                  {t(
+                    "Un pull request solo se fusiona si GitHub confirma las comprobaciones y revisiones.",
+                  )}
                 </li>
-                <li>AKP nunca sube código.</li>
+                <li>{t("AKP nunca sube código.")}</li>
               </ul>
             </aside>
           </div>
@@ -308,9 +325,11 @@ function PendingIntent({
           {intent.ticketKey}
         </h3>
         <p className="muted">
-          {ticketReason(intent.reason)}. Pedida el{" "}
-          {dateTimeLabel(intent.createdAt)}, con {intent.evidenceRefs.length}{" "}
-          {intent.evidenceRefs.length === 1 ? "evidencia" : "evidencias"}.
+          {ticketReason(intent.reason)}
+          {t(". Pedida el")} {dateTimeLabel(intent.createdAt)}
+          {t(", con ")}
+          {intent.evidenceRefs.length}{" "}
+          {intent.evidenceRefs.length === 1 ? t("evidencia") : t("evidencias")}.
         </p>
         {intent.commentBody ? (
           <pre className="is-wrapped">{intent.commentBody}</pre>
@@ -322,13 +341,18 @@ function PendingIntent({
             {body}
           </pre>
         ) : null}
-        {reviewers?.length ? <p>Revisores: {reviewers.join(", ")}</p> : null}
+        {reviewers?.length ? (
+          <p>
+            {t("Revisores: ")}
+            {reviewers.join(", ")}
+          </p>
+        ) : null}
         <TechDetails items={intentFacts(intent)} />
       </div>
       <form action={decideTicketWrite} className="intent-decision">
         <input type="hidden" name="intentId" value={intent.id} />
         <input type="hidden" name="vaultId" value={vaultId} />
-        <Field label="Motivo de tu decisión">
+        <Field label={t("Motivo de tu decisión")}>
           <textarea name="reason" required maxLength={2000} rows={3} />
         </Field>
         <div className="actions">
@@ -338,10 +362,10 @@ function PendingIntent({
             value="APPROVE"
             className="button-primary"
           >
-            Aprobar
+            {t("Aprobar")}
           </button>
           <button type="submit" name="decision" value="REJECT">
-            Rechazar
+            {t("Rechazar")}
           </button>
         </div>
       </form>
@@ -354,19 +378,19 @@ function intentFacts(
 ): Array<[label: string, value: string | null | undefined]> {
   const request = intent.providerRequest;
   return [
-    ["Petición", intent.id],
-    ["Agente", intent.agentPrincipalId],
-    ["Commit esperado", intent.actionParameters.expectedHeadSha],
-    ["Política aplicada", intent.policyDecision],
-    ["Estado", intent.status],
-    ["Modo", intent.executionMode],
-    ["Resultado", intent.outcomeCode],
+    [t("Petición"), intent.id],
+    [t("Agente"), intent.agentPrincipalId],
+    [t("Commit esperado"), intent.actionParameters.expectedHeadSha],
+    [t("Política aplicada"), intent.policyDecision],
+    [t("Estado"), intent.status],
+    [t("Modo"), intent.executionMode],
+    [t("Resultado"), intent.outcomeCode],
     [
-      "Respuesta HTTP",
+      t("Respuesta HTTP"),
       intent.providerStatusCode ? String(intent.providerStatusCode) : null,
     ],
     [
-      "Enviado a la herramienta",
+      t("Enviado a la herramienta"),
       request ? `${String(request.method)} ${String(request.url)}` : null,
     ],
   ];

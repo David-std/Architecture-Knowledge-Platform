@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import { Field } from "../../components/field";
 import Link from "next/link";
@@ -27,8 +28,10 @@ type Vault = { id: string; space_id: string; vault_key: string; name: string };
 
 const GROUPS = ["TICKET_WRITE_BACK", "REVIEW", "CREDENTIALS"] as const;
 
-const DESCRIPTION =
-  "Qué pueden hacer los agentes sin que intervenga una persona, y si alguien puede aprobar lo que escribió.";
+const DESCRIPTION = () =>
+  t(
+    "Qué pueden hacer los agentes sin que intervenga una persona, y si alguien puede aprobar lo que escribió.",
+  );
 
 /** Every governed action with its setting, its default and its risk. */
 export default async function TeamPoliciesPage({
@@ -43,8 +46,8 @@ export default async function TeamPoliciesPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Políticas del equipo" help={DESCRIPTION} />
-        <Empty>{NO_BASES}</Empty>
+        <PageHeader title={t("Políticas del equipo")} help={DESCRIPTION()} />
+        <Empty>{NO_BASES()}</Empty>
       </main>
     );
   }
@@ -65,8 +68,8 @@ export default async function TeamPoliciesPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Políticas del equipo"
-        help={DESCRIPTION}
+        title={t("Políticas del equipo")}
+        help={DESCRIPTION()}
         state={
           <>
             <BaseSwitcher
@@ -77,8 +80,8 @@ export default async function TeamPoliciesPage({
             {view ? (
               <span>
                 {changed
-                  ? `${changed} ${changed === 1 ? "política cambiada" : "políticas cambiadas"} respecto al valor por defecto`
-                  : "Todas con su valor por defecto"}
+                  ? t`${changed} ${changed === 1 ? t("política cambiada") : t("políticas cambiadas")} respecto al valor por defecto`
+                  : t("Todas con su valor por defecto")}
               </span>
             ) : null}
           </>
@@ -92,10 +95,11 @@ export default async function TeamPoliciesPage({
       {!view ? (
         <>
           <Empty>
-            Solo quien administra todo el espacio y esta base puede ver y
-            cambiar sus políticas.
+            {t(
+              "Solo quien administra todo el espacio y esta base puede ver y cambiar sus políticas.",
+            )}
           </Empty>
-          <TechDetails items={[["Respuesta", unavailable]]} />
+          <TechDetails items={[[t("Respuesta"), unavailable]]} />
         </>
       ) : (
         <>
@@ -119,8 +123,8 @@ export default async function TeamPoliciesPage({
           ))}
           <Section
             id="fixed-rules"
-            title="Reglas fijas"
-            help="Ninguna política las cambia."
+            title={t("Reglas fijas")}
+            help={t("Ninguna política las cambia.")}
           >
             <dl className="facts">
               {view.fixedRules.map((rule) => (
@@ -155,7 +159,7 @@ function ActionCard({
   );
   const agentName = (id: string) =>
     view.agents.find((agent) => agent.id === id)?.displayName ??
-    `Agente ${id.slice(0, 8)}, ya revocado`;
+    t`Agente ${id.slice(0, 8)}, ya revocado`;
   const providers = providersLabel(action.providers);
   const warning = info?.risk.startsWith("ADVERTENCIA");
   return (
@@ -165,7 +169,7 @@ function ActionCard({
           <h3>{info?.label ?? action.action}</h3>
           <Help about={info?.label ?? action.action}>
             {info?.description}
-            {providers ? ` Vale para ${providers}.` : ""}
+            {providers ? t` Vale para ${providers}.` : ""}
           </Help>
         </div>
         {info?.risk && warning ? (
@@ -173,22 +177,25 @@ function ActionCard({
             <p>{info.risk}</p>
           </Notice>
         ) : info?.risk ? (
-          <p className="policy-risk">Si la relajas, {info.risk}</p>
+          <p className="policy-risk">
+            {t("Si la relajas, ")}
+            {info.risk}
+          </p>
         ) : null}
         {info?.denyWarning ? (
           <Notice tone="attention">
             <p>
-              <strong>Antes de denegarla:</strong> {info.denyWarning}
+              <strong>{t("Antes de denegarla:")}</strong> {info.denyWarning}
             </p>
           </Notice>
         ) : null}
       </div>
       <div className="policy-control">
         <p className="policy-state">
-          Ajuste actual:{" "}
+          {t("Ajuste actual:")}{" "}
           <strong>{DECISION_LABELS[action.effectiveDecision]}</strong>
           {action.currentDecision
-            ? `. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
+            ? t`. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
             : " (por defecto)"}
         </p>
         <PolicyForm
@@ -202,8 +209,8 @@ function ActionCard({
           <details open={agentRules.length > 0}>
             <summary>
               {agentRules.length
-                ? `Reglas de agentes concretos (${agentRules.length})`
-                : "Otra regla para un agente"}
+                ? t`Reglas de agentes concretos (${agentRules.length})`
+                : t("Otra regla para un agente")}
             </summary>
             {agentRules.map((rule) => (
               <div key={rule.agentPrincipalId} className="policy-agent">
@@ -236,7 +243,9 @@ function ActionCard({
                 stored={false}
               />
             ) : (
-              <p className="muted">Esta base no tiene agentes activos.</p>
+              <p className="muted">
+                {t("Esta base no tiene agentes activos.")}
+              </p>
             )}
           </details>
         ) : null}
@@ -270,10 +279,10 @@ function PolicyForm({
       <input type="hidden" name="scope" value={action.scope} />
       <input type="hidden" name="action" value={action.action} />
       {agents ? (
-        <Field label="Agente">
+        <Field label={t("Agente")}>
           <select name="agentPrincipalId" required defaultValue="">
             <option value="" disabled>
-              Elige un agente
+              {t("Elige un agente")}
             </option>
             {agents.map((agent) => (
               <option key={agent.id} value={agent.id}>
@@ -290,7 +299,7 @@ function PolicyForm({
         />
       )}
       <label>
-        <span className="visually-hidden">Decisión</span>
+        <span className="visually-hidden">{t("Decisión")}</span>
         <select name="decision" defaultValue={current}>
           {action.decisions.map((decision) => (
             <option key={decision} value={decision}>
@@ -301,14 +310,16 @@ function PolicyForm({
       </label>
       {action.action === "PERSON_TOKEN_GOVERNANCE" ? (
         <label className="policy-risk-ack">
-          <input type="checkbox" name="acknowledgeRisk" value="yes" /> Entiendo
-          el riesgo de permitirlo
+          <input type="checkbox" name="acknowledgeRisk" value="yes" />
+          {t(" Entiendo el riesgo de permitirlo")}
         </label>
       ) : null}
-      <button type="submit">Guardar</button>
+      <button type="submit">{t("Guardar")}</button>
       {stored ? (
         <button type="submit" formAction={resetTeamPolicy}>
-          {agentPrincipalId ? "Quitar la regla" : "Volver al valor por defecto"}
+          {agentPrincipalId
+            ? t("Quitar la regla")
+            : t("Volver al valor por defecto")}
         </button>
       ) : null}
     </form>

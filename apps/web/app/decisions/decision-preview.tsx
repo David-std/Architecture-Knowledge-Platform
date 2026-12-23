@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { Status } from "../components/ui";
 import { akpOptional } from "../../lib/api";
@@ -75,38 +76,38 @@ export async function DecisionPreview({
           <p>{about.meaning}</p>
         </div>
         <Link className="button-primary" href={href}>
-          Abrir
+          {t("Abrir")}
         </Link>
       </div>
       <dl className="split-facts">
         <div>
-          <dt>Estado</dt>
+          <dt>{t("Estado")}</dt>
           <dd>
             <Status tone={about.tone}>{about.label}</Status>
           </dd>
         </div>
         <div>
-          <dt>Decide</dt>
+          <dt>{t("Decide")}</dt>
           <dd>{principalName(decision.decisionAuthorityPrincipalId)}</dd>
         </div>
         {snapshot?.candidate.decisionDeadline ? (
           <div>
-            <dt>Decidir antes de</dt>
+            <dt>{t("Decidir antes de")}</dt>
             <dd>{dateTimeLabel(snapshot.candidate.decisionDeadline)}</dd>
           </div>
         ) : null}
         <div>
-          <dt>Actualizada</dt>
+          <dt>{t("Actualizada")}</dt>
           <dd>{dateTimeLabel(decision.updatedAt)}</dd>
         </div>
         {decision.reviewId ? (
           <div>
-            <dt>Revisión</dt>
+            <dt>{t("Revisión")}</dt>
             <dd>
               <Link href={`/reviews/${decision.reviewId}`}>
                 {decision.reviewStatus
                   ? reviewState(decision.reviewStatus).label
-                  : "Ver su revisión"}
+                  : t("Ver su revisión")}
               </Link>
             </dd>
           </div>
@@ -116,19 +117,19 @@ export async function DecisionPreview({
         <>
           {step ? (
             <>
-              <h3>Siguiente paso</h3>
+              <h3>{t("Siguiente paso")}</h3>
               <p>{step}</p>
             </>
           ) : null}
-          <h3>Problema</h3>
+          <h3>{t("Problema")}</h3>
           <blockquote className="excerpt">
             <p>{snapshot.candidate.problem}</p>
           </blockquote>
           <h3>
             {quantity(
               snapshot.alternatives.length,
-              "alternativa",
-              "alternativas",
+              t("alternativa"),
+              t("alternativas"),
             )}
           </h3>
           {snapshot.alternatives.length ? (
@@ -138,32 +139,34 @@ export async function DecisionPreview({
                   {alternative.title}
                   <span>
                     {alternative.id === snapshot.candidate.selectedAlternativeId
-                      ? "Elegida"
+                      ? t("Elegida")
                       : alternativeLabel(alternative.status)}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p>Todavía no hay ninguna.</p>
+            <p>{t("Todavía no hay ninguna.")}</p>
           )}
           <p className="muted">
             {quantity(
               readiness.respondedConsultations,
-              "consulta respondida",
-              "consultas respondidas",
+              t("consulta respondida"),
+              t("consultas respondidas"),
             )}{" "}
             y{" "}
             {quantity(
               readiness.openObjections,
-              "objeción abierta",
-              "objeciones abiertas",
+              t("objeción abierta"),
+              t("objeciones abiertas"),
             )}
             .
           </p>
         </>
       ) : (
-        <p>No se pudo leer el contenido. Ábrela para volver a intentarlo.</p>
+        <p>
+          {t("No se pudo leer el contenido. Ábrela para volver a intentarlo.")}
+        </p>
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { knownReferences } from "../../lib/known-references";
 import { akp } from "../../lib/api";
 import { Empty, PageHeader } from "../components/ui";
@@ -22,15 +23,18 @@ export default async function AuthorPage() {
   return (
     <main>
       <PageHeader
-        title="Proponer conocimiento"
-        help="Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe."
+        title={t("Proponer conocimiento")}
+        help={t(
+          "Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe.",
+        )}
       />
       {result.vaults.length ? (
         <AuthoringForm vaults={result.vaults} known={known} />
       ) : (
         <Empty>
-          Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
-          el equipo.
+          {t(
+            "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
+          )}
         </Empty>
       )}
     </main>

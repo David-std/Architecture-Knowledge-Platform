@@ -1,3 +1,4 @@
+import { locale, t } from "../../../lib/i18n";
 import { Field } from "../../components/field";
 import { RawData } from "../../components/raw-data";
 import { Fragment } from "react";
@@ -40,7 +41,10 @@ type Names = {
 };
 
 const inUtc = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat("es", { ...options, timeZone: "UTC" });
+  const format = new Intl.DateTimeFormat(locale(), {
+    ...options,
+    timeZone: "UTC",
+  });
   return (value: string) => format.format(new Date(value));
 };
 const timeLabel = inUtc({ hour: "2-digit", minute: "2-digit" });
@@ -127,7 +131,7 @@ export default async function AuditPage({
       case "review": {
         const review = reviews?.reviews.find((entry) => entry.id === id);
         return {
-          name: review ? describeReview(review).title : "Ver la revisión",
+          name: review ? describeReview(review).title : t("Ver la revisión"),
           more: reason,
         };
       }
@@ -138,11 +142,11 @@ export default async function AuditPage({
         return {
           name:
             home?.activeSessions.find((session) => session.id === id)
-              ?.purpose ?? "Ver la sesión",
+              ?.purpose ?? t("Ver la sesión"),
           more:
             [
               word(event, "workKey"),
-              other && event.metadata?.toUserId ? `para ${other}` : other,
+              other && event.metadata?.toUserId ? t`para ${other}` : other,
             ]
               .filter(Boolean)
               .join(", ") || reason,
@@ -153,12 +157,12 @@ export default async function AuditPage({
         return {
           name: ACTION_INFO[word(event, "governedAction") ?? ""]?.label ?? null,
           more: decision
-            ? `Quedó en: ${DECISION_LABELS[decision] ?? decision}`
+            ? t`Quedó en: ${DECISION_LABELS[decision] ?? decision}`
             : reason,
         };
       }
       case "ingest_job":
-        return { name: "Ver el procesamiento", more: reason };
+        return { name: t("Ver el procesamiento"), more: reason };
       case "vault":
         return {
           name: names?.vaults.find((vault) => vault.id === id)?.name ?? null,
@@ -173,14 +177,17 @@ export default async function AuditPage({
     const owner = person(event.actor_id);
     const process = agent(event)?.display_name;
     if (process)
-      return { name: process, more: owner ? `Agente de ${owner}` : "Agente" };
+      return {
+        name: process,
+        more: owner ? t`Agente de ${owner}` : t("Agente"),
+      };
     if (owner) return { name: owner, more: null };
     return event.actor_id
       ? {
-          name: "Sin nombre visible",
-          more: `Cuenta ${event.actor_id.slice(0, 8)}`,
+          name: t("Sin nombre visible"),
+          more: t`Cuenta ${event.actor_id.slice(0, 8)}`,
         }
-      : { name: "El sistema", more: null };
+      : { name: t("El sistema"), more: null };
   };
 
   const events = result?.events ?? [];
@@ -194,19 +201,21 @@ export default async function AuditPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Auditoría"
-        help="Quién hizo qué y cuándo, empezando por lo más reciente. Este registro no se puede editar desde la consola."
+        title={t("Auditoría")}
+        help={t(
+          "Quién hizo qué y cuándo, empezando por lo más reciente. Este registro no se puede editar desde la consola.",
+        )}
       />
       {!result ? (
         <Empty>
-          Solo quien administra todo el espacio puede ver la auditoría.
+          {t("Solo quien administra todo el espacio puede ver la auditoría.")}
         </Empty>
       ) : (
         <div className="section audit">
           <form method="get" className="audit-filter">
-            <Field label="Qué se hizo">
+            <Field label={t("Qué se hizo")}>
               <select name="action" defaultValue={action}>
-                <option value="">Cualquier acción</option>
+                <option value="">{t("Cualquier acción")}</option>
                 {withCurrent(AUDIT_ACTIONS, action, auditAction(action)).map(
                   ([code, label]) => (
                     <option key={code} value={code}>
@@ -216,9 +225,9 @@ export default async function AuditPage({
                 )}
               </select>
             </Field>
-            <Field label="Sobre qué">
+            <Field label={t("Sobre qué")}>
               <select name="resourceType" defaultValue={resourceType}>
-                <option value="">Todo</option>
+                <option value="">{t("Todo")}</option>
                 {withCurrent(AUDIT_RESOURCES, resourceType, resourceType).map(
                   ([code, label]) => (
                     <option key={code} value={code}>
@@ -228,10 +237,10 @@ export default async function AuditPage({
                 )}
               </select>
             </Field>
-            <button type="submit">Filtrar</button>
+            <button type="submit">{t("Filtrar")}</button>
             {filtered || page ? (
               <Link href="/admin/audit">
-                {filtered ? "Quitar filtros" : "Volver a lo último"}
+                {filtered ? t("Quitar filtros") : t("Volver a lo último")}
               </Link>
             ) : null}
           </form>
@@ -239,12 +248,12 @@ export default async function AuditPage({
             <table className="data audit-log">
               <thead>
                 <tr>
-                  <th>Hora (UTC)</th>
-                  <th>Qué se hizo</th>
-                  <th>Sobre</th>
-                  <th>Quién</th>
+                  <th>{t("Hora (UTC)")}</th>
+                  <th>{t("Qué se hizo")}</th>
+                  <th>{t("Sobre")}</th>
+                  <th>{t("Quién")}</th>
                   <th>
-                    <span className="visually-hidden">Acciones</span>
+                    <span className="visually-hidden">{t("Acciones")}</span>
                   </th>
                 </tr>
               </thead>
@@ -272,19 +281,19 @@ export default async function AuditPage({
                       <ItemRow
                         key={event.id}
                         name={`${title}, ${timeLabel(event.created_at)}`}
-                        toggle="Detalle"
+                        toggle={t("Detalle")}
                         columns={5}
                         cells={
                           <>
-                            <td data-label="Hora" className="audit-time">
+                            <td data-label={t("Hora")} className="audit-time">
                               <time dateTime={event.created_at}>
                                 {timeLabel(event.created_at)}
                               </time>
                             </td>
-                            <td data-label="Qué" className="item-name">
+                            <td data-label={t("Qué")} className="item-name">
                               <strong>{title}</strong>
                             </td>
-                            <td data-label="Sobre">
+                            <td data-label={t("Sobre")}>
                               {about.name && href ? (
                                 <Link href={href}>{about.name}</Link>
                               ) : (
@@ -293,7 +302,7 @@ export default async function AuditPage({
                               {about.more ? <small>{about.more}</small> : null}
                               {several && base ? <small>{base}</small> : null}
                             </td>
-                            <td data-label="Quién">
+                            <td data-label={t("Quién")}>
                               {actor.name}
                               {actor.more ? <small>{actor.more}</small> : null}
                             </td>
@@ -302,19 +311,19 @@ export default async function AuditPage({
                       >
                         <Facts
                           items={[
-                            ["Fecha", dateTimeLabel(event.created_at)],
-                            ["Base", base],
-                            ["Evento", event.id],
-                            ["Acción", event.action],
-                            ["Tipo de recurso", event.resource_type],
-                            ["Recurso", event.resource_id],
-                            ["Cuenta", event.actor_id],
-                            ["Identidad", event.principal_id],
-                            ["Traza", event.trace_id],
+                            [t("Fecha"), dateTimeLabel(event.created_at)],
+                            [t("Base"), base],
+                            [t("Evento"), event.id],
+                            [t("Acción"), event.action],
+                            [t("Tipo de recurso"), event.resource_type],
+                            [t("Recurso"), event.resource_id],
+                            [t("Cuenta"), event.actor_id],
+                            [t("Identidad"), event.principal_id],
+                            [t("Traza"), event.trace_id],
                           ]}
                         />
                         <RawData
-                          name="Registro completo"
+                          name={t("Registro completo")}
                           file="evento.json"
                           value={JSON.stringify(event, null, 2)}
                         />
@@ -327,10 +336,10 @@ export default async function AuditPage({
           ) : (
             <Empty>
               {filtered
-                ? "Ninguna acción cumple esos filtros."
+                ? t("Ninguna acción cumple esos filtros.")
                 : page
-                  ? "No hay acciones anteriores a esta."
-                  : "Todavía no hay acciones registradas."}
+                  ? t("No hay acciones anteriores a esta.")
+                  : t("Todavía no hay acciones registradas.")}
             </Empty>
           )}
           {result.nextBefore ? (
@@ -339,7 +348,7 @@ export default async function AuditPage({
                 className="button"
                 href={`/admin/audit?${listQuery(result.nextBefore)}`}
               >
-                Ver acciones anteriores
+                {t("Ver acciones anteriores")}
               </Link>
             </p>
           ) : null}

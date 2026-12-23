@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { TechDetails } from "../../components/ui";
 import {
   extractPages,
@@ -52,7 +53,13 @@ function Block({ block }: { block: TextBlock }) {
         </blockquote>
       );
     case "page":
-      return <p className="document-page">Página {block.text} del original</p>;
+      return (
+        <p className="document-page">
+          {t("Página ")}
+          {block.text}
+          {t(" del original")}
+        </p>
+      );
     // A comment of the source: kept in the full text, not part of reading it.
     case "hidden":
       return null;
@@ -73,21 +80,26 @@ function Blocks({ blocks }: { blocks: readonly TextBlock[] }) {
 function Extract({ blocks }: { blocks: readonly TextBlock[] }) {
   return (
     <div className="extract">
-      <h2>Texto leído del original</h2>
+      <h2>{t("Texto leído del original")}</h2>
       {extractPages(blocks).map(({ page, blocks: inside }, index) => (
         <section
           className="extract-page"
           key={index}
           aria-label={
-            page ? `Página ${page} del original` : "Texto del original"
+            page ? t`Página ${page} del original` : t("Texto del original")
           }
         >
-          {page ? <p>Página {page}</p> : null}
+          {page ? (
+            <p>
+              {t("Página ")}
+              {page}
+            </p>
+          ) : null}
           <div>
             {inside.length ? (
               <Blocks blocks={inside} />
             ) : (
-              <p className="muted">No se leyó texto en esta página.</p>
+              <p className="muted">{t("No se leyó texto en esta página.")}</p>
             )}
           </div>
         </section>
@@ -133,14 +145,15 @@ export function DocumentText({
       )}
       {system ? (
         <TechDetails
-          summary="Procedencia que añade AKP"
+          summary={t("Procedencia que añade AKP")}
           items={provenanceFacts(blocks[system.from + 1])}
         />
       ) : null}
       {closing < 0 ? null : (
         <p className="muted">
-          AKP cierra el documento con una nota fija, en inglés: conserva el
-          texto leído y su origen, y no lo da por comprobado.
+          {t(
+            "AKP cierra el documento con una nota fija, en inglés: conserva el texto leído y su origen, y no lo da por comprobado.",
+          )}
         </p>
       )}
     </div>

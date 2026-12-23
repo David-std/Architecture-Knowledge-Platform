@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 /**
  * The knowledge base settings form: the text a person edits (`RagDraft`),
  * its conversion from and to the stored settings, and the ready-made
@@ -135,7 +136,7 @@ export function settingsFromDraft(
       (integer && !Number.isInteger(value))
     ) {
       errors[field] =
-        `Escribe un número ${integer ? "entero " : ""}entre ${min} y ${max}.`;
+        t`Escribe un número ${integer ? t("entero ") : ""}entre ${min} y ${max}.`;
       return undefined;
     }
     return value;
@@ -154,13 +155,15 @@ export function settingsFromDraft(
       .replace(/^sha256:/u, "");
     const dimensions = number("embeddingDimensions");
     if (!/^[a-z0-9][a-z0-9._:/-]{0,127}$/u.test(model))
-      errors.embeddingModel =
-        "Escribe el nombre del modelo, como bge-m3:latest.";
+      errors.embeddingModel = t(
+        "Escribe el nombre del modelo, como bge-m3:latest.",
+      );
     if (!/^[a-f0-9]{64}$/u.test(modelDigest))
-      errors.embeddingDigest =
-        "La huella tiene 64 caracteres: cifras y letras de la a a la f.";
+      errors.embeddingDigest = t(
+        "La huella tiene 64 caracteres: cifras y letras de la a a la f.",
+      );
     if (dimensions === undefined && !errors.embeddingDimensions)
-      errors.embeddingDimensions = "Indica el tamaño de los vectores.";
+      errors.embeddingDimensions = t("Indica el tamaño de los vectores.");
     settings.embedding = {
       providerKind: "OLLAMA_LOCAL",
       model,
@@ -281,19 +284,23 @@ const BALANCED: RagProfile["values"] = {
  * documents (docs/architecture/rag-capability-review.md) and would mislead
  * anyone else. A team measures its own with "Probar antes de guardar".
  */
-export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
+export const RAG_PROFILES: Record<ProfileId, RagProfile> = localized(() => ({
   balanced: {
-    label: "Equilibrado",
-    summary:
+    label: t("Equilibrado"),
+    summary: t(
       "Busca por palabras y por significado, y responde sin pasos añadidos. Es un buen comienzo para casi cualquier base.",
-    cost: "Trabajo normal por pregunta.",
+    ),
+    cost: t("Trabajo normal por pregunta."),
     values: BALANCED,
   },
   precision: {
-    label: "Máxima precisión",
-    summary:
+    label: t("Máxima precisión"),
+    summary: t(
       "Relee y ordena los primeros resultados, y entrega al redactor los cuatro primeros documentos por secciones. Conviene cuando la respuesta está repartida entre varios documentos.",
-    cost: "Tarda más y usa más texto del modelo. Sin tarjeta gráfica, la diferencia se nota mucho.",
+    ),
+    cost: t(
+      "Tarda más y usa más texto del modelo. Sin tarjeta gráfica, la diferencia se nota mucho.",
+    ),
     values: {
       ...BALANCED,
       rerank: "on",
@@ -302,10 +309,11 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
     },
   },
   fast: {
-    label: "Rápido",
-    summary:
+    label: t("Rápido"),
+    summary: t(
       "Menos trabajo por pregunta: solo busca variantes de la pregunta si la original no encuentra nada, el Lector lee dos pasajes y no se reintenta la respuesta. Puede perder respuestas escritas en otro idioma.",
-    cost: "El menor de los tres.",
+    ),
+    cost: t("El menor de los tres."),
     values: {
       ...BALANCED,
       queryTransform: "ON_WEAK_RETRIEVAL",
@@ -313,7 +321,7 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = {
       focusedRetry: "off",
     },
   },
-};
+}));
 export const PROFILE_IDS = Object.keys(RAG_PROFILES) as ProfileId[];
 
 export function applyProfile(draft: RagDraft, id: ProfileId): RagDraft {
@@ -470,10 +478,10 @@ export function dropped(
 export function movementLabel(movement: Movement): string {
   switch (movement.kind) {
     case "new":
-      return "Nuevo";
+      return t("Nuevo");
     case "same":
-      return "Igual";
+      return t("Igual");
     default:
-      return `${movement.kind === "up" ? "Sube" : "Baja"} ${movement.places} ${movement.places === 1 ? "puesto" : "puestos"}`;
+      return `${movement.kind === "up" ? t("Sube") : t("Baja")} ${movement.places} ${movement.places === 1 ? t("puesto") : t("puestos")}`;
   }
 }

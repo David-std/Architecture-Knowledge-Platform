@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useFormStatus } from "react-dom";
 import { usePreference } from "../../lib/preferences";
@@ -34,7 +35,7 @@ export function Searching({ busy }: { busy: string | null }) {
           className="searching-toggle"
           onClick={() => setMoving(!moving)}
         >
-          {moving ? "Detener el movimiento" : "Activar el movimiento"}
+          {moving ? t("Detener el movimiento") : t("Activar el movimiento")}
         </button>
       )}
     </div>
@@ -56,7 +57,7 @@ export function SearchScene({
   return (
     <>
       <Searching
-        busy={pending ? `Buscando${words ? ` «${words}»` : ""}…` : null}
+        busy={pending ? t`Buscando${words ? ` «${words}»` : ""}…` : null}
       />
       {pending ? null : children}
     </>

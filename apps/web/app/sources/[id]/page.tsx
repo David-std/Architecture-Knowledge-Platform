@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
@@ -111,13 +112,13 @@ interface SourceResponse {
 /** Where a unit sits in the original, in words. */
 function locatorLabel(locator: Record<string, unknown> | undefined): string {
   const parts = [
-    locator?.page ? `página ${String(locator.page)}` : null,
-    locator?.sheet ? `hoja ${String(locator.sheet)}` : null,
+    locator?.page ? t`página ${String(locator.page)}` : null,
+    locator?.sheet ? t`hoja ${String(locator.sheet)}` : null,
     locator?.timestamp_start !== undefined
-      ? `del segundo ${String(locator.timestamp_start)} al ${String(locator.timestamp_end ?? "?")}`
+      ? t`del segundo ${String(locator.timestamp_start)} al ${String(locator.timestamp_end ?? "?")}`
       : null,
   ].filter(Boolean);
-  return parts.join(", ") || "sin posición registrada";
+  return parts.join(", ") || t("sin posición registrada");
 }
 
 function scalarMetadata(
@@ -165,7 +166,7 @@ export default async function SourcePage({
         ? [
             {
               key: `clasificacion-${label.kind}`,
-              label: `Por qué parece «${documentTypeLabel(label.kind)}»`,
+              label: t`Por qué parece «${documentTypeLabel(label.kind)}»`,
               text: evidence.quote,
               page: evidence.page,
               boxes,
@@ -176,7 +177,7 @@ export default async function SourcePage({
     ...result.evidence.flatMap((row) => {
       const passage = locatorHighlight(
         `evidencia-${row.id}`,
-        "Evidencia citada",
+        t("Evidencia citada"),
         row.excerpt,
         row.locator,
       );
@@ -192,14 +193,21 @@ export default async function SourcePage({
   return (
     <main>
       <PageHeader
-        title={source.title || "Documento sin título"}
-        help="El original y lo que se leyó de él. No es conocimiento aprobado."
+        title={source.title || t("Documento sin título")}
+        help={t(
+          "El original y lo que se leyó de él. No es conocimiento aprobado.",
+        )}
         state={
           <>
             <Authority kind="source" />
             <Status tone={state.tone}>{state.label}</Status>
             <span>{mediaLabel(source.media_type)}</span>
-            {added ? <span>Añadida el {dateTimeLabel(added)}</span> : null}
+            {added ? (
+              <span>
+                {t("Añadida el ")}
+                {dateTimeLabel(added)}
+              </span>
+            ) : null}
           </>
         }
         actions={
@@ -208,7 +216,7 @@ export default async function SourcePage({
               className="button-primary"
               href={`/reviews/${encodeURIComponent(pending.id)}`}
             >
-              Revisar la propuesta
+              {t("Revisar la propuesta")}
             </Link>
           ) : null
         }
@@ -238,8 +246,10 @@ export default async function SourcePage({
 
         <Section
           id="source-uses"
-          title="Qué salió de esta fuente"
-          help="Las propuestas que se hicieron con ella y los documentos que se apoyan en ella."
+          title={t("Qué salió de esta fuente")}
+          help={t(
+            "Las propuestas que se hicieron con ella y los documentos que se apoyan en ella.",
+          )}
         >
           {result.reviews.length || result.descendants.length ? (
             <Rows>
@@ -248,12 +258,12 @@ export default async function SourcePage({
                   key={review.id}
                   title={
                     <Link href={`/reviews/${encodeURIComponent(review.id)}`}>
-                      Propuesta para incorporar esta fuente
+                      {t("Propuesta para incorporar esta fuente")}
                     </Link>
                   }
                   status={
                     review.status === "PENDING" ? (
-                      <Status tone="attention">Espera revisión</Status>
+                      <Status tone="attention">{t("Espera revisión")}</Status>
                     ) : (
                       <Status
                         tone={review.status === "APPROVED" ? "ok" : "quiet"}
@@ -264,16 +274,16 @@ export default async function SourcePage({
                   }
                   meta={[
                     dateText(review.created_at)
-                      ? `Creada el ${dateTimeLabel(review.created_at)}`
+                      ? t`Creada el ${dateTimeLabel(review.created_at)}`
                       : null,
                   ]}
                   detail={
                     <TechDetails
                       items={[
-                        ["Revisión", review.id],
-                        ["Versión de partida", review.base_commit],
-                        ["Versión propuesta", review.head_commit],
-                        ["Versión publicada", review.merged_commit],
+                        [t("Revisión"), review.id],
+                        [t("Versión de partida"), review.base_commit],
+                        [t("Versión propuesta"), review.head_commit],
+                        [t("Versión publicada"), review.merged_commit],
                       ]}
                     />
                   }
@@ -313,8 +323,8 @@ export default async function SourcePage({
                     detail={
                       <TechDetails
                         items={[
-                          ["Documento", document.id],
-                          ["Versión", document.current_revision],
+                          [t("Documento"), document.id],
+                          [t("Versión"), document.current_revision],
                         ]}
                       />
                     }
@@ -324,7 +334,7 @@ export default async function SourcePage({
             </Rows>
           ) : (
             <p className="muted">
-              Todavía no hay propuestas ni documentos que salgan de ella.
+              {t("Todavía no hay propuestas ni documentos que salgan de ella.")}
             </p>
           )}
         </Section>
@@ -332,8 +342,10 @@ export default async function SourcePage({
 
       <Section
         id="source-reading"
-        title="Cómo se leyó"
-        help="Detalles técnicos de la lectura automática y de los pasajes guardados para poder citarlos."
+        title={t("Cómo se leyó")}
+        help={t(
+          "Detalles técnicos de la lectura automática y de los pasajes guardados para poder citarlos.",
+        )}
       >
         {result.artifacts.length ? (
           result.artifacts.map((artifact) => (
@@ -342,28 +354,30 @@ export default async function SourcePage({
         ) : (
           <Notice role="status">
             <p>
-              Todavía no hay una lectura guardada de este documento. Su estado
-              está en <Link href="/jobs">Procesamiento</Link>.
+              {t(
+                "Todavía no hay una lectura guardada de este documento. Su estado está en ",
+              )}
+              <Link href="/jobs">{t("Procesamiento")}</Link>.
             </p>
           </Notice>
         )}
         <div className="row-detail">
           <EvidenceDetails evidence={result.evidence} />
           <TechDetails
-            summary="Datos del archivo"
+            summary={t("Datos del archivo")}
             items={[
-              ["Identificador", source.id],
-              ["Tipo de archivo", source.media_type],
+              [t("Identificador"), source.id],
+              [t("Tipo de archivo"), source.media_type],
               [
-                "Tamaño",
+                t("Tamaño"),
                 `${formatBytes(source.byte_size)} (${source.byte_size} bytes)`,
               ],
-              ["Huella SHA-256", source.sha256],
-              ["Estado", source.status],
+              [t("Huella SHA-256"), source.sha256],
+              [t("Estado"), source.status],
             ]}
           >
             <RawData
-              name="Datos añadidos al subirla"
+              name={t("Datos añadidos al subirla")}
               file="fuente.json"
               value={JSON.stringify(source.metadata ?? {}, null, 2)}
             />
@@ -380,11 +394,11 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
   const figures = document.figures ?? [];
   const found = (
     [
-      [document.headings, "título", "títulos"],
-      [document.paragraphs, "párrafo", "párrafos"],
-      [tables, "tabla", "tablas"],
-      [figures, "figura", "figuras"],
-      [document.equations, "ecuación", "ecuaciones"],
+      [document.headings, t("título"), t("títulos")],
+      [document.paragraphs, t("párrafo"), t("párrafos")],
+      [tables, t("tabla"), t("tablas")],
+      [figures, t("figura"), t("figuras")],
+      [document.equations, t("ecuación"), t("ecuaciones")],
     ] as const
   ).flatMap(([items, one, many]) =>
     items?.length ? [`${items.length} ${items.length === 1 ? one : many}`] : [],
@@ -392,20 +406,25 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
   return (
     <article className="section-body">
       <h3>
-        Leído con {artifact.extractor} {artifact.extractor_version}
+        {t("Leído con ")}
+        {artifact.extractor} {artifact.extractor_version}
       </h3>
       <p className="muted">
         {found.length
-          ? `Se encontraron ${found.join(", ")}.`
-          : "No se encontró contenido legible."}
+          ? t`Se encontraron ${found.join(", ")}.`
+          : t("No se encontró contenido legible.")}
       </p>
       {tables.length ? (
         <details>
-          <summary>Tablas leídas ({tables.length})</summary>
+          <summary>
+            {t("Tablas leídas (")}
+            {tables.length})
+          </summary>
           {tables.slice(0, 4).map((table, tableIndex) => (
             <div key={table.id ?? tableIndex}>
               <p className="muted">
-                Tabla {tableIndex + 1}, {locatorLabel(table.locator)}
+                {t("Tabla ")}
+                {tableIndex + 1}, {locatorLabel(table.locator)}
               </p>
               <table>
                 {table.headers?.length ? (
@@ -432,23 +451,27 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
           {tables.length > 4 ||
           tables.some((table) => (table.rows ?? []).length > 10) ? (
             <p className="muted">
-              Se muestran las primeras 4 tablas y 10 filas de cada una. El resto
-              está en los datos completos de la lectura.
+              {t(
+                "Se muestran las primeras 4 tablas y 10 filas de cada una. El resto está en los datos completos de la lectura.",
+              )}
             </p>
           ) : null}
         </details>
       ) : null}
       {figures.length ? (
         <details>
-          <summary>Figuras encontradas ({figures.length})</summary>
+          <summary>
+            {t("Figuras encontradas (")}
+            {figures.length})
+          </summary>
           <Rows>
             {figures.slice(0, 6).map((figure, index) => {
               const metadata = scalarMetadata(figure.metadata);
               return (
                 <Row
                   key={figure.id ?? index}
-                  title={`Figura ${index + 1}`}
-                  summary={figure.text || "Sin texto ni pie de figura."}
+                  title={t`Figura ${index + 1}`}
+                  summary={figure.text || t("Sin texto ni pie de figura.")}
                   meta={[locatorLabel(figure.locator)]}
                   detail={<TechDetails items={metadata} />}
                 />
@@ -457,25 +480,28 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
           </Rows>
           {figures.length > 6 ? (
             <p className="muted">
-              Se muestran 6 de {figures.length} figuras. El resto está en los
-              datos completos de la lectura.
+              {t("Se muestran 6 de ")}
+              {figures.length}
+              {t(
+                " figuras. El resto está en los datos completos de la lectura.",
+              )}
             </p>
           ) : null}
         </details>
       ) : null}
       <TechDetails
-        summary="Lectura completa"
+        summary={t("Lectura completa")}
         items={[
-          ["Lectura", artifact.id],
-          ["Calidad declarada", artifact.quality],
-          ["Clase", artifact.kind],
-          ["Avisos", document.warnings?.join(", ")],
-          ["Huella del original", artifact.source_hash],
-          ["Huella del contenido", artifact.structured_content_hash],
+          [t("Lectura"), artifact.id],
+          [t("Calidad declarada"), artifact.quality],
+          [t("Clase"), artifact.kind],
+          [t("Avisos"), document.warnings?.join(", ")],
+          [t("Huella del original"), artifact.source_hash],
+          [t("Huella del contenido"), artifact.structured_content_hash],
         ]}
       >
         <RawData
-          name="Lectura completa"
+          name={t("Lectura completa")}
           file="lectura.json"
           value={JSON.stringify(artifact, null, 2)}
         />
@@ -487,10 +513,12 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
 function EvidenceDetails({ evidence }: { evidence: EvidenceRow[] }) {
   if (!evidence.length)
     return (
-      <p className="muted">Todavía no hay pasajes guardados para citar.</p>
+      <p className="muted">
+        {t("Todavía no hay pasajes guardados para citar.")}
+      </p>
     );
   return (
-    <TechDetails summary={`Pasajes guardados para citar (${evidence.length})`}>
+    <TechDetails summary={t`Pasajes guardados para citar (${evidence.length})`}>
       <Rows>
         {evidence.map((row) => (
           <Row
@@ -500,9 +528,9 @@ function EvidenceDetails({ evidence }: { evidence: EvidenceRow[] }) {
             detail={
               <TechDetails
                 items={[
-                  ["Evidencia", row.id],
-                  ["Estado de revisión", row.review_status],
-                  ["Huella del pasaje", row.content_hash],
+                  [t("Evidencia"), row.id],
+                  [t("Estado de revisión"), row.review_status],
+                  [t("Huella del pasaje"), row.content_hash],
                 ]}
               />
             }

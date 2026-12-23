@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 import { waitsForPerson } from "./job-state";
 import { dateText } from "./knowledge-words";
 
@@ -48,46 +49,54 @@ export function nextRetry(job: JobTimes): string | null {
 /** What happens now and what the person can do. */
 export function jobNextStep(state: string, cancelled = false): string {
   if (cancelled || state === "CANCELLED")
-    return "Se canceló y no seguirá. Si aún hace falta, vuelve a añadir el documento.";
+    return t(
+      "Se canceló y no seguirá. Si aún hace falta, vuelve a añadir el documento.",
+    );
   if (waitsForPerson(state))
-    return "El documento ya se leyó y hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.";
+    return t(
+      "El documento ya se leyó y hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.",
+    );
   if (state === "FAILED")
-    return "Se agotaron los intentos. Corrige la causa y vuelve a añadir el documento, o pide a quien administra el servidor que lo reintente.";
+    return t(
+      "Se agotaron los intentos. Corrige la causa y vuelve a añadir el documento, o pide a quien administra el servidor que lo reintente.",
+    );
   if (state === "QUARANTINED")
-    return "Se apartó y no se usará. Pide a quien administra el servidor que lo compruebe.";
+    return t(
+      "Se apartó y no se usará. Pide a quien administra el servidor que lo compruebe.",
+    );
   if (state === "NO_MATERIAL")
-    return "No había nada nuevo que proponer. No tienes que hacer nada.";
+    return t("No había nada nuevo que proponer. No tienes que hacer nada.");
   if (["INDEXED", "EVALUATED", "COMPLETED"].includes(state))
-    return "Terminó. No tienes que hacer nada.";
-  return "Avanza solo. No tienes que hacer nada.";
+    return t("Terminó. No tienes que hacer nada.");
+  return t("Avanza solo. No tienes que hacer nada.");
 }
 
-const EVENTS: Readonly<Record<string, string>> = {
-  SUBMITTED: "Se recibió el documento",
-  PROVIDER_TASK_STARTED: "Empezó la lectura del contenido",
-  PROVIDER_TASK_SUCCEEDED: "Se leyó el contenido",
-  PROVIDER_TASK_FAILED: "No se pudo leer el contenido",
-  VISUAL_PAGES_FAILED: "No se pudieron preparar las imágenes de página",
-};
-const REACHED: Readonly<Record<string, string>> = {
-  HASHED: "Se calculó la huella del archivo",
-  STORED: "Se guardó el original",
-  NORMALIZING: "Pasó a leer el documento",
-  ANALYZING: "Pasó a analizar el contenido",
-  PLANNED: "Se preparó un plan de cambios",
-  DRAFTED: "Se redactó la propuesta",
-  VALIDATING: "Se comprobó la propuesta",
-  REVIEW_REQUIRED: "La propuesta quedó lista para revisar",
-  AUTO_APPROVED: "La política aprobó la propuesta",
-  MERGED: "Se publicó",
-  INDEXED: "Ya se puede buscar",
-  EVALUATED: "Se evaluó el resultado",
-  COMPLETED: "Terminó",
-  NO_MATERIAL: "No había contenido nuevo",
-  CANCELLED: "Se canceló",
-  FAILED: "Se agotaron los intentos",
-  QUARANTINED: "Se apartó por seguridad",
-};
+const EVENTS: Readonly<Record<string, string>> = localized(() => ({
+  SUBMITTED: t("Se recibió el documento"),
+  PROVIDER_TASK_STARTED: t("Empezó la lectura del contenido"),
+  PROVIDER_TASK_SUCCEEDED: t("Se leyó el contenido"),
+  PROVIDER_TASK_FAILED: t("No se pudo leer el contenido"),
+  VISUAL_PAGES_FAILED: t("No se pudieron preparar las imágenes de página"),
+}));
+const REACHED: Readonly<Record<string, string>> = localized(() => ({
+  HASHED: t("Se calculó la huella del archivo"),
+  STORED: t("Se guardó el original"),
+  NORMALIZING: t("Pasó a leer el documento"),
+  ANALYZING: t("Pasó a analizar el contenido"),
+  PLANNED: t("Se preparó un plan de cambios"),
+  DRAFTED: t("Se redactó la propuesta"),
+  VALIDATING: t("Se comprobó la propuesta"),
+  REVIEW_REQUIRED: t("La propuesta quedó lista para revisar"),
+  AUTO_APPROVED: t("La política aprobó la propuesta"),
+  MERGED: t("Se publicó"),
+  INDEXED: t("Ya se puede buscar"),
+  EVALUATED: t("Se evaluó el resultado"),
+  COMPLETED: t("Terminó"),
+  NO_MATERIAL: t("No había contenido nuevo"),
+  CANCELLED: t("Se canceló"),
+  FAILED: t("Se agotaron los intentos"),
+  QUARANTINED: t("Se apartó por seguridad"),
+}));
 
 /** One step of the job's history in words; an unknown one keeps its code. */
 export function jobEventLabel(eventType: string, state: string): string {

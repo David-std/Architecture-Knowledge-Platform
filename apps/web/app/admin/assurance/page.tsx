@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
@@ -67,12 +68,14 @@ type AssuranceFinding = {
   resolved_at?: string | null;
 };
 
-const STATUS_LABELS: Record<AssuranceFinding["status"], string> = {
-  OPEN: "Abierto",
-  ACKNOWLEDGED: "Visto",
-  RESOLVED: "Resuelto",
-  FALSE_POSITIVE: "Falso positivo",
-};
+const STATUS_LABELS: Record<AssuranceFinding["status"], string> = localized(
+  () => ({
+    OPEN: t("Abierto"),
+    ACKNOWLEDGED: t("Visto"),
+    RESOLVED: t("Resuelto"),
+    FALSE_POSITIVE: t("Falso positivo"),
+  }),
+);
 
 const FINDING_STATUSES = Object.keys(STATUS_LABELS) as Array<
   AssuranceFinding["status"]
@@ -90,20 +93,22 @@ const FINDING_TONE: Readonly<Record<string, Tone>> = {
   HIGH: "attention",
 };
 
-const RUN_STATUS: Readonly<Record<string, [string, Tone]>> = {
-  PENDING: ["En cola", "quiet"],
-  RUNNING: ["En curso", "quiet"],
-  COMPLETED: ["Terminada", "ok"],
-  FAILED: ["Falló", "critical"],
-  CANCELLED: ["Cancelada", "quiet"],
-};
+const RUN_STATUS: Readonly<Record<string, [string, Tone]>> = localized(() => ({
+  PENDING: [t("En cola"), "quiet"],
+  RUNNING: [t("En curso"), "quiet"],
+  COMPLETED: [t("Terminada"), "ok"],
+  FAILED: [t("Falló"), "critical"],
+  CANCELLED: [t("Cancelada"), "quiet"],
+}));
 
 const OPEN_STATES = ["OPEN", "ACKNOWLEDGED"];
 
 const RUNS_SHOWN = 3;
 
-const DESCRIPTION =
-  "Comprobaciones automáticas que buscan problemas en el conocimiento. Solo avisan: no cambian lo aprobado.";
+const DESCRIPTION = () =>
+  t(
+    "Comprobaciones automáticas que buscan problemas en el conocimiento. Solo avisan: no cambian lo aprobado.",
+  );
 
 /** The document a finding is about, when the detector recorded its path. */
 const subjectPath = (finding: AssuranceFinding): string | null =>
@@ -130,8 +135,8 @@ export default async function AssurancePage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Controles de calidad" help={DESCRIPTION} />
-        <Empty>{NO_BASES}</Empty>
+        <PageHeader title={t("Controles de calidad")} help={DESCRIPTION()} />
+        <Empty>{NO_BASES()}</Empty>
       </main>
     );
   }
@@ -230,12 +235,12 @@ export default async function AssurancePage({
   const groups = [
     {
       id: "findings-open",
-      title: "Por resolver",
+      title: t("Por resolver"),
       items: findings.filter((finding) => OPEN_STATES.includes(finding.status)),
     },
     {
       id: "findings-closed",
-      title: "Cerrados",
+      title: t("Cerrados"),
       items: findings.filter(
         (finding) => !OPEN_STATES.includes(finding.status),
       ),
@@ -261,8 +266,8 @@ export default async function AssurancePage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Controles de calidad"
-        help={DESCRIPTION}
+        title={t("Controles de calidad")}
+        help={DESCRIPTION()}
         state={
           <>
             <BaseSwitcher
@@ -273,13 +278,14 @@ export default async function AssurancePage({
             {filtered ? null : (
               <Status tone={urgent ? "attention" : "ok"}>
                 {urgent
-                  ? `${urgent} ${urgent === 1 ? "abierto de gravedad alta o crítica" : "abiertos de gravedad alta o crítica"}`
-                  : "Nada grave abierto"}
+                  ? `${urgent} ${urgent === 1 ? t("abierto de gravedad alta o crítica") : t("abiertos de gravedad alta o crítica")}`
+                  : t("Nada grave abierto")}
               </Status>
             )}
             {runs[0] ? (
               <span>
-                Última comprobación el {dateTimeLabel(runs[0].created_at)}
+                {t("Última comprobación el ")}
+                {dateTimeLabel(runs[0].created_at)}
               </span>
             ) : null}
           </>
@@ -295,7 +301,7 @@ export default async function AssurancePage({
                 value={`web-assurance-${randomUUID()}`}
               />
               <button type="submit" className="button-primary">
-                Comprobar ahora
+                {t("Comprobar ahora")}
               </button>
             </form>
           ) : null
@@ -304,17 +310,19 @@ export default async function AssurancePage({
 
       <div
         className={query.ver && shown ? "split is-reading" : "split"}
-        aria-label="Hallazgos"
+        aria-label={t("Hallazgos")}
         role="group"
       >
         <div className="split-list">
           <details className="tech pick-filter" open={filtered}>
-            <summary>{filtered ? "Filtros aplicados" : "Filtrar"}</summary>
+            <summary>
+              {filtered ? t("Filtros aplicados") : t("Filtrar")}
+            </summary>
             <form method="get" className="filter-grid">
               <input type="hidden" name="vaultId" value={selected.id} />
-              <Field label="Estado">
+              <Field label={t("Estado")}>
                 <select name="status" defaultValue={query.status ?? ""}>
-                  <option value="">Todos</option>
+                  <option value="">{t("Todos")}</option>
                   {FINDING_STATUSES.map((status) => (
                     <option key={status} value={status}>
                       {STATUS_LABELS[status]}
@@ -322,9 +330,9 @@ export default async function AssurancePage({
                   ))}
                 </select>
               </Field>
-              <Field label="Gravedad">
+              <Field label={t("Gravedad")}>
                 <select name="severity" defaultValue={query.severity ?? ""}>
-                  <option value="">Todas</option>
+                  <option value="">{t("Todas")}</option>
                   {["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].map(
                     (severity) => (
                       <option key={severity} value={severity}>
@@ -334,9 +342,9 @@ export default async function AssurancePage({
                   )}
                 </select>
               </Field>
-              <Field label="Comprobación">
+              <Field label={t("Comprobación")}>
                 <select name="detector" defaultValue={query.detector ?? ""}>
-                  <option value="">Todas</option>
+                  <option value="">{t("Todas")}</option>
                   {capabilities.implementedDetectors.map((detector) => (
                     <option key={detector} value={detector}>
                       {wording(DETECTOR_LABELS, detector)}
@@ -344,9 +352,9 @@ export default async function AssurancePage({
                   ))}
                 </select>
               </Field>
-              <Field label="Tema">
+              <Field label={t("Tema")}>
                 <select name="category" defaultValue={query.category ?? ""}>
-                  <option value="">Todos</option>
+                  <option value="">{t("Todos")}</option>
                   {categories.map((category) => (
                     <option key={category} value={category}>
                       {wording(CATEGORY_LABELS, category)}
@@ -354,10 +362,10 @@ export default async function AssurancePage({
                   ))}
                 </select>
               </Field>
-              <button type="submit">Aplicar</button>
+              <button type="submit">{t("Aplicar")}</button>
               {filtered ? (
                 <Link href={`/admin/assurance?vaultId=${selected.id}`}>
-                  Quitar filtros
+                  {t("Quitar filtros")}
                 </Link>
               ) : null}
             </form>
@@ -393,10 +401,12 @@ export default async function AssurancePage({
           {findings.length ? null : (
             <Empty>
               {filtered
-                ? "Ningún hallazgo cumple esos filtros."
+                ? t("Ningún hallazgo cumple esos filtros.")
                 : runs.length
-                  ? "Las comprobaciones no han encontrado problemas."
-                  : "Todavía no se ha comprobado esta base. Pulsa «Comprobar ahora»."}
+                  ? t("Las comprobaciones no han encontrado problemas.")
+                  : t(
+                      "Todavía no se ha comprobado esta base. Pulsa «Comprobar ahora».",
+                    )}
             </Empty>
           )}
         </div>
@@ -412,49 +422,53 @@ export default async function AssurancePage({
         ) : null}
       </div>
 
-      <Section id="assurance-runs" title="Comprobaciones realizadas">
+      <Section id="assurance-runs" title={t("Comprobaciones realizadas")}>
         {runs.length ? (
           <RunTable runs={runs.slice(0, RUNS_SHOWN)} />
         ) : (
-          <Empty>Todavía no se ha hecho ninguna en esta base.</Empty>
+          <Empty>{t("Todavía no se ha hecho ninguna en esta base.")}</Empty>
         )}
         {runs.length > RUNS_SHOWN ? (
           <details className="tech">
-            <summary>Ver {runs.length - RUNS_SHOWN} anteriores</summary>
+            <summary>
+              {t("Ver ")}
+              {runs.length - RUNS_SHOWN}
+              {t(" anteriores")}
+            </summary>
             <RunTable runs={runs.slice(RUNS_SHOWN)} />
           </details>
         ) : null}
         <div className="page-reference">
           <TechDetails
-            summary="Cómo se tratan los hallazgos"
+            summary={t("Cómo se tratan los hallazgos")}
             items={[
-              ["Autoridad", capabilities.findingAuthority],
-              ["Contenido externo", capabilities.externalContentTrust],
-              ["Clave de la base", selected.vault_key],
+              [t("Autoridad"), capabilities.findingAuthority],
+              [t("Contenido externo"), capabilities.externalContentTrust],
+              [t("Clave de la base"), selected.vault_key],
             ]}
           />
           {runs.length ? (
-            <TechDetails summary="Identificadores de las comprobaciones">
+            <TechDetails summary={t("Identificadores de las comprobaciones")}>
               <table className="stack-table">
                 <thead>
                   <tr>
-                    <th>Ejecución</th>
-                    <th>Origen y estado</th>
-                    <th>Qué se comprobó</th>
+                    <th>{t("Ejecución")}</th>
+                    <th>{t("Origen y estado")}</th>
+                    <th>{t("Qué se comprobó")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {runs.map((run) => (
                     <tr key={run.id}>
-                      <td data-label="Ejecución">
+                      <td data-label={t("Ejecución")}>
                         <code>{run.id}</code>
                       </td>
-                      <td data-label="Origen y estado">
+                      <td data-label={t("Origen y estado")}>
                         <code>
                           {run.trigger} {run.status}
                         </code>
                       </td>
-                      <td data-label="Qué se comprobó">
+                      <td data-label={t("Qué se comprobó")}>
                         <code>{run.detectors.join(", ")}</code>
                       </td>
                     </tr>
@@ -492,7 +506,7 @@ function FindingView({
   return (
     <section className="split-view" aria-labelledby="finding-title">
       <Link className="split-back" href={back}>
-        Volver a la lista
+        {t("Volver a la lista")}
       </Link>
       <div className="split-view-head">
         <div>
@@ -502,13 +516,13 @@ function FindingView({
       </div>
       <dl className="split-facts">
         <div>
-          <dt>Estado</dt>
+          <dt>{t("Estado")}</dt>
           <dd>
             <strong>{STATUS_LABELS[finding.status] ?? finding.status}</strong>
           </dd>
         </div>
         <div>
-          <dt>Gravedad</dt>
+          <dt>{t("Gravedad")}</dt>
           <dd>
             <Status tone={FINDING_TONE[finding.severity] ?? "quiet"}>
               {codeLabel(finding.severity)}
@@ -516,12 +530,12 @@ function FindingView({
           </dd>
         </div>
         <div>
-          <dt>Detectado por última vez</dt>
+          <dt>{t("Detectado por última vez")}</dt>
           <dd>{dateTimeLabel(finding.last_seen_at)}</dd>
         </div>
         {path ? (
           <div>
-            <dt>Documento</dt>
+            <dt>{t("Documento")}</dt>
             <dd>
               <code>{path}</code>
             </dd>
@@ -530,7 +544,7 @@ function FindingView({
       </dl>
       {next ? (
         <>
-          <h3>Qué hacer</h3>
+          <h3>{t("Qué hacer")}</h3>
           <p className="finding-next">{next}</p>
           {canCurate &&
           action?.button &&
@@ -544,11 +558,13 @@ function FindingView({
                   name="action"
                   value={finding.proposed_action ?? ""}
                 />
-                <Field label="Motivo de la solicitud" className="is-wide">
+                <Field label={t("Motivo de la solicitud")} className="is-wide">
                   <input name="reason" maxLength={2000} />
                 </Field>
-                <button type="submit">Dejar constancia</button>
-                <p className="muted">Queda anotado para que alguien lo haga.</p>
+                <button type="submit">{t("Dejar constancia")}</button>
+                <p className="muted">
+                  {t("Queda anotado para que alguien lo haga.")}
+                </p>
               </form>
             </details>
           ) : null}
@@ -556,15 +572,15 @@ function FindingView({
       ) : null}
       {canCurate ? (
         <>
-          <h3>Gestionar</h3>
+          <h3>{t("Gestionar")}</h3>
           <form action={update} className="form-line">
             <input type="hidden" name="findingId" value={finding.id} />
-            <Field label="Estado">
+            <Field label={t("Estado")}>
               <select
                 key={`${finding.id}:${finding.status}`}
                 name="status"
                 defaultValue={finding.status}
-                aria-label="Estado del hallazgo"
+                aria-label={t("Estado del hallazgo")}
               >
                 {FINDING_STATUSES.map((status) => (
                   <option key={status} value={status}>
@@ -573,32 +589,35 @@ function FindingView({
                 ))}
               </select>
             </Field>
-            <Field label="Motivo" optional className="is-wide">
+            <Field label={t("Motivo")} optional className="is-wide">
               <input
                 name="reason"
-                aria-label="Motivo del cambio de estado (opcional)"
+                aria-label={t("Motivo del cambio de estado (opcional)")}
                 maxLength={2000}
               />
             </Field>
-            <button type="submit">Guardar estado</button>
+            <button type="submit">{t("Guardar estado")}</button>
           </form>
         </>
       ) : null}
       <TechDetails
         items={[
-          ["Código", finding.code],
-          ["Mensaje original", finding.summary],
-          ["Comprobación", `${finding.detector} ${finding.detector_version}`],
-          ["Tema", finding.category],
-          ["Acción propuesta", finding.proposed_action],
-          ["Hallazgo", finding.id],
-          ["Ejecución", finding.run_id],
-          ["Afecta a", finding.target_ids.join(", ")],
-          ["Evidencias", finding.evidence_ids.join(", ")],
-          ["Conjuntos de apoyo", finding.support_set_ids.join(", ")],
-          ["Primera vez", dateTimeLabel(finding.first_seen_at)],
+          [t("Código"), finding.code],
+          [t("Mensaje original"), finding.summary],
           [
-            "Resuelto el",
+            t("Comprobación"),
+            `${finding.detector} ${finding.detector_version}`,
+          ],
+          [t("Tema"), finding.category],
+          [t("Acción propuesta"), finding.proposed_action],
+          [t("Hallazgo"), finding.id],
+          [t("Ejecución"), finding.run_id],
+          [t("Afecta a"), finding.target_ids.join(", ")],
+          [t("Evidencias"), finding.evidence_ids.join(", ")],
+          [t("Conjuntos de apoyo"), finding.support_set_ids.join(", ")],
+          [t("Primera vez"), dateTimeLabel(finding.first_seen_at)],
+          [
+            t("Resuelto el"),
             finding.resolved_at ? dateTimeLabel(finding.resolved_at) : null,
           ],
         ]}
@@ -612,10 +631,10 @@ function RunTable({ runs }: { runs: AssuranceRun[] }) {
     <table className="data">
       <thead>
         <tr>
-          <th>Cuándo</th>
-          <th>Por qué</th>
-          <th>Estado</th>
-          <th className="is-number">Comprobaciones</th>
+          <th>{t("Cuándo")}</th>
+          <th>{t("Por qué")}</th>
+          <th>{t("Estado")}</th>
+          <th className="is-number">{t("Comprobaciones")}</th>
         </tr>
       </thead>
       {runs.map((run) => {
@@ -630,15 +649,20 @@ function RunTable({ runs }: { runs: AssuranceRun[] }) {
         return (
           <tbody key={run.id} className="item">
             <tr>
-              <td data-label="Cuándo">{dateTimeLabel(run.created_at)}</td>
-              <td data-label="Por qué">{wording(RUN_TRIGGER, run.trigger)}</td>
-              <td data-label="Estado">
+              <td data-label={t("Cuándo")}>{dateTimeLabel(run.created_at)}</td>
+              <td data-label={t("Por qué")}>
+                {wording(RUN_TRIGGER, run.trigger)}
+              </td>
+              <td data-label={t("Estado")}>
                 <Status tone={tone}>{label}</Status>
                 {run.attempts > 1 ? (
                   <>
                     <br />
                     <small>
-                      Intento {run.attempts} de {run.max_attempts}
+                      {t("Intento ")}
+                      {run.attempts}
+                      {t(" de ")}
+                      {run.max_attempts}
                     </small>
                   </>
                 ) : null}
@@ -646,12 +670,13 @@ function RunTable({ runs }: { runs: AssuranceRun[] }) {
                   <>
                     <br />
                     <small>
-                      Próximo intento el {dateTimeLabel(run.next_attempt_at)}
+                      {t("Próximo intento el ")}
+                      {dateTimeLabel(run.next_attempt_at)}
                     </small>
                   </>
                 ) : null}
               </td>
-              <td data-label="Cuántas" className="is-number">
+              <td data-label={t("Cuántas")} className="is-number">
                 {run.detectors.length}
               </td>
             </tr>

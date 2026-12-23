@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 import type { Tone } from "../app/components/ui";
 import { codeLabel } from "./labels";
 
@@ -16,50 +17,50 @@ function known<T>(table: Readonly<Record<string, T>>, code: string): T | null {
 const word =
   (table: Readonly<Record<string, string>>) =>
   (code: string | null | undefined): string =>
-    code ? (known(table, code) ?? codeLabel(code)) : "Sin indicar";
+    code ? (known(table, code) ?? codeLabel(code)) : t("Sin indicar");
 
-const DECISION: Readonly<Record<string, StateText>> = {
+const DECISION: Readonly<Record<string, StateText>> = localized(() => ({
   DRAFT: {
-    label: "En preparación",
+    label: t("En preparación"),
     tone: "attention",
-    meaning: "Se están reuniendo alternativas y opiniones.",
+    meaning: t("Se están reuniendo alternativas y opiniones."),
   },
   CONSULTATION: {
-    label: "En consulta",
+    label: t("En consulta"),
     tone: "attention",
-    meaning: "Se recogen alternativas, opiniones y objeciones.",
+    meaning: t("Se recogen alternativas, opiniones y objeciones."),
   },
   READY_FOR_REVIEW: {
-    label: "Alternativa elegida",
+    label: t("Alternativa elegida"),
     tone: "attention",
-    meaning: "Falta guardarla como evidencia y enviarla a revisión.",
+    meaning: t("Falta guardarla como evidencia y enviarla a revisión."),
   },
   PENDING_REVIEW: {
-    label: "En revisión",
+    label: t("En revisión"),
     tone: "attention",
-    meaning: "Una persona tiene que aprobar la propuesta para publicarla.",
+    meaning: t("Una persona tiene que aprobar la propuesta para publicarla."),
   },
   APPROVED: {
-    label: "Aprobada",
+    label: t("Aprobada"),
     tone: "ok",
-    meaning: "Está publicada como conocimiento aprobado.",
+    meaning: t("Está publicada como conocimiento aprobado."),
   },
   REJECTED: {
-    label: "Rechazada",
+    label: t("Rechazada"),
     tone: "critical",
-    meaning: "La revisión no la aprobó y no se publicó.",
+    meaning: t("La revisión no la aprobó y no se publicó."),
   },
   SUPERSEDED: {
-    label: "Sustituida",
+    label: t("Sustituida"),
     tone: "quiet",
-    meaning: "Otra decisión ocupa su lugar.",
+    meaning: t("Otra decisión ocupa su lugar."),
   },
   WITHDRAWN: {
-    label: "Retirada",
+    label: t("Retirada"),
     tone: "quiet",
-    meaning: "Se retiró sin publicarse.",
+    meaning: t("Se retiró sin publicarse."),
   },
-};
+}));
 
 export function decisionState(status: string): StateText {
   return (
@@ -71,24 +72,28 @@ export function decisionState(status: string): StateText {
   );
 }
 
-const SESSION: Readonly<Record<string, StateText>> = {
-  OPEN: { label: "Abierta", tone: "ok", meaning: "El trabajo sigue en curso." },
+const SESSION: Readonly<Record<string, StateText>> = localized(() => ({
+  OPEN: {
+    label: t("Abierta"),
+    tone: "ok",
+    meaning: t("El trabajo sigue en curso."),
+  },
   BLOCKED: {
-    label: "Bloqueada",
+    label: t("Bloqueada"),
     tone: "attention",
-    meaning: "El trabajo no puede avanzar por ahora.",
+    meaning: t("El trabajo no puede avanzar por ahora."),
   },
   COMPLETED: {
-    label: "Terminada",
+    label: t("Terminada"),
     tone: "quiet",
-    meaning: "El trabajo se dio por terminado.",
+    meaning: t("El trabajo se dio por terminado."),
   },
   ABANDONED: {
-    label: "Abandonada",
+    label: t("Abandonada"),
     tone: "quiet",
-    meaning: "El trabajo se dejó sin terminar.",
+    meaning: t("El trabajo se dejó sin terminar."),
   },
-};
+}));
 
 export function sessionState(status: string): StateText {
   return (
@@ -100,24 +105,25 @@ export function sessionState(status: string): StateText {
   );
 }
 
-const CONTEXT: Readonly<Record<string, StateText>> = {
+const CONTEXT: Readonly<Record<string, StateText>> = localized(() => ({
   CURRENT: {
-    label: "Al día",
+    label: t("Al día"),
     tone: "ok",
-    meaning: "El conocimiento no ha cambiado desde que empezó la sesión.",
+    meaning: t("El conocimiento no ha cambiado desde que empezó la sesión."),
   },
   CHANGED: {
-    label: "Ha cambiado",
+    label: t("Ha cambiado"),
     tone: "attention",
-    meaning:
+    meaning: t(
       "Mientras siga así, AKP rechaza los cambios en la sesión: reservar, registrar, traspasar o decidir.",
+    ),
   },
   LEGACY_UNPINNED: {
-    label: "Sin versión fijada",
+    label: t("Sin versión fijada"),
     tone: "attention",
-    meaning: "No consta con qué versión del conocimiento empezó la sesión.",
+    meaning: t("No consta con qué versión del conocimiento empezó la sesión."),
   },
-};
+}));
 
 export function contextState(status: string): StateText {
   return (
@@ -130,178 +136,204 @@ export function contextState(status: string): StateText {
 }
 
 /** What part of the knowledge changed since the session began. */
-export const dimensionLabel = word({
-  knowledgeGit: "documentos aprobados",
-  corpus: "contenido de la base",
-  lexical: "búsqueda por palabras",
-  vector: "búsqueda por significado",
-  graph: "relaciones",
-  contextPack: "contexto preparado para agentes",
-  retrievalConfiguration: "configuración de la búsqueda",
-  profile: "perfil de conocimiento",
-  policy: "políticas",
-});
+export const dimensionLabel = localized(() =>
+  word({
+    knowledgeGit: t("documentos aprobados"),
+    corpus: t("contenido de la base"),
+    lexical: t("búsqueda por palabras"),
+    vector: t("búsqueda por significado"),
+    graph: t("relaciones"),
+    contextPack: t("contexto preparado para agentes"),
+    retrievalConfiguration: t("configuración de la búsqueda"),
+    profile: t("perfil de conocimiento"),
+    policy: t("políticas"),
+  }),
+);
 
-export const alternativeLabel = word({
-  SUGGESTED: "Sin valorar",
-  CONSIDERED: "Considerada",
-  REJECTED: "Descartada",
-});
+export const alternativeLabel = localized(() =>
+  word({
+    SUGGESTED: t("Sin valorar"),
+    CONSIDERED: t("Considerada"),
+    REJECTED: t("Descartada"),
+  }),
+);
 
-export const objectionLabel = word({
-  OPEN: "Abierta",
-  RESOLVED: "Resuelta",
-  WITHDRAWN: "Retirada",
-});
+export const objectionLabel = localized(() =>
+  word({
+    OPEN: t("Abierta"),
+    RESOLVED: t("Resuelta"),
+    WITHDRAWN: t("Retirada"),
+  }),
+);
 
-export const consultationLabel = word({
-  REQUESTED: "Sin responder",
-  RESPONDED: "Respondida",
-  DECLINED: "Declinada",
-});
+export const consultationLabel = localized(() =>
+  word({
+    REQUESTED: t("Sin responder"),
+    RESPONDED: t("Respondida"),
+    DECLINED: t("Declinada"),
+  }),
+);
 
-export const positionLabel = word({
-  SUPPORT: "A favor",
-  OPPOSE: "En contra",
-  NEUTRAL: "Neutral",
-});
+export const positionLabel = localized(() =>
+  word({
+    SUPPORT: t("A favor"),
+    OPPOSE: t("En contra"),
+    NEUTRAL: t("Neutral"),
+  }),
+);
 
-export const eventLabel = word({
-  WORK_CONTEXT_UPDATED: "Estado de la sesión actualizado",
-  PARTICIPANT_JOINED: "Alguien se unió",
-  PARTICIPANT_LEFT: "Alguien salió",
-  CLAIM_HEARTBEAT: "Reserva renovada",
-  HANDOFF_IMPORTED: "Traspaso recibido de otra sesión",
-  DECISION_CANDIDATE: "Decisión guardada",
-  NOTE: "Nota",
-});
+export const eventLabel = localized(() =>
+  word({
+    WORK_CONTEXT_UPDATED: t("Estado de la sesión actualizado"),
+    PARTICIPANT_JOINED: t("Alguien se unió"),
+    PARTICIPANT_LEFT: t("Alguien salió"),
+    CLAIM_HEARTBEAT: t("Reserva renovada"),
+    HANDOFF_IMPORTED: t("Traspaso recibido de otra sesión"),
+    DECISION_CANDIDATE: t("Decisión guardada"),
+    NOTE: t("Nota"),
+  }),
+);
 
-export const objectClassLabel = word({
-  GOAL: "Objetivo",
-  PROJECT: "Proyecto",
-  WORK_ITEM: "Tarea",
-  PULL_REQUEST: "Cambio de código",
-  CODE_REVIEW: "Revisión de código",
-  INCIDENT: "Incidente",
-  CHANGE: "Cambio",
-  BUILD: "Compilación",
-  DEPLOYMENT: "Despliegue",
-  ENVIRONMENT: "Entorno",
-  TEST_RUN: "Ejecución de pruebas",
-  MEETING: "Reunión",
-  MESSAGE: "Mensaje",
-  DOCUMENT: "Documento",
-  REPOSITORY: "Repositorio",
-  SERVICE: "Servicio",
-  RULE: "Regla",
-});
+export const objectClassLabel = localized(() =>
+  word({
+    GOAL: t("Objetivo"),
+    PROJECT: t("Proyecto"),
+    WORK_ITEM: t("Tarea"),
+    PULL_REQUEST: t("Cambio de código"),
+    CODE_REVIEW: t("Revisión de código"),
+    INCIDENT: t("Incidente"),
+    CHANGE: t("Cambio"),
+    BUILD: t("Compilación"),
+    DEPLOYMENT: t("Despliegue"),
+    ENVIRONMENT: t("Entorno"),
+    TEST_RUN: t("Ejecución de pruebas"),
+    MEETING: t("Reunión"),
+    MESSAGE: t("Mensaje"),
+    DOCUMENT: t("Documento"),
+    REPOSITORY: t("Repositorio"),
+    SERVICE: t("Servicio"),
+    RULE: t("Regla"),
+  }),
+);
 
 /** How an activity or a relation is known; none of these is a proof. */
-export const derivationLabel = word({
-  SOURCE_EXPLICIT: "Lo dice la herramienta de origen",
-  HUMAN_ASSERTED: "Lo afirmó una persona",
-  OBSERVED_CORRELATION: "Coinciden, sin causa probada",
-  MODEL_INFERRED: "Lo dedujo un modelo",
-  STATICALLY_RESOLVED: "Se ve en el código",
-  RUNTIME_OBSERVED: "Se observó en ejecución",
-  DYNAMICALLY_PROVEN: "Comprobado en ejecución",
-  DETERMINISTIC_EXTRACTED: "Extraído del texto",
-  DERIVED_SUMMARY: "Resumen derivado",
-});
+export const derivationLabel = localized(() =>
+  word({
+    SOURCE_EXPLICIT: t("Lo dice la herramienta de origen"),
+    HUMAN_ASSERTED: t("Lo afirmó una persona"),
+    OBSERVED_CORRELATION: t("Coinciden, sin causa probada"),
+    MODEL_INFERRED: t("Lo dedujo un modelo"),
+    STATICALLY_RESOLVED: t("Se ve en el código"),
+    RUNTIME_OBSERVED: t("Se observó en ejecución"),
+    DYNAMICALLY_PROVEN: t("Comprobado en ejecución"),
+    DETERMINISTIC_EXTRACTED: t("Extraído del texto"),
+    DERIVED_SUMMARY: t("Resumen derivado"),
+  }),
+);
 
-export const activityLabel = word({
-  CREATED: "Creado",
-  UPDATED: "Actualizado",
-  COMMENTED: "Comentado",
-  REVIEWED: "Revisado",
-  APPROVED: "Aprobado",
-  REJECTED: "Rechazado",
-  MERGED: "Integrado",
-  CLOSED: "Cerrado",
-  REOPENED: "Reabierto",
-  ASSIGNED: "Asignado",
-  ESCALATED: "Escalado",
-  DEPLOYED: "Desplegado",
-  ROLLED_BACK: "Revertido",
-  RESOLVED: "Resuelto",
-  LINKED: "Vinculado",
-  REFERENCED: "Mencionado",
-  CAUSED: "Causó",
-});
+export const activityLabel = localized(() =>
+  word({
+    CREATED: t("Creado"),
+    UPDATED: t("Actualizado"),
+    COMMENTED: t("Comentado"),
+    REVIEWED: t("Revisado"),
+    APPROVED: t("Aprobado"),
+    REJECTED: t("Rechazado"),
+    MERGED: t("Integrado"),
+    CLOSED: t("Cerrado"),
+    REOPENED: t("Reabierto"),
+    ASSIGNED: t("Asignado"),
+    ESCALATED: t("Escalado"),
+    DEPLOYED: t("Desplegado"),
+    ROLLED_BACK: t("Revertido"),
+    RESOLVED: t("Resuelto"),
+    LINKED: t("Vinculado"),
+    REFERENCED: t("Mencionado"),
+    CAUSED: t("Causó"),
+  }),
+);
 
-export const relationLabel = word({
-  DEPENDS_ON: "Depende de",
-  CODE_REPOSITORY: "Repositorio de código",
-  INCIDENT: "Incidente",
-  RULE: "Regla",
-});
+export const relationLabel = localized(() =>
+  word({
+    DEPENDS_ON: t("Depende de"),
+    CODE_REPOSITORY: t("Repositorio de código"),
+    INCIDENT: t("Incidente"),
+    RULE: t("Regla"),
+  }),
+);
 
-export const sourceAuthorityLabel = word({
-  SYSTEM_OF_RECORD: "Es el registro oficial",
-  REFERENCE: "Referencia",
-  MIRRORED_PROJECTION: "Copia de la herramienta de origen",
-});
+export const sourceAuthorityLabel = localized(() =>
+  word({
+    SYSTEM_OF_RECORD: t("Es el registro oficial"),
+    REFERENCE: t("Referencia"),
+    MIRRORED_PROJECTION: t("Copia de la herramienta de origen"),
+  }),
+);
 
-export const providerHealthLabel = word({
-  AVAILABLE: "Funciona",
-  HEALTHY: "Funciona",
-  READY: "Funciona",
-  DEGRADED: "Con fallos",
-  STALE: "Sin datos recientes",
-  UNAVAILABLE: "No responde",
-  UNKNOWN: "Sin comprobar",
-  DISABLED: "Desactivada",
-});
+export const providerHealthLabel = localized(() =>
+  word({
+    AVAILABLE: t("Funciona"),
+    HEALTHY: t("Funciona"),
+    READY: t("Funciona"),
+    DEGRADED: t("Con fallos"),
+    STALE: t("Sin datos recientes"),
+    UNAVAILABLE: t("No responde"),
+    UNKNOWN: t("Sin comprobar"),
+    DISABLED: t("Desactivada"),
+  }),
+);
 
-const REVIEW: Readonly<Record<string, StateText>> = {
+const REVIEW: Readonly<Record<string, StateText>> = localized(() => ({
   PENDING: {
-    label: "Pendiente",
+    label: t("Pendiente"),
     tone: "attention",
-    meaning: "Espera la decisión de una persona.",
+    meaning: t("Espera la decisión de una persona."),
   },
   CHANGES_REQUESTED: {
-    label: "Cambios solicitados",
+    label: t("Cambios solicitados"),
     tone: "attention",
-    meaning: "Espera a que su autor la corrija.",
+    meaning: t("Espera a que su autor la corrija."),
   },
   APPROVED: {
-    label: "Aprobada",
+    label: t("Aprobada"),
     tone: "ok",
-    meaning: "Está publicada como conocimiento aprobado.",
+    meaning: t("Está publicada como conocimiento aprobado."),
   },
   REJECTED: {
-    label: "Rechazada",
+    label: t("Rechazada"),
     tone: "critical",
-    meaning: "Se cerró sin publicar nada.",
+    meaning: t("Se cerró sin publicar nada."),
   },
   PUBLISHING: {
-    label: "Publicándose",
+    label: t("Publicándose"),
     tone: "attention",
-    meaning: "La publicación está en curso.",
+    meaning: t("La publicación está en curso."),
   },
   ROLLING_BACK: {
-    label: "Deshaciéndose",
+    label: t("Deshaciéndose"),
     tone: "attention",
-    meaning: "Se están retirando sus cambios.",
+    meaning: t("Se están retirando sus cambios."),
   },
   ROLLED_BACK: {
-    label: "Publicación deshecha",
+    label: t("Publicación deshecha"),
     tone: "quiet",
-    meaning: "Se publicó y después se retiraron sus cambios.",
+    meaning: t("Se publicó y después se retiraron sus cambios."),
   },
   PUBLICATION_RECOVERY_REQUIRED: {
-    label: "Necesita recuperación",
+    label: t("Necesita recuperación"),
     tone: "critical",
-    meaning:
+    meaning: t(
       "La publicación falló a medias y quien administra el servidor tiene que revisarla.",
+    ),
   },
   ROLLBACK_RECOVERY_REQUIRED: {
-    label: "Necesita recuperación",
+    label: t("Necesita recuperación"),
     tone: "critical",
-    meaning:
+    meaning: t(
       "Deshacer la publicación falló a medias y quien administra el servidor tiene que revisarlo.",
+    ),
   },
-};
+}));
 
 export function reviewState(status: string): StateText {
   return (
@@ -321,15 +353,15 @@ export function quantity(total: number, one: string, many: string): string {
 /** "a, b y c", without repeating the comma before the last one. */
 export function sentenceList(items: readonly string[]): string {
   if (items.length < 2) return items[0] ?? "";
-  return `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`;
+  return t`${items.slice(0, -1).join(", ")} y ${items.at(-1)}`;
 }
 
 /** A length of time in the largest unit that keeps it readable. */
 export function durationLabel(seconds: number): string {
-  if (seconds < 60) return "menos de un minuto";
+  if (seconds < 60) return t("menos de un minuto");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return quantity(minutes, "minuto", "minutos");
+  if (minutes < 60) return quantity(minutes, t("minuto"), t("minutos"));
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return quantity(hours, "hora", "horas");
-  return `${Math.floor(hours / 24)} días`;
+  if (hours < 48) return quantity(hours, t("hora"), t("horas"));
+  return t`${Math.floor(hours / 24)} días`;
 }

@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import Link from "next/link";
 import { akp } from "../../../lib/api";
@@ -57,8 +58,10 @@ type HealthResponse = {
   connectors: Connector[];
 };
 
-const DESCRIPTION =
-  "Traen a una base los cambios de otras herramientas. Aquí se ve si están al día y qué hacer cuando algo falla.";
+const DESCRIPTION = () =>
+  t(
+    "Traen a una base los cambios de otras herramientas. Aquí se ve si están al día y qué hacer cuando algo falla.",
+  );
 
 export default async function ConnectorsPage({
   searchParams,
@@ -77,8 +80,8 @@ export default async function ConnectorsPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title="Conectores" help={DESCRIPTION} />
-        <Empty>{NO_BASES}</Empty>
+        <PageHeader title={t("Conectores")} help={DESCRIPTION()} />
+        <Empty>{NO_BASES()}</Empty>
       </main>
     );
   }
@@ -96,8 +99,8 @@ export default async function ConnectorsPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Conectores"
-        help={DESCRIPTION}
+        title={t("Conectores")}
+        help={DESCRIPTION()}
         state={
           <>
             <BaseSwitcher
@@ -108,8 +111,8 @@ export default async function ConnectorsPage({
             {connectors.length ? (
               <Status tone={late ? "attention" : "ok"}>
                 {late
-                  ? `${late} de ${connectors.length} ${late === 1 ? "necesita" : "necesitan"} atención`
-                  : "Nada que resolver"}
+                  ? t`${late} de ${connectors.length} ${late === 1 ? t("necesita") : t("necesitan")} atención`
+                  : t("Nada que resolver")}
               </Status>
             ) : null}
           </>
@@ -120,11 +123,13 @@ export default async function ConnectorsPage({
         <Empty
           action={
             <Link className="button" href="/ingest">
-              Añadir fuentes a mano
+              {t("Añadir fuentes a mano")}
             </Link>
           }
         >
-          Esta base no tiene conectores. Los registra quien opera el servidor.
+          {t(
+            "Esta base no tiene conectores. Los registra quien opera el servidor.",
+          )}
         </Empty>
       ) : connectors.length === 1 ? (
         <ConnectorView {...shown} />
@@ -133,7 +138,8 @@ export default async function ConnectorsPage({
           <div className="split-list">
             <section aria-labelledby="connectors">
               <h2 id="connectors">
-                Conectores <span>{connectors.length}</span>
+                {t("Conectores ")}
+                <span>{connectors.length}</span>
               </h2>
               <ul>
                 {connectors.map(({ connector, state }) => (
@@ -156,7 +162,7 @@ export default async function ConnectorsPage({
           </div>
           <div className="split-view">
             <Link className="split-back" href={here}>
-              Volver a la lista
+              {t("Volver a la lista")}
             </Link>
             <ConnectorView {...shown} />
           </div>
@@ -178,25 +184,25 @@ function ConnectorView({
   return (
     <section className="connector" aria-labelledby="connector-title">
       <Flow
-        label="Por dónde llegan los cambios"
+        label={t("Por dónde llegan los cambios")}
         steps={[
           {
             icon: "connector",
             name: connector.source_system,
-            note: "Donde cambian las cosas",
+            note: t("Donde cambian las cosas"),
           },
           {
             icon: "processing",
-            name: "Conector",
+            name: t("Conector"),
             note: connector.pending_events
-              ? `${connector.pending_events} sin aplicar`
-              : "Al día",
+              ? t`${connector.pending_events} sin aplicar`
+              : t("Al día"),
             stopped: state.tone !== "ok",
           },
           {
             icon: "base",
             name: "AKP",
-            note: `${connector.active_objects} ${connector.active_objects === 1 ? "elemento" : "elementos"}`,
+            note: `${connector.active_objects} ${connector.active_objects === 1 ? t("elemento") : t("elementos")}`,
           },
         ]}
       />
@@ -209,7 +215,7 @@ function ConnectorView({
               <p className="connector-what">{problem.what}</p>
               <p>{problem.means}</p>
               <p>
-                <strong>Qué hacer.</strong> {problem.next}
+                <strong>{t("Qué hacer.")}</strong> {problem.next}
               </p>
             </div>
           ))
@@ -218,27 +224,27 @@ function ConnectorView({
         )}
       </div>
       <dl className="connector-facts">
-        <dt>Herramienta</dt>
+        <dt>{t("Herramienta")}</dt>
         <dd>{connector.source_system}</dd>
-        <dt>Último cambio</dt>
+        <dt>{t("Último cambio")}</dt>
         <dd>
           {connector.last_event_at
             ? dateTimeLabel(connector.last_event_at)
-            : "Todavía no consta ninguno"}
+            : t("Todavía no consta ninguno")}
         </dd>
-        <dt>Sin aplicar</dt>
+        <dt>{t("Sin aplicar")}</dt>
         <dd>{connector.pending_events}</dd>
         {retry ? (
           <>
-            <dt>Próximo intento</dt>
+            <dt>{t("Próximo intento")}</dt>
             <dd>{retry}</dd>
           </>
         ) : null}
-        <dt>Elementos disponibles</dt>
+        <dt>{t("Elementos disponibles")}</dt>
         <dd>{connector.active_objects}</dd>
         {connector.uncertain_acl_objects ? (
           <>
-            <dt>Ocultos por permisos</dt>
+            <dt>{t("Ocultos por permisos")}</dt>
             <dd>{connector.uncertain_acl_objects}</dd>
           </>
         ) : null}
@@ -248,7 +254,7 @@ function ConnectorView({
   );
 }
 
-const yesNo = (value: boolean | undefined) => (value ? "sí" : "no");
+const yesNo = (value: boolean | undefined) => (value ? t("sí") : "no");
 
 function ConnectorDetails({ connector }: { connector: Connector }) {
   const { descriptor } = connector;
@@ -256,72 +262,81 @@ function ConnectorDetails({ connector }: { connector: Connector }) {
   return (
     <TechDetails
       items={[
-        ["Conector", connector.id],
-        ["Error del último cambio", connector.last_error_code],
-        ["Error de la última lectura", connector.provider_last_error_code],
+        [t("Conector"), connector.id],
+        [t("Error del último cambio"), connector.last_error_code],
+        [t("Error de la última lectura"), connector.provider_last_error_code],
       ]}
     >
       <dl className="facts">
-        <dt>Cambios</dt>
+        <dt>{t("Cambios")}</dt>
         <dd>
-          pendientes {connector.pending_events}, en espera de uno anterior{" "}
-          {connector.gap_events}, reintentos {connector.retry_events},
-          rechazados {connector.rejected_events}, intentos en total{" "}
-          {connector.total_apply_attempts}
+          {t("pendientes ")}
+          {connector.pending_events}
+          {t(", en espera de uno anterior")} {connector.gap_events}
+          {t(", reintentos ")}
+          {connector.retry_events}
+          {t(", rechazados ")}
+          {connector.rejected_events}
+          {t(", intentos en total")} {connector.total_apply_attempts}
         </dd>
-        <dt>Último punto aplicado</dt>
+        <dt>{t("Último punto aplicado")}</dt>
         <dd>
-          {String(connector.applied_sequence)}, anotado el{" "}
-          {dateTimeLabel(connector.checkpoint_updated_at)}
+          {String(connector.applied_sequence)}
+          {t(", anotado el")} {dateTimeLabel(connector.checkpoint_updated_at)}
         </dd>
         {pull ? (
           <>
-            <dt>Lectura de la herramienta</dt>
+            <dt>{t("Lectura de la herramienta")}</dt>
             <dd>
-              {connector.provider_health ?? "Sin datos"}, última correcta:{" "}
+              {connector.provider_health ?? t("Sin datos")}
+              {t(", última correcta:")}{" "}
               {dateTimeLabel(connector.provider_last_success_at)}
             </dd>
-            <dt>Punto de lectura</dt>
+            <dt>{t("Punto de lectura")}</dt>
             <dd>
-              {connector.provider_checkpoint_kind ?? "Sin datos"}{" "}
+              {connector.provider_checkpoint_kind ?? t("Sin datos")}{" "}
               {connector.provider_checkpoint_value ? (
                 <code>{connector.provider_checkpoint_value}</code>
               ) : null}
             </dd>
           </>
         ) : null}
-        <dt>Estado</dt>
+        <dt>{t("Estado")}</dt>
         <dd>
-          <code>{connector.state}</code>, avisos automáticos{" "}
-          <code>{connector.webhook_status}</code>
+          <code>{connector.state}</code>
+          {t(", avisos automáticos")} <code>{connector.webhook_status}</code>
         </dd>
-        <dt>Cómo recibe cambios</dt>
+        <dt>{t("Cómo recibe cambios")}</dt>
         <dd>
-          Lectura por partes: {yesNo(descriptor.incremental?.cursor)}. Avisos
-          automáticos: {yesNo(descriptor.incremental?.webhook)}.
+          {t("Lectura por partes: ")}
+          {yesNo(descriptor.incremental?.cursor)}
+          {t(". Avisos automáticos: ")}
+          {yesNo(descriptor.incremental?.webhook)}.
         </dd>
-        <dt>Fidelidad de los permisos</dt>
+        <dt>{t("Fidelidad de los permisos")}</dt>
         <dd>
           <code>{descriptor.permissionFidelity ?? "—"}</code>,{" "}
-          {connector.uncertain_acl_objects} con permisos dudosos
+          {connector.uncertain_acl_objects}
+          {t(" con permisos dudosos")}
         </dd>
-        <dt>Copia del contenido</dt>
+        <dt>{t("Copia del contenido")}</dt>
         <dd>
-          <code>{descriptor.replication ?? "—"}</code>, alojado en{" "}
-          <code>{descriptor.dataResidency ?? "—"}</code>, confianza{" "}
-          <code>{descriptor.contentTrust ?? "—"}</code>
+          <code>{descriptor.replication ?? "—"}</code>
+          {t(", alojado en")} <code>{descriptor.dataResidency ?? "—"}</code>
+          {t(", confianza")} <code>{descriptor.contentTrust ?? "—"}</code>
         </dd>
-        <dt>Borrados</dt>
+        <dt>{t("Borrados")}</dt>
         <dd>
           <code>{descriptor.deletionPropagation ?? "—"}</code>,{" "}
-          {connector.tombstones} registrados, {connector.withheld_objects ?? 0}{" "}
-          retenidos
+          {connector.tombstones}
+          {t(" registrados, ")}
+          {connector.withheld_objects ?? 0} {t("retenidos")}
         </dd>
-        <dt>Plazo de actualización</dt>
+        <dt>{t("Plazo de actualización")}</dt>
         <dd>
           {descriptor.freshnessSlaSeconds
-            ? `${descriptor.freshnessSlaSeconds} segundos`
-            : "Sin plazo declarado"}
+            ? t`${descriptor.freshnessSlaSeconds} segundos`
+            : t("Sin plazo declarado")}
         </dd>
       </dl>
     </TechDetails>

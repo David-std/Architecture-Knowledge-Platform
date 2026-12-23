@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { akp, akpOptional } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
@@ -27,19 +28,22 @@ export default async function AskPage({
   return (
     <main>
       <PageHeader
-        title="Preguntar"
-        help="Cada afirmación de la respuesta cita el pasaje del que sale. Si los documentos no bastan, no se responde."
+        title={t("Preguntar")}
+        help={t(
+          "Cada afirmación de la respuesta cita el pasaje del que sale. Si los documentos no bastan, no se responde.",
+        )}
       />
       {vaults.length === 0 ? (
         <Empty
           action={
             <Link className="button" href="/getting-started">
-              Ver los primeros pasos
+              {t("Ver los primeros pasos")}
             </Link>
           }
         >
-          Todavía no tienes acceso a ninguna base de conocimiento. Pídeselo a
-          quien administra el equipo.
+          {t(
+            "Todavía no tienes acceso a ninguna base de conocimiento. Pídeselo a quien administra el equipo.",
+          )}
         </Empty>
       ) : (
         <AskPanel

@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { issueText } from "../../../lib/validation-issues";
 import { RawData } from "../../components/raw-data";
 import {
@@ -26,10 +27,10 @@ import { Record, Records } from "../../work/records";
 
 /** A stored value as text; structured values keep their whole content. */
 export function technical(value: unknown): string {
-  if (typeof value === "string") return value || "Sin indicar";
+  if (typeof value === "string") return value || t("Sin indicar");
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
-  if (value === null || value === undefined) return "Sin indicar";
+  if (value === null || value === undefined) return t("Sin indicar");
   return JSON.stringify(value);
 }
 
@@ -44,32 +45,32 @@ function severity(value: unknown) {
   const code = typeof value === "string" ? value.toUpperCase() : "";
   const word =
     code === "ERROR"
-      ? "Error"
+      ? t("Error")
       : code === "WARNING"
-        ? "Aviso"
+        ? t("Aviso")
         : code
-          ? `Gravedad ${codeLabel(code).toLowerCase()}`
-          : "Sin gravedad indicada";
+          ? t`Gravedad ${codeLabel(code).toLowerCase()}`
+          : t("Sin gravedad indicada");
   return <Status tone={SEVERITY_TONES[code] ?? "quiet"}>{word}</Status>;
 }
 
-const ACTION_WORDS: Readonly<Record<string, string>> = {
-  CREATE: "Crear",
-  UPDATE: "Modificar",
-  SUPERSEDE: "Sustituir",
-  ARCHIVE: "Archivar",
-  DELETE: "Eliminar",
-};
+const ACTION_WORDS: Readonly<Record<string, string>> = localized(() => ({
+  CREATE: t("Crear"),
+  UPDATE: t("Modificar"),
+  SUPERSEDE: t("Sustituir"),
+  ARCHIVE: t("Archivar"),
+  DELETE: t("Eliminar"),
+}));
 
 const actionWord = (value: unknown) =>
-  typeof value === "string" ? (ACTION_WORDS[value] ?? value) : "Sin indicar";
+  typeof value === "string" ? (ACTION_WORDS[value] ?? value) : t("Sin indicar");
 
-const DISPOSITION_WORDS: Readonly<Record<string, string>> = {
-  NEW: "Conocimiento nuevo",
-  UPDATE: "Cambia algo que ya existe",
-  DISPUTED: "Contradice algo que ya existe",
-  NO_MATERIAL: "Sin contenido aprovechable",
-};
+const DISPOSITION_WORDS: Readonly<Record<string, string>> = localized(() => ({
+  NEW: t("Conocimiento nuevo"),
+  UPDATE: t("Cambia algo que ya existe"),
+  DISPUTED: t("Contradice algo que ya existe"),
+  NO_MATERIAL: t("Sin contenido aprovechable"),
+}));
 
 interface DetailedReview {
   id: string;
@@ -137,21 +138,23 @@ export function ReviewDetails({
     evaluations.length;
 
   const empty = [
-    comments.length ? null : "comentarios",
-    candidates.length ? null : "afirmaciones extraídas",
-    existingCandidates.length ? null : "conocimiento parecido",
-    impactedIds.length || documents.length ? null : "documentos relacionados",
-    facts.length ? null : "hechos con fecha",
-    code.length ? null : "código relacionado",
-    tests.length ? null : "pruebas afectadas",
-    evaluations.length ? null : "evaluaciones afectadas",
-    findings.length ? null : "avisos de los controles de calidad",
+    comments.length ? null : t("comentarios"),
+    candidates.length ? null : t("afirmaciones extraídas"),
+    existingCandidates.length ? null : t("conocimiento parecido"),
+    impactedIds.length || documents.length
+      ? null
+      : t("documentos relacionados"),
+    facts.length ? null : t("hechos con fecha"),
+    code.length ? null : t("código relacionado"),
+    tests.length ? null : t("pruebas afectadas"),
+    evaluations.length ? null : t("evaluaciones afectadas"),
+    findings.length ? null : t("avisos de los controles de calidad"),
   ].filter((item): item is string => item !== null);
 
   return (
     <div className="review-more">
       {issues.length || warnings.length ? (
-        <Section id="review-issues" title="Problemas detectados">
+        <Section id="review-issues" title={t("Problemas detectados")}>
           {warnings.map((warning) => (
             <Notice key={warning} tone="attention">
               <p>{warning}</p>
@@ -167,10 +170,13 @@ export function ReviewDetails({
                   detail={
                     <TechDetails
                       items={[
-                        ["Ruta", issue.path ? technical(issue.path) : null],
-                        ["Código", issue.code ? technical(issue.code) : null],
+                        [t("Ruta"), issue.path ? technical(issue.path) : null],
                         [
-                          "Aviso original",
+                          t("Código"),
+                          issue.code ? technical(issue.code) : null,
+                        ],
+                        [
+                          t("Aviso original"),
                           issue.message ? technical(issue.message) : null,
                         ],
                       ]}
@@ -186,8 +192,8 @@ export function ReviewDetails({
       {contradictions.length ? (
         <Section
           id="review-contradictions"
-          title="Contradicciones"
-          help="Lo que propone choca con conocimiento que ya existe."
+          title={t("Contradicciones")}
+          help={t("Lo que propone choca con conocimiento que ya existe.")}
         >
           <Rows>
             {contradictions.map((conflict, index) => (
@@ -201,13 +207,13 @@ export function ReviewDetails({
                   <TechDetails
                     items={[
                       [
-                        "Estado propuesto",
+                        t("Estado propuesto"),
                         conflict.proposedStatus
                           ? technical(conflict.proposedStatus)
                           : null,
                       ],
                       [
-                        "Afirmación propuesta",
+                        t("Afirmación propuesta"),
                         technical(
                           conflict.candidateId ??
                             conflict.candidate_id ??
@@ -215,7 +221,7 @@ export function ReviewDetails({
                         ),
                       ],
                       [
-                        "Documento existente",
+                        t("Documento existente"),
                         technical(
                           conflict.existingDocumentId ??
                             conflict.existing_document_id ??
@@ -223,7 +229,7 @@ export function ReviewDetails({
                         ),
                       ],
                       [
-                        "Evidencia",
+                        t("Evidencia"),
                         asStrings(
                           conflict.evidenceIds ??
                             conflict.evidence_ids ??
@@ -242,8 +248,8 @@ export function ReviewDetails({
       {findings.length ? (
         <Section
           id="review-findings"
-          title="Avisos de los controles de calidad"
-          help="Problemas abiertos sobre los documentos que cambian."
+          title={t("Avisos de los controles de calidad")}
+          help={t("Problemas abiertos sobre los documentos que cambian.")}
         >
           <Rows>
             {findings.map((finding, index) => {
@@ -260,10 +266,10 @@ export function ReviewDetails({
                   detail={
                     <TechDetails
                       items={[
-                        ["Código", technical(finding.code)],
-                        ["Mensaje original", technical(finding.summary)],
-                        ["Detector", technical(finding.detector)],
-                        ["Estado", codeLabel(technical(finding.status))],
+                        [t("Código"), technical(finding.code)],
+                        [t("Mensaje original"), technical(finding.summary)],
+                        [t("Detector"), technical(finding.detector)],
+                        [t("Estado"), codeLabel(technical(finding.status))],
                       ]}
                     />
                   }
@@ -275,7 +281,7 @@ export function ReviewDetails({
       ) : null}
 
       {comments.length ? (
-        <Section id="review-comments" title="Comentarios de revisión">
+        <Section id="review-comments" title={t("Comentarios de revisión")}>
           <Rows>
             {comments.map((comment, index) => (
               <Row
@@ -284,7 +290,7 @@ export function ReviewDetails({
                 meta={[
                   dateTimeLabel(technical(comment.created_at)),
                   comment.path
-                    ? `${technical(comment.path)}, línea ${technical(comment.line)}`
+                    ? t`${technical(comment.path)}, línea ${technical(comment.line)}`
                     : null,
                 ]}
               />
@@ -296,8 +302,10 @@ export function ReviewDetails({
       {openProbes.length ? (
         <Section
           id="review-probes"
-          title="Preguntas de comprobación"
-          help="Lo que se comprobó automáticamente sobre el texto propuesto."
+          title={t("Preguntas de comprobación")}
+          help={t(
+            "Lo que se comprobó automáticamente sobre el texto propuesto.",
+          )}
         >
           <Rows>
             {openProbes.map((probe, index) => (
@@ -309,23 +317,26 @@ export function ReviewDetails({
                 status={
                   typeof probe.passed === "boolean" ? (
                     <Status tone={probe.passed ? "ok" : "critical"}>
-                      {probe.passed ? "Superada" : "No superada"}
+                      {probe.passed ? t("Superada") : t("No superada")}
                     </Status>
                   ) : (
-                    <Status tone="attention">Pendiente</Status>
+                    <Status tone="attention">{t("Pendiente")}</Status>
                   )
                 }
                 meta={[
                   probe.criticality
-                    ? `Importancia ${codeLabel(technical(probe.criticality)).toLowerCase()}`
+                    ? t`Importancia ${codeLabel(technical(probe.criticality)).toLowerCase()}`
                     : null,
                 ]}
                 detail={
                   <TechDetails
                     items={[
-                      ["Método", probe.method ? technical(probe.method) : null],
                       [
-                        "Evidencia",
+                        t("Método"),
+                        probe.method ? technical(probe.method) : null,
+                      ],
+                      [
+                        t("Evidencia"),
                         asStrings(probe.evidenceIds ?? probe.evidence_ids).join(
                           ", ",
                         ),
@@ -342,8 +353,10 @@ export function ReviewDetails({
       {candidates.length ? (
         <Section
           id="review-candidates"
-          title="Afirmaciones extraídas"
-          help="Las que el compilador propone a partir de la fuente. Son un borrador."
+          title={t("Afirmaciones extraídas")}
+          help={t(
+            "Las que el compilador propone a partir de la fuente. Son un borrador.",
+          )}
         >
           <Rows>
             {candidates.map((candidate, index) => (
@@ -359,23 +372,23 @@ export function ReviewDetails({
                   ),
                   candidate.confidence === undefined
                     ? null
-                    : `Confianza del modelo: ${technical(candidate.confidence)}`,
+                    : t`Confianza del modelo: ${technical(candidate.confidence)}`,
                 ]}
                 detail={
                   <TechDetails
                     items={[
                       [
-                        "Tipo",
+                        t("Tipo"),
                         candidate.kind ? technical(candidate.kind) : null,
                       ],
                       [
-                        "Documento existente",
+                        t("Documento existente"),
                         typeof candidate.existingDocumentId === "string"
                           ? candidate.existingDocumentId
                           : null,
                       ],
                       [
-                        "Evidencia",
+                        t("Evidencia"),
                         asStrings(
                           candidate.evidenceIds ?? candidate.evidence_ids,
                         ).join(", "),
@@ -392,8 +405,8 @@ export function ReviewDetails({
       {existingCandidates.length ? (
         <Section
           id="review-existing"
-          title="Conocimiento parecido que ya existe"
-          help="Se comparó con esto para no repetirlo."
+          title={t("Conocimiento parecido que ya existe")}
+          help={t("Se comparó con esto para no repetirlo.")}
         >
           <Rows>
             {existingCandidates.map((candidate, index) => (
@@ -404,10 +417,10 @@ export function ReviewDetails({
                 detail={
                   <TechDetails
                     items={[
-                      ["Ruta", technical(candidate.path)],
-                      ["Tipo", technical(candidate.type)],
-                      ["Confianza", technical(candidate.trust)],
-                      ["Puntuación", technical(candidate.score)],
+                      [t("Ruta"), technical(candidate.path)],
+                      [t("Tipo"), technical(candidate.type)],
+                      [t("Confianza"), technical(candidate.trust)],
+                      [t("Puntuación"), technical(candidate.score)],
                     ]}
                   />
                 }
@@ -420,22 +433,22 @@ export function ReviewDetails({
       {affects ? (
         <Section
           id="review-affects"
-          title="A qué afecta"
-          help="Lo que está vinculado a los documentos que cambian."
+          title={t("A qué afecta")}
+          help={t("Lo que está vinculado a los documentos que cambian.")}
         >
           <Rows>
             {impactedIds.length ? (
               <Row
                 title={quantity(
                   impactedIds.length,
-                  "documento cambiaría de significado",
-                  "documentos cambiarían de significado",
+                  t("documento cambiaría de significado"),
+                  t("documentos cambiarían de significado"),
                 )}
                 detail={
                   <TechDetails
-                    summary="Ver los documentos"
+                    summary={t("Ver los documentos")}
                     items={impactedIds.map((documentId, index) => [
-                      `Documento ${index + 1}`,
+                      t`Documento ${index + 1}`,
                       documentId,
                     ])}
                   />
@@ -445,12 +458,12 @@ export function ReviewDetails({
             {documents.map((edge, index) => (
               <Row
                 key={`d-${String(edge.id ?? index)}`}
-                title={`${technical(edge.from_external_id ?? edge.from)} se relaciona con ${technical(edge.to_external_id ?? edge.to)}`}
+                title={t`${technical(edge.from_external_id ?? edge.from)} se relaciona con ${technical(edge.to_external_id ?? edge.to)}`}
                 detail={
                   <TechDetails
                     items={[
-                      ["Relación", technical(edge.relation_type)],
-                      ["Procedencia", technical(edge.provenance)],
+                      [t("Relación"), technical(edge.relation_type)],
+                      [t("Procedencia"), technical(edge.provenance)],
                     ]}
                   />
                 }
@@ -460,27 +473,30 @@ export function ReviewDetails({
               <Row
                 key={`f-${String(fact.id ?? index)}`}
                 title={`${technical(fact.subject_ref)} ${technical(fact.predicate)} ${technical(fact.object)}`}
-                summary={`Vale desde ${dateTimeLabel(technical(fact.valid_from))}${
+                summary={t`Vale desde ${dateTimeLabel(technical(fact.valid_from))}${
                   fact.valid_to
-                    ? ` hasta ${dateTimeLabel(technical(fact.valid_to))}`
-                    : " y sigue vigente"
+                    ? t` hasta ${dateTimeLabel(technical(fact.valid_to))}`
+                    : t(" y sigue vigente")
                 }.`}
                 meta={[
-                  `Registrado el ${dateTimeLabel(technical(fact.recorded_at))}`,
+                  t`Registrado el ${dateTimeLabel(technical(fact.recorded_at))}`,
                 ]}
               />
             ))}
             {code.map((link, index) => (
               <Row
                 key={`c-${String(link.id ?? index)}`}
-                title={`Código en ${technical(link.code_repository)}`}
+                title={t`Código en ${technical(link.code_repository)}`}
                 detail={
                   <TechDetails
                     items={[
-                      ["Versión del código", technical(link.code_commit_sha)],
-                      ["Relación", technical(link.relation_type)],
                       [
-                        "Elemento",
+                        t("Versión del código"),
+                        technical(link.code_commit_sha),
+                      ],
+                      [t("Relación"), technical(link.relation_type)],
+                      [
+                        t("Elemento"),
                         technical(
                           asRecord(link.code_node_identity).canonicalKey,
                         ),
@@ -493,13 +509,13 @@ export function ReviewDetails({
             {tests.map((test, index) => (
               <Row
                 key={`t-${String(test.test_node_id ?? index)}`}
-                title={`Prueba ${technical(test.canonical_key)}`}
+                title={t`Prueba ${technical(test.canonical_key)}`}
                 summary={derivationLabel(technical(test.derivation))}
                 detail={
                   <TechDetails
                     items={[
-                      ["Confianza", technical(test.confidence)],
-                      ["Versión", technical(test.provenance_revision)],
+                      [t("Confianza"), technical(test.confidence)],
+                      [t("Versión"), technical(test.provenance_revision)],
                     ]}
                   />
                 }
@@ -508,19 +524,22 @@ export function ReviewDetails({
             {evaluations.map((evaluation, index) => (
               <Row
                 key={`e-${String(evaluation.event_id ?? index)}`}
-                title="Evaluación automática de la base"
+                title={t("Evaluación automática de la base")}
                 summary={
                   evaluation.status && evaluation.status !== "REQUESTED"
-                    ? "Se pidió al publicar y consta su estado."
-                    : "Se pidió al publicar y todavía no consta resultado."
+                    ? t("Se pidió al publicar y consta su estado.")
+                    : t("Se pidió al publicar y todavía no consta resultado.")
                 }
                 detail={
                   <TechDetails
                     items={[
-                      ["Conjunto", technical(evaluation.eval_pack)],
-                      ["Estado", technical(evaluation.status ?? "REQUESTED")],
+                      [t("Conjunto"), technical(evaluation.eval_pack)],
                       [
-                        "Versión evaluada",
+                        t("Estado"),
+                        technical(evaluation.status ?? "REQUESTED"),
+                      ],
+                      [
+                        t("Versión evaluada"),
                         technical(evaluation.corpus_revision),
                       ],
                     ]}
@@ -535,87 +554,88 @@ export function ReviewDetails({
       <Records id="registro">
         {empty.length ? (
           <p className="is-wide">
-            En esta propuesta no hay {sentenceList(empty)}.
+            {t("En esta propuesta no hay ")}
+            {sentenceList(empty)}.
           </p>
         ) : null}
         <Record
-          title="Versiones e identificadores"
+          title={t("Versiones e identificadores")}
           items={[
-            ["Revisión", review.id],
-            ["Autor", review.author_id],
-            ["Versión de partida", review.base_commit],
-            ["Versión propuesta", review.head_commit],
-            ["Versión publicada", review.merged_commit ?? "No publicada"],
+            [t("Revisión"), review.id],
+            [t("Autor"), review.author_id],
+            [t("Versión de partida"), review.base_commit],
+            [t("Versión propuesta"), review.head_commit],
+            [t("Versión publicada"), review.merged_commit ?? t("No publicada")],
             [
-              "Vigencia registrada",
+              t("Vigencia registrada"),
               review.temporalImpact?.head
                 ? technical(review.temporalImpact.head.revision_hash)
-                : "Sin revisión",
+                : t("Sin revisión"),
             ],
           ]}
         />
-        <Record title="Regla de revisión" items={rule} />
+        <Record title={t("Regla de revisión")} items={rule} />
         <Record
-          title="Cómo se preparó"
+          title={t("Cómo se preparó")}
           items={[
             [
-              "Resultado",
+              t("Resultado"),
               disposition
                 ? `${DISPOSITION_WORDS[disposition] ?? disposition} (${disposition})`
                 : null,
             ],
             [
-              "Identidad del documento",
+              t("Identidad del documento"),
               identity.classification
                 ? technical(identity.classification)
                 : null,
             ],
             [
-              "Motivo de la identidad",
+              t("Motivo de la identidad"),
               identity.reason ? technical(identity.reason) : null,
             ],
             [
-              "Documento existente",
+              t("Documento existente"),
               typeof identity.existingDocumentId === "string"
                 ? identity.existingDocumentId
                 : null,
             ],
             [
-              "Otros documentos posibles",
+              t("Otros documentos posibles"),
               asStrings(identity.candidates).join(", "),
             ],
             ...proposedChanges.map((change, index): [string, string] => [
-              `Archivo ${index + 1}`,
+              t`Archivo ${index + 1}`,
               `${actionWord(change.operation)}: ${technical(change.path)}`,
             ]),
             ...reasons.map((reason, index): [string, string] => [
-              `Motivo ${index + 1}`,
+              t`Motivo ${index + 1}`,
               reason,
             ]),
           ]}
         />
         {probes.length > openProbes.length ? (
           <Record
-            title="Preguntas de comprobación superadas"
+            title={t("Preguntas de comprobación superadas")}
             items={probes
               .filter((probe) => probe.passed === true)
               .flatMap((probe, index): Array<[string, string]> => [
                 [
-                  `Pregunta ${index + 1}`,
+                  t`Pregunta ${index + 1}`,
                   technical(
                     probe.question ?? probe.description ?? probe.method,
                   ),
                 ],
                 [
-                  `Evidencia ${index + 1}`,
+                  t`Evidencia ${index + 1}`,
                   asStrings(probe.evidenceIds ?? probe.evidence_ids).join(", "),
                 ],
                 [
-                  `Método ${index + 1}`,
+                  t`Método ${index + 1}`,
                   [
                     probe.method ? technical(probe.method) : "",
                     probe.criticality
-                      ? `importancia ${codeLabel(technical(probe.criticality)).toLowerCase()}`
+                      ? t`importancia ${codeLabel(technical(probe.criticality)).toLowerCase()}`
                       : "",
                   ]
                     .filter(Boolean)
@@ -625,7 +645,7 @@ export function ReviewDetails({
           />
         ) : null}
         <RawData
-          name="Registro completo"
+          name={t("Registro completo")}
           file="revision.json"
           value={JSON.stringify({ impact, validation }, null, 2)}
         />

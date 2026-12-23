@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import Link from "next/link";
 import { Notice, PageHeader, Status } from "../../components/ui";
@@ -191,7 +192,7 @@ function eventText(event: SessionEvent): string {
   const payload = eventPayload(event.payload);
   for (const value of [payload.title, payload.summary, payload.message])
     if (typeof value === "string" && value.trim()) return value;
-  return "Registrado sin texto";
+  return t("Registrado sin texto");
 }
 
 const byNewest = (left: Claim, right: Claim) =>
@@ -231,11 +232,11 @@ export default async function SessionObjectPage({
     toUserId: string | null,
   ) =>
     !toPrincipalId && !toUserId
-      ? "alguien que no consta"
+      ? t("alguien que no consta")
       : toPrincipalId && known.has(toPrincipalId)
         ? principalName(toPrincipalId)
         : ((toUserId && personNames.get(toUserId)) ??
-          "alguien que ya no está en la sesión");
+          t("alguien que ya no está en la sesión"));
   const workRefs = refsResponse.refs.filter(
     (ref) => ref.workObjectClass !== null,
   );
@@ -292,11 +293,11 @@ export default async function SessionObjectPage({
       (item) => item.id === String(event.id),
     );
     if (handoff)
-      return `Traspasó ${workKey || "trabajo"} a ${receiverName(handoff.toPrincipalId, handoff.toUserId)}`;
+      return t`Traspasó ${workKey || t("trabajo")} a ${receiverName(handoff.toPrincipalId, handoff.toUserId)}`;
     if (
       ["FINDING", "ARTIFACT", "DECISION_CANDIDATE"].includes(event.event_type)
     )
-      return `${eventLabel(event.event_type)} nº ${event.id}`;
+      return t`${eventLabel(event.event_type)} nº ${event.id}`;
     return workKey
       ? `${eventLabel(event.event_type)}: ${workKey}`
       : eventLabel(event.event_type);
@@ -324,27 +325,30 @@ export default async function SessionObjectPage({
         state={
           <>
             <Status tone={work.tone}>{work.label}</Status>
-            <span>{quantity(people.length, "persona", "personas")}</span>
+            <span>{quantity(people.length, t("persona"), t("personas"))}</span>
             <span>
               {quantity(
                 activeAgents.length,
-                "agente activo",
-                "agentes activos",
+                t("agente activo"),
+                t("agentes activos"),
               )}
             </span>
-            <span>Tu papel: {codeLabel(session.role)}</span>
+            <span>
+              {t("Tu papel: ")}
+              {codeLabel(session.role)}
+            </span>
           </>
         }
         actions={
           <Link className="button" href={`/decisions?sessionId=${session.id}`}>
-            Decisiones de la sesión
+            {t("Decisiones de la sesión")}
           </Link>
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
       <ContextNotice status={contextRevision.status} />
       {session.outcome ? (
-        <Notice tone="ok" title="Resultado">
+        <Notice tone="ok" title={t("Resultado")}>
           <p>{session.outcome}</p>
         </Notice>
       ) : null}
@@ -353,7 +357,7 @@ export default async function SessionObjectPage({
         <div>
           <section aria-labelledby="session-handoffs">
             <h2 className="quiet-title" id="session-handoffs">
-              Traspasos
+              {t("Traspasos")}
             </h2>
             {latest ? (
               <>
@@ -366,14 +370,17 @@ export default async function SessionObjectPage({
                       pending.openHandoff.id !== latest.id
                     }
                   >
-                    <summary>Traspasos anteriores ({earlier.length})</summary>
+                    <summary>
+                      {t("Traspasos anteriores (")}
+                      {earlier.length})
+                    </summary>
                     {earlier.map((handoff) => showHandoff(handoff, false))}
                   </details>
                 ) : null}
               </>
             ) : (
               <p className="session-empty">
-                Nadie ha traspasado trabajo en esta sesión.
+                {t("Nadie ha traspasado trabajo en esta sesión.")}
               </p>
             )}
           </section>
@@ -381,10 +388,13 @@ export default async function SessionObjectPage({
           <div className="session-scopes">
             <section aria-labelledby="session-questions">
               <div className="with-help">
-                <h2 id="session-questions">Preguntas y bloqueos aparte</h2>
-                <Help about="las preguntas y bloqueos aparte">
-                  Los que alguien registró en la sesión fuera de un traspaso.
-                  AKP no registra si se respondieron o se resolvieron.
+                <h2 id="session-questions">
+                  {t("Preguntas y bloqueos aparte")}
+                </h2>
+                <Help about={t("las preguntas y bloqueos aparte")}>
+                  {t(
+                    "Los que alguien registró en la sesión fuera de un traspaso. AKP no registra si se respondieron o se resolvieron.",
+                  )}
                 </Help>
               </div>
               {pending.recorded.length ? (
@@ -394,8 +404,8 @@ export default async function SessionObjectPage({
                       <li key={String(event.id)}>
                         {eventText(event)}
                         <span>
-                          {eventLabel(event.event_type)} de{" "}
-                          {principalName(event.actor_principal_id)},{" "}
+                          {eventLabel(event.event_type)}
+                          {t(" de")} {principalName(event.actor_principal_id)},{" "}
                           {dateTimeLabel(event.created_at)}
                         </span>
                       </li>
@@ -403,15 +413,16 @@ export default async function SessionObjectPage({
                   </ul>
                 </>
               ) : (
-                <p>Ninguna.</p>
+                <p>{t("Ninguna.")}</p>
               )}
             </section>
             <section aria-labelledby="session-followups">
               <div className="with-help">
-                <h2 id="session-followups">Pendientes de la sesión</h2>
-                <Help about="los pendientes de la sesión">
-                  Los que alguien anotó para toda la sesión, aparte de los
-                  traspasos. AKP no registra cuáles se terminaron.
+                <h2 id="session-followups">{t("Pendientes de la sesión")}</h2>
+                <Help about={t("los pendientes de la sesión")}>
+                  {t(
+                    "Los que alguien anotó para toda la sesión, aparte de los traspasos. AKP no registra cuáles se terminaron.",
+                  )}
                 </Help>
               </div>
               {pending.followUps.length ? (
@@ -423,7 +434,7 @@ export default async function SessionObjectPage({
                   </ul>
                 </>
               ) : (
-                <p>Ninguno.</p>
+                <p>{t("Ninguno.")}</p>
               )}
             </section>
           </div>
@@ -433,7 +444,7 @@ export default async function SessionObjectPage({
               className="session-part"
               aria-labelledby="session-findings"
             >
-              <h2 id="session-findings">Hallazgos y decisiones</h2>
+              <h2 id="session-findings">{t("Hallazgos y decisiones")}</h2>
               <ul className="findings">
                 {[...captures].reverse().map((event) => {
                   const candidate = eventPayload(
@@ -453,8 +464,8 @@ export default async function SessionObjectPage({
                         )}
                       </strong>
                       <span>
-                        {eventLabel(event.event_type)} nº {event.id} de{" "}
-                        {principalName(event.actor_principal_id)}
+                        {eventLabel(event.event_type)} nº {event.id}
+                        {t(" de")} {principalName(event.actor_principal_id)}
                       </span>
                     </li>
                   );
@@ -465,21 +476,21 @@ export default async function SessionObjectPage({
 
           {workRefs.length || providerResponse.objects.length ? (
             <section className="session-part" aria-labelledby="session-work">
-              <h2 id="session-work">Elementos de trabajo</h2>
+              <h2 id="session-work">{t("Elementos de trabajo")}</h2>
               {workRefs.length ? (
                 <table className="stack-table">
                   <thead>
                     <tr>
-                      <th>Elemento</th>
-                      <th>Tipo</th>
-                      <th>Herramienta</th>
-                      <th>Autoridad</th>
+                      <th>{t("Elemento")}</th>
+                      <th>{t("Tipo")}</th>
+                      <th>{t("Herramienta")}</th>
+                      <th>{t("Autoridad")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {workRefs.map((ref) => (
                       <tr key={ref.id}>
-                        <td data-label="Elemento">
+                        <td data-label={t("Elemento")}>
                           <Link
                             href={
                               ref.workObjectClass === "SERVICE"
@@ -490,13 +501,13 @@ export default async function SessionObjectPage({
                             {ref.title?.trim() || ref.externalId}
                           </Link>
                         </td>
-                        <td data-label="Tipo">
+                        <td data-label={t("Tipo")}>
                           {objectClassLabel(ref.workObjectClass)}
                         </td>
-                        <td data-label="Herramienta">
+                        <td data-label={t("Herramienta")}>
                           {providersLabel([ref.provider])}
                         </td>
-                        <td data-label="Autoridad">
+                        <td data-label={t("Autoridad")}>
                           {sourceAuthorityLabel(ref.authority)}
                         </td>
                       </tr>
@@ -505,22 +516,24 @@ export default async function SessionObjectPage({
                 </table>
               ) : (
                 <p className="session-empty">
-                  Todavía no hay ninguno vinculado.
+                  {t("Todavía no hay ninguno vinculado.")}
                 </p>
               )}
               {providerResponse.objects.length ? (
                 <details className="tech" open={!workRefs.length}>
                   <summary>
-                    Tickets disponibles para vincular (
+                    {t("Tickets disponibles para vincular (")}
                     {providerResponse.objects.length})
                   </summary>
                   <p>
-                    Vienen de integraciones de solo lectura. Vincular uno lo
-                    añade a esta sesión como referencia de seguimiento; no lo
-                    aprueba como conocimiento.
+                    {t(
+                      "Vienen de integraciones de solo lectura. Vincular uno lo añade a esta sesión como referencia de seguimiento; no lo aprueba como conocimiento.",
+                    )}
                     {canPropose
                       ? ""
-                      : " Para vincularlos necesitas permiso para proponer conocimiento."}
+                      : t(
+                          " Para vincularlos necesitas permiso para proponer conocimiento.",
+                        )}
                   </p>
                   <ul className="findings">
                     {providerResponse.objects.map((item) => {
@@ -544,8 +557,9 @@ export default async function SessionObjectPage({
                             )}
                           </strong>
                           <span>
-                            {providersLabel([item.provider])}, visto el{" "}
-                            {dateTimeLabel(item.observedAt)}. Integración:{" "}
+                            {providersLabel([item.provider])}
+                            {t(", visto el")} {dateTimeLabel(item.observedAt)}
+                            {t(". Integración:")}{" "}
                             {providerHealthLabel(
                               item.providerHealth,
                             ).toLowerCase()}
@@ -575,9 +589,9 @@ export default async function SessionObjectPage({
                               />
                               <button
                                 type="submit"
-                                aria-label={`Vincular a la sesión: ${name}`}
+                                aria-label={t`Vincular a la sesión: ${name}`}
                               >
-                                Vincular a la sesión
+                                {t("Vincular a la sesión")}
                               </button>
                             </form>
                           ) : null}
@@ -591,12 +605,16 @@ export default async function SessionObjectPage({
           ) : null}
 
           <section className="session-part" aria-labelledby="session-activity">
-            <h2 id="session-activity">Actividad</h2>
+            <h2 id="session-activity">{t("Actividad")}</h2>
             {eventWindow.truncated ? (
               <p className="session-empty">
-                Se muestran los {eventWindow.returned} movimientos más recientes
-                de {eventWindow.total}. Los traspasos, preguntas y hallazgos
-                anteriores a esos no aparecen en esta página.
+                {t("Se muestran los ")}
+                {eventWindow.returned}
+                {t(" movimientos más recientes de ")}
+                {eventWindow.total}
+                {t(
+                  ". Los traspasos, preguntas y hallazgos anteriores a esos no aparecen en esta página.",
+                )}
               </p>
             ) : null}
             {history.length ? (
@@ -605,28 +623,32 @@ export default async function SessionObjectPage({
                 {history.length > ACTIVITY_AT_FIRST ? (
                   <details className="tech">
                     <summary>
-                      Actividad anterior ({history.length - ACTIVITY_AT_FIRST})
+                      {t("Actividad anterior (")}
+                      {history.length - ACTIVITY_AT_FIRST})
                     </summary>
                     {timeline(history.slice(ACTIVITY_AT_FIRST))}
                   </details>
                 ) : null}
-                <p className="session-empty">Horas en UTC.</p>
+                <p className="session-empty">{t("Horas en UTC.")}</p>
               </>
             ) : (
-              <p className="session-empty">No hay movimientos registrados.</p>
+              <p className="session-empty">
+                {t("No hay movimientos registrados.")}
+              </p>
             )}
           </section>
         </div>
 
-        <aside className="home-side" aria-label="Quién participa">
+        <aside className="home-side" aria-label={t("Quién participa")}>
           <section aria-labelledby="session-now">
-            <h2 id="session-now">Quién tiene qué ahora</h2>
+            <h2 id="session-now">{t("Quién tiene qué ahora")}</h2>
             {claims.length ? (
               <>
                 {held === 0 && expired > 0 ? (
                   <p className="side-note">
-                    Nadie tiene una reserva vigente: las que hay vencieron y ya
-                    no impiden que otra persona o agente tome el trabajo.
+                    {t(
+                      "Nadie tiene una reserva vigente: las que hay vencieron y ya no impiden que otra persona o agente tome el trabajo.",
+                    )}
                   </p>
                 ) : null}
                 <ul className="side-list">
@@ -641,17 +663,17 @@ export default async function SessionObjectPage({
                           tone={current ? "ok" : over ? "attention" : "quiet"}
                         >
                           {current
-                            ? "Reserva vigente"
+                            ? t("Reserva vigente")
                             : over
-                              ? "Reserva vencida"
+                              ? t("Reserva vencida")
                               : codeLabel(claim.status)}
                         </Status>
                         <span>
                           {current
-                            ? `Lo tiene ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}.`
+                            ? t`Lo tiene ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}.`
                             : over
-                              ? `Lo tenía ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}.`
-                              : `Lo tuvo ${owner}.`}
+                              ? t`Lo tenía ${owner} hasta el ${dateTimeLabel(claim.leaseExpiresAt)}.`
+                              : t`Lo tuvo ${owner}.`}
                         </span>
                       </li>
                     );
@@ -659,12 +681,12 @@ export default async function SessionObjectPage({
                 </ul>
               </>
             ) : (
-              <p className="side-note">Nadie ha reservado trabajo.</p>
+              <p className="side-note">{t("Nadie ha reservado trabajo.")}</p>
             )}
           </section>
 
           <section aria-labelledby="session-people">
-            <h2 id="session-people">Personas</h2>
+            <h2 id="session-people">{t("Personas")}</h2>
             {people.length ? (
               <ul className="side-people">
                 {people.map((person) => (
@@ -675,12 +697,14 @@ export default async function SessionObjectPage({
                 ))}
               </ul>
             ) : (
-              <p className="side-note">No hay personas en esta sesión.</p>
+              <p className="side-note">
+                {t("No hay personas en esta sesión.")}
+              </p>
             )}
           </section>
 
           <section aria-labelledby="session-agents">
-            <h2 id="session-agents">Agentes activos</h2>
+            <h2 id="session-agents">{t("Agentes activos")}</h2>
             {activeAgents.length ? (
               <ul className="side-people">
                 {activeAgents.map((agent) => (
@@ -688,23 +712,23 @@ export default async function SessionObjectPage({
                     <strong>{agent.display_name}</strong>
                     <span>
                       {agent.parent_principal_id
-                        ? `en nombre de ${principalName(agent.parent_principal_id)}`
+                        ? t`en nombre de ${principalName(agent.parent_principal_id)}`
                         : codeLabel(agent.kind).toLowerCase()}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="side-note">Ninguno.</p>
+              <p className="side-note">{t("Ninguno.")}</p>
             )}
             {inactiveAgents.length ? (
               <p className="side-note">
                 {quantity(
                   inactiveAgents.length,
-                  "agente más ya no actúa",
-                  "agentes más ya no actúan",
+                  t("agente más ya no actúa"),
+                  t("agentes más ya no actúan"),
                 )}
-                . Sus nombres están en el registro.
+                {t(". Sus nombres están en el registro.")}
               </p>
             ) : null}
           </section>
@@ -712,16 +736,16 @@ export default async function SessionObjectPage({
       </div>
 
       <Records>
-        <Record title="Conocimiento y copia">
+        <Record title={t("Conocimiento y copia")}>
           <dl>
             <div>
-              <dt>Conocimiento usado</dt>
+              <dt>{t("Conocimiento usado")}</dt>
               <dd>
                 <Status tone={context.tone}>{context.label}</Status>
                 {contextRevision.changedDimensions.length ? (
                   <>
                     <br />
-                    Cambió:{" "}
+                    {t("Cambió:")}{" "}
                     {sentenceList(
                       contextRevision.changedDimensions.map(dimensionLabel),
                     )}
@@ -731,79 +755,79 @@ export default async function SessionObjectPage({
               </dd>
             </div>
             <div>
-              <dt>Copia para trabajar sin conexión</dt>
+              <dt>{t("Copia para trabajar sin conexión")}</dt>
               <dd>
                 <Status tone={offlineStatus.stale ? "attention" : "ok"}>
-                  {offlineStatus.stale ? "Desactualizada" : "Al día"}
+                  {offlineStatus.stale ? t("Desactualizada") : t("Al día")}
                 </Status>
                 <br />
-                Antigüedad:{" "}
+                {t("Antigüedad:")}{" "}
                 {offlineStatus.ageSeconds === null
-                  ? "desconocida"
+                  ? t("desconocida")
                   : durationLabel(offlineStatus.ageSeconds)}
                 .{" "}
                 {offlineStatus.queuedDraftCount
-                  ? `${quantity(offlineStatus.queuedDraftCount, "borrador espera", "borradores esperan")} para enviarse.`
-                  : "Ningún borrador espera para enviarse."}{" "}
+                  ? t`${quantity(offlineStatus.queuedDraftCount, t("borrador espera"), t("borradores esperan"))} para enviarse.`
+                  : t("Ningún borrador espera para enviarse.")}{" "}
                 {offlineStatus.mustRevalidateOnReconnect
-                  ? "Al reconectar hay que volver a validarla."
-                  : "Al reconectar no hace falta volver a validarla."}
+                  ? t("Al reconectar hay que volver a validarla.")
+                  : t("Al reconectar no hace falta volver a validarla.")}
               </dd>
             </div>
             <div>
-              <dt>Contexto usado por el agente</dt>
+              <dt>{t("Contexto usado por el agente")}</dt>
               <dd>
                 {state.contextPackets.length
-                  ? `Consultó ${quantity(state.contextPackets.length, "paquete de contexto", "paquetes de contexto")}.`
-                  : "Todavía no consta ninguno."}
+                  ? t`Consultó ${quantity(state.contextPackets.length, t("paquete de contexto"), t("paquetes de contexto"))}.`
+                  : t("Todavía no consta ninguno.")}
               </dd>
             </div>
             <div>
-              <dt>Recursos que tocó la sesión</dt>
+              <dt>{t("Recursos que tocó la sesión")}</dt>
               <dd>
                 {session.touchedResources.length ? (
                   <code>{session.touchedResources.join(", ")}</code>
                 ) : (
-                  "Nadie los anotó al actualizar la sesión."
+                  t("Nadie los anotó al actualizar la sesión.")
                 )}
               </dd>
             </div>
           </dl>
         </Record>
         <Record
-          title="Versiones"
+          title={t("Versiones")}
           items={[
-            ["Sesión", session.id],
+            [t("Sesión"), session.id],
             [
-              "Versión fijada al empezar",
+              t("Versión fijada al empezar"),
               session.contextRevisionSetHash ??
                 contextRevision.pinned?.revisionSetHash,
             ],
-            ["Versión actual", contextRevision.current.revisionSetHash],
+            [t("Versión actual"), contextRevision.current.revisionSetHash],
             [
-              "Partes que cambiaron",
+              t("Partes que cambiaron"),
               contextRevision.changedDimensions.join(", "),
             ],
             [
-              "Versión de coordinación e instantánea",
+              t("Versión de coordinación e instantánea"),
               `${session.coordinationVersion}, ${state.snapshotVersion}`,
             ],
             [
-              "Solo con conexión",
+              t("Solo con conexión"),
               offlineStatus.unavailableLiveChannels.join(", "),
             ],
             [
-              "Copia",
-              `${offlineStatus.status}, calculada el ${dateTimeLabel(offlineStatus.capturedAt)}`,
+              t("Copia"),
+              t`${offlineStatus.status}, calculada el ${dateTimeLabel(offlineStatus.capturedAt)}`,
             ],
             [
-              "Movimientos",
-              `${eventWindow.returned} de ${eventWindow.total}, versiones ${eventWindow.oldestVersion ?? "sin número"} a ${eventWindow.latestVersion ?? "sin número"}`,
+              t("Movimientos"),
+              t`${eventWindow.returned} de ${eventWindow.total}, versiones ${eventWindow.oldestVersion ?? t("sin número")} a ${eventWindow.latestVersion ?? t("sin número")}`,
             ],
           ]}
         />
         <Record
-          title="Personas"
+          title={t("Personas")}
           items={people.flatMap((person): Array<[string, string]> => {
             const identity = state.principals.find(
               (principal) =>
@@ -812,13 +836,13 @@ export default async function SessionObjectPage({
             );
             return [
               [
-                `${person.display_name}, desde el ${dateTimeLabel(person.joined_at)}`,
+                t`${person.display_name}, desde el ${dateTimeLabel(person.joined_at)}`,
                 person.user_id,
               ],
               ...(identity
                 ? [
                     [
-                      `${person.display_name}, identidad ${codeLabel(identity.state).toLowerCase()}`,
+                      t`${person.display_name}, identidad ${codeLabel(identity.state).toLowerCase()}`,
                       identity.id,
                     ] as [string, string],
                   ]
@@ -827,82 +851,82 @@ export default async function SessionObjectPage({
           })}
         />
         <Record
-          title="Agentes"
+          title={t("Agentes")}
           items={agents.map((agent) => [
             `${agent.display_name}, ${codeLabel(agent.state).toLowerCase()}${
               agent.parent_principal_id
-                ? `, en nombre de ${principalName(agent.parent_principal_id)}`
+                ? t`, en nombre de ${principalName(agent.parent_principal_id)}`
                 : ""
             }`,
             agent.id,
           ])}
         />
         <Record
-          title="Reservas"
+          title={t("Reservas")}
           items={claims.map((claim) => [
-            `${claim.workKey}, turno ${claim.fencingToken}, hasta ${claim.leaseExpiresAt}`,
+            t`${claim.workKey}, turno ${claim.fencingToken}, hasta ${claim.leaseExpiresAt}`,
             claim.ownerPrincipalId,
           ])}
         />
         <Record
-          title="Elementos vinculados"
+          title={t("Elementos vinculados")}
           items={workRefs.map((ref) => [
             `${ref.title?.trim() || ref.externalId} (${ref.objectType})`,
-            `${ref.externalId}${ref.sourceRevision ? `, versión ${ref.sourceRevision}` : ""}`,
+            `${ref.externalId}${ref.sourceRevision ? t`, versión ${ref.sourceRevision}` : ""}`,
           ])}
         >
           {workRefs.length ? null : (
             <p className="side-note">
-              No hay tickets, servicios ni cambios de código vinculados
+              {t("No hay tickets, servicios ni cambios de código vinculados")}
               {providerResponse.objects.length
                 ? "."
-                : ", ni tickets disponibles para vincular en esta base."}
+                : t(", ni tickets disponibles para vincular en esta base.")}
             </p>
           )}
         </Record>
         <Record
-          title="Tickets disponibles"
+          title={t("Tickets disponibles")}
           items={providerResponse.objects.map((item) => [
             `${item.title?.trim() || item.externalId} (${item.objectType}, ${item.lifecycle})`,
-            `${item.externalId}, versión ${item.sourceRevision}${item.providerLastErrorCode ? `, último error ${item.providerLastErrorCode}` : ""}`,
+            t`${item.externalId}, versión ${item.sourceRevision}${item.providerLastErrorCode ? t`, último error ${item.providerLastErrorCode}` : ""}`,
           ])}
         />
         {state.contextPackets.length ? (
-          <Record title="Paquetes de contexto">
+          <Record title={t("Paquetes de contexto")}>
             <table className="stack-table">
               <thead>
                 <tr>
-                  <th>Paquete</th>
-                  <th>Huella</th>
-                  <th>Versión del contenido</th>
-                  <th>Sobre</th>
-                  <th>Fecha</th>
+                  <th>{t("Paquete")}</th>
+                  <th>{t("Huella")}</th>
+                  <th>{t("Versión del contenido")}</th>
+                  <th>{t("Sobre")}</th>
+                  <th>{t("Fecha")}</th>
                 </tr>
               </thead>
               <tbody>
                 {state.contextPackets.map((packet) => (
                   <tr key={packet.id}>
-                    <td data-label="Paquete">
+                    <td data-label={t("Paquete")}>
                       <code>{packet.id}</code>
                     </td>
-                    <td data-label="Huella">
+                    <td data-label={t("Huella")}>
                       <code>{packet.packetHash}</code>
                     </td>
-                    <td data-label="Versión del contenido">
+                    <td data-label={t("Versión del contenido")}>
                       <code>{packet.corpusRevision}</code>
                     </td>
-                    <td data-label="Sobre">
+                    <td data-label={t("Sobre")}>
                       {packet.objectRefId ? (
                         <Link
                           href={`/work/${packet.objectRefId}?sessionId=${session.id}`}
                         >
-                          Elemento de trabajo
+                          {t("Elemento de trabajo")}
                         </Link>
                       ) : (
-                        "Toda la sesión"
+                        t("Toda la sesión")
                       )}
                     </td>
-                    <td data-label="Fecha">
+                    <td data-label={t("Fecha")}>
                       {dateTimeLabel(packet.createdAt)}
                     </td>
                   </tr>
@@ -911,52 +935,53 @@ export default async function SessionObjectPage({
             </table>
           </Record>
         ) : null}
-        <Record title="Auditoría">
+        <Record title={t("Auditoría")}>
           {!canReadAudit ? (
             <p>
-              Para ver la auditoría necesitas permiso de administración sobre
-              todo este espacio.
+              {t(
+                "Para ver la auditoría necesitas permiso de administración sobre todo este espacio.",
+              )}
             </p>
           ) : auditResponse.events.length ? (
             <table className="stack-table">
               <thead>
                 <tr>
-                  <th>Acción</th>
-                  <th>Identidad</th>
-                  <th>Usuario</th>
-                  <th>Fecha</th>
-                  <th>Traza</th>
+                  <th>{t("Acción")}</th>
+                  <th>{t("Identidad")}</th>
+                  <th>{t("Usuario")}</th>
+                  <th>{t("Fecha")}</th>
+                  <th>{t("Traza")}</th>
                 </tr>
               </thead>
               <tbody>
                 {auditResponse.events.map((event) => (
                   <tr key={String(event.id)}>
-                    <td data-label="Acción">
+                    <td data-label={t("Acción")}>
                       <code>{event.action}</code>
                     </td>
-                    <td data-label="Identidad">
+                    <td data-label={t("Identidad")}>
                       {principalName(event.principal_id)}
                     </td>
-                    <td data-label="Usuario">
+                    <td data-label={t("Usuario")}>
                       {(event.actor_id && personNames.get(event.actor_id)) ||
                         (event.actor_id ? (
                           <code>{event.actor_id}</code>
                         ) : (
-                          "Sin indicar"
+                          t("Sin indicar")
                         ))}
                     </td>
-                    <td data-label="Fecha">
+                    <td data-label={t("Fecha")}>
                       {dateTimeLabel(event.created_at)}
                     </td>
-                    <td data-label="Traza">
-                      <code>{event.trace_id ?? "Sin traza"}</code>
+                    <td data-label={t("Traza")}>
+                      <code>{event.trace_id ?? t("Sin traza")}</code>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <p>No hay acciones de auditoría para esta sesión.</p>
+            <p>{t("No hay acciones de auditoría para esta sesión.")}</p>
           )}
         </Record>
       </Records>

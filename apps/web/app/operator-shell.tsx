@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../lib/i18n";
 
 import { Brand } from "./components/brand";
 import Link from "next/link";
@@ -47,17 +48,17 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">
-        Saltar al contenido principal
+        {t("Saltar al contenido principal")}
       </a>
 
       <header className="shell-topbar">
         <Link className="side-brand" href="/">
           <Brand />
-          <span className="visually-hidden">, ir al inicio</span>
+          <span className="visually-hidden">{t(", ir al inicio")}</span>
         </Link>
         <Link className="button" href="/search">
           <Icon name="search" />
-          Buscar
+          {t("Buscar")}
         </Link>
         <button
           ref={menuButtonRef}
@@ -70,17 +71,17 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
           }}
         >
           <Icon name="menu" />
-          <span>Menú</span>
+          <span>{t("Menú")}</span>
         </button>
       </header>
 
-      <aside className="shell-side" aria-label="Navegación principal">
+      <aside className="shell-side" aria-label={t("Navegación principal")}>
         <Sidebar pathname={pathname} data={data} />
       </aside>
 
       <div className="shell-content">
         {parent ? (
-          <nav aria-label="Volver">
+          <nav aria-label={t("Volver")}>
             <Link className="shell-back" href={parent.href}>
               <Icon name="back" size={14} />
               {parent.label}
@@ -96,7 +97,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
         ref={dialogRef}
         id="mobile-navigation"
         className="shell-dialog"
-        aria-label="Navegación"
+        aria-label={t("Navegación")}
         // Choosing closes it, also when only the part of a page changes.
         onClick={(event) => {
           if ((event.target as Element).closest("a"))
@@ -112,7 +113,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
           className="shell-dialog-close"
           onClick={() => dialogRef.current?.close()}
         >
-          Cerrar
+          {t("Cerrar")}
         </button>
         <Sidebar pathname={pathname} data={data} />
       </dialog>

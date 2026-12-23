@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 export type JsonRecord = Record<string, unknown>;
 
 export function asRecord(value: unknown): JsonRecord {
@@ -112,13 +113,15 @@ export function contradictionsChecked(impact: unknown): boolean {
   return conflicts.status !== "NOT_EVALUATED";
 }
 
-const LOCATOR_WORDS: ReadonlyArray<[key: string, word: string]> = [
-  ["page", "página"],
-  ["slide", "diapositiva"],
-  ["table", "tabla"],
-  ["paragraph", "párrafo"],
-  ["start_line", "línea"],
-];
+const LOCATOR_WORDS: ReadonlyArray<[key: string, word: string]> = localized(
+  () => [
+    ["page", t("página")],
+    ["slide", t("diapositiva")],
+    ["table", t("tabla")],
+    ["paragraph", t("párrafo")],
+    ["start_line", t("línea")],
+  ],
+);
 
 /** Where a passage is, in words; null when only technical data says it. */
 export function locatorText(value: unknown): string | null {

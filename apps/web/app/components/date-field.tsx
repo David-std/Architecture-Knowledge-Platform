@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../lib/i18n";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -11,15 +12,18 @@ import {
 } from "../../lib/calendar";
 import { Icon } from "./icons";
 
-const WEEKDAYS = [
-  ["L", "lunes"],
-  ["M", "martes"],
-  ["X", "miércoles"],
-  ["J", "jueves"],
-  ["V", "viernes"],
-  ["S", "sábado"],
-  ["D", "domingo"],
-] as const;
+const WEEKDAYS = localized(
+  () =>
+    [
+      ["L", t("lunes")],
+      ["M", t("martes")],
+      ["X", t("miércoles")],
+      ["J", t("jueves")],
+      ["V", t("viernes")],
+      ["S", t("sábado")],
+      ["D", t("domingo")],
+    ] as const,
+);
 
 const STEPS: Readonly<Record<string, (day: string) => string>> = {
   ArrowLeft: (day) => addDays(day, -1),
@@ -134,12 +138,12 @@ export function DateField({
         <div
           className="calendar"
           role="dialog"
-          aria-label={`${label}: elegir un día`}
+          aria-label={t`${label}: elegir un día`}
         >
           <div className="calendar-head">
             <button
               type="button"
-              aria-label="Mes anterior"
+              aria-label={t("Mes anterior")}
               disabled={day.slice(0, 7) <= min.slice(0, 7)}
               onClick={() => setDay(within(addMonths(day, -1)))}
             >
@@ -150,7 +154,7 @@ export function DateField({
             </strong>
             <button
               type="button"
-              aria-label="Mes siguiente"
+              aria-label={t("Mes siguiente")}
               disabled={day.slice(0, 7) >= max.slice(0, 7)}
               onClick={() => setDay(within(addMonths(day, 1)))}
             >

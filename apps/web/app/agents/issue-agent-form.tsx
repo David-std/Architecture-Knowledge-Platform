@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { Field } from "../components/field";
 import { useActionState } from "react";
@@ -26,39 +27,43 @@ export function IssueAgentForm({
     <form
       action={action}
       className="work-form agent-form"
-      aria-label="Emitir agente"
+      aria-label={t("Emitir agente")}
     >
-      <Field label="Sesión de trabajo">
+      <Field label={t("Sesión de trabajo")}>
         <select name="sessionId" required>
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
-              {session.purpose ?? `Sesión sin nombre (id ${session.id})`}, en{" "}
-              {session.vaultName}
+              {session.purpose ?? t`Sesión sin nombre (id ${session.id})`}
+              {t(", en")} {session.vaultName}
             </option>
           ))}
         </select>
       </Field>
       <Field
-        label="Nombre del agente"
-        help="Con él aparecerá en la sesión y en los registros."
+        label={t("Nombre del agente")}
+        help={t("Con él aparecerá en la sesión y en los registros.")}
       >
-        <input name="label" maxLength={200} placeholder="Agente de trabajo" />
+        <input
+          name="label"
+          maxLength={200}
+          placeholder={t("Agente de trabajo")}
+        />
       </Field>
       <Field
-        label="Cuánto tiempo"
-        help="Al cumplirse deja de funcionar solo. Puedes revocarlo antes."
+        label={t("Cuánto tiempo")}
+        help={t("Al cumplirse deja de funcionar solo. Puedes revocarlo antes.")}
       >
         <select name="durationMinutes" defaultValue="240">
-          <option value="30">30 minutos</option>
-          <option value="60">1 hora</option>
-          <option value="120">2 horas</option>
-          <option value="240">4 horas</option>
-          <option value="480">8 horas</option>
-          <option value="720">12 horas</option>
+          <option value="30">{t("30 minutos")}</option>
+          <option value="60">{t("1 hora")}</option>
+          <option value="120">{t("2 horas")}</option>
+          <option value="240">{t("4 horas")}</option>
+          <option value="480">{t("8 horas")}</option>
+          <option value="720">{t("12 horas")}</option>
         </select>
       </Field>
       <fieldset className="permit-list" aria-describedby="agent-limits">
-        <legend>Acciones permitidas</legend>
+        <legend>{t("Acciones permitidas")}</legend>
         {allowedActions.map((value) => (
           <label key={value}>
             <input
@@ -72,23 +77,26 @@ export function IssueAgentForm({
         ))}
       </fieldset>
       <p className="work-hint" id="agent-limits">
-        Recibirás un token para dárselo al programa. Se muestra una sola vez.
+        {t(
+          "Recibirás un token para dárselo al programa. Se muestra una sola vez.",
+        )}
       </p>
       <TechDetails
-        summary="Códigos de los permisos"
+        summary={t("Códigos de los permisos")}
         items={allowedActions.map((value) => [
           AGENT_ACTION_LABELS[value] ?? value,
           value,
         ])}
       />
       <button type="submit" className="button-primary" disabled={pending}>
-        {pending ? "Emitiendo…" : "Emitir agente"}
+        {pending ? t("Emitiendo…") : t("Emitir agente")}
       </button>
       {state.phase === "ISSUED" ? (
         <Notice tone="ok" role="status">
           <p>
-            Agente <strong>{state.label}</strong> emitido. Copia el token ahora:
-            no se volverá a mostrar.
+            {t("Agente ")}
+            <strong>{state.label}</strong>
+            {t(" emitido. Copia el token ahora: no se volverá a mostrar.")}
           </p>
           <code data-testid="agent-token">{state.token}</code>
         </Notice>
@@ -97,17 +105,19 @@ export function IssueAgentForm({
         <Notice
           tone="critical"
           role="alert"
-          title="No se pudo emitir el agente"
+          title={t("No se pudo emitir el agente")}
         >
           <p>
             {state.actions.length
-              ? `Tu acceso no permite: ${state.actions.map((value) => AGENT_ACTION_LABELS[value] ?? value).join(", ")}. Quita esas acciones y vuelve a intentarlo.`
-              : "Comprueba que elegiste una sesión y al menos una acción, y que sigues teniendo acceso a la base."}
+              ? t`Tu acceso no permite: ${state.actions.map((value) => AGENT_ACTION_LABELS[value] ?? value).join(", ")}. Quita esas acciones y vuelve a intentarlo.`
+              : t(
+                  "Comprueba que elegiste una sesión y al menos una acción, y que sigues teniendo acceso a la base.",
+                )}
           </p>
           <TechDetails
             items={[
-              ["Código", state.code],
-              ["Permisos rechazados", state.actions.join(", ")],
+              [t("Código"), state.code],
+              [t("Permisos rechazados"), state.actions.join(", ")],
             ]}
           />
         </Notice>

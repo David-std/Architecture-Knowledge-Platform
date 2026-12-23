@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n";
 /** Presentation rules for the results of POST /v1/answer in the Web. */
 
 export type AnswerStatus =
@@ -103,13 +104,13 @@ export function isReviewed(trust: string): boolean {
 export function trustLabel(trust: string): string {
   switch (trust) {
     case "ATTESTED":
-      return "Atestiguado";
+      return t("Atestiguado");
     case "HUMAN_REVIEWED":
-      return "Revisado";
+      return t("Revisado");
     case "MACHINE_SUPPORTED":
-      return "Sin revisar";
+      return t("Sin revisar");
     case "UNVERIFIED":
-      return "Sin verificar";
+      return t("Sin verificar");
     default:
       return trust;
   }
@@ -129,52 +130,63 @@ export function answerProblem(
   switch (status) {
     case "ABSTAINED":
       return {
-        title: "No hay una respuesta que se pueda citar",
-        meaning:
+        title: t("No hay una respuesta que se pueda citar"),
+        meaning: t(
           "Se encontraron documentos relacionados, pero ninguno respalda una respuesta completa. Por eso no se responde.",
-        action:
+        ),
+        action: t(
           "Haz una pregunta más concreta, lee los pasajes encontrados o añade una fuente que trate el tema.",
+        ),
       };
     case "NO_CANDIDATES":
       return {
-        title: "No se encontró nada sobre esto",
-        meaning:
+        title: t("No se encontró nada sobre esto"),
+        meaning: t(
           "No hay fuentes autorizadas que coincidan con la pregunta en esta base.",
-        action:
+        ),
+        action: t(
           "Prueba con otras palabras, elige otra base o añade una fuente que trate el tema.",
+        ),
       };
     case "WRITER_REJECTED":
       return {
-        title: "La respuesta se descartó",
-        meaning:
+        title: t("La respuesta se descartó"),
+        meaning: t(
           "El modelo redactó un texto sin las citas exigidas. No se muestra porque no se podría comprobar.",
-        action: "Vuelve a preguntar o lee los pasajes encontrados en Buscar.",
+        ),
+        action: t(
+          "Vuelve a preguntar o lee los pasajes encontrados en Buscar.",
+        ),
       };
     case "WRITER_UNAVAILABLE":
       return {
-        title: "Ahora mismo no se puede redactar la respuesta",
-        meaning:
+        title: t("Ahora mismo no se puede redactar la respuesta"),
+        meaning: t(
           "El modelo que redacta no está disponible o tardó demasiado. No dice nada sobre si la respuesta existe.",
-        action:
+        ),
+        action: t(
           "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.",
+        ),
       };
     case "OVERVIEW_UNAVAILABLE":
       return {
-        title: "El panorama general no está disponible en esta base",
-        meaning: "Esta base no tiene temas preparados para responder así.",
-        action: "Puedes hacer la misma pregunta como pregunta puntual.",
+        title: t("El panorama general no está disponible en esta base"),
+        meaning: t("Esta base no tiene temas preparados para responder así."),
+        action: t("Puedes hacer la misma pregunta como pregunta puntual."),
       };
     case "ACCESS_DENIED":
       return {
-        title: "No tienes acceso a esta base",
-        meaning: "La consulta no se hizo.",
-        action: "Elige otra base o pide acceso a quien administra el equipo.",
+        title: t("No tienes acceso a esta base"),
+        meaning: t("La consulta no se hizo."),
+        action: t(
+          "Elige otra base o pide acceso a quien administra el equipo.",
+        ),
       };
     case "FAILED":
       return {
-        title: "No se pudo completar la consulta",
-        meaning: "Hubo un error y no se obtuvo respuesta.",
-        action: "Inténtalo de nuevo. Tu pregunta sigue escrita.",
+        title: t("No se pudo completar la consulta"),
+        meaning: t("Hubo un error y no se obtuvo respuesta."),
+        action: t("Inténtalo de nuevo. Tu pregunta sigue escrita."),
       };
   }
 }
@@ -195,10 +207,10 @@ export function changedOptions(
 ): string[] {
   const asOf = asOfFromDate(asked.asOfDate);
   return [
-    ...(asked.mode === "OVERVIEW" ? ["como panorama general (beta)"] : []),
-    ...(asked.language === "en" ? ["con la pregunta en inglés"] : []),
-    ...(asOf ? [`según lo aprobado al ${asOfLabel(asOf)}`] : []),
-    ...(asked.reviewedOnly ? [] : ["incluyendo documentos sin revisar"]),
+    ...(asked.mode === "OVERVIEW" ? [t("como panorama general (beta)")] : []),
+    ...(asked.language === "en" ? [t("con la pregunta en inglés")] : []),
+    ...(asOf ? [t`según lo aprobado al ${asOfLabel(asOf)}`] : []),
+    ...(asked.reviewedOnly ? [] : [t("incluyendo documentos sin revisar")]),
   ];
 }
 
@@ -216,7 +228,7 @@ export function asOfFromDate(date: unknown): string | undefined {
 
 /** "1 de marzo de 2026" for an ISO time, in the operator's language. */
 export function asOfLabel(iso: string): string {
-  return new Date(iso).toLocaleDateString("es", {
+  return new Date(iso).toLocaleDateString(locale(), {
     day: "numeric",
     month: "long",
     year: "numeric",

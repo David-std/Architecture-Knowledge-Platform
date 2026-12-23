@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
@@ -143,16 +144,17 @@ export default async function Home() {
   if (!home) {
     return (
       <main>
-        <PageHeader title="Inicio" />
+        <PageHeader title={t("Inicio")} />
         <Empty
           action={
             <Link className="button-primary" href="/getting-started">
-              Ver primeros pasos
+              {t("Ver primeros pasos")}
             </Link>
           }
         >
-          Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide
-          acceso a quien administra el equipo o sigue los primeros pasos.
+          {t(
+            "Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide acceso a quien administra el equipo o sigue los primeros pasos.",
+          )}
         </Empty>
       </main>
     );
@@ -217,8 +219,8 @@ export default async function Home() {
         icon: "review",
         href: `/reviews/${review.id}`,
         title: about.title,
-        why: about.reason ?? "Espera que alguien decida si se publica.",
-        state: <Status tone="attention">Por revisar</Status>,
+        why: about.reason ?? t("Espera que alguien decida si se publica."),
+        state: <Status tone="attention">{t("Por revisar")}</Status>,
         when: review.updated_at,
       };
     }),
@@ -230,11 +232,13 @@ export default async function Home() {
             href: "/admin/health",
             title: count(
               unhealthy.length,
-              "base no tiene la búsqueda al día",
-              "bases no tienen la búsqueda al día",
+              t("base no tiene la búsqueda al día"),
+              t("bases no tienen la búsqueda al día"),
             ),
-            why: "Los últimos cambios aprobados pueden no aparecer en las búsquedas.",
-            state: <Status tone="attention">Desactualizada</Status>,
+            why: t(
+              "Los últimos cambios aprobados pueden no aparecer en las búsquedas.",
+            ),
+            state: <Status tone="attention">{t("Desactualizada")}</Status>,
             when: null,
           },
         ]
@@ -247,11 +251,13 @@ export default async function Home() {
             href: "/admin/connectors",
             title: count(
               connectorAttention,
-              "aviso de un conector sin aplicar",
-              "avisos de conectores sin aplicar",
+              t("aviso de un conector sin aplicar"),
+              t("avisos de conectores sin aplicar"),
             ),
-            why: "La información de esa herramienta externa puede estar anticuada.",
-            state: <Status tone="attention">Pendiente</Status>,
+            why: t(
+              "La información de esa herramienta externa puede estar anticuada.",
+            ),
+            state: <Status tone="attention">{t("Pendiente")}</Status>,
             when: null,
           },
         ]
@@ -268,7 +274,8 @@ export default async function Home() {
           <Status
             tone={finding.severity === "CRITICAL" ? "critical" : "attention"}
           >
-            Gravedad {codeLabel(finding.severity).toLowerCase()}
+            {t("Gravedad ")}
+            {codeLabel(finding.severity).toLowerCase()}
           </Status>
         ),
         when: finding.last_seen_at,
@@ -289,11 +296,13 @@ export default async function Home() {
   return (
     <main>
       <PageHeader
-        title="Inicio"
+        title={t("Inicio")}
         description={
           total
-            ? `${count(total, "asunto espera", "asuntos esperan")} una decisión o un arreglo.`
-            : "No hay nada pendiente. Puedes consultar o proponer conocimiento."
+            ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
+            : t(
+                "No hay nada pendiente. Puedes consultar o proponer conocimiento.",
+              )
         }
       />
 
@@ -302,7 +311,7 @@ export default async function Home() {
           {first && lead ? (
             <section className="lead" aria-labelledby="lead-title">
               <p className="lead-kind">
-                Lo primero: decidir si se publica
+                {t("Lo primero: decidir si se publica")}
                 <span>
                   {lead.kind}, {timeAgo(first.updated_at)}
                 </span>
@@ -313,10 +322,12 @@ export default async function Home() {
               <ProposalExcerpt reviewId={first.id} limit={1} />
               <div className="lead-foot">
                 <Link className="button-primary" href={`/reviews/${first.id}`}>
-                  Leer y decidir
+                  {t("Leer y decidir")}
                 </Link>
                 <Link className="button" href="/reviews?grupo=pendientes">
-                  Ver las {pending.length} pendientes
+                  {t("Ver las ")}
+                  {pending.length}
+                  {t(" pendientes")}
                 </Link>
               </div>
             </section>
@@ -324,7 +335,9 @@ export default async function Home() {
 
           {tasks.length ? (
             <section className="queue" aria-labelledby="queue-title">
-              <h2 id="queue-title">{first ? "Después" : "Por atender"}</h2>
+              <h2 id="queue-title">
+                {first ? t("Después") : t("Por atender")}
+              </h2>
               <ul>
                 {tasks.map((task) => (
                   <li key={task.key}>
@@ -347,18 +360,20 @@ export default async function Home() {
             <Empty
               action={
                 <Link className="button" href="/author">
-                  Proponer conocimiento
+                  {t("Proponer conocimiento")}
                 </Link>
               }
             >
-              No hay propuestas por revisar ni problemas de gravedad alta.
+              {t(
+                "No hay propuestas por revisar ni problemas de gravedad alta.",
+              )}
             </Empty>
           )}
         </div>
 
-        <aside className="home-side" aria-label="En marcha y sistema">
+        <aside className="home-side" aria-label={t("En marcha y sistema")}>
           <section aria-labelledby="home-sessions">
-            <h2 id="home-sessions">En marcha</h2>
+            <h2 id="home-sessions">{t("En marcha")}</h2>
             {home.activeSessions.length ? (
               home.activeSessions.slice(0, 3).map((session) => {
                 const payload = home.recentHandoffs.find(
@@ -379,43 +394,44 @@ export default async function Home() {
                     <p className="muted">
                       {count(
                         session.active_participants,
-                        "participante",
-                        "participantes",
+                        t("participante"),
+                        t("participantes"),
                       )}
-                      , actividad {timeAgo(session.updated_at)}
+                      {t(", actividad ")}
+                      {timeAgo(session.updated_at)}
                     </p>
                     {typeof payload?.summary === "string" ? (
                       <p>{payload.summary}</p>
                     ) : null}
                     {remaining.length || questions.length ? (
                       <dl className="home-open">
-                        <dt>Quedó abierto en el último traspaso</dt>
+                        <dt>{t("Quedó abierto en el último traspaso")}</dt>
                         {remaining.map((item, index) => (
                           <dd key={`r${index}`}>
-                            <span>Falta</span> {item}
+                            <span>{t("Falta")}</span> {item}
                           </dd>
                         ))}
                         {questions.map((item, index) => (
                           <dd key={`q${index}`}>
-                            <span>Pregunta</span> {item}
+                            <span>{t("Pregunta")}</span> {item}
                           </dd>
                         ))}
                       </dl>
                     ) : null}
                     {claims.length ? (
                       <dl className="home-open">
-                        <dt>Reservas de trabajo</dt>
+                        <dt>{t("Reservas de trabajo")}</dt>
                         {claims.slice(0, 3).map((claim) => (
                           <dd key={claim.id} className="home-claim">
                             <strong>
                               {claim.owner_principal_label ??
-                                "Sin nombre disponible"}
+                                t("Sin nombre disponible")}
                             </strong>
                             <small>
                               {claim.work_key},{" "}
                               {new Date(claim.lease_expires_at) < new Date()
-                                ? "reserva vencida"
-                                : "reserva vigente"}
+                                ? t("reserva vencida")
+                                : t("reserva vigente")}
                             </small>
                           </dd>
                         ))}
@@ -425,15 +441,17 @@ export default async function Home() {
                 );
               })
             ) : (
-              <p className="muted">No hay sesiones de trabajo abiertas.</p>
+              <p className="muted">
+                {t("No hay sesiones de trabajo abiertas.")}
+              </p>
             )}
           </section>
 
           {published.length ? (
             <section aria-labelledby="home-published">
               <h2 id="home-published">
-                Publicado hace poco
-                <Link href="/reviews?grupo=procesadas">Ver todo</Link>
+                {t("Publicado hace poco")}
+                <Link href="/reviews?grupo=procesadas">{t("Ver todo")}</Link>
               </h2>
               <ul className="home-links">
                 {published.map(({ review, when }) => (
@@ -452,7 +470,7 @@ export default async function Home() {
 
           {work.length ? (
             <section aria-labelledby="home-work">
-              <h2 id="home-work">Trabajo vinculado</h2>
+              <h2 id="home-work">{t("Trabajo vinculado")}</h2>
               <ul className="home-links">
                 {work.slice(0, 5).map((item) => (
                   <li key={item.id}>
@@ -466,36 +484,37 @@ export default async function Home() {
 
           <section aria-labelledby="home-system">
             <h2 id="home-system">
-              Sistema
-              <Link href="/admin/health">Ver salud</Link>
+              {t("Sistema")}
+              <Link href="/admin/health">{t("Ver salud")}</Link>
             </h2>
             <dl className="home-system">
-              <dt>Búsqueda</dt>
+              <dt>{t("Búsqueda")}</dt>
               <dd>
                 {unhealthy.length ? (
                   <Status tone="attention">
-                    {home.freshness.length - unhealthy.length} de{" "}
-                    {home.freshness.length} al día
+                    {home.freshness.length - unhealthy.length}
+                    {t(" de")} {home.freshness.length}
+                    {t(" al día")}
                   </Status>
                 ) : (
-                  <Status tone="ok">Al día</Status>
+                  <Status tone="ok">{t("Al día")}</Status>
                 )}
               </dd>
-              <dt>Federación</dt>
+              <dt>{t("Federación")}</dt>
               <dd>
                 {!home.federation.length ? (
-                  <Status tone="quiet">Sin otros nodos</Status>
+                  <Status tone="quiet">{t("Sin otros nodos")}</Status>
                 ) : degraded > 0 || paused > 0 ? (
-                  <Status tone="attention">Parcial</Status>
+                  <Status tone="attention">{t("Parcial")}</Status>
                 ) : (
-                  <Status tone="ok">Al día</Status>
+                  <Status tone="ok">{t("Al día")}</Status>
                 )}
               </dd>
             </dl>
             {degraded > 0 || paused > 0 ? (
               <TechDetails
-                summary={`${count(degraded, "nodo con fallo", "nodos con fallo")}, conexiones en pausa ${paused}`}
-                items={[["Códigos", failureCodes.join(", ")]]}
+                summary={t`${count(degraded, t("nodo con fallo"), t("nodos con fallo"))}, conexiones en pausa ${paused}`}
+                items={[[t("Códigos"), failureCodes.join(", ")]]}
               />
             ) : null}
           </section>

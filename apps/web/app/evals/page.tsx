@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { akp } from "../../lib/api";
@@ -41,12 +42,12 @@ interface EvalRun {
   };
 }
 
-const STATUS: Readonly<Record<string, [string, Tone]>> = {
-  REQUESTED: ["Pedida, sin resultados", "quiet"],
-  RUNNING: ["En curso", "quiet"],
-  PASSED: ["Sin fallos críticos", "ok"],
-  FAILED: ["Con fallos críticos", "critical"],
-};
+const STATUS: Readonly<Record<string, [string, Tone]>> = localized(() => ({
+  REQUESTED: [t("Pedida, sin resultados"), "quiet"],
+  RUNNING: [t("En curso"), "quiet"],
+  PASSED: [t("Sin fallos críticos"), "ok"],
+  FAILED: [t("Con fallos críticos"), "critical"],
+}));
 
 const measured = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -59,42 +60,45 @@ const decimal = (value: unknown, digits: number, unit = "") =>
 function measures(metrics: EvalRun["metrics"]) {
   return [
     [
-      "Encuentra el documento correcto entre los 10 primeros",
+      t("Encuentra el documento correcto entre los 10 primeros"),
       percentage(metrics.meanRecallAt10),
     ],
     [
-      "Encuentra el documento correcto entre los 5 primeros",
+      t("Encuentra el documento correcto entre los 5 primeros"),
       percentage(metrics.meanRecallAt5),
     ],
     [
-      "Pone lo correcto arriba (MRR, de 0 a 1)",
+      t("Pone lo correcto arriba (MRR, de 0 a 1)"),
       decimal(metrics.meanReciprocalRank, 3),
     ],
     [
-      "Ordena bien los 10 primeros (nDCG, de 0 a 1)",
+      t("Ordena bien los 10 primeros (nDCG, de 0 a 1)"),
       decimal(metrics.meanNdcgAt10, 3),
     ],
-    ["Encuentra la evidencia esperada", percentage(metrics.meanEvidenceRecall)],
-    ["Citas correctas", percentage(metrics.meanCitationPrecision)],
     [
-      "Respuestas sin respaldo (menos es mejor)",
+      t("Encuentra la evidencia esperada"),
+      percentage(metrics.meanEvidenceRecall),
+    ],
+    [t("Citas correctas"), percentage(metrics.meanCitationPrecision)],
+    [
+      t("Respuestas sin respaldo (menos es mejor)"),
       percentage(metrics.unsupportedAnswerRate),
     ],
     [
-      "Se abstiene cuando no hay respuesta",
+      t("Se abstiene cuando no hay respuesta"),
       percentage(metrics.noAnswerAccuracy),
     ],
     [
-      "Encuentra identificadores exactos",
+      t("Encuentra identificadores exactos"),
       percentage(metrics.exactIdentifierRecall),
     ],
     [
-      "Encuentra textos en otro idioma",
+      t("Encuentra textos en otro idioma"),
       percentage(metrics.crossLanguageRecall),
     ],
-    ["Tiempo medio por consulta", decimal(metrics.meanLatencyMs, 1, " ms")],
+    [t("Tiempo medio por consulta"), decimal(metrics.meanLatencyMs, 1, " ms")],
     [
-      "Fragmentos de texto (tokens) estimados",
+      t("Fragmentos de texto (tokens) estimados"),
       decimal(metrics.meanEstimatedTokens, 0),
     ],
   ].filter((entry): entry is [string, string] => entry[1] !== null);
@@ -109,44 +113,46 @@ export default async function EvalsPage() {
   const finished = runs.filter((run) => measures(run.metrics).length);
   const baseName = (id: string) =>
     registry.vaults.find((vault) => vault.id === id)?.name ??
-    `Base ${id.slice(0, 8)}`;
+    t`Base ${id.slice(0, 8)}`;
 
   return (
     <main className="admin-page">
       <PageHeader
-        title="Evaluaciones"
-        help="Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano."
+        title={t("Evaluaciones")}
+        help={t(
+          "Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano.",
+        )}
         state={
           <Status tone="quiet">
             {!runs.length
-              ? "Sin evaluaciones"
+              ? t("Sin evaluaciones")
               : finished.length
-                ? `${finished.length} con resultados de ${runs.length}`
-                : `${runs.length} ${runs.length === 1 ? "pedida, sin resultados" : "pedidas, ninguna con resultados"}`}
+                ? t`${finished.length} con resultados de ${runs.length}`
+                : `${runs.length} ${runs.length === 1 ? t("pedida, sin resultados") : t("pedidas, ninguna con resultados")}`}
           </Status>
         }
       />
 
-      <Section id="eval-runs" title="Evaluaciones registradas">
+      <Section id="eval-runs" title={t("Evaluaciones registradas")}>
         {runs.length ? (
           <table className="data">
             <thead>
               <tr>
-                <th>Base</th>
-                <th>Estado</th>
+                <th>{t("Base")}</th>
+                <th>{t("Estado")}</th>
                 {finished.length ? (
                   <>
-                    <th className="is-number">Superadas</th>
-                    <th className="is-number">Encuentra lo correcto</th>
-                    <th className="is-number">Citas correctas</th>
-                    <th className="is-number">Sin respaldo</th>
+                    <th className="is-number">{t("Superadas")}</th>
+                    <th className="is-number">{t("Encuentra lo correcto")}</th>
+                    <th className="is-number">{t("Citas correctas")}</th>
+                    <th className="is-number">{t("Sin respaldo")}</th>
                   </>
                 ) : (
-                  <th>Resultado</th>
+                  <th>{t("Resultado")}</th>
                 )}
-                <th className="is-number">Pedida hace</th>
+                <th className="is-number">{t("Pedida hace")}</th>
                 <th>
-                  <span className="visually-hidden">Acciones</span>
+                  <span className="visually-hidden">{t("Acciones")}</span>
                 </th>
               </tr>
             </thead>
@@ -160,44 +166,52 @@ export default async function EvalsPage() {
                 <ItemRow
                   key={run.id}
                   name={`${baseName(run.vault_id)}, ${dateTimeLabel(run.created_at)}`}
-                  toggle="Detalle"
+                  toggle={t("Detalle")}
                   columns={finished.length ? 8 : 5}
                   cells={
                     <>
                       <td className="item-name">
                         <strong>{baseName(run.vault_id)}</strong>
-                        <small>Juego de preguntas {run.eval_pack}</small>
+                        <small>
+                          {t("Juego de preguntas ")}
+                          {run.eval_pack}
+                        </small>
                       </td>
-                      <td data-label="Estado">
+                      <td data-label={t("Estado")}>
                         <Status tone={tone}>{label}</Status>
                       </td>
                       {finished.length ? (
                         <>
-                          <td data-label="Superadas" className="is-number">
+                          <td data-label={t("Superadas")} className="is-number">
                             {measured(run.metrics.cases)
-                              ? `${run.metrics.passed ?? 0} de ${run.metrics.cases}`
+                              ? t`${run.metrics.passed ?? 0} de ${run.metrics.cases}`
                               : "—"}
                           </td>
-                          <td data-label="Encuentra" className="is-number">
+                          <td data-label={t("Encuentra")} className="is-number">
                             {percentage(run.metrics.meanRecallAt10) ?? "—"}
                           </td>
-                          <td data-label="Citas" className="is-number">
+                          <td data-label={t("Citas")} className="is-number">
                             {percentage(run.metrics.meanCitationPrecision) ??
                               "—"}
                           </td>
-                          <td data-label="Sin respaldo" className="is-number">
+                          <td
+                            data-label={t("Sin respaldo")}
+                            className="is-number"
+                          >
                             {percentage(run.metrics.unsupportedAnswerRate) ??
                               "—"}
                           </td>
                         </>
                       ) : (
-                        <td data-label="Resultado">
+                        <td data-label={t("Resultado")}>
                           {run.status === "REQUESTED"
-                            ? "Quedó pedida al cambiar la base. Aún no hay nada que comparar."
-                            : "No guardó resultados."}
+                            ? t(
+                                "Quedó pedida al cambiar la base. Aún no hay nada que comparar.",
+                              )
+                            : t("No guardó resultados.")}
                         </td>
                       )}
-                      <td data-label="Hace" className="is-number">
+                      <td data-label={t("Hace")} className="is-number">
                         {relativeTime(run.created_at)}
                       </td>
                     </>
@@ -207,8 +221,8 @@ export default async function EvalsPage() {
                     <p>
                       {run.metrics.criticalFailures}{" "}
                       {run.metrics.criticalFailures === 1
-                        ? "fallo crítico"
-                        : "fallos críticos"}
+                        ? t("fallo crítico")
+                        : t("fallos críticos")}
                       .
                     </p>
                   ) : null}
@@ -224,14 +238,14 @@ export default async function EvalsPage() {
                   ) : null}
                   <Facts
                     items={[
-                      ["Evaluación", run.id],
-                      ["Pedida el", dateTimeLabel(run.created_at)],
-                      ["Versión de los documentos", run.corpus_revision],
-                      ["Estado", run.status],
+                      [t("Evaluación"), run.id],
+                      [t("Pedida el"), dateTimeLabel(run.created_at)],
+                      [t("Versión de los documentos"), run.corpus_revision],
+                      [t("Estado"), run.status],
                     ]}
                   />
                   <RawData
-                    name="Registro completo"
+                    name={t("Registro completo")}
                     file="evaluacion.json"
                     value={JSON.stringify(run, null, 2)}
                   />
@@ -243,20 +257,21 @@ export default async function EvalsPage() {
           <Empty
             action={
               <Link className="button" href="/admin/assurance">
-                Ver los controles de calidad
+                {t("Ver los controles de calidad")}
               </Link>
             }
           >
-            No hay evaluaciones en las bases que puedes ver. Mientras tanto, los
-            controles de calidad revisan el conocimiento por su cuenta.
+            {t(
+              "No hay evaluaciones en las bases que puedes ver. Mientras tanto, los controles de calidad revisan el conocimiento por su cuenta.",
+            )}
           </Empty>
         )}
       </Section>
 
       <aside className="page-note" aria-labelledby="eval-limits">
-        <h2 id="eval-limits">Qué demuestran y qué no</h2>
+        <h2 id="eval-limits">{t("Qué demuestran y qué no")}</h2>
         <p className="muted">
-          Que pase no garantiza la calidad en el uso real.
+          {t("Que pase no garantiza la calidad en el uso real.")}
         </p>
       </aside>
     </main>

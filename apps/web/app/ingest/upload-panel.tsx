@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../lib/i18n";
 
 import { Help } from "../components/help";
 import Link from "next/link";
@@ -28,12 +29,14 @@ interface Item {
   message?: string;
 }
 
-const STATUS: Record<UploadStatus, [label: string, tone: Tone]> = {
-  pending: ["En espera", "quiet"],
-  uploading: ["Subiendo…", "quiet"],
-  queued: ["En cola de procesamiento", "ok"],
-  error: ["Rechazado", "critical"],
-};
+const STATUS: Record<UploadStatus, [label: string, tone: Tone]> = localized(
+  () => ({
+    pending: [t("En espera"), "quiet"],
+    uploading: [t("Subiendo…"), "quiet"],
+    queued: [t("En cola de procesamiento"), "ok"],
+    error: [t("Rechazado"), "critical"],
+  }),
+);
 
 export function UploadPanel({
   vaults,
@@ -110,10 +113,10 @@ export function UploadPanel({
   }
 
   return (
-    <section className="upload" aria-label="Subir documentos">
+    <section className="upload" aria-label={t("Subir documentos")}>
       <div className="upload-target">
         <label>
-          Base de conocimiento
+          {t("Base de conocimiento")}
           <select
             value={vaultId}
             onChange={(event) => setVaultId(event.target.value)}
@@ -129,11 +132,11 @@ export function UploadPanel({
         <fieldset disabled={busy}>
           <legend>
             <span className="with-help">
-              Quién puede leerlos
-              <Help about="qué modelos pueden leerlos">
-                Con «solo modelos locales» el texto no sale de este servidor.
-                Vale para la subida y para todo lo que se haga después con esos
-                archivos.
+              {t("Quién puede leerlos")}
+              <Help about={t("qué modelos pueden leerlos")}>
+                {t(
+                  "Con «solo modelos locales» el texto no sale de este servidor. Vale para la subida y para todo lo que se haga después con esos archivos.",
+                )}
               </Help>
             </span>
           </legend>
@@ -143,7 +146,7 @@ export function UploadPanel({
               checked={localOnly}
               onChange={(event) => setLocalOnly(event.target.checked)}
             />
-            Solo modelos locales
+            {t("Solo modelos locales")}
           </label>
           <label>
             <input
@@ -151,7 +154,7 @@ export function UploadPanel({
               checked={noPaid}
               onChange={(event) => setNoPaid(event.target.checked)}
             />
-            Sin proveedores de pago
+            {t("Sin proveedores de pago")}
           </label>
         </fieldset>
       </div>
@@ -171,14 +174,16 @@ export function UploadPanel({
           }}
         >
           <Icon name="add" size={28} />
-          <p className="drop-title">Arrastra aquí los archivos o elígelos</p>
+          <p className="drop-title">
+            {t("Arrastra aquí los archivos o elígelos")}
+          </p>
           <button
             type="button"
             className="button-primary"
             onClick={() => input.current?.click()}
             disabled={busy || !vaultId}
           >
-            Elegir archivos
+            {t("Elegir archivos")}
           </button>
           <input
             ref={input}
@@ -191,7 +196,7 @@ export function UploadPanel({
               event.target.value = "";
             }}
           />
-          <p className="muted">{ACCEPTED_UPLOADS_LABEL}.</p>
+          <p className="muted">{ACCEPTED_UPLOADS_LABEL()}.</p>
         </div>
         {items.length ? (
           <Rows>
@@ -214,7 +219,7 @@ export function UploadPanel({
                         className="button"
                         href={`/jobs/${encodeURIComponent(item.jobId)}`}
                       >
-                        Ver progreso
+                        {t("Ver progreso")}
                       </Link>
                     ) : null
                   }

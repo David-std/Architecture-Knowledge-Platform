@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import {
   createContext,
@@ -62,7 +63,7 @@ export function Drawer({
             <button
               type="button"
               className="side-square"
-              aria-label="Cerrar"
+              aria-label={t("Cerrar")}
               onClick={() => dialogRef.current?.close()}
             >
               <Icon name="close" />

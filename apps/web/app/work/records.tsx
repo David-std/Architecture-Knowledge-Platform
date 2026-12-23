@@ -1,10 +1,11 @@
+import { t } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import { Drawer } from "../components/drawer";
 import { Facts } from "../components/ui";
 
 /** Identifiers, versions and logs of a page, in one sheet at the side. */
 export function Records({
-  summary = "Detalles técnicos",
+  summary = t("Detalles técnicos"),
   id,
   children,
 }: {

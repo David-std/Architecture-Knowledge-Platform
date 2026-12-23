@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { dateTimeLabel, timeAgo } from "../../../lib/labels";
 import { quantity } from "../../../lib/work-labels";
 import type { HandoffView } from "./session-object";
@@ -15,10 +16,10 @@ export function Handoff({
   latest: boolean;
 }) {
   const lists = [
-    ["Hecho", handoff.completed],
-    ["Queda pendiente", handoff.remaining],
-    ["Bloqueos", handoff.blockers],
-    ["Preguntas", handoff.questions],
+    [t("Hecho"), handoff.completed],
+    [t("Queda pendiente"), handoff.remaining],
+    [t("Bloqueos"), handoff.blockers],
+    [t("Preguntas"), handoff.questions],
   ] as const;
   const written = lists.filter(([, items]) => items.length > 0);
   const Summary = latest ? "h3" : "p";
@@ -29,16 +30,17 @@ export function Handoff({
       tabIndex={-1}
     >
       <p className="lead-kind">
-        De {from} a {to}
+        {t("De ")}
+        {from} a {to}
         <span>
           {latest && handoff.createdAt
-            ? `El más reciente, ${timeAgo(handoff.createdAt)}. `
+            ? t`El más reciente, ${timeAgo(handoff.createdAt)}. `
             : ""}
           {dateTimeLabel(handoff.createdAt)}
         </span>
       </p>
       <Summary className="handoff-summary">
-        {handoff.summary ?? "Se entregó sin escribir un resumen."}
+        {handoff.summary ?? t("Se entregó sin escribir un resumen.")}
       </Summary>
       {written.length ? (
         <dl className="handoff-lists">
@@ -60,15 +62,16 @@ export function Handoff({
         <p className="muted">
           {quantity(
             handoff.unreadable,
-            "elemento de este traspaso no es texto y no se puede mostrar",
-            "elementos de este traspaso no son texto y no se pueden mostrar",
+            t("elemento de este traspaso no es texto y no se puede mostrar"),
+            t("elementos de este traspaso no son texto y no se pueden mostrar"),
           )}
           .
         </p>
       ) : null}
       <p className="handoff-foot">
-        {handoff.workKey ? `Trabajo: ${handoff.workKey}. ` : ""}
-        Movimiento nº {handoff.id}.
+        {handoff.workKey ? t`Trabajo: ${handoff.workKey}. ` : ""}
+        {t("Movimiento nº ")}
+        {handoff.id}.
       </p>
     </article>
   );

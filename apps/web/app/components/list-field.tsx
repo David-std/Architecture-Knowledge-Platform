@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { addToList } from "../../lib/list-field";
@@ -64,7 +65,7 @@ export function ListField({
               <span>{nameOf(item)}</span>
               <button
                 type="button"
-                aria-label={`Quitar ${nameOf(item)}`}
+                aria-label={t`Quitar ${nameOf(item)}`}
                 onClick={() => {
                   setItems(items.filter((entry) => entry !== item));
                   inputRef.current?.focus();
@@ -128,7 +129,7 @@ export function ListField({
           }}
         />
         <button type="button" disabled={!text.trim()} onClick={() => add(text)}>
-          Añadir
+          {t("Añadir")}
         </button>
         {listed ? (
           <ul className="known-list" id={`${id}-lista`} role="listbox">

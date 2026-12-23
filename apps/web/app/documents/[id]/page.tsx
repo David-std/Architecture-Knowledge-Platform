@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
@@ -74,7 +75,10 @@ export default async function DocumentPage({
             ) : null}
             <span>{documentTypeLabel(document.type)}</span>
             {updated ? (
-              <span>Actualizado el {dateTimeLabel(updated)}</span>
+              <span>
+                {t("Actualizado el ")}
+                {dateTimeLabel(updated)}
+              </span>
             ) : null}
           </>
         }
@@ -83,9 +87,9 @@ export default async function DocumentPage({
         <DocumentText document={content} title={document.title} />
         <aside
           className="side-panel"
-          aria-label="Relaciones y datos del documento"
+          aria-label={t("Relaciones y datos del documento")}
         >
-          <h2>Relaciones</h2>
+          <h2>{t("Relaciones")}</h2>
           {relations.length ? (
             <ul className="reading-links">
               {relations.map((relation) => (
@@ -99,44 +103,46 @@ export default async function DocumentPage({
                     {relation.title}
                   </Link>
                   {relation.direction === "incoming"
-                    ? ` ${relationLabel(relation.relation_type)} este documento`
+                    ? t` ${relationLabel(relation.relation_type)} este documento`
                     : null}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">Ningún documento está enlazado con este.</p>
+            <p className="muted">
+              {t("Ningún documento está enlazado con este.")}
+            </p>
           )}
           {document.vault_id ? (
             <p>
               <Link
                 href={`/graph?vaultId=${encodeURIComponent(document.vault_id)}`}
               >
-                Explorar las relaciones de la base
+                {t("Explorar las relaciones de la base")}
               </Link>
             </p>
           ) : null}
-          <h2>Dónde está</h2>
+          <h2>{t("Dónde está")}</h2>
           <p className="muted">
             <code>{document.path}</code>
           </p>
           <TechDetails
             items={[
-              ["Identificador", document.id],
-              ["Código del documento", document.external_id],
-              ["Versión", document.current_revision],
-              ["Tipo", document.type],
-              ["Confianza", document.trust_tier],
+              [t("Identificador"), document.id],
+              [t("Código del documento"), document.external_id],
+              [t("Versión"), document.current_revision],
+              [t("Tipo"), document.type],
+              [t("Confianza"), document.trust_tier],
             ]}
           >
             <RawData
-              name="Texto guardado"
+              name={t("Texto guardado")}
               file="documento.md"
               value={document.body}
             />
             {relations.length ? (
               <RawData
-                name="Relaciones"
+                name={t("Relaciones")}
                 file="relaciones.json"
                 value={JSON.stringify(relations, null, 2)}
               />

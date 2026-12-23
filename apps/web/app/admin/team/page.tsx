@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -156,25 +157,27 @@ type FederationResponse = {
   boundary: string;
 };
 
-const DESCRIPTION =
-  "Quién entra en cada base, qué puede hacer y qué agentes actúan en su nombre.";
+const DESCRIPTION = () =>
+  t(
+    "Quién entra en cada base, qué puede hacer y qué agentes actúan en su nombre.",
+  );
 
-const TRUST: Readonly<Record<string, string>> = {
-  DISCOVERED: "Sin aprobar",
-  APPROVED: "Aprobado",
-  DISABLED: "Desactivado",
-};
+const TRUST: Readonly<Record<string, string>> = localized(() => ({
+  DISCOVERED: t("Sin aprobar"),
+  APPROVED: t("Aprobado"),
+  DISABLED: t("Desactivado"),
+}));
 
-const DISCOVERY: Readonly<Record<string, string>> = {
-  CATALOG_ONLY: "Solo se ve su catálogo",
-  REMOTE_QUERY: "Se le puede consultar",
-  MIRROR_BUNDLE: "Comparte copias",
-};
+const DISCOVERY: Readonly<Record<string, string>> = localized(() => ({
+  CATALOG_ONLY: t("Solo se ve su catálogo"),
+  REMOTE_QUERY: t("Se le puede consultar"),
+  MIRROR_BUNDLE: t("Comparte copias"),
+}));
 
-const STATE_NOUN: Readonly<Record<string, string>> = {
-  ACTIVE: "en activo",
-  REVOKED: "sin acceso (revocado)",
-};
+const STATE_NOUN: Readonly<Record<string, string>> = localized(() => ({
+  ACTIVE: t("en activo"),
+  REVOKED: t("sin acceso (revocado)"),
+}));
 
 /** Whether a credential still opens anything, in words. */
 function lifecycle(credential: {
@@ -201,13 +204,13 @@ const endedAt = (agent: { revokedAt: string | null; expiresAt: string }) =>
 
 /** How long a credential still works; the exact date is in its detail. */
 const timeLeft = (expiresAt: string) =>
-  `Le quedan ${relativeTime(new Date().toISOString(), new Date(expiresAt).valueOf())}`;
+  t`Le quedan ${relativeTime(new Date().toISOString(), new Date(expiresAt).valueOf())}`;
 
 const actionNames = (actions: readonly string[]) =>
   actions
     .map((action) =>
       action === "*"
-        ? "Todas las acciones"
+        ? t("Todas las acciones")
         : (AGENT_ACTION_LABELS[action] ?? action),
     )
     .join(", ");
@@ -216,7 +219,7 @@ function scopeText(scopes: Scope[]): string {
   return scopes
     .map(
       (scope) =>
-        `${scope.spaceId}: ${scope.pathPrefix ?? "todas las carpetas"} (${scope.permissions.join(", ")})`,
+        `${scope.spaceId}: ${scope.pathPrefix ?? t("todas las carpetas")} (${scope.permissions.join(", ")})`,
     )
     .join("; ");
 }
@@ -231,16 +234,17 @@ export default async function TeamAdminPage({
   if (!team) {
     return (
       <main className="admin-page">
-        <PageHeader title="Equipo" help={DESCRIPTION} />
+        <PageHeader title={t("Equipo")} help={DESCRIPTION()} />
         <Empty
           action={
             <Link className="button" href="/agents">
-              Ver mis agentes
+              {t("Ver mis agentes")}
             </Link>
           }
         >
-          Esta página es para quien administra todo el espacio. Si necesitas
-          cambiar un acceso, pídeselo a esa persona.
+          {t(
+            "Esta página es para quien administra todo el espacio. Si necesitas cambiar un acceso, pídeselo a esa persona.",
+          )}
         </Empty>
       </main>
     );
@@ -298,15 +302,15 @@ export default async function TeamAdminPage({
 
   const vaultName = (id: string | null | undefined) =>
     team.vaults.find((vault) => vault.id === id)?.name ??
-    (id ? `Base ${id.slice(0, 8)}` : null);
+    (id ? t`Base ${id.slice(0, 8)}` : null);
   const spaceName = (id: string) =>
     team.spaces.find((space) => space.id === id)?.name ??
-    `Espacio ${id.slice(0, 8)}`;
+    t`Espacio ${id.slice(0, 8)}`;
   const sessionLink = (id: string | null) =>
     id ? (
       <Link href={`/sessions/${id}`}>
         {home?.activeSessions.find((session) => session.id === id)?.purpose ??
-          "Ver su sesión de trabajo"}
+          t("Ver su sesión de trabajo")}
       </Link>
     ) : null;
 
@@ -343,8 +347,8 @@ export default async function TeamAdminPage({
       <input type="hidden" name="kind" value={credential.kind} />
       <ConfirmSubmit
         label={label}
-        question={`¿Revocar «${name}»? Dejará de funcionar al momento y no se puede deshacer.`}
-        confirmLabel="Sí, revocar"
+        question={t`¿Revocar «${name}»? Dejará de funcionar al momento y no se puede deshacer.`}
+        confirmLabel={t("Sí, revocar")}
       />
     </form>
   );
@@ -363,7 +367,7 @@ export default async function TeamAdminPage({
       <ItemRow
         key={agent.id}
         name={agent.principalName}
-        toggle="Detalle"
+        toggle={t("Detalle")}
         columns={5}
         cells={
           <>
@@ -376,15 +380,17 @@ export default async function TeamAdminPage({
                 </small>
               ) : null}
             </td>
-            <td data-label="De">
-              {agent.ownerDisplayName ?? agent.ownerEmail ?? "Sin propietario"}
+            <td data-label={t("De")}>
+              {agent.ownerDisplayName ??
+                agent.ownerEmail ??
+                t("Sin propietario")}
             </td>
-            <td data-label="Puede">
+            <td data-label={t("Puede")}>
               {active
                 ? briefActions(agent.allowedActions)
-                : "Nada, ya no entra"}
+                : t("Nada, ya no entra")}
             </td>
-            <td data-label="Estado">
+            <td data-label={t("Estado")}>
               <Status tone={active ? "ok" : "quiet"}>{codeLabel(state)}</Status>
               <small>
                 {active
@@ -398,30 +404,31 @@ export default async function TeamAdminPage({
         }
         action={
           !agent.revokedAt && agent.revocable ? (
-            revokeForm(agent, "Revocar agente", agent.principalName)
+            revokeForm(agent, t("Revocar agente"), agent.principalName)
           ) : !agent.revokedAt ? (
-            <span className="muted">No se puede revocar desde aquí</span>
+            <span className="muted">{t("No se puede revocar desde aquí")}</span>
           ) : null
         }
       >
         <p>
-          Puede: {actionNames(agent.allowedActions) || "nada"}.
-          {agent.crossScope ? " También sirve en otros espacios." : null}
+          {t("Puede: ")}
+          {actionNames(agent.allowedActions) || t("nada")}.
+          {agent.crossScope ? t(" También sirve en otros espacios.") : null}
         </p>
         <Facts
           items={[
-            ["Agente", agent.principalId],
-            ["Credencial", agent.id],
-            ["Nombre de la credencial", agent.label],
-            ["Correo de su responsable", agent.ownerEmail],
-            ["Sesión", agent.sessionId],
-            ["Acciones", agent.allowedActions.join(", ")],
-            ["Alcance", scopeText(agent.scopes)],
-            ["Versión de la política", String(agent.policyRevision)],
-            ["Creada el", dateTimeLabel(agent.createdAt)],
-            ["Funciona hasta el", dateTimeLabel(agent.expiresAt)],
+            [t("Agente"), agent.principalId],
+            [t("Credencial"), agent.id],
+            [t("Nombre de la credencial"), agent.label],
+            [t("Correo de su responsable"), agent.ownerEmail],
+            [t("Sesión"), agent.sessionId],
+            [t("Acciones"), agent.allowedActions.join(", ")],
+            [t("Alcance"), scopeText(agent.scopes)],
+            [t("Versión de la política"), String(agent.policyRevision)],
+            [t("Creada el"), dateTimeLabel(agent.createdAt)],
+            [t("Funciona hasta el"), dateTimeLabel(agent.expiresAt)],
             [
-              "Revocada el",
+              t("Revocada el"),
               agent.revokedAt ? dateTimeLabel(agent.revokedAt) : null,
             ],
           ]}
@@ -432,12 +439,12 @@ export default async function TeamAdminPage({
   const agentHead = (
     <thead>
       <tr>
-        <th>Agente</th>
-        <th>De</th>
-        <th>Puede</th>
-        <th>Estado</th>
+        <th>{t("Agente")}</th>
+        <th>{t("De")}</th>
+        <th>{t("Puede")}</th>
+        <th>{t("Estado")}</th>
         <th>
-          <span className="visually-hidden">Acciones</span>
+          <span className="visually-hidden">{t("Acciones")}</span>
         </th>
       </tr>
     </thead>
@@ -446,8 +453,8 @@ export default async function TeamAdminPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title="Equipo"
-        help={DESCRIPTION}
+        title={t("Equipo")}
+        help={DESCRIPTION()}
         state={
           selected ? (
             <BaseSwitcher
@@ -462,7 +469,7 @@ export default async function TeamAdminPage({
             className="button"
             href={`/admin/team-policies${selected ? `?vaultId=${selected.id}` : ""}`}
           >
-            Qué pueden decidir los agentes
+            {t("Qué pueden decidir los agentes")}
           </Link>
         }
       />
@@ -477,21 +484,24 @@ export default async function TeamAdminPage({
           id="team-people"
           title={
             <>
-              Personas <Count of={members.length + withoutGrant.length} />
+              {t("Personas ")}
+              <Count of={members.length + withoutGrant.length} />
             </>
           }
-          help="Reducir el rol de una persona reduce también a sus agentes en la siguiente petición. Quitarle el acceso los revoca."
+          help={t(
+            "Reducir el rol de una persona reduce también a sus agentes en la siguiente petición. Quitarle el acceso los revoca.",
+          )}
         >
           {members.length || withoutGrant.length ? (
             <table className="data is-even">
               <thead>
                 <tr>
-                  <th>Persona</th>
-                  <th>Rol</th>
-                  <th>Puede</th>
-                  <th className="is-number">Agentes</th>
+                  <th>{t("Persona")}</th>
+                  <th>{t("Rol")}</th>
+                  <th>{t("Puede")}</th>
+                  <th className="is-number">{t("Agentes")}</th>
                   <th>
-                    <span className="visually-hidden">Acciones</span>
+                    <span className="visually-hidden">{t("Acciones")}</span>
                   </th>
                 </tr>
               </thead>
@@ -501,7 +511,7 @@ export default async function TeamAdminPage({
                   <ItemRow
                     key={member.id}
                     name={member.display_name}
-                    toggle={self ? "Detalle" : "Cambiar acceso"}
+                    toggle={self ? t("Detalle") : t("Cambiar acceso")}
                     columns={5}
                     cells={
                       <>
@@ -509,25 +519,26 @@ export default async function TeamAdminPage({
                           <strong>{member.display_name}</strong>
                           <small>
                             {member.email}
-                            {self ? " (eres tú)" : null}
+                            {self ? t(" (eres tú)") : null}
                           </small>
                         </td>
-                        <td data-label="Rol">
+                        <td data-label={t("Rol")}>
                           {member.enabled
                             ? roleLabel(member.role)
-                            : "Sin acceso"}
+                            : t("Sin acceso")}
                         </td>
-                        <td data-label="Puede">
+                        <td data-label={t("Puede")}>
                           {member.enabled
                             ? briefAbilities(member.permissions)
-                            : "Nada: se le quitó el acceso"}
+                            : t("Nada: se le quitó el acceso")}
                           {member.path_prefix ? (
                             <small>
-                              Solo en <code>{member.path_prefix}</code>
+                              {t("Solo en ")}
+                              <code>{member.path_prefix}</code>
                             </small>
                           ) : null}
                         </td>
-                        <td data-label="Agentes" className="is-number">
+                        <td data-label={t("Agentes")} className="is-number">
                           {agentCount(member.user_id)}
                         </td>
                       </>
@@ -536,12 +547,13 @@ export default async function TeamAdminPage({
                     <p>
                       {member.enabled
                         ? abilities(member.permissions)
-                        : "Se le quitó el acceso a esta base."}
+                        : t("Se le quitó el acceso a esta base.")}
                     </p>
                     {self ? (
                       <p className="muted">
-                        Tu propio acceso lo tiene que cambiar otra persona que
-                        administre la base.
+                        {t(
+                          "Tu propio acceso lo tiene que cambiar otra persona que administre la base.",
+                        )}
                       </p>
                     ) : (
                       <AccessForms
@@ -557,7 +569,7 @@ export default async function TeamAdminPage({
                 <ItemRow
                   key={membership.id}
                   name={membership.display_name}
-                  toggle="Detalle"
+                  toggle={t("Detalle")}
                   columns={5}
                   cells={
                     <>
@@ -565,46 +577,51 @@ export default async function TeamAdminPage({
                         <strong>{membership.display_name}</strong>
                         <small>{membership.email}</small>
                       </td>
-                      <td data-label="Rol">Sin acceso propio</td>
-                      <td data-label="Puede">
-                        Lo que permita su rol en el espacio
+                      <td data-label={t("Rol")}>{t("Sin acceso propio")}</td>
+                      <td data-label={t("Puede")}>
+                        {t("Lo que permita su rol en el espacio")}
                       </td>
-                      <td data-label="Agentes" className="is-number">
+                      <td data-label={t("Agentes")} className="is-number">
                         {agentCount(membership.user_id)}
                       </td>
                     </>
                   }
                 >
                   <p>
-                    Pertenece al espacio {spaceName(membership.space_id)} con el
-                    rol {roleLabel(membership.role)}
+                    {t("Pertenece al espacio ")}
+                    {spaceName(membership.space_id)}
+                    {t(" con el rol ")}
+                    {roleLabel(membership.role)}
                     {membership.path_prefix ? (
                       <>
-                        , solo en la carpeta{" "}
+                        {t(", solo en la carpeta")}{" "}
                         <code>{membership.path_prefix}</code>
                       </>
                     ) : null}
-                    . Lo que ve aquí depende de ese rol.
+                    {t(". Lo que ve aquí depende de ese rol.")}
                   </p>
                 </ItemRow>
               ))}
             </table>
           ) : (
-            <Empty>Nadie tiene acceso propio a esta base todavía.</Empty>
+            <Empty>{t("Nadie tiene acceso propio a esta base todavía.")}</Empty>
           )}
         </Section>
       ) : (
-        <Empty>No administras ninguna base de conocimiento.</Empty>
+        <Empty>{t("No administras ninguna base de conocimiento.")}</Empty>
       )}
 
       <Section
         id="team-agents"
         title={
           <>
-            Agentes <Count of={working.length} />
+            {t("Agentes ")}
+            <Count of={working.length} />
           </>
         }
-        help="Un agente nunca puede hacer más que la persona que lo creó. Si esa persona pierde el acceso a la base, sus agentes quedan revocados."
+        help={t(
+          "Un agente nunca puede hacer más que la persona que lo creó. Si esa persona pierde el acceso a la base, sus agentes quedan revocados.",
+        )}
       >
         {working.length ? (
           <table className="data is-even">
@@ -615,24 +632,25 @@ export default async function TeamAdminPage({
           <Empty
             action={
               <Link className="button" href="/agents">
-                Crear un agente
+                {t("Crear un agente")}
               </Link>
             }
           >
             {agents.length
-              ? "Ningún agente está en activo."
-              : "Nadie ha creado agentes todavía."}
+              ? t("Ningún agente está en activo.")
+              : t("Nadie ha creado agentes todavía.")}
           </Empty>
         )}
         {last ? (
           <details className="tech ended">
             <summary>
               {ended.length === 1
-                ? "1 agente ya no funciona"
-                : `${ended.length} agentes ya no funcionan`}
+                ? t("1 agente ya no funciona")
+                : t`${ended.length} agentes ya no funcionan`}
               <span>
-                El último, «{last.principalName}»,{" "}
-                {lifecycle(last) === "REVOKED" ? "revocado" : "vencido"}{" "}
+                {t("El último, «")}
+                {last.principalName}»,{" "}
+                {lifecycle(last) === "REVOKED" ? t("revocado") : t("vencido")}{" "}
                 {timeAgo(endedAt(last))}
               </span>
             </summary>
@@ -648,21 +666,24 @@ export default async function TeamAdminPage({
         id="team-credentials"
         title={
           <>
-            Otras credenciales <Count of={credentials.length} />
+            {t("Otras credenciales ")}
+            <Count of={credentials.length} />
           </>
         }
-        help="Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra."
+        help={t(
+          "Tokens con los que un programa actúa como una persona o un servicio. Su valor nunca se muestra.",
+        )}
       >
         {credentials.length ? (
           <table className="data is-even">
             <thead>
               <tr>
-                <th>Credencial</th>
-                <th>De</th>
-                <th>Puede</th>
-                <th>Estado</th>
+                <th>{t("Credencial")}</th>
+                <th>{t("De")}</th>
+                <th>{t("Puede")}</th>
+                <th>{t("Estado")}</th>
                 <th>
-                  <span className="visually-hidden">Acciones</span>
+                  <span className="visually-hidden">{t("Acciones")}</span>
                 </th>
               </tr>
             </thead>
@@ -678,7 +699,7 @@ export default async function TeamAdminPage({
                 <ItemRow
                   key={credential.id}
                   name={credential.label}
-                  toggle="Detalle"
+                  toggle={t("Detalle")}
                   columns={5}
                   cells={
                     <>
@@ -686,23 +707,23 @@ export default async function TeamAdminPage({
                         <strong>{credential.label}</strong>
                         <small>{codeLabel(credential.kind)}</small>
                       </td>
-                      <td data-label="De">
+                      <td data-label={t("De")}>
                         {"principalName" in credential
                           ? credential.principalName
                           : credential.displayName}
                       </td>
-                      <td data-label="Puede">
+                      <td data-label={t("Puede")}>
                         {state === "ACTIVE"
                           ? briefAbilities(permissions)
-                          : "Nada, ya no entra"}
+                          : t("Nada, ya no entra")}
                       </td>
-                      <td data-label="Estado">
+                      <td data-label={t("Estado")}>
                         <Status tone={state === "ACTIVE" ? "ok" : "quiet"}>
                           {state === "ACTIVE"
-                            ? "Activa"
+                            ? t("Activa")
                             : state === "REVOKED"
-                              ? "Revocada"
-                              : "Vencida"}
+                              ? t("Revocada")
+                              : t("Vencida")}
                         </Status>
                         <small>
                           {state === "REVOKED"
@@ -713,7 +734,7 @@ export default async function TeamAdminPage({
                               ? state === "EXPIRED"
                                 ? capitalized(timeAgo(credential.expiresAt))
                                 : timeLeft(credential.expiresAt)
-                              : "No caduca"}
+                              : t("No caduca")}
                         </small>
                       </td>
                     </>
@@ -722,12 +743,12 @@ export default async function TeamAdminPage({
                     credential.revokedAt ? null : credential.revocable ? (
                       revokeForm(
                         credential,
-                        token ? "Revocar token" : "Revocar credencial",
+                        token ? t("Revocar token") : t("Revocar credencial"),
                         credential.label,
                       )
                     ) : (
                       <span className="muted">
-                        Llega más allá de lo que administras
+                        {t("Llega más allá de lo que administras")}
                       </span>
                     )
                   }
@@ -735,28 +756,28 @@ export default async function TeamAdminPage({
                   <p>
                     {abilities(permissions)}
                     {credential.crossScope
-                      ? " También sirve en otros espacios."
+                      ? t(" También sirve en otros espacios.")
                       : null}
                   </p>
                   <Facts
                     items={[
-                      ["Credencial", credential.id],
+                      [t("Credencial"), credential.id],
                       [
-                        "Titular",
+                        t("Titular"),
                         "userId" in credential
                           ? credential.userId
                           : credential.principalId,
                       ],
-                      ["Alcance visible", scopeText(credential.scopes)],
-                      ["Creada el", dateTimeLabel(credential.createdAt)],
+                      [t("Alcance visible"), scopeText(credential.scopes)],
+                      [t("Creada el"), dateTimeLabel(credential.createdAt)],
                       [
-                        "Funciona hasta el",
+                        t("Funciona hasta el"),
                         credential.expiresAt
                           ? dateTimeLabel(credential.expiresAt)
                           : null,
                       ],
                       [
-                        "Revocada el",
+                        t("Revocada el"),
                         credential.revokedAt
                           ? dateTimeLabel(credential.revokedAt)
                           : null,
@@ -768,7 +789,7 @@ export default async function TeamAdminPage({
             })}
           </table>
         ) : (
-          <Empty>No hay otras credenciales.</Empty>
+          <Empty>{t("No hay otras credenciales.")}</Empty>
         )}
       </Section>
 
@@ -777,20 +798,21 @@ export default async function TeamAdminPage({
           id="team-peers"
           title={
             <>
-              Otros servidores conectados <Count of={peers.length} />
+              {t("Otros servidores conectados ")}
+              <Count of={peers.length} />
             </>
           }
-          description={`Instalaciones de AKP que ${selected?.name ?? "esta base"} puede consultar.`}
+          description={t`Instalaciones de AKP que ${selected?.name ?? t("esta base")} puede consultar.`}
         >
           <table className="data is-even">
             <thead>
               <tr>
-                <th>Servidor</th>
-                <th>Confianza</th>
-                <th>Conexión</th>
-                <th>Último contacto</th>
+                <th>{t("Servidor")}</th>
+                <th>{t("Confianza")}</th>
+                <th>{t("Conexión")}</th>
+                <th>{t("Último contacto")}</th>
                 <th>
-                  <span className="visually-hidden">Acciones</span>
+                  <span className="visually-hidden">{t("Acciones")}</span>
                 </th>
               </tr>
             </thead>
@@ -798,36 +820,36 @@ export default async function TeamAdminPage({
               <ItemRow
                 key={peer.id}
                 name={peer.displayName}
-                toggle="Detalle"
+                toggle={t("Detalle")}
                 columns={5}
                 cells={
                   <>
                     <td className="item-name">
                       <strong>{peer.displayName}</strong>
                     </td>
-                    <td data-label="Confianza">
+                    <td data-label={t("Confianza")}>
                       <Status
                         tone={peer.trustState === "APPROVED" ? "ok" : "quiet"}
                       >
                         {TRUST[peer.trustState] ?? peer.trustState}
                       </Status>
                     </td>
-                    <td data-label="Conexión">
+                    <td data-label={t("Conexión")}>
                       {DISCOVERY[peer.discoveryMode] ?? peer.discoveryMode}
                     </td>
-                    <td data-label="Último contacto">
+                    <td data-label={t("Último contacto")}>
                       {peer.lastSeenAt
                         ? dateTimeLabel(peer.lastSeenAt)
-                        : "Ninguno todavía"}
+                        : t("Ninguno todavía")}
                     </td>
                   </>
                 }
               >
                 <Facts
                   items={[
-                    ["Clave", peer.peerKey],
-                    ["Identificador", peer.id],
-                    ["Versión", peer.revision],
+                    [t("Clave"), peer.peerKey],
+                    [t("Identificador"), peer.id],
+                    [t("Versión"), peer.revision],
                   ]}
                 />
               </ItemRow>
@@ -838,7 +860,7 @@ export default async function TeamAdminPage({
 
       <footer className="page-reference">
         <details>
-          <summary>Qué permite cada rol</summary>
+          <summary>{t("Qué permite cada rol")}</summary>
           <dl className="facts">
             {VAULT_ROLES.map((role) => (
               <div key={role} style={{ display: "contents" }}>
@@ -849,31 +871,33 @@ export default async function TeamAdminPage({
           </dl>
         </details>
         <details>
-          <summary>Rol de cada persona en sus espacios</summary>
+          <summary>{t("Rol de cada persona en sus espacios")}</summary>
           <table className="stack-table">
             <thead>
               <tr>
-                <th>Persona</th>
-                <th>Espacio</th>
-                <th>Rol</th>
-                <th>Carpetas</th>
+                <th>{t("Persona")}</th>
+                <th>{t("Espacio")}</th>
+                <th>{t("Rol")}</th>
+                <th>{t("Carpetas")}</th>
               </tr>
             </thead>
             <tbody>
               {team.memberships.map((membership) => (
                 <tr key={membership.id}>
-                  <td data-label="Persona">
+                  <td data-label={t("Persona")}>
                     {membership.display_name}
                     <br />
                     <small>{membership.email}</small>
                   </td>
-                  <td data-label="Espacio">{spaceName(membership.space_id)}</td>
-                  <td data-label="Rol">{roleLabel(membership.role)}</td>
-                  <td data-label="Carpetas">
+                  <td data-label={t("Espacio")}>
+                    {spaceName(membership.space_id)}
+                  </td>
+                  <td data-label={t("Rol")}>{roleLabel(membership.role)}</td>
+                  <td data-label={t("Carpetas")}>
                     {membership.path_prefix ? (
                       <code>{membership.path_prefix}</code>
                     ) : (
-                      "Todas"
+                      t("Todas")
                     )}
                   </td>
                 </tr>
@@ -882,30 +906,30 @@ export default async function TeamAdminPage({
           </table>
         </details>
 
-        <TechDetails summary="Todas las identidades registradas">
+        <TechDetails summary={t("Todas las identidades registradas")}>
           <table className="stack-table">
             <thead>
               <tr>
-                <th>Identidad</th>
-                <th>Tipo y estado</th>
-                <th>Base y sesión</th>
-                <th>Acciones</th>
+                <th>{t("Identidad")}</th>
+                <th>{t("Tipo y estado")}</th>
+                <th>{t("Base y sesión")}</th>
+                <th>{t("Acciones")}</th>
               </tr>
             </thead>
             <tbody>
               {team.principals.map((principal) => (
                 <tr key={principal.id}>
-                  <td data-label="Identidad">
+                  <td data-label={t("Identidad")}>
                     {principal.display_name}
                     <br />
                     <code>{principal.id}</code>
                   </td>
-                  <td data-label="Tipo y estado">
+                  <td data-label={t("Tipo y estado")}>
                     {codeLabel(principal.kind)},{" "}
                     {STATE_NOUN[principal.state] ?? principal.state}
                   </td>
-                  <td data-label="Base y sesión">
-                    {vaultName(principal.vault_id) ?? "Sin base"}
+                  <td data-label={t("Base y sesión")}>
+                    {vaultName(principal.vault_id) ?? t("Sin base")}
                     {principal.session_id ? (
                       <>
                         <br />
@@ -913,8 +937,8 @@ export default async function TeamAdminPage({
                       </>
                     ) : null}
                   </td>
-                  <td data-label="Acciones">
-                    {actionNames(principal.allowed_actions) || "Ninguna"}
+                  <td data-label={t("Acciones")}>
+                    {actionNames(principal.allowed_actions) || t("Ninguna")}
                   </td>
                 </tr>
               ))}
@@ -923,7 +947,7 @@ export default async function TeamAdminPage({
         </TechDetails>
 
         {selected && federation && !peers.length ? (
-          <span>Sin otros servidores conectados.</span>
+          <span>{t("Sin otros servidores conectados.")}</span>
         ) : null}
       </footer>
     </main>
@@ -950,11 +974,11 @@ function AccessForms({
         <input type="hidden" name="vaultId" value={vault.id} />
         <input type="hidden" name="userId" value={member.user_id} />
         <input type="hidden" name="action" value="access" />
-        <Field label="Rol nuevo">
+        <Field label={t("Rol nuevo")}>
           <select
             name="role"
             defaultValue={member.role}
-            aria-label={`Rol de ${member.display_name}`}
+            aria-label={t`Rol de ${member.display_name}`}
           >
             {VAULT_ROLES.map((role) => (
               <option key={role} value={role}>
@@ -963,12 +987,12 @@ function AccessForms({
             ))}
           </select>
         </Field>
-        <button type="submit">Aplicar rol</button>
+        <button type="submit">{t("Aplicar rol")}</button>
         <p className="muted">
-          Sustituye a los permisos actuales al momento
+          {t("Sustituye a los permisos actuales al momento")}
           {member.path_prefix
-            ? " y vale para toda la base: se pierde el límite de carpeta."
-            : ", en toda la base."}
+            ? t(" y vale para toda la base: se pierde el límite de carpeta.")
+            : t(", en toda la base.")}
         </p>
       </form>
       {member.enabled ? (
@@ -977,9 +1001,9 @@ function AccessForms({
           <input type="hidden" name="userId" value={member.user_id} />
           <input type="hidden" name="action" value="remove" />
           <ConfirmSubmit
-            label="Quitar acceso"
-            question={`¿Quitar a ${member.display_name} el acceso a ${vault.name}? Sus agentes en esta base quedan revocados y eso no se puede deshacer. El acceso se le puede volver a dar.`}
-            confirmLabel="Sí, quitar"
+            label={t("Quitar acceso")}
+            question={t`¿Quitar a ${member.display_name} el acceso a ${vault.name}? Sus agentes en esta base quedan revocados y eso no se puede deshacer. El acceso se le puede volver a dar.`}
+            confirmLabel={t("Sí, quitar")}
           />
         </form>
       ) : null}

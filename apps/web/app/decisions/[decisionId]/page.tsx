@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { knownReferences } from "../../../lib/known-references";
 import { DateField } from "../../components/date-field";
 import { ListField } from "../../components/list-field";
@@ -171,10 +172,10 @@ function promotionContent(
     "",
     "## Decision",
     selected?.description ??
-      "Selected alternative recorded in governed evidence.",
+      t("Selected alternative recorded in governed evidence."),
     "",
     "## Consequences",
-    candidate.consequences ?? "See captured decision evidence.",
+    candidate.consequences ?? t("See captured decision evidence."),
     "",
     "## Verification",
     candidate.verificationPlan,
@@ -220,16 +221,17 @@ export default async function DecisionPage({
   if (!query.sessionId) {
     return (
       <main>
-        <PageHeader title="Abre la decisión desde su sesión" />
+        <PageHeader title={t("Abre la decisión desde su sesión")} />
         <Empty
           action={
             <Link className="button-primary" href="/decisions">
-              Ver decisiones
+              {t("Ver decisiones")}
             </Link>
           }
         >
-          Cada decisión pertenece a una sesión de trabajo y solo se muestra lo
-          que esa sesión te permite ver.
+          {t(
+            "Cada decisión pertenece a una sesión de trabajo y solo se muestra lo que esa sesión te permite ver.",
+          )}
         </Empty>
       </main>
     );
@@ -288,7 +290,7 @@ export default async function DecisionPage({
   const decider = principalName(candidate.decisionAuthorityPrincipalId);
   const alternativeName = (id: string) =>
     alternatives.find((alternative) => alternative.id === id)?.title ??
-    `una alternativa que ya no aparece (id ${id})`;
+    t`una alternativa que ya no aparece (id ${id})`;
   const hidden = (
     <>
       <input type="hidden" name="sessionId" value={sessionId} />
@@ -305,11 +307,12 @@ export default async function DecisionPage({
           <>
             <Status tone={about.tone}>{about.label}</Status>
             <span>
-              Decide {decider}
-              {isAuthority ? ", eres tú" : ""}
+              {t("Decide ")}
+              {decider}
+              {isAuthority ? t(", eres tú") : ""}
             </span>
             <span>
-              Sesión:{" "}
+              {t("Sesión:")}{" "}
               <Link href={`/decisions?sessionId=${sessionId}`}>
                 {state.session.purpose}
               </Link>
@@ -319,7 +322,7 @@ export default async function DecisionPage({
         actions={
           candidate.reviewId ? (
             <Link className="button" href={`/reviews/${candidate.reviewId}`}>
-              Ver su revisión
+              {t("Ver su revisión")}
             </Link>
           ) : null
         }
@@ -330,50 +333,52 @@ export default async function DecisionPage({
       <div className="review-layout">
         <div className="review-change">
           {candidate.selectedAlternativeId ? (
-            <Section id="decision-chosen" title="Lo que se eligió">
+            <Section id="decision-chosen" title={t("Lo que se eligió")}>
               <div className="work-text">
                 <h3>{alternativeName(candidate.selectedAlternativeId)}</h3>
                 {selected ? <p>{selected.description}</p> : null}
-                <h3>Consecuencias</h3>
-                <p>{candidate.consequences ?? "Sin indicar."}</p>
-                <h3>Acciones de seguimiento</h3>
+                <h3>{t("Consecuencias")}</h3>
+                <p>{candidate.consequences ?? t("Sin indicar.")}</p>
+                <h3>{t("Acciones de seguimiento")}</h3>
                 <Bullets
                   items={candidate.followUpActions}
-                  empty="No se anotó ninguna."
+                  empty={t("No se anotó ninguna.")}
                 />
                 <p className="muted">
                   {candidate.effectiveFrom
-                    ? `Vigente desde el ${dateTimeLabel(candidate.effectiveFrom)}`
-                    : "Sin fecha de inicio"}
+                    ? t`Vigente desde el ${dateTimeLabel(candidate.effectiveFrom)}`
+                    : t("Sin fecha de inicio")}
                   {candidate.effectiveUntil
-                    ? ` hasta el ${dateTimeLabel(candidate.effectiveUntil)}.`
-                    : " y sin fecha de fin."}
+                    ? t` hasta el ${dateTimeLabel(candidate.effectiveUntil)}.`
+                    : t(" y sin fecha de fin.")}
                 </p>
               </div>
             </Section>
           ) : null}
 
-          <Section id="decision-problem" title="Problema">
+          <Section id="decision-problem" title={t("Problema")}>
             <div className="work-text">
               <p>{candidate.problem}</p>
-              <h3>Contexto</h3>
+              <h3>{t("Contexto")}</h3>
               <p>{candidate.context}</p>
-              <h3>Motivos que la impulsan</h3>
-              <Bullets items={candidate.drivers} empty="Sin indicar." />
-              <h3>Atributos de calidad</h3>
+              <h3>{t("Motivos que la impulsan")}</h3>
+              <Bullets items={candidate.drivers} empty={t("Sin indicar.")} />
+              <h3>{t("Atributos de calidad")}</h3>
               <Bullets
                 items={candidate.qualityAttributes}
-                empty="Sin indicar."
+                empty={t("Sin indicar.")}
               />
-              <h3>Cómo se comprobará</h3>
+              <h3>{t("Cómo se comprobará")}</h3>
               <p>{candidate.verificationPlan}</p>
             </div>
           </Section>
 
           <Section
             id="decision-alternatives"
-            title={`Alternativas (${alternatives.length})`}
-            help="Lo que sugiere un agente solo cuenta cuando la persona que decide lo marca como considerado. Una alternativa descartada no se puede volver a considerar."
+            title={t`Alternativas (${alternatives.length})`}
+            help={t(
+              "Lo que sugiere un agente solo cuenta cuando la persona que decide lo marca como considerado. Una alternativa descartada no se puede volver a considerar.",
+            )}
           >
             {alternatives.length ? (
               <div className="alternatives">
@@ -391,37 +396,37 @@ export default async function DecisionPage({
                         }
                       >
                         {alternative.id === candidate.selectedAlternativeId
-                          ? "Elegida"
+                          ? t("Elegida")
                           : alternativeLabel(alternative.status)}
                       </Status>
                     </p>
                     <p>{alternative.description}</p>
                     <p>
-                      <strong>Ventajas e inconvenientes:</strong>{" "}
+                      <strong>{t("Ventajas e inconvenientes:")}</strong>{" "}
                       {alternative.tradeoffs}
                     </p>
                     <p className="row-meta">
                       <span>
                         {alternative.origin === "AGENT_SUGGESTED"
-                          ? `La sugirió un agente: ${principalName(alternative.authorPrincipalId)}`
-                          : `La propuso ${principalName(alternative.authorPrincipalId)}`}
+                          ? t`La sugirió un agente: ${principalName(alternative.authorPrincipalId)}`
+                          : t`La propuso ${principalName(alternative.authorPrincipalId)}`}
                       </span>
                       {alternative.decidedByPrincipalId ? (
                         <span>
-                          Valorada por{" "}
+                          {t("Valorada por")}{" "}
                           {principalName(alternative.decidedByPrincipalId)}
                           {alternative.decidedAt
-                            ? ` el ${dateTimeLabel(alternative.decidedAt)}`
+                            ? t` el ${dateTimeLabel(alternative.decidedAt)}`
                             : ""}
                         </span>
                       ) : null}
                     </p>
                     <p className="work-evidence">
-                      Evidencia:{" "}
+                      {t("Evidencia:")}{" "}
                       {alternative.evidenceRefs.length ? (
                         <code>{alternative.evidenceRefs.join(", ")}</code>
                       ) : (
-                        "ninguna"
+                        t("ninguna")
                       )}
                     </p>
                     {isAuthority &&
@@ -439,17 +444,17 @@ export default async function DecisionPage({
                             type="submit"
                             name="decision"
                             value="CONSIDER"
-                            aria-label={`Considerar: ${alternative.title}`}
+                            aria-label={t`Considerar: ${alternative.title}`}
                           >
-                            Considerar
+                            {t("Considerar")}
                           </button>
                           <button
                             type="submit"
                             name="decision"
                             value="REJECT"
-                            aria-label={`Descartar: ${alternative.title}`}
+                            aria-label={t`Descartar: ${alternative.title}`}
                           >
-                            Descartar
+                            {t("Descartar")}
                           </button>
                         </div>
                       </form>
@@ -459,63 +464,73 @@ export default async function DecisionPage({
               </div>
             ) : (
               <Empty>
-                Todavía no hay alternativas. Para elegir hacen falta al menos
-                dos consideradas.
+                {t(
+                  "Todavía no hay alternativas. Para elegir hacen falta al menos dos consideradas.",
+                )}
               </Empty>
             )}
             {readiness.editable ? (
-              <AddForm label="Añadir alternativa">
+              <AddForm label={t("Añadir alternativa")}>
                 <form action={addAlternative} className="work-form">
                   {hidden}
-                  <Field label="Título">
+                  <Field label={t("Título")}>
                     <input name="title" required />
                   </Field>
-                  <Field label="Descripción">
+                  <Field label={t("Descripción")}>
                     <textarea name="description" required />
                   </Field>
-                  <Field label="Ventajas e inconvenientes">
+                  <Field label={t("Ventajas e inconvenientes")}>
                     <textarea name="tradeoffs" required />
                   </Field>
                   <ListField
                     name="evidenceRefs"
-                    label="Evidencia"
-                    placeholder="Busca o pega un enlace"
+                    label={t("Evidencia")}
+                    placeholder={t("Busca o pega un enlace")}
                     known={known}
                   />
-                  <button type="submit">Añadir alternativa</button>
+                  <button type="submit">{t("Añadir alternativa")}</button>
                 </form>
               </AddForm>
             ) : null}
           </Section>
         </div>
 
-        <aside className="review-decision" aria-label="Siguiente paso y datos">
-          <Section id="decision-next" title="Siguiente paso">
+        <aside
+          className="review-decision"
+          aria-label={t("Siguiente paso y datos")}
+        >
+          <Section id="decision-next" title={t("Siguiente paso")}>
             <p className="section-body">
-              {step || "No queda ningún paso en esta página."}
+              {step || t("No queda ningún paso en esta página.")}
             </p>
             {readiness.editable ? (
               <>
-                <p className="work-list-title">Para poder elegir hace falta:</p>
+                <p className="work-list-title">
+                  {t("Para poder elegir hace falta:")}
+                </p>
                 <ul className="work-requirements">
                   {selectionRequirements(readiness).map((requirement) => (
                     <li key={requirement.text}>
                       <Status tone={requirement.met ? "ok" : "attention"}>
-                        {requirement.met ? "Cumplido" : "Falta"}
+                        {requirement.met ? t("Cumplido") : t("Falta")}
                       </Status>
                       <span>{requirement.text}</span>
                     </li>
                   ))}
                 </ul>
                 {isAuthority ? null : (
-                  <p className="muted">Solo {decider} puede elegir.</p>
+                  <p className="muted">
+                    {t("Solo ")}
+                    {decider}
+                    {t(" puede elegir.")}
+                  </p>
                 )}
               </>
             ) : null}
             {isAuthority && readiness.selectionReady ? (
               <form action={selectAlternative} className="work-form">
                 {hidden}
-                <Field label="Alternativa elegida">
+                <Field label={t("Alternativa elegida")}>
                   <select name="alternativeId" required>
                     {alternatives
                       .filter(
@@ -528,73 +543,76 @@ export default async function DecisionPage({
                       ))}
                   </select>
                 </Field>
-                <Field label="Consecuencias">
+                <Field label={t("Consecuencias")}>
                   <textarea name="consequences" required />
                 </Field>
                 <ListField
                   name="followUpActions"
-                  label="Qué hacer después"
-                  placeholder="Una acción"
+                  label={t("Qué hacer después")}
+                  placeholder={t("Una acción")}
                 />
                 <DateField
-                  label="Vale desde"
-                  empty="Al publicarse"
+                  label={t("Vale desde")}
+                  empty={t("Al publicarse")}
                   name="effectiveFrom"
                   time="start"
                 />
                 <DateField
-                  label="Vale hasta"
-                  empty="Sin fin"
+                  label={t("Vale hasta")}
+                  empty={t("Sin fin")}
                   name="effectiveUntil"
                   time="end"
                 />
                 <button type="submit" className="button-primary">
-                  Elegir y preparar revisión
+                  {t("Elegir y preparar revisión")}
                 </button>
               </form>
             ) : null}
             {readiness.captureReady && !candidate.capturedEventId ? (
               <form action={captureDecision} className="work-form">
                 {hidden}
-                <p className="work-hint">No la publica todavía.</p>
+                <p className="work-hint">{t("No la publica todavía.")}</p>
                 <button type="submit" className="button-primary">
-                  Guardar como evidencia
+                  {t("Guardar como evidencia")}
                 </button>
               </form>
             ) : null}
             {candidate.reviewId ? (
               <p>
-                Ya está en{" "}
-                <Link href={`/reviews/${candidate.reviewId}`}>su revisión</Link>
+                {t("Ya está en")}{" "}
+                <Link href={`/reviews/${candidate.reviewId}`}>
+                  {t("su revisión")}
+                </Link>
                 {candidate.reviewStatus
                   ? `: ${reviewState(candidate.reviewStatus).label.toLowerCase()}.`
                   : "."}
               </p>
             ) : readiness.promotionReady && !canPropose ? (
               <p className="muted">
-                Para enviarla necesitas permiso para proponer conocimiento en
-                toda la base.
+                {t(
+                  "Para enviarla necesitas permiso para proponer conocimiento en toda la base.",
+                )}
               </p>
             ) : null}
           </Section>
 
-          <Section id="decision-facts" title="Datos">
+          <Section id="decision-facts" title={t("Datos")}>
             <dl className="side-facts">
-              <dt>Decidir antes de</dt>
+              <dt>{t("Decidir antes de")}</dt>
               <dd>
                 {candidate.decisionDeadline
                   ? dateTimeLabel(candidate.decisionDeadline)
-                  : "Sin fecha"}
+                  : t("Sin fecha")}
               </dd>
-              <dt>Comprobar antes de</dt>
+              <dt>{t("Comprobar antes de")}</dt>
               <dd>
                 {candidate.verificationDueAt
                   ? dateTimeLabel(candidate.verificationDueAt)
-                  : "Sin fecha"}
+                  : t("Sin fecha")}
               </dd>
-              <dt>Guardada como evidencia</dt>
-              <dd>{candidate.capturedEventId ? "Sí" : "Todavía no"}</dd>
-              <dt>Trabajo afectado</dt>
+              <dt>{t("Guardada como evidencia")}</dt>
+              <dd>{candidate.capturedEventId ? t("Sí") : t("Todavía no")}</dd>
+              <dt>{t("Trabajo afectado")}</dt>
               <dd>
                 {snapshot.affectedObjectRefIds.length
                   ? snapshot.affectedObjectRefIds.map((objectRefId, index) => (
@@ -603,18 +621,19 @@ export default async function DecisionPage({
                         <Link
                           href={`/work/${objectRefId}?sessionId=${sessionId}`}
                         >
-                          elemento {index + 1}
+                          {t("elemento ")}
+                          {index + 1}
                         </Link>
                       </span>
                     ))
-                  : "Ninguno vinculado"}
+                  : t("Ninguno vinculado")}
               </dd>
-              <dt>Creada</dt>
+              <dt>{t("Creada")}</dt>
               <dd>
-                {dateTimeLabel(candidate.createdAt)}, por{" "}
-                {principalName(candidate.createdByPrincipalId)}
+                {dateTimeLabel(candidate.createdAt)}
+                {t(", por")} {principalName(candidate.createdByPrincipalId)}
               </dd>
-              <dt>Actualizada</dt>
+              <dt>{t("Actualizada")}</dt>
               <dd>{dateTimeLabel(candidate.updatedAt)}</dd>
             </dl>
           </Section>
@@ -623,8 +642,8 @@ export default async function DecisionPage({
         <div className="review-more">
           <Section
             id="decision-consultations"
-            title={`Consultas (${consultations.length})`}
-            help="Opiniones pedidas a personas que no deciden."
+            title={t`Consultas (${consultations.length})`}
+            help={t("Opiniones pedidas a personas que no deciden.")}
           >
             {consultations.length ? (
               consultations.map((consultation) => (
@@ -645,11 +664,11 @@ export default async function DecisionPage({
                   </p>
                   <p className="row-meta">
                     <span>
-                      Preguntada a{" "}
+                      {t("Preguntada a")}{" "}
                       {principalName(consultation.reviewerPrincipalId)}
                     </span>
                     <span>
-                      La pidió{" "}
+                      {t("La pidió")}{" "}
                       {principalName(consultation.requestedByPrincipalId)}
                     </span>
                   </p>
@@ -672,29 +691,31 @@ export default async function DecisionPage({
                         name="consultationId"
                         value={consultation.id}
                       />
-                      <Field label="Postura">
+                      <Field label={t("Postura")}>
                         <select name="position" required>
-                          <option value="SUPPORT">A favor</option>
-                          <option value="OPPOSE">En contra</option>
-                          <option value="NEUTRAL">Neutral</option>
+                          <option value="SUPPORT">{t("A favor")}</option>
+                          <option value="OPPOSE">{t("En contra")}</option>
+                          <option value="NEUTRAL">{t("Neutral")}</option>
                         </select>
                       </Field>
-                      <Field label="Respuesta">
+                      <Field label={t("Respuesta")}>
                         <textarea name="response" required />
                       </Field>
-                      <button type="submit">Responder</button>
+                      <button type="submit">{t("Responder")}</button>
                     </form>
                   ) : null}
                 </article>
               ))
             ) : (
-              <p className="session-empty">No se ha pedido ninguna consulta.</p>
+              <p className="session-empty">
+                {t("No se ha pedido ninguna consulta.")}
+              </p>
             )}
             {readiness.editable && consultantOptions.length ? (
-              <AddForm label="Pedir consulta">
+              <AddForm label={t("Pedir consulta")}>
                 <form action={requestConsultation} className="work-form">
                   {hidden}
-                  <Field label="Persona a consultar">
+                  <Field label={t("Persona a consultar")}>
                     <select name="reviewerPrincipalId" required>
                       {consultantOptions.map((principal) => (
                         <option key={principal.id} value={principal.id}>
@@ -703,24 +724,25 @@ export default async function DecisionPage({
                       ))}
                     </select>
                   </Field>
-                  <Field label="Pregunta">
+                  <Field label={t("Pregunta")}>
                     <textarea name="question" required />
                   </Field>
-                  <button type="submit">Pedir consulta</button>
+                  <button type="submit">{t("Pedir consulta")}</button>
                 </form>
               </AddForm>
             ) : readiness.editable ? (
               <p className="muted">
-                No hay nadie más en la sesión a quien consultar. Hace falta una
-                persona distinta de ti y de quien decide.
+                {t(
+                  "No hay nadie más en la sesión a quien consultar. Hace falta una persona distinta de ti y de quien decide.",
+                )}
               </p>
             ) : null}
           </Section>
 
           <Section
             id="decision-objections"
-            title={`Objeciones (${objections.length})`}
-            help="Mientras haya una abierta no se puede elegir."
+            title={t`Objeciones (${objections.length})`}
+            help={t("Mientras haya una abierta no se puede elegir.")}
           >
             {objections.length ? (
               objections.map((objection) => (
@@ -736,25 +758,25 @@ export default async function DecisionPage({
                   <p className="row-meta">
                     <span>
                       {objection.alternativeId
-                        ? `Sobre ${alternativeName(objection.alternativeId)}`
-                        : "Sobre la decisión completa"}
+                        ? t`Sobre ${alternativeName(objection.alternativeId)}`
+                        : t("Sobre la decisión completa")}
                     </span>
                     <span>{principalName(objection.authorPrincipalId)}</span>
                   </p>
                   {objection.resolution ? (
                     <p>
-                      <strong>Resolución:</strong> {objection.resolution}
+                      <strong>{t("Resolución:")}</strong> {objection.resolution}
                       {objection.resolvedByPrincipalId
                         ? ` (${principalName(objection.resolvedByPrincipalId)})`
                         : ""}
                     </p>
                   ) : null}
                   <p className="work-evidence">
-                    Evidencia:{" "}
+                    {t("Evidencia:")}{" "}
                     {objection.evidenceRefs.length ? (
                       <code>{objection.evidenceRefs.join(", ")}</code>
                     ) : (
-                      "ninguna"
+                      t("ninguna")
                     )}
                   </p>
                   {isAuthority &&
@@ -767,24 +789,24 @@ export default async function DecisionPage({
                         name="objectionId"
                         value={objection.id}
                       />
-                      <Field label="Resolución">
+                      <Field label={t("Resolución")}>
                         <textarea name="resolution" required />
                       </Field>
-                      <button type="submit">Resolver objeción</button>
+                      <button type="submit">{t("Resolver objeción")}</button>
                     </form>
                   ) : null}
                 </article>
               ))
             ) : (
-              <p className="session-empty">No hay objeciones.</p>
+              <p className="session-empty">{t("No hay objeciones.")}</p>
             )}
             {readiness.editable ? (
-              <AddForm label="Añadir objeción">
+              <AddForm label={t("Añadir objeción")}>
                 <form action={addObjection} className="work-form">
                   {hidden}
-                  <Field label="Sobre qué">
+                  <Field label={t("Sobre qué")}>
                     <select name="alternativeId" defaultValue="">
-                      <option value="">La decisión completa</option>
+                      <option value="">{t("La decisión completa")}</option>
                       {alternatives.map((alternative) => (
                         <option key={alternative.id} value={alternative.id}>
                           {alternative.title}
@@ -792,16 +814,16 @@ export default async function DecisionPage({
                       ))}
                     </select>
                   </Field>
-                  <Field label="Objeción">
+                  <Field label={t("Objeción")}>
                     <textarea name="statement" required />
                   </Field>
                   <ListField
                     name="evidenceRefs"
-                    label="Evidencia"
-                    placeholder="Busca o pega un enlace"
+                    label={t("Evidencia")}
+                    placeholder={t("Busca o pega un enlace")}
                     known={known}
                   />
-                  <button type="submit">Añadir objeción</button>
+                  <button type="submit">{t("Añadir objeción")}</button>
                 </form>
               </AddForm>
             ) : null}
@@ -812,8 +834,10 @@ export default async function DecisionPage({
       {readiness.promotionReady && canPropose ? (
         <Section
           id="decision-send"
-          title="Enviar a revisión"
-          help="Crea una revisión con este documento. No aprueba ni publica nada."
+          title={t("Enviar a revisión")}
+          help={t(
+            "Crea una revisión con este documento. No aprueba ni publica nada.",
+          )}
         >
           <form action={promoteDecision} className="work-form is-wide">
             {hidden}
@@ -822,17 +846,17 @@ export default async function DecisionPage({
               name="capturedEventId"
               value={candidate.capturedEventId ?? ""}
             />
-            <Field label="Resumen">
+            <Field label={t("Resumen")}>
               <input
                 name="summary"
                 required
                 defaultValue={`Promote architecture decision: ${candidate.title}`}
               />
             </Field>
-            <Field label="Ruta del documento en la base de conocimiento">
+            <Field label={t("Ruta del documento en la base de conocimiento")}>
               <input name="path" required defaultValue={defaultPath} />
             </Field>
-            <Field label="Contenido propuesto">
+            <Field label={t("Contenido propuesto")}>
               <textarea
                 name="content"
                 required
@@ -840,7 +864,7 @@ export default async function DecisionPage({
                 rows={18}
               />
             </Field>
-            <Field label="Motivo">
+            <Field label={t("Motivo")}>
               <textarea
                 name="reason"
                 required
@@ -848,51 +872,57 @@ export default async function DecisionPage({
               />
             </Field>
             <button type="submit" className="button-primary">
-              Crear revisión
+              {t("Crear revisión")}
             </button>
           </form>
         </Section>
       ) : null}
       <Records>
         <Record
-          title="Decisión"
+          title={t("Decisión")}
           items={[
-            ["Decisión", candidate.id],
-            ["Versión de la decisión", String(candidate.version)],
+            [t("Decisión"), candidate.id],
+            [t("Versión de la decisión"), String(candidate.version)],
             [
-              "Identidad de quien decide",
+              t("Identidad de quien decide"),
               candidate.decisionAuthorityPrincipalId,
             ],
-            ["Referencias afectadas", candidate.affectedRefs.join(", ")],
-            ["Evidencia", candidate.evidenceRefs.join(", ")],
-            ["Elementos de trabajo", snapshot.affectedObjectRefIds.join(", ")],
-            ["Movimiento de evidencia", candidate.capturedEventId],
-            ["Revisión", candidate.reviewId],
-            ["Versión publicada", candidate.publishedRevision],
-            ["Sustituye a", candidate.supersedesCandidateId],
-            ["Sustituida por", candidate.supersededByCandidateId],
-            ["Versión del conocimiento", state.session.contextRevisionSetHash],
+            [t("Referencias afectadas"), candidate.affectedRefs.join(", ")],
+            [t("Evidencia"), candidate.evidenceRefs.join(", ")],
+            [
+              t("Elementos de trabajo"),
+              snapshot.affectedObjectRefIds.join(", "),
+            ],
+            [t("Movimiento de evidencia"), candidate.capturedEventId],
+            [t("Revisión"), candidate.reviewId],
+            [t("Versión publicada"), candidate.publishedRevision],
+            [t("Sustituye a"), candidate.supersedesCandidateId],
+            [t("Sustituida por"), candidate.supersededByCandidateId],
+            [
+              t("Versión del conocimiento"),
+              state.session.contextRevisionSetHash,
+            ],
           ]}
         />
         <Record
-          title="Alternativas, consultas y objeciones"
+          title={t("Alternativas, consultas y objeciones")}
           items={[
             ...alternatives.map((item): [string, string] => [
-              `Alternativa: ${item.title}`,
+              t`Alternativa: ${item.title}`,
               item.id,
             ]),
             ...consultations.map((item): [string, string] => [
-              `Consulta: ${item.question}`,
+              t`Consulta: ${item.question}`,
               item.id,
             ]),
             ...objections.map((item): [string, string] => [
-              `Objeción: ${item.statement}`,
+              t`Objeción: ${item.statement}`,
               item.id,
             ]),
           ]}
         />
         <Record
-          title="Personas"
+          title={t("Personas")}
           items={state.principals.map((principal) => [
             principalName(principal.id),
             principal.id,

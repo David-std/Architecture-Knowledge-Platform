@@ -1,4 +1,5 @@
 "use server";
+import { t } from "../../lib/i18n";
 
 import { redirect } from "next/navigation";
 import { akp } from "../../lib/api";
@@ -96,7 +97,11 @@ export async function createDecision(formData: FormData) {
     ),
   );
   redirect(
-    withMessage(detailHref(sessionId, created.id), "notice", "Decisión creada"),
+    withMessage(
+      detailHref(sessionId, created.id),
+      "notice",
+      t("Decisión creada"),
+    ),
   );
 }
 
@@ -118,7 +123,7 @@ export async function addAlternative(formData: FormData) {
       },
     ),
   );
-  redirect(withMessage(href, "notice", "Alternativa añadida"));
+  redirect(withMessage(href, "notice", t("Alternativa añadida")));
 }
 
 export async function decideAlternative(formData: FormData) {
@@ -138,7 +143,7 @@ export async function decideAlternative(formData: FormData) {
     ),
   );
   redirect(
-    withMessage(href, "notice", "Valoración de la alternativa guardada"),
+    withMessage(href, "notice", t("Valoración de la alternativa guardada")),
   );
 }
 
@@ -159,7 +164,7 @@ export async function addObjection(formData: FormData) {
       },
     ),
   );
-  redirect(withMessage(href, "notice", "Objeción añadida"));
+  redirect(withMessage(href, "notice", t("Objeción añadida")));
 }
 
 export async function resolveObjection(formData: FormData) {
@@ -178,7 +183,7 @@ export async function resolveObjection(formData: FormData) {
       },
     ),
   );
-  redirect(withMessage(href, "notice", "Objeción resuelta"));
+  redirect(withMessage(href, "notice", t("Objeción resuelta")));
 }
 
 export async function requestConsultation(formData: FormData) {
@@ -197,7 +202,7 @@ export async function requestConsultation(formData: FormData) {
       },
     ),
   );
-  redirect(withMessage(href, "notice", "Consulta solicitada"));
+  redirect(withMessage(href, "notice", t("Consulta solicitada")));
 }
 
 export async function respondConsultation(formData: FormData) {
@@ -217,7 +222,7 @@ export async function respondConsultation(formData: FormData) {
       },
     ),
   );
-  redirect(withMessage(href, "notice", "Respuesta a la consulta guardada"));
+  redirect(withMessage(href, "notice", t("Respuesta a la consulta guardada")));
 }
 
 export async function selectAlternative(formData: FormData) {
@@ -240,7 +245,7 @@ export async function selectAlternative(formData: FormData) {
     ),
   );
   redirect(
-    withMessage(href, "notice", "Alternativa elegida; lista para revisión"),
+    withMessage(href, "notice", t("Alternativa elegida; lista para revisión")),
   );
 }
 
@@ -258,7 +263,7 @@ export async function captureDecision(formData: FormData) {
     withMessage(
       href,
       "notice",
-      "Decisión guardada como evidencia de la sesión",
+      t("Decisión guardada como evidencia de la sesión"),
     ),
   );
 }

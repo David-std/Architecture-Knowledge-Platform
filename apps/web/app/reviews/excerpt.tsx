@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { akpOptional } from "../../lib/api";
 import { proposalExcerpt } from "../../lib/proposal-excerpt";
 import { joinBrokenLines } from "../../lib/proposal-text";
@@ -17,8 +18,9 @@ export async function ProposalExcerpt({
   if (!excerpt)
     return (
       <p className="muted">
-        Cambia un documento que ya existe. Abre la propuesta para ver qué se
-        añade y qué se quita.
+        {t(
+          "Cambia un documento que ya existe. Abre la propuesta para ver qué se añade y qué se quita.",
+        )}
       </p>
     );
   return (
@@ -38,7 +40,7 @@ export async function ProposalExcerpt({
           <p key={index}>{joinBrokenLines(block.text)}</p>
         ) : null,
       )}
-      {excerpt.more ? <p className="muted">El texto continúa.</p> : null}
+      {excerpt.more ? <p className="muted">{t("El texto continúa.")}</p> : null}
     </blockquote>
   );
 }

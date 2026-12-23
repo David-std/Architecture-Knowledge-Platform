@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../../lib/i18n";
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -113,9 +114,9 @@ export function SettingsTestPanel({
     setError("");
     setRuns(null);
     try {
-      setStage("Buscando con la configuración guardada…");
+      setStage(t("Buscando con la configuración guardada…"));
       const savedRun = await runTest({ vaultId, query });
-      setStage("Buscando con los valores editados…");
+      setStage(t("Buscando con los valores editados…"));
       const editedRun = await runTest({
         vaultId,
         query,
@@ -157,31 +158,35 @@ export function SettingsTestPanel({
   return (
     <Section
       id="probar-cambios"
-      title="Probar antes de guardar"
-      help="Hace la misma pregunta con la configuración guardada y con los valores que has editado arriba. No guarda nada ni redacta una respuesta."
+      title={t("Probar antes de guardar")}
+      help={t(
+        "Hace la misma pregunta con la configuración guardada y con los valores que has editado arriba. No guarda nada ni redacta una respuesta.",
+      )}
     >
       <form className="test-form" onSubmit={submit}>
         <div className="search-line">
           <label className="visually-hidden" htmlFor="prueba-pregunta">
-            Pregunta
+            {t("Pregunta")}
           </label>
           <input
             id="prueba-pregunta"
             required
             maxLength={2000}
             value={question}
-            placeholder="Una pregunta que esta base debería responder"
+            placeholder={t("Una pregunta que esta base debería responder")}
             onChange={(event) => setQuestion(event.target.value)}
           />
           <button type="submit" disabled={!!stage || invalid}>
-            Comparar
+            {t("Comparar")}
           </button>
         </div>
         {readerDeployed ? (
           <details>
-            <summary>Probar también otro modelo Lector</summary>
+            <summary>{t("Probar también otro modelo Lector")}</summary>
             <div className="setting">
-              <label htmlFor="prueba-lector">Modelo para la prueba</label>
+              <label htmlFor="prueba-lector">
+                {t("Modelo para la prueba")}
+              </label>
               <select
                 id="prueba-lector"
                 value={
@@ -205,35 +210,36 @@ export function SettingsTestPanel({
                   setReader({ ...EMPTY_READER, ...model, localUrl: baseUrl });
                 }}
               >
-                <option value="">El que usa el espacio</option>
+                <option value="">{t("El que usa el espacio")}</option>
                 {installed.map((each) => (
                   <option
                     key={localModelValue(each)}
                     value={localModelValue(each)}
                   >
-                    {each.model} (en este servidor)
+                    {each.model}
+                    {t(" (en este servidor)")}
                   </option>
                 ))}
                 {hostedAllowed ? (
                   <option value="OPENAI_COMPATIBLE">
-                    Un servidor externo permitido
+                    {t("Un servidor externo permitido")}
                   </option>
                 ) : null}
               </select>
             </div>
             {provider === "OPENAI_COMPATIBLE"
-              ? readerInput("model", "Modelo", "Nombre en ese servidor")
+              ? readerInput("model", t("Modelo"), t("Nombre en ese servidor"))
               : null}
             {provider === "OPENAI_COMPATIBLE" ? (
               <>
                 {readerInput(
                   "hostedUrl",
-                  "Dirección del servidor",
-                  "https://…",
+                  t("Dirección del servidor"),
+                  t("https://…"),
                 )}
                 {readerInput(
                   "credentialEnv",
-                  "Nombre de la variable con la clave",
+                  t("Nombre de la variable con la clave"),
                   "AKP_READER_API_KEY",
                 )}
               </>
@@ -242,7 +248,7 @@ export function SettingsTestPanel({
         ) : null}
         {!changed && !evidenceReader ? (
           <p className="muted">
-            No has cambiado nada: las dos columnas deberían coincidir.
+            {t("No has cambiado nada: las dos columnas deberían coincidir.")}
           </p>
         ) : null}
       </form>
@@ -276,36 +282,40 @@ export function TestComparison({
   const lost = dropped(edited.hits, saved.hits);
   return (
     <>
-      <h3>Resultados para «{question}»</h3>
+      <h3>
+        {t("Resultados para «")}
+        {question}»
+      </h3>
       <div className="test-meaning">
-        <p>De cada pasaje se dicen dos cosas distintas:</p>
+        <p>{t("De cada pasaje se dicen dos cosas distintas:")}</p>
         <dl>
-          <dt>Si el documento está revisado</dt>
+          <dt>{t("Si el documento está revisado")}</dt>
           <dd>
-            «Aprobado» significa que una persona revisó el documento. No dice si
-            responde a esta pregunta.
+            {t(
+              "«Aprobado» significa que una persona revisó el documento. No dice si responde a esta pregunta.",
+            )}
           </dd>
-          <dt>Si se comprobó que responde</dt>
+          <dt>{t("Si se comprobó que responde")}</dt>
           <dd>
-            «Confirmado» significa que se comprobó que el pasaje contiene la
-            respuesta a esta pregunta. «Sin confirmar» no significa que sea
-            falso ni que no responda: solo que no se pudo comprobar.
+            {t(
+              "«Confirmado» significa que se comprobó que el pasaje contiene la respuesta a esta pregunta. «Sin confirmar» no significa que sea falso ni que no responda: solo que no se pudo comprobar.",
+            )}
           </dd>
-          <dt>Qué pasa con los pasajes sin confirmar</dt>
+          <dt>{t("Qué pasa con los pasajes sin confirmar")}</dt>
           <dd>
-            En «Preguntar» también llegan al modelo que redacta, que solo
-            responde si puede citarlos. Los agentes los reciben marcados como
-            exploratorios, no como respuesta comprobada.
+            {t(
+              "En «Preguntar» también llegan al modelo que redacta, que solo responde si puede citarlos. Los agentes los reciben marcados como exploratorios, no como respuesta comprobada.",
+            )}
           </dd>
         </dl>
       </div>
       <div className="test-columns">
-        <RunColumn title="Guardada" run={saved} />
-        <RunColumn title="Editada" run={edited} previous={saved.hits} />
+        <RunColumn title={t("Guardada")} run={saved} />
+        <RunColumn title={t("Editada")} run={edited} previous={saved.hits} />
       </div>
       {lost.length ? (
         <>
-          <h4>Ya no aparecen con los valores editados</h4>
+          <h4>{t("Ya no aparecen con los valores editados")}</h4>
           <ul>
             {lost.map((hit) => (
               <li key={hit.unitId ?? hit.documentId}>
@@ -322,11 +332,14 @@ export function TestComparison({
 const seconds = (ms: number) =>
   `${(ms / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} s`;
 
-const READER_SOURCE = {
-  TEST: "en prueba",
-  SPACE: "elegido por el espacio",
-  DEPLOYMENT: "del servidor",
-} as const;
+const READER_SOURCE = localized(
+  () =>
+    ({
+      TEST: t("en prueba"),
+      SPACE: t("elegido por el espacio"),
+      DEPLOYMENT: t("del servidor"),
+    }) as const,
+);
 
 /** Who decided which passages count as confirmed, and what that implies. */
 function decidedBy(reader: TestRun["report"]["models"]["evidenceReader"]): {
@@ -335,19 +348,21 @@ function decidedBy(reader: TestRun["report"]["models"]["evidenceReader"]): {
 } {
   if (!reader)
     return {
-      who: "Una regla estricta, sin modelo Lector",
-      implies:
+      who: t("Una regla estricta, sin modelo Lector"),
+      implies: t(
         "Compara las palabras de la pregunta con las del pasaje y a menudo deja sin confirmar pasajes que sí responden.",
+      ),
     };
   if (!reader.available)
     return {
-      who: `Nadie: el Lector ${reader.model} no se pudo usar aquí`,
-      implies:
+      who: t`Nadie: el Lector ${reader.model} no se pudo usar aquí`,
+      implies: t(
         "Por eso no confirmó nada. No dice nada sobre si los pasajes responden.",
+      ),
     };
   return {
-    who: `El modelo Lector ${reader.model} (${READER_SOURCE[reader.source]})`,
-    implies: `Leyó hasta ${reader.readPassages} pasajes y confirmó los que contienen la respuesta. Los que no leyó quedan sin confirmar.`,
+    who: t`El modelo Lector ${reader.model} (${READER_SOURCE[reader.source]})`,
+    implies: t`Leyó hasta ${reader.readPassages} pasajes y confirmó los que contienen la respuesta. Los que no leyó quedan sin confirmar.`,
   };
 }
 
@@ -363,37 +378,42 @@ function RunColumn({
   const moves = previous ? movements(run.hits, previous) : null;
   const admitted = run.hits.filter((hit) => hit.admitted).length;
   const reviewed = run.hits.filter((hit) => isReviewed(hit.trust)).length;
-  const total = `${run.hits.length} ${run.hits.length === 1 ? "pasaje" : "pasajes"}`;
+  const total = `${run.hits.length} ${run.hits.length === 1 ? t("pasaje") : t("pasajes")}`;
   const { models, latencyMs, answer } = run.report;
   const reader = models.evidenceReader;
   const decision = decidedBy(reader);
   return (
-    <section aria-label={`Configuración ${title.toLowerCase()}`}>
+    <section aria-label={t`Configuración ${title.toLowerCase()}`}>
       <h4>{title}</h4>
       <dl className="test-facts">
-        <dt>Documentos aprobados</dt>
+        <dt>{t("Documentos aprobados")}</dt>
         <dd>
-          {reviewed} de {total}
+          {reviewed}
+          {t(" de ")}
+          {total}
         </dd>
-        <dt>Respuesta confirmada</dt>
+        <dt>{t("Respuesta confirmada")}</dt>
         <dd>
-          {admitted} de {total}
+          {admitted}
+          {t(" de ")}
+          {total}
         </dd>
-        <dt>Lo decidió</dt>
+        <dt>{t("Lo decidió")}</dt>
         <dd>
           {decision.who}. {decision.implies}
         </dd>
-        <dt>Tiempo</dt>
+        <dt>{t("Tiempo")}</dt>
         <dd>
-          {seconds(latencyMs.total)} (confirmar pasajes:{" "}
-          {seconds(latencyMs.admission)})
+          {seconds(latencyMs.total)}
+          {t(" (confirmar pasajes:")} {seconds(latencyMs.admission)})
         </dd>
       </dl>
       {run.warnings.includes("SETTINGS_TEST_EMBEDDING_NOT_APPLIED") ? (
         <Notice tone="attention">
           <p>
-            El modelo de embeddings nuevo no participa en esta prueba: antes hay
-            que guardarlo y reindexar.
+            {t(
+              "El modelo de embeddings nuevo no participa en esta prueba: antes hay que guardarlo y reindexar.",
+            )}
           </p>
         </Notice>
       ) : null}
@@ -423,17 +443,17 @@ function RunColumn({
                     <Authority kind="draft" label={trustLabel(hit.trust)} />
                   )}
                   <Status tone={hit.admitted ? "ok" : "attention"}>
-                    {hit.admitted ? "Confirmado" : "Sin confirmar"}
+                    {hit.admitted ? t("Confirmado") : t("Sin confirmar")}
                   </Status>
                   {move ? <strong>{movementLabel(move)}</strong> : null}
                 </p>
                 <TechDetails
                   items={[
-                    ["Ruta", hit.path],
-                    ["Documento", hit.documentId],
-                    ["Pasaje", hit.unitId],
-                    ["Encontrado por", channels.join(", ")],
-                    ["Motivos", hit.reasons.join(", ")],
+                    [t("Ruta"), hit.path],
+                    [t("Documento"), hit.documentId],
+                    [t("Pasaje"), hit.unitId],
+                    [t("Encontrado por"), channels.join(", ")],
+                    [t("Motivos"), hit.reasons.join(", ")],
                   ]}
                 />
               </li>
@@ -441,36 +461,38 @@ function RunColumn({
           })}
         </ol>
       ) : (
-        <p>Ningún pasaje coincide con la pregunta.</p>
+        <p>{t("Ningún pasaje coincide con la pregunta.")}</p>
       )}
-      <TechDetails summary="Con qué se buscó">
+      <TechDetails summary={t("Con qué se buscó")}>
         <dl className="test-facts">
-          <dt>Embeddings</dt>
-          <dd>{models.embedding?.model ?? "No se usaron"}</dd>
-          <dt>Pregunta</dt>
+          <dt>{t("Embeddings")}</dt>
+          <dd>{models.embedding?.model ?? t("No se usaron")}</dd>
+          <dt>{t("Pregunta")}</dt>
           <dd>
             {models.queryTransformer
-              ? "Con traducción o variantes"
-              : "Solo la original"}
+              ? t("Con traducción o variantes")
+              : t("Solo la original")}
           </dd>
-          <dt>Reordenador</dt>
+          <dt>{t("Reordenador")}</dt>
           <dd>
             {models.reranker
-              ? `${models.reranker.model}, hasta ${models.reranker.candidates} candidatos`
-              : "No se usó"}
+              ? t`${models.reranker.model}, hasta ${models.reranker.candidates} candidatos`
+              : t("No se usó")}
           </dd>
-          <dt>Lector</dt>
+          <dt>{t("Lector")}</dt>
           <dd>
             {!reader
-              ? "No se usó"
+              ? t("No se usó")
               : reader.available
-                ? `${reader.model} (${READER_SOURCE[reader.source]}), hasta ${reader.readPassages} pasajes`
-                : `${reader.model}: no se pudo usar aquí`}
+                ? t`${reader.model} (${READER_SOURCE[reader.source]}), hasta ${reader.readPassages} pasajes`
+                : t`${reader.model}: no se pudo usar aquí`}
           </dd>
-          <dt>Redactor</dt>
+          <dt>{t("Redactor")}</dt>
           <dd>
-            Recibiría hasta {answer.contextPassages} pasajes; documentos
-            ampliados: {answer.expandedDocuments}
+            {t("Recibiría hasta ")}
+            {answer.contextPassages}
+            {t(" pasajes; documentos ampliados: ")}
+            {answer.expandedDocuments}
           </dd>
         </dl>
       </TechDetails>

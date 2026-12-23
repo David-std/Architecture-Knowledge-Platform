@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import Link from "next/link";
 import { Authority, Notice, PageHeader, Status } from "../components/ui";
 import { akpOptional } from "../../lib/api";
@@ -28,11 +29,11 @@ interface PlatformStatus {
 const STATES: Record<
   StepState,
   { label: string; tone: "ok" | "attention" | "quiet" }
-> = {
-  done: { label: "Hecho", tone: "ok" },
-  next: { label: "Siguiente", tone: "attention" },
-  later: { label: "Después", tone: "quiet" },
-};
+> = localized(() => ({
+  done: { label: t("Hecho"), tone: "ok" },
+  next: { label: t("Siguiente"), tone: "attention" },
+  later: { label: t("Después"), tone: "quiet" },
+}));
 
 export default async function GettingStartedPage() {
   const status = await akpOptional<PlatformStatus>("/v1/status");
@@ -55,42 +56,52 @@ export default async function GettingStartedPage() {
 
   const steps = [
     {
-      title: "Tener acceso a una base de conocimiento",
+      title: t("Tener acceso a una base de conocimiento"),
       body: hasVault
-        ? `Puedes ver ${sentenceList(vaults.map((vault) => vault.name))}.`
-        : "Todavía no ves ninguna. Quien administra el servidor la registra y después te da acceso.",
+        ? t`Puedes ver ${sentenceList(vaults.map((vault) => vault.name))}.`
+        : t(
+            "Todavía no ves ninguna. Quien administra el servidor la registra y después te da acceso.",
+          ),
       href: "/admin/spaces",
-      action: "Revisar acceso",
+      action: t("Revisar acceso"),
     },
     {
-      title: "Añadir material",
+      title: t("Añadir material"),
       body: hasImportedCorpus
-        ? `Hay ${quantity(documents, "documento", "documentos")} a tu alcance.`
-        : "Sube un documento y sigue su procesamiento. Una colección de notas que ya exista la importa quien administra el servidor, sin modificarla.",
+        ? t`Hay ${quantity(documents, t("documento"), t("documentos"))} a tu alcance.`
+        : t(
+            "Sube un documento y sigue su procesamiento. Una colección de notas que ya exista la importa quien administra el servidor, sin modificarla.",
+          ),
       href: "/ingest",
-      action: "Añadir fuentes",
+      action: t("Añadir fuentes"),
     },
     {
-      title: "Comprobar que se puede buscar",
+      title: t("Comprobar que se puede buscar"),
       body: hasSearchableIndex
-        ? "Al menos una base tiene la búsqueda al día."
-        : "Ninguna base tiene aún la búsqueda preparada. Hasta entonces, una búsqueda vacía no significa que falte conocimiento.",
+        ? t("Al menos una base tiene la búsqueda al día.")
+        : t(
+            "Ninguna base tiene aún la búsqueda preparada. Hasta entonces, una búsqueda vacía no significa que falte conocimiento.",
+          ),
       href: "/admin/health",
-      action: "Ver salud",
+      action: t("Ver salud"),
     },
     {
-      title: "Hacer una consulta",
-      body: "Encuentra los pasajes que tratan un tema, con su origen. Que un pasaje salga primero no lo hace más cierto.",
+      title: t("Hacer una consulta"),
+      body: t(
+        "Encuentra los pasajes que tratan un tema, con su origen. Que un pasaje salga primero no lo hace más cierto.",
+      ),
       href: "/search",
-      action: "Buscar",
+      action: t("Buscar"),
     },
     {
-      title: "Abrir una fuente",
+      title: t("Abrir una fuente"),
       body: hasSources
-        ? `Hay ${quantity(sources, "fuente", "fuentes")} para examinar: el original, el texto extraído y lo que se propuso a partir de él.`
-        : "Cuando haya una, podrás comparar el original, el texto extraído y lo que se propuso a partir de él.",
+        ? t`Hay ${quantity(sources, t("fuente"), t("fuentes"))} para examinar: el original, el texto extraído y lo que se propuso a partir de él.`
+        : t(
+            "Cuando haya una, podrás comparar el original, el texto extraído y lo que se propuso a partir de él.",
+          ),
       href: "/sources",
-      action: "Ver fuentes",
+      action: t("Ver fuentes"),
     },
   ];
   const states = stepStates([hasVault, hasImportedCorpus, hasSearchableIndex]);
@@ -101,18 +112,22 @@ export default async function GettingStartedPage() {
   return (
     <main>
       <PageHeader
-        title="Primeros pasos"
+        title={t("Primeros pasos")}
         description={
           prepared.length === 3
-            ? "Todo está preparado: ya puedes consultar."
-            : `${prepared.length} de 3 preparativos hechos, según lo que tu cuenta puede ver.`
+            ? t("Todo está preparado: ya puedes consultar.")
+            : t`${prepared.length} de 3 preparativos hechos, según lo que tu cuenta puede ver.`
         }
       />
       {!status ? (
-        <Notice tone="attention" title="No se ve el estado de ninguna base">
+        <Notice
+          tone="attention"
+          title={t("No se ve el estado de ninguna base")}
+        >
           <p>
-            Puede que tu cuenta todavía no tenga permiso de lectura en ninguna.
-            Pídelo a quien administra el equipo.
+            {t(
+              "Puede que tu cuenta todavía no tenga permiso de lectura en ninguna. Pídelo a quien administra el equipo.",
+            )}
           </p>
         </Notice>
       ) : null}
@@ -120,7 +135,7 @@ export default async function GettingStartedPage() {
       <div className="home">
         <div>
           <section className="lead" aria-labelledby="next-step">
-            <p className="lead-kind">Siguiente paso</p>
+            <p className="lead-kind">{t("Siguiente paso")}</p>
             <h2 id="next-step">{next.title}</h2>
             <p>{next.body}</p>
             <div className="lead-foot">
@@ -131,7 +146,7 @@ export default async function GettingStartedPage() {
           </section>
 
           <section className="session-part" aria-labelledby="steps">
-            <h2 id="steps">El recorrido</h2>
+            <h2 id="steps">{t("El recorrido")}</h2>
             <ol className="steps">
               {steps.map((step, index) => {
                 const state = states[index]!;
@@ -155,53 +170,59 @@ export default async function GettingStartedPage() {
               })}
             </ol>
             <p className="side-note">
-              Consultar y abrir fuentes no se marcan como hechos: AKP no
-              comprueba aquí si ya lo hiciste.
+              {t(
+                "Consultar y abrir fuentes no se marcan como hechos: AKP no comprueba aquí si ya lo hiciste.",
+              )}
             </p>
           </section>
         </div>
 
-        <aside className="home-side" aria-label="Ayuda">
+        <aside className="home-side" aria-label={t("Ayuda")}>
           <section aria-labelledby="authority">
-            <h2 id="authority">Qué valor tiene cada cosa</h2>
+            <h2 id="authority">{t("Qué valor tiene cada cosa")}</h2>
             <dl className="glossary">
               <dt>
                 <Authority kind="source" />
               </dt>
               <dd>
-                Material original. Dice de dónde sale algo, pero nadie lo ha
-                aprobado.
+                {t(
+                  "Material original. Dice de dónde sale algo, pero nadie lo ha aprobado.",
+                )}
               </dd>
               <dt>
                 <Authority kind="draft" />
               </dt>
-              <dd>Propuesta de una persona o un agente que espera revisión.</dd>
+              <dd>
+                {t("Propuesta de una persona o un agente que espera revisión.")}
+              </dd>
               <dt>
                 <Authority kind="approved" />
               </dt>
               <dd>
-                Conocimiento que pasó la revisión y está publicado. Es lo que se
-                cita.
+                {t(
+                  "Conocimiento que pasó la revisión y está publicado. Es lo que se cita.",
+                )}
               </dd>
-              <dt>Extracción</dt>
+              <dt>{t("Extracción")}</dt>
               <dd>
-                El texto leído de una fuente, a veces con reconocimiento de
-                imagen. Puede tener errores: siempre enlaza con su original.
+                {t(
+                  "El texto leído de una fuente, a veces con reconocimiento de imagen. Puede tener errores: siempre enlaza con su original.",
+                )}
               </dd>
-              <dt>Índice</dt>
+              <dt>{t("Índice")}</dt>
               <dd>
-                Permite buscar y ver relaciones. No hace más cierto lo que
-                encuentra.
+                {t(
+                  "Permite buscar y ver relaciones. No hace más cierto lo que encuentra.",
+                )}
               </dd>
             </dl>
           </section>
           <section aria-labelledby="operator">
-            <h2 id="operator">Lo que se hace en el servidor</h2>
+            <h2 id="operator">{t("Lo que se hace en el servidor")}</h2>
             <p className="side-note">
-              Importar una colección de notas que ya existe y diagnosticar el
-              servidor lo hace quien lo administra. Una ruta de tu equipo no
-              sirve al añadir fuentes si AKP funciona en otra máquina: sube el
-              archivo.
+              {t(
+                "Importar una colección de notas que ya existe y diagnosticar el servidor lo hace quien lo administra. Una ruta de tu equipo no sirve al añadir fuentes si AKP funciona en otra máquina: sube el archivo.",
+              )}
             </p>
           </section>
         </aside>

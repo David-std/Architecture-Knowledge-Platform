@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 import { Help } from "./help";
 
@@ -22,7 +23,7 @@ export function Field({
     <div className={className ? `field ${className}` : "field"}>
       <div className="field-label">
         <label htmlFor={control}>{label}</label>
-        {optional ? <small>Opcional</small> : null}
+        {optional ? <small>{t("Opcional")}</small> : null}
         {help ? <Help about={label}>{help}</Help> : null}
       </div>
       {cloneElement(children, { id: control })}

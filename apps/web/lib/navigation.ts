@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 import type { IconName } from "../app/components/icons";
 
 type NavLink = {
@@ -17,97 +18,101 @@ type NavArea = {
  * What people use every day is always in view; administration opens in its
  * place, so neither list has to be long.
  */
-export const navigation: readonly NavArea[] = [
+export const navigation: readonly NavArea[] = localized(() => [
   {
     id: "daily",
-    label: "Consola",
+    label: t("Consola"),
     groups: [
       {
         label: null,
         links: [
-          { href: "/", label: "Inicio", icon: "home" },
-          { href: "/reviews", label: "Revisiones", icon: "review" },
-          { href: "/decisions", label: "Decisiones", icon: "decision" },
-          { href: "/agents", label: "Mis agentes", icon: "agent" },
+          { href: "/", label: t("Inicio"), icon: "home" },
+          { href: "/reviews", label: t("Revisiones"), icon: "review" },
+          { href: "/decisions", label: t("Decisiones"), icon: "decision" },
+          { href: "/agents", label: t("Mis agentes"), icon: "agent" },
         ],
       },
       {
-        label: "Conocimiento",
+        label: t("Conocimiento"),
         links: [
           {
             href: "/knowledge-bases",
-            label: "Bases de conocimiento",
+            label: t("Bases de conocimiento"),
             icon: "base",
           },
           {
             href: "/sources",
-            label: "Fuentes",
+            label: t("Fuentes"),
             icon: "source",
             parts: [
-              { href: "/ingest", label: "Añadir" },
-              { href: "/jobs", label: "Procesamiento" },
+              { href: "/ingest", label: t("Añadir") },
+              { href: "/jobs", label: t("Procesamiento") },
             ],
           },
-          { href: "/graph", label: "Relaciones", icon: "relations" },
-          { href: "/author", label: "Proponer", icon: "draft" },
+          { href: "/graph", label: t("Relaciones"), icon: "relations" },
+          { href: "/author", label: t("Proponer"), icon: "draft" },
         ],
       },
     ],
   },
   {
     id: "admin",
-    label: "Administrar",
+    label: t("Administrar"),
     groups: [
       {
-        label: "Personas y permisos",
+        label: t("Personas y permisos"),
         links: [
-          { href: "/admin/team", label: "Equipo", icon: "people" },
+          { href: "/admin/team", label: t("Equipo"), icon: "people" },
           {
             href: "/admin/team-policies",
-            label: "Políticas del equipo",
+            label: t("Políticas del equipo"),
             icon: "policy",
           },
-          { href: "/admin/spaces", label: "Espacios", icon: "space" },
+          { href: "/admin/spaces", label: t("Espacios"), icon: "space" },
         ],
       },
       {
-        label: "Estado y calidad",
+        label: t("Estado y calidad"),
         links: [
-          { href: "/admin/health", label: "Salud", icon: "health" },
+          { href: "/admin/health", label: t("Salud"), icon: "health" },
           {
             href: "/admin/assurance",
-            label: "Controles de calidad",
+            label: t("Controles de calidad"),
             icon: "quality",
           },
-          { href: "/evals", label: "Evaluaciones", icon: "evaluation" },
-          { href: "/admin/audit", label: "Auditoría", icon: "audit" },
+          { href: "/evals", label: t("Evaluaciones"), icon: "evaluation" },
+          { href: "/admin/audit", label: t("Auditoría"), icon: "audit" },
         ],
       },
       {
-        label: "Modelos y conexiones",
+        label: t("Modelos y conexiones"),
         links: [
-          { href: "/admin/models", label: "Modelos", icon: "model" },
-          { href: "/admin/profiles", label: "Perfiles", icon: "profile" },
-          { href: "/admin/connectors", label: "Conectores", icon: "connector" },
+          { href: "/admin/models", label: t("Modelos"), icon: "model" },
+          { href: "/admin/profiles", label: t("Perfiles"), icon: "profile" },
+          {
+            href: "/admin/connectors",
+            label: t("Conectores"),
+            icon: "connector",
+          },
           {
             href: "/admin/ticket-write-back",
-            label: "Escritura en tickets",
+            label: t("Escritura en tickets"),
             icon: "ticket",
           },
         ],
       },
     ],
   },
-];
+]);
 
 /** Reached from their own controls in the sidebar instead of the lists. */
-export const shortcuts: readonly NavLink[] = [
-  { href: "/ask", label: "Preguntar", icon: "ask" },
-  { href: "/search", label: "Buscar", icon: "search" },
-  { href: "/getting-started", label: "Primeros pasos", icon: "help" },
-];
+export const shortcuts: readonly NavLink[] = localized(() => [
+  { href: "/ask", label: t("Preguntar"), icon: "ask" },
+  { href: "/search", label: t("Buscar"), icon: "search" },
+  { href: "/getting-started", label: t("Primeros pasos"), icon: "help" },
+]);
 
-const links = [
+const links = localized(() => [
   ...navigation.flatMap((area) =>
     area.groups.flatMap((group) =>
       group.links.flatMap((link) =>
@@ -124,7 +129,7 @@ const links = [
     label,
     area: "daily" as const,
   })),
-];
+]);
 
 const within = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : `${pathname}/`.startsWith(`${href}/`);
@@ -150,8 +155,8 @@ export function parentForPath(
   );
   if (parent) return { href: parent.href, label: parent.label };
   if (/^\/(work|services|sessions)(\/|$)/.test(pathname))
-    return { href: "/", label: "Inicio" };
+    return { href: "/", label: t("Inicio") };
   if (/^\/(documents|knowledge)(\/|$)/.test(pathname))
-    return { href: "/search", label: "Buscar" };
+    return { href: "/search", label: t("Buscar") };
   return null;
 }

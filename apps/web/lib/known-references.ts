@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { akpOptional } from "./api";
 import { documentTypeLabel } from "./knowledge-words";
 
@@ -38,8 +39,8 @@ export async function knownReferences(
       .filter((source) => !source.vault_id || source.vault_id === vaultId)
       .map((source) => ({
         value: `source:${source.id}`,
-        label: source.title ?? "Fuente sin título",
-        kind: "Fuente",
+        label: source.title ?? t("Fuente sin título"),
+        kind: t("Fuente"),
       })),
   ];
 }
@@ -51,5 +52,5 @@ export const workObjectReferences = (
   refs.map((ref) => ({
     value: ref.externalId,
     label: ref.title?.trim() || ref.externalId,
-    kind: "Trabajo",
+    kind: t("Trabajo"),
   }));

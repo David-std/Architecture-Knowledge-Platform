@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -50,7 +51,7 @@ export function ConfirmSubmit({
     >
       <p>{question}</p>
       <button type="submit" name={name} value={value} disabled={pending}>
-        {pending ? "Un momento…" : confirmLabel}
+        {pending ? t("Un momento…") : confirmLabel}
       </button>
       <button
         type="button"
@@ -58,7 +59,7 @@ export function ConfirmSubmit({
         disabled={pending}
         onClick={() => setAsking(false)}
       >
-        Cancelar
+        {t("Cancelar")}
       </button>
     </div>
   );

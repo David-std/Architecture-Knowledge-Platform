@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /**
  * A recognisable title for a proposal, taken only from what the proposal
  * itself says: its summary, the titles written in its documents or its path.
@@ -47,15 +48,15 @@ export function describeReview(review: ReviewLike): ReviewDescription {
   const documentTitle = frontmatterTitle(changes[0]?.content);
   const fromSource = Boolean(impact.sourceId);
   const more =
-    changes.length > 1 ? ` y ${changes.length - 1} documento(s) más` : "";
+    changes.length > 1 ? t` y ${changes.length - 1} documento(s) más` : "";
 
   if (fromSource && (!summary || summary.startsWith(FALLBACK_SUMMARY)))
     return {
       title: documentTitle
-        ? `Incorporar «${documentTitle}»${more}`
-        : "Incorporar un documento subido",
+        ? t`Incorporar «${documentTitle}»${more}`
+        : t("Incorporar un documento subido"),
       ...(documentTitle ? { subject: documentTitle } : {}),
-      kind: "Documento incorporado",
+      kind: t("Documento incorporado"),
       reason: null,
       paths,
     };
@@ -64,7 +65,7 @@ export function describeReview(review: ReviewLike): ReviewDescription {
     title:
       summary ??
       documentTitle ??
-      (paths[0] ? `Cambio en ${paths[0]}` : "Propuesta sin título"),
+      (paths[0] ? t`Cambio en ${paths[0]}` : t("Propuesta sin título")),
     kind: fromSource
       ? "Documento incorporado"
       : changes.every((change) => change.operation === "CREATE")

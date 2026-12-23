@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import { diagonalsImage } from "../../lib/diagonals";
 import { Brand } from "../components/brand";
 import { CopyValue } from "../components/copy-value";
@@ -27,27 +28,31 @@ async function signInMethods(): Promise<SignInMethods> {
   return { oidc: { enabled: false } };
 }
 
-const LOGIN_ERRORS: Record<string, { title: string; detail: string }> = {
-  invalid: {
-    title: "Credenciales no válidas",
-    detail: "El correo o la contraseña no son correctos.",
-  },
-  throttled: {
-    title: "Demasiados intentos",
-    detail:
-      "El acceso está bloqueado temporalmente tras varios intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
-  },
-  oidc: {
-    title: "No se pudo completar el acceso",
-    detail:
-      "El proveedor de identidad no confirmó una cuenta autorizada en esta consola.",
-  },
-  unavailable: {
-    title: "Servicio no disponible",
-    detail:
-      "No se pudo verificar el acceso. Comprueba que el servidor de AKP esté iniciado.",
-  },
-};
+const LOGIN_ERRORS: Record<string, { title: string; detail: string }> =
+  localized(() => ({
+    invalid: {
+      title: t("Credenciales no válidas"),
+      detail: t("El correo o la contraseña no son correctos."),
+    },
+    throttled: {
+      title: t("Demasiados intentos"),
+      detail: t(
+        "El acceso está bloqueado temporalmente tras varios intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
+      ),
+    },
+    oidc: {
+      title: t("No se pudo completar el acceso"),
+      detail: t(
+        "El proveedor de identidad no confirmó una cuenta autorizada en esta consola.",
+      ),
+    },
+    unavailable: {
+      title: t("Servicio no disponible"),
+      detail: t(
+        "No se pudo verificar el acceso. Comprueba que el servidor de AKP esté iniciado.",
+      ),
+    },
+  }));
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error } = await searchParams;
@@ -67,10 +72,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <div className="sign-in-brand">
             <Brand />
           </div>
-          <h1>Acceso a la consola</h1>
+          <h1>{t("Acceso a la consola")}</h1>
           <p className="sign-in-lead">
-            El conocimiento de tu equipo: consultarlo, revisarlo y saber de
-            dónde sale.
+            {t(
+              "El conocimiento de tu equipo: consultarlo, revisarlo y saber de dónde sale.",
+            )}
           </p>
 
           {alert ? (
@@ -84,7 +90,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             action="/api/auth/session"
             method="post"
           >
-            <label htmlFor="email">Correo electrónico</label>
+            <label htmlFor="email">{t("Correo electrónico")}</label>
             <input
               id="email"
               name="email"
@@ -94,7 +100,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               placeholder="nombre@organizacion"
               autoFocus
             />
-            <label htmlFor="password">Contraseña</label>
+            <label htmlFor="password">{t("Contraseña")}</label>
             <input
               id="password"
               name="password"
@@ -103,7 +109,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               autoComplete="current-password"
             />
             <button type="submit" className="button-primary">
-              Entrar a la consola
+              {t("Entrar a la consola")}
             </button>
           </form>
 
@@ -114,8 +120,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               method="post"
             >
               <button type="submit">
-                Entrar con{" "}
-                {methods.oidc.displayName ?? "el proveedor de identidad"}
+                {t("Entrar con")}{" "}
+                {methods.oidc.displayName ?? t("el proveedor de identidad")}
               </button>
             </form>
           ) : null}
@@ -124,20 +130,22 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             <li>
               <Icon name="key" />
               <details>
-                <summary>¿Sin contraseña? Pídela a quien administra</summary>
+                <summary>
+                  {t("¿Sin contraseña? Pídela a quien administra")}
+                </summary>
                 <CopyValue
-                  label="la orden"
+                  label={t("la orden")}
                   value="akp-operator user set-password --email tu@correo"
                 />
               </details>
             </li>
             <li>
               <Icon name="agent" />
-              Los programas entran con un token de API, no aquí
+              {t("Los programas entran con un token de API, no aquí")}
             </li>
             <li>
               <Icon name="audit" />
-              Cada cambio queda en la auditoría
+              {t("Cada cambio queda en la auditoría")}
             </li>
           </ul>
         </div>

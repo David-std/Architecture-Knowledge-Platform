@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../lib/i18n";
 
 import { artworkUrl, lightAt } from "../../lib/artwork";
 import { Brand } from "./brand";
@@ -84,14 +85,15 @@ function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
         <strong>{base.name}</strong>
         <small>
           {base.documents === null
-            ? "Base de conocimiento"
-            : `${base.documents} ${base.documents === 1 ? "documento" : "documentos"}`}
+            ? t("Base de conocimiento")
+            : `${base.documents} ${base.documents === 1 ? t("documento") : t("documentos")}`}
         </small>
       </span>
       {base.people.length ? (
         <span className="side-members">
           <span className="visually-hidden">
-            Con acceso: {base.people.join(", ")}
+            {t("Con acceso: ")}
+            {base.people.join(", ")}
           </span>
           {base.people.slice(0, 3).map((name, index) => (
             <span key={index} aria-hidden="true" data-tip={name}>
@@ -155,23 +157,23 @@ function Pin({
 function Pins() {
   return (
     <section className="side-group" aria-labelledby="side-pins">
-      <h2 id="side-pins">Tus ajustes</h2>
+      <h2 id="side-pins">{t("Tus ajustes")}</h2>
       <ul className="side-pins">
         <Pin
           preference="reviewedOnly"
-          title="Solo lo revisado"
+          title={t("Solo lo revisado")}
           steps={["base", "approved", "ask"]}
-          when="al preguntar"
-          on="al preguntar"
-          off="incluye sin revisar"
+          when={t("al preguntar")}
+          on={t("al preguntar")}
+          off={t("incluye sin revisar")}
         />
         <Pin
           preference="localModelsOnly"
-          title="Solo en local"
+          title={t("Solo en local")}
           steps={["source", "model", "review"]}
-          when="al añadir archivos"
-          on="al añadir archivos"
-          off="según cada modelo"
+          when={t("al añadir archivos")}
+          on={t("al añadir archivos")}
+          off={t("según cada modelo")}
         />
       </ul>
     </section>
@@ -208,17 +210,17 @@ function DayChart() {
   const end = new Date(activity.endsAt).getUTCHours();
   const hourAt = (index: number) =>
     String((end - 23 + index + 24) % 24).padStart(2, "0");
-  const actions = `${activity.atLeast ? "Al menos " : ""}${activity.total} ${activity.total === 1 ? "acción" : "acciones"}`;
-  const who = `${activity.actors} ${activity.actors === 1 ? "autor" : "autores"}`;
+  const actions = `${activity.atLeast ? t("Al menos ") : ""}${activity.total} ${activity.total === 1 ? t("acción") : t("acciones")}`;
+  const who = `${activity.actors} ${activity.actors === 1 ? t("autor") : t("autores")}`;
   return (
     <Link
       className="side-day"
       href="/admin/audit"
-      aria-label={`Últimas 24 horas: ${actions}, ${who}. Abrir la auditoría`}
+      aria-label={t`Últimas 24 horas: ${actions}, ${who}. Abrir la auditoría`}
     >
       <span className="side-day-head">
-        <span>Últimas 24 horas</span>
-        <small>hora UTC</small>
+        <span>{t("Últimas 24 horas")}</span>
+        <small>{t("hora UTC")}</small>
       </span>
       <span className="side-bars" aria-hidden="true">
         {activity.hours.map((value, index) => (
@@ -249,20 +251,20 @@ type SectionLink =
   (typeof navigation)[number]["groups"][number]["links"][number];
 
 /** Sessions have no list page: the section exists while there are any. */
-const SESSIONS: SectionLink = {
+const SESSIONS: SectionLink = localized(() => ({
   href: "/sessions",
-  label: "Sesiones de trabajo",
+  label: t("Sesiones de trabajo"),
   icon: "people",
-};
+}));
 
 /** The parts a section can be opened into; none if it is a single page. */
 function childrenOf(link: SectionLink, data: NavData | null): Child[] {
-  const all: Child = { href: link.href, label: "Todas", count: null };
+  const all: Child = { href: link.href, label: t("Todas"), count: null };
   if (link.parts)
     return [all, ...link.parts.map((part) => ({ ...part, count: null }))];
   if (link.href === "/reviews" && data)
     return [
-      { ...all, label: "Resumen" },
+      { ...all, label: t("Resumen") },
       ...REVIEW_GROUPS.filter(
         // Sent back is the exception; the other two are always there.
         ({ id }) => id !== "devueltas" || data.reviews[id],
@@ -334,7 +336,7 @@ function Section({
         {!open && waiting ? (
           <span className="side-count">
             {waiting}
-            <span className="visually-hidden"> pendientes</span>
+            <span className="visually-hidden">{t(" pendientes")}</span>
           </span>
         ) : null}
         <Icon name="next" size={14} />
@@ -403,10 +405,10 @@ function NextCard({ pathname, data }: { pathname: string; data: NavData }) {
           <Icon name="open" />
         </span>
         <span className="side-card-foot">
-          <Status tone="attention">Por revisar</Status>
+          <Status tone="attention">{t("Por revisar")}</Status>
           <span>
             {reviews.pendientes}{" "}
-            {reviews.pendientes === 1 ? "pendiente" : "pendientes"}
+            {reviews.pendientes === 1 ? t("pendiente") : "pendientes"}
           </span>
         </span>
       </Link>
@@ -426,13 +428,15 @@ function NextCard({ pathname, data }: { pathname: string; data: NavData }) {
           <strong>{session.purpose}</strong>
           <small>
             {session.participants}{" "}
-            {session.participants === 1 ? "participante" : "participantes"}
+            {session.participants === 1
+              ? t("participante")
+              : t("participantes")}
           </small>
         </span>
         <Icon name="open" />
       </span>
       <span className="side-card-foot">
-        <Status tone="ok">En marcha</Status>
+        <Status tone="ok">{t("En marcha")}</Status>
         <span>{timeAgo(session.updatedAt)}</span>
       </span>
     </Link>
@@ -456,19 +460,19 @@ export function Sidebar({
         {admin ? (
           <Link className="side-back" href="/">
             <Icon name="back" />
-            Administrar
+            {t("Administrar")}
           </Link>
         ) : (
           <Link className="side-brand" href="/">
             <Brand />
-            <span className="visually-hidden">, ir al inicio</span>
+            <span className="visually-hidden">{t(", ir al inicio")}</span>
           </Link>
         )}
         <Link
           className="side-square"
           href="/ingest"
-          aria-label="Añadir fuentes"
-          data-tip="Añadir fuentes"
+          aria-label={t("Añadir fuentes")}
+          data-tip={t("Añadir fuentes")}
           aria-current={current(pathname, "/ingest")}
         >
           <Icon name="add" />
@@ -483,7 +487,7 @@ export function Sidebar({
         aria-current={current(pathname, "/search")}
       >
         <Icon name="search" />
-        Buscar
+        {t("Buscar")}
         <kbd>Ctrl K</kbd>
       </Link>
       {admin ? null : (
@@ -493,7 +497,7 @@ export function Sidebar({
           aria-current={current(pathname, "/ask")}
         >
           <Icon name="ask" />
-          Preguntar
+          {t("Preguntar")}
         </Link>
       )}
 
@@ -546,8 +550,8 @@ export function Sidebar({
             <Link
               className="side-square"
               href="/admin/team"
-              aria-label="Administrar"
-              data-tip="Administrar"
+              aria-label={t("Administrar")}
+              data-tip={t("Administrar")}
             >
               <Icon name="settings" size={18} />
             </Link>

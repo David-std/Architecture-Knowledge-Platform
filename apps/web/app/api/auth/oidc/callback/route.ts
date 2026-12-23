@@ -1,3 +1,4 @@
+import { t } from "../../../../../lib/i18n";
 import {
   api,
   forwardedSignInHeaders,
@@ -71,7 +72,9 @@ export async function GET(request: Request) {
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   headers.append("set-cookie", clearBinding(secure));
   return new Response(
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Entrando…</title></head><body><p>Entrando a la consola… <a href="/">Continuar</a></p></body></html>',
+    t(
+      '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Entrando…</title></head><body><p>Entrando a la consola… <a href="/">Continuar</a></p></body></html>',
+    ),
     { status: 200, headers },
   );
 }

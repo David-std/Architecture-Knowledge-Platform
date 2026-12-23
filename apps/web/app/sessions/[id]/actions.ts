@@ -1,4 +1,5 @@
 "use server";
+import { t } from "../../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
@@ -39,5 +40,5 @@ export async function linkProviderReference(formData: FormData) {
     const message = error instanceof Error ? error.message : String(error);
     redirect(href(sessionId, "error", message));
   }
-  redirect(href(sessionId, "notice", "Elemento vinculado a la sesión"));
+  redirect(href(sessionId, "notice", t("Elemento vinculado a la sesión")));
 }

@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { ConfirmSubmit } from "../../components/confirm-submit";
 import { Help } from "../../components/help";
 import { randomUUID } from "node:crypto";
@@ -94,8 +95,8 @@ function approvers(policy: Record<string, unknown> | undefined): string {
 function approvalEffect(progress: ReviewResponse["approvalProgress"]): string {
   const remaining = progress?.remainingApprovals ?? 0;
   return remaining > 1
-    ? `Se publicará cuando reúna las ${remaining} aprobaciones que faltan.`
-    : "Las respuestas y los agentes podrán citarla enseguida.";
+    ? t`Se publicará cuando reúna las ${remaining} aprobaciones que faltan.`
+    : t("Las respuestas y los agentes podrán citarla enseguida.");
 }
 
 export default async function ReviewPage({
@@ -217,7 +218,10 @@ export default async function ReviewPage({
             <span>{about.kind}</span>
             {listed?.vault_name ? <span>{listed.vault_name}</span> : null}
             {listed?.author_name ? (
-              <span>Propuesta de {listed.author_name}</span>
+              <span>
+                {t("Propuesta de ")}
+                {listed.author_name}
+              </span>
             ) : null}
             {review.created_at ? (
               <span>{dateTimeLabel(review.created_at)}</span>
@@ -227,7 +231,7 @@ export default async function ReviewPage({
         actions={
           pending && canDecide ? (
             <a className="button review-jump" href="#decision">
-              Ir a la decisión
+              {t("Ir a la decisión")}
             </a>
           ) : null
         }
@@ -237,14 +241,14 @@ export default async function ReviewPage({
         <Notice
           tone="critical"
           role="alert"
-          title="No puedes aprobar esta propuesta"
+          title={t("No puedes aprobar esta propuesta")}
         >
           <p>{refusal.why}</p>
           <p>{refusal.next}</p>
           {review.vault_id ? (
             <p>
               <Link href={`/admin/team-policies?vaultId=${review.vault_id}`}>
-                Ver las políticas del equipo
+                {t("Ver las políticas del equipo")}
               </Link>
             </p>
           ) : null}
@@ -253,19 +257,19 @@ export default async function ReviewPage({
 
       {origin ? (
         <section className="review-origin" aria-labelledby="review-origin">
-          <h2 id="review-origin">Propuesta por un agente</h2>
+          <h2 id="review-origin">{t("Propuesta por un agente")}</h2>
           <p>
-            Un agente pidió publicar lo que registró en su{" "}
+            {t("Un agente pidió publicar lo que registró en su")}{" "}
             <Link href={`/sessions/${origin.sessionId}`}>
-              sesión de trabajo
+              {t("sesión de trabajo")}
             </Link>
             .{" "}
             {pending
-              ? "Nada se publica hasta que una persona lo aprueba aquí."
+              ? t("Nada se publica hasta que una persona lo aprueba aquí.")
               : null}{" "}
             {origin.findingEventIds.length
-              ? `Se apoya en ${origin.findingEventIds.length === 1 ? "el hallazgo" : "los hallazgos"} ${sentenceList(origin.findingEventIds.map((eventId) => `nº ${eventId}`))} de esa sesión.`
-              : "No cita hallazgos de la sesión."}
+              ? t`Se apoya en ${origin.findingEventIds.length === 1 ? t("el hallazgo") : t("los hallazgos")} ${sentenceList(origin.findingEventIds.map((eventId) => t`nº ${eventId}`))} de esa sesión.`
+              : t("No cita hallazgos de la sesión.")}
           </p>
         </section>
       ) : null}
@@ -278,24 +282,27 @@ export default async function ReviewPage({
               diff={review.diff ?? ""}
               note={
                 automaticDraft
-                  ? "Es el texto extraído del documento, sin que ningún modelo lo interpretara. Compáralo con el original antes de aprobarlo."
+                  ? t(
+                      "Es el texto extraído del documento, sin que ningún modelo lo interpretara. Compáralo con el original antes de aprobarlo.",
+                    )
                   : null
               }
             />
           ) : (
             <Notice
               tone="attention"
-              title="No se puede mostrar el texto del cambio"
+              title={t("No se puede mostrar el texto del cambio")}
             >
               <p>
-                El servidor no devolvió ninguna diferencia. No apruebes un
-                cambio que no puedes leer.
+                {t(
+                  "El servidor no devolvió ninguna diferencia. No apruebes un cambio que no puedes leer.",
+                )}
               </p>
               {about.paths.length ? (
                 <TechDetails
-                  summary="Documentos que nombra la propuesta"
+                  summary={t("Documentos que nombra la propuesta")}
                   items={about.paths.map((path, index) => [
-                    `Ruta ${index + 1}`,
+                    t`Ruta ${index + 1}`,
                     path,
                   ])}
                 />
@@ -305,10 +312,12 @@ export default async function ReviewPage({
 
           <Section
             id="review-evidence"
-            title="En qué se apoya"
+            title={t("En qué se apoya")}
             action={
               sourceId ? (
-                <Link href={`/sources/${sourceId}`}>Abrir la fuente</Link>
+                <Link href={`/sources/${sourceId}`}>
+                  {t("Abrir la fuente")}
+                </Link>
               ) : null
             }
           >
@@ -329,8 +338,8 @@ export default async function ReviewPage({
                   <blockquote>{technical(entry.excerpt)}</blockquote>
                   <TechDetails
                     items={[
-                      ["Evidencia", technical(entry.id)],
-                      ["Posición", technical(entry.locator)],
+                      [t("Evidencia"), technical(entry.id)],
+                      [t("Posición"), technical(entry.locator)],
                     ]}
                   />
                 </article>
@@ -338,22 +347,28 @@ export default async function ReviewPage({
             ) : (
               <p className="section-body">
                 {sourceId
-                  ? "Procede de un documento subido. Ningún pasaje concreto está enlazado: abre la fuente para comprobarlo."
+                  ? t(
+                      "Procede de un documento subido. Ningún pasaje concreto está enlazado: abre la fuente para comprobarlo.",
+                    )
                   : origin
-                    ? "Se apoya en lo que el agente registró en su sesión. No hay pasajes de documentos enlazados."
-                    : "No hay pasajes enlazados. Quien la apruebe responde de comprobar de dónde sale."}
+                    ? t(
+                        "Se apoya en lo que el agente registró en su sesión. No hay pasajes de documentos enlazados.",
+                      )
+                    : t(
+                        "No hay pasajes enlazados. Quien la apruebe responde de comprobar de dónde sale.",
+                      )}
               </p>
             )}
             {otherEvidence.length ? (
               <TechDetails
-                summary={`Evidencia citada sin texto disponible (${otherEvidence.length})`}
+                summary={t`Evidencia citada sin texto disponible (${otherEvidence.length})`}
                 items={otherEvidence.map((item, index) => {
                   const cited = evidence.find((entry) => entry.id === item);
                   const place = locatorText(cited?.locator);
                   return [
-                    `Evidencia ${index + 1}${place ? `, ${place.toLowerCase()}` : ""}`,
+                    t`Evidencia ${index + 1}${place ? `, ${place.toLowerCase()}` : ""}`,
                     typeof cited?.excerptHash === "string"
-                      ? `${item} (huella ${cited.excerptHash})`
+                      ? t`${item} (huella ${cited.excerptHash})`
                       : item,
                   ];
                 })}
@@ -367,12 +382,14 @@ export default async function ReviewPage({
           id="decision"
           aria-labelledby="review-decision"
         >
-          <h2 id="review-decision">{pending ? "Decisión" : "Resultado"}</h2>
+          <h2 id="review-decision">
+            {pending ? t("Decisión") : t("Resultado")}
+          </h2>
           <p className="review-progress">
             {pending && progress
               ? progress.remainingApprovals
-                ? `${progress.remainingApprovals === 1 ? "Falta" : "Faltan"} ${quantity(progress.remainingApprovals, "aprobación", "aprobaciones")}`
-                : "Tiene las aprobaciones necesarias"
+                ? `${progress.remainingApprovals === 1 ? t("Falta") : t("Faltan")} ${quantity(progress.remainingApprovals, t("aprobación"), t("aprobaciones"))}`
+                : t("Tiene las aprobaciones necesarias")
               : state.meaning}
           </p>
           {review.decision_reason &&
@@ -380,41 +397,47 @@ export default async function ReviewPage({
             (approval) => approval.reason === review.decision_reason,
           ) ? (
             <p>
-              <strong>Motivo de la decisión:</strong> {review.decision_reason}
+              <strong>{t("Motivo de la decisión:")}</strong>{" "}
+              {review.decision_reason}
             </p>
           ) : null}
           {review.decision_at ? (
             <p className="muted">
-              Decidida el {dateTimeLabel(review.decision_at)}
+              {t("Decidida el ")}
+              {dateTimeLabel(review.decision_at)}
             </p>
           ) : null}
 
           <ul className="review-checks">
             <li>
-              Validación automática
+              {t("Validación automática")}
               {issues.length ? (
                 <Status tone="attention">
-                  {quantity(issues.length, "problema", "problemas")}
+                  {quantity(issues.length, t("problema"), t("problemas"))}
                 </Status>
               ) : (
-                <Status tone="ok">Sin problemas</Status>
+                <Status tone="ok">{t("Sin problemas")}</Status>
               )}
             </li>
             <li>
-              Contradicciones
+              {t("Contradicciones")}
               {contradictions.length ? (
                 <Status tone="critical">
-                  {quantity(contradictions.length, "detectada", "detectadas")}
+                  {quantity(
+                    contradictions.length,
+                    t("detectada"),
+                    t("detectadas"),
+                  )}
                 </Status>
               ) : contradictionsChecked(impact) ? (
-                <Status tone="quiet">Ninguna registrada</Status>
+                <Status tone="quiet">{t("Ninguna registrada")}</Status>
               ) : (
-                <Status tone="attention">Sin comprobar</Status>
+                <Status tone="attention">{t("Sin comprobar")}</Status>
               )}
             </li>
             {probes.length ? (
               <li>
-                Comprobaciones
+                {t("Comprobaciones")}
                 <Status
                   tone={
                     failedProbes
@@ -424,15 +447,18 @@ export default async function ReviewPage({
                         : "attention"
                   }
                 >
-                  {passedProbes} de {probes.length} superadas
+                  {passedProbes}
+                  {t(" de ")}
+                  {probes.length}
+                  {t(" superadas")}
                 </Status>
               </li>
             ) : null}
             {assuranceFindings.length ? (
               <li>
-                Controles de calidad
+                {t("Controles de calidad")}
                 <Status tone="attention">
-                  {quantity(assuranceFindings.length, "aviso", "avisos")}
+                  {quantity(assuranceFindings.length, t("aviso"), t("avisos"))}
                 </Status>
               </li>
             ) : null}
@@ -446,13 +472,14 @@ export default async function ReviewPage({
                 value={`web-review-${id}-${randomUUID()}`}
               />
               <label>
-                Motivo
+                {t("Motivo")}
                 <input name="reason" required minLength={3} />
               </label>
               {own ? (
                 <p className="muted">
-                  La propuesta está a tu nombre. Las políticas del equipo pueden
-                  exigir que la apruebe otra persona.
+                  {t(
+                    "La propuesta está a tu nombre. Las políticas del equipo pueden exigir que la apruebe otra persona.",
+                  )}
                 </p>
               ) : null}
               {canApprove ? (
@@ -463,7 +490,7 @@ export default async function ReviewPage({
                     value="APPROVE"
                     aria-describedby="approve-effect"
                   >
-                    Aprobar y publicar
+                    {t("Aprobar y publicar")}
                   </button>
                   <p className="muted" id="approve-effect">
                     {approvalEffect(progress)}
@@ -471,35 +498,37 @@ export default async function ReviewPage({
                 </>
               ) : (
                 <p className="muted">
-                  Aprobar exige permiso de revisión sobre toda la base.
+                  {t("Aprobar exige permiso de revisión sobre toda la base.")}
                 </p>
               )}
               <div className="actions">
                 <button name="decision" value="REQUEST_CHANGES">
-                  Solicitar cambios
+                  {t("Solicitar cambios")}
                 </button>
                 <ConfirmSubmit
                   name="decision"
                   value="REJECT"
-                  label="Rechazar"
-                  question="¿Rechazar la propuesta? Se cierra sin publicar y no se puede deshacer."
-                  confirmLabel="Sí, rechazar"
+                  label={t("Rechazar")}
+                  question={t(
+                    "¿Rechazar la propuesta? Se cierra sin publicar y no se puede deshacer.",
+                  )}
+                  confirmLabel={t("Sí, rechazar")}
                 />
               </div>
             </form>
           ) : pending ? (
-            <p>Esta sesión puede leer la revisión, pero no decidirla.</p>
+            <p>{t("Esta sesión puede leer la revisión, pero no decidirla.")}</p>
           ) : null}
 
           <dl className="facts review-rule">
-            <dt>Aprobaciones</dt>
+            <dt>{t("Aprobaciones")}</dt>
             <dd>
               {progress
-                ? `${progress.count} de ${progress.minimumApprovals}`
-                : "No consta"}
+                ? t`${progress.count} de ${progress.minimumApprovals}`
+                : t("No consta")}
             </dd>
-            <dt>Pueden aprobar</dt>
-            <dd>{approvers(review.reviewPolicy) || "No consta"}</dd>
+            <dt>{t("Pueden aprobar")}</dt>
+            <dd>{approvers(review.reviewPolicy) || t("No consta")}</dd>
           </dl>
           {approvals.length ? (
             <ul className="review-approvals">
@@ -510,8 +539,10 @@ export default async function ReviewPage({
                   approval.principal_kind;
                 return (
                   <li key={String(approval.id ?? index)}>
-                    Aprobó alguien con el rol{" "}
-                    {typeof role === "string" ? roleLabel(role) : "sin indicar"}
+                    {t("Aprobó alguien con el rol")}{" "}
+                    {typeof role === "string"
+                      ? roleLabel(role)
+                      : t("sin indicar")}
                     : {technical(approval.reason)}
                     <br />
                     <span className="muted">
@@ -527,14 +558,15 @@ export default async function ReviewPage({
           {review.status === "APPROVED" && canRollback ? (
             <form action={rollback} className="review-form review-rollback">
               <div className="with-help">
-                <h3>Deshacer la publicación</h3>
-                <Help about="deshacer la publicación">
-                  El historial se conserva y las demás propuestas no se tocan.
-                  Para volver a publicarlo hará falta otra propuesta.
+                <h3>{t("Deshacer la publicación")}</h3>
+                <Help about={t("deshacer la publicación")}>
+                  {t(
+                    "El historial se conserva y las demás propuestas no se tocan. Para volver a publicarlo hará falta otra propuesta.",
+                  )}
                 </Help>
               </div>
               <p className="muted">
-                Retira estos cambios con una versión nueva.
+                {t("Retira estos cambios con una versión nueva.")}
               </p>
               <input
                 type="hidden"
@@ -542,11 +574,11 @@ export default async function ReviewPage({
                 value={`web-rollback-${id}-${randomUUID()}`}
               />
               <label>
-                Motivo
+                {t("Motivo")}
                 <input name="reason" required minLength={3} />
               </label>
               <button type="submit" className="button-danger">
-                Deshacer la publicación
+                {t("Deshacer la publicación")}
               </button>
             </form>
           ) : null}
@@ -554,8 +586,8 @@ export default async function ReviewPage({
             <p className="review-others">
               <Link href="/reviews?grupo=pendientes">
                 {waiting === 1
-                  ? "Ver la otra propuesta pendiente"
-                  : `Ver las otras ${waiting} pendientes`}
+                  ? t("Ver la otra propuesta pendiente")
+                  : t`Ver las otras ${waiting} pendientes`}
               </Link>
             </p>
           ) : null}
@@ -568,19 +600,22 @@ export default async function ReviewPage({
           manifest={manifest}
           issues={issues}
           rule={[
-            ["Ronda", progress ? String(progress.reviewRound) : null],
+            [t("Ronda"), progress ? String(progress.reviewRound) : null],
             [
-              "Reglas",
+              t("Reglas"),
               progress
                 ? progress.pinned
-                  ? "Fijadas al abrir la revisión"
-                  : "Las vigentes ahora"
+                  ? t("Fijadas al abrir la revisión")
+                  : t("Las vigentes ahora")
                 : null,
             ],
-            ["Roles", asStrings(review.reviewPolicy?.allowedRoles).join(", ")],
-            ["Capa de destino", origin?.targetLayers.join(", ")],
+            [
+              t("Roles"),
+              asStrings(review.reviewPolicy?.allowedRoles).join(", "),
+            ],
+            [t("Capa de destino"), origin?.targetLayers.join(", ")],
             ...approvals.map((approval, index): [string, string | null] => [
-              `Persona que aprobó ${index + 1}`,
+              t`Persona que aprobó ${index + 1}`,
               typeof approval.reviewerId === "string"
                 ? approval.reviewerId
                 : null,

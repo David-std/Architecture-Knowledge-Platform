@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../../lib/i18n";
 
 import { joinBrokenLines } from "../../../lib/proposal-text";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -8,12 +9,12 @@ import { HighlightList, PageRegion } from "./page-region";
 
 export type ViewerFragment = ExtractedFragment;
 
-const KIND_LABEL: Record<ViewerFragment["kind"], string> = {
-  heading: "Título",
-  paragraph: "Párrafo",
-  table: "Tabla",
-  figure: "Figura",
-};
+const KIND_LABEL: Record<ViewerFragment["kind"], string> = localized(() => ({
+  heading: t("Título"),
+  paragraph: t("Párrafo"),
+  table: t("Tabla"),
+  figure: t("Figura"),
+}));
 
 const INLINE_IMAGES = new Set(["image/png", "image/jpeg", "image/webp"]);
 /** Served as plain text by the API, so the browser shows it unrendered. */
@@ -105,7 +106,7 @@ export function SourceViewer({
         id="documento-original"
         ref={originalRef}
         className="viewer-original"
-        aria-label="Documento original"
+        aria-label={t("Documento original")}
       >
         {showRegion ? (
           <>
@@ -116,48 +117,53 @@ export function SourceViewer({
             />
             <button type="button" onClick={() => setSelected(null)}>
               {isPdf
-                ? `Ver el documento completo en la página ${highlight.page}`
-                : "Ver la imagen sin resaltar"}
+                ? t`Ver el documento completo en la página ${highlight.page}`
+                : t("Ver la imagen sin resaltar")}
             </button>
           </>
         ) : isPdf ? (
           <>
             {highlight && failedImage === imageUrl ? (
               <p role="status">
-                No se pudo dibujar la página {highlight.page} con el pasaje
-                marcado. Aquí está el documento abierto en esa página. Para
-                volver a intentarlo, elige otra vez el pasaje.
+                {t("No se pudo dibujar la página ")}
+                {highlight.page}
+                {t(
+                  " con el pasaje marcado. Aquí está el documento abierto en esa página. Para volver a intentarlo, elige otra vez el pasaje.",
+                )}
               </p>
             ) : null}
             <iframe
               key={page ?? 0}
-              title={`Original: ${title}`}
+              title={t`Original: ${title}`}
               src={page ? `${original}#page=${page}` : original}
             />
           </>
         ) : INLINE_TEXT.has(mediaType) ? (
-          <iframe title={`Original: ${title}`} src={original} />
+          <iframe title={t`Original: ${title}`} src={original} />
         ) : isImage ? (
           <>
             {highlight ? (
-              <p role="status">No se pudo cargar la imagen con el pasaje.</p>
+              <p role="status">
+                {t("No se pudo cargar la imagen con el pasaje.")}
+              </p>
             ) : null}
             {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin original, not a static asset */}
-            <img src={original} alt={`Original: ${title}`} />
+            <img src={original} alt={t`Original: ${title}`} />
           </>
         ) : (
           <div className="viewer-download">
             <p>
-              Este formato no se muestra en el navegador. Los fragmentos son lo
-              que se leyó de él.
+              {t(
+                "Este formato no se muestra en el navegador. Los fragmentos son lo que se leyó de él.",
+              )}
             </p>
             <a className="button" href={original}>
-              Descargar el original
+              {t("Descargar el original")}
             </a>
           </div>
         )}
       </section>
-      <section className="viewer-lists" aria-label="Fragmentos extraídos">
+      <section className="viewer-lists" aria-label={t("Fragmentos extraídos")}>
         {isPdf || isImage ? (
           <HighlightList
             passages={passages}
@@ -166,14 +172,15 @@ export function SourceViewer({
           />
         ) : null}
         <h2>
-          Fragmentos extraídos <span>({fragments.length})</span>
+          {t("Fragmentos extraídos ")}
+          <span>({fragments.length})</span>
         </h2>
         <input
           type="search"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filtrar fragmentos"
-          aria-label="Filtrar fragmentos"
+          placeholder={t("Filtrar fragmentos")}
+          aria-label={t("Filtrar fragmentos")}
         />
         {visible.length ? (
           <ol className="viewer-list">
@@ -187,9 +194,9 @@ export function SourceViewer({
                   <span className="viewer-where">
                     {[
                       KIND_LABEL[item.kind],
-                      item.page ? `página ${item.page}` : null,
-                      item.label ? `hoja ${item.label}` : null,
-                      item.boxes.length ? "región marcada" : null,
+                      item.page ? t`página ${item.page}` : null,
+                      item.label ? t`hoja ${item.label}` : null,
+                      item.boxes.length ? t("región marcada") : null,
                     ]
                       .filter(Boolean)
                       .join(", ")}
@@ -204,8 +211,10 @@ export function SourceViewer({
         ) : (
           <p className="muted">
             {fragments.length
-              ? "Ningún fragmento contiene ese texto."
-              : "Todavía no hay fragmentos. La lectura del documento sigue en curso o falló: su estado está en Procesamiento."}
+              ? t("Ningún fragmento contiene ese texto.")
+              : t(
+                  "Todavía no hay fragmentos. La lectura del documento sigue en curso o falló: su estado está en Procesamiento.",
+                )}
           </p>
         )}
       </section>

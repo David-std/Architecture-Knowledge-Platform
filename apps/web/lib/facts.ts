@@ -1,20 +1,21 @@
+import { localized, t } from "./i18n";
 /** Names the console gives to the fields a document or record stores. */
-const FIELD_LABELS: Readonly<Record<string, string>> = {
+const FIELD_LABELS: Readonly<Record<string, string>> = localized(() => ({
   id: "Identificador",
-  type: "Tipo",
-  title: "Título",
-  status: "Estado",
-  knowledge_layer: "Capa",
-  trust_tier: "Confianza",
-  source_id: "Fuente",
-  source_artifact_id: "Lectura guardada",
-  source_ref: "Referencia de la fuente",
-  source_sha256: "Huella del original",
-  media_type: "Formato",
-  extractor: "Lector",
-  extractor_version: "Versión del lector",
-  document_artifact_schema_version: "Versión del formato",
-};
+  type: t("Tipo"),
+  title: t("Título"),
+  status: t("Estado"),
+  knowledge_layer: t("Capa"),
+  trust_tier: t("Confianza"),
+  source_id: t("Fuente"),
+  source_artifact_id: t("Lectura guardada"),
+  source_ref: t("Referencia de la fuente"),
+  source_sha256: t("Huella del original"),
+  media_type: t("Formato"),
+  extractor: t("Lector"),
+  extractor_version: t("Versión del lector"),
+  document_artifact_schema_version: t("Versión del formato"),
+}));
 
 export const fieldLabel = (name: string): string =>
   Object.hasOwn(FIELD_LABELS, name) ? FIELD_LABELS[name]! : name;

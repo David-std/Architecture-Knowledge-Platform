@@ -1,47 +1,48 @@
+import { locale, localized, t } from "./i18n";
 /** Operator wording for states and kinds the API reports as codes. */
-const LABELS: Readonly<Record<string, string>> = {
-  ACTIVE: "Activo",
-  REVOKED: "Revocado",
-  RELEASED: "Liberado",
-  EXPIRED: "Vencido",
-  OPEN: "Abierto",
-  COMPLETED: "Terminado",
-  CLOSED: "Cerrado",
-  CURRENT: "Al día",
-  CHANGED: "Ha cambiado",
-  PENDING: "Pendiente",
-  CHANGES_REQUESTED: "Cambios solicitados",
-  APPROVED: "Aprobada",
-  REJECTED: "Rechazada",
-  HUMAN: "Persona",
-  AGENT_PROCESS: "Agente",
-  SERVICE: "Servicio",
-  API_TOKEN: "Token de API",
-  PRINCIPAL_CREDENTIAL: "Credencial de agente",
-  PRIVATE: "Privado",
-  TEAM: "Equipo",
-  CENTRAL: "Central",
-  OWNER: "responsable",
-  PARTICIPANT: "participante",
-  SESSION_CREATED: "Sesión creada",
-  PARTICIPANT_JOINED: "Se unió una persona",
-  PARTICIPANT_LEFT: "Salió una persona",
-  CLAIM_ACQUIRED: "Trabajo reservado",
-  CLAIM_RELEASED: "Trabajo liberado",
-  CLAIM_HANDOFF: "Traspaso",
-  PROMOTION_REQUESTED: "Publicación solicitada",
-  FINDING: "Hallazgo",
-  DECISION: "Decisión",
-  ARTIFACT: "Artefacto",
-  QUESTION: "Pregunta",
-  BLOCKER: "Bloqueo",
-  CRITICAL: "Crítica",
-  HIGH: "Alta",
-  MEDIUM: "Media",
-  LOW: "Baja",
-  INFO: "Informativa",
-  CONSISTENT: "Al día",
-};
+const LABELS: Readonly<Record<string, string>> = localized(() => ({
+  ACTIVE: t("Activo"),
+  REVOKED: t("Revocado"),
+  RELEASED: t("Liberado"),
+  EXPIRED: t("Vencido"),
+  OPEN: t("Abierto"),
+  COMPLETED: t("Terminado"),
+  CLOSED: t("Cerrado"),
+  CURRENT: t("Al día"),
+  CHANGED: t("Ha cambiado"),
+  PENDING: t("Pendiente"),
+  CHANGES_REQUESTED: t("Cambios solicitados"),
+  APPROVED: t("Aprobada"),
+  REJECTED: t("Rechazada"),
+  HUMAN: t("Persona"),
+  AGENT_PROCESS: t("Agente"),
+  SERVICE: t("Servicio"),
+  API_TOKEN: t("Token de API"),
+  PRINCIPAL_CREDENTIAL: t("Credencial de agente"),
+  PRIVATE: t("Privado"),
+  TEAM: t("Equipo"),
+  CENTRAL: t("Central"),
+  OWNER: t("responsable"),
+  PARTICIPANT: t("participante"),
+  SESSION_CREATED: t("Sesión creada"),
+  PARTICIPANT_JOINED: t("Se unió una persona"),
+  PARTICIPANT_LEFT: t("Salió una persona"),
+  CLAIM_ACQUIRED: t("Trabajo reservado"),
+  CLAIM_RELEASED: t("Trabajo liberado"),
+  CLAIM_HANDOFF: t("Traspaso"),
+  PROMOTION_REQUESTED: t("Publicación solicitada"),
+  FINDING: t("Hallazgo"),
+  DECISION: t("Decisión"),
+  ARTIFACT: t("Artefacto"),
+  QUESTION: t("Pregunta"),
+  BLOCKER: t("Bloqueo"),
+  CRITICAL: t("Crítica"),
+  HIGH: t("Alta"),
+  MEDIUM: t("Media"),
+  LOW: t("Baja"),
+  INFO: t("Informativa"),
+  CONSISTENT: t("Al día"),
+}));
 
 /** The label of a code; an unknown code is shown as it is. */
 export function codeLabel(code: string | null | undefined): string {
@@ -49,14 +50,14 @@ export function codeLabel(code: string | null | undefined): string {
   return Object.hasOwn(LABELS, code) ? LABELS[code]! : code;
 }
 
-const ROLES: Readonly<Record<string, string>> = {
-  VIEWER: "Lectura",
-  CONTRIBUTOR: "Colaboración",
-  CURATOR: "Curación",
-  REVIEWER: "Revisión",
-  ARCHITECT: "Arquitectura",
-  ADMIN: "Administración",
-};
+const ROLES: Readonly<Record<string, string>> = localized(() => ({
+  VIEWER: t("Lectura"),
+  CONTRIBUTOR: t("Colaboración"),
+  CURATOR: t("Curación"),
+  REVIEWER: t("Revisión"),
+  ARCHITECT: t("Arquitectura"),
+  ADMIN: t("Administración"),
+}));
 
 /** The name of a role; its permissions are decided by the API, not here. */
 export function roleLabel(role: string): string {
@@ -69,7 +70,7 @@ export function dateTimeLabel(value: string | null | undefined): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf())
     ? value
-    : `${new Intl.DateTimeFormat("es", {
+    : `${new Intl.DateTimeFormat(locale(), {
         dateStyle: "medium",
         timeStyle: "short",
         timeZone: "UTC",
@@ -80,7 +81,7 @@ export function dateTimeLabel(value: string | null | undefined): string {
 export function relativeTime(value: string, now = Date.now()): string {
   const minutes = Math.round((now - new Date(value).valueOf()) / 60_000);
   if (!Number.isFinite(minutes)) return "";
-  if (minutes < 1) return "ahora";
+  if (minutes < 1) return t("ahora");
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h`;
   return `${Math.round(minutes / 1440)} d`;
@@ -89,7 +90,7 @@ export function relativeTime(value: string, now = Date.now()): string {
 /** "hace 5 min" inside a sentence, or "ahora mismo". */
 export function timeAgo(value: string, now = Date.now()): string {
   const time = relativeTime(value, now);
-  return time === "ahora" ? "ahora mismo" : `hace ${time}`;
+  return time === "ahora" ? t("ahora mismo") : t`hace ${time}`;
 }
 
 type NoAnswer = { reason: string };
@@ -102,21 +103,25 @@ export function noAnswerText(noAnswer: NoAnswer): {
 } {
   if (noAnswer.reason === "INSUFFICIENT_SUPPORT")
     return {
-      title: "Hay pasajes parecidos, pero ninguno confirmado",
-      meaning:
+      title: t("Hay pasajes parecidos, pero ninguno confirmado"),
+      meaning: t(
         "Se encontraron pasajes relacionados y se muestran debajo, pero la comprobación automática no pudo demostrar que contengan la respuesta.",
-      action:
+      ),
+      action: t(
         "Abre los pasajes, reformula la búsqueda o usa Preguntar, que redacta una respuesta solo si puede citarla.",
+      ),
     };
   if (noAnswer.reason === "NO_SUPPORTED_MATCH")
     return {
-      title: "No se encontró nada sobre esto",
-      meaning: "Ningún documento autorizado coincide con la búsqueda.",
-      action: "Prueba con otras palabras o añade una fuente que trate el tema.",
+      title: t("No se encontró nada sobre esto"),
+      meaning: t("Ningún documento autorizado coincide con la búsqueda."),
+      action: t(
+        "Prueba con otras palabras o añade una fuente que trate el tema.",
+      ),
     };
   return {
-    title: "Conocimiento insuficiente",
-    meaning: "Lo encontrado no basta para respaldar una respuesta.",
-    action: "Reformula la búsqueda o añade una fuente que trate el tema.",
+    title: t("Conocimiento insuficiente"),
+    meaning: t("Lo encontrado no basta para respaldar una respuesta."),
+    action: t("Reformula la búsqueda o añade una fuente que trate el tema."),
   };
 }

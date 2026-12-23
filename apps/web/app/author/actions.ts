@@ -1,4 +1,5 @@
 "use server";
+import { t } from "../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -44,8 +45,9 @@ export async function saveAuthorDraft(
       phase: "SAVED",
       reviewId: created.reviewId,
       headCommit: created.headCommit,
-      message:
+      message: t(
         "Borrador guardado y validado. Falta enviarlo a revisión; no se publica hasta que alguien autorizado lo apruebe.",
+      ),
     };
   } catch (error) {
     return {
@@ -76,8 +78,9 @@ export async function submitAuthorReview(
     return {
       phase: "SUBMITTED",
       reviewId,
-      message:
+      message: t(
         "Enviado a revisión. Se publicará cuando alguien autorizado lo apruebe.",
+      ),
     };
   } catch (error) {
     return {

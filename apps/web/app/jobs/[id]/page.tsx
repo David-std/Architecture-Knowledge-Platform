@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
@@ -93,12 +94,15 @@ export default async function JobPage({
   return (
     <main>
       <PageHeader
-        title={jobTitle(outbox) ?? "Documento sin título registrado"}
+        title={jobTitle(outbox) ?? t("Documento sin título registrado")}
         state={
           <>
             <Status tone={state.tone}>{state.label}</Status>
             {dateText(job.created_at) ? (
-              <span>Añadido el {dateTimeLabel(job.created_at)}</span>
+              <span>
+                {t("Añadido el ")}
+                {dateTimeLabel(job.created_at)}
+              </span>
             ) : null}
           </>
         }
@@ -109,7 +113,7 @@ export default async function JobPage({
                 className="button"
                 href={`/sources/${encodeURIComponent(source)}`}
               >
-                Leer el documento
+                {t("Leer el documento")}
               </Link>
             ) : null}
             {review ? (
@@ -120,8 +124,8 @@ export default async function JobPage({
                 href={`/reviews/${encodeURIComponent(review)}`}
               >
                 {waitsForPerson(job.state)
-                  ? "Revisar la propuesta"
-                  : "Ver la revisión"}
+                  ? t("Revisar la propuesta")
+                  : t("Ver la revisión")}
               </Link>
             ) : null}
           </>
@@ -129,21 +133,25 @@ export default async function JobPage({
       />
 
       {failure ? (
-        <Notice tone="critical" title="Hubo un problema" role="alert">
-          <p>{failure.message ?? "No quedó registrado un mensaje."}</p>
+        <Notice tone="critical" title={t("Hubo un problema")} role="alert">
+          <p>{failure.message ?? t("No quedó registrado un mensaje.")}</p>
           <p>
             {retry
-              ? `Se volverá a intentar solo a partir del ${dateTimeLabel(retry)}.`
+              ? t`Se volverá a intentar solo a partir del ${dateTimeLabel(retry)}.`
               : isFinished(job)
-                ? "No se volverá a intentar solo."
-                : "No hay un nuevo intento con fecha."}{" "}
-            Lleva {job.attempts} de {job.max_attempts} intentos fallidos.
+                ? t("No se volverá a intentar solo.")
+                : t("No hay un nuevo intento con fecha.")}{" "}
+            {t("Lleva ")}
+            {job.attempts}
+            {t(" de ")}
+            {job.max_attempts}
+            {t(" intentos fallidos.")}
           </p>
         </Notice>
       ) : null}
 
       <div className="job">
-        <Section id="job-steps" title="Pasos">
+        <Section id="job-steps" title={t("Pasos")}>
           {events.length ? (
             <ol className="job-steps">
               {events.map((event) => (
@@ -167,44 +175,49 @@ export default async function JobPage({
               ))}
             </ol>
           ) : (
-            <Empty>Todavía no hay pasos registrados.</Empty>
+            <Empty>{t("Todavía no hay pasos registrados.")}</Empty>
           )}
         </Section>
 
-        <aside className="side-panel" aria-label="Situación del trabajo">
+        <aside className="side-panel" aria-label={t("Situación del trabajo")}>
           <dl className="aside-facts">
-            <dt>Qué toca ahora</dt>
+            <dt>{t("Qué toca ahora")}</dt>
             <dd>{jobNextStep(job.state, cancelled)}</dd>
-            <dt>Lo último que pasó</dt>
+            <dt>{t("Lo último que pasó")}</dt>
             <dd>
               {last
                 ? `${jobEventLabel(last.event_type, last.state)}${
                     dateText(last.created_at)
-                      ? `, el ${dateTimeLabel(last.created_at)}`
+                      ? t`, el ${dateTimeLabel(last.created_at)}`
                       : ""
                   }`
-                : "No hay pasos registrados."}
+                : t("No hay pasos registrados.")}
             </dd>
             {active ? (
               <>
-                <dt>Ahora</dt>
+                <dt>{t("Ahora")}</dt>
                 <dd>
-                  Se está procesando
-                  {signal ? `. Última señal el ${dateTimeLabel(signal)}` : ""}.
+                  {t("Se está procesando")}
+                  {signal ? t`. Última señal el ${dateTimeLabel(signal)}` : ""}.
                 </dd>
               </>
             ) : null}
             {!failure && retry ? (
               <>
-                <dt>Siguiente intento</dt>
-                <dd>A partir del {dateTimeLabel(retry)}</dd>
+                <dt>{t("Siguiente intento")}</dt>
+                <dd>
+                  {t("A partir del ")}
+                  {dateTimeLabel(retry)}
+                </dd>
               </>
             ) : null}
             {!failure && job.attempts > 0 ? (
               <>
-                <dt>Intentos fallidos</dt>
+                <dt>{t("Intentos fallidos")}</dt>
                 <dd>
-                  {job.attempts} de {job.max_attempts}
+                  {job.attempts}
+                  {t(" de ")}
+                  {job.max_attempts}
                 </dd>
               </>
             ) : null}
@@ -214,55 +227,60 @@ export default async function JobPage({
 
       <Section
         id="job-technical"
-        title="Detalles técnicos"
-        help="Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir."
+        title={t("Detalles técnicos")}
+        help={t(
+          "Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir.",
+        )}
       >
         <div className="row-detail">
           <TechDetails
-            summary="Reserva y reintentos"
+            summary={t("Reserva y reintentos")}
             items={[
-              ["Trabajo", job.id],
-              ["Estado", job.state],
-              ["Intentos fallidos", `${job.attempts} de ${job.max_attempts}`],
-              ["Procesado por", job.lease_owner],
-              ["Reservado hasta", job.lease_expires_at],
-              ["Última señal", job.heartbeat_at],
-              ["Última modificación", job.updated_at],
-              ["Próximo intento guardado", job.next_attempt_at],
-              ["Cancelado", job.cancelled_at],
+              [t("Trabajo"), job.id],
+              [t("Estado"), job.state],
+              [
+                t("Intentos fallidos"),
+                t`${job.attempts} de ${job.max_attempts}`,
+              ],
+              [t("Procesado por"), job.lease_owner],
+              [t("Reservado hasta"), job.lease_expires_at],
+              [t("Última señal"), job.heartbeat_at],
+              [t("Última modificación"), job.updated_at],
+              [t("Próximo intento guardado"), job.next_attempt_at],
+              [t("Cancelado"), job.cancelled_at],
             ]}
           />
           {failure ? (
             <TechDetails
-              summary="Error registrado"
+              summary={t("Error registrado")}
               items={[
-                ["Código", failure.code],
-                ["Etapa", failure.stage],
-                ["Se puede reintentar", failure.retryable],
+                [t("Código"), failure.code],
+                [t("Etapa"), failure.stage],
+                [t("Se puede reintentar"), failure.retryable],
               ]}
             >
               <RawData
-                name="Error completo"
+                name={t("Error completo")}
                 file="error.json"
                 value={JSON.stringify(job.error, null, 2)}
               />
             </TechDetails>
           ) : null}
           <TechDetails
-            summary={`Avisos a otros componentes (${outbox.length})`}
+            summary={t`Avisos a otros componentes (${outbox.length})`}
           >
             {outbox.map((event) => (
               <OutboxNotice key={event.event_id} event={event} />
             ))}
           </TechDetails>
-          <TechDetails summary="Registros completos">
+          <TechDetails summary={t("Registros completos")}>
             <RawData
               name={`Pasos (${events.length})`}
               file="pasos.json"
               value={JSON.stringify(events, null, 2)}
             />
             <RawData
-              name="Todo el trabajo"
+              name={t("Todo el trabajo")}
               file="trabajo.json"
               value={JSON.stringify(result, null, 2)}
             />
@@ -280,45 +298,50 @@ function OutboxNotice({ event }: { event: OutboxEvent }) {
       <h3>{event.event_type}</h3>
       <p className="muted">
         {dateText(event.occurred_at)
-          ? `Emitido el ${dateTimeLabel(event.occurred_at)}. `
+          ? t`Emitido el ${dateTimeLabel(event.occurred_at)}. `
           : ""}
         {event.causation_id ? (
           <>
-            Causado por <code>{event.causation_id}</code>.
+            {t("Causado por ")}
+            <code>{event.causation_id}</code>.
           </>
         ) : (
-          "No lo causó otro aviso."
+          t("No lo causó otro aviso.")
         )}
       </p>
       {deliveries.length ? (
         <table className="stack-table">
           <thead>
             <tr>
-              <th>Destinatario</th>
-              <th>Estado</th>
-              <th>Intentos</th>
-              <th>Horas guardadas</th>
+              <th>{t("Destinatario")}</th>
+              <th>{t("Estado")}</th>
+              <th>{t("Intentos")}</th>
+              <th>{t("Horas guardadas")}</th>
             </tr>
           </thead>
           <tbody>
             {deliveries.map((delivery, index) => (
               <tr key={`${delivery.consumer ?? "delivery"}-${index}`}>
-                <td data-label="Destinatario">{delivery.consumer ?? "—"}</td>
-                <td data-label="Estado">
+                <td data-label={t("Destinatario")}>
+                  {delivery.consumer ?? "—"}
+                </td>
+                <td data-label={t("Estado")}>
                   <code>{delivery.status ?? "—"}</code>
                 </td>
-                <td data-label="Intentos">{delivery.attempts ?? 0}</td>
-                <td data-label="Horas guardadas">
-                  Siguiente intento: {dateTimeLabel(delivery.nextAttemptAt)}
+                <td data-label={t("Intentos")}>{delivery.attempts ?? 0}</td>
+                <td data-label={t("Horas guardadas")}>
+                  {t("Siguiente intento: ")}
+                  {dateTimeLabel(delivery.nextAttemptAt)}
                   <br />
-                  Reservado hasta: {dateTimeLabel(delivery.leaseExpiresAt)}
+                  {t("Reservado hasta: ")}
+                  {dateTimeLabel(delivery.leaseExpiresAt)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <p className="muted">Sin entregas registradas.</p>
+        <p className="muted">{t("Sin entregas registradas.")}</p>
       )}
     </article>
   );

@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 /** The three faces of the mark, put together while the page arrives. */
 export default function Loading() {
   return (
@@ -8,7 +9,7 @@ export default function Loading() {
         <path d="M12 12.4L21 7.2V16.8L12 22V12.4Z" fill="#c9882f" />
       </svg>
       <p className="muted" role="status">
-        Cargando…
+        {t("Cargando…")}
       </p>
     </main>
   );

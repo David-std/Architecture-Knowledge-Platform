@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../../lib/i18n";
 
 import { useCallback, useState } from "react";
 import { boxStyle, type HighlightPassage } from "../../../lib/source-geometry";
@@ -54,7 +55,7 @@ export function PageRegion({
           key={imageUrl}
           ref={imageRef}
           src={imageUrl}
-          alt={`Página ${passage.page} del original`}
+          alt={t`Página ${passage.page} del original`}
           onLoad={(event) => show(event.currentTarget)}
           onError={onImageError}
         />
@@ -67,17 +68,20 @@ export function PageRegion({
           />
         ))}
         {loaded ? null : (
-          <p className="region-loading">Cargando la página {passage.page}…</p>
+          <p className="region-loading">
+            {t("Cargando la página ")}
+            {passage.page}…
+          </p>
         )}
       </div>
       <p className="visually-hidden" role="status">
         {loaded
-          ? `Página ${passage.page} cargada`
-          : `Cargando la página ${passage.page}`}
+          ? t`Página ${passage.page} cargada`
+          : t`Cargando la página ${passage.page}`}
       </p>
       <figcaption id={captionId}>
-        Resaltado en la página {passage.page}. {passage.label}:{" "}
-        <q>{passage.text}</q>
+        {t("Resaltado en la página ")}
+        {passage.page}. {passage.label}: <q>{passage.text}</q>
       </figcaption>
     </figure>
   );
@@ -99,7 +103,7 @@ export function HighlightList({
   if (!passages.length) return null;
   return (
     <section aria-labelledby="pasajes-resaltados">
-      <h2 id="pasajes-resaltados">Pasajes resaltados</h2>
+      <h2 id="pasajes-resaltados">{t("Pasajes resaltados")}</h2>
       <ul className="viewer-list">
         {passages.map((passage) => (
           <li key={passage.key}>
@@ -109,7 +113,9 @@ export function HighlightList({
               onClick={() => onSelect(passage.key)}
             >
               <span className="viewer-where">
-                {passage.label}, página {passage.page}
+                {passage.label}
+                {t(", página ")}
+                {passage.page}
               </span>{" "}
               <span className="viewer-text">{passage.text}</span>
             </button>

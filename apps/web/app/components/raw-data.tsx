@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useState } from "react";
 import { textSize } from "../../lib/facts";
@@ -19,9 +20,7 @@ export function RawData({
   file: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState<"" | "Copiado" | "No se pudo copiar">(
-    "",
-  );
+  const [copied, setCopied] = useState("");
   return (
     <section className="raw" aria-label={name}>
       <div className="raw-head">
@@ -37,18 +36,18 @@ export function RawData({
             aria-expanded={open}
             onClick={() => setOpen((shown) => !shown)}
           >
-            {open ? "Ocultar" : "Ver"}
+            {open ? t("Ocultar") : t("Ver")}
           </button>
           <button
             type="button"
             onClick={() => {
               navigator.clipboard.writeText(value).then(
-                () => setCopied("Copiado"),
-                () => setCopied("No se pudo copiar"),
+                () => setCopied(t("Copiado")),
+                () => setCopied(t("No se pudo copiar")),
               );
             }}
           >
-            <span aria-live="polite">{copied || "Copiar"}</span>
+            <span aria-live="polite">{copied || t("Copiar")}</span>
           </button>
           <button
             type="button"
@@ -64,7 +63,7 @@ export function RawData({
             }}
           >
             <Icon name="save" size={14} />
-            Guardar
+            {t("Guardar")}
           </button>
         </span>
       </div>

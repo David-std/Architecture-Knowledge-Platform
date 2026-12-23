@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /** Presentation rules for uploading sources from the Web. */
 
 import { pageBoxes, type PageBox } from "./source-geometry";
@@ -5,23 +6,29 @@ import { pageBoxes, type PageBox } from "./source-geometry";
 export const ACCEPTED_UPLOADS =
   ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.mp3,.wav,.md,.markdown,.txt,.csv,.html,.htm";
 
-export const ACCEPTED_UPLOADS_LABEL =
-  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML";
+export const ACCEPTED_UPLOADS_LABEL = () =>
+  t(
+    "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML",
+  );
 
 export type UploadStatus = "pending" | "uploading" | "queued" | "error";
 
 /** What to tell the person when an upload is refused. */
 export function uploadErrorMessage(status: number, code?: string): string {
   if (code === "UPLOAD_MEDIA_NOT_ACCEPTED" || status === 415)
-    return "Formato no admitido, o el contenido no coincide con la extensión.";
-  if (status === 413) return "Supera el tamaño máximo permitido.";
-  if (code === "UPLOAD_EMPTY") return "El archivo está vacío.";
+    return t(
+      "Formato no admitido, o el contenido no coincide con la extensión.",
+    );
+  if (status === 413) return t("Supera el tamaño máximo permitido.");
+  if (code === "UPLOAD_EMPTY") return t("El archivo está vacío.");
   if (code === "RAW_STORE_UNAVAILABLE")
-    return "El almacenamiento de originales no está disponible; avisa al operador.";
+    return t(
+      "El almacenamiento de originales no está disponible; avisa al operador.",
+    );
   if (status === 403)
-    return "No tienes permiso para añadir fuentes a esta base.";
-  if (status === 401) return "La sesión caducó; vuelve a entrar.";
-  return "No se pudo subir el archivo.";
+    return t("No tienes permiso para añadir fuentes a esta base.");
+  if (status === 401) return t("La sesión caducó; vuelve a entrar.");
+  return t("No se pudo subir el archivo.");
 }
 
 export function formatBytes(bytes: number): string {

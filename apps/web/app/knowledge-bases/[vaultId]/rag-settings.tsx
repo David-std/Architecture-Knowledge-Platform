@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { Notice, Section } from "../../components/ui";
 import { akp, akpOptional } from "../../../lib/api";
 import {
@@ -55,19 +56,23 @@ export async function RagSettings({
       />
       <Section
         id="reindexar"
-        title="Rehacer el índice"
-        help="Hace falta después de guardar otro modelo de embeddings. El índice nuevo se construye junto al actual y lo sustituye cuando está completo: mientras tanto se puede seguir buscando."
+        title={t("Rehacer el índice")}
+        help={t(
+          "Hace falta después de guardar otro modelo de embeddings. El índice nuevo se construye junto al actual y lo sustituye cuando está completo: mientras tanto se puede seguir buscando.",
+        )}
       >
         <form action={reindexVault} className="section-body">
           <input type="hidden" name="vaultId" value={vault.id} />
           <input type="hidden" name="spaceId" value={vault.space_id} />
-          <button type="submit">Reindexar esta base</button>
+          <button type="submit">{t("Reindexar esta base")}</button>
         </form>
       </Section>
       <Section
         id="modelos-espacio"
-        title="Modelo de cada tarea"
-        help="Se eligen para todo el espacio: un cambio aquí afecta a todas sus bases y se guarda por separado de los ajustes de arriba."
+        title={t("Modelo de cada tarea")}
+        help={t(
+          "Se eligen para todo el espacio: un cambio aquí afecta a todas sus bases y se guarda por separado de los ajustes de arriba.",
+        )}
       >
         {models ? (
           models.roles.map((role) => (
@@ -85,7 +90,7 @@ export async function RagSettings({
           ))
         ) : (
           <p className="muted">
-            Tu cuenta no puede ver los modelos de este espacio.
+            {t("Tu cuenta no puede ver los modelos de este espacio.")}
           </p>
         )}
       </Section>
@@ -110,22 +115,22 @@ export function roleSummary(
   const model =
     role.setting?.model ??
     (role.source === "DEPLOYMENT" && deployed
-      ? `${deployed} (del servidor)`
-      : "desactivado");
+      ? t`${deployed} (del servidor)`
+      : t("desactivado"));
   return `${MODEL_ROLE_INFO[role.role]?.label ?? role.role}: ${model}`;
 }
 
 const ADMISSION_LABELS: Record<
   RetrievalCapabilities["deployment"]["admissionMode"],
   string
-> = {
-  DETERMINISTIC: "Reglas fijas, sin modelo",
+> = localized(() => ({
+  DETERMINISTIC: t("Reglas fijas, sin modelo"),
   SHADOW: "Reglas fijas; un modelo opina sin decidir",
-  ENFORCE: "Reglas fijas y un modelo que puede rechazar",
-  LAYERED: "Solo lo que confirma el Lector",
-};
+  ENFORCE: t("Reglas fijas y un modelo que puede rechazar"),
+  LAYERED: t("Solo lo que confirma el Lector"),
+}));
 
-const yesNo = (value: boolean) => (value ? "Sí" : "No");
+const yesNo = (value: boolean) => (value ? t("Sí") : t("No"));
 
 /** Values no knowledge base can change, each with the reason. */
 export function DeploymentSettings({
@@ -138,90 +143,103 @@ export function DeploymentSettings({
   const { deployment } = capabilities;
   const rows: Array<[name: string, value: string, reason: string]> = [
     [
-      "Búsqueda por significado",
-      deployment.vectorSearch ? "Activada" : "Desactivada",
-      "Carga el modelo de embeddings en el servidor para todas las bases.",
+      t("Búsqueda por significado"),
+      deployment.vectorSearch ? t("Activada") : t("Desactivada"),
+      t("Carga el modelo de embeddings en el servidor para todas las bases."),
     ],
     [
-      "Reordenador cargado",
+      t("Reordenador cargado"),
       yesNo(capabilities.rerankAvailable),
-      "El modelo ocupa memoria del servidor. Si está cargado, cada base decide si lo usa.",
+      t(
+        "El modelo ocupa memoria del servidor. Si está cargado, cada base decide si lo usa.",
+      ),
     ],
     [
-      "Traductor de preguntas",
+      t("Traductor de preguntas"),
       deployment.queryTransform
-        ? (deployment.queryTransform.model ?? "Sin modelo: divide la pregunta")
-        : "No disponible",
-      "Recibe el texto de las preguntas en una dirección y con una clave que solo el operador conoce. Cada base decide cuándo se usa.",
+        ? (deployment.queryTransform.model ??
+          t("Sin modelo: divide la pregunta"))
+        : t("No disponible"),
+      t(
+        "Recibe el texto de las preguntas en una dirección y con una clave que solo el operador conoce. Cada base decide cuándo se usa.",
+      ),
     ],
     [
-      "Cómo se admiten los pasajes",
+      t("Cómo se admiten los pasajes"),
       ADMISSION_LABELS[deployment.admissionMode],
-      "Es la barrera que impide responder sin evidencia: no se puede relajar en una sola base.",
+      t(
+        "Es la barrera que impide responder sin evidencia: no se puede relajar en una sola base.",
+      ),
     ],
     ...(deployment.reader
       ? ([
           [
-            "El Lector confirma cada cita",
+            t("El Lector confirma cada cita"),
             yesNo(deployment.reader.confirmQuote),
-            "Forma parte de la misma barrera.",
+            t("Forma parte de la misma barrera."),
           ],
           [
-            "Tiempo máximo para admitir",
+            t("Tiempo máximo para admitir"),
             `${deployment.reader.admissionTimeoutMs / 1000} s`,
-            "Debe terminar antes de que caduque la petición al servidor.",
+            t("Debe terminar antes de que caduque la petición al servidor."),
           ],
         ] as Array<[string, string, string]>)
       : []),
     [
-      "Respuestas redactadas",
-      deployment.answer.enabled ? "Activadas" : "Desactivadas",
-      "Abre una función del servidor y necesita un modelo redactor.",
+      t("Respuestas redactadas"),
+      deployment.answer.enabled ? t("Activadas") : t("Desactivadas"),
+      t("Abre una función del servidor y necesita un modelo redactor."),
     ],
     [
-      "Búsqueda en imágenes de página",
-      deployment.visualPages ? "Activada" : "Desactivada",
-      "Necesita otro modelo y procesar las páginas al ingerirlas.",
+      t("Búsqueda en imágenes de página"),
+      deployment.visualPages ? t("Activada") : t("Desactivada"),
+      t("Necesita otro modelo y procesar las páginas al ingerirlas."),
     ],
     [
-      "Fragmentos por documento en cada búsqueda",
+      t("Fragmentos por documento en cada búsqueda"),
       deployment.maxUnitsPerDocument === null
-        ? "Sin límite"
+        ? t("Sin límite")
         : String(deployment.maxUnitsPerDocument),
-      "Ajuste experimental: no hay pruebas suficientes para ofrecerlo por base.",
+      t(
+        "Ajuste experimental: no hay pruebas suficientes para ofrecerlo por base.",
+      ),
     ],
     [
-      "Dónde se pueden procesar los textos",
+      t("Dónde se pueden procesar los textos"),
       residency === "EXTERNAL_ALLOWED"
-        ? "También en servidores externos"
+        ? t("También en servidores externos")
         : residency === null
-          ? "No visible para tu cuenta"
-          : "Solo en local",
-      "Es una política del espacio. Los servidores externos permitidos los fija el operador.",
+          ? t("No visible para tu cuenta")
+          : t("Solo en local"),
+      t(
+        "Es una política del espacio. Los servidores externos permitidos los fija el operador.",
+      ),
     ],
   ];
   return (
     <Section
       id="fijo-despliegue"
-      title="Lo que no se cambia aquí"
-      help="Valores en uso que solo cambia quien administra el servidor o el espacio."
+      title={t("Lo que no se cambia aquí")}
+      help={t(
+        "Valores en uso que solo cambia quien administra el servidor o el espacio.",
+      )}
     >
       <table className="stack-table">
         <thead>
           <tr>
-            <th scope="col">Ajuste</th>
-            <th scope="col">Valor</th>
-            <th scope="col">Por qué no se cambia aquí</th>
+            <th scope="col">{t("Ajuste")}</th>
+            <th scope="col">{t("Valor")}</th>
+            <th scope="col">{t("Por qué no se cambia aquí")}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([name, value, reason]) => (
             <tr key={name}>
-              <td data-label="Ajuste">
+              <td data-label={t("Ajuste")}>
                 <strong>{name}</strong>
               </td>
-              <td data-label="Valor">{value}</td>
-              <td data-label="Por qué no se cambia aquí">{reason}</td>
+              <td data-label={t("Valor")}>{value}</td>
+              <td data-label={t("Por qué no se cambia aquí")}>{reason}</td>
             </tr>
           ))}
         </tbody>

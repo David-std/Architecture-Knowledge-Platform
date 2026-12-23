@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useId, useState, type ReactNode } from "react";
 
@@ -41,7 +42,10 @@ export function ItemRow({
               onClick={() => setOpen((value) => !value)}
             >
               {toggle}
-              <span className="visually-hidden"> de {name}</span>
+              <span className="visually-hidden">
+                {t(" de ")}
+                {name}
+              </span>
             </button>
           </div>
         </td>

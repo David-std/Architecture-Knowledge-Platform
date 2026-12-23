@@ -1,22 +1,26 @@
+import { localized, t } from "./i18n";
 /** Calendar days as "2026-12-22", with no time zone to shift them. */
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
-export const MONTHS = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-] as const;
+export const MONTHS = localized(
+  () =>
+    [
+      t("enero"),
+      t("febrero"),
+      t("marzo"),
+      t("abril"),
+      t("mayo"),
+      t("junio"),
+      t("julio"),
+      t("agosto"),
+      t("septiembre"),
+      t("octubre"),
+      t("noviembre"),
+      t("diciembre"),
+    ] as const,
+);
 
 export const addDays = (day: string, days: number): string =>
   iso(time(day) + days * DAY);

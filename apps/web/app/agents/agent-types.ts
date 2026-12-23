@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 export type OwnedAgent = {
   id: string;
   displayName: string;
@@ -37,16 +38,16 @@ export type IssueAgentState =
   | { phase: "FAILED"; code: string; actions: string[] };
 
 /** What each permission lets an agent do, for the form that grants it. */
-export const AGENT_ACTION_LABELS: Record<string, string> = {
-  "workspace:read": "Leer la sesión",
-  "workspace:claim": "Reservar trabajo",
-  "workspace:handoff": "Traspasar trabajo",
-  "workspace:event:append": "Registrar hallazgos",
-  "knowledge:read": "Leer conocimiento",
-  "knowledge:propose": "Proponer cambios",
-  "knowledge:review": "Decidir revisiones (si la política lo permite)",
-  "tickets:write": "Pedir acciones en tickets (según la política)",
-};
+export const AGENT_ACTION_LABELS: Record<string, string> = localized(() => ({
+  "workspace:read": t("Leer la sesión"),
+  "workspace:claim": t("Reservar trabajo"),
+  "workspace:handoff": t("Traspasar trabajo"),
+  "workspace:event:append": t("Registrar hallazgos"),
+  "knowledge:read": t("Leer conocimiento"),
+  "knowledge:propose": t("Proponer cambios"),
+  "knowledge:review": t("Decidir revisiones (si la política lo permite)"),
+  "tickets:write": t("Pedir acciones en tickets (según la política)"),
+}));
 
 /** The same permission inside a sentence such as "Puede leer la sesión". */
 export function agentActionPhrase(action: string): string {

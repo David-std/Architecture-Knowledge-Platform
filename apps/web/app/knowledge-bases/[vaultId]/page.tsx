@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -95,10 +96,10 @@ export default async function KnowledgeBasePage({
   const base = `/knowledge-bases/${encodeURIComponent(vault.id)}`;
 
   const views = [
-    ["documents", "Documentos", base],
-    ["retrieval", "Probar la búsqueda", `${base}?tab=retrieval`],
-    ["settings", "Configuración", `${base}?tab=settings`],
-    ["security", "Seguridad", `${base}?tab=security`],
+    ["documents", t("Documentos"), base],
+    ["retrieval", t("Probar la búsqueda"), `${base}?tab=retrieval`],
+    ["settings", t("Configuración"), `${base}?tab=settings`],
+    ["security", t("Seguridad"), `${base}?tab=security`],
   ] as const;
 
   return (
@@ -115,18 +116,18 @@ export default async function KnowledgeBasePage({
               className="button"
               href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
             >
-              Añadir fuentes
+              {t("Añadir fuentes")}
             </Link>
             <Link
               className="button-primary"
               href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
             >
-              Preguntar a esta base
+              {t("Preguntar a esta base")}
             </Link>
           </>
         }
       />
-      <nav className="views" aria-label="Vistas de la base">
+      <nav className="views" aria-label={t("Vistas de la base")}>
         {views.map(([id, label, href]) => (
           <Link
             key={id}
@@ -194,32 +195,34 @@ async function Documents({
     <>
       <form className="search-line" action={base} method="get">
         <label className="visually-hidden" htmlFor="kb-q">
-          Filtrar por título o ruta
+          {t("Filtrar por título o ruta")}
         </label>
         <input
           id="kb-q"
           name="q"
           type="search"
           defaultValue={filter}
-          placeholder="Filtrar por título o ruta"
+          placeholder={t("Filtrar por título o ruta")}
         />
-        <button type="submit">Filtrar</button>
+        <button type="submit">{t("Filtrar")}</button>
       </form>
       <Section
         id="kb-documents"
-        title={`${list.total} ${list.total === 1 ? "documento" : "documentos"}${
-          filter ? ` con «${filter}»` : ""
+        title={`${list.total} ${list.total === 1 ? t("documento") : t("documentos")}${
+          filter ? t` con «${filter}»` : ""
         }`}
-        action={filter ? <Link href={base}>Quitar el filtro</Link> : null}
+        action={
+          filter ? <Link href={base}>{t("Quitar el filtro")}</Link> : null
+        }
       >
         {list.documents.length ? (
           <table className="stack-table">
             <thead>
               <tr>
-                <th>Documento</th>
-                <th>Tipo</th>
-                <th>Estado</th>
-                <th className="is-number">Actualizado</th>
+                <th>{t("Documento")}</th>
+                <th>{t("Tipo")}</th>
+                <th>{t("Estado")}</th>
+                <th className="is-number">{t("Actualizado")}</th>
               </tr>
             </thead>
             <tbody>
@@ -228,7 +231,7 @@ async function Documents({
                 const updated = dateText(doc.updated_at);
                 return (
                   <tr key={doc.id}>
-                    <td data-label="Documento">
+                    <td data-label={t("Documento")}>
                       <Link
                         className="cell-title"
                         href={`/knowledge/${encodeURIComponent(doc.id)}`}
@@ -237,14 +240,16 @@ async function Documents({
                       </Link>
                       <code className="cell-support">{doc.path}</code>
                     </td>
-                    <td data-label="Tipo">{documentTypeLabel(doc.type)}</td>
-                    <td data-label="Estado">
+                    <td data-label={t("Tipo")}>
+                      {documentTypeLabel(doc.type)}
+                    </td>
+                    <td data-label={t("Estado")}>
                       <Trust tier={doc.trust_tier} />{" "}
                       {doc.lifecycle !== "ACTIVE" ? (
                         <Status tone={validity.tone}>{validity.label}</Status>
                       ) : null}
                     </td>
-                    <td className="is-number" data-label="Actualizado">
+                    <td className="is-number" data-label={t("Actualizado")}>
                       {updated ? (
                         <time
                           dateTime={updated}
@@ -262,8 +267,12 @@ async function Documents({
             </tbody>
           </table>
         ) : filter ? (
-          <Empty action={<Link href={base}>Ver todos los documentos</Link>}>
-            Ningún documento contiene «{filter}» en su título o ruta.
+          <Empty
+            action={<Link href={base}>{t("Ver todos los documentos")}</Link>}
+          >
+            {t("Ningún documento contiene «")}
+            {filter}
+            {t("» en su título o ruta.")}
           </Empty>
         ) : (
           <Empty
@@ -272,28 +281,31 @@ async function Documents({
                 className="button"
                 href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
               >
-                Añadir fuentes
+                {t("Añadir fuentes")}
               </Link>
             }
           >
-            Esta base todavía no tiene documentos aprobados.
+            {t("Esta base todavía no tiene documentos aprobados.")}
           </Empty>
         )}
         {pages > 1 ? (
-          <nav className="pager" aria-label="Páginas">
+          <nav className="pager" aria-label={t("Páginas")}>
             {page > 1 ? (
               <Link className="button" href={pageLink(page - 1)}>
-                Anterior
+                {t("Anterior")}
               </Link>
             ) : (
               <span />
             )}
             <span>
-              Página {page} de {pages}
+              {t("Página ")}
+              {page}
+              {t(" de ")}
+              {pages}
             </span>
             {page < pages ? (
               <Link className="button" href={pageLink(page + 1)}>
-                Siguiente
+                {t("Siguiente")}
               </Link>
             ) : (
               <span />
@@ -342,17 +354,17 @@ async function RetrievalTest({
       <form className="search-line" action={base} method="get">
         <input type="hidden" name="tab" value="retrieval" />
         <label className="visually-hidden" htmlFor="kb-test">
-          Pregunta de prueba
+          {t("Pregunta de prueba")}
         </label>
         <input
           id="kb-test"
           name="test"
           type="search"
           defaultValue={question}
-          placeholder="Una pregunta que esta base debería responder"
+          placeholder={t("Una pregunta que esta base debería responder")}
         />
         <button type="submit" className="button-primary">
-          Probar
+          {t("Probar")}
         </button>
       </form>
       {result ? (
@@ -360,8 +372,8 @@ async function RetrievalTest({
           id="kb-test-result"
           title={
             hits.length
-              ? `${hits.length} ${hits.length === 1 ? "pasaje encontrado" : "pasajes encontrados"}`
-              : "No se encontró ningún pasaje"
+              ? `${hits.length} ${hits.length === 1 ? t("pasaje encontrado") : t("pasajes encontrados")}`
+              : t("No se encontró ningún pasaje")
           }
         >
           {hits.length ? (
@@ -386,16 +398,16 @@ async function RetrievalTest({
                     <Trust tier={hit.trust} />
                     <p>
                       {retrievalChannels(hit.reasons).length
-                        ? `Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
-                        : "No consta cómo se encontró"}
+                        ? t`Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
+                        : t("No consta cómo se encontró")}
                     </p>
                     <TechDetails
                       items={[
-                        ["Ruta", hit.document?.path],
-                        ["Documento", hit.documentId],
-                        ["Pasaje", hit.unitId],
-                        ["Puntuación", String(hit.score)],
-                        ["Motivos", hit.reasons.join(", ")],
+                        [t("Ruta"), hit.document?.path],
+                        [t("Documento"), hit.documentId],
+                        [t("Pasaje"), hit.unitId],
+                        [t("Puntuación"), String(hit.score)],
+                        [t("Motivos"), hit.reasons.join(", ")],
                       ]}
                     />
                   </div>
@@ -404,8 +416,9 @@ async function RetrievalTest({
             </ol>
           ) : (
             <Empty>
-              Ningún pasaje al que tengas acceso coincide con la pregunta.
-              Prueba con otras palabras o añade una fuente que trate el tema.
+              {t(
+                "Ningún pasaje al que tengas acceso coincide con la pregunta. Prueba con otras palabras o añade una fuente que trate el tema.",
+              )}
             </Empty>
           )}
         </Section>
@@ -447,11 +460,11 @@ async function Security({
   return (
     <>
       <div className="with-help">
-        <h2>Textos que intentan dar órdenes a los agentes</h2>
-        <Help about="la revisión de seguridad">
-          Un modelo lee cada documento nuevo o modificado y marca esos intentos.
-          Marcar no borra ni cambia nada: en Configuración, Confianza se decide
-          si se citan con aviso o se dejan fuera.
+        <h2>{t("Textos que intentan dar órdenes a los agentes")}</h2>
+        <Help about={t("la revisión de seguridad")}>
+          {t(
+            "Un modelo lee cada documento nuevo o modificado y marca esos intentos. Marcar no borra ni cambia nada: en Configuración, Confianza se decide si se citan con aviso o se dejan fuera.",
+          )}
         </Help>
       </div>
       {message ? (
@@ -460,38 +473,40 @@ async function Security({
         </Notice>
       ) : null}
       <dl className="facts">
-        <dt>Revisión automática</dt>
+        <dt>{t("Revisión automática")}</dt>
         <dd className="row-title">
           {summary.screener ? (
             <>
-              <Status tone="ok">Activada</Status>
+              <Status tone="ok">{t("Activada")}</Status>
               <span className="muted">
                 {summary.screener.model},{" "}
                 {summary.screener.providerKind === "OLLAMA_LOCAL"
-                  ? "un modelo local"
-                  : "un modelo externo"}
+                  ? t("un modelo local")
+                  : t("un modelo externo")}
               </span>
             </>
           ) : (
             <>
-              <Status tone="attention">Desactivada</Status>
+              <Status tone="attention">{t("Desactivada")}</Status>
               <Link
                 href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
               >
-                Asignar un modelo
+                {t("Asignar un modelo")}
               </Link>
             </>
           )}
         </dd>
-        <dt>Documentos revisados</dt>
+        <dt>{t("Documentos revisados")}</dt>
         <dd>
-          {summary.screened} de {summary.documents}
-          {pending > 0 && summary.screener ? `, ${pending} en espera` : ""}
+          {summary.screened}
+          {t(" de ")}
+          {summary.documents}
+          {pending > 0 && summary.screener ? t`, ${pending} en espera` : ""}
         </dd>
-        <dt>Documentos marcados</dt>
+        <dt>{t("Documentos marcados")}</dt>
         <dd>{summary.flagged}</dd>
       </dl>
-      <Section id="kb-flagged" title="Documentos marcados">
+      <Section id="kb-flagged" title={t("Documentos marcados")}>
         {summary.flaggedDocuments.length ? (
           <Rows>
             {summary.flaggedDocuments.map((item) => {
@@ -506,12 +521,12 @@ async function Security({
                       {item.path}
                     </Link>
                   }
-                  status={<Status tone="critical">Marcado</Status>}
-                  summary={item.screening.reason ?? "Sin motivo registrado"}
+                  status={<Status tone="critical">{t("Marcado")}</Status>}
+                  summary={item.screening.reason ?? t("Sin motivo registrado")}
                   meta={[
                     item.screening.decidedBy === "REVIEWER"
-                      ? "Lo decidió un revisor"
-                      : `Lo marcó el modelo${item.screening.model ? ` ${item.screening.model}` : ""}`,
+                      ? t("Lo decidió un revisor")
+                      : t`Lo marcó el modelo${item.screening.model ? ` ${item.screening.model}` : ""}`,
                     decided ? dateTimeLabel(decided) : null,
                   ]}
                   detail={
@@ -524,15 +539,17 @@ async function Security({
                       />
                       <input type="hidden" name="outcome" value="CLEAR" />
                       <label>
-                        Nota del revisor
+                        {t("Nota del revisor")}
                         <input
                           name="note"
                           required
                           maxLength={500}
-                          placeholder="Por qué no es un intento de controlar agentes"
+                          placeholder={t(
+                            "Por qué no es un intento de controlar agentes",
+                          )}
                         />
                       </label>
-                      <button type="submit">Quitar la marca</button>
+                      <button type="submit">{t("Quitar la marca")}</button>
                     </form>
                   }
                 />
@@ -542,8 +559,10 @@ async function Security({
         ) : (
           <Empty>
             {summary.screener
-              ? "Ningún documento está marcado."
-              : "Con la revisión automática desactivada no se marca ningún documento. Eso no significa que se hayan comprobado."}
+              ? t("Ningún documento está marcado.")
+              : t(
+                  "Con la revisión automática desactivada no se marca ningún documento. Eso no significa que se hayan comprobado.",
+                )}
           </Empty>
         )}
       </Section>

@@ -1,3 +1,4 @@
+import { locale } from "../lib/i18n";
 import { FieldProblems } from "./components/field-problems";
 import type { Metadata } from "next";
 import "./globals.css";
@@ -22,7 +23,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang={locale()}>
       <body>
         <OperatorShell>{children}</OperatorShell>
         <FieldProblems />

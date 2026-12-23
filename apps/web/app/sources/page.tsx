@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
 import Link from "next/link";
 import { Empty, PageHeader, Status, TechDetails } from "../components/ui";
@@ -35,7 +36,7 @@ interface SourceDetail {
 /** Fragments of the reading shown beside the list, enough to recognise it. */
 const PREVIEW = 6;
 
-const nameOf = (source: SourceRow) => source.title || "Documento sin título";
+const nameOf = (source: SourceRow) => source.title || t("Documento sin título");
 
 export default async function SourcesPage({
   searchParams,
@@ -59,12 +60,12 @@ export default async function SourcesPage({
   const groups = [
     {
       id: "sources-pending",
-      title: "Con propuesta por revisar",
+      title: t("Con propuesta por revisar"),
       items: sources.filter((source) => pendingReview.has(source.id)),
     },
     {
       id: "sources-rest",
-      title: "Las demás",
+      title: t("Las demás"),
       items: sources.filter((source) => !pendingReview.has(source.id)),
     },
   ].filter((group) => group.items.length);
@@ -79,11 +80,13 @@ export default async function SourcesPage({
   return (
     <main>
       <PageHeader
-        title="Fuentes"
-        help="Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa."
+        title={t("Fuentes")}
+        help={t(
+          "Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa.",
+        )}
         actions={
           <Link className="button" href="/ingest">
-            Añadir fuentes
+            {t("Añadir fuentes")}
           </Link>
         }
       />
@@ -107,7 +110,7 @@ export default async function SourcesPage({
               </section>
             ))}
             {sources.length >= 100 ? (
-              <p className="muted">Se muestran las 100 más recientes.</p>
+              <p className="muted">{t("Se muestran las 100 más recientes.")}</p>
             ) : null}
           </div>
           <Preview
@@ -121,11 +124,11 @@ export default async function SourcesPage({
         <Empty
           action={
             <Link className="button-primary" href="/ingest">
-              Añadir la primera
+              {t("Añadir la primera")}
             </Link>
           }
         >
-          Todavía no hay fuentes en las bases a las que tienes acceso.
+          {t("Todavía no hay fuentes en las bases a las que tienes acceso.")}
         </Empty>
       )}
     </main>
@@ -194,37 +197,37 @@ function Preview({
         <h2 id="source-preview">{nameOf(source)}</h2>
         <span className="actions">
           <Link className={review ? "button" : "button-primary"} href={href}>
-            Leer el original
+            {t("Leer el original")}
           </Link>
           {review ? (
             <Link
               className="button-primary"
               href={`/reviews/${encodeURIComponent(review)}`}
             >
-              Revisar la propuesta
+              {t("Revisar la propuesta")}
             </Link>
           ) : null}
         </span>
       </div>
       <dl className="split-facts">
         <div>
-          <dt>Propuesta</dt>
+          <dt>{t("Propuesta")}</dt>
           <dd>
             {review ? (
-              <Status tone="attention">Espera revisión</Status>
+              <Status tone="attention">{t("Espera revisión")}</Status>
             ) : (
-              <Status tone="quiet">Ninguna pendiente</Status>
+              <Status tone="quiet">{t("Ninguna pendiente")}</Status>
             )}
           </dd>
         </div>
         <div>
-          <dt>Original</dt>
+          <dt>{t("Original")}</dt>
           <dd>
             <Status tone={state.tone}>{state.label}</Status>
           </dd>
         </div>
         <div>
-          <dt>Tipo</dt>
+          <dt>{t("Tipo")}</dt>
           <dd>
             {mediaLabel(source.media_type)}
             {size ? `, ${formatBytes(size)}` : ""}
@@ -232,20 +235,20 @@ function Preview({
         </div>
         {base ? (
           <div>
-            <dt>Base</dt>
+            <dt>{t("Base")}</dt>
             <dd>{base}</dd>
           </div>
         ) : null}
         {added ? (
           <div>
-            <dt>Añadida</dt>
+            <dt>{t("Añadida")}</dt>
             <dd>{dateTimeLabel(added)}</dd>
           </div>
         ) : null}
       </dl>
       {detail?.descendants.length ? (
         <p>
-          La usan:{" "}
+          {t("La usan:")}{" "}
           {detail.descendants.map((document, index) => (
             <span key={document.id}>
               {index ? ", " : ""}
@@ -260,13 +263,13 @@ function Preview({
         {source.media_type?.startsWith("text/") ? null : (
           <Link
             href={href}
-            aria-label={`Leer el original de ${nameOf(source)}`}
+            aria-label={t`Leer el original de ${nameOf(source)}`}
           >
             <PageImage key={source.id} sourceId={source.id} />
           </Link>
         )}
         <div>
-          <h3>Lo que se leyó</h3>
+          <h3>{t("Lo que se leyó")}</h3>
           {fragments.length ? (
             <blockquote className="excerpt">
               {fragments.slice(0, PREVIEW).map((fragment) => (
@@ -280,24 +283,26 @@ function Preview({
                 </p>
               ))}
               {fragments.length > PREVIEW ? (
-                <p className="muted">El texto continúa.</p>
+                <p className="muted">{t("El texto continúa.")}</p>
               ) : null}
             </blockquote>
           ) : (
             <p className="muted">
-              Todavía no hay texto. La lectura sigue en curso o falló: su estado
-              está en <Link href="/jobs">Procesamiento</Link>.
+              {t(
+                "Todavía no hay texto. La lectura sigue en curso o falló: su estado está en ",
+              )}
+              <Link href="/jobs">{t("Procesamiento")}</Link>.
             </p>
           )}
         </div>
       </div>
       <TechDetails
         items={[
-          ["Identificador", source.id],
-          ["Tipo de archivo", source.media_type],
-          ["Tamaño en bytes", size ? String(size) : null],
-          ["Huella SHA-256", source.sha256],
-          ["Estado", source.status],
+          [t("Identificador"), source.id],
+          [t("Tipo de archivo"), source.media_type],
+          [t("Tamaño en bytes"), size ? String(size) : null],
+          [t("Huella SHA-256"), source.sha256],
+          [t("Estado"), source.status],
         ]}
       />
     </section>

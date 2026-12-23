@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 /** Presentation rules for knowledge bases (vaults) in the Web. */
 import type { StateWords } from "./knowledge-words";
 
@@ -19,35 +20,39 @@ export function indexState(
 ): StateWords & { detail: string } {
   if (!index)
     return {
-      label: "Sin indexar",
+      label: t("Sin indexar"),
       tone: "quiet",
-      detail: "Todavía no se puede buscar en esta base.",
+      detail: t("Todavía no se puede buscar en esta base."),
     };
   const lexical = index.lexical_revision === index.corpus_revision;
   const vector = index.vector_revision === index.corpus_revision;
   if (index.status === "CONSISTENT" && lexical)
     return {
-      label: "Al día",
+      label: t("Al día"),
       tone: "ok",
       detail: vector
-        ? "Se puede buscar por palabras y por significado en la última versión."
-        : "Se puede buscar por palabras en la última versión; por significado, todavía no.",
+        ? t(
+            "Se puede buscar por palabras y por significado en la última versión.",
+          )
+        : t(
+            "Se puede buscar por palabras en la última versión; por significado, todavía no.",
+          ),
     };
   return {
-    label: lexical ? "Indexando" : "Desactualizado",
+    label: lexical ? t("Indexando") : t("Desactualizado"),
     tone: "attention",
-    detail: "La búsqueda todavía no incluye los últimos cambios de la base.",
+    detail: t("La búsqueda todavía no incluye los últimos cambios de la base."),
   };
 }
 
-const CHANNEL_LABELS: Record<string, string> = {
-  exact: "Identificador exacto",
-  lexical: "Palabras",
-  vector: "Significado",
-  graph: "Relaciones",
-  "entity-graph": "Grafo de entidades (beta)",
-  rerank: "Reordenado por relevancia",
-};
+const CHANNEL_LABELS: Record<string, string> = localized(() => ({
+  exact: t("Identificador exacto"),
+  lexical: t("Palabras"),
+  vector: t("Significado"),
+  graph: t("Relaciones"),
+  "entity-graph": t("Grafo de entidades (beta)"),
+  rerank: t("Reordenado por relevancia"),
+}));
 
 /** Human labels for the retrieval channels named in a hit's reasons. */
 export function retrievalChannels(reasons: readonly string[]): string[] {

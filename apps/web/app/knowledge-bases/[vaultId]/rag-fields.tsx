@@ -1,3 +1,4 @@
+import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import {
   NUMBER_RANGES,
@@ -99,12 +100,12 @@ export function NumberField(
     );
   };
   return (
-    <Field {...props} help={props.help ?? `De ${min} a ${max}.`}>
+    <Field {...props} help={props.help ?? t`De ${min} a ${max}.`}>
       {(describedBy) => (
         <div className="stepper">
           <button
             type="button"
-            aria-label={`Menos: ${label}`}
+            aria-label={t`Menos: ${label}`}
             disabled={disabled || now <= min}
             onClick={by(-1)}
           >
@@ -123,7 +124,7 @@ export function NumberField(
           />
           <button
             type="button"
-            aria-label={`Más: ${label}`}
+            aria-label={t`Más: ${label}`}
             disabled={disabled || now >= max}
             onClick={by(1)}
           >
@@ -136,10 +137,10 @@ export function NumberField(
               disabled={disabled}
               onClick={() => props.onChange("")}
             >
-              Usar el del servidor
+              {t("Usar el del servidor")}
             </button>
           ) : (
-            <small>Valor del servidor</small>
+            <small>{t("Valor del servidor")}</small>
           )}
         </div>
       )}

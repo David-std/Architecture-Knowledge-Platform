@@ -1,4 +1,5 @@
 "use client";
+import { localized, t } from "../../lib/i18n";
 
 import type { KnownReference } from "../../lib/known-references";
 import { Help } from "../components/help";
@@ -42,12 +43,15 @@ type Vault = {
   name: string;
 };
 
-const STEPS = [
-  "Escribir",
-  "Guardar el borrador",
-  "Enviarlo a revisión",
-  "Una persona autorizada lo aprueba y se publica",
-] as const;
+const STEPS = localized(
+  () =>
+    [
+      t("Escribir"),
+      t("Guardar el borrador"),
+      t("Enviarlo a revisión"),
+      t("Una persona autorizada lo aprueba y se publica"),
+    ] as const,
+);
 
 const INITIAL_ACTION_STATE: AuthorActionState = { phase: "EDITING" };
 
@@ -102,7 +106,9 @@ function DocumentForm({
   const [markdown, setMarkdown] = useState(false);
   const [recoveredAt, setRecoveredAt] = useState<string | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState(
-    "Lo que escribes se guarda en este navegador. Todavía no se ha enviado nada.",
+    t(
+      "Lo que escribes se guarda en este navegador. Todavía no se ha enviado nada.",
+    ),
   );
   const [saveState, saveAction, saving] = useActionState(
     saveAuthorDraft,
@@ -137,14 +143,18 @@ function DocumentForm({
     if (!vaults.some((vault) => vault.id === recovered.vaultId)) {
       window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
       setRecoveryNotice(
-        "Se descartó un borrador de este navegador porque ya no tienes acceso a su base.",
+        t(
+          "Se descartó un borrador de este navegador porque ya no tienes acceso a su base.",
+        ),
       );
       return;
     }
     setDraft(recovered);
     setRecoveredAt(recovered.updatedAt);
     setRecoveryNotice(
-      "Se recuperó el borrador de este navegador. Todavía no se ha guardado en la base.",
+      t(
+        "Se recuperó el borrador de este navegador. Todavía no se ha guardado en la base.",
+      ),
     );
   }, [vaults]);
 
@@ -163,7 +173,7 @@ function DocumentForm({
       const parsed = parseAuthorRecovery(serialized);
       setRecoveredAt(parsed?.updatedAt ?? null);
       setRecoveryNotice(
-        "Copia guardada en este navegador. Todavía no se ha enviado nada.",
+        t("Copia guardada en este navegador. Todavía no se ha enviado nada."),
       );
     }, 250);
     return () => window.clearTimeout(timeout);
@@ -182,7 +192,9 @@ function DocumentForm({
     window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
     setRecoveredAt(null);
     setRecoveryNotice(
-      "El borrador ya está guardado en la base; se borró la copia de este navegador.",
+      t(
+        "El borrador ya está guardado en la base; se borró la copia de este navegador.",
+      ),
     );
     // The form is locked once saved, so the draft no longer changes.
   }, [saveState, draft]);
@@ -227,7 +239,9 @@ function DocumentForm({
     setDraft(initialDraft(selectedVault));
     setRecoveredAt(null);
     setRecoveryNotice(
-      "Copia de este navegador descartada. No se eliminó ningún borrador guardado ni revisión.",
+      t(
+        "Copia de este navegador descartada. No se eliminó ningún borrador guardado ni revisión.",
+      ),
     );
   }
 
@@ -254,7 +268,7 @@ function DocumentForm({
 
   return (
     <>
-      <ol className="draft-steps" aria-label="Pasos para publicar">
+      <ol className="draft-steps" aria-label={t("Pasos para publicar")}>
         {STEPS.map((name, index) => (
           <li key={name} aria-current={index === step ? "step" : undefined}>
             {index + 1}. {name}
@@ -265,9 +279,9 @@ function DocumentForm({
       {submitted && activeReviewId ? (
         <Section
           id="author-submitted"
-          title="Enviado a revisión"
-          help="Ya no se puede cambiar desde aquí."
-          action={<Authority kind="draft" label="Espera aprobación" />}
+          title={t("Enviado a revisión")}
+          help={t("Ya no se puede cambiar desde aquí.")}
+          action={<Authority kind="draft" label={t("Espera aprobación")} />}
         >
           <div className="section-body">
             <p>{submitState.message}</p>
@@ -275,25 +289,28 @@ function DocumentForm({
               className="button-primary"
               href={"/reviews/" + activeReviewId}
             >
-              Abrir la revisión
+              {t("Abrir la revisión")}
             </Link>{" "}
             <button type="button" onClick={onAnother}>
-              Escribir otro
+              {t("Escribir otro")}
             </button>
-            <TechDetails items={[["Revisión", activeReviewId]]} />
+            <TechDetails items={[[t("Revisión"), activeReviewId]]} />
           </div>
         </Section>
       ) : saved ? (
         <Section
           id="author-saved"
-          title="Borrador guardado"
-          help="Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie."
-          action={<Authority kind="draft" label="Borrador sin enviar" />}
+          title={t("Borrador guardado")}
+          help={t(
+            "Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie.",
+          )}
+          action={<Authority kind="draft" label={t("Borrador sin enviar")} />}
         >
           <div className="section-body">
             <p>
-              Falta enviarlo a revisión: no se publica hasta que alguien
-              autorizado lo apruebe.
+              {t(
+                "Falta enviarlo a revisión: no se publica hasta que alguien autorizado lo apruebe.",
+              )}
             </p>
             <form action={submitAction} className="actions">
               <input type="hidden" name="reviewId" value={saved.reviewId} />
@@ -302,22 +319,27 @@ function DocumentForm({
                 className="button-primary"
                 disabled={submitting}
               >
-                {submitting ? "Enviando…" : "Enviar a revisión"}
+                {submitting ? t("Enviando…") : t("Enviar a revisión")}
               </button>
               <button type="button" onClick={onAnother} disabled={submitting}>
-                Dejarlo guardado y escribir otro
+                {t("Dejarlo guardado y escribir otro")}
               </button>
             </form>
             {submitState.phase === "ERROR" ? (
-              <Notice tone="critical" title="No se envió" role="alert">
-                <p>No se pudo enviar: {submitState.message}</p>
-                <p>El borrador sigue guardado. Puedes volver a intentarlo.</p>
+              <Notice tone="critical" title={t("No se envió")} role="alert">
+                <p>
+                  {t("No se pudo enviar: ")}
+                  {submitState.message}
+                </p>
+                <p>
+                  {t("El borrador sigue guardado. Puedes volver a intentarlo.")}
+                </p>
               </Notice>
             ) : null}
             <TechDetails
               items={[
-                ["Revisión", saved.reviewId],
-                ["Versión del borrador", saved.headCommit],
+                [t("Revisión"), saved.reviewId],
+                [t("Versión del borrador"), saved.headCommit],
               ]}
             />
           </div>
@@ -327,14 +349,18 @@ function DocumentForm({
       <form action={saveAction} className="draft-form">
         <input type="hidden" name="spaceId" value={draft.spaceId} />
         <div className="draft-editor">
-          <div className="draft-mode" role="group" aria-label="Cómo escribirlo">
+          <div
+            className="draft-mode"
+            role="group"
+            aria-label={t("Cómo escribirlo")}
+          >
             <button
               type="button"
               aria-pressed={Boolean(parts)}
               disabled={locked || (!parts && !documentParts(draft.content))}
               onClick={() => setMarkdown(false)}
             >
-              Formulario
+              {t("Formulario")}
             </button>
             <button
               type="button"
@@ -344,9 +370,10 @@ function DocumentForm({
               Markdown
             </button>
             {!parts && !documentParts(draft.content) ? (
-              <Help about="por qué no se puede volver al formulario">
-                Este texto tiene partes que el formulario no escribe. Sigue en
-                Markdown para no perderlas.
+              <Help about={t("por qué no se puede volver al formulario")}>
+                {t(
+                  "Este texto tiene partes que el formulario no escribe. Sigue en Markdown para no perderlas.",
+                )}
               </Help>
             ) : null}
           </div>
@@ -354,19 +381,19 @@ function DocumentForm({
             <>
               <input type="hidden" name="content" value={draft.content} />
               <input type="hidden" name="path" value={draft.path} />
-              <Field label="Título">
+              <Field label={t("Título")}>
                 <input
                   className="draft-title"
                   value={parts.title}
                   disabled={locked || saving}
                   required
                   maxLength={160}
-                  placeholder="Cuándo avisa la guardia a Soporte"
+                  placeholder={t("Cuándo avisa la guardia a Soporte")}
                   onChange={(event) => write({ title: event.target.value })}
                 />
               </Field>
               <fieldset className="choice-line">
-                <legend>Qué es</legend>
+                <legend>{t("Qué es")}</legend>
                 {(Object.keys(KINDS) as Kind[]).map((kind) => (
                   <label key={kind}>
                     <input
@@ -381,22 +408,28 @@ function DocumentForm({
                 ))}
               </fieldset>
               <Field
-                label="Contenido"
-                help="Lo que otros leerán y citarán. Admite Markdown: ## para un apartado, - para una lista."
+                label={t("Contenido")}
+                help={t(
+                  "Lo que otros leerán y citarán. Admite Markdown: ## para un apartado, - para una lista.",
+                )}
               >
                 <textarea
                   value={parts.body}
                   disabled={locked || saving}
                   required
                   rows={12}
-                  placeholder="La guardia avisa a Soporte cuando la cola supera cuarenta mensajes."
+                  placeholder={t(
+                    "La guardia avisa a Soporte cuando la cola supera cuarenta mensajes.",
+                  )}
                   onChange={(event) => write({ body: event.target.value })}
                 />
               </Field>
               <Field
-                label="En qué se apoya"
+                label={t("En qué se apoya")}
                 optional
-                help="La fuente, la decisión o el hecho que lo respalda. Sin esto, quien revisa tendrá que averiguarlo."
+                help={t(
+                  "La fuente, la decisión o el hecho que lo respalda. Sin esto, quien revisa tendrá que averiguarlo.",
+                )}
               >
                 <textarea
                   value={parts.basis}
@@ -406,7 +439,7 @@ function DocumentForm({
                 />
               </Field>
               {known[draft.vaultId]?.length && !locked ? (
-                <Field label="Citar algo de la base">
+                <Field label={t("Citar algo de la base")}>
                   <select
                     value=""
                     disabled={saving}
@@ -423,7 +456,9 @@ function DocumentForm({
                       });
                     }}
                   >
-                    <option value="">Elige un documento o una fuente</option>
+                    <option value="">
+                      {t("Elige un documento o una fuente")}
+                    </option>
                     {known[draft.vaultId]!.map((item) => (
                       <option key={item.value} value={item.value}>
                         {item.label} ({item.kind.toLowerCase()})
@@ -435,12 +470,16 @@ function DocumentForm({
             </>
           ) : (
             <Field
-              label="Documento completo"
+              label={t("Documento completo")}
               help={
                 <>
-                  Empieza por una ficha entre guiones: <code>id</code> es un
-                  código único, <code>type</code> puede ser rule, decision,
-                  concept o workflow, y <code>knowledge_layer</code>, el grupo.
+                  {t("Empieza por una ficha entre guiones: ")}
+                  <code>{t("id")}</code>
+                  {t(" es un código único, ")}
+                  <code>{t("type")}</code>
+                  {t(" puede ser rule, decision, concept o workflow, y ")}
+                  <code>{t("knowledge_layer")}</code>
+                  {t(", el grupo.")}
                 </>
               }
             >
@@ -457,8 +496,10 @@ function DocumentForm({
         </div>
         <div className="draft-side side-panel">
           <Field
-            label="Qué cambia"
-            help="Una frase, como «Los certificados se renuevan quince días antes de vencer». Es lo primero que lee quien revisa."
+            label={t("Qué cambia")}
+            help={t(
+              "Una frase, como «Los certificados se renuevan quince días antes de vencer». Es lo primero que lee quien revisa.",
+            )}
           >
             <textarea
               name="summary"
@@ -472,8 +513,10 @@ function DocumentForm({
             />
           </Field>
           <Field
-            label="Por qué hace falta"
-            help="El problema, incidente o decisión que lo motiva, como «Un certificado vencido detuvo doce entregas»."
+            label={t("Por qué hace falta")}
+            help={t(
+              "El problema, incidente o decisión que lo motiva, como «Un certificado vencido detuvo doce entregas».",
+            )}
           >
             <textarea
               name="reason"
@@ -487,8 +530,10 @@ function DocumentForm({
           </Field>
           {parts ? null : (
             <Field
-              label="Dónde se guarda"
-              help="Carpeta y nombre del archivo dentro de la base, terminado en .md. Para corregir un documento que ya existe, usa su misma ruta."
+              label={t("Dónde se guarda")}
+              help={t(
+                "Carpeta y nombre del archivo dentro de la base, terminado en .md. Para corregir un documento que ya existe, usa su misma ruta.",
+              )}
             >
               <input
                 name="path"
@@ -499,7 +544,7 @@ function DocumentForm({
               />
             </Field>
           )}
-          <Field label="Base de conocimiento">
+          <Field label={t("Base de conocimiento")}>
             <select
               name="vaultId"
               value={draft.vaultId}
@@ -518,11 +563,14 @@ function DocumentForm({
               {saveState.phase === "ERROR" ? (
                 <Notice
                   tone="critical"
-                  title="El borrador no se guardó"
+                  title={t("El borrador no se guardó")}
                   role="alert"
                 >
-                  <p>No se pudo guardar: {saveState.message}</p>
-                  <p>Lo que has escrito sigue en este navegador.</p>
+                  <p>
+                    {t("No se pudo guardar: ")}
+                    {saveState.message}
+                  </p>
+                  <p>{t("Lo que has escrito sigue en este navegador.")}</p>
                 </Notice>
               ) : null}
 
@@ -531,7 +579,7 @@ function DocumentForm({
                 disabled={saving}
                 className="button-primary"
               >
-                {saving ? "Guardando…" : "Guardar borrador"}
+                {saving ? t("Guardando…") : t("Guardar borrador")}
               </button>
             </div>
           ) : null}
@@ -544,7 +592,7 @@ function DocumentForm({
           {recoveredAt ? (
             <>
               {" "}
-              Última copia:{" "}
+              {t("Última copia:")}{" "}
               <time dateTime={recoveredAt}>{dateTimeLabel(recoveredAt)}</time>.
             </>
           ) : null}
@@ -552,9 +600,11 @@ function DocumentForm({
         {!locked && !pristine ? (
           <form action={discardRecovery}>
             <ConfirmSubmit
-              label="Descartar lo que he escrito"
-              question="¿Descartar el texto de este navegador? No se puede recuperar. Los borradores ya guardados no cambian."
-              confirmLabel="Sí, descartar"
+              label={t("Descartar lo que he escrito")}
+              question={t(
+                "¿Descartar el texto de este navegador? No se puede recuperar. Los borradores ya guardados no cambian.",
+              )}
+              confirmLabel={t("Sí, descartar")}
             />
           </form>
         ) : null}

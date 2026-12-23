@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { ArtworkCover } from "../components/artwork-cover";
 import Link from "next/link";
 import {
@@ -55,18 +56,21 @@ export default async function KnowledgeBasesPage() {
   return (
     <main>
       <PageHeader
-        title="Bases de conocimiento"
-        help="Cada base reúne los documentos aprobados de un equipo o tema."
+        title={t("Bases de conocimiento")}
+        help={t(
+          "Cada base reúne los documentos aprobados de un equipo o tema.",
+        )}
         actions={
           <Link className="button" href="/ingest">
-            Añadir fuentes
+            {t("Añadir fuentes")}
           </Link>
         }
       />
       {vaults.length === 0 ? (
         <Empty>
-          Todavía no tienes acceso a ninguna base. Pídeselo a quien administra
-          el equipo.
+          {t(
+            "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
+          )}
         </Empty>
       ) : only ? (
         <OneBase
@@ -78,12 +82,12 @@ export default async function KnowledgeBasesPage() {
         <table className="stack-table">
           <thead>
             <tr>
-              <th>Base</th>
-              <th>Búsqueda</th>
-              <th className="is-number">Documentos</th>
-              <th className="is-number">Última importación</th>
+              <th>{t("Base")}</th>
+              <th>{t("Búsqueda")}</th>
+              <th className="is-number">{t("Documentos")}</th>
+              <th className="is-number">{t("Última importación")}</th>
               <th>
-                <span className="visually-hidden">Acciones</span>
+                <span className="visually-hidden">{t("Acciones")}</span>
               </th>
             </tr>
           </thead>
@@ -93,32 +97,35 @@ export default async function KnowledgeBasesPage() {
               const imported = dateText(vault.last_imported_at);
               return (
                 <tr key={vault.id}>
-                  <td data-label="Base">
+                  <td data-label={t("Base")}>
                     <Link className="cell-title" href={baseHref(vault)}>
                       {vault.name}
                     </Link>
                     <span className="cell-support">{vault.vault_key}</span>
                   </td>
-                  <td data-label="Búsqueda">
+                  <td data-label={t("Búsqueda")}>
                     {state ? (
                       <Status tone={state.tone}>{state.label}</Status>
                     ) : (
-                      "No visible para tu cuenta"
+                      t("No visible para tu cuenta")
                     )}
                   </td>
-                  <td className="is-number" data-label="Documentos">
+                  <td className="is-number" data-label={t("Documentos")}>
                     {lists[position]?.total ?? "—"}
                   </td>
-                  <td className="is-number" data-label="Última importación">
+                  <td
+                    className="is-number"
+                    data-label={t("Última importación")}
+                  >
                     {imported ? relativeTime(imported) : "—"}
                   </td>
                   <td className="is-action">
                     <Link
                       className="button"
                       href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
-                      aria-label={`Preguntar a ${vault.name}`}
+                      aria-label={t`Preguntar a ${vault.name}`}
                     >
-                      Preguntar
+                      {t("Preguntar")}
                     </Link>
                   </td>
                 </tr>
@@ -168,18 +175,18 @@ function OneBase({
           </div>
           <dl className="figures">
             <div>
-              <dt>Documentos aprobados</dt>
+              <dt>{t("Documentos aprobados")}</dt>
               <dd>{list?.total ?? "—"}</dd>
             </div>
             {list?.documents[0] ? (
               <div>
-                <dt>Último cambio</dt>
+                <dt>{t("Último cambio")}</dt>
                 <dd>{lastChange(list)}</dd>
               </div>
             ) : null}
             {imported ? (
               <div>
-                <dt>Importada</dt>
+                <dt>{t("Importada")}</dt>
                 <dd>{timeAgo(imported)}</dd>
               </div>
             ) : null}
@@ -189,23 +196,23 @@ function OneBase({
               className="button-primary"
               href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
             >
-              Preguntar a esta base
+              {t("Preguntar a esta base")}
             </Link>
             <Link className="button" href={href}>
-              Abrir la base
+              {t("Abrir la base")}
             </Link>
           </span>
         </div>
       </section>
-      <section aria-label="Documentos">
+      <section aria-label={t("Documentos")}>
         {list?.documents.length ? (
           <>
             <table className="stack-table">
               <thead>
                 <tr>
-                  <th>Documento</th>
-                  <th>Estado</th>
-                  <th className="is-number">Actualizado</th>
+                  <th>{t("Documento")}</th>
+                  <th>{t("Estado")}</th>
+                  <th className="is-number">{t("Actualizado")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -214,7 +221,7 @@ function OneBase({
                   const reviewed = isReviewed(document.trust_tier);
                   return (
                     <tr key={document.id}>
-                      <td data-label="Documento">
+                      <td data-label={t("Documento")}>
                         <Link
                           className="cell-title"
                           href={`/documents/${encodeURIComponent(document.id)}`}
@@ -225,7 +232,7 @@ function OneBase({
                           {documentTypeLabel(document.type)}
                         </span>
                       </td>
-                      <td data-label="Estado">
+                      <td data-label={t("Estado")}>
                         <Authority
                           kind={reviewed ? "approved" : "draft"}
                           label={
@@ -235,7 +242,7 @@ function OneBase({
                           }
                         />
                       </td>
-                      <td className="is-number" data-label="Actualizado">
+                      <td className="is-number" data-label={t("Actualizado")}>
                         {updated ? timeAgo(updated) : "—"}
                       </td>
                     </tr>
@@ -247,8 +254,8 @@ function OneBase({
               <p>
                 <Link href={href}>
                   {more === 1
-                    ? "Ver el otro documento"
-                    : `Ver los otros ${more} documentos`}
+                    ? t("Ver el otro documento")
+                    : t`Ver los otros ${more} documentos`}
                 </Link>
               </p>
             ) : null}
@@ -257,53 +264,58 @@ function OneBase({
           <Empty
             action={
               <Link className="button" href="/ingest">
-                Añadir la primera fuente
+                {t("Añadir la primera fuente")}
               </Link>
             }
           >
-            Todavía no tiene documentos aprobados.
+            {t("Todavía no tiene documentos aprobados.")}
           </Empty>
         ) : null}
       </section>
-      <aside className="base-about" aria-label="Estado y ajustes de la base">
+      <aside
+        className="base-about"
+        aria-label={t("Estado y ajustes de la base")}
+      >
         <dl className="aside-facts">
           <div>
-            <dt>Búsqueda</dt>
+            <dt>{t("Búsqueda")}</dt>
             <dd>
               {state ? (
                 <>
                   <Status tone={state.tone}>{state.label}</Status>
                   <p>{state.detail}</p>
-                  <Link href={`${href}?tab=retrieval`}>Probar la búsqueda</Link>
+                  <Link href={`${href}?tab=retrieval`}>
+                    {t("Probar la búsqueda")}
+                  </Link>
                 </>
               ) : (
-                "No visible para tu cuenta."
+                t("No visible para tu cuenta.")
               )}
             </dd>
           </div>
           <div>
-            <dt>Cómo se cambia</dt>
+            <dt>{t("Cómo se cambia")}</dt>
             <dd>
               <p>
-                Los cambios se publican al aprobarlos.
-                {vault.read_only ? " La carpeta de origen no se toca." : ""}
+                {t("Los cambios se publican al aprobarlos.")}
+                {vault.read_only ? t(" La carpeta de origen no se toca.") : ""}
               </p>
-              <Link href="/author">Proponer conocimiento</Link>
+              <Link href="/author">{t("Proponer conocimiento")}</Link>
             </dd>
           </div>
           <div>
-            <dt>Ajustes</dt>
+            <dt>{t("Ajustes")}</dt>
             <dd>
-              <Link href={`${href}?tab=settings`}>Configuración</Link>
-              <Link href={`${href}?tab=security`}>Seguridad</Link>
+              <Link href={`${href}?tab=settings`}>{t("Configuración")}</Link>
+              <Link href={`${href}?tab=security`}>{t("Seguridad")}</Link>
             </dd>
           </div>
         </dl>
         <TechDetails
           items={[
-            ["Identificador", vault.id],
-            ["Clave", vault.vault_key],
-            ["Versión", vault.current_revision],
+            [t("Identificador"), vault.id],
+            [t("Clave"), vault.vault_key],
+            [t("Versión"), vault.current_revision],
           ]}
         />
       </aside>

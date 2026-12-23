@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../../lib/i18n";
 
 import { useState, type ReactNode } from "react";
 
@@ -18,7 +19,7 @@ export function PageImage({
       {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin page image, not a static asset */}
       <img
         src={`/api/sources/${encodeURIComponent(sourceId)}/pages/1/image`}
-        alt="Primera página del original"
+        alt={t("Primera página del original")}
         ref={(image) => {
           // It may have failed before the page became interactive.
           if (image?.complete && !image.naturalWidth) setFailed(true);

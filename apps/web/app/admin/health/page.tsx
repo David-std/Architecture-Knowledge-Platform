@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -142,10 +143,10 @@ interface HealthResponse {
 /** Indexes that differ from the approved documents, by what they are for. */
 function behind(index: HealthResponse["indexes"][number]): string[] {
   const tracked = [
-    ["palabras", index.lexical_revision],
-    ["significado", index.vector_revision],
-    ["relaciones", index.graph_revision],
-    ["contexto para agentes", index.context_pack_revision],
+    [t("palabras"), index.lexical_revision],
+    [t("significado"), index.vector_revision],
+    [t("relaciones"), index.graph_revision],
+    [t("contexto para agentes"), index.context_pack_revision],
   ] as const;
   return tracked
     .filter(
@@ -155,13 +156,13 @@ function behind(index: HealthResponse["indexes"][number]): string[] {
     .map(([name]) => name);
 }
 
-const ADAPTER_STATUS: Record<string, [string, Tone]> = {
-  CONFIGURED: ["Disponible", "ok"],
-  CAPABILITY_NOT_CONFIGURED: ["Sin configurar", "quiet"],
-  DEGRADED: ["Con fallos", "attention"],
-  UNAVAILABLE: ["No disponible", "quiet"],
-  DISABLED: ["Apagado", "quiet"],
-};
+const ADAPTER_STATUS: Record<string, [string, Tone]> = localized(() => ({
+  CONFIGURED: [t("Disponible"), "ok"],
+  CAPABILITY_NOT_CONFIGURED: [t("Sin configurar"), "quiet"],
+  DEGRADED: [t("Con fallos"), "attention"],
+  UNAVAILABLE: [t("No disponible"), "quiet"],
+  DISABLED: [t("Apagado"), "quiet"],
+}));
 
 /** Something to resolve, whatever part of the system it comes from. */
 type Item = {
@@ -186,29 +187,30 @@ export default async function HealthPage() {
   ]);
   const baseName = (id: string) =>
     registry.vaults.find((vault) => vault.id === id)?.name ??
-    `Base ${id.slice(0, 8)}`;
+    t`Base ${id.slice(0, 8)}`;
   const queued = (status: string) =>
     Number(health.outbox.find((entry) => entry.status === status)?.count ?? 0);
   const quarantined = queued("QUARANTINED");
   const retrying = queued("RETRY");
   const services = [
     {
-      name: "Base de datos",
+      name: t("Base de datos"),
       ok: health.services.database?.ok,
-      impact: "Sin ella no se puede consultar ni guardar nada.",
+      impact: t("Sin ella no se puede consultar ni guardar nada."),
       code: null,
     },
     {
-      name: "Almacén de originales",
+      name: t("Almacén de originales"),
       ok: health.services.rawStore?.ok,
-      impact: "Sin él no se pueden subir archivos ni abrir los originales.",
+      impact: t("Sin él no se pueden subir archivos ni abrir los originales."),
       code: health.services.rawStore?.status,
     },
     {
-      name: "Lector de documentos",
+      name: t("Lector de documentos"),
       ok: health.services.extractor?.ok,
-      impact:
+      impact: t(
         "Sin él los archivos nuevos se quedan en cola; lo ya incorporado se sigue pudiendo consultar.",
+      ),
       code: health.services.extractor?.status,
     },
   ];
@@ -250,66 +252,66 @@ export default async function HealthPage() {
     ...down.map((service): Item => ({
       key: service.name,
       icon: "health",
-      title: `${service.name}: no responde`,
-      status: <Status tone="critical">Interrumpido</Status>,
+      title: t`${service.name}: no responde`,
+      status: <Status tone="critical">{t("Interrumpido")}</Status>,
       summary: service.impact,
-      meta: service.code ? [`Respuesta HTTP ${service.code}`] : [],
+      meta: service.code ? [t`Respuesta HTTP ${service.code}`] : [],
     })),
     ...outdated.map((index): Item => ({
       key: index.vault_id,
       icon: "base",
-      title: `${baseName(index.vault_id)}: búsqueda desactualizada`,
-      status: <Status tone="attention">Desactualizada</Status>,
+      title: t`${baseName(index.vault_id)}: búsqueda desactualizada`,
+      status: <Status tone="attention">{t("Desactualizada")}</Status>,
       summary: behind(index).length
-        ? `Los últimos cambios aprobados aún no están en la búsqueda por ${behind(index).join(", ")}.`
-        : "El último indexado no terminó bien.",
+        ? t`Los últimos cambios aprobados aún no están en la búsqueda por ${behind(index).join(", ")}.`
+        : t("El último indexado no terminó bien."),
       meta: [],
       href: `/knowledge-bases/${index.vault_id}`,
-      action: "Ver la base",
+      action: t("Ver la base"),
     })),
     ...stuck.map((job): Item => {
       const state = jobState(job.state);
       return {
         key: job.id,
         icon: "processing",
-        title: `Un documento no avanza en ${baseName(job.vault_id)}`,
+        title: t`Un documento no avanza en ${baseName(job.vault_id)}`,
         status: <Status tone={state.tone}>{state.label}</Status>,
         summary: null,
         meta: [
-          `Intento ${job.attempts} de ${job.max_attempts}.`,
-          `Última señal el ${dateTimeLabel(job.updated_at)}.`,
+          t`Intento ${job.attempts} de ${job.max_attempts}.`,
+          t`Última señal el ${dateTimeLabel(job.updated_at)}.`,
         ],
         href: `/jobs/${job.id}`,
-        action: "Ver qué pasó",
+        action: t("Ver qué pasó"),
       };
     }),
     ...connectors.map((connector): Item => ({
       key: connector.id,
       icon: "connector",
-      title: `Conector ${connector.connector_key}`,
-      status: <Status tone="attention">Con avisos</Status>,
+      title: t`Conector ${connector.connector_key}`,
+      status: <Status tone="attention">{t("Con avisos")}</Status>,
       summary: `${
         [
           Number(connector.pending_events)
-            ? `${count(Number(connector.pending_events), "cambio", "cambios")} sin aplicar`
+            ? t`${count(Number(connector.pending_events), t("cambio"), t("cambios"))} sin aplicar`
             : null,
           Number(connector.gap_events)
-            ? `${count(Number(connector.gap_events), "aviso perdido", "avisos perdidos")}`
+            ? `${count(Number(connector.gap_events), t("aviso perdido"), t("avisos perdidos"))}`
             : null,
           Number(connector.uncertain_acl_objects)
-            ? `${count(Number(connector.uncertain_acl_objects), "elemento oculto", "elementos ocultos")} por permisos dudosos`
+            ? t`${count(Number(connector.uncertain_acl_objects), t("elemento oculto"), t("elementos ocultos"))} por permisos dudosos`
             : null,
         ]
           .filter(Boolean)
-          .join(", ") || "No está activo"
+          .join(", ") || t("No está activo")
       }.`,
       meta: [
         connector.last_event_at
-          ? `Último cambio aplicado el ${dateTimeLabel(connector.last_event_at)}.`
-          : "Todavía no ha aplicado ningún cambio.",
+          ? t`Último cambio aplicado el ${dateTimeLabel(connector.last_event_at)}.`
+          : t("Todavía no ha aplicado ningún cambio."),
       ],
       href: `/admin/connectors?vaultId=${connector.vault_id}&ver=${connector.id}`,
-      action: "Ver conector",
+      action: t("Ver conector"),
     })),
     ...(quarantined
       ? [
@@ -318,12 +320,13 @@ export default async function HealthPage() {
             icon: "alert" as const,
             title: count(
               quarantined,
-              "tarea interna apartada",
-              "tareas internas apartadas",
+              t("tarea interna apartada"),
+              t("tareas internas apartadas"),
             ),
-            status: <Status tone="critical">Apartada</Status>,
-            summary:
+            status: <Status tone="critical">{t("Apartada")}</Status>,
+            summary: t(
               "Agotó sus reintentos. Quien opera el servidor debe revisarla.",
+            ),
             meta: [],
           },
         ]
@@ -339,12 +342,13 @@ export default async function HealthPage() {
             icon: "review" as const,
             title: count(
               waiting.length,
-              "documento espera revisión",
-              "documentos esperan revisión",
+              t("documento espera revisión"),
+              t("documentos esperan revisión"),
             ),
-            status: <Status tone="quiet">No es un fallo</Status>,
-            summary:
+            status: <Status tone="quiet">{t("No es un fallo")}</Status>,
+            summary: t(
               "Se procesaron bien. Se publicarán cuando una persona los apruebe.",
+            ),
             meta: [],
             href: "/reviews",
           },
@@ -355,53 +359,56 @@ export default async function HealthPage() {
   return (
     <main className="admin-page health">
       <PageHeader
-        title="Salud"
+        title={t("Salud")}
         description={
           down.length
-            ? `${count(down.length, "servicio no responde", "servicios no responden")}.`
+            ? `${count(down.length, t("servicio no responde"), t("servicios no responden"))}.`
             : problems
-              ? `Los servicios responden, pero ${count(problems, "asunto necesita", "asuntos necesitan")} atención.`
-              : "Todo responde y no hay nada atascado."
+              ? t`Los servicios responden, pero ${count(problems, t("asunto necesita"), t("asuntos necesitan"))} atención.`
+              : t("Todo responde y no hay nada atascado.")
         }
         state={
           <Status
             tone={down.length ? "critical" : problems ? "attention" : "ok"}
           >
             {down.length
-              ? "Con interrupciones"
+              ? t("Con interrupciones")
               : problems
-                ? "Funciona, con avisos"
-                : "Funciona con normalidad"}
+                ? t("Funciona, con avisos")
+                : t("Funciona con normalidad")}
           </Status>
         }
       />
 
-      <dl className="strip" aria-label="Servicios">
+      <dl className="strip" aria-label={t("Servicios")}>
         {services.map((service) => (
           <div key={service.name}>
             <dt>{service.name}</dt>
             <dd>
               <Status tone={service.ok ? "ok" : "critical"}>
-                {service.ok ? "Responde" : "No responde"}
+                {service.ok ? t("Responde") : t("No responde")}
               </Status>
             </dd>
           </div>
         ))}
         <div>
-          <dt>Tareas internas</dt>
+          <dt>{t("Tareas internas")}</dt>
           <dd>
-            {queued("PENDING")} en cola, {retrying} reintentándose
+            {queued("PENDING")}
+            {t(" en cola, ")}
+            {retrying}
+            {t(" reintentándose")}
           </dd>
         </div>
         <div>
-          <dt>Telemetría</dt>
+          <dt>{t("Telemetría")}</dt>
           <dd>
             {!health.observability?.enabled ? (
-              <Status tone="quiet">Apagada</Status>
+              <Status tone="quiet">{t("Apagada")}</Status>
             ) : health.observability.started ? (
-              <Status tone="ok">Activa</Status>
+              <Status tone="ok">{t("Activa")}</Status>
             ) : (
-              <Status tone="critical">No pudo arrancar</Status>
+              <Status tone="critical">{t("No pudo arrancar")}</Status>
             )}
           </dd>
         </div>
@@ -412,7 +419,7 @@ export default async function HealthPage() {
           {first ? (
             <section className="lead" aria-labelledby="health-lead">
               <p className="lead-kind">
-                Lo primero que resolver
+                {t("Lo primero que resolver")}
                 {first.status}
               </p>
               <h2 id="health-lead">{first.title}</h2>
@@ -434,17 +441,20 @@ export default async function HealthPage() {
             </section>
           ) : (
             <section className="lead" aria-labelledby="health-lead">
-              <h2 id="health-lead">No hay nada que resolver ahora mismo</h2>
+              <h2 id="health-lead">
+                {t("No hay nada que resolver ahora mismo")}
+              </h2>
               <p>
-                Los servicios responden, la búsqueda está al día y no hay tareas
-                atascadas.
+                {t(
+                  "Los servicios responden, la búsqueda está al día y no hay tareas atascadas.",
+                )}
               </p>
             </section>
           )}
 
           {rest.length ? (
             <section className="queue" aria-labelledby="health-rest">
-              <h2 id="health-rest">{first ? "Después" : "También"}</h2>
+              <h2 id="health-rest">{first ? t("Después") : t("También")}</h2>
               <ul>
                 {rest.map((item) => (
                   <li key={item.key}>
@@ -469,8 +479,8 @@ export default async function HealthPage() {
 
           <section className="queue" aria-labelledby="health-quality">
             <h2 id="health-quality">
-              Calidad del conocimiento{" "}
-              <Link href="/admin/assurance">Ver todos</Link>
+              {t("Calidad del conocimiento")}{" "}
+              <Link href="/admin/assurance">{t("Ver todos")}</Link>
             </h2>
             {urgent.length ? (
               <ul>
@@ -496,7 +506,8 @@ export default async function HealthPage() {
                               : "attention"
                           }
                         >
-                          Gravedad {codeLabel(finding.severity).toLowerCase()}
+                          {t("Gravedad ")}
+                          {codeLabel(finding.severity).toLowerCase()}
                         </Status>
                         <time dateTime={finding.last_seen_at}>
                           {relativeTime(finding.last_seen_at)}
@@ -507,14 +518,14 @@ export default async function HealthPage() {
                 })}
               </ul>
             ) : (
-              <p className="muted">No hay hallazgos de gravedad alta.</p>
+              <p className="muted">{t("No hay hallazgos de gravedad alta.")}</p>
             )}
           </section>
         </div>
 
-        <aside className="home-side" aria-label="Búsqueda y lectores">
+        <aside className="home-side" aria-label={t("Búsqueda y lectores")}>
           <section aria-labelledby="health-bases">
-            <h2 id="health-bases">Búsqueda por base</h2>
+            <h2 id="health-bases">{t("Búsqueda por base")}</h2>
             {health.indexes.length ? (
               health.indexes.map((index) => {
                 const late = behind(index);
@@ -523,39 +534,42 @@ export default async function HealthPage() {
                   <div className="health-item" key={index.vault_id}>
                     <strong>{baseName(index.vault_id)}</strong>
                     <Status tone={current ? "ok" : "attention"}>
-                      {current ? "Al día" : "Desactualizada"}
+                      {current ? t("Al día") : t("Desactualizada")}
                     </Status>
                     {index.vector_revision ? null : (
                       <p>
-                        Busca por palabras. La búsqueda por significado no está
-                        activada.
+                        {t(
+                          "Busca por palabras. La búsqueda por significado no está activada.",
+                        )}
                       </p>
                     )}
                     <TechDetails
-                      summary="Versiones"
+                      summary={t("Versiones")}
                       items={[
-                        ["Documentos", index.corpus_revision],
-                        ["Palabras", index.lexical_revision],
-                        ["Significado", index.vector_revision],
-                        ["Relaciones", index.graph_revision],
-                        ["Contexto", index.context_pack_revision],
-                        ["Avisos", index.warnings?.join(", ")],
+                        [t("Documentos"), index.corpus_revision],
+                        [t("Palabras"), index.lexical_revision],
+                        [t("Significado"), index.vector_revision],
+                        [t("Relaciones"), index.graph_revision],
+                        [t("Contexto"), index.context_pack_revision],
+                        [t("Avisos"), index.warnings?.join(", ")],
                       ]}
                     />
                   </div>
                 );
               })
             ) : (
-              <p className="muted">Todavía no hay ninguna base indexada.</p>
+              <p className="muted">
+                {t("Todavía no hay ninguna base indexada.")}
+              </p>
             )}
           </section>
 
           <section aria-labelledby="health-readers">
-            <h2 id="health-readers">Lectores de documentos</h2>
+            <h2 id="health-readers">{t("Lectores de documentos")}</h2>
             {adapters.length ? (
               adapters.map((adapter, index) => {
                 const [label, tone] = ADAPTER_STATUS[adapter.status ?? ""] ?? [
-                  adapter.status ?? "Sin datos",
+                  adapter.status ?? t("Sin datos"),
                   "quiet" as Tone,
                 ];
                 return (
@@ -563,13 +577,15 @@ export default async function HealthPage() {
                     className="health-item"
                     key={`${adapter.adapter}-${index}`}
                   >
-                    <strong>{adapter.adapter ?? "Sin nombre"}</strong>
+                    <strong>{adapter.adapter ?? t("Sin nombre")}</strong>
                     <Status tone={tone}>{label}</Status>
                     <p>
                       {[
-                        adapter.local ? "En este equipo" : "Servicio externo",
-                        adapter.ocr ? "lee escaneados" : null,
-                        adapter.transcription ? "transcribe audio" : null,
+                        adapter.local
+                          ? t("En este equipo")
+                          : t("Servicio externo"),
+                        adapter.ocr ? t("lee escaneados") : null,
+                        adapter.transcription ? t("transcribe audio") : null,
                       ]
                         .filter(Boolean)
                         .join(", ")}
@@ -578,39 +594,45 @@ export default async function HealthPage() {
                 );
               })
             ) : (
-              <p className="muted">El lector no informó de sus capacidades.</p>
+              <p className="muted">
+                {t("El lector no informó de sus capacidades.")}
+              </p>
             )}
           </section>
 
           <section aria-labelledby="health-backups">
-            <h2 id="health-backups">Copias de seguridad</h2>
-            <p className="muted">Esta página no sabe cuándo fue la última.</p>
+            <h2 id="health-backups">{t("Copias de seguridad")}</h2>
+            <p className="muted">
+              {t("Esta página no sabe cuándo fue la última.")}
+            </p>
           </section>
         </aside>
       </div>
 
       {health.observability?.lastError ? (
-        <Notice tone="attention" title="Último error de telemetría">
+        <Notice tone="attention" title={t("Último error de telemetría")}>
           <p>{health.observability.lastError}</p>
         </Notice>
       ) : null}
 
       <footer className="page-reference">
-        <span>Para quien opera el servidor:</span>
-        <TechDetails summary="Uso de proveedores">
+        <span>{t("Para quien opera el servidor:")}</span>
+        <TechDetails summary={t("Uso de proveedores")}>
           <p className="muted">
-            La API cuenta desde{" "}
-            {dateTimeLabel(health.providerActivation?.api.since)}; la lectura de
-            documentos sale del historial de procesamiento.
+            {t("La API cuenta desde")}{" "}
+            {dateTimeLabel(health.providerActivation?.api.since)}
+            {t(
+              "; la lectura de documentos sale del historial de procesamiento.",
+            )}
           </p>
           {health.providerActivation?.api.counters.length ? (
             <table className="stack-table">
               <thead>
                 <tr>
-                  <th>Capacidad</th>
-                  <th>Proveedor</th>
-                  <th>Resultado</th>
-                  <th>Veces</th>
+                  <th>{t("Capacidad")}</th>
+                  <th>{t("Proveedor")}</th>
+                  <th>{t("Resultado")}</th>
+                  <th>{t("Veces")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -618,39 +640,39 @@ export default async function HealthPage() {
                   <tr
                     key={`${counter.capability}|${counter.provider}|${counter.outcome}`}
                   >
-                    <td data-label="Capacidad">{counter.capability}</td>
-                    <td data-label="Proveedor">{counter.provider}</td>
-                    <td data-label="Resultado">{counter.outcome}</td>
-                    <td data-label="Veces">{counter.count}</td>
+                    <td data-label={t("Capacidad")}>{counter.capability}</td>
+                    <td data-label={t("Proveedor")}>{counter.provider}</td>
+                    <td data-label={t("Resultado")}>{counter.outcome}</td>
+                    <td data-label={t("Veces")}>{counter.count}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <p>La API no ha usado proveedores opcionales.</p>
+            <p>{t("La API no ha usado proveedores opcionales.")}</p>
           )}
           {health.providerActivation?.extraction?.length ? (
             <section className="drawer-group">
-              <h3>Lectura de documentos</h3>
+              <h3>{t("Lectura de documentos")}</h3>
               <Facts
                 items={health.providerActivation.extraction.map(
                   (row): [string, string] => [
-                    `${row.media_type ?? "Sin tipo"}, ${row.provider ?? "sin lector"}`,
-                    `${row.attempts} intentos, ${row.succeeded} correctos, ${row.failed} fallidos, ${row.fallback} con alternativa, ${row.ocr_requested} con OCR pedido`,
+                    `${row.media_type ?? t("Sin tipo")}, ${row.provider ?? t("sin lector")}`,
+                    t`${row.attempts} intentos, ${row.succeeded} correctos, ${row.failed} fallidos, ${row.fallback} con alternativa, ${row.ocr_requested} con OCR pedido`,
                   ],
                 )}
               />
             </section>
           ) : null}
         </TechDetails>
-        <TechDetails summary="Registros completos">
+        <TechDetails summary={t("Registros completos")}>
           <RawData
-            name="Estado del sistema"
+            name={t("Estado del sistema")}
             file="estado.json"
             value={JSON.stringify(health, null, 2)}
           />
           <RawData
-            name="Errores"
+            name={t("Errores")}
             file="errores.json"
             value={JSON.stringify(errors, null, 2)}
           />

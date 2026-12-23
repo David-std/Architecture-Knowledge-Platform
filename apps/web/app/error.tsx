@@ -1,4 +1,5 @@
 "use client";
+import { t } from "../lib/i18n";
 
 import Link from "next/link";
 import { useEffect } from "react";
@@ -37,12 +38,16 @@ export default function ErrorBoundary({
 
   return (
     <main>
-      <PageHeader title="No se pudo cargar esta página" />
+      <PageHeader title={t("No se pudo cargar esta página")} />
       <Notice tone="critical" role="alert">
         <p>
           {stale
-            ? "AKP se actualizó mientras tenías esta pestaña abierta. Recárgala para seguir."
-            : "El servidor no respondió como se esperaba. Tus datos guardados no han cambiado y aquí no se muestra información antigua."}
+            ? t(
+                "AKP se actualizó mientras tenías esta pestaña abierta. Recárgala para seguir.",
+              )
+            : t(
+                "El servidor no respondió como se esperaba. Tus datos guardados no han cambiado y aquí no se muestra información antigua.",
+              )}
         </p>
       </Notice>
       <div className="actions">
@@ -51,18 +56,18 @@ export default function ErrorBoundary({
           className="button-primary"
           onClick={() => (stale ? window.location.reload() : reset())}
         >
-          {stale ? "Recargar" : "Reintentar"}
+          {stale ? t("Recargar") : t("Reintentar")}
         </button>
         <Link className="button" href="/">
-          Ir a Inicio
+          {t("Ir a Inicio")}
         </Link>
         <Link className="button" href="/admin/health">
-          Ver el estado del sistema
+          {t("Ver el estado del sistema")}
         </Link>
       </div>
       <TechDetails
-        summary="Referencia para soporte"
-        items={[["Referencia", error.digest]]}
+        summary={t("Referencia para soporte")}
+        items={[[t("Referencia"), error.digest]]}
       />
     </main>
   );

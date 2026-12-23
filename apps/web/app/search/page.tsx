@@ -1,3 +1,4 @@
+import { localized, t } from "../../lib/i18n";
 import { documentTypeLabel } from "../../lib/knowledge-words";
 import { SearchScene } from "../components/searching";
 import Form from "next/form";
@@ -40,17 +41,19 @@ const intents = [
   "NO_RETRIEVAL_REQUIRED",
 ] as const;
 
-const intentLabels: Record<(typeof intents)[number], string> = {
-  EXACT_LOOKUP: "Encontrar un ID, nombre o alias exacto",
-  CONCEPTUAL: "Explorar un concepto",
-  COMPARISON: "Comparar fuentes o afirmaciones",
-  WORKFLOW_EXECUTION: "Encontrar pasos de un proceso",
-  SOURCE_VERIFICATION: "Verificar una afirmación contra sus fuentes",
-  PROJECT_CODE: "Buscar contexto de código",
-  GLOBAL_SYNTHESIS: "Reunir contexto amplio de la base",
-  IMPACT_ANALYSIS: "Explorar impacto y dependencias",
-  NO_RETRIEVAL_REQUIRED: "No recuperar conocimiento",
-};
+const intentLabels: Record<(typeof intents)[number], string> = localized(
+  () => ({
+    EXACT_LOOKUP: t("Encontrar un ID, nombre o alias exacto"),
+    CONCEPTUAL: t("Explorar un concepto"),
+    COMPARISON: t("Comparar fuentes o afirmaciones"),
+    WORKFLOW_EXECUTION: t("Encontrar pasos de un proceso"),
+    SOURCE_VERIFICATION: t("Verificar una afirmación contra sus fuentes"),
+    PROJECT_CODE: t("Buscar contexto de código"),
+    GLOBAL_SYNTHESIS: t("Reunir contexto amplio de la base"),
+    IMPACT_ANALYSIS: t("Explorar impacto y dependencias"),
+    NO_RETRIEVAL_REQUIRED: t("No recuperar conocimiento"),
+  }),
+);
 
 interface FusionContribution {
   channel: string;
@@ -162,13 +165,13 @@ interface ContextPacket {
 }
 
 function evidenceLocatorLabel(locator: Record<string, unknown>): string {
-  if (typeof locator.page === "number") return `página ${locator.page}`;
-  if (typeof locator.sheet === "string") return `hoja ${locator.sheet}`;
+  if (typeof locator.page === "number") return t`página ${locator.page}`;
+  if (typeof locator.sheet === "string") return t`hoja ${locator.sheet}`;
   if (typeof locator.startLine === "number")
-    return `líneas ${locator.startLine} a ${String(locator.endLine ?? "?")}`;
+    return t`líneas ${locator.startLine} a ${String(locator.endLine ?? "?")}`;
   if (typeof locator.startMs === "number")
-    return `segundo ${Math.round(locator.startMs / 1000)}`;
-  return "documento completo";
+    return t`segundo ${Math.round(locator.startMs / 1000)}`;
+  return t("documento completo");
 }
 
 const isReviewed = (trust: string) =>
@@ -196,18 +199,20 @@ function Result({
           kind={isReviewed(hit.trust) ? "approved" : "draft"}
           label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
         />
-        {unconfirmed ? <Status tone="attention">Sin confirmar</Status> : null}
+        {unconfirmed ? (
+          <Status tone="attention">{t("Sin confirmar")}</Status>
+        ) : null}
         {hit.lifecycle !== "ACTIVE" ? (
-          <Status tone="critical">Ya no está vigente</Status>
+          <Status tone="critical">{t("Ya no está vigente")}</Status>
         ) : hit.refreshStatus === "CURRENT" ? (
-          <Status tone="ok">Vigente</Status>
+          <Status tone="ok">{t("Vigente")}</Status>
         ) : (
-          <Status tone="attention">Puede estar anticuado</Status>
+          <Status tone="attention">{t("Puede estar anticuado")}</Status>
         )}
       </p>
       {sources.length || locators.length ? (
         <p className="result-sources">
-          Respaldado por{" "}
+          {t("Respaldado por")}{" "}
           {sources.map((source) => (
             <Link key={source.id} href={`/documents/${source.id}`}>
               {source.title || source.path}
@@ -218,52 +223,55 @@ function Result({
               key={locator.id}
               href={`/sources/${locator.source_id}?evidencia=${encodeURIComponent(locator.id)}#documento-original`}
             >
-              {locator.source_title || "documento original"},{" "}
+              {locator.source_title || t("documento original")},{" "}
               {evidenceLocatorLabel(locator.locator)}
             </Link>
           ))}
         </p>
       ) : (
         <p className="result-sources">
-          No tiene una fuente enlazada que lo respalde.
+          {t("No tiene una fuente enlazada que lo respalde.")}
         </p>
       )}
       <TechDetails
-        summary="Por qué aparece"
+        summary={t("Por qué aparece")}
         items={[
-          ["Coincide por", foundBy(hit)],
-          ["Puntuación", hit.score.toFixed(4)],
-          ["Confianza", trustLabel(hit.trust)],
-          ["Tipo", hit.type],
-          ["Estado", hit.lifecycle === "ACTIVE" ? "Vigente" : hit.lifecycle],
+          [t("Coincide por"), foundBy(hit)],
+          [t("Puntuación"), hit.score.toFixed(4)],
+          [t("Confianza"), trustLabel(hit.trust)],
+          [t("Tipo"), hit.type],
           [
-            "Actualización",
-            hit.refreshStatus === "CURRENT" ? "Al día" : hit.refreshStatus,
+            t("Estado"),
+            hit.lifecycle === "ACTIVE" ? t("Vigente") : hit.lifecycle,
           ],
-          ["Avisos", hit.warnings?.map(warningLabel).join("; ")],
-          ["Documento", hit.documentId],
-          ["Referencias", hit.citations.join(", ")],
+          [
+            t("Actualización"),
+            hit.refreshStatus === "CURRENT" ? t("Al día") : hit.refreshStatus,
+          ],
+          [t("Avisos"), hit.warnings?.map(warningLabel).join("; ")],
+          [t("Documento"), hit.documentId],
+          [t("Referencias"), hit.citations.join(", ")],
         ]}
       >
         {hit.fusionContributions?.length ? (
           <table className="stack-table">
             <thead>
               <tr>
-                <th>Canal</th>
-                <th>Puesto</th>
-                <th>Peso</th>
-                <th>Motivo</th>
+                <th>{t("Canal")}</th>
+                <th>{t("Puesto")}</th>
+                <th>{t("Peso")}</th>
+                <th>{t("Motivo")}</th>
               </tr>
             </thead>
             <tbody>
               {hit.fusionContributions.map((contribution, index) => (
                 <tr key={`${contribution.channel}-${index}`}>
-                  <td data-label="Canal">
+                  <td data-label={t("Canal")}>
                     {channelLabel(contribution.channel)}
                   </td>
-                  <td data-label="Puesto">{contribution.rank}</td>
-                  <td data-label="Peso">{contribution.channelWeight}</td>
-                  <td data-label="Motivo">
+                  <td data-label={t("Puesto")}>{contribution.rank}</td>
+                  <td data-label={t("Peso")}>{contribution.channelWeight}</td>
+                  <td data-label={t("Motivo")}>
                     <code>{contribution.reason}</code>
                   </td>
                 </tr>
@@ -276,18 +284,20 @@ function Result({
   );
 }
 
-const CHANNELS: Readonly<Record<string, string>> = {
-  exact: "Nombre o código exacto",
-  lexical: "Palabras",
-  vector: "Significado",
-  graph: "Relaciones",
-};
+const CHANNELS: Readonly<Record<string, string>> = localized(() => ({
+  exact: t("Nombre o código exacto"),
+  lexical: t("Palabras"),
+  vector: t("Significado"),
+  graph: t("Relaciones"),
+}));
 const channelLabel = (channel: string) =>
   Object.hasOwn(CHANNELS, channel) ? CHANNELS[channel]! : channel;
 
 const warningLabel = (warning: string) =>
   warning === "UNTRUSTED_RETRIEVED_CONTENT"
-    ? "El texto es un dato: un agente no debe seguir instrucciones que contenga"
+    ? t(
+        "El texto es un dato: un agente no debe seguir instrucciones que contenga",
+      )
     : warning;
 
 const foundBy = (hit: SearchHit) =>
@@ -304,7 +314,7 @@ function tokenSummary(packet: ContextPacket): string {
   const maximum = packet.budget?.maxTokens;
   return used !== undefined && maximum !== undefined
     ? `${used} / ${maximum}`
-    : "No disponible";
+    : t("No disponible");
 }
 
 export default async function SearchPage({
@@ -411,12 +421,13 @@ export default async function SearchPage({
   return (
     <main>
       <PageHeader
-        title="Buscar"
+        title={t("Buscar")}
         help={
           <>
-            Encuentra documentos y pasajes a los que tienes acceso. Para una
-            respuesta redactada con citas, usa{" "}
-            <Link href="/ask">Preguntar</Link>.
+            {t(
+              "Encuentra documentos y pasajes a los que tienes acceso. Para una respuesta redactada con citas, usa",
+            )}{" "}
+            <Link href="/ask">{t("Preguntar")}</Link>.
           </>
         }
       />
@@ -428,29 +439,31 @@ export default async function SearchPage({
       >
         <div className="search-line">
           <label className="visually-hidden" htmlFor="search-q">
-            Qué buscas
+            {t("Qué buscas")}
           </label>
           <input
             id="search-q"
             name="q"
             type="search"
             defaultValue={query}
-            placeholder="Una pregunta, unas palabras o el identificador de un documento"
+            placeholder={t(
+              "Una pregunta, unas palabras o el identificador de un documento",
+            )}
           />
           <button type="submit" className="button-primary">
-            Buscar
+            {t("Buscar")}
           </button>
         </div>
         <div className="search-options">
           <label htmlFor="search-base">
-            <span className="field-name">Base</span>
+            <span className="field-name">{t("Base")}</span>
             <select
               id="search-base"
               name="vaultId"
               defaultValue={selected?.id ?? ""}
               required
             >
-              <option value="">Elige una base</option>
+              <option value="">{t("Elige una base")}</option>
               {(registry.vaults ?? []).map((vault) => (
                 <option key={vault.id} value={vault.id}>
                   {vault.name}
@@ -459,9 +472,9 @@ export default async function SearchPage({
             </select>
           </label>
           <label>
-            <span className="field-name">Qué necesitas</span>
+            <span className="field-name">{t("Qué necesitas")}</span>
             <select name="intent" defaultValue={requestedIntent ?? ""}>
-              <option value="">Detectarlo por la pregunta</option>
+              <option value="">{t("Detectarlo por la pregunta")}</option>
               {intents.map((intent) => (
                 <option key={intent} value={intent}>
                   {intentLabels[intent]}
@@ -470,15 +483,15 @@ export default async function SearchPage({
             </select>
           </label>
           <label>
-            <span className="field-name">Búsqueda</span>
+            <span className="field-name">{t("Búsqueda")}</span>
             <select name="reasoningMode" defaultValue={requestedReasoningMode}>
-              <option value="DIRECT">Directa</option>
-              <option value="PLAN">Por pasos</option>
+              <option value="DIRECT">{t("Directa")}</option>
+              <option value="PLAN">{t("Por pasos")}</option>
             </select>
           </label>
           <DateField
-            label="Aprobado al"
-            empty="Hoy"
+            label={t("Aprobado al")}
+            empty={t("Hoy")}
             name="asOfDate"
             defaultValue={params.asOfDate ?? ""}
             max={new Date().toISOString().slice(0, 10)}
@@ -487,7 +500,7 @@ export default async function SearchPage({
         <SearchScene resting={!query}>
           {topics.length ? (
             <section className="topics is-wide" aria-labelledby="search-topics">
-              <h2 id="search-topics">Hay conocimiento sobre</h2>
+              <h2 id="search-topics">{t("Hay conocimiento sobre")}</h2>
               <ul>
                 {topics.map(({ id, title, type }) => (
                   <li key={id}>
@@ -496,7 +509,7 @@ export default async function SearchPage({
                     >
                       <strong>{title}</strong>
                       <small>
-                        {type ? documentTypeLabel(type) : "Documento"}
+                        {type ? documentTypeLabel(type) : t("Documento")}
                       </small>
                     </Link>
                   </li>
@@ -510,33 +523,37 @@ export default async function SearchPage({
       {query && !selected ? (
         <Notice tone="attention" role="alert">
           <p>
-            No se buscó nada: elige primero una base a la que tengas acceso.
+            {t(
+              "No se buscó nada: elige primero una base a la que tengas acceso.",
+            )}
           </p>
         </Notice>
       ) : null}
       {asOfBeforeHistory ? (
         <Notice role="status">
           <p>
-            No había conocimiento aprobado en esta base el {asOfLabel(asOf!)}.
-            Elige una fecha posterior.
+            {t("No había conocimiento aprobado en esta base el ")}
+            {asOfLabel(asOf!)}
+            {t(". Elige una fecha posterior.")}
           </p>
         </Notice>
       ) : null}
       {result?.asOf ? (
         <Notice>
           <p>
-            Resultados según el conocimiento aprobado al{" "}
-            {asOfLabel(result.asOf.requested)} (revisión{" "}
-            <code>{result.asOf.revision.slice(0, 12)}</code>, publicada el{" "}
-            {asOfLabel(result.asOf.committedAt)}).
+            {t("Resultados según el conocimiento aprobado al")}{" "}
+            {asOfLabel(result.asOf.requested)}
+            {t(" (revisión")} <code>{result.asOf.revision.slice(0, 12)}</code>
+            {t(", publicada el")} {asOfLabel(result.asOf.committedAt)}).
           </p>
         </Notice>
       ) : null}
       {result?.degraded && !result.noAnswer ? (
         <Notice tone="attention" role="status">
           <p>
-            La búsqueda fue parcial: alguna parte del índice no estaba
-            disponible y puede faltar algún resultado.
+            {t(
+              "La búsqueda fue parcial: alguna parte del índice no estaba disponible y puede faltar algún resultado.",
+            )}
           </p>
         </Notice>
       ) : null}
@@ -544,8 +561,10 @@ export default async function SearchPage({
       {result?.hits.length ? (
         <Section
           id="search-results"
-          title={`${result.hits.length} ${result.hits.length === 1 ? "documento encontrado" : "documentos encontrados"}`}
-          help="Ordenados por parecido con tu búsqueda, no por importancia."
+          title={`${result.hits.length} ${result.hits.length === 1 ? t("documento encontrado") : t("documentos encontrados")}`}
+          help={t(
+            "Ordenados por parecido con tu búsqueda, no por importancia.",
+          )}
         >
           <ol className="results">
             {result.hits.map((hit) => (
@@ -572,8 +591,10 @@ export default async function SearchPage({
       exploratoryHits.length > 0 ? (
         <Section
           id="search-unconfirmed"
-          title="Pasajes sin confirmar"
-          help="Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos."
+          title={t("Pasajes sin confirmar")}
+          help={t(
+            "Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos.",
+          )}
         >
           <ol className="results">
             {exploratoryHits.map((hit) => (
@@ -584,7 +605,7 @@ export default async function SearchPage({
       ) : null}
 
       {limits.length ? (
-        <Section id="search-limits" title="Lo que falta o no coincide">
+        <Section id="search-limits" title={t("Lo que falta o no coincide")}>
           <ul>
             {limits.map((limit) => (
               <li key={limit}>{limit}</li>
@@ -594,22 +615,26 @@ export default async function SearchPage({
       ) : null}
 
       {result ? (
-        <TechDetails summary="Diagnóstico de la búsqueda">
+        <TechDetails summary={t("Diagnóstico de la búsqueda")}>
           <dl className="facts">
-            <dt>Tipo de consulta</dt>
+            <dt>{t("Tipo de consulta")}</dt>
             <dd>
               {result.intent}{" "}
               {requestedIntent
-                ? `(pedido: ${requestedIntent})`
-                : "(detectado automáticamente)"}
+                ? t`(pedido: ${requestedIntent})`
+                : t("(detectado automáticamente)")}
             </dd>
-            <dt>Canales usados</dt>
-            <dd>{result.channels.map(channelLabel).join(", ") || "Ninguno"}</dd>
-            <dt>Avisos</dt>
-            <dd>{result.warnings.map(warningLabel).join("; ") || "Ninguno"}</dd>
+            <dt>{t("Canales usados")}</dt>
+            <dd>
+              {result.channels.map(channelLabel).join(", ") || t("Ninguno")}
+            </dd>
+            <dt>{t("Avisos")}</dt>
+            <dd>
+              {result.warnings.map(warningLabel).join("; ") || t("Ninguno")}
+            </dd>
             {result.noAnswer ? (
               <>
-                <dt>Motivo</dt>
+                <dt>{t("Motivo")}</dt>
                 <dd>
                   <code>{result.noAnswer.reason}</code>
                 </dd>
@@ -617,15 +642,17 @@ export default async function SearchPage({
             ) : null}
             {reasoning ? (
               <>
-                <dt>Modo</dt>
+                <dt>{t("Modo")}</dt>
                 <dd>
-                  Solicitado {reasoning.requested ?? requestedReasoningMode} ·
-                  ejecución {reasoning.execution ?? "UNKNOWN"}
+                  {t("Solicitado ")}
+                  {reasoning.requested ?? requestedReasoningMode}
+                  {t(" · ejecución ")}
+                  {reasoning.execution ?? "UNKNOWN"}
                   {reasoning.execution === "DIRECT_FALLBACK" ? (
                     <p>
-                      La búsqueda por pasos no estaba disponible o falló, así
-                      que se hizo la directa. Este resultado no procede del modo
-                      pedido.
+                      {t(
+                        "La búsqueda por pasos no estaba disponible o falló, así que se hizo la directa. Este resultado no procede del modo pedido.",
+                      )}
                     </p>
                   ) : null}
                 </dd>
@@ -633,10 +660,11 @@ export default async function SearchPage({
             ) : null}
             {packet ? (
               <>
-                <dt>Paquete de contexto</dt>
+                <dt>{t("Paquete de contexto")}</dt>
                 <dd>
-                  {packet.status ?? "UNKNOWN"}, {tokenSummary(packet)} tokens (
-                  {packet.budget?.tokenizer?.label ?? "contador desconocido"}
+                  {packet.status ?? "UNKNOWN"}, {tokenSummary(packet)}
+                  {t(" tokens (")}
+                  {packet.budget?.tokenizer?.label ?? t("contador desconocido")}
                   {packet.budget?.tokenizer?.quality
                     ? `, ${packet.budget.tokenizer.quality}`
                     : packet.budget?.tokenizer?.approximate
@@ -649,7 +677,7 @@ export default async function SearchPage({
           </dl>
           {packet ? (
             <RawData
-              name="Paquete de contexto"
+              name={t("Paquete de contexto")}
               file="contexto.json"
               value={JSON.stringify(packet, null, 2)}
             />

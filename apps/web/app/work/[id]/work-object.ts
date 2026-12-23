@@ -1,3 +1,4 @@
+import { localized, t } from "../../../lib/i18n";
 export type WorkActivity = {
   id: string;
   objectRefId: string;
@@ -28,12 +29,12 @@ export function relationDirection(
 const RELATION_DIRECTION_LABELS: Record<
   ReturnType<typeof relationDirection>,
   string
-> = {
-  OUTGOING: "Desde este elemento",
-  INCOMING: "Hacia este elemento",
-  SELF: "Sobre sí mismo",
+> = localized(() => ({
+  OUTGOING: t("Desde este elemento"),
+  INCOMING: t("Hacia este elemento"),
+  SELF: t("Sobre sí mismo"),
   NONE: "—",
-};
+}));
 
 export function relationDirectionLabel(
   direction: ReturnType<typeof relationDirection>,
@@ -71,13 +72,13 @@ export function endingEvent<T extends WorkActivity & { occurredAt: string }>(
   return own[0] && own[0].action !== "REOPENED" ? own[0] : null;
 }
 
-const RELATION_VERBS: Readonly<Record<string, string>> = {
-  LINKED: "está vinculado con",
-  REFERENCED: "menciona",
-  CAUSED: "causó",
-  RESOLVED: "resolvió",
-  DEPENDS_ON: "depende de",
-};
+const RELATION_VERBS: Readonly<Record<string, string>> = localized(() => ({
+  LINKED: t("está vinculado con"),
+  REFERENCED: t("menciona"),
+  CAUSED: t("causó"),
+  RESOLVED: t("resolvió"),
+  DEPENDS_ON: t("depende de"),
+}));
 
 /** A recorded relation as a sentence, or null when no plain verb fits it. */
 export function relationSentence(
@@ -89,8 +90,8 @@ export function relationSentence(
   if (!Object.hasOwn(RELATION_VERBS, code)) return null;
   const verb = RELATION_VERBS[code]!;
   const direction = relationDirection(event, focusObjectId);
-  if (direction === "OUTGOING") return `Este elemento ${verb} «${otherName}».`;
-  if (direction === "INCOMING") return `«${otherName}» ${verb} este elemento.`;
+  if (direction === "OUTGOING") return t`Este elemento ${verb} «${otherName}».`;
+  if (direction === "INCOMING") return t`«${otherName}» ${verb} este elemento.`;
   return null;
 }
 
@@ -155,8 +156,8 @@ export function perspectiveStatusLabel(
   status: DependencyPerspectiveRow["status"],
 ): string {
   return status === "ALIGNED"
-    ? "Las vistas coinciden"
-    : "Las vistas no coinciden";
+    ? t("Las vistas coinciden")
+    : t("Las vistas no coinciden");
 }
 
 export type ExternalRefVerificationStatus =
@@ -200,7 +201,7 @@ export function externalRefVerification(input: {
   ) {
     return {
       status: "PROVIDER_VERIFIED",
-      label: "Verificado directamente con la herramienta de origen",
+      label: t("Verificado directamente con la herramienta de origen"),
       providerHealth,
       lifecycle,
     };
@@ -208,15 +209,16 @@ export function externalRefVerification(input: {
   if (explicitlyUnverified && source === "RELAYED_CLIENT") {
     return {
       status: "RELAYED_UNVERIFIED",
-      label:
+      label: t(
         "Enviado por un cliente, sin verificar con la herramienta de origen",
+      ),
       providerHealth,
       lifecycle,
     };
   }
   return {
     status: "UNKNOWN",
-    label: "No consta verificación con la herramienta de origen",
+    label: t("No consta verificación con la herramienta de origen"),
     providerHealth,
     lifecycle,
   };
