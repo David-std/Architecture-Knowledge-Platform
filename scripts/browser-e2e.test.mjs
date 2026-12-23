@@ -1222,7 +1222,10 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
     await browserStep(t, "1 bootstrap workspace", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/sessions/" + session.id);
       await adminPage
-        .getByText("Browser E2E workspace bootstrap", { exact: true })
+        .getByRole("heading", {
+          name: "Browser E2E workspace bootstrap",
+          exact: true,
+        })
         .waitFor();
       const body = await fullText(adminPage);
       assert.match(body, /Browser E2E workspace bootstrap/);
