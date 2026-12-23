@@ -479,7 +479,7 @@ export default async function DecisionPage({
                   <ListField
                     name="evidenceRefs"
                     label="Evidencia"
-                    placeholder="Busca un documento o pega un enlace"
+                    placeholder="Busca o pega un enlace"
                     known={known}
                   />
                   <button type="submit">Añadir alternativa</button>
@@ -798,7 +798,7 @@ export default async function DecisionPage({
                   <ListField
                     name="evidenceRefs"
                     label="Evidencia"
-                    placeholder="Busca un documento o pega un enlace"
+                    placeholder="Busca o pega un enlace"
                     known={known}
                   />
                   <button type="submit">Añadir objeción</button>

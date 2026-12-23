@@ -347,7 +347,7 @@ export default async function DecisionsPage({
                   name="evidenceRefs"
                   required
                   label="Evidencia"
-                  placeholder="Busca un documento o pega un enlace"
+                  placeholder="Busca o pega un enlace"
                   known={known}
                   help={
                     <Help about="evidencia">
@@ -383,12 +383,6 @@ export default async function DecisionsPage({
                 <details className="is-wide">
                   <summary>Plazos y otros datos</summary>
                   <div className="work-form is-split">
-                    <ListField
-                      name="affectedRefs"
-                      label="También afecta a"
-                      placeholder="Servicio, repositorio o documento"
-                      known={known}
-                    />
                     <DateField
                       label="Comprobar antes de"
                       empty="Sin plazo"
@@ -402,6 +396,12 @@ export default async function DecisionsPage({
                       name="decisionDeadline"
                       time="end"
                       min={new Date().toISOString().slice(0, 10)}
+                    />
+                    <ListField
+                      name="affectedRefs"
+                      label="También afecta a"
+                      placeholder="Servicio, repositorio o documento"
+                      known={known}
                     />
                     {decisions.length ? (
                       <Field label="Sustituye a" optional>
