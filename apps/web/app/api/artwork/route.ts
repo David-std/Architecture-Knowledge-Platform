@@ -12,8 +12,8 @@ export async function GET(request: Request) {
         return new NextResponse(buffer, {
           headers: {
             "Content-Type": "image/jpeg",
-            "Cache-Control":
-              "public, max-age=86400, stale-while-revalidate=604800",
+            // The operator can replace it at any moment.
+            "Cache-Control": "public, max-age=300",
           },
         });
       }

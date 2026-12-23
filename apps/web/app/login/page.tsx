@@ -2,6 +2,7 @@ import { Brand } from "../components/brand";
 import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
 import { Notice } from "../components/ui";
+import { SignInArt } from "./sign-in-art";
 
 type LoginPageProps = {
   searchParams: Promise<{ error?: string }>;
@@ -47,9 +48,6 @@ const LOGIN_ERRORS: Record<string, { title: string; detail: string }> = {
   },
 };
 
-/** Heights of the strips the illustration is seen through. */
-const LOUVERS = ["86%", "94%", "100%", "92%", "84%"];
-
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error } = await searchParams;
   const methods = await signInMethods();
@@ -57,22 +55,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <main className="sign-in">
-      <figure className="sign-in-art">
-        <div aria-hidden="true">
-          {LOUVERS.map((height, index) => (
-            <span
-              key={index}
-              style={{
-                height,
-                backgroundPosition: `${(index / (LOUVERS.length - 1)) * 100}% 50%`,
-              }}
-            />
-          ))}
-        </div>
-        <figcaption>
-          Lo que sabe tu equipo, con su origen a la vista.
-        </figcaption>
-      </figure>
+      <SignInArt />
       <div className="sign-in-panel">
         <div className="sign-in-brand">
           <Brand />
@@ -143,7 +126,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </li>
           <li>
             <Icon name="audit" />
-            Cada cambio de conocimiento queda en la auditoría
+            Cada cambio queda en la auditoría
           </li>
         </ul>
       </div>

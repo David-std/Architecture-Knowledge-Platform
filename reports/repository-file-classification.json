@@ -1712,6 +1712,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/artwork-cover.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/brand.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1983,6 +1988,11 @@
     },
     {
       "path": "apps/web/app/login/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/login/sign-in-art.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

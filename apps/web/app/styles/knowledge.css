@@ -1735,7 +1735,7 @@ td.is-action {
 .base-hero-cover {
   display: block;
   height: clamp(120px, 20vh, 210px);
-  background: url("/api/artwork") center 44% / cover;
+  background: var(--bg-subtle) center 44% / cover;
 }
 .base-hero-text {
   display: flex;

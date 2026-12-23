@@ -1,6 +1,6 @@
 "use client";
 
-import { lightAt } from "../../lib/artwork";
+import { artworkUrl, lightAt } from "../../lib/artwork";
 import { Brand } from "./brand";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -76,7 +76,7 @@ function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
   return (
     <Link className="side-cover" href={`/knowledge-bases/${base.id}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- same-origin illustration the operator can replace */}
-      <img src={`/api/artwork?luz=${lightAt(new Date().getHours())}`} alt="" />
+      <img src={artworkUrl(lightAt(new Date().getHours()))} alt="" />
       <span className="side-cover-text">
         <strong>{base.name}</strong>
         <small>

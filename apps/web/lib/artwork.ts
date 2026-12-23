@@ -109,6 +109,14 @@ export type Light = keyof typeof LIGHTS;
 export const isLight = (value: unknown): value is Light =>
   typeof value === "string" && Object.hasOwn(LIGHTS, value);
 
+export const LIGHT_ORDER = Object.keys(LIGHTS) as Light[];
+
+/**
+ * Where the illustration is served. The number changes with the drawing, so
+ * that no browser goes on showing the one it kept.
+ */
+export const artworkUrl = (light: Light) => `/api/artwork?luz=${light}&v=2`;
+
 /** Which light goes with an hour of the day. */
 export const lightAt = (hour: number): Light =>
   hour < 6 || hour >= 21

@@ -1,3 +1,4 @@
+import { ArtworkCover } from "../components/artwork-cover";
 import Link from "next/link";
 import {
   Authority,
@@ -157,7 +158,7 @@ function OneBase({
   return (
     <div className="base-only">
       <section className="base-hero" aria-labelledby="base-name">
-        <span className="base-hero-cover" aria-hidden="true" />
+        <ArtworkCover className="base-hero-cover" />
         <div className="base-hero-text">
           <div>
             <h2 id="base-name">

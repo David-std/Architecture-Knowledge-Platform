@@ -893,7 +893,10 @@ td .cell-note,
 
 /* Sign in: a bare page with one task. */
 .shell-auth {
+  position: relative;
+  isolation: isolate;
   display: grid;
+  overflow: hidden;
   background: var(--panel);
 }
 .shell-auth > #main-content {
@@ -901,6 +904,41 @@ td .cell-note,
   place-items: center;
   padding: 24px;
   outline: none;
+}
+/* Lines crossing the wall behind, one way and without end. The pattern
+   repeats every 260px along the diagonal: 367.7px along the horizontal. */
+.shell-auth::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 -368px;
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 38px,
+    var(--border-hover) 38px 39.5px,
+    transparent 39.5px 84px,
+    rgba(201, 136, 47, 0.5) 84px 90px,
+    transparent 90px 128px,
+    var(--border-hover) 128px 129.5px,
+    transparent 129.5px 170px,
+    rgba(168, 58, 22, 0.42) 170px 173px,
+    transparent 173px 214px,
+    rgba(35, 31, 27, 0.1) 214px 232px,
+    transparent 232px 260px
+  );
+  content: "";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell-auth::before {
+    animation: diagonals 26s linear infinite;
+  }
+  .shell-auth:has(.sign-in-art.is-still)::before {
+    animation-play-state: paused;
+  }
+}
+@keyframes diagonals {
+  to {
+    transform: translateX(367.696px);
+  }
 }
 .sign-in {
   display: grid;
@@ -922,24 +960,61 @@ td .cell-note,
   border-right: 1px solid var(--border);
   background: var(--bg-subtle);
 }
-.sign-in-art > div {
+.louvers {
+  --gap: 12px;
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: var(--gap);
   min-height: 420px;
+  container-type: size;
 }
-.sign-in-art span {
+/* Each strip shows its own part of one picture as wide as all of them. */
+.louver {
+  position: relative;
   flex: 1;
+  overflow: hidden;
   border-radius: 10px;
-  background-image: url("/api/artwork");
-  background-size: 620% 100%;
-  background-repeat: no-repeat;
   box-shadow: var(--shadow-md);
 }
+.louver i {
+  position: absolute;
+  inset: 0;
+  background-position: calc(var(--louver) * 25%) 50%;
+  background-size: 100cqw 100cqh;
+  background-repeat: no-repeat;
+}
+.louver .is-arriving {
+  animation: louver-in 1.1s ease-in-out calc(var(--louver) * 0.16s) backwards;
+}
+@keyframes louver-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
 .sign-in-art figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   color: var(--text-secondary);
   font-size: 0.875rem;
+}
+.sign-in-art figcaption button {
+  min-height: 30px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sign-in-art figcaption button {
+    display: none;
+  }
 }
 .sign-in-panel {
   width: min(420px, 100%);
@@ -956,12 +1031,17 @@ td .cell-note,
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-  .sign-in-art > div {
+  .louvers {
+    --gap: 8px;
+    flex: none;
     min-height: 0;
     height: 120px;
-    gap: 8px;
   }
   .sign-in-art figcaption {
+    justify-content: flex-end;
+    margin-top: 10px;
+  }
+  .sign-in-art figcaption > span {
     display: none;
   }
   .sign-in-panel {
@@ -993,7 +1073,7 @@ td .cell-note,
   margin-bottom: var(--space-4);
 }
 .sign-in-form #password {
-  margin-bottom: 6px;
+  margin-bottom: 20px;
 }
 .sign-in-form .muted {
   margin: 0 0 var(--space-4);
