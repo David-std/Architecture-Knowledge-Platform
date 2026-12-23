@@ -1002,6 +1002,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/support/memory-object-store.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/support/person-web-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

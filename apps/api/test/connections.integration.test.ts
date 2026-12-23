@@ -8,6 +8,7 @@ import {
   signInAtConsole,
   type ConsoleSession,
 } from "./console-session.js";
+import { MemoryObjectStore } from "./support/memory-object-store.js";
 
 const run = randomUUID().slice(0, 8);
 const password = `correct horse ${run}`;
@@ -101,7 +102,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = "test";
   db = new Postgres(process.env.DATABASE_URL!);
   const { buildServer } = await import("../src/server.js");
-  app = buildServer();
+  app = buildServer({ rawObjectStore: new MemoryObjectStore() });
   ownerId = await createAccount(db, {
     email: mail("owner"),
     name: "Owner",
