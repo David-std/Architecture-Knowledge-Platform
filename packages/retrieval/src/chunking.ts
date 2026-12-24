@@ -368,6 +368,54 @@ function markdownBlocks(
   return blocks;
 }
 
+/** Text shorter than this rarely says on its own what it is about. */
+const SHORT_TEXT_CHARACTERS = 200;
+
+/**
+ * A reader of scans and slides gives one block per printed line, each with its
+ * locator, so a sentence ends up in several. Consecutive ones of the same page
+ * are one passage again while either is short and both fit the budget. Text
+ * without locators was written as it is and keeps its paragraphs. The body is
+ * still the exact visible source between its first and last character.
+ */
+function joinReadLines(
+  blocks: readonly Block[],
+  visible: string,
+  placeOf: (block: Block) => string | undefined,
+  maxCharacters: number,
+): Block[] {
+  const lengthOf = (body: string) => body.replace(/\s+/gu, " ").length;
+  const joined: Block[] = [];
+  let place: string | undefined;
+  for (const block of blocks) {
+    const here = ["PARAGRAPH", "LIST"].includes(block.structuralType)
+      ? placeOf(block)
+      : undefined;
+    const last = joined.at(-1);
+    if (
+      last &&
+      here !== undefined &&
+      here === place &&
+      block.endOffset - last.startOffset <= maxCharacters &&
+      (lengthOf(last.body) < SHORT_TEXT_CHARACTERS ||
+        lengthOf(block.body) < SHORT_TEXT_CHARACTERS)
+    )
+      joined[joined.length - 1] = {
+        ...last,
+        endLine: block.endLine,
+        endOffset: block.endOffset,
+        body: visible.slice(last.startOffset, block.endOffset),
+        structuralType:
+          last.structuralType === block.structuralType
+            ? last.structuralType
+            : "PARAGRAPH",
+      };
+    else joined.push(block);
+    place = here;
+  }
+  return joined;
+}
+
 function headingLabel(node: MarkdownNode): string {
   const text = (child: MarkdownNode): string => {
     if (child.type === "text" || child.type === "inlineCode")
@@ -669,10 +717,17 @@ export function parseKnowledgeUnits(
       sectionRawStart,
       sectionRawEnd,
     );
-    const blocks = markdownBlocks(
-      sectionLines,
-      sectionStart + 1,
-      sectionRawStart,
+    const blocks = joinReadLines(
+      markdownBlocks(sectionLines, sectionStart + 1, sectionRawStart),
+      clean.text,
+      (block) => {
+        const hint = locatorHintsByContentLine.get(block.startLine);
+        return (
+          hint &&
+          JSON.stringify([hint.page, hint.slide, hint.sheet, hint.table])
+        );
+      },
+      options.maxEmbeddingUnitCharacters ?? MAX_EMBEDDING_UNIT_CHARACTERS,
     );
     const keepSectionContainer = hasHeading && blocks.length > 1;
     const sectionKey = keepSectionContainer

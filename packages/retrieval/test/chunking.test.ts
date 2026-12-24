@@ -414,3 +414,55 @@ describe("visible Markdown content", () => {
     ).toEqual(["PARAGRAPH", "PARAGRAPH"]);
   });
 });
+
+describe("text a reader gave line by line", () => {
+  const line = (page: number, text: string) =>
+    `<!-- akp-locator: page=${page} -->\n${text}`;
+  const passages = (body: string) =>
+    parseKnowledgeUnits("scan.pdf", body).filter(
+      (unit) => unit.embeddingEligible,
+    );
+  const read = (unit: { body: string }) =>
+    unit.body.replace(/\s+/gu, " ").trim();
+
+  it("is one passage per page, at the exact place it was read from", () => {
+    const body = [
+      line(1, "The unit describes the importance of"),
+      line(1, "software architecture and its"),
+      line(1, "stakeholders."),
+      line(2, "Agenda"),
+    ].join("\n\n");
+    const units = passages(body);
+    expect(units.map(read)).toEqual([
+      "The unit describes the importance of software architecture and its stakeholders.",
+      "Agenda",
+    ]);
+    expect(units.map((unit) => unit.locator.page)).toEqual([1, 2]);
+    const { startChar, endChar } = units[0]!.locator;
+    const source = body.slice(startChar, endChar);
+    expect(source.startsWith("The unit")).toBe(true);
+    expect(source.endsWith("stakeholders.")).toBe(true);
+    expect(units[0]!.body).toHaveLength(source.length);
+  });
+
+  it("keeps long paragraphs apart and never exceeds the budget", () => {
+    const long = "A paragraph that stands on its own. ".repeat(8).trim();
+    expect(passages([line(1, long), line(1, long)].join("\n\n"))).toHaveLength(
+      2,
+    );
+    const many = passages(
+      Array.from({ length: 80 }, (_, index) =>
+        line(1, `short line number ${index}`),
+      ).join("\n\n"),
+    );
+    expect(many.length).toBeGreaterThan(1);
+    for (const unit of many) expect(unit.body.length).toBeLessThanOrEqual(1024);
+  });
+
+  it("leaves what a person wrote in its paragraphs", () => {
+    expect(passages("One short note.\n\nAnother one.").map(read)).toEqual([
+      "One short note.",
+      "Another one.",
+    ]);
+  });
+});

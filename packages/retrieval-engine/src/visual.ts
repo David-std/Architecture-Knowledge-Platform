@@ -66,6 +66,20 @@ export async function embedVisualQuery(
   return { vector, descriptor: body.descriptor };
 }
 
+/**
+ * The same passage once: a header on every slide, or a line an edition repeats
+ * within its document, would otherwise take the places of other passages.
+ */
+export function withoutRepeats(hits: readonly SearchHit[]): SearchHit[] {
+  const seen = new Set<string>();
+  return hits.filter((hit) => {
+    const key = `${hit.documentId}\0${hit.excerpt.replace(/\s+/gu, " ").trim().toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Pages that look like the query, as hits on their extracted documents. */
 export async function visualHits(
   db: Postgres,
@@ -138,7 +152,7 @@ export async function visualHits(
         {
           channel: "visual",
           rank: hits.length + 1,
-          channelWeight: 1,
+          channelWeight: VISUAL_WEIGHT,
           reason: "the rendered page image resembles the query",
           rawScore: page.similarity,
           candidateRevision: first.current_revision,
@@ -155,6 +169,13 @@ export async function visualHits(
   return hits;
 }
 
+/**
+ * What a page looks like is a weaker sign than what a passage says: with the
+ * same vote, pages that only resemble the question pushed out passages that
+ * answer it. At half, a page still leads when nothing written matches.
+ */
+const VISUAL_WEIGHT = 0.5;
+
 /** Reciprocal-rank fusion of two candidate lists, each hit kept once. */
 export function fuseVisual(
   indexed: readonly SearchHit[],
@@ -162,15 +183,15 @@ export function fuseVisual(
 ): SearchHit[] {
   const key = (hit: SearchHit) => `${hit.documentId}:${hit.unitId ?? ""}`;
   const fused = new Map<string, { hit: SearchHit; score: number }>();
-  const add = (hits: readonly SearchHit[]) =>
+  const add = (hits: readonly SearchHit[], weight: number) =>
     hits.forEach((hit, rank) => {
       const entry = fused.get(key(hit));
-      const score = 1 / (60 + rank + 1);
+      const score = weight / (60 + rank + 1);
       if (entry) entry.score += score;
       else fused.set(key(hit), { hit, score });
     });
-  add(indexed);
-  add(visual);
+  add(indexed, 1);
+  add(visual, VISUAL_WEIGHT);
   return [...fused.values()]
     .sort((left, right) => right.score - left.score)
     .map((entry) => entry.hit);

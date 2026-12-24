@@ -110,6 +110,13 @@
   }
 }
 
+/* On the narrowest phones, one answer under another. */
+@container (max-width: 340px) {
+  .policies .policy > label {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Who does the work, compared side by side, and then task by task. */
 .model-option,
 .model-role {

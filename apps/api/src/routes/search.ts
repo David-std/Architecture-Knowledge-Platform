@@ -2,6 +2,7 @@ import {
   fuseVisual,
   visualChannelEnabled,
   visualHits,
+  withoutRepeats,
   type AsOfContext,
   asOfPathAuthorizer,
   fuseAsOf,
@@ -333,6 +334,21 @@ export function registerSearchRoutes(
         let assistedQueries: string[] = [];
         let passTruth: RetrievalTruthState | undefined;
         let candidates: readonly SearchHit[] | undefined;
+        // Visual pages (ADR 0008) exist for the current revision only. They are
+        // looked for while the text is, not after it.
+        const looking =
+          visualChannelEnabled() && !asOfContext && visualPageHits === undefined
+            ? visualHits(db, {
+                query: parsed.data.query,
+                spaceId: requestedSpace,
+                vaultIds,
+                authorize: pathAuthorizer,
+                ...(parsed.data.minimumTrust
+                  ? { minimumTrust: parsed.data.minimumTrust }
+                  : {}),
+                limit: parsed.data.limit,
+              }).catch(() => null)
+            : undefined;
         const indexedHits = await executeScopedKnowledgeRetrieval(
           db,
           scopedRequest,
@@ -386,27 +402,10 @@ export function registerSearchRoutes(
               asOfVectorOrder,
             )
           : [];
-        // Visual pages (ADR 0008) exist for the current revision only.
-        if (
-          visualChannelEnabled() &&
-          !asOfContext &&
-          visualPageHits === undefined
-        ) {
-          try {
-            visualPageHits = await visualHits(db, {
-              query: parsed.data.query,
-              spaceId: requestedSpace,
-              vaultIds,
-              authorize: pathAuthorizer,
-              ...(parsed.data.minimumTrust
-                ? { minimumTrust: parsed.data.minimumTrust }
-                : {}),
-              limit: parsed.data.limit,
-            });
-          } catch {
-            visualPageHits = [];
-            passWarnings.push("VISUAL_CHANNEL_UNAVAILABLE");
-          }
+        if (looking) {
+          const found = await looking;
+          if (!found) passWarnings.push("VISUAL_CHANNEL_UNAVAILABLE");
+          visualPageHits = found ?? [];
         }
         const visual = visualPageHits ?? [];
         const textHits = asOfContext
@@ -570,8 +569,11 @@ export function registerSearchRoutes(
       )
         retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
       if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
-      hits = screenedHits.slice(0, parsed.data.limit);
-      const exploratoryHits = screenedExploratory.slice(0, parsed.data.limit);
+      hits = withoutRepeats(screenedHits).slice(0, parsed.data.limit);
+      const exploratoryHits = withoutRepeats(screenedExploratory).slice(
+        0,
+        parsed.data.limit,
+      );
       const retrievalOutcome =
         hits.length > 0
           ? partitioned.retrievalOutcome
