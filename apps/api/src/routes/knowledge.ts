@@ -1,3 +1,4 @@
+import { wantedVault } from "../wanted-vault.js";
 import { documentBodyAt } from "@akp/retrieval-engine";
 import { knowledgeStoreOf } from "../managed-repository.js";
 import { createHash } from "node:crypto";
@@ -905,7 +906,13 @@ export function registerKnowledgeRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const sources = await listRecentSources(db, scope);
+      const vaultId = wantedVault(request.query);
+      if (vaultId === undefined)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
+      const sources = await listRecentSources(db, {
+        ...scope,
+        vaultIds: scope.vaultIds.filter((id) => !vaultId || id === vaultId),
+      });
       return { sources: sanitizeSourceRows(sources) };
     },
   );

@@ -226,24 +226,43 @@ export async function readReviewInSpaces(
   return found.rows[0] as ReviewRow | undefined;
 }
 
+/**
+ * Proposals, the latest first, without the text of what they change: a list
+ * of hundreds would carry whole documents. `contentStart` has its beginning,
+ * where a document says its title; one proposal alone has it whole.
+ */
 export async function listReviews(
   db: Postgres,
   status: string,
   spaceIds: readonly string[],
+  vaultId: string | null = null,
 ): Promise<ReviewRow[]> {
   const result = await db.pool.query(
     `
         select r.*, u.display_name author_name,
-               v.name vault_name, v.vault_key
+               v.name vault_name, v.vault_key,
+               case when jsonb_typeof(r.impact_manifest->'proposedChanges')='array'
+                    then jsonb_set(r.impact_manifest,'{proposedChanges}',
+                           coalesce((select jsonb_agg((change-'content')
+                                ||jsonb_strip_nulls(jsonb_build_object('contentStart',
+                                     left(change->>'content',1500))))
+                              from jsonb_array_elements(
+                                r.impact_manifest->'proposedChanges') change),
+                             '[]'::jsonb))
+                    else r.impact_manifest end brief_manifest
          from reviews r
          left join users u on u.id=r.author_id
          left join vaults v on v.id=r.vault_id and v.space_id=r.space_id
          where ($1='' or r.status=$1) and r.space_id=any($2::uuid[])
-         order by r.created_at desc limit 100
+           and ($3::uuid is null or r.vault_id=$3)
+         order by r.created_at desc limit 5000
         `,
-    [status, spaceIds],
+    [status, spaceIds, vaultId],
   );
-  return result.rows;
+  return (result.rows as Array<ReviewRow & { brief_manifest: unknown }>).map(
+    ({ brief_manifest, ...row }) =>
+      ({ ...row, impact_manifest: brief_manifest }) as ReviewRow,
+  );
 }
 
 export async function readSubmittableReview(

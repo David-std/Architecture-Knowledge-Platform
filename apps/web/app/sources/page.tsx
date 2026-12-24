@@ -3,7 +3,8 @@ import { PageImage } from "../components/page-image";
 import { FileMark } from "../components/file-mark";
 import Link from "next/link";
 import { Empty, PageHeader, Status, TechDetails } from "../components/ui";
-import { akp, akpOptional } from "../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { OfBase } from "../components/of-base";
 import { artifactFragments, formatBytes } from "../../lib/ingest";
 import { joinBrokenLines } from "../../lib/proposal-text";
 import { dateText, mediaLabel, sourceState } from "../../lib/knowledge-words";
@@ -42,22 +43,25 @@ const nameOf = (source: SourceRow) => source.title || t("Documento sin título")
 export default async function SourcesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ver?: string }>;
+  searchParams: Promise<{ ver?: string; bases?: string }>;
 }) {
-  const [{ ver }, { sources }, reviews, registry] = await Promise.all([
+  const [{ ver, bases: which }, registry] = await Promise.all([
     searchParams,
-    akp<{ sources: SourceRow[] }>("/v1/sources"),
-    akpOptional<{ reviews: ReviewRow[] }>("/v1/reviews"),
-    akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const all = which === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const only = inUse && !all ? `?vaultId=${inUse.id}` : "";
+  const [{ sources }, reviews] = await Promise.all([
+    akp<{ sources: SourceRow[] }>(`/v1/sources${only}`),
+    akpOptional<{ reviews: ReviewRow[] }>(`/v1/reviews${only}`),
   ]);
   const pendingReview = new Map(
     (reviews?.reviews ?? [])
       .filter((review) => review.status === "PENDING")
       .map((review) => [String(review.impact_manifest?.sourceId), review.id]),
   );
-  const bases = new Map(
-    (registry?.vaults ?? []).map((vault) => [vault.id, vault.name]),
-  );
+  const bases = new Map(registry.vaults.map((vault) => [vault.id, vault.name]));
   const groups = [
     {
       id: "sources-pending",
@@ -91,6 +95,7 @@ export default async function SourcesPage({
           </Link>
         }
       />
+      <OfBase name={inUse?.name} all={all} href="/sources" />
       {chosen ? (
         <div className="split">
           <div className="split-list">
@@ -110,9 +115,6 @@ export default async function SourcesPage({
                 </ul>
               </section>
             ))}
-            {sources.length >= 100 ? (
-              <p className="muted">{t("Se muestran las 100 más recientes.")}</p>
-            ) : null}
           </div>
           <Preview
             source={{ ...chosen, ...detail?.source }}

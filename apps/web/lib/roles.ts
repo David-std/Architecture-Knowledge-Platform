@@ -1,3 +1,4 @@
+import type { IconName } from "../app/components/icons";
 import { locale, localized, t } from "./i18n";
 /** Roles that can be given in a base, from least to most access. */
 export const VAULT_ROLES = [
@@ -94,3 +95,42 @@ export const briefAbilities = (permissions: readonly string[]) =>
 
 export const briefActions = (actions: readonly string[]) =>
   actions.includes("*") ? t("Todo") : brief(actions, SHORT_ACTIONS);
+
+/** What each role may do, for them to be compared at a glance. */
+export const ABILITIES: ReadonlyArray<{
+  icon: IconName;
+  label: string;
+  roles: ReadonlyArray<(typeof VAULT_ROLES)[number]>;
+}> = localized(() => [
+  { icon: "ask", label: t("Consultar"), roles: VAULT_ROLES },
+  {
+    icon: "add",
+    label: t("Añadir fuentes"),
+    roles: ["CONTRIBUTOR", "CURATOR", "ARCHITECT", "ADMIN"],
+  },
+  {
+    icon: "draft",
+    label: t("Proponer cambios"),
+    roles: ["CONTRIBUTOR", "CURATOR", "ARCHITECT", "ADMIN"],
+  },
+  {
+    icon: "quality",
+    label: t("Cuidar lo que ya hay"),
+    roles: ["CURATOR", "REVIEWER", "ARCHITECT", "ADMIN"],
+  },
+  {
+    icon: "review",
+    label: t("Decidir revisiones"),
+    roles: ["REVIEWER", "ARCHITECT", "ADMIN"],
+  },
+  {
+    icon: "evaluation",
+    label: t("Lanzar evaluaciones"),
+    roles: ["ARCHITECT", "ADMIN"],
+  },
+  {
+    icon: "settings",
+    label: t("Administrar personas y ajustes"),
+    roles: ["ADMIN"],
+  },
+]);

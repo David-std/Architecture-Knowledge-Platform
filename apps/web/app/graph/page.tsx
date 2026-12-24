@@ -17,7 +17,10 @@ export default async function GraphPage({
 }) {
   const params = await searchParams;
   const registry = await akpVaults<VaultOption>();
-  const selection = selectVault(registry.vaults ?? [], params.vaultId);
+  const selection = selectVault(
+    registry.vaults ?? [],
+    params.vaultId ?? registry.chosen,
+  );
   const selected = selection.vault;
   const asOf = params.asOf?.trim() ?? "";
   const invalidDate = Boolean(asOf) && Number.isNaN(Date.parse(asOf));
@@ -125,7 +128,7 @@ export default async function GraphPage({
                     <Link
                       className="button"
                       href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}
-                      aria-label={t`Ver las relaciones de ${vault.name}`}
+                      aria-label={t`Ver relaciones: ${vault.name}`}
                     >
                       {t("Ver relaciones")}
                     </Link>

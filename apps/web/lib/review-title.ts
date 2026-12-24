@@ -45,7 +45,9 @@ export function describeReview(review: ReviewLike): ReviewDescription {
   ).map(record);
   const paths = changes.flatMap((change) => text(change.path) ?? []);
   const summary = text(impact.summary);
-  const documentTitle = frontmatterTitle(changes[0]?.content);
+  const documentTitle = frontmatterTitle(
+    changes[0]?.content ?? changes[0]?.contentStart,
+  );
   const fromSource = Boolean(impact.sourceId);
   const more =
     changes.length > 1 ? t` y ${changes.length - 1} documento(s) más` : "";

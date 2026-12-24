@@ -1,3 +1,4 @@
+import { wantedVault } from "../wanted-vault.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { realpath, stat } from "node:fs/promises";
@@ -497,7 +498,10 @@ export function registerIngestRoutes(
   app.get(
     "/v1/ingest",
     { preHandler: requirePermission("source:read") },
-    async (request) => {
+    async (request, reply) => {
+      const vaultId = wantedVault(request.query);
+      if (vaultId === undefined)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
       const scope = await authorizedOperationalVaults(
         db,
         actorOf(request),
@@ -505,7 +509,7 @@ export function registerIngestRoutes(
       );
       const jobs = await listIngestJobs(db, {
         spaceIds: scope.spaces,
-        vaultIds: scope.vaultIds,
+        vaultIds: scope.vaultIds.filter((id) => !vaultId || id === vaultId),
       });
       return { jobs: sanitizeOperationalPayload(jobs) };
     },

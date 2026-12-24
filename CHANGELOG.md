@@ -7,6 +7,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - The cover of a base can be changed: twelve rooms to choose from or a picture of one's own (`PUT /v1/vaults/{id}/cover`). Pictures are drawn again before they are kept, without where they were taken.
 - "Mi cuenta": a person changes their name and password and sees and closes their sessions. A wrong current password counts towards the sign-in lock.
 - Administrators change the name of a space, and the name of a base and who sees it (`PATCH /v1/spaces/{id}`, `PATCH /v1/vaults/{id}`).
+- The base in use is chosen in the side menu and every page starts from it. Lists of sources, proposals and processing are of that base, whole instead of the latest 100 of all (`vaultId` in `/v1/sources`, `/v1/reviews` and `/v1/ingest`). The list of proposals carries the beginning of each document (`contentStart`) and not its text.
 - Questions are kept from the moment they are asked (`/v1/questions`, `akp question list`, `akp_list_questions`): the answer is finished although whoever asked leaves or is cut, and asking again with the same `questionId` costs nothing. An agent also finds the ones of its person.
 - Reading a source again brings the relations a model finds, also when its text has not changed.
 - A local writer has four minutes, which include loading the model, instead of 18 seconds.

@@ -3403,7 +3403,14 @@ paths:
       x-akp-command: source list
       x-akp-command-summary: "The sources of your bases"
       x-akp-permission: source:read
+      parameters:
+        - name: vaultId
+          in: query
+          required: false
+          description: "Only of this base"
+          schema: { type: string, format: uuid }
       responses:
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3547,7 +3554,14 @@ paths:
       x-akp-command: source jobs
       x-akp-command-summary: "What is being processed and what came of it"
       x-akp-permission: source:read
+      parameters:
+        - name: vaultId
+          in: query
+          required: false
+          description: "Only of this base"
+          schema: { type: string, format: uuid }
       responses:
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -4434,7 +4448,13 @@ paths:
         - in: query
           name: status
           schema: { type: string }
+        - name: vaultId
+          in: query
+          required: false
+          description: "Only of this base"
+          schema: { type: string, format: uuid }
       responses:
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }

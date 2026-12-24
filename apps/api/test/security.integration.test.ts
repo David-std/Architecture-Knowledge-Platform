@@ -1481,6 +1481,27 @@ describe("API security boundaries", () => {
       expect(JSON.stringify(listedSource)).not.toContain(sourcePath);
       expect(JSON.stringify(listedSource)).not.toContain(objectKey);
 
+      // Every list may be asked for one base only.
+      for (const list of ["sources", "ingest", "reviews"]) {
+        const ask = (vaultId: string) =>
+          app.inject({
+            method: "GET",
+            url: `/v1/${list}?vaultId=${vaultId}`,
+            headers,
+          });
+        expect((await ask("not-an-id")).statusCode).toBe(400);
+        const elsewhere = await ask(secondVaultId);
+        expect(elsewhere.statusCode).toBe(200);
+        expect(elsewhere.body).not.toContain(sourceId);
+        expect(elsewhere.body).not.toContain(jobId);
+      }
+      const ofBase = await app.inject({
+        method: "GET",
+        url: `/v1/sources?vaultId=${defaultVaultId}`,
+        headers,
+      });
+      expect(ofBase.body).toContain(sourceId);
+
       const source = await app.inject({
         method: "GET",
         url: `/v1/sources/${sourceId}`,

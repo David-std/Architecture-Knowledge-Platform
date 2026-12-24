@@ -135,7 +135,7 @@ export async function listIngestJobEvents(
   return events.rows;
 }
 
-/** The latest 100 ingest jobs of the given spaces and vaults. */
+/** The latest ingest jobs of the given spaces and vaults. */
 export async function listIngestJobs(
   db: Postgres,
   input: { spaceIds: readonly string[]; vaultIds: readonly string[] },
@@ -145,7 +145,7 @@ export async function listIngestJobs(
         select id, state, attempts, max_attempts, created_at, updated_at
           from ingest_jobs
          where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-         order by created_at desc limit 100
+         order by created_at desc limit 5000
         `,
     [input.spaceIds, input.vaultIds],
   );

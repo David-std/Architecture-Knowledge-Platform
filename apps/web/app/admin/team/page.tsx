@@ -8,9 +8,10 @@ import { InviteForm } from "./invite-form";
 import { localized, t } from "../../../lib/i18n";
 import { Field } from "../../components/field";
 import { randomUUID } from "node:crypto";
+import { Icon } from "../../components/icons";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { akp, akpOptional } from "../../../lib/api";
+import { akp, akpOptional, chosenBase } from "../../../lib/api";
 import { agentsByOwner } from "../../../lib/agent-owners";
 import {
   codeLabel,
@@ -20,6 +21,7 @@ import {
   roleLabel,
 } from "../../../lib/labels";
 import {
+  ABILITIES,
   ROLE_EFFECT,
   VAULT_ROLES,
   abilities,
@@ -268,8 +270,9 @@ export default async function TeamAdminPage({
     );
   }
 
+  const inUse = query.vaultId ?? (await chosenBase());
   const selected =
-    team.vaults.find((vault) => vault.id === query.vaultId) ?? team.vaults[0];
+    team.vaults.find((vault) => vault.id === inUse) ?? team.vaults[0];
   const [{ actor }, home, federation, invited, mine] = await Promise.all([
     akp<{ actor: { id: string } | null }>("/v1/auth/session"),
     selected ? akpOptional<WorkspaceHome>("/v1/operator/workspace-home") : null,
@@ -965,14 +968,31 @@ export default async function TeamAdminPage({
 
       <footer className="page-reference">
         <Drawer label={t("Qué permite cada rol")}>
-          <dl className="facts">
+          <ul className="roles">
             {VAULT_ROLES.map((role) => (
-              <div key={role} style={{ display: "contents" }}>
-                <dt>{roleLabel(role)}</dt>
-                <dd>{ROLE_EFFECT[role]}</dd>
-              </div>
+              <li key={role}>
+                <h3>{roleLabel(role)}</h3>
+                <p>{ROLE_EFFECT[role]}</p>
+                <ul aria-label={t`Lo que puede hacer: ${roleLabel(role)}`}>
+                  {ABILITIES.map(({ icon, label, roles }) => {
+                    const can = roles.includes(role);
+                    return (
+                      <li
+                        key={icon}
+                        className={can ? "is-allowed" : undefined}
+                        data-tip={label}
+                      >
+                        <Icon name={icon} size={16} />
+                        <span className="visually-hidden">
+                          {can ? label : t`No: ${label}`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
             ))}
-          </dl>
+          </ul>
         </Drawer>
         <Drawer label={t("Rol de cada persona en sus espacios")}>
           <table className="stack-table">

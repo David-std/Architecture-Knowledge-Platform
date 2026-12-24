@@ -8,7 +8,8 @@ import {
   Status,
   type Tone,
 } from "../components/ui";
-import { akp } from "../../lib/api";
+import { akp, akpVaults } from "../../lib/api";
+import { OfBase } from "../components/of-base";
 import { codeLabel, dateTimeLabel, timeAgo } from "../../lib/labels";
 import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
 import { describeReview } from "../../lib/review-title";
@@ -198,12 +199,17 @@ function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ grupo?: string }>;
+  searchParams: Promise<{ grupo?: string; bases?: string }>;
 }) {
-  const [{ grupo }, { reviews }] = await Promise.all([
+  const [{ grupo, bases }, registry] = await Promise.all([
     searchParams,
-    akp<{ reviews: ReviewRow[] }>("/v1/reviews"),
+    akpVaults<{ id: string; name: string }>(),
   ]);
+  const everyBase = bases === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const { reviews } = await akp<{ reviews: ReviewRow[] }>(
+    `/v1/reviews${inUse && !everyBase ? `?vaultId=${inUse.id}` : ""}`,
+  );
   const only = REVIEW_GROUPS.find((group) => group.id === grupo)?.id;
   const groups = REVIEW_GROUPS.filter((group) => !only || group.id === only)
     .map(({ id, label }) => ({
@@ -265,6 +271,11 @@ export default async function ReviewsPage({
             </Link>
           </>
         }
+      />
+      <OfBase
+        name={inUse?.name}
+        all={everyBase}
+        href={only ? `/reviews?grupo=${only}` : "/reviews"}
       />
       {groups.map((group) => {
         const shown = only

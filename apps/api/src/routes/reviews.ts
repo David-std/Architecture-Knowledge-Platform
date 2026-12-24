@@ -1,3 +1,4 @@
+import { wantedVault } from "../wanted-vault.js";
 import {
   knowledgeStoreOf,
   managedRepositoryPath,
@@ -880,15 +881,19 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
   app.get(
     "/v1/reviews",
     { preHandler: requirePermission("knowledge:read") },
-    async (request) => {
+    async (request, reply) => {
       const actor = actorOf(request);
       const status = String(
         (request.query as Record<string, unknown>).status ?? "",
       );
+      const vaultId = wantedVault(request.query);
+      if (vaultId === undefined)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
       const result = await listReviews(
         db,
         status,
         spaceIdsForPermission(actor, "knowledge:read"),
+        vaultId,
       );
       const visibleReviews = await Promise.all(
         result.map(async (review) =>

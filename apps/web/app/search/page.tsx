@@ -369,7 +369,10 @@ export default async function SearchPage({
   const requestedReasoningMode =
     params.reasoningMode === "PLAN" ? "PLAN" : "DIRECT";
   const registry = await akpVaults<VaultOption>();
-  const selection = selectVault(registry.vaults ?? [], params.vaultId);
+  const selection = selectVault(
+    registry.vaults ?? [],
+    params.vaultId ?? registry.chosen,
+  );
   const selected = selection.vault;
   const commonRequest =
     query && selected

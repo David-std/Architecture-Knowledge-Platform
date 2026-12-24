@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { akpOptional } from "../../../lib/api";
+import { akpOptional, akpVaults } from "../../../lib/api";
+import type { Organization } from "../../../lib/organizations";
 import { reviewGroup } from "../../../lib/review-groups";
 import { describeReview } from "../../../lib/review-title";
 
@@ -72,11 +73,20 @@ export async function GET(request: Request) {
       { activity: await lastDay() },
       { headers: { "cache-control": "no-store" } },
     );
-  const [me, all, home, registry, team] = await Promise.all([
+  const { vaults, chosen } = await akpVaults<{
+    id: string;
+    name: string;
+    space_id: string;
+  }>();
+  const [me, all, home, mine, team] = await Promise.all([
     akpOptional<OperatorMe>("/v1/operator/me"),
-    akpOptional<{ reviews: Review[] }>("/v1/reviews"),
+    // Of the base in use, as the page they open.
+    akpOptional<{ reviews: Review[] }>(
+      `/v1/reviews${chosen ? `?vaultId=${chosen}` : ""}`,
+    ),
     akpOptional<Home>("/v1/operator/workspace-home"),
-    akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
+    akpOptional<{ organizations: Organization[] }>("/v1/organizations"),
+    // Only an administrator may read who has access.
     akpOptional<Team>("/v1/operator/team"),
   ]);
   const reviews = all?.reviews ?? [];
@@ -88,22 +98,23 @@ export async function GET(request: Request) {
   const about = next ? describeReview(next) : null;
   const sourceId = next?.impact_manifest?.sourceId;
   const session = home?.activeSessions[0];
-  const bases = await Promise.all(
-    (registry?.vaults ?? []).slice(0, 5).map(async ({ id, name }) => ({
-      id,
-      name,
-      // Only an administrator may read who has access.
-      people: (team?.vaultMemberships ?? [])
-        .filter((member) => member.vault_id === id && member.enabled)
-        .map((member) => member.display_name),
-      documents:
-        (
-          await akpOptional<{ total?: number }>(
-            `/v1/vaults/${encodeURIComponent(id)}/documents?limit=1`,
-          )
-        )?.total ?? null,
-    })),
+  const organizationOf = new Map(
+    (mine?.organizations ?? []).flatMap(({ name, spaces }) =>
+      spaces.map(({ id }) => [id, name] as const),
+    ),
   );
+  const bases = vaults.map(({ id, name, space_id }) => ({
+    id,
+    name,
+    organization: organizationOf.get(space_id) ?? null,
+    people: [
+      ...new Set(
+        (team?.vaultMemberships ?? [])
+          .filter((member) => member.vault_id === id && member.enabled)
+          .map((member) => member.display_name),
+      ),
+    ],
+  }));
   return NextResponse.json(
     {
       account: me?.actor

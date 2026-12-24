@@ -80,7 +80,7 @@
 .side-cover:hover {
   color: var(--text);
 }
-.side-cover img {
+.side-cover :is(img, .side-cover-picture) {
   grid-column: 1 / -1;
   width: calc(100% + 4px);
   height: 96px;
@@ -91,33 +91,43 @@
 }
 .side-cover-text {
   display: grid;
+  min-width: 0;
   padding-left: 6px;
   line-height: 1.35;
 }
 .side-cover-text strong {
   font-size: var(--type-row);
   font-weight: 550;
-  overflow-wrap: anywhere;
+}
+.side-cover-text > *,
+.side-bases li > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .side-cover-text small {
   color: var(--text-muted);
   font-size: var(--type-least);
 }
+.side-cover-picture {
+  display: block;
+  background: var(--fill);
+}
 .side-members {
   display: flex;
-  padding-right: 4px;
+  padding-left: 6px;
 }
 .side-members > span:not(.visually-hidden) {
   display: grid;
   place-items: center;
-  width: 27px;
-  height: 27px;
-  margin-left: -7px;
+  width: 25px;
+  height: 25px;
+  margin-left: -8px;
   border: 2px solid var(--panel);
   border-radius: 50%;
   background: #7a4a2c;
   color: #ffffff;
-  font-size: var(--type-least);
+  font-size: 0.6875rem;
   font-weight: 650;
 }
 .side-members > span:nth-child(3) {
@@ -125,6 +135,87 @@
 }
 .side-members > span:nth-child(4) {
   background: #8a3a22;
+}
+.side-base {
+  position: relative;
+}
+/* The arrows go last, after whoever is in the base. */
+.side-base > .side-cover {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.side-base > .side-cover {
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.side-base > .side-cover > svg {
+  margin-right: 6px;
+  color: var(--text-muted);
+}
+.side-base > .side-cover:is(:hover, [aria-expanded="true"]) > svg {
+  color: var(--text);
+}
+.side-bases {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-hover);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.side-bases > input {
+  width: 100%;
+  min-height: 38px;
+}
+.side-bases > div {
+  max-height: min(46vh, 380px);
+  overflow-y: auto;
+}
+.side-bases h3 {
+  margin: 6px 10px 2px;
+  color: var(--text-muted);
+  font-size: var(--type-least);
+  font-weight: 500;
+}
+.side-bases ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.side-bases li > button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.side-bases li > button:is(:hover, :focus-visible) {
+  background: var(--bg-subtle);
+}
+.side-bases li > button[aria-current] {
+  font-weight: 550;
+}
+.side-bases > a {
+  padding: 9px 10px 5px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--type-small);
 }
 .side-day {
   display: grid;
@@ -589,10 +680,11 @@
 
 /* On a low window the cover steps aside before the destinations do. */
 @media (max-height: 940px) {
-  .side-cover {
-    grid-template-columns: 52px minmax(0, 1fr) auto;
+  .side-cover,
+  .side-base > .side-cover {
+    grid-template-columns: 52px minmax(0, 1fr) auto auto;
   }
-  .side-cover img {
+  .side-cover :is(img, .side-cover-picture) {
     grid-column: auto;
     width: 52px;
     height: 44px;

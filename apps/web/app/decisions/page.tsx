@@ -12,7 +12,7 @@ import { Scene } from "../components/artwork-cover";
 import { Icon } from "../components/icons";
 import Link from "next/link";
 import { Empty, PageHeader, Status } from "../components/ui";
-import { akp } from "../../lib/api";
+import { akp, akpVaults } from "../../lib/api";
 import { codeLabel, relativeTime } from "../../lib/labels";
 import { principalNamer } from "../../lib/people";
 import { providersLabel } from "../../lib/team-policies";
@@ -94,11 +94,44 @@ export default async function DecisionsPage({
   }>;
 }) {
   const query = await searchParams;
-  const sessionsResponse = await akp<{ sessions: Session[] }>("/v1/sessions");
+  const [sessionsResponse, { vaults, chosen }] = await Promise.all([
+    akp<{ sessions: Session[] }>("/v1/sessions"),
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const baseName = (id: string) =>
+    vaults.find((vault) => vault.id === id)?.name ?? "";
+  // A decision takes its evidence from the base of its session.
+  const ofBase = sessionsResponse.sessions.filter(
+    ({ vaultId }) => !chosen || vaultId === chosen,
+  );
   const selected =
     sessionsResponse.sessions.find(
       (session) => session.id === query.sessionId,
-    ) ?? sessionsResponse.sessions[0];
+    ) ?? ofBase[0];
+  if (!selected && sessionsResponse.sessions.length)
+    return (
+      <main>
+        <PageHeader title={t("Decisiones de arquitectura")} />
+        <Empty>
+          {t`En ${baseName(chosen!)} no hay ninguna sesión de trabajo, y una decisión se toma dentro de una. Elige otra base arriba, o abre una de estas sesiones.`}
+        </Empty>
+        <ul className="rows">
+          {sessionsResponse.sessions.slice(0, 20).map((session) => (
+            <li key={session.id} className="row">
+              <div className="row-main">
+                <Link href={`/decisions?sessionId=${session.id}`}>
+                  {session.purpose}
+                </Link>
+                <p className="row-meta">
+                  <span>{baseName(session.vaultId)}</span>
+                  <span>{sessionState(session.workStatus).label}</span>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </main>
+    );
 
   if (!selected) {
     return (
@@ -201,6 +234,7 @@ export default async function DecisionsPage({
             <h3 id="decision-session">{t("Sesión de trabajo")}</h3>
             <div className="decision-session">
               <Link href={`/sessions/${selected.id}`}>{selected.purpose}</Link>
+              <span className="muted">{baseName(selected.vaultId)}</span>
               <Status tone={work.tone}>{work.label}</Status>
               {sessionsResponse.sessions.length > 1 ? (
                 <details>
@@ -220,6 +254,7 @@ export default async function DecisionsPage({
                         >
                           {session.purpose}
                           <span className="pick-meta">
+                            {baseName(session.vaultId)},{" "}
                             {sessionState(session.workStatus).label}
                           </span>
                         </Link>

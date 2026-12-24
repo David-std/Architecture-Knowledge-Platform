@@ -1412,3 +1412,47 @@ pre.is-wrapped {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Roles side by side: what each one is for, and lit what it may do. */
+.roles {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roles > li {
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.roles :is(h3, p) {
+  margin: 0;
+}
+.roles p {
+  color: var(--text-secondary);
+}
+.roles ul {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.roles ul > li {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--border-hover);
+  border-radius: 9px;
+  color: var(--border-strong);
+}
+.roles ul > li.is-allowed {
+  border: 1px solid transparent;
+  background: var(--accent-light);
+  color: var(--accent);
+}

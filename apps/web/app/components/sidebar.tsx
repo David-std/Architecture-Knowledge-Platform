@@ -1,7 +1,8 @@
 "use client";
 import { localized, t } from "../../lib/i18n";
 
-import { artworkUrl, lightAt } from "../../lib/artwork";
+import { BASE_CHANGED } from "../../lib/chosen-base";
+import { BaseMenu, type MenuBase } from "./base-menu";
 import { Brand } from "./brand";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -19,12 +20,7 @@ import { Status } from "./ui";
 type NavData = {
   account: Account | null;
   reviews: Record<ReviewGroup, number>;
-  bases: Array<{
-    id: string;
-    name: string;
-    documents: number | null;
-    people: string[];
-  }>;
+  bases: MenuBase[];
   nextReview: {
     id: string;
     title: string;
@@ -65,49 +61,14 @@ export function useNavData(pathname: string): NavData | null {
         .catch(() => undefined);
     void load();
     window.addEventListener("focus", load);
+    window.addEventListener(BASE_CHANGED, load);
     return () => {
       active = false;
       window.removeEventListener("focus", load);
+      window.removeEventListener(BASE_CHANGED, load);
     };
   }, [pathname]);
   return data;
-}
-
-/** The base the person is in, or their first one, with who shares it. */
-function BaseCover({ pathname, data }: { pathname: string; data: NavData }) {
-  const base =
-    data.bases.find((item) => pathname.endsWith(item.id)) ?? data.bases[0];
-  if (!base) return null;
-  return (
-    <Link className="side-cover" href={`/knowledge-bases/${base.id}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- same-origin illustration the operator can replace */}
-      <img src={artworkUrl(lightAt(new Date().getHours()))} alt="" />
-      <span className="side-cover-text">
-        <strong>{base.name}</strong>
-        <small>
-          {base.documents === null
-            ? t("Base de conocimiento")
-            : `${base.documents} ${base.documents === 1 ? t("documento") : t("documentos")}`}
-        </small>
-      </span>
-      {base.people.length ? (
-        <span className="side-members">
-          <span className="visually-hidden">
-            {t("Con acceso: ")}
-            {base.people.join(", ")}
-          </span>
-          {base.people.slice(0, 3).map((name, index) => (
-            <span key={index} aria-hidden="true" data-tip={name}>
-              {name.slice(0, 1).toUpperCase()}
-            </span>
-          ))}
-          {base.people.length > 3 ? (
-            <span aria-hidden="true">+{base.people.length - 3}</span>
-          ) : null}
-        </span>
-      ) : null}
-    </Link>
-  );
 }
 
 /** A personal option with the steps it changes, on and off. */
@@ -271,15 +232,6 @@ function childrenOf(link: SectionLink, data: NavData | null): Child[] {
         href: `/reviews?grupo=${id}`,
         label,
         count: data.reviews[id],
-      })),
-    ];
-  if (link.href === "/knowledge-bases" && data?.bases.length)
-    return [
-      all,
-      ...data.bases.map(({ id, name, documents }) => ({
-        href: `/knowledge-bases/${id}`,
-        label: name,
-        count: documents,
       })),
     ];
   if (link === SESSIONS)
@@ -479,7 +431,18 @@ export function Sidebar({
         </Link>
       </div>
 
-      {!admin && data ? <BaseCover pathname={pathname} data={data} /> : null}
+      {data ? (
+        <BaseMenu bases={data.bases} />
+      ) : (
+        // Its room is kept, or the menu would jump when it arrives.
+        <div className="side-cover is-coming" aria-hidden="true">
+          <span className="side-cover-picture" />
+          <span className="side-cover-text">
+            <small>&nbsp;</small>
+            <strong>&nbsp;</strong>
+          </span>
+        </div>
+      )}
 
       <Link
         className="side-search"

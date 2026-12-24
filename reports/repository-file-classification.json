@@ -582,6 +582,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/wanted-vault.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/web-sign-in-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2137,6 +2142,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/base-menu.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/base-select.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2213,6 +2223,11 @@
     },
     {
       "path": "apps/web/app/components/mark.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/of-base.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2848,6 +2863,16 @@
     },
     {
       "path": "apps/web/lib/calendar.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/chosen-base.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/chosen-base.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

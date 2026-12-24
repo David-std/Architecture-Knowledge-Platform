@@ -439,7 +439,7 @@ export async function readGraphSummary(
   };
 }
 
-/** The latest 100 sources of the authorized vaults. */
+/** The latest sources of the authorized vaults. */
 export async function listRecentSources(
   db: Postgres,
   scope: KnowledgeReadScope,
@@ -448,7 +448,7 @@ export async function listRecentSources(
     `
         select id,space_id,vault_id,title,media_type,sha256,byte_size,status,metadata,created_at
           from sources where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-         order by created_at desc limit 100
+         order by created_at desc limit 5000
         `,
     [scope.spaces, scope.vaultIds],
   );

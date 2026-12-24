@@ -1766,3 +1766,8 @@ button.drawer-open.drawer-open {
   justify-self: start;
   margin-top: 8px;
 }
+.of-base {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}

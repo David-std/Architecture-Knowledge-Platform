@@ -74,7 +74,8 @@ export function Drawer({
               <Icon name="close" />
             </button>
           </header>
-          <div className="drawer-body">
+          {/* Focusable, for the keyboard to scroll what does not fit. */}
+          <div className="drawer-body" tabIndex={0}>
             <InsideDrawer.Provider value={true}>
               {children}
             </InsideDrawer.Provider>

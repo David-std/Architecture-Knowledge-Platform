@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { CHOSEN_BASE, chosenFirst } from "./chosen-base";
 
 const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
 
@@ -94,9 +95,25 @@ export async function akpPage<T = Record<string, unknown>>(
 }
 
 /**
- * The bases the person can read. Someone in a new organization has none yet:
+ * The bases the person can read, the one they are working in first: pages
+ * that need one start from it. Someone in a new organization has none yet:
  * the API refuses the list, and here that is an empty one.
  */
-export async function akpVaults<T>(): Promise<{ vaults: T[] }> {
-  return (await akpOptional<{ vaults: T[] }>("/v1/vaults")) ?? { vaults: [] };
+export async function akpVaults<T extends { id: string }>(): Promise<{
+  vaults: T[];
+  /** The one in use; absent when nobody chose or it is no longer theirs. */
+  chosen?: string;
+}> {
+  const found = await akpOptional<{ vaults: T[] }>("/v1/vaults");
+  const wanted = await chosenBase();
+  const vaults = chosenFirst(found?.vaults ?? [], wanted);
+  return {
+    vaults,
+    ...(wanted && vaults[0]?.id === wanted ? { chosen: wanted } : {}),
+  };
+}
+
+/** The base in use, as this browser remembers it. */
+export async function chosenBase(): Promise<string | undefined> {
+  return (await cookies()).get(CHOSEN_BASE)?.value;
 }

@@ -3,7 +3,8 @@ import { Flow, type FlowStep } from "../components/flow";
 import type { IconName } from "../components/icons";
 import Link from "next/link";
 import { Empty, PageHeader, Section, Status } from "../components/ui";
-import { akp, akpOptional } from "../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { OfBase } from "../components/of-base";
 import { jobState, waitsForPerson } from "../../lib/job-state";
 import {
   isFinished,
@@ -81,12 +82,17 @@ const DETAILED = 40;
 export default async function JobsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ grupo?: string }>;
+  searchParams: Promise<{ grupo?: string; bases?: string }>;
 }) {
-  const [{ grupo }, { jobs }] = await Promise.all([
+  const [{ grupo, bases }, registry] = await Promise.all([
     searchParams,
-    akp<{ jobs: JobRow[] }>("/v1/ingest"),
+    akpVaults<{ id: string; name: string }>(),
   ]);
+  const everyBase = bases === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const { jobs } = await akp<{ jobs: JobRow[] }>(
+    `/v1/ingest${inUse && !everyBase ? `?vaultId=${inUse.id}` : ""}`,
+  );
   const all = [
     {
       id: "problema",
@@ -153,6 +159,11 @@ export default async function JobsPage({
             </Link>
           </>
         }
+      />
+      <OfBase
+        name={inUse?.name}
+        all={everyBase}
+        href={only ? `/jobs?grupo=${only}` : "/jobs"}
       />
       {jobs.length ? (
         <>

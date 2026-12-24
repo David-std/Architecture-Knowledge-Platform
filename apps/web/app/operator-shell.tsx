@@ -4,7 +4,8 @@ import { t } from "../lib/i18n";
 import { Brand } from "./components/brand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { BaseMemory } from "./components/base-menu";
 import { parentForPath } from "../lib/navigation";
 import { Icon } from "./components/icons";
 import { takeRememberedPage } from "../lib/return-to";
@@ -55,6 +56,9 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="shell">
+      <Suspense>
+        <BaseMemory />
+      </Suspense>
       <a className="skip-link" href="#main-content">
         {t("Saltar al contenido principal")}
       </a>

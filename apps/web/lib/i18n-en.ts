@@ -5,6 +5,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   ", alojado en": ", hosted at",
   ", anotado el": ", recorded on",
   ", avisos automáticos": ", automatic notices",
+  ", cambiar de base": ", change base",
   ", con": ", with",
   ", con el modelo": ", with the model",
   ", confianza": ", trust",
@@ -257,6 +258,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Administrar: "Administer",
   "Administrar {0}": "Administer {0}",
   "administrar personas y ajustes": "administer people and settings",
+  "Administrar personas y ajustes": "Manage people and settings",
   "Adoptó un perfil": "Adopted a profile",
   "ADVERTENCIA: cualquier cliente con ese token actúa con toda la autoridad de la persona, y una instrucción plantada en un documento puede dirigirlo. Es preferible dar a cada agente su propia identidad.":
     "WARNING: any client with that token acts with the person's full authority, and an instruction planted in a document can direct it. It is better to give each agent its own identity.",
@@ -564,6 +566,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Buscar también por el grafo de entidades":
     "Also search through the entity graph",
   "Buscar un archivo o una función": "Search for a file or a function",
+  "Buscar una base": "Search a base",
   Búsqueda: "Search",
   "Búsqueda por base": "Search by base",
   "búsqueda por palabras": "search by words",
@@ -893,6 +896,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Consultado en": "Asked in",
   "Consultando…": "Asking…",
   consultar: "consult",
+  Consultar: "Look things up",
   Consultas: "Consultations",
   "Consultas ({0})": "Consultations ({0})",
   "consultas respondidas": "consultations answered",
@@ -1014,6 +1018,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Cuenta y salida": "Account and sign-out",
   "cuida lo que hay": "looks after what is there",
   "cuidar lo que ya hay": "look after what is already there",
+  "Cuidar lo que ya hay": "Look after what is there",
   "Cumple el contrato": "Fulfils the contract",
   Cumplido: "Met",
   Curación: "Curation",
@@ -1031,6 +1036,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   De: "From",
   "de {0}": "of {0}",
   "De {0} a {1}.": "From {0} to {1}.",
+  "De {0}.": "Of {0}.",
   "De 0 a 2. Evita que un documento muy largo gane solo por tener más fragmentos; 0 la desactiva.":
     "From 0 to 2. It stops a very long document from winning just by having more pieces; 0 switches it off.",
   "De 1 a {0}. Cada uno suma tiempo, mucho más en un servidor sin tarjeta gráfica.":
@@ -1050,6 +1056,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "De dónde salen las que se ven:": "Where the visible ones come from:",
   "De mis agentes": "My agents'",
   "De quién": "Whose",
+  "De todas las bases.": "Of every base.",
   "Debe salir": "Should come out",
   Decide: "Decides",
   "decide revisiones": "decides reviews",
@@ -1062,6 +1069,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Decidió sobre una fuente señalada": "Decided on a flagged source",
   "Decidir antes de": "Decide before",
   "decidir revisiones": "decide reviews",
+  "Decidir revisiones": "Decide reviews",
   "Decidir revisiones (si la política lo permite)":
     "Decide reviews (if policy allows it)",
   Decisión: "Decision",
@@ -1465,6 +1473,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "In “Ask” they also reach the model that writes, which only answers if it can cite them. Agents receive them marked as exploratory, not as a checked answer.",
   "En «Resource owner» elige tu cuenta o tu organización, y en «Repository access», los repositorios.":
     "In “Resource owner” choose your account or your organization, and in “Repository access”, the repositories.",
+  "En {0} no hay ninguna sesión de trabajo, y una decisión se toma dentro de una. Elige otra base arriba, o abre una de estas sesiones.":
+    "There is no work session in {0}, and a decision is made inside one. Choose another base above, or open one of these sessions.",
   "en activo": "active",
   "En caracteres, de 4000 a 48000, repartidos entre ellos.":
     "In characters, from 4000 to 48000, shared among them.",
@@ -2150,6 +2160,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "La usan:": "Used by:",
   "la versión {0}": "version {0}",
   "lanzar evaluaciones": "run evaluations",
+  "Lanzar evaluaciones": "Run evaluations",
   "Lanzó los controles de calidad": "Started the quality checks",
   "Lanzó una evaluación": "Started an evaluation",
   "Lanzó una evaluación comparativa": "Started a comparative evaluation",
@@ -2296,6 +2307,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Whatever their role in the space allows",
   "Lo que propone choca con conocimiento que ya existe.":
     "What it proposes clashes with knowledge that already exists.",
+  "Lo que puede hacer: {0}": "What it may do: {0}",
   "Lo que reúne: los apuntes de un curso, las decisiones de un proyecto…":
     "What it brings together: the notes of a course, the decisions of a project…",
   "Lo que sabe tu equipo, con su origen a la vista.":
@@ -2726,6 +2738,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "You do not have to do anything yet: AKP will retry on its own. If it stays the same, check that {0} responds.",
   "No visible para tu cuenta": "Not visible to your account",
   "No visible para tu cuenta.": "Not visible to your account.",
+  "No: {0}": "Not: {0}",
   "No: solo decide qué se admite": "No: it only decides what is admitted",
   "nodo con fallo": "node with a failure",
   "nodos con fallo": "nodes with a failure",
@@ -3505,7 +3518,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Se leyó el contenido": "The content was read",
   "Se muestran {0} de {1} filas.": "{0} of {1} rows are shown.",
   "Se muestran 6 de": "Showing 6 of",
-  "Se muestran las 100 más recientes.": "The 100 most recent are shown.",
   "Se muestran las primeras 4 tablas y 10 filas de cada una. El resto está en los datos completos de la lectura.":
     "The first 4 tables and 10 rows of each are shown. The rest is in the full data of the reading.",
   "Se muestran los": "Showing the",
@@ -4203,7 +4215,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver las conexiones": "See the connections",
   "Ver las otras {0} pendientes": "See the other {0} pending",
   "Ver las políticas del equipo": "See the team policies",
-  "Ver las relaciones de {0}": "See the relations of {0}",
   "Ver las revisiones": "See the reviews",
   "Ver los {0}": "See all {0}",
   "Ver los {0} documentos de la base": "See the {0} documents of the base",
@@ -4224,6 +4235,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver qué afecta": "See what it affects",
   "Ver qué pasó": "See what happened",
   "Ver relaciones": "See relations",
+  "Ver relaciones: {0}": "See relations: {0}",
   "Ver salud": "See health",
   "Ver solo {0}": "See only {0}",
   "Ver solo las relacionadas": "Show only the related ones",
@@ -4233,6 +4245,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver todas": "See all",
   "Ver todas con detalle": "See all in detail",
   "Ver todas con detalle: {0}": "See all in detail: {0}",
+  "Ver todas las bases": "See all bases",
   "Ver todo": "See all",
   "Ver todo el repositorio": "See the whole repository",
   "Ver todos": "See all",

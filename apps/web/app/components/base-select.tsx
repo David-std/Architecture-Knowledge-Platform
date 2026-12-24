@@ -35,7 +35,7 @@ export function BaseSelect({
         router.push(`${page}?${query}`, { scroll: false });
       }}
     >
-      <option value="">{t("Elige una base")}</option>
+      {chosen ? null : <option value="">{t("Elige una base")}</option>}
       {vaults.map((vault) => (
         <option key={vault.id} value={vault.id}>
           {vault.name}
