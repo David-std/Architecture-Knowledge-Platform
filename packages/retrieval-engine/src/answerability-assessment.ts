@@ -5,6 +5,7 @@ import type {
   VaultRetrievalSettings,
 } from "@akp/contracts";
 import {
+  GivenPhrasings,
   retrievalAnswerabilityCandidateKey,
   type QueryTransformerPort,
   type QueryConditionedEvidenceVerifierMode,
@@ -122,6 +123,10 @@ export interface RetrievalRuntimeDependencies {
   contextTokenizer?: Tokenizer;
   /** Optional experimental query transformer, normally controlled by feature flag. */
   queryTransformer?: QueryTransformerPort;
+  /** The translator a space chose, or undefined when it chose none. */
+  resolveQueryTransformer?: (
+    spaceId: string,
+  ) => Promise<QueryTransformerPort | undefined>;
   /**
    * When Search applies the query transformer: on every query (ALWAYS), or
    * only as a corrective pass after the original query admitted nothing
@@ -185,6 +190,8 @@ export async function retrievalDependenciesForRequest(
     spaceId: string;
     settings: VaultRetrievalSettings;
     readerRole?: ModelRoleSetting | undefined;
+    /** The question in other words, by whoever asks. */
+    alsoAs?: readonly string[] | undefined;
   },
 ): Promise<RetrievalRuntimeDependencies> {
   const reader = input.settings.reader;
@@ -197,13 +204,24 @@ export async function retrievalDependenciesForRequest(
     : {};
   const rankingMode = reader?.rankingMode ?? dependencies.readerRankingMode;
   const transform = input.settings.queryTransform;
-  const { queryTransformer, ...withoutTransformer } = dependencies;
+  const { queryTransformer: deployed, ...withoutTransformer } = dependencies;
+  const said = input.alsoAs?.length
+    ? new GivenPhrasings(input.alsoAs)
+    : undefined;
+  const queryTransformer =
+    said ??
+    (transform === "OFF"
+      ? undefined
+      : ((await dependencies.resolveQueryTransformer?.(input.spaceId)) ??
+        deployed));
   return {
     ...withoutTransformer,
-    ...(queryTransformer && transform !== "OFF" ? { queryTransformer } : {}),
-    ...(transform && transform !== "OFF"
-      ? { queryTransformMode: transform }
-      : {}),
+    ...(queryTransformer ? { queryTransformer } : {}),
+    ...(said
+      ? { queryTransformMode: "ALWAYS" as const }
+      : transform && transform !== "OFF"
+        ? { queryTransformMode: transform }
+        : {}),
     ...overrides,
     ...(rankingMode ? { readerRankingMode: rankingMode } : {}),
   };

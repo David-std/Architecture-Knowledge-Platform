@@ -27,6 +27,7 @@ export interface AgentInstructionIntegrityResult {
 
 const AGENT_RULES = [
   "Bootstrap or search AKP before making an architectural decision.",
+  "Ask akp_code_map where code is, who uses it and what a change reaches before reading files one by one.",
   "Run impact analysis before a broad refactor or change that may affect dependent knowledge or code.",
   "Approved knowledge and durable task or workspace memory are different authority classes.",
   "A captured finding is not published truth.",
@@ -50,7 +51,7 @@ const CAPABILITIES = [
   "EXPERT_MCP_TOOLS",
   "REVISION_PINNED_BOOTSTRAP",
   "SOURCE_BACKED_CONTEXT",
-  "CODE_GRAPH",
+  "CODE_MAP",
   "TEMPORAL_TRUTH",
   "WORKSPACE_CAPTURE",
   "GOVERNED_PROMOTION",

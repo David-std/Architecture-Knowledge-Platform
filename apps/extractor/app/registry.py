@@ -61,14 +61,18 @@ class _RouteRule:
 
 IMAGE_ONLY_PAGE_TEXT_CHARACTERS = 32
 PDF_PROBE_PAGE_LIMIT = 200
+# A blank page or a ruled frame draws less than this; a line of outlined
+# letters already draws more.
+OUTLINED_PAGE_DRAWING_BYTES = 4_000
 
 
 def pdf_has_image_only_pages(path: Path) -> bool:
-    """Whether some PDF page carries an image but (almost) no text layer.
+    """Whether some PDF page shows its content without a text layer for it.
 
     Scans, phone photos and drawings exported as a raster put their content
-    in an image; the deterministic text extractor then returns nothing or only
-    a page footer. Such a page needs OCR whatever the file is called. A broken
+    in an image; some printers draw every letter as an outline instead. The
+    deterministic text extractor then returns nothing or only a page footer.
+    Such a page needs OCR whatever the file is called. A broken
     or encrypted PDF is left to the extractor that reports it.
     """
 
@@ -87,6 +91,12 @@ def pdf_has_image_only_pages(path: Path) -> bool:
             if any(
                 objects[name].get_object().get("/Subtype") == "/Image"
                 for name in objects
+            ):
+                return True
+            contents = page.get_contents() if not text else None
+            if (
+                contents is not None
+                and len(contents.get_data()) >= OUTLINED_PAGE_DRAWING_BYTES
             ):
                 return True
     except Exception:  # noqa: BLE001 - a probe never decides failure
@@ -490,8 +500,28 @@ class ExtractorRegistry:
                 }
             )
             return RoutedExtraction(artifact=fallback, decision=decision)
-        except DocumentIntelligenceError:
-            raise
+        except DocumentIntelligenceError as error:
+            # A PDF without a word may still show something: it is looked at as
+            # a picture before anybody is told that it cannot be read.
+            ocr = self._adapters.get("tesseract-ocr")
+            if (
+                str(error) != "DOCUMENT_EXTRACTION_EMPTY"
+                or decision.media_type != "application/pdf"
+                or ocr is None
+                or ocr.name == adapter.name
+                or request.configuration.get("extractor")
+                or self._policy_rejection(ocr.name, ocr.availability(), request, "")
+            ):
+                raise
+            decision = decision.model_copy(
+                update={
+                    "selected_adapter": ocr.name,
+                    "selection_reason": "ocr-after-empty-text",
+                    "ocr_required": True,
+                    "fallback": True,
+                }
+            )
+            return RoutedExtraction(artifact=ocr.extract(request), decision=decision)
 
 
 def build_default_registry() -> ExtractorRegistry:

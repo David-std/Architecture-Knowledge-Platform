@@ -15,6 +15,7 @@ interface BriefSource {
   lifecycle: string;
   excerpt: string;
   screening?: { outcome: string; reason?: string | undefined } | undefined;
+  lookAtOriginal?: string | undefined;
   warnings?: string[] | undefined;
 }
 
@@ -28,6 +29,7 @@ export interface BriefHit {
   lifecycle: string;
   screening?: string;
   screeningReason?: string;
+  lookAtOriginal?: string;
   warnings?: string[] | undefined;
   excerpt: string;
 }
@@ -47,6 +49,7 @@ export function briefHit(
     lifecycle: hit.lifecycle,
     ...(hit.screening ? { screening: hit.screening.outcome } : {}),
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
+    ...(hit.lookAtOriginal ? { lookAtOriginal: hit.lookAtOriginal } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
     excerpt: focusedExcerpt(withoutLocatorComments(hit.excerpt), queries),
   };

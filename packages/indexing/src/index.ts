@@ -14,6 +14,7 @@ import {
 } from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import { removeSupersededUnits } from "./vector-build.js";
 import { sharedEntityEdges } from "./entity-relations.js";
 import { rebuildEntityGraph } from "./entity-graph-index.js";
 import {
@@ -50,6 +51,8 @@ export interface SynchronizeManagedPathsOptions {
   sourceId?: string;
   /** Source outbox event used to deduplicate and reconcile this run. */
   eventId?: string;
+  /** How long one call may compute vectors; see `resumeVectorBuild`. */
+  vectorSliceMs?: number;
 }
 
 export interface SynchronizeManagedPathsResult {
@@ -1004,6 +1007,9 @@ export async function incrementalIndex(
               corpusRevision,
               provider,
               activate: vectorEnabled,
+              ...(options.vectorSliceMs === undefined
+                ? {}
+                : { sliceMs: options.vectorSliceMs }),
             }),
         );
         embeddingStats = {
@@ -1021,6 +1027,7 @@ export async function incrementalIndex(
             corpusRevision,
             [],
           );
+          await removeSupersededUnits(db, options);
         }
       } catch {
         // The new generation is failed/quarantined by buildEmbeddingIndex;
@@ -1035,6 +1042,8 @@ export async function incrementalIndex(
         );
       }
     }
+    // Without vectors nothing refers to the previous copy any more.
+    if (!provider || !vectorEnabled) await removeSupersededUnits(db, options);
     const stats = { ...structuralStats, ...embeddingStats };
     await completeIncrementalRun(db, options, result, corpusRevision, stats);
     return {
@@ -1307,3 +1316,4 @@ export async function reconcileIncrementalIndex(
 export * from "./source-e5-index.js";
 
 export { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
+export { resumeVectorBuild } from "./vector-build.js";

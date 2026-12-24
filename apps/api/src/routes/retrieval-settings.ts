@@ -408,7 +408,7 @@ export function registerRetrievalSettingsRoutes(
       const embeddingChanged = embeddingChoiceChanged(before, parsed.data);
       const embedding = parsed.data.embedding;
       if (embeddingChanged && embedding?.providerKind === "OLLAMA_LOCAL") {
-        const installed = await verifyModelRole({
+        const installed = await verifyModelRole(db, spaceId, {
           providerKind: "OLLAMA_LOCAL",
           model: embedding.model,
           modelDigest: embedding.modelDigest,

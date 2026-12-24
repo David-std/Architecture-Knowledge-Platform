@@ -477,7 +477,11 @@ export function registerContextRoutes(
       // query-transform settings.
       const requestDependencies = await retrievalDependenciesForRequest(
         dependencies,
-        { spaceId: requestedSpace, settings: vaultSettings },
+        {
+          spaceId: requestedSpace,
+          settings: vaultSettings,
+          alsoAs: parsed.data.alsoAs,
+        },
       );
 
       const sharedRetrieval = {

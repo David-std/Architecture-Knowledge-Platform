@@ -42,7 +42,7 @@ const INDEX_CHANGE_DETECTORS = [
   "GRAPH_DISAGREEMENT",
 ] as const;
 
-async function scheduleIndexChangeAssuranceIfReady(
+export async function scheduleIndexChangeAssuranceIfReady(
   db: Postgres,
   spaceId: string,
   vaultId: string,
@@ -344,6 +344,7 @@ export function changesFromEvent(event: IndexEvent): ManagedChange[] {
 export function createIndexEventHandlers(
   db: Postgres,
   git: GitKnowledgeStore,
+  options: { vectorSliceMs?: number } = {},
 ): Pick<
   EventHandlers,
   | "CorpusRevisionPublished"
@@ -399,6 +400,7 @@ export function createIndexEventHandlers(
             revision: indexRevision,
             changes,
             eventId: event.eventId,
+            ...options,
             ...(typeof event.payload.sourceId === "string"
               ? { sourceId: event.payload.sourceId }
               : {}),

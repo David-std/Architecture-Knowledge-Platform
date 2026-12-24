@@ -8,7 +8,10 @@ import type { FastifyInstance } from "fastify";
 import { ModelRoleSetting, type ModelRole } from "@akp/contracts";
 import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
 import {
+  credentialStoreAvailable,
+  forgetUnusedCredentials,
   saveModelRole,
+  saveProviderCredential,
   spaceModelResidency,
   type Postgres,
 } from "@akp/postgres";
@@ -21,6 +24,7 @@ import {
 } from "../auth.js";
 import {
   MODEL_ROLES,
+  anthropicKeyWorks,
   credentialPresent,
   installedLocalModels,
   loadModelRoles,
@@ -56,25 +60,32 @@ export function registerModelRoleRoutes(
     return {
       spaceId,
       modelResidency,
-      roles: MODEL_ROLES.map((role) => {
-        const setting = configured[role] ?? null;
-        return {
-          role,
-          setting,
-          // Source screening has no deployment default: it runs only where a
-          // space assigns a model.
-          source: setting
-            ? "SPACE"
-            : (role === "ANSWER_WRITER" && deployment.answerWriter) ||
-                (role === "EVIDENCE_READER" && deployment.evidenceReader)
-              ? "DEPLOYMENT"
-              : "OFF",
-          credentialPresent: setting ? credentialPresent(setting) : null,
-          residencyAllowed: setting
-            ? residencyAllows(modelResidency, modelRoleResidency(setting))
-            : null,
-        };
-      }),
+      roles: await Promise.all(
+        // A Reader is chosen only where the deployment lets it admit passages.
+        MODEL_ROLES.filter(
+          (role) => role !== "EVIDENCE_READER" || deployment.evidenceReader,
+        ).map(async (role) => {
+          const setting = configured[role] ?? null;
+          return {
+            role,
+            setting,
+            // Source screening has no deployment default: it runs only where a
+            // space assigns a model.
+            source: setting
+              ? "SPACE"
+              : (role === "ANSWER_WRITER" && deployment.answerWriter) ||
+                  (role === "EVIDENCE_READER" && deployment.evidenceReader)
+                ? "DEPLOYMENT"
+                : "OFF",
+            credentialPresent: setting
+              ? await credentialPresent(db, spaceId, setting)
+              : null,
+            residencyAllowed: setting
+              ? residencyAllows(modelResidency, modelRoleResidency(setting))
+              : null,
+          };
+        }),
+      ),
       deployment: {
         answerWriter: deployment.answerWriter,
         evidenceReader: deployment.evidenceReader ?? null,
@@ -121,8 +132,19 @@ export function registerModelRoleRoutes(
         return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
       if (!isRole(role))
         return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
-      const parsed = ModelRoleSetting.safeParse(request.body);
-      if (!parsed.success)
+      // The key of a service, when it is pasted: it is checked, kept encrypted
+      // and named by reference, like the keys of the server.
+      const { apiKey, ...body } = (request.body ?? {}) as {
+        apiKey?: unknown;
+      } & Record<string, unknown>;
+      const parsed = ModelRoleSetting.safeParse(body);
+      if (
+        !parsed.success ||
+        (apiKey !== undefined &&
+          (parsed.data.providerKind !== "ANTHROPIC" ||
+            typeof apiKey !== "string" ||
+            !/^[\x21-\x7e]{8,4000}$/u.test(apiKey.trim())))
+      )
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
       const rejection = modelRoleRejection(role, parsed.data, {
         residency: await spaceModelResidency(db, spaceId),
@@ -130,14 +152,39 @@ export function registerModelRoleRoutes(
       });
       if (rejection) return reply.code(400).send({ code: rejection });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
-      await saveModelRole(db, spaceId, role, parsed.data, actorOf(request)!.id);
+      let setting = parsed.data;
+      if (typeof apiKey === "string" && setting.providerKind === "ANTHROPIC") {
+        if (!credentialStoreAvailable())
+          return reply.code(503).send({ code: "CREDENTIAL_STORE_UNAVAILABLE" });
+        const key = apiKey.trim();
+        const answer = await anthropicKeyWorks(key, fetchImpl);
+        if (answer !== "WORKS")
+          return reply.code(422).send({
+            code:
+              answer === "REFUSED"
+                ? "MODEL_KEY_REFUSED"
+                : "PROVIDER_UNREACHABLE",
+          });
+        setting = {
+          ...setting,
+          credentialEnv: await saveProviderCredential(db.pool, {
+            spaceId,
+            provider: "anthropic",
+            secret: key,
+            account: `…${key.slice(-4)}`,
+            userId: actorOf(request)!.id,
+          }),
+        };
+      }
+      await saveModelRole(db, spaceId, role, setting, actorOf(request)!.id);
+      await forgetUnusedCredentials(db.pool, spaceId);
       await audit(
         db,
         request,
         "space.model_role.update",
         "space",
         spaceId,
-        { role, before, after: parsed.data },
+        { role, before, after: setting },
         spaceId,
       );
       return describe(spaceId);
@@ -187,6 +234,8 @@ export function registerModelRoleRoutes(
       return {
         role,
         ...(await verifyModelRole(
+          db,
+          spaceId,
           parsed.data,
           fetchImpl,
           deployment.readerAllowedEndpoints ?? [],

@@ -7,7 +7,11 @@ import {
 import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
-import { createSpaceWriterResolver, loadModelRoles } from "./model-roles.js";
+import {
+  createSpaceTranslatorResolver,
+  createSpaceWriterResolver,
+  loadModelRoles,
+} from "./model-roles.js";
 import {
   buildReaderVerifier,
   createRequestReaderResolver,
@@ -66,7 +70,7 @@ import { registerSourceOriginalRoutes } from "./routes/source-original.js";
 import { registerSourceClassificationRoutes } from "./routes/source-classification.js";
 import { registerReviewRoutes } from "./routes/reviews.js";
 import { registerEvaluationRoutes } from "./routes/evaluation.js";
-import { registerProjectRoutes } from "./routes/projects.js";
+import { registerCodeMapRoutes } from "./routes/code-map.js";
 import { registerSessionRoutes } from "./routes/sessions.js";
 import { registerContextFabricRoutes } from "./routes/context-fabric.js";
 import { registerDecisionWorkflowRoutes } from "./routes/decision-workflow.js";
@@ -86,10 +90,10 @@ import { registerErrorBookRoutes } from "./routes/error-book.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuditExportRoutes } from "./routes/audit-export.js";
 import { registerInteroperabilityRoutes } from "./routes/interoperability.js";
-import { registerCodeGraphRoutes } from "./routes/code-graph.js";
 import { registerCodeKnowledgeLinkRoutes } from "./routes/code-knowledge-links.js";
 import { registerTemporalTruthRoutes } from "./routes/temporal-truth.js";
 import { registerAssuranceRoutes } from "./routes/assurance.js";
+import { registerToolConnectionRoutes } from "./routes/tool-connections.js";
 import { registerSourceConnectorRoutes } from "./routes/source-connectors.js";
 import { registerTicketWriteBackRoutes } from "./routes/ticket-write-back.js";
 import { registerTeamPolicyRoutes } from "./routes/team-policies.js";
@@ -352,11 +356,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerAuditRoutes(app, db);
   registerAuditExportRoutes(app, db, rawObjectStore);
   registerInteroperabilityRoutes(app, db);
-  registerCodeGraphRoutes(app, db);
   registerCodeKnowledgeLinkRoutes(app, db);
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
+  registerToolConnectionRoutes(app, db);
   registerTicketWriteBackRoutes(app, db);
   registerTeamPolicyRoutes(app, db);
   registerOperatorRoutes(app, db);
@@ -424,6 +428,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
             dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
         }
       : {}),
+    resolveQueryTransformer: createSpaceTranslatorResolver(db),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),
@@ -599,7 +604,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerIngestRoutes(app, db, rawObjectStore);
-  registerModelTaskRoutes(app, db);
+  registerModelTaskRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
   registerSourceOriginalRoutes(app, db, rawObjectStore);
   registerSourceClassificationRoutes(app, db);
@@ -617,7 +622,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
-  registerProjectRoutes(app, db);
+  registerCodeMapRoutes(app, db);
   registerSessionRoutes(app, db);
   registerContextFabricRoutes(app, db);
   registerDecisionWorkflowRoutes(app, db);

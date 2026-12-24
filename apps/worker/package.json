@@ -13,6 +13,7 @@
     "check": "pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@akp/code-map": "*",
     "@akp/compiler": "*",
     "@akp/contracts": "*",
     "@akp/domain": "*",

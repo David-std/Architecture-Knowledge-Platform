@@ -19,8 +19,13 @@ import {
 import {
   loadModelRoleRows,
   spaceModelResidency,
+  withStoredCredentials,
   type Postgres,
 } from "@akp/postgres";
+import {
+  OpenAICompatibleQueryTranslator,
+  type QueryTransformerPort,
+} from "@akp/retrieval";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
 import {
@@ -101,12 +106,87 @@ export function modelRoleRejection(
     : "MODEL_RESIDENCY_FORBIDS_PROVIDER";
 }
 
+/** The key a choice runs with: pasted in the console, or a server variable. */
+async function credentialOf(
+  db: Postgres,
+  spaceId: string,
+  setting: ModelRoleSetting,
+): Promise<string | undefined> {
+  if (!("credentialEnv" in setting)) return undefined;
+  const environment = await withStoredCredentials(db, spaceId, [
+    setting.credentialEnv,
+  ]).catch(() => process.env);
+  return environment[setting.credentialEnv]?.trim() || undefined;
+}
+
 /** Whether the role's credential is present, without revealing it. */
-export function credentialPresent(setting: ModelRoleSetting): boolean {
-  return setting.providerKind === "OLLAMA_LOCAL" ||
-    setting.providerKind === "ASSISTANT"
-    ? true
-    : !!process.env[setting.credentialEnv]?.trim();
+export const credentialPresent = async (
+  db: Postgres,
+  spaceId: string,
+  setting: ModelRoleSetting,
+): Promise<boolean> =>
+  !("credentialEnv" in setting) ||
+  Boolean(await credentialOf(db, spaceId, setting));
+
+/** Asks the service whether it knows a key, without sending any knowledge. */
+export async function anthropicKeyWorks(
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<"WORKS" | "REFUSED" | "UNREACHABLE"> {
+  try {
+    const response = await fetchImpl("https://api.anthropic.com/v1/models", {
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok
+      ? "WORKS"
+      : response.status === 401 || response.status === 403
+        ? "REFUSED"
+        : "UNREACHABLE";
+  } catch {
+    return "UNREACHABLE";
+  }
+}
+
+/** Languages a question is said in when its space has a translator. */
+const TRANSLATED_TO = ["es", "en"] as const;
+
+/**
+ * The translator a space chose, or undefined. A question goes on in its own
+ * words when the translator fails, so nothing here stops a search.
+ */
+export function createSpaceTranslatorResolver(db: Postgres) {
+  return async (spaceId: string): Promise<QueryTransformerPort | undefined> => {
+    const setting = (await loadModelRoles(db, spaceId)).QUERY_TRANSLATOR;
+    if (
+      !setting ||
+      !residencyAllows(
+        await spaceModelResidency(db, spaceId),
+        modelRoleResidency(setting),
+      )
+    )
+      return undefined;
+    if (setting.providerKind === "OLLAMA_LOCAL")
+      return new OpenAICompatibleQueryTranslator({
+        baseUrl: setting.baseUrl,
+        model: setting.model,
+        corpusLanguages: TRANSLATED_TO,
+        ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
+      });
+    if (setting.providerKind !== "ANTHROPIC") return undefined;
+    const apiKey = await credentialOf(db, spaceId, setting);
+    return apiKey
+      ? new OpenAICompatibleQueryTranslator({
+          baseUrl: "https://api.anthropic.com/v1",
+          model: setting.model,
+          corpusLanguages: TRANSLATED_TO,
+          apiKey,
+          // The service takes the instructions but not this field.
+          jsonResponseFormat: false,
+        })
+      : undefined;
+  };
 }
 
 /**
@@ -131,9 +211,10 @@ export function createSpaceWriterResolver(
       return undefined;
     }
     const { updatedAt: _updatedAt, ...choice } = setting;
+    const apiKey = await credentialOf(db, spaceId, choice);
     if (
       choice.providerKind === "OPENAI_COMPATIBLE" ||
-      !credentialPresent(choice) ||
+      ("credentialEnv" in choice && !apiKey) ||
       !residencyAllows(residency, modelRoleResidency(choice))
     )
       throw new Error("ANSWER_WRITER_UNAVAILABLE");
@@ -155,7 +236,7 @@ export function createSpaceWriterResolver(
               model: choice.model,
               codeCommitSha,
               client: new Anthropic({
-                apiKey: process.env[choice.credentialEnv],
+                apiKey,
               }),
               ...(choice.effort ? { effort: choice.effort } : {}),
             });
@@ -210,6 +291,8 @@ export async function installedLocalModels(
  * hosted provider's credential variable must be set.
  */
 export async function verifyModelRole(
+  db: Postgres,
+  spaceId: string,
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
   allowedReaderEndpoints: readonly string[] = [],
@@ -217,7 +300,7 @@ export async function verifyModelRole(
   if (setting.providerKind === "OPENAI_COMPATIBLE") {
     if (!readerEndpointAllowed(setting.baseUrl, allowedReaderEndpoints))
       return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
-    return credentialPresent(setting)
+    return (await credentialPresent(db, spaceId, setting))
       ? { ok: true, code: "CREDENTIAL_PRESENT" }
       : { ok: false, code: "CREDENTIAL_MISSING" };
   }
@@ -225,7 +308,7 @@ export async function verifyModelRole(
   if (setting.providerKind === "ASSISTANT")
     return { ok: true, code: "ASSISTANT_WHEN_CONNECTED" };
   if (setting.providerKind === "ANTHROPIC")
-    return credentialPresent(setting)
+    return (await credentialPresent(db, spaceId, setting))
       ? { ok: true, code: "CREDENTIAL_PRESENT" }
       : { ok: false, code: "CREDENTIAL_MISSING" };
   try {

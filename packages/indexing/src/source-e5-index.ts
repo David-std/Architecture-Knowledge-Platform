@@ -93,8 +93,12 @@ export async function indexSourceProjectionE5(
     "delete from source_projection_embeddings where source_artifact_id=$1",
     [sourceArtifactId],
   );
-  for (let offset = 0; offset < units.length; offset += 16) {
-    const batch = units.slice(offset, offset + 16);
+  // A batch takes as long as its longest text, so those of a size go together.
+  const bySize = [...units].sort(
+    (left, right) => left.body.length - right.body.length,
+  );
+  for (let offset = 0; offset < bySize.length; offset += 16) {
+    const batch = bySize.slice(offset, offset + 16);
     const vectors = await adapter.embedPassages(batch.map((unit) => unit.body));
     if (vectors.length !== batch.length)
       throw new Error("SOURCE_E5_EMBEDDING_COUNT_MISMATCH");

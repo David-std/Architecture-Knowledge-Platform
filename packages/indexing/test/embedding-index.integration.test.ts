@@ -13,6 +13,7 @@ import type {
   EmbeddingRequestOptions,
 } from "@akp/retrieval";
 import { buildEmbeddingIndex } from "../src/embedding-index.js";
+import { resumeVectorBuild } from "../src/vector-build.js";
 import {
   EmbeddingGenerationManager,
   configurationHashForDescriptor,
@@ -288,6 +289,77 @@ async function cleanupFixture(fixture: Fixture): Promise<void> {
 }
 
 describe("buildEmbeddingIndex PostgreSQL integration", () => {
+  it.skipIf(!databaseUrl)(
+    "computes the vectors of a large vault in slices and then drops the previous copy",
+    async () => {
+      const fixture = await createFixture(databaseUrl!);
+      try {
+        const { pool } = fixture.db;
+        await prepareRevision(fixture, "embedding-index-revision-1");
+        await buildEmbeddingIndex(fixture.db, {
+          spaceId: fixture.spaceId,
+          vaultId: fixture.vaultId,
+          corpusRevision: "embedding-index-revision-1",
+          provider: stubProvider({ descriptor: descriptor() }),
+          activate: true,
+        });
+        await prepareRevision(fixture, "embedding-index-revision-2");
+        await pool.query(
+          `insert into knowledge_units(document_id,space_id,vault_id,unit_key,unit_type,body,content_hash,corpus_revision,lifecycle,trust_tier,embedding_eligible,document_revision,structural_order,permissions,locator)
+           select document_id,space_id,vault_id,'more-'||n,'PARAGRAPH',body||n,encode(sha256(n::text::bytea),'hex'),corpus_revision,lifecycle,trust_tier,true,document_revision,structural_order,permissions,locator
+             from knowledge_units cross join generate_series(1,150) n
+            where vault_id=$1 and corpus_revision=$2 and unit_key='paragraph-1'`,
+          [fixture.vaultId, "embedding-index-revision-2"],
+        );
+        await pool.query(
+          `update vault_index_revisions set warnings='["VECTOR_BUILD_PENDING"]',vector_revision=$2 where vault_id=$1`,
+          [fixture.vaultId, "embedding-index-revision-1"],
+        );
+        const state = async () =>
+          (
+            await pool.query(
+              `select i.vector_revision,i.warnings,
+                      (select count(*)::int from knowledge_units u where u.vault_id=i.vault_id and u.corpus_revision<>i.corpus_revision) old,
+                      (select g.corpus_revision from embedding_generations g where g.vault_id=i.vault_id and g.status='ACTIVE') active
+                 from vault_index_revisions i where i.vault_id=$1`,
+              [fixture.vaultId],
+            )
+          ).rows[0];
+        const provider = stubProvider({ descriptor: descriptor() });
+        const slice = () =>
+          resumeVectorBuild(fixture.db, {
+            sliceMs: 0,
+            provider: async () => provider,
+          });
+
+        // The vectors in use answer until the new ones are complete.
+        expect(await slice()).toMatchObject({
+          vaultId: fixture.vaultId,
+          finished: false,
+        });
+        expect(await state()).toEqual({
+          vector_revision: "embedding-index-revision-1",
+          warnings: ["VECTOR_BUILD_PENDING"],
+          old: 2,
+          active: "embedding-index-revision-1",
+        });
+        expect((await slice())?.finished).toBe(false);
+        expect((await slice())?.finished).toBe(true);
+        expect(await state()).toEqual({
+          vector_revision: "embedding-index-revision-2",
+          warnings: [],
+          old: 0,
+          active: "embedding-index-revision-2",
+        });
+        // Nothing was computed twice.
+        expect(provider.inputs.flat()).toHaveLength(150);
+        expect(await slice()).toBeNull();
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    },
+  );
+
   it.skipIf(!databaseUrl)(
     "fills legacy input fingerprints for a bulk vector statement without recursion",
     async () => {

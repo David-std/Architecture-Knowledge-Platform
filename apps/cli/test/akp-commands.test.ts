@@ -1,9 +1,12 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AkpClient } from "../src/akp/client.js";
+import { CODE_COMMANDS } from "../src/akp/commands/code.js";
 import { ACCOUNT_COMMANDS } from "../src/akp/commands/account.js";
 import {
   KNOWLEDGE_COMMANDS,
@@ -112,6 +115,7 @@ async function run(...args: string[]) {
   addGlobalOptions(program);
   const commands: CommandSpec[] = [
     ...ACCOUNT_COMMANDS,
+    ...CODE_COMMANDS,
     ...KNOWLEDGE_COMMANDS,
     ...TEAM_COMMANDS,
   ];
@@ -463,5 +467,70 @@ describe("what is printed and read", () => {
     await expect(filesIn([path.join(directory, "none")])).rejects.toMatchObject(
       { code: "FILE_NOT_FOUND", exitCode: 5 },
     );
+  });
+});
+
+describe("the map of a repository", () => {
+  const repository = () => {
+    const root = path.join(directory, "Mi Tienda");
+    mkdirSync(root);
+    writeFileSync(
+      path.join(root, "pay.ts"),
+      "/** Takes the money. */\nexport function pay() {\n  return 'the-body';\n}\n",
+    );
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
+    git("init");
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.test",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-m",
+      "one",
+    );
+    return root;
+  };
+
+  it("is made here and sent without the code", async () => {
+    answers["POST /v1/projects/maps"] = () => [201, { slug: "mi-tienda" }];
+    const { code } = await run(
+      "project",
+      "push",
+      repository(),
+      "--base",
+      "notes",
+    );
+    expect(code).toBe(0);
+    const body = sent.at(-1)!.body as { map: string; slug: string };
+    expect(body).toMatchObject({ vaultId: BASE, slug: "mi-tienda" });
+    const map = gunzipSync(Buffer.from(body.map, "base64")).toString();
+    expect(map).toContain("Takes the money.");
+    expect(map).not.toContain("the-body");
+    expect(map).not.toContain(directory.replaceAll("\\", "/"));
+  }, 60_000);
+
+  it("is not sent from a folder that is no repository", async () => {
+    const { err, code } = await run("project", "push", directory);
+    expect(code).toBe(2);
+    expect(err).toContain("not a Git repository");
+  });
+
+  it("answers in words, and in data when asked", async () => {
+    answers["GET /v1/projects/-/map/impact"] = () => [
+      200,
+      { text: "to review with it:", impact: {} },
+    ];
+    const said = await run("code", "impact", "a.ts", "b", "--base", "notes");
+    expect(sent.at(-1)!.route).toBe("/v1/projects/-/map/impact?ref=a.ts&ref=b");
+    expect(said.out.trim()).toBe("to review with it:");
+    const data = await run(
+      ...["code", "impact", "a.ts", "--format", "json", "--base", "notes"],
+    );
+    expect(JSON.parse(data.out)).toHaveProperty("impact");
   });
 });

@@ -16,7 +16,7 @@ import {
   type ModelRoleSetting,
 } from "@akp/contracts";
 import type { CompilationPlan } from "@akp/compiler";
-import { loadModelRoleRows, type Postgres } from "@akp/postgres";
+import { askAssistant, loadModelRoleRows, type Postgres } from "@akp/postgres";
 import { createJsonModel, type JsonModel } from "./model-json.js";
 import { sourceDraft, withFrontmatterList } from "./version-supersession.js";
 
@@ -221,7 +221,10 @@ export function groundedGraph(
 
 export interface RelationExtractionMetadata {
   /** WITHHELD: the source's NO_PAID policy forbids the space's model. */
-  status: "PROPOSED" | "NONE" | "FAILED" | "UNAVAILABLE" | "WITHHELD";
+  /** WAITING: a connected assistant has it, and the draft gets it later. */
+  status:
+    "PROPOSED" | "NONE" | "FAILED" | "UNAVAILABLE" | "WITHHELD" | "WAITING";
+  taskId?: string;
   promptVersion: string;
   model?: string;
   relationCount: number;
@@ -229,6 +232,7 @@ export interface RelationExtractionMetadata {
 
 export interface RelationExtractionInput {
   spaceId: string;
+  vaultId?: string | null;
   sourceId: string;
   title: string;
   sourceText: string;
@@ -247,9 +251,12 @@ export async function proposeEntityRelations(
   db: Postgres,
   input: RelationExtractionInput,
   plan: CompilationPlan,
-  createModel: (
-    setting: ModelRoleSetting,
-  ) => JsonModel | null = createJsonModel,
+  createModel: (setting: ModelRoleSetting) => JsonModel | null = (setting) =>
+    createJsonModel(setting, {
+      db,
+      spaceId: input.spaceId,
+      role: "RELATION_EXTRACTOR",
+    }),
 ): Promise<{
   plan: CompilationPlan;
   metadata?: RelationExtractionMetadata;
@@ -271,12 +278,31 @@ export async function proposeEntityRelations(
     relationCount,
   });
   // A loopback model costs nothing per call; any other provider may be paid.
-  if (input.costPolicy === "NO_PAID" && setting.providerKind !== "OLLAMA_LOCAL")
+  // An assistant works with the plan its person already has.
+  if (
+    input.costPolicy === "NO_PAID" &&
+    setting.providerKind !== "OLLAMA_LOCAL" &&
+    setting.providerKind !== "ASSISTANT"
+  )
     return { plan, metadata: metadata("WITHHELD") };
   const allowed = isModelResidencyCompatible(
     input.residency,
     modelRoleResidency(setting),
   );
+  if (allowed && setting.providerKind === "ASSISTANT" && input.vaultId) {
+    // The proposal does not wait for it: see completeWaitingRelations.
+    const { taskId } = await askAssistant(db, {
+      spaceId: input.spaceId,
+      vaultId: input.vaultId,
+      role: "RELATION_EXTRACTOR",
+      title: input.title,
+      instructions: relationSystemPrompt(),
+      material: relationUserMessage(input.title, input.sourceText),
+      answerSchema: RELATION_SCHEMA,
+      requestedBy: null,
+    });
+    return { plan, metadata: { ...metadata("WAITING"), taskId } };
+  }
   const model = allowed ? createModel(setting) : null;
   if (!model) return { plan, metadata: metadata("UNAVAILABLE") };
 
@@ -294,9 +320,26 @@ export async function proposeEntityRelations(
   } catch {
     return { plan, metadata: metadata("FAILED") };
   }
-  const relations = graph.relations;
-  if (relations.length === 0) return { plan, metadata: metadata("NONE") };
+  const enriched = withRelations(plan, draft, graph);
+  return enriched
+    ? {
+        plan: enriched,
+        metadata: metadata("PROPOSED", graph.relations.length),
+      }
+    : { plan, metadata: metadata("NONE") };
+}
 
+/**
+ * The plan with these relations in the source's draft, or null when there are
+ * none or the draft already declares its own: the author's list wins.
+ */
+export function withRelations(
+  plan: CompilationPlan,
+  draft: CompilationPlan["proposedChanges"][number],
+  graph: GroundedGraph,
+): CompilationPlan | null {
+  const { relations } = graph;
+  if (!relations.length) return null;
   const content = withFrontmatterList(
     draft.content,
     "entity_relations",
@@ -304,33 +347,30 @@ export async function proposeEntityRelations(
       (item) => `${item.subject} | ${item.relation} | ${item.object}`,
     ),
   );
+  if (content === draft.content) return null;
   // Concepts and definitions only accompany newly proposed relations.
-  const enriched =
-    content === draft.content
-      ? content
-      : withFrontmatterList(
-          withFrontmatterList(content, "entity_concepts", graph.concepts),
-          "entity_definitions",
-          graph.definitions.map((item) => `${item.term} | ${item.quote}`),
-        );
-  // The draft already declares relations: the author's list wins.
-  if (enriched === draft.content) return { plan, metadata: metadata("NONE") };
+  const enriched = withFrontmatterList(
+    withFrontmatterList(content, "entity_concepts", graph.concepts),
+    "entity_definitions",
+    graph.definitions.map((item) => `${item.term} | ${item.quote}`),
+  );
   return {
-    plan: {
-      ...plan,
-      proposedChanges: plan.proposedChanges.map((change) =>
-        change === draft
-          ? {
-              ...change,
-              content: enriched,
-              reasons: [
-                ...change.reasons,
-                `Proposed ${relations.length} entity relations (machine extraction); remove any that are wrong before approving.`,
-              ],
-            }
-          : change,
-      ),
-    },
-    metadata: metadata("PROPOSED", relations.length),
+    ...plan,
+    proposedChanges: plan.proposedChanges.map((change) =>
+      change === draft
+        ? {
+            ...change,
+            content: enriched,
+            reasons: [
+              ...change.reasons,
+              `Proposed ${relations.length} entity relations (machine extraction); remove any that are wrong before approving.`,
+            ],
+          }
+        : change,
+    ),
   };
 }
+
+/** The document inside the message a model was given. */
+export const relationSourceText = (material: string): string =>
+  /Document:\n<<<\n([\s\S]*)\n>>>/u.exec(material)?.[1] ?? "";

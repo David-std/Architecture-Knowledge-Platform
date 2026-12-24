@@ -417,6 +417,8 @@ function linearIssueToObject(
 
 export interface LinearSourceConnectorOptions {
   authorizationHeader: string;
+  /** Only these teams; every team the key sees when it is not said. */
+  teams?: readonly string[];
   endpoint?: string;
   webhookSecret?: string;
   webhookEnabled?: boolean;
@@ -501,6 +503,9 @@ export class LinearSourceConnector implements SourceConnectorPort {
               ...(from ? { gt: from } : {}),
               lte: input.target.value,
             },
+            ...(this.options.teams?.length
+              ? { team: { id: { in: [...this.options.teams] } } }
+              : {}),
           },
         },
       );

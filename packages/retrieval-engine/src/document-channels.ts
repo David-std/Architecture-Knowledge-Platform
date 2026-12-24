@@ -73,8 +73,8 @@ export async function collectRawRows(
 }
 
 /**
- * Rows of the `code` channel. The project's Code Graph (or, without one, the
- * project snapshot documents) is read only when the plan selected `code`;
+ * Rows of the `code` channel. The project's code (or, without a project, the
+ * documents of the project layer) is read only when the plan selected `code`;
  * every other plan, including every ordinary document question, never reaches
  * a code graph.
  */

@@ -647,6 +647,36 @@ async function requireWholeVault(
   }
 }
 
+/** What AKP says of how it reads each tool. */
+export const providerDescriptor = (
+  provider: "jira" | "linear" | "github",
+  options: { webhook: boolean; freshnessSlaSeconds?: number },
+) => ({
+  schemaVersion: 1,
+  sourceSystem: provider,
+  objectTypes: provider === "github" ? ["ISSUE", "PULL_REQUEST"] : ["ISSUE"],
+  incremental: { cursor: true, webhook: options.webhook },
+  permissionFidelity: "SOURCE_ACL_MAPPED",
+  replication: "REFERENCE",
+  dataResidency: "EXTERNAL",
+  attachments: { supported: false },
+  rateLimit:
+    provider === "linear"
+      ? { kind: "DECLARED", requestsPerMinute: 40 }
+      : provider === "github"
+        ? { kind: "DECLARED", requestsPerMinute: 80 }
+        : { kind: "NONE" },
+  checkpointModel: "OPAQUE_CURSOR",
+  // Linear exposes trashed/archived issues and GitHub answers 410 Gone for a
+  // deleted issue; Jira only an ambiguous missing point read, which withholds
+  // instead of tombstoning.
+  deletionPropagation: provider === "jira" ? "NONE" : "TOMBSTONE",
+  sourceVersioning: true,
+  freshnessSlaSeconds: options.freshnessSlaSeconds ?? 300,
+  contentTrust: "UNTRUSTED_EXTERNAL",
+  writeBack: "NONE",
+});
+
 export function registerSourceConnectorRoutes(
   app: FastifyInstance,
   db: Postgres,
@@ -744,35 +774,10 @@ export function registerSourceConnectorRoutes(
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
 
       const provider = parsed.data.provider;
-      const descriptor = {
-        schemaVersion: 1,
-        sourceSystem: provider,
-        objectTypes:
-          provider === "github" ? ["ISSUE", "PULL_REQUEST"] : ["ISSUE"],
-        incremental: {
-          cursor: true,
-          webhook: Boolean(parsed.data.webhookSecretRef),
-        },
-        permissionFidelity: "SOURCE_ACL_MAPPED",
-        replication: "REFERENCE",
-        dataResidency: "EXTERNAL",
-        attachments: { supported: false },
-        rateLimit:
-          provider === "linear"
-            ? { kind: "DECLARED", requestsPerMinute: 40 }
-            : provider === "github"
-              ? { kind: "DECLARED", requestsPerMinute: 80 }
-              : { kind: "NONE" },
-        checkpointModel: "OPAQUE_CURSOR",
-        // Linear exposes trashed/archived issues and GitHub answers 410 Gone
-        // for a deleted issue; Jira only an ambiguous missing point read,
-        // which withholds instead of tombstoning.
-        deletionPropagation: provider === "jira" ? "NONE" : "TOMBSTONE",
-        sourceVersioning: true,
+      const descriptor = providerDescriptor(provider, {
+        webhook: Boolean(parsed.data.webhookSecretRef),
         freshnessSlaSeconds: parsed.data.freshnessSlaSeconds,
-        contentTrust: "UNTRUSTED_EXTERNAL",
-        writeBack: "NONE",
-      };
+      });
       const providerConfig = {
         // GitHub always uses the single allowlisted API origin.
         ...(parsed.data.baseUrl && provider !== "github"

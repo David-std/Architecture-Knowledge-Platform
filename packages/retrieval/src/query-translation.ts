@@ -122,6 +122,35 @@ export function parseQueryTranslations(
   return output;
 }
 
+/** Phrasings that came with the question: nothing is asked of any model. */
+export class GivenPhrasings implements QueryTransformerPort {
+  readonly id = "given-by-caller";
+  readonly kind = "MULTI_QUERY" as const;
+
+  constructor(private readonly phrasings: readonly string[]) {}
+
+  async transform(
+    input: QueryTransformationInput,
+  ): Promise<QueryTransformationResult> {
+    const originalQuery = normalizeQuery(input.originalQuery);
+    const seen = new Set([originalQuery.toLocaleLowerCase()]);
+    const variants: QueryTransformationVariant[] = [];
+    for (const phrasing of this.phrasings) {
+      const query = normalizeQuery(phrasing);
+      if (!query || seen.has(query.toLocaleLowerCase())) continue;
+      seen.add(query.toLocaleLowerCase());
+      variants.push({
+        ordinal: variants.length + 1,
+        kind: "MULTI_QUERY",
+        query,
+        reason: "given-by-caller",
+      });
+      if (variants.length === input.maxVariants) break;
+    }
+    return { transformerId: this.id, originalQuery, variants };
+  }
+}
+
 /**
  * Cross-lingual retrieval assistance: translates the query into the corpus
  * languages through any OpenAI-compatible chat endpoint. Each translation is

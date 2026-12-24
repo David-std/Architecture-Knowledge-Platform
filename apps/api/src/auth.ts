@@ -653,12 +653,13 @@ export function agentProcessRouteAction(
   ) {
     return "knowledge:read";
   }
-  // Questions about the code graph, which the route bounds to its vault.
+  // The map of a repository: made and sent from the agent's own machine.
+  if (requestPath === "/v1/projects/maps" && method === "POST") {
+    return "source:add";
+  }
   if (
-    method === "POST" &&
-    /^\/v1\/code\/(?:symbol|callers|callees|path|impact|change-impact|commit-delta-impact|tests|explain)$/.test(
-      requestPath,
-    )
+    /^\/v1\/projects\/(?:maps|[^/]+\/map(?:\/[a-z]+)?)$/.test(requestPath) &&
+    method === "GET"
   ) {
     return "knowledge:read";
   }
@@ -789,7 +790,8 @@ export function agentProcessRouteAction(
   }
   // Model work the space gave to assistants; people see what waits.
   if (
-    (requestPath === "/v1/model-tasks" && method === "GET") ||
+    (/^\/v1\/model-tasks(?:\/[^/]+\/image)?$/.test(requestPath) &&
+      method === "GET") ||
     (/^\/v1\/model-tasks\/(?:next|[^/]+\/answer)$/.test(requestPath) &&
       method === "POST")
   ) {

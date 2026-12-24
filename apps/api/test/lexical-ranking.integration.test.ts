@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type SearchRequest } from "@akp/contracts";
-import { Postgres } from "@akp/postgres";
+import { Postgres, searchBm25KnowledgeUnits } from "@akp/postgres";
 import {
   assessRetrievalAnswerability,
   ExactStructuredPropositionMatcher,
@@ -323,6 +323,43 @@ function searchRequest(fixture: LexicalFixture): SearchRequest {
 }
 
 describe("production lexical ranking", () => {
+  it.skipIf(!databaseUrl)(
+    "finds a unit by the document and section it belongs to, not only by its body",
+    async () => {
+      const db = new Postgres(databaseUrl!);
+      const fixture = lexicalFixture();
+      try {
+        await seedLexical(db, fixture);
+        // A table cell or a short line carries the answer without repeating
+        // what it is about; punctuation in a file name does not hide its words.
+        await db.pool.query(
+          `update knowledge_units set heading_path=$2,body='Forty two' where id=$1`,
+          [
+            fixture.units.bodyTerms,
+            ["team-orchard_harvest.xlsx", "Yearly totals"],
+          ],
+        );
+        const rows = await searchBm25KnowledgeUnits(
+          db,
+          {
+            spaceId: fixture.spaceId,
+            vaultIds: [fixture.vaultId],
+            documentScopeJson: JSON.stringify([
+              { vault_id: fixture.vaultId, path_prefix: null },
+            ]),
+            rawAuthorizationJson: null,
+            minimumTrustRank: 0,
+          },
+          { query: "what is the harvest total?", limit: 5 },
+        );
+        expect(rows[0]?.unit_id).toBe(fixture.units.bodyTerms);
+      } finally {
+        await cleanupLexical(db, fixture);
+        await db.close();
+      }
+    },
+  );
+
   it.skipIf(!databaseUrl)(
     "measures EN/ES answer-unit eviction at sibling depths 1, 2 and 4 on identical authorized PostgreSQL units",
     async () => {

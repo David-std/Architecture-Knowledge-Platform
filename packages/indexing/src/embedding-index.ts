@@ -28,11 +28,6 @@ interface PreparedEmbeddingUnit extends EmbeddableUnitRow {
   input_text: string;
 }
 
-interface CachedEmbeddingRow {
-  input_hash: string;
-  embedding: string;
-}
-
 interface GenerationCoverageRow {
   expected: number;
   matching: number;
@@ -47,6 +42,11 @@ export interface BuildEmbeddingIndexOptions {
   /** Explicit runtime activation; omitted/false leaves a complete READY generation. */
   activate?: boolean;
   batchSize?: number;
+  /**
+   * Stop after this long and leave the generation BUILDING, so that a caller
+   * with other work continues it later. Omitted: build to the end.
+   */
+  sliceMs?: number;
 }
 
 export interface BuildEmbeddingIndexResult {
@@ -55,6 +55,8 @@ export interface BuildEmbeddingIndexResult {
   embeddingsReused: number;
   embeddingsCreated: number;
   activated: boolean;
+  /** False when the slice ended first; what was written is kept. */
+  finished: boolean;
 }
 
 function descriptorForProvider(
@@ -319,6 +321,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused: units.rows.length,
       embeddingsCreated: 0,
       activated: activated?.status === "ACTIVE",
+      finished: true,
     };
   }
   if (
@@ -340,6 +343,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused: units.rows.length,
       embeddingsCreated: 0,
       activated: generation.status === "ACTIVE",
+      finished: true,
     };
   }
 
@@ -390,64 +394,75 @@ export async function buildEmbeddingIndex(
     const missingUnits = units.rows.filter(
       (unit) => !completedUnitIds.has(unit.id),
     );
-    const inputHashes = [
-      ...new Set(missingUnits.map((unit) => unit.input_hash)),
-    ];
-    const cached =
-      inputHashes.length === 0
-        ? { rows: [] as CachedEmbeddingRow[] }
-        : await db.pool.query<CachedEmbeddingRow>(
-            `
-            select distinct on (e.input_hash)
-                   e.input_hash,e.embedding::text embedding
-              from unit_embeddings e
-              join embedding_generations g on g.id=e.generation_id
-             where g.space_id=$1 and g.vault_id=$2
-               and g.provider=$3 and g.model=$4 and g.model_revision=$5
-               and g.dimensions=$6 and g.normalization=$7
-               and g.input_strategy=$8 and g.configuration_version=$9
-               and g.runtime=$10 and g.configuration_hash=$11
-               and e.embedding_dimensions=$6
-               and e.input_hash=any($12::text[])
-               and g.id<>$13
-             order by e.input_hash,g.created_at desc
-            `,
-            [
-              options.spaceId,
-              options.vaultId,
-              descriptor.provider,
-              descriptor.model,
-              descriptor.modelRevision,
-              descriptor.dimensions,
-              descriptor.normalization,
-              descriptor.inputStrategy,
-              descriptor.configurationVersion,
-              serializeEmbeddingRuntime(descriptor.runtime),
-              configurationHash,
-              inputHashes,
-              generation.generationId,
-            ],
-          );
-    const cachedByHash = new Map(
-      cached.rows.map((row) => [row.input_hash, row.embedding]),
+    // One statement copies what an earlier generation of the same model and
+    // settings already computed for the same input: a publication changes a
+    // few units, and the rest of a large vault must not cost a round trip each.
+    const reused = missingUnits.length
+      ? await db.pool.query<{ unit_id: string }>(
+          `
+          insert into unit_embeddings(
+            unit_id,generation_id,content_hash,embedding,embedding_dimensions,
+            input_hash
+          )
+          select n.unit_id,$13,n.content_hash,c.embedding,$6,n.input_hash
+            from unnest($12::uuid[],$14::text[],$15::text[])
+                   n(unit_id,content_hash,input_hash)
+            join (
+              select distinct on (e.input_hash) e.input_hash,e.embedding
+                from unit_embeddings e
+                join embedding_generations g on g.id=e.generation_id
+               where g.space_id=$1 and g.vault_id=$2
+                 and g.provider=$3 and g.model=$4 and g.model_revision=$5
+                 and g.dimensions=$6 and g.normalization=$7
+                 and g.input_strategy=$8 and g.configuration_version=$9
+                 and g.runtime=$10 and g.configuration_hash=$11
+                 and e.embedding_dimensions=$6
+                 and e.input_hash=any($15::text[])
+                 and g.id<>$13
+               order by e.input_hash,g.created_at desc
+            ) c on c.input_hash=n.input_hash
+          on conflict(unit_id,generation_id) do nothing
+          returning unit_id
+          `,
+          [
+            options.spaceId,
+            options.vaultId,
+            descriptor.provider,
+            descriptor.model,
+            descriptor.modelRevision,
+            descriptor.dimensions,
+            descriptor.normalization,
+            descriptor.inputStrategy,
+            descriptor.configurationVersion,
+            serializeEmbeddingRuntime(descriptor.runtime),
+            configurationHash,
+            missingUnits.map((unit) => unit.id),
+            generation.generationId,
+            missingUnits.map((unit) => unit.content_hash),
+            missingUnits.map((unit) => unit.input_hash),
+          ],
+        )
+      : { rows: [] };
+    const reusedUnitIds = new Set(
+      reused.rows.map((row) => String(row.unit_id)),
     );
-    const needsInference: PreparedEmbeddingUnit[] = [];
-    for (const unit of missingUnits) {
-      const embedding = cachedByHash.get(unit.input_hash);
-      if (!embedding) {
-        needsInference.push(unit);
-        continue;
-      }
-      await manager.writeEmbedding({
-        generationId: generation.generationId,
-        unitId: unit.id,
-        contentHash: unit.content_hash,
-        inputHash: unit.input_hash,
-        embedding,
-      });
-      embeddingsReused += 1;
-    }
+    embeddingsReused += reusedUnitIds.size;
+    const needsInference = missingUnits.filter(
+      (unit) => !reusedUnitIds.has(unit.id),
+    );
+    const stopAt =
+      options.sliceMs === undefined ? Infinity : Date.now() + options.sliceMs;
     for (let start = 0; start < needsInference.length; start += batchSize) {
+      // Always one batch, so that even the shortest slice moves forward.
+      if (start > 0 && Date.now() >= stopAt)
+        return {
+          generation,
+          unitCount: units.rows.length,
+          embeddingsReused,
+          embeddingsCreated,
+          activated: false,
+          finished: false,
+        };
       const batch = needsInference.slice(start, start + batchSize);
       const vectors = await options.provider.embed(
         batch.map((unit) => unit.input_text),
@@ -493,6 +508,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused,
       embeddingsCreated,
       activated: generation.status === "ACTIVE",
+      finished: true,
     };
   } catch (error) {
     await manager

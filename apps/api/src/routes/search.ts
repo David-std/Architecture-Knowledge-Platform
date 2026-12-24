@@ -14,6 +14,7 @@ import {
   channelsConsistentWithIndex,
   combineVaultIndexRows,
   effectiveRetrievalChannels,
+  warnsOfPartialSearch,
   planAuthorizedKnowledgeQuery,
   plannerCapabilitiesForIndex,
   RetrievalChannel,
@@ -45,7 +46,12 @@ import {
   settingsTestReport,
   type SettingsTestDeployment,
 } from "../retrieval-settings-test.js";
-import { documentScreenings, type DocumentScreening } from "@akp/postgres";
+import {
+  documentScreenings,
+  documentsToLookAt,
+  type DocumentScreening,
+} from "@akp/postgres";
+import { LookAtOriginal } from "@akp/contracts";
 import {
   AGENT_TRUST_FLOOR_APPLIED,
   FLAGGED_SOURCES_EXCLUDED,
@@ -192,6 +198,7 @@ export function registerSearchRoutes(
           spaceId: requestedSpace,
           settings: vaultSettings,
           readerRole: settingsTest?.evidenceReader,
+          alsoAs: parsed.data.alsoAs,
         },
       );
       let actorScope: AuthorizedRetrievalScope;
@@ -537,6 +544,12 @@ export function registerSearchRoutes(
           ),
         ),
       ]);
+      const toLookAt = await documentsToLookAt(
+        db,
+        [...partitioned.hits, ...partitioned.exploratoryHits].map(
+          (hit) => hit.documentId,
+        ),
+      );
       const screened = (candidates: readonly SearchHit[]) =>
         candidates
           .filter(
@@ -547,6 +560,7 @@ export function registerSearchRoutes(
           .map((hit) => ({
             ...hit,
             screening: screeningSummary(screenings.get(hit.documentId)),
+            ...lookAtSignal(toLookAt.get(hit.documentId)),
           }));
       const screenedHits = screened(partitioned.hits);
       const screenedExploratory = screened(partitioned.exploratoryHits);
@@ -634,7 +648,7 @@ export function registerSearchRoutes(
         plan,
         degraded:
           String(index.status ?? "DEGRADED") !== "CONSISTENT" ||
-          effectiveChannelState.warnings.length > 0,
+          effectiveChannelState.warnings.some(warnsOfPartialSearch),
         channels: effectiveChannelState.channels,
         fusion: effectiveHybridFusion(hybridPolicy, hybridAlpha?.alpha),
         warnings: [
@@ -735,6 +749,14 @@ export function registerSearchRoutes(
       };
     },
   );
+}
+
+/** Why the original of a document has to be looked at, when it says so. */
+export function lookAtSignal(reason: string | undefined): {
+  lookAtOriginal?: LookAtOriginal;
+} {
+  const known = LookAtOriginal.safeParse(reason);
+  return known.success ? { lookAtOriginal: known.data } : {};
 }
 
 /** What a client sees of a document's screening; findings stay server-side. */

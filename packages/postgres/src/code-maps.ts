@@ -1,0 +1,337 @@
+import type { Postgres } from "./index.js";
+import { appendOutboxEvent } from "./outbox.js";
+import { withPostgresTransaction } from "./transactions.js";
+
+/** Enough to say what changed lately without keeping every push for ever. */
+const MAPS_KEPT = 10;
+
+export interface CodeMapRecord {
+  id: string;
+  commit: string;
+  dirty: boolean;
+  files: number;
+  symbols: number;
+  madeAt: Date;
+}
+
+export interface MappedProject {
+  id: string;
+  slug: string;
+  spaceId: string;
+  vaultId: string;
+  map: CodeMapRecord | null;
+}
+
+/**
+ * Keeps a map as the one in use and asks for the code graph to follow it.
+ * Sending the one already in use again adds nothing.
+ */
+export async function saveCodeMap(
+  db: Postgres,
+  input: {
+    spaceId: string;
+    vaultId: string;
+    slug: string;
+    commit: string;
+    dirty: boolean;
+    contentHash: string;
+    content: Buffer;
+    files: number;
+    symbols: number;
+    principalId: string | null;
+    /** How the code graph names this project. */
+    graph: {
+      repository: string;
+      scopeId: string;
+      authorizationPathPrefix: string;
+    };
+  },
+): Promise<{ projectId: string; mapId: string; created: boolean }> {
+  return withPostgresTransaction(db, async (client) => {
+    const project = await client.query<{ id: string }>(
+      `insert into projects(space_id,vault_id,slug,metadata)
+       values($1,$2,$3,'{}'::jsonb)
+       on conflict(vault_id,slug) where vault_id is not null
+         do update set slug=excluded.slug
+       returning id`,
+      [input.spaceId, input.vaultId, input.slug],
+    );
+    const projectId = project.rows[0]!.id;
+    const before = await client.query<{ id: string; status: string | null }>(
+      `select m.id, p.metadata#>>'{codeGraph,status}' as status
+         from code_maps m join projects p on p.id=m.project_id
+        where m.project_id=$1 order by m.current_since desc limit 1`,
+      [projectId],
+    );
+    const saved = await client.query<{ id: string; created: boolean }>(
+      `insert into code_maps(
+         project_id,commit_sha,dirty,content_hash,content,files,symbols,made_by
+       ) values($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict(project_id,content_hash)
+         do update set current_since=clock_timestamp()
+       returning id, (xmax = 0) as created`,
+      [
+        projectId,
+        input.commit,
+        input.dirty,
+        input.contentHash,
+        input.content,
+        input.files,
+        input.symbols,
+        input.principalId,
+      ],
+    );
+    await client.query(
+      `delete from code_maps
+        where project_id=$1 and id not in (
+          select id from code_maps where project_id=$1
+           order by current_since desc limit $2)`,
+      [projectId, MAPS_KEPT],
+    );
+    const mapId = saved.rows[0]!.id;
+    const [current] = before.rows;
+    if (
+      current?.id !== mapId ||
+      !["ACTIVE", "REQUESTED"].includes(current.status ?? "")
+    ) {
+      await client.query("update projects set metadata=$2::jsonb where id=$1", [
+        projectId,
+        JSON.stringify({
+          commit: input.commit,
+          codeGraph: {
+            ...input.graph,
+            mapId,
+            sourceRevision: input.commit,
+            status: "REQUESTED",
+          },
+        }),
+      ]);
+      await appendOutboxEvent(client, {
+        eventType: "CodeGraphRefreshRequested",
+        resourceId: projectId,
+        spaceId: input.spaceId,
+        vaultId: input.vaultId,
+        payload: { projectId, mapId, commit: input.commit, ...input.graph },
+      });
+    }
+    return {
+      projectId,
+      mapId,
+      created: saved.rows[0]!.created,
+    };
+  });
+}
+
+/** Projects of these vaults with the map each one has in use. */
+export async function listMappedProjects(
+  db: Postgres,
+  vaultIds: readonly string[],
+): Promise<MappedProject[]> {
+  const result = await db.pool.query<{
+    id: string;
+    slug: string;
+    space_id: string;
+    vault_id: string;
+    map_id: string | null;
+    commit_sha: string;
+    dirty: boolean;
+    files: number;
+    symbols: number;
+    current_since: Date;
+  }>(
+    `select p.id,p.slug,p.space_id,p.vault_id,m.id map_id,m.commit_sha,
+            m.dirty,m.files,m.symbols,m.current_since
+       from projects p
+       left join lateral (
+         select id,commit_sha,dirty,files,symbols,current_since
+           from code_maps where project_id=p.id
+          order by current_since desc limit 1) m on true
+      where p.vault_id=any($1::uuid[])
+      order by m.current_since desc nulls last, p.slug`,
+    [vaultIds],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    spaceId: row.space_id,
+    vaultId: row.vault_id,
+    map: row.map_id
+      ? {
+          id: row.map_id,
+          commit: row.commit_sha,
+          dirty: row.dirty,
+          files: row.files,
+          symbols: row.symbols,
+          madeAt: row.current_since,
+        }
+      : null,
+  }));
+}
+
+export async function readCodeMapContent(
+  db: Postgres,
+  mapId: string,
+): Promise<Buffer | null> {
+  const result = await db.pool.query<{ content: Buffer }>(
+    "select content from code_maps where id=$1",
+    [mapId],
+  );
+  return result.rows[0]?.content ?? null;
+}
+
+/** The map a project has in use, whole, for whoever builds from it. */
+export async function readCurrentCodeMap(
+  db: Postgres,
+  projectId: string,
+): Promise<{
+  id: string;
+  slug: string;
+  spaceId: string;
+  vaultId: string;
+  contentHash: string;
+  currentSince: Date;
+  content: Buffer;
+} | null> {
+  const result = await db.pool.query<{
+    id: string;
+    slug: string;
+    space_id: string;
+    vault_id: string;
+    content_hash: string;
+    current_since: Date;
+    content: Buffer;
+  }>(
+    `select m.id,p.slug,p.space_id,p.vault_id,m.content_hash,m.current_since,
+            m.content
+       from code_maps m join projects p on p.id=m.project_id
+      where m.project_id=$1 order by m.current_since desc limit 1`,
+    [projectId],
+  );
+  const row = result.rows[0];
+  return row
+    ? {
+        id: row.id,
+        slug: row.slug,
+        spaceId: row.space_id,
+        vaultId: row.vault_id,
+        contentHash: row.content_hash,
+        currentSince: row.current_since,
+        content: row.content,
+      }
+    : null;
+}
+
+/** Notes how the code graph of a project stands, while that map is in use. */
+export async function recordCodeGraphStatus(
+  db: Postgres,
+  input: { projectId: string; mapId: string; status: Record<string, unknown> },
+): Promise<void> {
+  await db.pool.query(
+    `update projects set metadata=jsonb_set(metadata,'{codeGraph}',$3::jsonb)
+      where id=$1 and metadata#>>'{codeGraph,mapId}'=$2`,
+    [input.projectId, input.mapId, JSON.stringify(input.status)],
+  );
+}
+
+/** Earlier maps of a project, newest first. */
+export async function listCodeMaps(
+  db: Postgres,
+  projectId: string,
+): Promise<CodeMapRecord[]> {
+  const result = await db.pool.query<{
+    id: string;
+    commit_sha: string;
+    dirty: boolean;
+    files: number;
+    symbols: number;
+    current_since: Date;
+  }>(
+    `select id,commit_sha,dirty,files,symbols,current_since from code_maps
+      where project_id=$1 order by current_since desc`,
+    [projectId],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    commit: row.commit_sha,
+    dirty: row.dirty,
+    files: row.files,
+    symbols: row.symbols,
+    madeAt: row.current_since,
+  }));
+}
+
+export interface NamingDocument {
+  id: string;
+  title: string;
+  path: string;
+  type: string;
+  trustTier: string;
+  revision: string;
+  body: string;
+}
+
+/** Approved documents of a vault that name one of these places in code. */
+export async function documentsNaming(
+  db: Postgres,
+  input: { vaultId: string; names: readonly string[]; limit: number },
+): Promise<NamingDocument[]> {
+  const patterns = input.names.map(
+    (name) => `%\`${name.replace(/[\\%_]/gu, "\\$&")}%`,
+  );
+  const result = await db.pool.query<{
+    id: string;
+    title: string;
+    path: string;
+    type: string;
+    trust_tier: string;
+    current_revision: string;
+    body_cache: string;
+  }>(
+    `select id,title,path,type,trust_tier,current_revision,body_cache
+       from knowledge_documents
+      where vault_id=$1 and lifecycle='ACTIVE' and body_cache like any($2)
+      order by updated_at desc limit $3`,
+    [input.vaultId, patterns, input.limit],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    path: row.path,
+    type: row.type,
+    trustTier: row.trust_tier,
+    revision: row.current_revision,
+    body: row.body_cache,
+  }));
+}
+
+/** An approved document of a vault by its path, as it is now. */
+export async function readActiveDocument(
+  db: Postgres,
+  input: { vaultId: string; path: string },
+): Promise<NamingDocument | null> {
+  const result = await db.pool.query<{
+    id: string;
+    title: string;
+    type: string;
+    trust_tier: string;
+    current_revision: string;
+    body_cache: string;
+  }>(
+    `select id,title,type,trust_tier,current_revision,body_cache
+       from knowledge_documents
+      where vault_id=$1 and path=$2 and lifecycle='ACTIVE'`,
+    [input.vaultId, input.path],
+  );
+  const row = result.rows[0];
+  return row
+    ? {
+        id: row.id,
+        title: row.title,
+        path: input.path,
+        type: row.type,
+        trustTier: row.trust_tier,
+        revision: row.current_revision,
+        body: row.body_cache,
+      }
+    : null;
+}

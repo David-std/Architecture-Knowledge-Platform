@@ -381,6 +381,19 @@ export function channelsConsistentWithIndex(
   }
   return { channels: [...channels], warnings };
 }
+/** What a search did as asked, or found out; no part of it was missing. */
+const OUTCOME_NOTICES = new Set([
+  "AGENT_TRUST_FLOOR_APPLIED",
+  "ANSWERABILITY_GATE_REJECTED",
+  "ENTITY_GRAPH_NO_LINKED_ENTITY",
+  "FLAGGED_SOURCES_EXCLUDED",
+]);
+
+/** Whether a warning says that part of the search could not take part. */
+export function warnsOfPartialSearch(warning: string): boolean {
+  return !OUTCOME_NOTICES.has(warning.split(":", 1)[0]!);
+}
+
 /**
  * Reconcile planned channels with the channels that actually executed.
  *

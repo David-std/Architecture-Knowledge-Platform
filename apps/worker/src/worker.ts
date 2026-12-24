@@ -38,6 +38,7 @@ import {
   replaceSourceProjectionUnits,
   indexSourceProjectionE5,
   createSourceProjectionE5Adapter,
+  resumeVectorBuild,
 } from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
 import {
@@ -48,7 +49,10 @@ import {
 import { validateMarkdownDocument } from "@akp/validation";
 import mime from "mime-types";
 import { DurableEventWorker } from "./event-worker.js";
-import { createIndexEventHandlers } from "./event-handlers.js";
+import {
+  createIndexEventHandlers,
+  scheduleIndexChangeAssuranceIfReady,
+} from "./event-handlers.js";
 import { createTruthMaintenanceHandlers } from "./truth-maintenance.js";
 import { createCodeGraphRefreshHandlers } from "./code-graph-refresh.js";
 import { createCodeKnowledgeLinkHandlers } from "./code-knowledge-link.js";
@@ -94,6 +98,15 @@ import {
   executeDueTicketWriteIntents,
 } from "./ticket-write-back.js";
 import { runSourceScreeningPass } from "./source-screening.js";
+import {
+  lookAtOriginal,
+  sourceWarnings,
+  withInertDrafts,
+  withLookAtOriginal,
+  type InertPart,
+} from "./draft-warnings.js";
+import { completeWaitingImages } from "./image-reading.js";
+import { completeWaitingRelations } from "./relation-completion.js";
 import { runSourceClassificationPass } from "./source-classification.js";
 import { runThemeDetectionPass, runThemeReportPass } from "./theme-reports.js";
 import {
@@ -121,6 +134,8 @@ const runtimeConfig = loadWorkerRuntimeConfig(
 );
 const extractorUrl = process.env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090";
 const workerId = `${hostname()}:${process.pid}`;
+/** How long vectors may hold the loop before events and jobs get a turn. */
+const VECTOR_SLICE_MS = 15_000;
 const db = new Postgres(databaseUrl);
 const managedRepository =
   process.env.AKP_MANAGED_REPO || path.join(tmpdir(), "akp-managed-knowledge");
@@ -135,7 +150,14 @@ const eventWorker = new DurableEventWorker(db, {
   maxAttempts: runtimeConfig.eventMaxAttempts,
   leaseSeconds: runtimeConfig.eventLeaseSeconds,
   handlers: {
-    ...createIndexEventHandlers(db, git),
+    // A drain has to end with everything done; a service must stay responsive.
+    ...createIndexEventHandlers(
+      db,
+      git,
+      process.env.AKP_WORKER_DRAIN === "true"
+        ? {}
+        : { vectorSliceMs: VECTOR_SLICE_MS },
+    ),
     ...createTruthMaintenanceHandlers(db),
     ...createCodeGraphRefreshHandlers(db),
     ...createCodeKnowledgeLinkHandlers(db),
@@ -203,6 +225,15 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     process.stderr.write(
       `${JSON.stringify({ level: "warn", code: "SOURCE_CLASSIFICATION_DEGRADED", ...classification })}\n`,
     );
+  const drafts = {
+    repositoryPath: managedRepository,
+    repositoryKey: managedRepositoryKey,
+    authorName,
+    authorEmail,
+  };
+  // One after the other: both may complete the same proposal.
+  await completeWaitingImages(db, objects, drafts);
+  await completeWaitingRelations(db, drafts);
   // A full batch suggests more pending work: continue on the next idle tick.
   if (
     screening.screened >= 5 ||
@@ -704,7 +735,7 @@ async function processJob(
         // Best effort: the source stays searchable by its text if this fails.
         try {
           const visual = await embedVisualPages(db, objects, {
-            extractorUrl,
+            extractorUrl: process.env.AKP_VISUAL_URL ?? extractorUrl,
             extractorToken:
               process.env.AKP_EXTRACTOR_TOKEN ??
               "local-extractor-development-token",
@@ -1019,14 +1050,26 @@ async function processJob(
       sourceMarkdown,
       vectorEnabled: process.env.AKP_VECTOR_ENABLED === "true",
     });
-    const plan = CompilationPlan.parse(compilationStage.plan);
+    const { plan, madeInert } = withInertDrafts(
+      withLookAtOriginal(
+        CompilationPlan.parse(compilationStage.plan),
+        String(outputs.sourceId),
+        lookAtOriginal({
+          mediaType: String(outputs.mediaType ?? payload.mediaType ?? ""),
+          extractionWarnings:
+            (outputs.extracted as { warnings?: string[] } | undefined)
+              ?.warnings ?? [],
+        }),
+      ),
+    );
+    const compilation = { ...compilationStage.metadata, madeInert };
     if (plan.disposition === "NO_MATERIAL" || !plan.proposedChanges.length) {
       await updateState(
         id,
         state,
         "NO_MATERIAL",
         version,
-        { plan, compilation: compilationStage.metadata },
+        { plan, compilation },
         { disposition: "NO_MATERIAL", reason: plan.summary },
       );
       return;
@@ -1038,7 +1081,7 @@ async function processJob(
       version,
       {
         plan,
-        compilation: compilationStage.metadata,
+        compilation,
       },
       undefined,
       async (client) => {
@@ -1114,7 +1157,17 @@ async function processJob(
       })),
     );
     const errors = issues.filter((issue) => issue.severity === "ERROR");
-    const compilation = outputs.compilation as { mode?: string } | undefined;
+    const compilation = outputs.compilation as
+      { mode?: string; madeInert?: InertPart[] } | undefined;
+    issues.push(
+      ...sourceWarnings({
+        plan,
+        madeInert: compilation?.madeInert ?? [],
+        extractionWarnings:
+          (outputs.extracted as { warnings?: string[] } | undefined)
+            ?.warnings ?? [],
+      }),
+    );
     const probeResults =
       compilation?.mode === "GENERATIVE"
         ? await (async () => {
@@ -1239,6 +1292,27 @@ const runClaimedJob = createClaimedJobRunner({
   onTerminalFailure: removeAbandonedDraft,
 });
 
+let vectorsTurnAt = 0;
+
+/**
+ * Continue the vectors that publications left waiting. With other work
+ * waiting they still get a turn each minute, so constant ingestion cannot
+ * keep new knowledge out of the search by meaning.
+ */
+async function continueVectors(): Promise<boolean> {
+  if (process.env.AKP_VECTOR_ENABLED !== "true") return false;
+  const step = await resumeVectorBuild(db, { sliceMs: VECTOR_SLICE_MS });
+  vectorsTurnAt = Date.now() + 60_000;
+  if (step?.finished)
+    await scheduleIndexChangeAssuranceIfReady(
+      db,
+      step.spaceId,
+      step.vaultId,
+      step.corpusRevision,
+    );
+  return step !== null;
+}
+
 async function loop(): Promise<WorkerDrainSummary | undefined> {
   const drain = process.env.AKP_WORKER_DRAIN === "true";
   // A damaged managed repository fails every draft; refuse to start instead
@@ -1287,6 +1361,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
       await runClaimedAssuranceRun(db, assurance, assuranceWorkerId);
       continue;
     }
+    if (Date.now() >= vectorsTurnAt) await continueVectors();
     const job = await claimNextIngestJob(db, workerId, 60);
     if (!job) {
       await runScheduledLintIfDue();
@@ -1294,7 +1369,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
       await runTicketWriteBackIfDue();
       await runSourceAnalysisIfDue();
       await runThemesIfDue();
-      if (eventHandled) continue;
+      if (eventHandled || (await continueVectors())) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;
     }

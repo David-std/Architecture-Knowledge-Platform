@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@akp/code-map": "*",
     "@akp/contracts": "*",
     "@akp/git-store": "*",
     "@akp/postgres": "*",

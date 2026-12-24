@@ -28,6 +28,17 @@ describe("BRIEF search text", () => {
     );
   });
 
+  it("says when to look at the original, why and how", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      hits: [hit({ lookAtOriginal: "PICTURE" })],
+    });
+    expect(text).toContain(
+      "it is a picture: look at it with akp_view_source_page",
+    );
+  });
+
   it("states every non-default fact a hit carries", () => {
     const text = briefSearchText({
       view: "BRIEF",

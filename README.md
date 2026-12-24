@@ -57,7 +57,7 @@ The graph domains remain distinct on purpose: a catalog declaration, static code
 - Shared Team Context with pinned revisions, scoped human/agent principals, work claims, lease/fencing, structured handoffs and offline snapshots.
 - Permission-aware exact, lexical and optional semantic retrieval with bounded ContextPackets, progressive disclosure and retrieval traces.
 - Specialized Epistemic, Software Catalog, Code, Runtime, Temporal and Work graph domains instead of one ambiguous everything-graph.
-- Deterministic code intelligence through a bounded Graphify adapter, plus symbol, path, callers/callees, impact, change-impact, test and evidence queries.
+- A map of each repository, made on the computer that has it and sent without the source: modules, symbols, who uses each one, what a change reaches and which tests cover it.
 - Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
 - Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
 - Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.

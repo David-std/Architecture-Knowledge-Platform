@@ -170,6 +170,8 @@ export function render(
   options: OutputOptions,
   terminal: { interactive: boolean; width: number },
 ): string {
+  // What was written to be read is read as it is, by a program too.
+  if (typeof value === "string" && !options.format) return value;
   const format = (options.format ??
     (terminal.interactive ? "table" : "json")) as Format;
   if (!FORMATS.includes(format))

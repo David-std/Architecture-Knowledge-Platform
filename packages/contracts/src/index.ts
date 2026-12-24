@@ -566,7 +566,8 @@ export function storedVaultRetrievalSettings(
  * proposing the knowledge kinds of ingested documents and the relations
  * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
  * report of each theme of a knowledge base's entity graph, for overview
- * answers.
+ * answers. QUERY_TRANSLATOR says a question in the other languages of the
+ * documents, and IMAGE_READER what an ingested picture or diagram shows.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
@@ -575,6 +576,8 @@ export const ModelRole = z.enum([
   "RELATION_EXTRACTOR",
   "EVIDENCE_READER",
   "COMMUNITY_SUMMARY",
+  "QUERY_TRANSLATOR",
+  "IMAGE_READER",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -605,7 +608,10 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
       model: z.string().regex(/^[a-z][a-z0-9.:-]{1,100}$/u),
       credentialEnv: z
         .string()
-        .regex(/^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY)$/u)
+        // A variable of the server, or a key pasted in the console.
+        .regex(
+          /^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u,
+        )
         .default("ANTHROPIC_API_KEY"),
       effort: z.enum(["low", "medium", "high"]).optional(),
     })
@@ -637,14 +643,16 @@ export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
 
 /**
  * Roles a connected assistant can take: they wait for an answer without
- * holding anything up. Relations are read while a source is being compiled,
- * and the Evidence Reader answers about each passage of a question.
+ * holding anything up. The Evidence Reader answers about each passage while
+ * somebody waits for a search, and the translator before it starts.
  */
 const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
   "ANSWER_WRITER",
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
   "COMMUNITY_SUMMARY",
+  "IMAGE_READER",
 ]);
 
 /**
@@ -732,6 +740,18 @@ export function modelRoleFromStored(
     : null;
 }
 
+/**
+ * Why the text of a document is not enough: it comes from a picture, nothing
+ * could be read, or some of it was read with doubts. An agent opens the page
+ * itself instead of relying on the text.
+ */
+export const LookAtOriginal = z.enum([
+  "PICTURE",
+  "NO_TEXT",
+  "READ_WITH_DOUBTS",
+]);
+export type LookAtOriginal = z.infer<typeof LookAtOriginal>;
+
 /** Outcome of screening one document revision for attempts to control agents. */
 export const SourceScreeningOutcome = z.enum([
   "CLEAR",
@@ -751,8 +771,21 @@ export const SourceScreeningSignal = z
   })
   .strict();
 export type SourceScreeningSignal = z.infer<typeof SourceScreeningSignal>;
+/**
+ * The same question said otherwise by whoever asks, such as in the other
+ * language of the documents. They widen what is looked for; what is admitted
+ * is still judged against the question itself.
+ */
+export const OtherPhrasings = z
+  .array(z.string().trim().min(1).max(1_000))
+  .max(3)
+  .optional()
+  .describe(
+    "The same question in other words. Always add it in the other language when the documents may be written in it (Spanish or English), whole and without adding facts; also a plain version when the question mixes both.",
+  );
 export const SearchRequest = z.object({
   query: z.string().min(1),
+  alsoAs: OtherPhrasings,
   intent: QueryIntent.optional(),
   organizationId: z.string().guid().optional(),
   spaceId: z.string().guid(),
@@ -1075,6 +1108,8 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** Its text may not say what the original shows: look at it. */
+  lookAtOriginal: LookAtOriginal.optional(),
   /** Advisory source screening of the hit's document. */
   screening: SourceScreeningSignal.optional(),
   document: z.object({

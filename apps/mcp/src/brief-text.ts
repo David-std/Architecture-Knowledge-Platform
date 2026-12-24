@@ -15,6 +15,7 @@ interface BriefTextHit {
   lifecycle: string;
   screening?: string;
   screeningReason?: string;
+  lookAtOriginal?: string;
   warnings?: string[];
   excerpt: string;
 }
@@ -30,6 +31,12 @@ interface BriefTextResponse {
   exploratoryHits?: BriefTextHit[];
 }
 
+const LOOK_AT: Readonly<Record<string, string>> = {
+  PICTURE: "it is a picture",
+  NO_TEXT: "no text could be read in it",
+  READ_WITH_DOUBTS: "part of its text was read with doubts",
+};
+
 const QUIET_SCREENING = new Set(["CLEAR", "NOT_SCREENED"]);
 
 function hitLines(
@@ -43,6 +50,10 @@ function hitLines(
     facts.push(
       `screening ${hit.screening}` +
         (hit.screeningReason ? ` (${hit.screeningReason})` : ""),
+    );
+  if (hit.lookAtOriginal)
+    facts.push(
+      `${LOOK_AT[hit.lookAtOriginal] ?? "the text may not be enough"}: look at it with akp_view_source_page`,
     );
   const own = (hit.warnings ?? []).filter((warning) => !shared.has(warning));
   if (own.length) facts.push(`warnings ${own.join(",")}`);

@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import {
-  CodeGraphQueryService,
-  projectCodeGraphIdentity,
-  type CodeSymbolSelector,
-} from "@akp/project-adapter";
+import { projectCodeGraphIdentity } from "@akp/contracts";
 import {
   PostgresFederatedGraphStore,
   appendOutboxEvent,
@@ -211,29 +207,26 @@ export function registerCodeKnowledgeLinkRoutes(
           .send({ code: "CODE_GRAPH_SOURCE_REVISION_STALE" });
       }
 
-      const rawSelector = parsed.data.selector;
-      const selector: CodeSymbolSelector = {
+      const { kind, ...place } = parsed.data.selector;
+      const located: Record<string, string> = {
         repository: identity.repository,
         commitSha: commit,
-        ...(rawSelector.path ? { path: rawSelector.path } : {}),
-        ...(rawSelector.qualifiedName
-          ? { qualifiedName: rawSelector.qualifiedName }
-          : {}),
-        ...(rawSelector.name ? { name: rawSelector.name } : {}),
-        ...(rawSelector.kind ? { kind: rawSelector.kind } : {}),
-        ...(rawSelector.signature ? { signature: rawSelector.signature } : {}),
       };
-      const symbols = await new CodeGraphQueryService(graph).symbol(
-        {
-          authorization: {
-            spaceId,
-            vaults: [{ vaultId, pathPrefix: access.pathPrefix }],
-            allowSpaceScoped: false,
-          },
-          freshnessPolicy: "FRESH_ONLY",
+      for (const [part, value] of Object.entries(place))
+        if (value) located[part] = value;
+      const selector = { ...located, ...(kind ? { kind } : {}) };
+      const symbols = await graph.findNodes({
+        authorization: {
+          spaceId,
+          vaults: [{ vaultId, pathPrefix: access.pathPrefix }],
+          allowSpaceScoped: false,
         },
-        selector,
-      );
+        domains: ["CODE"],
+        ...(kind ? { kinds: [kind] } : {}),
+        payloadContains: located,
+        freshnessPolicy: "FRESH_ONLY",
+        limit: 100,
+      });
       if (symbols.length === 0) {
         return reply.code(404).send({ code: "CODE_SYMBOL_NOT_FOUND" });
       }

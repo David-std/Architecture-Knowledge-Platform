@@ -7,12 +7,22 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ModelRole, ModelRoleSetting } from "@akp/contracts";
 import { observeProviderCall } from "@akp/observability";
-import { askAssistant, type Postgres } from "@akp/postgres";
+import {
+  askAssistant,
+  withStoredCredentials,
+  type Postgres,
+} from "@akp/postgres";
 
 export interface ModelIdentity {
   providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
   model: string;
   modelDigest?: string;
+}
+
+/** A picture that goes with a call, for a model that can see. */
+export interface ModelImage {
+  mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  data: string;
 }
 
 export interface JsonModel {
@@ -21,6 +31,7 @@ export interface JsonModel {
     system: string,
     user: string,
     schema: Record<string, unknown>,
+    image?: ModelImage,
   ): Promise<unknown>;
   /** The same model, told what the next calls are about. */
   about?(subject: { vaultId: string; title: string }): JsonModel;
@@ -84,6 +95,7 @@ export function ollamaJsonRequestBody(
   system: string,
   user: string,
   schema: Record<string, unknown>,
+  image?: ModelImage,
 ): string {
   return JSON.stringify({
     model,
@@ -92,7 +104,11 @@ export function ollamaJsonRequestBody(
     options: { temperature: 0, seed: 7, num_ctx: 8192 },
     messages: [
       { role: "system", content: system },
-      { role: "user", content: user },
+      {
+        role: "user",
+        content: user,
+        ...(image ? { images: [image.data] } : {}),
+      },
     ],
   });
 }
@@ -141,13 +157,20 @@ export class OllamaJsonModel implements JsonModel {
     system: string,
     user: string,
     schema: Record<string, unknown>,
+    image?: ModelImage,
   ): Promise<unknown> {
     await this.assertPinnedDigest();
     const response = await this.fetchImpl(`${this.setting.baseUrl}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(this.setting.timeoutMs ?? 120_000),
-      body: ollamaJsonRequestBody(this.setting.model, system, user, schema),
+      body: ollamaJsonRequestBody(
+        this.setting.model,
+        system,
+        user,
+        schema,
+        image,
+      ),
     });
     if (!response.ok) throw new Error(`MODEL_PROVIDER_${response.status}`);
     const body = (await response.json()) as { message?: { content?: string } };
@@ -174,12 +197,30 @@ export class AnthropicJsonModel implements JsonModel {
     system: string,
     user: string,
     schema: Record<string, unknown>,
+    image?: ModelImage,
   ): Promise<unknown> {
     const response = await this.client.messages.create({
       model: this.setting.model,
       max_tokens: 2048,
       system,
-      messages: [{ role: "user", content: user }],
+      messages: [
+        {
+          role: "user",
+          content: image
+            ? [
+                {
+                  type: "image",
+                  source: {
+                    type: "base64",
+                    media_type: image.mediaType,
+                    data: image.data,
+                  },
+                },
+                { type: "text", text: user },
+              ]
+            : user,
+        },
+      ],
       output_config: {
         effort: this.setting.effort ?? "low",
         format: { type: "json_schema", schema },
@@ -208,7 +249,25 @@ export function createJsonModel(
     return observedJsonModel(new OllamaJsonModel(setting));
   // Hosted chat-completions endpoints serve only the Evidence Reader role.
   if (setting.providerKind !== "ANTHROPIC") return null;
-  if (!process.env[setting.credentialEnv]?.trim()) return null;
+  const { credentialEnv } = setting;
+  if (credentialEnv.startsWith("STORED_")) {
+    if (!queue) return null;
+    // A key pasted in the console is opened only for the call that needs it.
+    return observedJsonModel({
+      identity: { providerKind: "ANTHROPIC", model: setting.model },
+      complete: async (system, user, schema, image) => {
+        const opened = await withStoredCredentials(queue.db, queue.spaceId, [
+          credentialEnv,
+        ]);
+        if (!opened[credentialEnv]) throw new Error("MODEL_KEY_UNAVAILABLE");
+        return new AnthropicJsonModel(
+          setting,
+          new Anthropic({ apiKey: opened[credentialEnv] }),
+        ).complete(system, user, schema, image);
+      },
+    });
+  }
+  if (!process.env[credentialEnv]?.trim()) return null;
   return observedJsonModel(new AnthropicJsonModel(setting));
 }
 
@@ -218,9 +277,9 @@ export function observedJsonModel(model: JsonModel): JsonModel {
     model.identity.providerKind === "ANTHROPIC" ? "anthropic" : "ollama-local";
   return {
     identity: model.identity,
-    complete: (system, user, schema) =>
+    complete: (system, user, schema, image) =>
       observeProviderCall("model-route", provider, () =>
-        model.complete(system, user, schema),
+        model.complete(system, user, schema, image),
       ),
   };
 }

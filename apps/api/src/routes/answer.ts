@@ -41,6 +41,7 @@ import {
 } from "@akp/postgres";
 import {
   LexicalRanking,
+  OtherPhrasings,
   SearchWithSourceCandidatesRequest,
   TrustTier,
   type SearchHit,
@@ -82,6 +83,7 @@ export const AnswerRequest = z
     vaultIds: z.array(z.string().guid()).max(20).default([]),
     federated: z.boolean().default(false),
     query: z.string().trim().min(1).max(2000),
+    alsoAs: OtherPhrasings,
     language: z.enum(["en", "es"]),
     /** Lexical ranking of the underlying Search; deployment default if omitted. */
     lexicalRanking: LexicalRanking.optional(),
@@ -768,6 +770,7 @@ export function registerAnswerRoutes(
         vaultIds: input.vaultIds,
         federated: input.federated,
         query: input.query,
+        ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
         ...(input.lexicalRanking
           ? { lexicalRanking: input.lexicalRanking }
           : {}),
@@ -1030,6 +1033,9 @@ export function registerAnswerRoutes(
         (attempt.observation.abstained ||
           attempt.observation.statements.length === 0) &&
         focusedRetry &&
+        // An assistant that found nothing has read it all; asking it again
+        // with less would only keep the person waiting.
+        !(writer instanceof AssistantAnswerWriter) &&
         !overview &&
         lead.length < context.length
       ) {

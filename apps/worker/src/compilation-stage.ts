@@ -1,4 +1,8 @@
 import {
+  requestImageReading,
+  type ImageReadingMetadata,
+} from "./image-reading.js";
+import {
   CompilationPlan,
   createKnowledgeCompilerRouteCandidates,
   defaultCompilerKnowledgeProfileContext,
@@ -142,6 +146,7 @@ export interface CompilationStageMetadata {
   warnings?: string[];
   /** Present when the space assigned a relation extraction model. */
   relationExtraction?: RelationExtractionMetadata;
+  imageReading?: ImageReadingMetadata;
   knowledgeCandidateCount?: number;
   contradictionCount?: number;
   compilerResult?: KnowledgeCompilerResult;
@@ -522,6 +527,7 @@ export async function buildCompilationStage(
   const pathPrefix = await loadRetrievalPathPrefix(db, input);
   const relationInput = {
     spaceId: input.spaceId,
+    vaultId: input.vaultId,
     sourceId: input.sourceId,
     title: input.title,
     sourceText: input.sourceMarkdown.content,
@@ -532,6 +538,10 @@ export async function buildCompilationStage(
     ),
     costPolicy: boundary.sourceCostPolicy,
   };
+  const imageReading = await requestImageReading(db, {
+    ...relationInput,
+    mediaType: input.mediaType,
+  });
   const fallback = (
     reason: string,
     classification?: CompilationStageMetadata["classification"],
@@ -564,6 +574,7 @@ export async function buildCompilationStage(
             ...(proposed.metadata
               ? { relationExtraction: proposed.metadata }
               : {}),
+            ...(imageReading ? { imageReading } : {}),
             sourceMarkdownHash: input.sourceMarkdown.sha256,
             sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
             modelRoute: routeMetadata,
@@ -726,6 +737,7 @@ export async function buildCompilationStage(
     metadata: {
       mode: "GENERATIVE",
       ...(proposed.metadata ? { relationExtraction: proposed.metadata } : {}),
+      ...(imageReading ? { imageReading } : {}),
       sourceMarkdownHash: input.sourceMarkdown.sha256,
       sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
       provider: compiled.provider,

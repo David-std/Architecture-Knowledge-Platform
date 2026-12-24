@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Postgres } from "@akp/postgres";
-import { projectCodeGraphIdentity } from "@akp/project-adapter";
-import type { SearchInput } from "@akp/contracts";
+import { CodeMapIndex, type CodeMap } from "@akp/code-map/server";
+import { projectCodeGraphIdentity, type SearchInput } from "@akp/contracts";
 import {
   ProjectCodeRetrievalError,
   resolveProjectCodeRetrieval,
@@ -24,75 +24,90 @@ const capabilities = {
   contextPackAvailable: true,
 };
 
-function fakeProjectDatabase(): Postgres {
-  return {
-    pool: {
-      query: vi.fn(async () => ({
-        rows: [
+const map: CodeMap = {
+  version: 1,
+  repository: "billing",
+  commit,
+  dirty: false,
+  languages: [],
+  technologies: [],
+  modules: [],
+  files: [
+    {
+      path: "src/totals.ts",
+      module: ".",
+      language: "TypeScript",
+      lines: 9,
+      test: false,
+      hash: "a",
+      libraries: [],
+      rank: 1,
+    },
+  ],
+  symbols: [
+    {
+      id: "src/totals.ts#computeTotals",
+      file: "src/totals.ts",
+      name: "computeTotals",
+      kind: "function",
+      line: 3,
+      end: 9,
+      exported: true,
+      hash: "a",
+      rank: 1,
+    },
+  ],
+  edges: [],
+  gaps: [],
+};
+const naming = {
+  title: "Totals",
+  type: "rule",
+  trust_tier: "HUMAN_REVIEWED",
+  current_revision: "revision-1",
+  body_cache: "`computeTotals` rounds once.",
+};
+
+function fakeProjectDatabase(mapped = true) {
+  const query = vi.fn(async (sql: string) => ({
+    rows: sql.includes("from projects")
+      ? [
           {
             id: projectId,
-            vault_id: vaultId,
             slug: "billing",
-            metadata: {
-              commit,
-              snapshot: {
-                symbols: [
-                  { name: "computeTotals", locator: { path: "src/totals.ts" } },
-                ],
-                files: [{ path: "src/totals.ts" }],
-              },
-            },
-            document_id: "project-snapshot-document",
-            document_revision: "revision-1",
-            document_path: "projects/billing/snapshot.md",
+            space_id: "space-1",
+            vault_id: vaultId,
+            map_id: mapped ? "map-1" : null,
+            commit_sha: commit,
           },
+        ]
+      : [
+          { ...naming, id: "rule-open", path: "rules/totals.md" },
+          { ...naming, id: "rule-closed", path: "private/totals.md" },
         ],
-      })),
-    },
-  } as unknown as Postgres;
+  }));
+  return { query, db: { pool: { query } } as unknown as Postgres };
 }
 
-function fakeCodeGraph() {
-  return {
-    catalog: vi.fn(async () => [
-      {
-        domain: "CODE",
-        scopeId: identity.scopeId,
-        vaultId,
-        activeRevision: "code-graph-revision-1",
-        status: "READY",
-        sourceRevision: commit,
-      },
-    ]),
-    findNodes: vi.fn(async () => [
-      {
-        id: "node-1",
-        payload: {
-          name: "computeTotals",
-          path: "src/totals.ts",
-          lineStart: 3,
-        },
-      },
-    ]),
-    neighbors: vi.fn(async () => []),
-  };
-}
-
-async function resolveFor(query: string) {
-  const graph = fakeCodeGraph();
+async function resolveFor(
+  query: string,
+  options: { mapped?: boolean; pathPrefix?: string | null } = {},
+) {
+  const { db, query: read } = fakeProjectDatabase(options.mapped);
+  const indexOf = vi.fn(async () => new CodeMapIndex(map));
   const resolved = await resolveProjectCodeRetrieval(
-    fakeProjectDatabase(),
+    db,
     {
       spaceId: "space-1",
       vaultIds: [vaultId],
       projectId,
       query,
-      graphScopes: [{ vaultId, pathPrefix: null }],
-      pathAuthorizer: () => true,
+      graphScopes: [{ vaultId, pathPrefix: options.pathPrefix ?? null }],
+      pathAuthorizer: (path) => !path.startsWith("private/"),
     },
-    graph as never,
+    indexOf,
   );
-  return { graph, resolved: resolved! };
+  return { indexOf, read, resolved: resolved! };
 }
 
 function plannedChannels(
@@ -119,69 +134,90 @@ const documentQuestions = [
   "Summarize the incident response responsibilities of the on-call team",
 ];
 
-describe("Code Graph isolation from document questions", () => {
-  it("resolves readiness from the graph catalog without reading code nodes", async () => {
-    const { graph, resolved } = await resolveFor(
+describe("Code isolation from document questions", () => {
+  it("knows which map is in use without opening it", async () => {
+    const { indexOf, resolved } = await resolveFor(
       "Explain the approval policy for production releases",
     );
-    expect(resolved.available).toBe(true);
-    expect(graph.catalog).toHaveBeenCalledTimes(1);
-    expect(graph.findNodes).not.toHaveBeenCalled();
-    expect(graph.neighbors).not.toHaveBeenCalled();
+    expect(resolved).toMatchObject({
+      available: true,
+      revision: "map-1",
+      sourceRevision: commit,
+      warnings: [],
+    });
+    expect(indexOf).not.toHaveBeenCalled();
+  });
+
+  it("says when a project has no map yet", async () => {
+    const { resolved } = await resolveFor("computeTotals", { mapped: false });
+    expect(resolved).toMatchObject({
+      available: false,
+      warnings: ["CODE_MAP_MISSING"],
+    });
+    await expect(resolved.loadCandidates()).resolves.toEqual([]);
+  });
+
+  it("does not tell a project outside the reader's scope from none", async () => {
+    await expect(
+      resolveFor("computeTotals", { pathPrefix: "projects/other" }),
+    ).rejects.toThrow("PROJECT_CODE_NOT_FOUND_OR_UNAUTHORIZED");
   });
 
   it.each(documentQuestions)(
-    "never plans the code channel nor reads the code graph for %j",
+    "never plans the code channel nor opens the map for %j",
     async (question) => {
       const channels = plannedChannels(question);
       expect(channels.has("code")).toBe(false);
-      const { graph, resolved } = await resolveFor(question);
-      const snapshotSearch = vi.fn(async () => []);
+      const { indexOf, resolved } = await resolveFor(question);
+      const documentSearch = vi.fn(async () => []);
       await expect(
-        readCodeChannelRows(channels, resolved.loadCandidates, snapshotSearch),
+        readCodeChannelRows(channels, resolved.loadCandidates, documentSearch),
       ).resolves.toEqual([]);
-      expect(graph.findNodes).not.toHaveBeenCalled();
-      expect(graph.neighbors).not.toHaveBeenCalled();
-      expect(snapshotSearch).not.toHaveBeenCalled();
+      expect(indexOf).not.toHaveBeenCalled();
+      expect(documentSearch).not.toHaveBeenCalled();
     },
   );
 
-  it("reads the code graph once when the plan selects the code channel", async () => {
+  it("opens the map once and gives only documents the reader may see", async () => {
     const question = "Which function computeTotals calls in src/totals.ts?";
     const channels = plannedChannels(question, "PROJECT_CODE");
     expect(channels.has("code")).toBe(true);
-    const { graph, resolved } = await resolveFor(question);
+    const { indexOf, resolved } = await resolveFor(question);
     const rows = await readCodeChannelRows(
       channels,
       resolved.loadCandidates,
       async () => [],
     );
     await resolved.loadCandidates();
-    expect(graph.findNodes).toHaveBeenCalled();
-    const findCalls = graph.findNodes.mock.calls.length;
-    await resolved.loadCandidates();
-    expect(graph.findNodes.mock.calls.length).toBe(findCalls);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.code_citations).toEqual([
-      `code:${identity.repository}@${commit}:src/totals.ts:3#computeTotals`,
+    expect(indexOf).toHaveBeenCalledTimes(1);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        id: "rule-open",
+        document_revision: "revision-1",
+        code_citations: expect.arrayContaining([
+          `code:${identity.repository}@${commit}:src/totals.ts:3#computeTotals`,
+        ]),
+      }),
     ]);
   });
 
-  it("keeps the 404 response when the deferred code graph lookup fails", async () => {
-    const { graph, resolved } = await resolveFor(
-      "Which function computeTotals calls in src/totals.ts?",
-    );
-    graph.findNodes.mockRejectedValueOnce(
-      new Error("CODE_GRAPH_STORE_UNAVAILABLE"),
-    );
+  it("asks for no document when the question names no code", async () => {
+    const { read, resolved } = await resolveFor("What about invoices?");
+    await expect(resolved.loadCandidates()).resolves.toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 404 when the deferred lookup fails, without its detail", async () => {
+    const { indexOf, resolved } = await resolveFor("computeTotals");
+    indexOf.mockRejectedValueOnce(new Error("CODE_MAP_UNREADABLE"));
     const failure = await resolved.loadCandidates().catch((error) => error);
     expect(failure).toBeInstanceOf(ProjectCodeRetrievalError);
     expect(failure).toMatchObject({
       statusCode: 404,
-      code: "CODE_GRAPH_STORE_UNAVAILABLE",
+      code: "CODE_MAP_UNREADABLE",
     });
     const unsafe = await resolveFor("computeTotals");
-    unsafe.graph.findNodes.mockRejectedValueOnce(
+    unsafe.indexOf.mockRejectedValueOnce(
       new Error("connection to 10.0.0.5 refused"),
     );
     await expect(unsafe.resolved.loadCandidates()).rejects.toMatchObject({

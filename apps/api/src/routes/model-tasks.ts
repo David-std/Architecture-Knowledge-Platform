@@ -1,13 +1,16 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { ModelRole } from "@akp/contracts";
 import { z } from "zod";
 import {
   answerModelTask,
   listWaitingModelTasks,
   readTakenModelTask,
+  readTakenTaskImage,
   takeModelTask,
   type ModelTaskWorker,
   type Postgres,
 } from "@akp/postgres";
+import type { ObjectStore } from "@akp/object-store";
 import { actorOf, audit, requirePermission } from "../auth.js";
 import { authorizedVaultIds } from "./knowledge.js";
 
@@ -19,6 +22,8 @@ const Answer = z
   })
   .strict();
 
+const Next = z.object({ role: ModelRole.optional() });
+
 /**
  * Model work done by connected assistants. An agent takes a task of its
  * vault, answers it in the shape it asks for, and whoever asked goes on. The
@@ -27,6 +32,7 @@ const Answer = z
 export function registerModelTaskRoutes(
   app: FastifyInstance,
   db: Postgres,
+  rawStore?: ObjectStore,
 ): void {
   /** Only an agent does tasks: a person decides, and a model proposes. */
   async function workerOf(
@@ -68,7 +74,29 @@ export function registerModelTaskRoutes(
     async (request, reply) => {
       const worker = await workerOf(request, reply);
       if (!worker) return;
-      return { task: await takeModelTask(db, worker) };
+      const input = Next.safeParse(request.body ?? {});
+      if (!input.success)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
+      return { task: await takeModelTask(db, worker, input.data.role ?? null) };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/v1/model-tasks/:id/image",
+    { preHandler: requirePermission("source:read") },
+    async (request, reply) => {
+      const worker = await workerOf(request, reply);
+      if (!worker) return;
+      const image = z.string().guid().safeParse(request.params.id).success
+        ? await readTakenTaskImage(db, worker, request.params.id)
+        : null;
+      const stored = image && (await rawStore?.exists(image.sha256));
+      if (!image || !stored || stored.key !== image.objectKey)
+        return reply.code(404).send({ code: "MODEL_TASK_NOT_TAKEN" });
+      return reply
+        .type(image.mediaType)
+        .header("cache-control", "no-store")
+        .send(await rawStore!.get(stored));
     },
   );
 

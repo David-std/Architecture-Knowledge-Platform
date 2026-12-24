@@ -374,225 +374,6 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
-  /v1/code/symbol:
-    post:
-      tags: [Code]
-      operationId: findCodeSymbol
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code symbol
-      x-akp-command-summary: "Find a symbol in the code graph"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedSelectorRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/callers:
-    post:
-      tags: [Code]
-      operationId: findCodeCallers
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code callers
-      x-akp-command-summary: "Who calls a symbol"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedSelectorRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/callees:
-    post:
-      tags: [Code]
-      operationId: findCodeCallees
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code callees
-      x-akp-command-summary: "What a symbol calls"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedSelectorRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/path:
-    post:
-      tags: [Code]
-      operationId: findCodeDependencyPath
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code path
-      x-akp-command-summary: "How one symbol reaches another"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedPathRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "408":
-          description: Bounded graph query exceeded its time budget.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/impact:
-    post:
-      tags: [Code]
-      operationId: analyzeCodeImpact
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code impact
-      x-akp-command-summary: "What a change to a symbol affects"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedImpactRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "408":
-          description: Bounded graph query exceeded its time budget.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/change-impact:
-    post:
-      tags: [Code]
-      operationId: analyzeCodeChangeImpact
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code change-impact
-      x-akp-command-summary: "What a change to some files affects"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              { $ref: "#/components/schemas/CodeScopedChangeImpactRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "408":
-          description: Bounded graph query exceeded its time budget.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/commit-delta-impact:
-    post:
-      tags: [Code]
-      operationId: analyzeCodeCommitDeltaImpact
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code commit-impact
-      x-akp-command-summary: "What changed between two commits affects"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              {
-                $ref: "#/components/schemas/CodeScopedCommitDeltaImpactRequest",
-              }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "408":
-          description: Bounded graph query exceeded its time budget.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/tests:
-    post:
-      tags: [Code]
-      operationId: findCodeTests
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code tests
-      x-akp-command-summary: "Tests linked to a symbol"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedSelectorRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /v1/code/explain:
-    post:
-      tags: [Code]
-      operationId: explainCodePath
-      x-akp-agent-action: knowledge:read
-      x-akp-command: code explain
-      x-akp-command-summary: "How one symbol reaches another, with where it is known from"
-      x-akp-permission: knowledge:read
-      x-akp-principal-action: knowledge:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CodeScopedPathRequest" }
-      responses:
-        "200": { $ref: "#/components/responses/ObjectResponse" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "408":
-          description: Bounded graph query exceeded its time budget.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409": { $ref: "#/components/responses/Conflict" }
-
   /v1/search:
     post:
       tags: [Retrieval]
@@ -755,6 +536,11 @@ paths:
                 federated: { type: boolean, default: false }
                 query: { type: string, minLength: 1, maxLength: 2000 }
                 language: { type: string, enum: [en, es] }
+                alsoAs:
+                  type: array
+                  maxItems: 3
+                  items: { type: string, minLength: 1, maxLength: 1000 }
+                  description: The same question in other words, such as in the other language of the documents
                 lexicalRanking:
                   type: string
                   enum: [BM25, ALL_TERMS]
@@ -2417,10 +2203,42 @@ paths:
       x-akp-command: task next
       x-akp-command-summary: "Take the next piece of model work, for ten minutes"
       x-akp-permission: source:read
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { $ref: "#/components/schemas/ModelRole" }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/model-tasks/{id}/image:
+    get:
+      tags: [Governance]
+      operationId: getModelTaskImage
+      x-akp-agent-action: model:serve
+      x-akp-command: task image
+      x-akp-command-summary: "The picture of the task you took"
+      x-akp-permission: source:read
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: The picture as it was added
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/model-tasks/{id}/answer:
     post:
       tags: [Models]
@@ -2760,9 +2578,10 @@ paths:
       x-akp-permission: admin
       summary: Choose the provider and model for one role (space admin, audited)
       description: >-
-        Credentials are never accepted. A hosted provider names the server
-        environment variable that holds its key (ANTHROPIC_API_KEY or
-        AKP_*_API_KEY) and keeps its official endpoint; a local provider is
+        A hosted provider keeps its official endpoint, and its key is either
+        apiKey, checked with the service and kept encrypted, or the name of the
+        server environment variable that holds it (ANTHROPIC_API_KEY or
+        AKP_*_API_KEY); a local provider is
         limited to loopback Ollama ports and pinned by digest. The Evidence
         Reader (EVIDENCE_READER) runs a loopback Ollama or an
         OPENAI_COMPATIBLE endpoint the deployment lists in
@@ -2775,7 +2594,10 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+            schema:
+              anyOf:
+                - { $ref: "#/components/schemas/ModelRoleSetting" }
+                - $ref: "#/components/schemas/ModelRoleSettingWithKey"
       responses:
         "200":
           description: Saved choice
@@ -3818,46 +3640,326 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
-  /v1/projects:
+  /v1/projects/maps:
     get:
       tags: [Projects]
-      operationId: listProjects
-      x-akp-command: project list
-      x-akp-command-summary: "Repositories whose code is known"
+      operationId: listCodeMaps
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code projects
+      x-akp-command-summary: "Repositories that have a map"
       x-akp-permission: knowledge:read
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-  /v1/projects/scan:
     post:
       tags: [Projects]
-      operationId: scanProject
-      x-akp-command: project scan
-      x-akp-command-summary: "Read the code of a repository on the server"
-      x-akp-permission: knowledge:propose
-      parameters:
-        - { $ref: "#/components/parameters/IdempotencyKey" }
+      operationId: saveCodeMap
+      x-akp-agent-action: source:add
+      x-akp-no-command: "akp project push makes the map and sends it"
+      x-akp-permission: source:write
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [slug, rootPath, spaceId, vaultId]
+              additionalProperties: false
+              required: [spaceId, vaultId, slug, map]
               properties:
-                slug: { type: string, minLength: 1 }
-                rootPath: { type: string, minLength: 1 }
                 spaceId: { type: string, format: uuid }
                 vaultId: { type: string, format: uuid }
-                commit: { type: string, pattern: "^[a-fA-F0-9]{40}$" }
-                changedSince: { type: string, minLength: 1 }
+                slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+                map:
+                  type: string
+                  description: "The map as gzipped JSON in base64; never the source"
       responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
         "201": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-
+  /v1/projects/{project}/map:
+    get:
+      tags: [Projects]
+      operationId: viewCodeMap
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code view
+      x-akp-command-summary: "What one place of the repository holds and how it connects"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: at
+          in: query
+          required: false
+          description: "A module, folder or file; empty for the whole repository"
+          schema: { type: string }
+        - name: tests
+          in: query
+          required: false
+          description: "Tests too"
+          schema: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/overview:
+    get:
+      tags: [Projects]
+      operationId: codeMapOverview
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code overview
+      x-akp-command-summary: "The whole repository in one page: modules, what they are for, what they use"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: tokens
+          in: query
+          required: false
+          description: "How long the page may be"
+          schema: { type: integer, minimum: 300, maximum: 20000 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/search:
+    get:
+      tags: [Projects]
+      operationId: searchCodeMap
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code find
+      x-akp-command-summary: "Functions, classes and files by what they are about"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: q
+          in: query
+          required: true
+          description: "Words, or part of a name"
+          schema: { type: string, minLength: 1 }
+        - name: limit
+          in: query
+          required: false
+          description: "How many"
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/symbol:
+    get:
+      tags: [Projects]
+      operationId: codeMapSymbol
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code symbol
+      x-akp-command-summary: "A function or class: what it is, who uses it and where"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: ref
+          in: query
+          required: true
+          description: "Name, Class.method, file#name or file:line"
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/file:
+    get:
+      tags: [Projects]
+      operationId: codeMapFile
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code file
+      x-akp-command-summary: "What a file holds and who uses it"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: path
+          in: query
+          required: true
+          description: "The file"
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/impact:
+    get:
+      tags: [Projects]
+      operationId: codeMapImpact
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code impact
+      x-akp-command-summary: "Everything to review when these change, tests included"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: ref
+          in: query
+          required: true
+          description: "Symbols or files, repeated"
+          schema:
+            {
+              type: array,
+              minItems: 1,
+              maxItems: 100,
+              items: { type: string, minLength: 1 },
+            }
+        - name: depth
+          in: query
+          required: false
+          description: "How far to follow the uses"
+          schema: { type: integer, minimum: 1, maximum: 8 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/path:
+    get:
+      tags: [Projects]
+      operationId: codeMapPath
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code path
+      x-akp-command-summary: "How one function reaches another"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: from
+          in: query
+          required: true
+          description: "Where it starts"
+          schema: { type: string, minLength: 1 }
+        - name: to
+          in: query
+          required: true
+          description: "Where it ends"
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/classes:
+    get:
+      tags: [Projects]
+      operationId: codeMapClasses
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code classes
+      x-akp-command-summary: "Class diagram of a module, folder or file"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: at
+          in: query
+          required: true
+          description: "The place"
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/changes:
+    get:
+      tags: [Projects]
+      operationId: codeMapChanges
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code changes
+      x-akp-command-summary: "What changed since an earlier map"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+        - name: since
+          in: query
+          required: false
+          description: "The commit of the earlier map; the one before by default"
+          schema: { type: string, pattern: "^[a-f0-9]{7,40}$" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}/map/purposes:
+    get:
+      tags: [Projects]
+      operationId: codeMapPurposes
+      x-akp-agent-action: knowledge:read
+      x-akp-command: code purposes
+      x-akp-command-summary: "What each module is for, and which ones nobody has explained"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: "Its name or identifier; - when there is only one"
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/proposals:
     post:
       tags: [Reviews]
@@ -5904,6 +6006,240 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /v1/tool-connections:
+    get:
+      tags: [Connectors]
+      operationId: listToolConnections
+      x-akp-command: tool list
+      x-akp-command-summary: "Jira, Linear and GitHub connected to a base"
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: spaceId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Connectors]
+      operationId: connectTool
+      x-akp-command: tool connect
+      x-akp-command-summary: "Connect Jira, Linear or GitHub with a token"
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, vaultId, provider, token, places]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                provider: { type: string, enum: [jira, linear, github] }
+                token:
+                  {
+                    type: string,
+                    minLength: 8,
+                    maxLength: 4000,
+                    description: "From the settings of the tool; kept encrypted and never shown",
+                  }
+                email:
+                  {
+                    type: string,
+                    format: email,
+                    description: "Of the account, for Jira",
+                  }
+                site:
+                  {
+                    type: string,
+                    description: "Your address in Jira, such as team.atlassian.net",
+                  }
+                places:
+                  {
+                    type: array,
+                    maxItems: 50,
+                    items: { type: string },
+                    description: "Repositories, projects or teams, as check names them",
+                  }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/tool-connections/check:
+    post:
+      tags: [Connectors]
+      operationId: checkToolAccount
+      x-akp-command: tool check
+      x-akp-command-summary: "Whose a token is and what it reaches, without keeping it"
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, vaultId, provider, token]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                provider: { type: string, enum: [jira, linear, github] }
+                token:
+                  {
+                    type: string,
+                    minLength: 8,
+                    maxLength: 4000,
+                    description: "From the settings of the tool; kept encrypted and never shown",
+                  }
+                email:
+                  {
+                    type: string,
+                    format: email,
+                    description: "Of the account, for Jira",
+                  }
+                site:
+                  {
+                    type: string,
+                    description: "Your address in Jira, such as team.atlassian.net",
+                  }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/tool-connections/{id}:
+    put:
+      tags: [Connectors]
+      operationId: changeToolConnection
+      x-akp-command: tool change
+      x-akp-command-summary: "Change its account or what it reads, pause it or resume it"
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token:
+                  {
+                    type: string,
+                    minLength: 8,
+                    maxLength: 4000,
+                    description: "From the settings of the tool; kept encrypted and never shown",
+                  }
+                email:
+                  {
+                    type: string,
+                    format: email,
+                    description: "Of the account, for Jira",
+                  }
+                site:
+                  {
+                    type: string,
+                    description: "Your address in Jira, such as team.atlassian.net",
+                  }
+                places:
+                  {
+                    type: array,
+                    maxItems: 50,
+                    items: { type: string },
+                    description: "Repositories, projects or teams, as check names them",
+                  }
+                active: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [Connectors]
+      operationId: disconnectTool
+      x-akp-command: tool disconnect
+      x-akp-command-summary: "Stop reading a tool and forget its token"
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/tool-connections/{id}/writing:
+    put:
+      tags: [Connectors]
+      operationId: setToolWriting
+      x-akp-command: tool writing
+      x-akp-command-summary: "Let AKP write in a tool with a token of its own, or stop it"
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                mode: { type: string, enum: [DRY_RUN, LIVE], default: LIVE }
+                token:
+                  {
+                    type: string,
+                    minLength: 8,
+                    maxLength: 4000,
+                    description: "From the settings of the tool; kept encrypted and never shown",
+                  }
+                email:
+                  {
+                    type: string,
+                    format: email,
+                    description: "Of the account, for Jira",
+                  }
+                site:
+                  {
+                    type: string,
+                    description: "Your address in Jira, such as team.atlassian.net",
+                  }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /v1/source-connectors:
     post:
       tags: [Sources]
@@ -8627,7 +8963,23 @@ components:
           RELATION_EXTRACTOR,
           EVIDENCE_READER,
           COMMUNITY_SUMMARY,
+          QUERY_TRANSLATOR,
+          IMAGE_READER,
         ]
+    ModelRoleSettingWithKey:
+      type: object
+      additionalProperties: false
+      required: [providerKind, model, apiKey]
+      properties:
+        providerKind: { type: string, enum: [ANTHROPIC] }
+        model: { type: string }
+        credentialEnv: { type: string }
+        effort: { type: string, enum: [low, medium, high] }
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 4000
+          description: The key of the service; kept encrypted and never shown
     ModelRoleSetting:
       oneOf:
         - type: object
@@ -9174,6 +9526,11 @@ components:
       required: [query, spaceId]
       properties:
         query: { type: string, minLength: 1 }
+        alsoAs:
+          type: array
+          maxItems: 3
+          items: { type: string, minLength: 1, maxLength: 1000 }
+          description: The same question in other words, such as in the other language of the documents
         intent:
           type: string
           enum:
@@ -9424,6 +9781,10 @@ components:
           citations,
         ]
       properties:
+        lookAtOriginal:
+          type: string
+          enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS]
+          description: Why its text may not say what the original shows; open the page itself
         screening:
           type: object
           description: >-

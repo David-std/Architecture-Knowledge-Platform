@@ -202,9 +202,16 @@ describe("model work for connected assistants", () => {
       call(ana, "PUT", `/v1/spaces/${spaceId}/model-roles/${role}`, {
         providerKind: "ASSISTANT",
       });
-    const chosen = await choose("SOURCE_SCREENING");
-    expect(chosen.status, JSON.stringify(chosen.body)).toBe(200);
-    expect((await choose("EVIDENCE_READER")).status).toBe(400);
-    expect((await choose("RELATION_EXTRACTOR")).status).toBe(400);
+    for (const role of [
+      "SOURCE_SCREENING",
+      "RELATION_EXTRACTOR",
+      "IMAGE_READER",
+    ]) {
+      const chosen = await choose(role);
+      expect(chosen.status, JSON.stringify(chosen.body)).toBe(200);
+    }
+    // These run while someone waits for a search.
+    for (const role of ["EVIDENCE_READER", "QUERY_TRANSLATOR"])
+      expect((await choose(role)).status).toBe(400);
   });
 });

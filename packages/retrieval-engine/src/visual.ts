@@ -29,6 +29,12 @@ export function visualChannelEnabled(
   return env.AKP_VISUAL_ENABLED === "true";
 }
 
+/** Its own service when it has one: the encoder needs far more memory. */
+export const visualEncoderUrl = (
+  env: NodeJS.ProcessEnv = process.env,
+): string =>
+  env.AKP_VISUAL_URL ?? env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090";
+
 interface TextEmbedding {
   descriptor: { model: string; modelRevision: string; dimensions: number };
   vectors: number[][];
@@ -39,7 +45,7 @@ export async function embedVisualQuery(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ vector: number[]; descriptor: TextEmbedding["descriptor"] }> {
   const response = await fetchImpl(
-    `${process.env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090"}/v1/visual/embed-text`,
+    `${visualEncoderUrl()}/v1/visual/embed-text`,
     {
       method: "POST",
       headers: {

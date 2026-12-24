@@ -8,6 +8,7 @@ import {
   appendProviderSourceConnectorEvent,
   applyNextSourceConnectorEvent,
   withholdProviderSourceConnectorObject,
+  withStoredCredentials,
   type Postgres,
   type ProviderSourceConnectorEventInput,
   type SourceConnectorObjectLifecycle,
@@ -95,7 +96,13 @@ function providerPort(
   }
   if (row.source_system === "linear") {
     const endpoint = stringValue(config.endpoint);
+    const teams = Array.isArray(config.teams)
+      ? config.teams.filter(
+          (value): value is string => typeof value === "string",
+        )
+      : [];
     return new LinearSourceConnector({
+      ...(teams.length ? { teams } : {}),
       authorizationHeader: authorization,
       webhookEnabled,
       ...(endpoint ? { endpoint } : {}),
@@ -350,7 +357,15 @@ export async function syncProviderSourceConnector(
     const row = registration.rows[0];
     if (!row) throw new Error("PROVIDER_CONNECTOR_NOT_FOUND");
     provider = row.source_system;
-    const port = (dependencies.providerPort ?? providerPort)(row, environment);
+    const port = (dependencies.providerPort ?? providerPort)(
+      row,
+      await withStoredCredentials(
+        db,
+        row.space_id,
+        [row.credential_ref],
+        environment,
+      ),
+    );
     const health = await port.health();
     if (health.state !== "AVAILABLE") {
       await updateProviderHealth(

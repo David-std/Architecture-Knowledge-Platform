@@ -15,6 +15,7 @@ import {
   spaceReaderEndpoint,
 } from "../src/evidence-reader-runtime.js";
 import { loadApiRuntimeConfig } from "../src/runtime-config.js";
+import type { Postgres } from "@akp/postgres";
 import { readerEndpointAllowed, verifyModelRole } from "../src/model-roles.js";
 
 const config = loadApiRuntimeConfig({
@@ -82,7 +83,9 @@ describe("Evidence Reader model role", () => {
         "https://models.example.test/v1",
       ]),
     ).toBe(false);
-    expect(await verifyModelRole(hosted, fetch, [])).toEqual({
+    expect(
+      await verifyModelRole({} as Postgres, "space", hosted, fetch, []),
+    ).toEqual({
       ok: false,
       code: "ENDPOINT_NOT_ALLOWED",
     });

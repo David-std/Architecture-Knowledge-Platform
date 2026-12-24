@@ -17,6 +17,7 @@ import {
 } from "./audit-export.js";
 import { AkpClient, changesNothing } from "./akp/client.js";
 import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
+import { CODE_COMMANDS } from "./akp/commands/code.js";
 import { CONNECT_COMMANDS } from "./akp/commands/connect.js";
 import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
 import { TEAM_COMMANDS } from "./akp/commands/team.js";
@@ -987,6 +988,7 @@ for (const command of program.commands) shareWith(command);
 
 const commands: CommandSpec[] = [
   ...ACCOUNT_COMMANDS,
+  ...CODE_COMMANDS,
   ...CONNECT_COMMANDS,
   ...KNOWLEDGE_COMMANDS,
   ...TEAM_COMMANDS,
@@ -1025,9 +1027,10 @@ register(
     { name: "ticket", summary: "Jira, Linear and GitHub in a session" },
     { name: "policy", summary: "What agents may do without a person" },
     { name: "model", summary: "The model of each task" },
-    { name: "connector", summary: "Connections to Jira, Linear and GitHub" },
+    { name: "tool", summary: "Jira, Linear and GitHub connected to a base" },
+    { name: "connector", summary: "Connectors that send signed changes" },
     { name: "graph", summary: "How documents and concepts relate" },
-    { name: "code", summary: "The code graph of your repositories" },
+    { name: "code", summary: "The map of your repositories, in short answers" },
     { name: "project", summary: "Repositories whose code is known" },
     { name: "fact", summary: "Facts and when they were true" },
     { name: "conflict", summary: "Documents that contradict each other" },
@@ -1055,7 +1058,7 @@ const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ],
   [
     "Add and review:",
-    ["source", "proposal", "review", "check", "conflict", "error"],
+    ["source", "project", "proposal", "review", "check", "conflict", "error"],
   ],
   ["Work together:", ["session", "decision", "ticket"]],
   [
@@ -1068,6 +1071,7 @@ const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
       "policy",
       "audit",
       "model",
+      "tool",
       "connector",
     ],
   ],

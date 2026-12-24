@@ -16,6 +16,7 @@ import {
   type LeasedTicketWriteIntent,
   type Postgres,
   type TicketWriteExecutionOutcome,
+  withStoredCredentials,
 } from "@akp/postgres";
 import type { EventHandlers } from "./event-worker.js";
 import { providerAuthorizationHeader } from "./provider-source-sync.js";
@@ -283,7 +284,15 @@ export async function executeDueTicketWriteIntents(
           continue;
         }
       }
-      const port = portFor(leased, environment);
+      const port = portFor(
+        leased,
+        await withStoredCredentials(
+          db,
+          intent.spaceId,
+          [leased.writeBack?.writeCredentialRef],
+          environment,
+        ),
+      );
       const portIntent = {
         intentId: intent.id,
         actionType: intent.actionType,

@@ -40,6 +40,7 @@ COPY packages/indexing/package.json packages/indexing/
 COPY packages/object-store/package.json packages/object-store/
 COPY packages/observability/package.json packages/observability/
 COPY packages/postgres/package.json packages/postgres/
+COPY packages/code-map/package.json packages/code-map/
 COPY packages/project-adapter/package.json packages/project-adapter/
 COPY packages/retrieval/package.json packages/retrieval/
 COPY packages/retrieval-engine/package.json packages/retrieval-engine/
@@ -73,7 +74,7 @@ RUN mkdir -p /app/reports && chown node:node /app /app/reports
 # The Team Node mounts a named volume here for the managed Git repository. An
 # empty named volume takes the ownership of the image directory it is mounted
 # over, so the service user can create the repository on first publication.
-RUN mkdir -p /var/lib/akp/managed-knowledge \
+RUN mkdir -p /var/lib/akp/managed-knowledge /var/lib/akp/models \
     && chown -R node:node /var/lib/akp
 USER node
 

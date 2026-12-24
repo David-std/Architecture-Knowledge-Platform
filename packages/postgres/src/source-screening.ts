@@ -310,3 +310,18 @@ export async function setScreeningOverride(
   );
   return (result.rowCount ?? 0) > 0;
 }
+
+/** Documents whose original has to be looked at, with why. */
+export async function documentsToLookAt(
+  db: Postgres,
+  documentIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (!documentIds.length) return new Map();
+  const result = await db.pool.query<{ id: string; reason: string }>(
+    `select id,frontmatter->>'look_at_original' reason
+       from knowledge_documents
+      where id=any($1::uuid[]) and frontmatter ? 'look_at_original'`,
+    [[...new Set(documentIds)]],
+  );
+  return new Map(result.rows.map(({ id, reason }) => [id, reason]));
+}

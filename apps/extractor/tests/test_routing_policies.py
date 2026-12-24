@@ -245,6 +245,28 @@ def test_pdf_without_text_layer_routes_to_ocr_whatever_its_name(tmp_path: Path) 
     )
 
 
+def test_letters_drawn_as_outlines_are_read_as_an_image(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    from app.registry import pdf_has_image_only_pages
+
+    def drawn(name: str, strokes: int) -> Path:
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=612, height=792)
+        stream = DecodedStreamObject()
+        stream.set_data(b"10 10 m 20 20 l 30 10 l h f\n" * strokes)
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        path = tmp_path / name
+        with path.open("wb") as output:
+            writer.write(output)
+        return path
+
+    assert pdf_has_image_only_pages(drawn("printed.pdf", 400))
+    # A frame around an empty page is not a text to read.
+    assert not pdf_has_image_only_pages(drawn("frame.pdf", 4))
+
+
 def test_digital_and_blank_pdfs_keep_deterministic_routing(tmp_path: Path) -> None:
     from pypdf import PdfWriter
 

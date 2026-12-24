@@ -15,6 +15,8 @@ export interface ModelTaskRequest {
   material: string;
   answerSchema: Record<string, unknown>;
   requestedBy: string | null;
+  /** A picture to look at: that of this source. */
+  imageSourceId?: string;
 }
 
 export interface ModelTask {
@@ -26,6 +28,8 @@ export interface ModelTask {
   material: string;
   answerSchema: Record<string, unknown>;
   takenUntil: Date;
+  /** It comes with a picture, which is asked for apart. */
+  image: boolean;
 }
 
 const requestHash = (request: ModelTaskRequest): string =>
@@ -36,6 +40,7 @@ const requestHash = (request: ModelTaskRequest): string =>
         request.instructions,
         request.material,
         request.answerSchema,
+        ...(request.imageSourceId ? [request.imageSourceId] : []),
       ]),
     )
     .digest("hex");
@@ -56,8 +61,8 @@ export async function askAssistant(
   const kept = await db.pool.query<{ id: string; answer: unknown }>(
     `insert into model_tasks(
        space_id,vault_id,role,request_hash,title,instructions,material,
-       answer_schema,requested_by
-     ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
+       answer_schema,requested_by,image_source_id
+     ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
      on conflict (vault_id,role,request_hash,
        coalesce(requested_by,'00000000-0000-0000-0000-000000000000'::uuid))
      do update set asked_at=now()
@@ -72,6 +77,7 @@ export async function askAssistant(
       request.material,
       JSON.stringify(request.answerSchema),
       request.requestedBy,
+      request.imageSourceId ?? null,
     ],
   );
   const row = kept.rows[0]!;
@@ -91,6 +97,8 @@ const WITHIN_REACH =
 export async function takeModelTask(
   db: Postgres,
   worker: ModelTaskWorker,
+  /** Only this kind of work, when somebody asked for it. */
+  role: string | null = null,
 ): Promise<ModelTask | null> {
   const taken = await db.pool.query<{
     id: string;
@@ -101,12 +109,14 @@ export async function takeModelTask(
     material: string;
     answer_schema: Record<string, unknown>;
     taken_until: Date;
+    image: boolean;
   }>(
     `update model_tasks
         set taken_by=$3,taken_until=now()+make_interval(mins => $4)
       where id=(
         select id from model_tasks
          where ${WITHIN_REACH} and answer is null
+           and ($5::text is null or role=$5)
            and (taken_until is null or taken_until<now() or taken_by=$3)
          -- A person who waits goes first; what one has already, before more.
          order by (taken_by=$3 and taken_until>now()) desc nulls last,
@@ -114,8 +124,14 @@ export async function takeModelTask(
          for update skip locked limit 1
       )
       returning id,role,vault_id,title,instructions,material,answer_schema,
-                taken_until`,
-    [worker.vaultId, worker.userId, worker.principalId, MODEL_TASK_MINUTES],
+                taken_until,image_source_id is not null image`,
+    [
+      worker.vaultId,
+      worker.userId,
+      worker.principalId,
+      MODEL_TASK_MINUTES,
+      role,
+    ],
   );
   const row = taken.rows[0];
   return row
@@ -128,6 +144,7 @@ export async function takeModelTask(
         material: row.material,
         answerSchema: row.answer_schema,
         takenUntil: row.taken_until,
+        image: row.image,
       }
     : null;
 }
@@ -149,6 +166,35 @@ export async function readTakenModelTask(
   );
   const row = found.rows[0];
   return row ? { role: row.role, answerSchema: row.answer_schema } : null;
+}
+
+/** The stored picture of a task this assistant has now. */
+export async function readTakenTaskImage(
+  db: Postgres,
+  worker: ModelTaskWorker,
+  taskId: string,
+): Promise<{ sha256: string; objectKey: string; mediaType: string } | null> {
+  const found = await db.pool.query<{
+    sha256: string;
+    object_key: string;
+    media_type: string;
+  }>(
+    `select s.sha256,s.object_key,s.media_type
+       from model_tasks t join sources s on s.id=t.image_source_id
+      where t.vault_id=$1 and (t.requested_by is null or t.requested_by=$2)
+        and t.id=$4 and t.answer is null and t.taken_by=$3
+        and t.taken_until>now() and s.vault_id=t.vault_id
+        and s.media_type like 'image/%'`,
+    [worker.vaultId, worker.userId, worker.principalId, taskId],
+  );
+  const row = found.rows[0];
+  return row
+    ? {
+        sha256: row.sha256,
+        objectKey: row.object_key,
+        mediaType: row.media_type,
+      }
+    : null;
 }
 
 export async function answerModelTask(
