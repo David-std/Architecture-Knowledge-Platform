@@ -8,6 +8,10 @@ import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { KeptQuestion } from "../../lib/ask-server";
+import { AllDocuments } from "../components/all-documents";
+import { FileMark } from "../components/file-mark";
+import { CopyValue } from "../components/copy-value";
 import { usePreference } from "../../lib/preferences";
 import {
   answerProblem,
@@ -33,7 +37,20 @@ interface VaultChoice {
 export interface Topic {
   title: string;
   type?: string | undefined;
+  mediaType?: string | null | undefined;
 }
+export interface BaseTopics {
+  documents: Topic[];
+  total: number;
+}
+
+const DRAFT = "akp:question-draft";
+const RUNNING: AnswerResult = {
+  status: "RUNNING",
+  answer: null,
+  claims: [],
+  evidence: [],
+};
 
 async function askOnce(
   question: Record<string, unknown>,
@@ -53,45 +70,106 @@ export function AskPanel({
   initialVaultId,
   initialQuestion,
   topics = {},
+  kept = null,
 }: {
   vaults: VaultChoice[];
   initialVaultId: string;
   /** What was already written on the start page. */
   initialQuestion: string;
   /** What each base has, to start a question from. */
-  topics?: Readonly<Record<string, Topic[]>>;
+  topics?: Readonly<Record<string, BaseTopics>>;
+  /** A question asked before, to go on from where it was. */
+  kept?: KeptQuestion | null;
 }) {
   const [vaultId, setVaultId] = useState(initialVaultId);
-  const [question, setQuestion] = useState(initialQuestion);
-  const [language, setLanguage] = useState<"es" | "en">("es");
+  const [question, setQuestion] = useState(kept?.question ?? initialQuestion);
+  // What is being written survives going to look at something else.
+  useEffect(() => {
+    if (kept || initialQuestion) return;
+    const draft = window.sessionStorage.getItem(DRAFT);
+    if (draft) setQuestion((now) => now || draft);
+  }, [kept, initialQuestion]);
+  function write(text: string) {
+    setQuestion(text);
+    window.sessionStorage.setItem(DRAFT, text);
+  }
+  const [language, setLanguage] = useState<"es" | "en">(kept?.language ?? "es");
   // Starts from the person's setting; a choice made here is for this visit.
   const [preferReviewed] = usePreference("reviewedOnly");
-  const [reviewedChoice, setReviewedOnly] = useState<boolean | null>(null);
+  const [reviewedChoice, setReviewedOnly] = useState<boolean | null>(
+    kept?.reviewedOnly ?? null,
+  );
   const reviewedOnly = reviewedChoice ?? preferReviewed;
-  useEffect(() => setReviewedOnly(null), [preferReviewed]);
-  const [asOfDate, setAsOfDate] = useState("");
-  const [mode, setMode] = useState<AnswerMode>("STANDARD");
+  const preferred = useRef(preferReviewed);
+  useEffect(() => {
+    if (preferred.current !== preferReviewed) setReviewedOnly(null);
+    preferred.current = preferReviewed;
+  }, [preferReviewed]);
+  const [asOfDate, setAsOfDate] = useState(kept?.asOfDate ?? "");
+  const [mode, setMode] = useState<AnswerMode>(kept?.mode ?? "STANDARD");
   const [pending, setPending] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [asked, setAsked] = useState<AskedQuestion | null>(null);
-  const [result, setResult] = useState<AnswerResult | null>(null);
+  const [asked, setAsked] = useState<AskedQuestion | null>(
+    kept
+      ? {
+          question: kept.question,
+          vaultName: vaults.find(({ id }) => id === kept.vaultId)?.name ?? "",
+          mode: kept.mode,
+          language: kept.language,
+          reviewedOnly: kept.reviewedOnly,
+          asOfDate: kept.asOfDate,
+        }
+      : null,
+  );
+  const [result, setResult] = useState<AnswerResult | null>(
+    kept ? (kept.result ?? RUNNING) : null,
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const resultRef = useRef<HTMLElement>(null);
   /** The question as it was sent, to ask for its answer again. */
-  const waiting = useRef<Record<string, unknown> | null>(null);
+  const waiting = useRef<Record<string, unknown> | null>(
+    kept
+      ? {
+          questionId: kept.id,
+          vaultId: kept.vaultId,
+          query: kept.question,
+          language: kept.language,
+          reviewedOnly: kept.reviewedOnly,
+          ...(kept.asOfDate ? { asOfDate: kept.asOfDate } : {}),
+          mode: kept.mode,
+        }
+      : null,
+  );
+  const startedAt = useRef(kept ? Date.parse(kept.startedAt) : 0);
 
   // Whoever writes the answer, waiting for it looks the same.
   const awaiting = result?.status === "AWAITING_ASSISTANT";
-  const busy = pending || awaiting;
+  const running = result?.status === "RUNNING";
+  const busy = pending || running;
   useEffect(() => {
     if (!busy) return;
-    const started = Date.now();
-    const timer = setInterval(
-      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-      1000,
-    );
+    const count = () =>
+      setElapsed(
+        Math.max(0, Math.floor((Date.now() - startedAt.current) / 1000)),
+      );
+    count();
+    const timer = setInterval(count, 1000);
     return () => clearInterval(timer);
   }, [busy]);
+  // It is being written though nobody here asked for it now: look for it.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(async () => {
+      const question = waiting.current;
+      if (document.hidden || !question) return;
+      const answer = await fetch(`/api/ask?id=${String(question.questionId)}`)
+        .then((got) => (got.ok ? (got.json() as Promise<KeptQuestion>) : null))
+        .catch(() => null);
+      if (answer?.result && waiting.current === question)
+        setResult(answer.result);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [running]);
   useEffect(() => {
     if (!awaiting) return;
     const until = Date.now() + 30 * 60_000;
@@ -132,7 +210,11 @@ export function AskPanel({
       reviewedOnly: onlyReviewed,
       asOfDate,
     });
+    window.sessionStorage.removeItem(DRAFT);
+    const questionId = crypto.randomUUID();
+    startedAt.current = Date.now();
     waiting.current = {
+      questionId,
       vaultId,
       query,
       language,
@@ -140,10 +222,14 @@ export function AskPanel({
       ...(asOfDate ? { asOfDate } : {}),
       mode: chosenMode,
     };
+    // The address keeps the question: leaving, reloading or sharing the
+    // window with another page does not lose what is being written.
+    window.history.replaceState(null, "", `/ask?consulta=${questionId}`);
     try {
       setResult(await askOnce(waiting.current));
     } catch {
-      setResult({ status: "FAILED", answer: null, claims: [], evidence: [] });
+      // The connection was cut, not the work: it is looked for instead.
+      setResult(RUNNING);
     } finally {
       setPending(false);
       resultRef.current?.focus();
@@ -177,14 +263,20 @@ export function AskPanel({
       >
         {busy ? (
           <Searching
-            busy={
-              awaiting && elapsed > 15
-                ? t`Pídele a tu asistente que responda en AKP… ${elapsed} s`
-                : t`Leyendo ${asked?.vaultName ?? t("la base")} y redactando la respuesta… ${elapsed} s`
-            }
+            busy={t`Leyendo ${asked?.vaultName ?? t("la base")} y redactando la respuesta… ${elapsed} s`}
           />
         ) : null}
-        {result && asked && !awaiting ? (
+        {busy && elapsed > 5 ? (
+          <p className="muted ask-leave">
+            {t(
+              "Puedes salir de aquí: se termina igual y queda en el historial.",
+            )}
+          </p>
+        ) : null}
+        {awaiting ? (
+          <AwaitingAssistant question={asked?.question ?? ""} />
+        ) : null}
+        {result && asked && !awaiting && !running ? (
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
@@ -315,7 +407,7 @@ export function AskPanel({
           maxLength={2000}
           value={question}
           placeholder={t("¿Qué quieres saber?")}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => write(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
               void submit(event);
@@ -361,20 +453,22 @@ export function AskPanel({
                 />
                 {t("Pregunta puntual")}
               </label>
-              <label>
-                <input
-                  type="radio"
-                  name="ask-mode"
-                  checked={mode === "OVERVIEW"}
-                  onChange={() => setMode("OVERVIEW")}
-                />
-                {t("Panorama general")}
-              </label>
-              <Help about={t("el panorama general")}>
-                {t(
-                  "Para preguntas amplias. Responde desde los temas de la base y cita siempre los pasajes; puede dejar más preguntas sin responder.",
-                )}
-              </Help>
+              <span className="with-mark">
+                <label>
+                  <input
+                    type="radio"
+                    name="ask-mode"
+                    checked={mode === "OVERVIEW"}
+                    onChange={() => setMode("OVERVIEW")}
+                  />
+                  {t("Panorama general")}
+                </label>
+                <Help about={t("el panorama general")}>
+                  {t(
+                    "Para preguntas amplias. Responde desde los temas de la base y cita siempre los pasajes; puede dejar más preguntas sin responder.",
+                  )}
+                </Help>
+              </span>
             </fieldset>
             <div className="search-options">
               <label>
@@ -397,7 +491,7 @@ export function AskPanel({
                 onChange={setAsOfDate}
               />
             </div>
-            <div>
+            <div className="with-mark">
               <label>
                 <input
                   type="checkbox"
@@ -415,11 +509,11 @@ export function AskPanel({
           </div>
         </details>
       </form>
-      {(!result || awaiting) && topics[vaultId]?.length ? (
-        <section className="topics" aria-labelledby="ask-topics">
+      {!result && topics[vaultId]?.documents.length ? (
+        <section className="topics has-files" aria-labelledby="ask-topics">
           <h2 id="ask-topics">{t("Hay conocimiento sobre")}</h2>
           <ul>
-            {topics[vaultId]!.map(({ title, type }) => (
+            {topics[vaultId]!.documents.map(({ title, type, mediaType }) => (
               <li key={title}>
                 <button
                   type="button"
@@ -428,17 +522,55 @@ export function AskPanel({
                     document.getElementById("ask-question")?.focus();
                   }}
                 >
-                  <strong>{title}</strong>
-                  <small>
-                    {type ? documentTypeLabel(type) : t("Documento")}
-                  </small>
+                  <FileMark
+                    mediaType={mediaType ?? "text/markdown"}
+                    size={34}
+                  />
+                  <span>
+                    <strong>{title}</strong>
+                    <small>
+                      {type ? documentTypeLabel(type) : t("Documento")}
+                    </small>
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
+          <AllDocuments base={vaultId} total={topics[vaultId]!.total} />
         </section>
       ) : null}
     </>
+  );
+}
+
+/** Nothing was sent to anyone: the person's own assistant has to be told. */
+function AwaitingAssistant({ question }: { question: string }) {
+  return (
+    <div className="ask-awaiting">
+      <h2>{question}</h2>
+      <p>
+        {t(
+          "Esta base deja las respuestas a tu asistente, y él no se entera solo. Díselo en la aplicación donde lo usas:",
+        )}
+      </p>
+      <CopyValue
+        value={t("Responde lo que tengo pendiente en AKP")}
+        label={t("la frase")}
+      />
+      <p className="muted">
+        {t(
+          "La respuesta aparecerá aquí. Puedes salir: la pregunta queda guardada.",
+        )}
+      </p>
+      <p className="actions">
+        <Link className="button" href="/admin/models">
+          {t("Que responda un modelo, sin asistente")}
+        </Link>
+        <Link className="button button-quiet" href="/agents#conectar">
+          {t("Conectar mi asistente")}
+        </Link>
+      </p>
+    </div>
   );
 }
 

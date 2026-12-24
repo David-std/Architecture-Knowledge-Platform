@@ -1055,6 +1055,15 @@ async function screenshot(page, name) {
   }
 }
 
+/** Asks how the element chosen reaches the other one of the fixture. */
+async function chooseDestination(page) {
+  await page.getByLabel("Hasta dónde").fill("BrowserHelper");
+  await page
+    .locator(".element-search li button", { hasText: "BrowserHelper" })
+    .first()
+    .click();
+}
+
 async function browserStep(t, name, pages, fn, { timeout = 45_000 } = {}) {
   await t.test(name, { timeout }, async () => {
     const started = Date.now();
@@ -1546,11 +1555,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         await adminPage.goto(
           ADMIN_WEB + "/graph?vaultId=" + encodeURIComponent(fixture.vaultId),
         );
-        await adminPage
-          .getByText(
-            /Un elemento puede estar anticuado|\d+ elementos pueden estar anticuados/u,
-          )
-          .waitFor();
+        await adminPage.getByText("Por actualizar", { exact: true }).waitFor();
       } finally {
         await db.query(
           "update federated_graph_projection_revisions " +
@@ -1568,16 +1573,13 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
-      await adminPage
-        .getByLabel("Documento de destino")
-        .selectOption("federated:" + fixture.helperNodeId);
+      await chooseDestination(adminPage);
       await adminPage
         .getByText("Hay un camino que pasa por 2 elementos.", { exact: true })
         .waitFor();
       const body = await fullText(adminPage);
       assert.match(body, /Obtenida al analizar el código/);
       assert.match(body, /Estado de la afirmación\s+ACTIVE/);
-      assert.match(body, /Estado en el tiempo\s+CURRENT/);
       assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
       assert.doesNotMatch(body, /Válida hasta\s+\d/);
       assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);
@@ -1602,16 +1604,11 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           exact: true,
         })
         .waitFor();
-      assert.equal(
-        await adminPage.getByLabel("Documento de destino").count(),
-        0,
-      );
       const body = await fullText(adminPage);
       assert.match(
         body,
         /Las relaciones entre código y sistemas son las que valían el 1 ene 2026/,
       );
-      assert.match(body, /2026-01-01T00:00:00.000Z/);
     });
 
     await browserStep(
@@ -1640,9 +1637,7 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           await entryRow
             .getByRole("button", { name: /Seleccionar|Seleccionado/ })
             .click();
-          await adminPage
-            .getByLabel("Documento de destino")
-            .selectOption("federated:" + fixture.helperNodeId);
+          await chooseDestination(adminPage);
           await adminPage
             .getByText("Hay un camino que pasa por 2 elementos.", {
               exact: true,
@@ -1651,7 +1646,6 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
           const body = await fullText(adminPage);
           assert.match(body, /son las que valían el 15 jun 2026/);
           assert.match(body, /Estado de la afirmación\s+SUPERSEDED/);
-          assert.match(body, /Estado en el tiempo\s+SUPERSEDED/);
           assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
           assert.match(body, /Válida hasta\s+2026-07-01T00:00:00\.000Z/);
           assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);

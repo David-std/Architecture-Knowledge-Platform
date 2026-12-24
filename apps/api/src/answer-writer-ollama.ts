@@ -75,7 +75,9 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
     baseUrl?: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
     timeoutMs?: number;
   }) {
-    const timeoutMs = config.timeoutMs ?? 18000;
+    // A model not in memory takes long to load, and the question is kept: who
+    // asked need not be waiting.
+    const timeoutMs = config.timeoutMs ?? 240_000;
     assert(
       Number.isSafeInteger(timeoutMs) &&
         timeoutMs >= 1000 &&

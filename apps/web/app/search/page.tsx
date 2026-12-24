@@ -9,6 +9,7 @@ import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import { BaseSelect } from "../components/base-select";
+import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
 import Link from "next/link";
 import {
@@ -441,19 +442,19 @@ export default async function SearchPage({
     ),
   ];
   const reasoning = packet?.retrievalConfiguration?.reasoning;
-  const topics =
+  const known =
     !query && selected
-      ? ((
-          await akpOptional<{
-            documents: Array<{
-              id: string;
-              title: string;
-              type?: string;
-              media_type?: string | null;
-            }>;
-          }>(`/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=8`)
-        )?.documents ?? [])
-      : [];
+      ? await akpOptional<{
+          total: number;
+          documents: Array<{
+            id: string;
+            title: string;
+            type?: string;
+            media_type?: string | null;
+          }>;
+        }>(`/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=8`)
+      : null;
+  const topics = known?.documents ?? [];
 
   return (
     <main>
@@ -554,6 +555,7 @@ export default async function SearchPage({
                   </li>
                 ))}
               </ul>
+              <AllDocuments base={selected!.id} total={known!.total} />
             </section>
           ) : null}
         </SearchScene>

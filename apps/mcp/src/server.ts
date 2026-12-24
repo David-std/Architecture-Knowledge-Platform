@@ -716,6 +716,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
           "Answer from the approved knowledge as it stood at this ISO 8601 time or managed Git commit; citations then name that revision.",
         ),
+        questionId: z
+          .string()
+          .guid()
+          .optional()
+          .describe(
+            "The questionId of an earlier answer or of akp_list_questions: brings that answer instead of writing another. status RUNNING means it is still being written.",
+          ),
         mode: z
           .enum(["STANDARD", "OVERVIEW"])
           .default("STANDARD")
@@ -730,6 +737,40 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           method: "POST",
           body: JSON.stringify(input),
         }),
+      ),
+  );
+
+  server.registerTool(
+    "akp_list_questions",
+    {
+      description:
+        "The shared history of your person and all their assistants: questions with their answers (kind ANSWER) and searches with the passages they found (kind SEARCH). Look here with a few words before akp_answer or akp_search: what is here is free. changedSince means the base changed after it, so check before relying on it. States: RUNNING, WAITING for an assistant, DONE, FAILED, INTERRUPTED. With questionId, that one whole, with its citations or passages.",
+      inputSchema: {
+        questionId: z.string().guid().optional(),
+        words: z
+          .string()
+          .trim()
+          .max(300)
+          .optional()
+          .describe("Words the question has, in any order."),
+        by: z
+          .enum(["PERSON", "AGENT"])
+          .optional()
+          .describe("Only what the person asked, or only their assistants."),
+        limit: z.number().int().min(1).max(100).default(20),
+      },
+    },
+    async ({ questionId, words, by, limit }) =>
+      textResult(
+        await api(
+          questionId
+            ? `/v1/questions/${encodeURIComponent(questionId)}`
+            : `/v1/questions?${new URLSearchParams({
+                limit: String(limit),
+                ...(words ? { q: words } : {}),
+                ...(by ? { by } : {}),
+              }).toString()}`,
+        ),
       ),
   );
 

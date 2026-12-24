@@ -617,6 +617,71 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/questions:
+    get:
+      tags: [Retrieval]
+      operationId: listQuestions
+      x-akp-agent-action: knowledge:read
+      x-akp-command: question list
+      x-akp-command-summary: "What you and your assistants asked and searched for"
+      x-akp-permission: knowledge:read
+      description: >
+        What a person and their assistants asked and searched for, the latest
+        first; each of them gets all of it, in the bases they can read. An
+        answer is finished and kept although whoever asked left or was cut.
+        `changedSince` says that its base has changed after it.
+      parameters:
+        - name: by
+          in: query
+          required: false
+          description: "Only what the person asked, or only their assistants"
+          schema: { type: string, enum: [PERSON, AGENT] }
+        - name: q
+          in: query
+          required: false
+          description: "Words the question has"
+          schema: { type: string, maxLength: 300 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/questions/{id}:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Retrieval]
+      operationId: getQuestion
+      x-akp-agent-action: knowledge:read
+      x-akp-command: question show
+      x-akp-command-summary: "One question with its answer"
+      x-akp-permission: knowledge:read
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Retrieval]
+      operationId: deleteQuestion
+      x-akp-agent-action: knowledge:read
+      x-akp-command: question delete
+      x-akp-command-summary: "Forget one of your questions and its answer"
+      x-akp-permission: knowledge:read
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/answer:
     post:
       tags: [Retrieval]
@@ -647,6 +712,13 @@ paths:
                   maxItems: 20
                   items: { type: string, format: uuid }
                 federated: { type: boolean, default: false }
+                questionId:
+                  type: string
+                  format: uuid
+                  description: >-
+                    Names this question. The same name again brings the answer
+                    already written, or status RUNNING while it is being
+                    written, instead of writing another. Answers carry it.
                 query: { type: string, minLength: 1, maxLength: 2000 }
                 language: { type: string, enum: [en, es] }
                 alsoAs:

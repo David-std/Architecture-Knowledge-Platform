@@ -13,7 +13,7 @@ import {
 } from "react";
 import {
   between,
-  layOut,
+  layOutPlace,
   pathOf,
   type LayoutLink,
   type PlacedBox,
@@ -28,6 +28,8 @@ export interface CanvasItem {
   width: number;
   height: number;
   outside?: boolean;
+  /** The frame it goes in when the place is big. */
+  group?: string;
   /** Said by a screen reader and shown on hover: the whole name. */
   label: string;
   className: string;
@@ -37,7 +39,7 @@ export interface CanvasLink extends LayoutLink {
   kind?: LineKind;
 }
 
-const LEAST = 0.2;
+const LEAST = 0.04;
 const MOST = 2.4;
 /** Below this the names cannot be read, so a big place starts at its top. */
 const READABLE = 0.82;
@@ -45,6 +47,8 @@ const READABLE = 0.82;
 const WHOLE = 0.7;
 /** With more lines than this, those that leave the place can be hidden. */
 const DENSE = 90;
+/** Under this, the boxes of a frame are shapes and only its name is read. */
+const READ_FROM = 0.42;
 const PADDING = 20;
 /** What is chosen does not stop under the buttons at the bottom. */
 const CONTROLS = 78;
@@ -71,6 +75,8 @@ export function Canvas({
   help,
   onSelect,
   onEnter,
+  nameOf = (group) => group,
+  onFrame,
 }: {
   name: string;
   items: readonly CanvasItem[];
@@ -79,6 +85,10 @@ export function Canvas({
   help: ReactNode;
   onSelect: (id: string | null) => void;
   onEnter?: ((id: string) => void) | undefined;
+  /** What a frame is called. */
+  nameOf?: (group: string) => string;
+  /** Someone wants to see only what a frame holds. */
+  onFrame?: ((group: string) => void) | undefined;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(
@@ -122,7 +132,7 @@ export function Canvas({
     const upward = new Set(
       links.filter(({ kind }) => kind && kind !== "use").map((link) => link),
     );
-    const result = layOut(
+    const result = layOutPlace(
       items,
       links.map((link) =>
         upward.has(link) ? { ...link, from: link.to, to: link.from } : link,
@@ -133,7 +143,7 @@ export function Canvas({
       ...result,
       links: result.links.map((placed) => {
         const { kind = "use" } = placed as CanvasLink;
-        return kind === "use"
+        return kind === "use" || placed.far
           ? { ...placed, kind }
           : {
               ...placed,
@@ -161,7 +171,12 @@ export function Canvas({
     [boxes],
   );
 
-  const fit = (whole: boolean): Seen => {
+  const framed = Boolean(layout?.frames.length);
+  // From here its classes cannot be read: a click is for the whole frame.
+  const distant = framed && seen.scale < READ_FROM;
+  const fit = (asked: boolean): Seen => {
+    // In frames, the whole is where one starts from.
+    const whole = asked || framed;
     if (!layout || !size) return { x: 0, y: 0, scale: 1 };
     // Boxes that were moved can be outside of where they were drawn.
     const left = whole ? Math.min(0, ...boxes.map(({ x }) => x)) : 0;
@@ -263,9 +278,12 @@ export function Canvas({
 
   // What was chosen stays lit while the pointer crosses other boxes.
   const focused = selected !== null && items.some(({ id }) => id === selected);
-  const active = focused
-    ? selected
-    : (items.find(({ id }) => id === pointed)?.id ?? null);
+  const active =
+    distant && !focused
+      ? null
+      : focused
+        ? selected
+        : (items.find(({ id }) => id === pointed)?.id ?? null);
   const uses = new Map<string, number>();
   const usedBy = new Map<string, number>();
   for (const link of links) {
@@ -377,18 +395,77 @@ export function Canvas({
         onPointerCancel={() => (drag.current = null)}
         onClick={(event) => {
           if (drag.current?.far) return;
-          if (!(event.target as Element).closest("[data-id]")) onSelect(null);
+          const onBox = (event.target as Element).closest("[data-id]");
+          if (onBox && !distant) return;
+          const at = event.currentTarget.getBoundingClientRect();
+          const x = (event.clientX - at.left - seen.x) / seen.scale;
+          const y = (event.clientY - at.top - seen.y) / seen.scale;
+          const frame = layout?.frames.find(
+            (one) =>
+              x >= one.x &&
+              y >= one.y &&
+              x <= one.x + one.width &&
+              y <= one.y + one.height,
+          );
+          if (frame && onFrame) onFrame(frame.id);
+          else if (!onBox) onSelect(null);
         }}
       >
         {layout ? (
           <div
-            className={`code-plane${moving ? " is-moving" : ""}${focused ? " is-focused" : ""}`}
+            className={`code-plane${moving ? " is-moving" : ""}${focused ? " is-focused" : ""}${distant ? " is-far" : ""}${framed && onFrame ? " is-framed" : ""}`}
             style={{
               width: layout.width,
               height: layout.height,
               transform: `translate(${seen.x}px, ${seen.y}px) scale(${seen.scale})`,
             }}
           >
+            {layout.frames.map((frame) => {
+              const title = nameOf(frame.id);
+              // Its name keeps its size on the screen while it fits; from
+              // afar it fills the frame, whose boxes cannot be read.
+              const room = (frame.width - 36) / (title.length * 0.6);
+              return (
+                <div
+                  key={frame.id}
+                  {...(distant && onFrame
+                    ? {
+                        role: "button",
+                        tabIndex: 0,
+                        "aria-label": t`Ver solo ${title}`,
+                        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+                          if (event.key !== "Enter" && event.key !== " ")
+                            return;
+                          event.preventDefault();
+                          onFrame(frame.id);
+                        },
+                      }
+                    : {})}
+                  className={
+                    distant ? "code-group-frame is-far" : "code-group-frame"
+                  }
+                  style={{
+                    left: frame.x,
+                    top: frame.y,
+                    width: frame.width,
+                    height: frame.height,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: Math.min(
+                        room,
+                        distant
+                          ? Math.min(17 / seen.scale, frame.height * 0.4)
+                          : Math.min(24, 15 / seen.scale),
+                      ),
+                    }}
+                  >
+                    {title}
+                  </span>
+                </div>
+              );
+            })}
             <svg width={layout.width} height={layout.height} aria-hidden="true">
               <defs>
                 {(["", "is-out", "is-in"] as const).map((state) => (
@@ -428,7 +505,11 @@ export function Canvas({
                 .map((link) => ({ link, state: lineState(link) }))
                 .filter(
                   ({ link, state }) =>
-                    every || !leaving || !leaves(link) || /out|in/u.test(state),
+                    (!link.far || /out|in/u.test(state)) &&
+                    (every ||
+                      !leaving ||
+                      !leaves(link) ||
+                      /out|in/u.test(state)),
                 )
                 // The lit ones last, over the rest.
                 .sort(
@@ -441,7 +522,7 @@ export function Canvas({
                     key={`${link.from}\0${link.to}\0${link.kind}`}
                     className={`is-${link.kind} ${state}`}
                     d={
-                      moved[link.from] || moved[link.to]
+                      link.far || moved[link.from] || moved[link.to]
                         ? between(placed.get(link.from)!, placed.get(link.to)!)
                         : pathOf(link.points)
                     }
@@ -491,7 +572,7 @@ export function Canvas({
                       show(box);
                   }}
                   onClick={(event) => {
-                    if (drag.current?.far) return;
+                    if (drag.current?.far || distant) return;
                     // From the keyboard there is no double click.
                     if (event.detail === 0 && box.id === selected)
                       onEnter?.(box.id);

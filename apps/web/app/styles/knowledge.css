@@ -1299,6 +1299,10 @@ main:has(> .answer-result > h2) > .page-head p {
   padding: 0;
   list-style: none;
 }
+.stars-said.is-fixed {
+  border-color: var(--accent-border);
+  pointer-events: auto;
+}
 .stars-said .actions {
   margin-top: 10px;
   pointer-events: auto;
@@ -1410,12 +1414,12 @@ main:has(> .answer-result > h2) > .page-head p {
 .around-box > .button-quiet {
   margin-top: var(--space-3);
 }
-.topics.has-files a {
+.topics.has-files li > :is(a, button) {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
   align-items: center;
 }
-.topics.has-files a > span {
+.topics.has-files li > :is(a, button) > span {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -2545,4 +2549,109 @@ td.is-action {
   .reading {
     padding: 12px;
   }
+}
+
+.kept-questions .row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.kept-questions .row a {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 550;
+}
+.kept-questions .row a:hover {
+  color: var(--accent);
+}
+.kept-questions > ul {
+  display: block;
+}
+.kept-questions .row button {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+}
+.ask-leave {
+  text-align: center;
+}
+.ask-awaiting {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 26px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.ask-awaiting :is(h2, p) {
+  margin: 0;
+}
+.with-mark {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.with-mark > label {
+  margin: 0;
+}
+.all-documents {
+  max-width: none;
+  display: flex;
+  justify-content: center;
+  margin: 18px 0 0;
+}
+.topics .all-documents a {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--fill);
+}
+.kept-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.kept-bar > form {
+  flex: 0 1 280px;
+}
+.kept-bar input {
+  width: 100%;
+}
+.kept-questions .kept-bar .view-switch a {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 32px;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.kept-questions .kept-bar .view-switch a[aria-current] {
+  background: var(--surface);
+  color: var(--text);
+}
+.kept-kind {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
 }

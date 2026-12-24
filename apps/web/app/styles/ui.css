@@ -1727,7 +1727,7 @@ button.drawer-open.drawer-open {
   border-radius: 11px;
   background: var(--fill);
 }
-.view-switch button {
+.view-switch :is(button, a) {
   gap: 7px;
   min-height: 32px;
   padding: 0 12px;
@@ -1737,10 +1737,10 @@ button.drawer-open.drawer-open {
   color: var(--text-secondary);
   font-size: var(--type-field);
 }
-.view-switch button:hover {
+.view-switch :is(button, a):hover {
   color: var(--text);
 }
-.view-switch button[aria-pressed="true"] {
+.view-switch :is([aria-pressed="true"], [aria-current="true"]) {
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(35, 31, 27, 0.16);
   color: var(--text);

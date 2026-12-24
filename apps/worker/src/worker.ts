@@ -943,7 +943,7 @@ async function processJob(
     const raw = outputs.raw as { sha256: string };
     const sameMaterial = await db.pool.query(
       `
-      select id,path,current_revision,body_cache from knowledge_documents
+      select id,path,current_revision,body_cache,coalesce(frontmatter ? 'entity_relations',false) has_relations from knowledge_documents
        where space_id=$1
          and (($2::uuid is null and vault_id is null) or vault_id=$2::uuid)
          and frontmatter->>'source_sha256'=$3
@@ -958,6 +958,7 @@ async function processJob(
           path: string;
           current_revision: string;
           body_cache: string | null;
+          has_relations: boolean;
         }
       | undefined;
     // Asked to read it again, what counts is whether its text changed.
@@ -1081,7 +1082,12 @@ async function processJob(
     if (
       readAgain &&
       known &&
-      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? "")
+      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? "") &&
+      // The same text can still bring the relations nobody had looked for.
+      (known.has_relations ||
+        !["PROPOSED", "WAITING"].includes(
+          compilation.relationExtraction?.status ?? "",
+        ))
     ) {
       await updateState(
         id,

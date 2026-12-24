@@ -1,3 +1,4 @@
+import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
@@ -110,6 +111,7 @@ export function registerSearchRoutes(
         requirePermission("knowledge:read"),
         requirePrincipalAction("knowledge:read"),
       ],
+      onSend: keepSearches(db),
     },
     async (request, reply) => {
       const parsed = SearchWithSourceCandidatesRequest.safeParse(request.body);

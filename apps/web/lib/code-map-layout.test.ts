@@ -7,6 +7,7 @@ import {
   pathOf,
   type LayoutBox,
   type LayoutLink,
+  layOutPlace,
 } from "./code-map-layout";
 
 const box = (id: string, more: Partial<LayoutBox> = {}): LayoutBox => ({
@@ -166,5 +167,60 @@ describe("between", () => {
   });
   it("goes under two boxes that are side by side", () => {
     expect(between(box(0, 0), box(200, 10))).toBe("M50 40C50 96 250 96 250 50");
+  });
+});
+
+describe("a big place", () => {
+  const boxes = Array.from({ length: 300 }, (_, index) => ({
+    id: `c${index}`,
+    width: 150 + (index % 5) * 20,
+    height: 60 + (index % 4) * 40,
+    group: `m${index % 9 === 0 ? 0 : index % 12}`,
+  }));
+  const links = boxes.slice(12).map(({ id }, index) => ({
+    from: id,
+    to: `c${index % 3 ? index : (index * 7) % 300}`,
+    uses: 1,
+  }));
+  const view = { width: 1100, height: 760 };
+  const place = layOutPlace(boxes, links, { view, least: 0.7 });
+
+  it("fills the screen instead of going down for ever", () => {
+    const shape = place.width / place.height;
+    expect(shape).toBeGreaterThan((view.width / view.height) * 0.5);
+    expect(shape).toBeLessThan((view.width / view.height) * 1.7);
+    expect(place.boxes).toHaveLength(300);
+    expect(place.frames).toHaveLength(12);
+  });
+
+  it("keeps every box in its frame, and no frame over another", () => {
+    const frame = new Map(place.frames.map((one) => [one.id, one]));
+    for (const box of place.boxes) {
+      const own = frame.get(box.group!)!;
+      expect(box.x).toBeGreaterThanOrEqual(own.x);
+      expect(box.y).toBeGreaterThanOrEqual(own.y);
+      expect(box.x + box.width).toBeLessThanOrEqual(own.x + own.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(own.y + own.height);
+    }
+    for (const [index, one] of place.frames.entries())
+      for (const other of place.frames.slice(index + 1))
+        expect(
+          one.x + one.width <= other.x ||
+            other.x + other.width <= one.x ||
+            one.y + one.height <= other.y ||
+            other.y + other.height <= one.y,
+        ).toBe(true);
+  });
+
+  it("leaves for later the lines between frames, and small places as they were", () => {
+    const group = new Map(boxes.map((box) => [box.id, box.group]));
+    for (const link of place.links)
+      expect(Boolean(link.far)).toBe(
+        group.get(link.from) !== group.get(link.to),
+      );
+    const few = boxes.slice(0, 20);
+    expect(layOutPlace(few, links, { view })).toEqual(
+      layOut(few, links, { view }),
+    );
   });
 });

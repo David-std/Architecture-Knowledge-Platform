@@ -437,4 +437,138 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
       );
     }
   });
+
+  it("keeps every answer: whoever was cut gets it without paying again", async () => {
+    const questionId = randomUUID();
+    const question = (token: string, query: string, id = questionId) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/answer",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { questionId: id, spaceId, vaultId, query, language: "en" },
+      });
+    const get = (token: string, path = "") =>
+      app.inject({
+        url: `/v1/questions${path}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    const query = "Who approves a production rollback?";
+    requests = [];
+    replies = [
+      {
+        statements: [
+          {
+            text: "The platform team approves every rollback.",
+            citationId: "SECTION1",
+          },
+        ],
+      },
+    ];
+    // While it is being written, asking again does not write another.
+    let meanwhile: Awaited<ReturnType<typeof question>> | undefined;
+    duringInference = async () => {
+      meanwhile ??= await question(readerToken, query);
+    };
+    const first = await question(readerToken, query);
+    duringInference = undefined;
+    expect(meanwhile!.statusCode).toBe(202);
+    expect(meanwhile!.json()).toEqual({ status: "RUNNING", questionId });
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toMatchObject({ status: "ANSWERED", questionId });
+
+    const again = await question(readerToken, query);
+    expect(again.json()).toEqual(first.json());
+    expect(requests).toHaveLength(1);
+    expect((await question(readerToken, "Something else?")).statusCode).toBe(
+      409,
+    );
+
+    const { questions } = (await get(readerToken)).json();
+    expect(questions[0]).toMatchObject({
+      id: questionId,
+      question: query,
+      state: "DONE",
+    });
+    const about = async (words: string) =>
+      (await get(readerToken, `?q=${encodeURIComponent(words)}`)).json()
+        .questions.length;
+    expect(await about("rollback approves")).toBeGreaterThan(0);
+    expect(await about("rollback zebra")).toBe(0);
+    const kept = (await get(readerToken, `/${questionId}`)).json().question;
+    expect(kept.response).toEqual(first.json());
+
+    // An assistant of the person and the person share one history, of
+    // searches too, each marked with who made it.
+    const {
+      rows: [person],
+    } = await db.pool.query<{ id: string }>(
+      "select id from principals where user_id=$1 and kind='HUMAN'",
+      [readerId],
+    );
+    const search = await app.inject({
+      method: "POST",
+      url: "/v1/search",
+      headers: { authorization: `Bearer ${readerToken}` },
+      payload: { spaceId, vaultId, query: "rollback records", limit: 5 },
+    });
+    expect(search.statusCode, search.body).toBe(200);
+    let searched: Record<string, unknown> | undefined;
+    for (let tries = 0; tries < 40 && !searched; tries += 1) {
+      await new Promise((done) => setTimeout(done, 50));
+      searched = (await get(readerToken, "?q=records&by=PERSON")).json()
+        .questions[0];
+    }
+    expect(searched).toMatchObject({
+      kind: "SEARCH",
+      question: "rollback records",
+      askedBy: { kind: "PERSON" },
+      changedSince: false,
+    });
+    // The one the server makes to answer is not somebody's search.
+    expect(
+      (await get(readerToken, "?limit=100"))
+        .json()
+        .questions.filter(
+          (one: { kind: string; question: string }) =>
+            one.kind === "SEARCH" && one.question === query,
+        ),
+    ).toEqual([]);
+    expect((await get(readerToken, "?by=AGENT")).json().questions).toEqual([]);
+    expect(person?.id).toBeTruthy();
+
+    // Nobody else's, and closed again when what it cites is.
+    expect((await get(outsiderToken, `/${questionId}`)).statusCode).not.toBe(
+      200,
+    );
+    const seen = (enabled: boolean) =>
+      db.pool.query(
+        "update vault_memberships set enabled=$3 where user_id=$1 and vault_id=$2",
+        [readerId, vaultId, enabled],
+      );
+    await seen(false);
+    const closed = await get(readerToken, `/${questionId}`);
+    await seen(true);
+    expect(closed.statusCode).not.toBe(200);
+    expect(closed.body).not.toContain("platform team");
+
+    // The server stopped while it was writing one.
+    await db.pool.query(
+      `update asked_questions set state='RUNNING',response=null,
+              alive_at=now()-interval '10 minutes' where id=$1`,
+      [questionId],
+    );
+    expect(
+      (await get(readerToken, `/${questionId}`)).json().question.state,
+    ).toBe("INTERRUPTED");
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/v1/questions/${questionId}`,
+          headers: { authorization: `Bearer ${readerToken}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await get(readerToken, `/${questionId}`)).statusCode).toBe(404);
+  });
 });

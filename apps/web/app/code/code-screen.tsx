@@ -212,6 +212,7 @@ export function CodeScreen({
   else if (view === "clases")
     body = (
       <Classes
+        modules={modules}
         answer={classes.data}
         problem={classes.problem}
         selected={seen}
@@ -520,12 +521,14 @@ function Strip({ answer }: { answer: PlaceAnswer }) {
 }
 
 function Classes({
+  modules,
   answer,
   problem,
   selected,
   listed,
   onSelect,
 }: {
+  modules: readonly string[];
   answer: ClassesAnswer | null;
   problem: string | null;
   selected: string | null;
@@ -533,6 +536,7 @@ function Classes({
   onSelect: (id: string | null) => void;
 }) {
   const [every, setEvery] = useState(false);
+  const [zone, setZone] = useState<string | null>(null);
   const { cards, lines, alone } = useMemo(() => {
     const { boxes, lines } = answer?.diagram ?? { boxes: [], lines: [] };
     const related = new Set(lines.flatMap(({ from, to }) => [from, to]));
@@ -549,7 +553,9 @@ function Classes({
           ]
         : joined;
     return {
-      cards: classCards(shown),
+      cards: classCards(shown, modules).filter(
+        ({ group }) => zone === null || group === zone,
+      ),
       alone: joined.length ? boxes.length - joined.length : 0,
       lines: lines.map(({ from, to, kind }): CanvasLink => ({
         from,
@@ -558,7 +564,9 @@ function Classes({
         kind: kind === "extends" || kind === "implements" ? kind : "use",
       })),
     };
-  }, [answer, every]);
+  }, [answer, every, modules, zone]);
+  const nameOf = (module: string) =>
+    module ? moduleTitle(module, modules) : t("Raíz");
   if (problem) return <Empty>{t("No se pudo leer. Prueba otra vez.")}</Empty>;
   if (!answer)
     return (
@@ -570,6 +578,18 @@ function Classes({
     return <Empty>{t("Aquí no hay clases ni interfaces.")}</Empty>;
   return (
     <>
+      {zone !== null && !listed ? (
+        <p className="code-zone">
+          <button type="button" onClick={() => setZone(null)}>
+            <Icon name="previous" />
+            {t("Todos los módulos")}
+          </button>
+          <strong>{nameOf(zone)}</strong>
+          <span className="muted">
+            {countOf(cards.length, t("clase"), t("clases"))}
+          </span>
+        </p>
+      ) : null}
       {listed ? (
         <ul className="code-list">
           {answer.diagram.boxes.map((box) => (
@@ -604,6 +624,9 @@ function Classes({
         </ul>
       ) : (
         <Canvas
+          key={zone ?? "all"}
+          nameOf={nameOf}
+          onFrame={setZone}
           name={t("Diagrama de clases")}
           items={cards}
           links={lines}

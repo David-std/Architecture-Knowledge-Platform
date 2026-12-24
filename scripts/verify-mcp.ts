@@ -106,6 +106,7 @@ try {
     "akp_append_workspace_event",
     "akp_request_workspace_promotion",
     "akp_answer",
+    "akp_list_questions",
     "akp_search",
     "akp_build_context",
     "akp_get_document",

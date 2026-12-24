@@ -399,9 +399,35 @@ export function Sky({
     pen.lineWidth = 2;
     pen.stroke();
     points(pen, [lit], true);
-    names(pen, [lit, ...near], NAMES);
+    if (selected !== null && selected !== lit) {
+      // The chosen one stays marked while others are looked at.
+      const [sx, sy] = end(selected);
+      points(pen, [selected], true);
+      pen.beginPath();
+      pen.arc(sx, sy, drawnRadius(selected, now.scale) + 6, 0, Math.PI * 2);
+      pen.strokeStyle = "#a83a16";
+      pen.lineWidth = 2;
+      pen.stroke();
+    }
+    names(
+      pen,
+      [...new Set([lit, ...(selected === null ? [] : [selected]), ...near])],
+      NAMES,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, places, seen, shown, size, now.x, now.y, now.scale, lit, family]);
+  }, [
+    graph,
+    places,
+    seen,
+    shown,
+    size,
+    now.x,
+    now.y,
+    now.scale,
+    lit,
+    selected,
+    family,
+  ]);
 
   const nearest = (x: number, y: number): number | null => {
     if (!places) return null;
@@ -451,15 +477,47 @@ export function Sky({
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
 
-  const said = lit === null ? null : graph.nodes[lit]!;
-  const kinds = new Map<string, number>();
-  if (lit !== null)
-    for (const relation of relationsOf(graph, lit)) {
+  const card = (at: number, fixed: boolean) => {
+    const node = graph.nodes[at]!;
+    const kinds = new Map<string, number>();
+    for (const relation of relationsOf(graph, at)) {
       if (!seen[relation]) continue;
       const word = relationLabel(graph.relations[graph.relation[relation]!]!);
-      const key = graph.from[relation] === lit ? `${word} →` : `← ${word}`;
+      const key = graph.from[relation] === at ? `${word} →` : `← ${word}`;
       kinds.set(key, (kinds.get(key) ?? 0) + 1);
     }
+    return (
+      <div className={fixed ? "stars-said is-fixed" : "stars-said"}>
+        <strong>{node.title}</strong>
+        {node.path && node.path !== node.title ? (
+          <span>{short(node.path.split("/").slice(-3).join("/"), 44)}</span>
+        ) : null}
+        <ul>
+          {[...kinds]
+            .sort((left, right) => right[1] - left[1])
+            .map(([kind, count]) => (
+              <li key={kind}>
+                {kind} <b>{count}</b>
+              </li>
+            ))}
+        </ul>
+        {fixed ? (
+          <div className="actions">
+            <button
+              type="button"
+              className="button-primary"
+              onClick={() => onEnter(at)}
+            >
+              {t("Ver de cerca")}
+            </button>
+            <button type="button" onClick={() => onSelect(null)}>
+              {t("Soltar")}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
   const present = new Set(families);
 
   return (
@@ -514,37 +572,8 @@ export function Sky({
       </div>
       <div className="stars-choice">
         {choice}
-        {said ? (
-          <div className="stars-said">
-            <strong>{said.title}</strong>
-            {said.path && said.path !== said.title ? (
-              <span>{short(said.path.split("/").slice(-3).join("/"), 44)}</span>
-            ) : null}
-            <ul>
-              {[...kinds]
-                .sort((left, right) => right[1] - left[1])
-                .map(([kind, count]) => (
-                  <li key={kind}>
-                    {kind} <b>{count}</b>
-                  </li>
-                ))}
-            </ul>
-            {selected !== null && lit === selected ? (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button-primary"
-                  onClick={() => onEnter(selected)}
-                >
-                  {t("Ver de cerca")}
-                </button>
-                <button type="button" onClick={() => onSelect(null)}>
-                  {t("Soltar")}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {selected === null ? null : card(selected, true)}
+        {pointed === null || pointed === selected ? null : card(pointed, false)}
       </div>
       <div className="code-controls">
         <button

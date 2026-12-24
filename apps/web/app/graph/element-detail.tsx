@@ -230,6 +230,20 @@ export function ElementDetail({
                         <span>{t("En disputa")}</span>
                       ) : null}
                     </p>
+                    <TechDetails
+                      summary={t("Procedencia")}
+                      items={[
+                        [t("Relación"), one.id],
+                        [t("Tipo"), one.type],
+                        [t("Origen"), one.derivation],
+                        [t("Versión de origen"), one.provenanceRevision],
+                        [t("Conjunto de respaldo"), one.supportSetId],
+                        [t("Válida desde"), one.validFrom],
+                        [t("Válida hasta"), one.validTo],
+                        [t("Registrada"), one.recordedAt],
+                        [t("Estado de la afirmación"), one.lifecycle],
+                      ]}
+                    />
                   </div>
                 </li>
               ))}

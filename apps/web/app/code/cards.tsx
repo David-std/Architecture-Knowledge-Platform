@@ -154,6 +154,14 @@ export function mapCards(
   });
 }
 
+/** The module a file is in: the longest that holds it. */
+function moduleOf(file: string, modules: readonly string[]): string {
+  let found = "";
+  for (const one of modules)
+    if (file.startsWith(`${one}/`) && one.length > found.length) found = one;
+  return found;
+}
+
 const MEMBERS = 7;
 const WIDEST = 30;
 
@@ -169,7 +177,10 @@ function memberText(name: string, signature: string | undefined): string {
 }
 
 /** Classes as they are drawn in UML: a name, and what each one can do. */
-export function classCards(boxes: readonly ClassBox[]): CanvasItem[] {
+export function classCards(
+  boxes: readonly ClassBox[],
+  modules: readonly string[] = [],
+): CanvasItem[] {
   return boxes.map((box) => {
     const members = box.members.slice(0, MEMBERS);
     const hidden = box.members.length - members.length;
@@ -181,6 +192,7 @@ export function classCards(boxes: readonly ClassBox[]): CanvasItem[] {
       48 + (lines.length ? 15 + lines.length * 19 + (hidden ? 19 : 0) : 0);
     return {
       id: box.id,
+      group: moduleOf(box.file, modules),
       label: `${box.id}${box.doc ? `\n${box.doc}` : ""}`,
       width: Math.round(
         Math.max(

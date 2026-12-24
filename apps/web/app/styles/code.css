@@ -335,6 +335,53 @@
   stroke: var(--text);
 }
 
+/* A big place goes in frames, one for each module. */
+.code-group-frame {
+  position: absolute;
+  border: 2px solid var(--border-hover);
+  border-radius: 22px;
+  background: var(--bg-subtle);
+  pointer-events: none;
+}
+.code-group-frame > span {
+  display: block;
+  padding: 10px 18px 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.code-group-frame.is-far {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border-width: 7px;
+  border-color: var(--border-strong);
+  border-radius: 60px;
+  background: rgba(245, 241, 234, 0.5);
+  text-shadow:
+    0 0 0.4em var(--bg-subtle),
+    0 0 0.2em var(--bg-subtle);
+}
+.code-group-frame.is-far > span {
+  padding: 0;
+}
+/* From afar a class is a shape: a dark head and its body. */
+.code-plane.is-far .code-box.is-class {
+  border-width: 3px;
+  border-color: var(--border-strong);
+}
+.code-plane.is-far .code-box.is-class > .code-words {
+  background: var(--border-strong);
+  color: transparent;
+}
+.code-plane.is-far .code-box.is-class > .code-words small {
+  color: transparent;
+}
+.code-plane.is-far.is-focused .code-group-frame {
+  z-index: 0;
+}
 .code-box {
   position: absolute;
   gap: 9px;
@@ -1223,4 +1270,40 @@
 .repositories p {
   margin: 2px 0 0;
   font-size: var(--type-small);
+}
+
+/* From afar what answers is the frame, whole; its boxes only show its shape. */
+.code-plane.is-framed.is-far .code-box {
+  pointer-events: none;
+}
+.code-plane.is-framed .code-group-frame.is-far {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+.code-plane.is-framed .code-group-frame.is-far:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  outline: none;
+  background: rgba(248, 235, 226, 0.72);
+}
+.code-plane.is-framed .code-group-frame.is-far:hover > span {
+  color: var(--accent);
+}
+.code-zone {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 4;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 5px 16px 5px 5px;
+  border: 1px solid var(--border-hover);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.code-zone > button {
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px 0 8px;
 }

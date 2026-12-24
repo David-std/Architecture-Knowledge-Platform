@@ -7,6 +7,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - The cover of a base can be changed: twelve rooms to choose from or a picture of one's own (`PUT /v1/vaults/{id}/cover`). Pictures are drawn again before they are kept, without where they were taken.
 - "Mi cuenta": a person changes their name and password and sees and closes their sessions. A wrong current password counts towards the sign-in lock.
 - Administrators change the name of a space, and the name of a base and who sees it (`PATCH /v1/spaces/{id}`, `PATCH /v1/vaults/{id}`).
+- Questions are kept from the moment they are asked (`/v1/questions`, `akp question list`, `akp_list_questions`): the answer is finished although whoever asked leaves or is cut, and asking again with the same `questionId` costs nothing. An agent also finds the ones of its person.
+- Reading a source again brings the relations a model finds, also when its text has not changed.
+- A local writer has four minutes, which include loading the model, instead of 18 seconds.
+- Classes are drawn in a frame for each module; a click shows only that one.
 - Relations shows everything: `GET /v1/operator/graph` answers the whole graph without a limit, in a compact form, with the concepts models name in documents; one element with all its relations comes from `/v1/operator/graph/elements/{id}`. The drawing holds tens of thousands of points and tells documents from code. The former answer, cut at 1000 elements, is gone.
 - The map of the code no longer cuts a place at 60 parts, and assistants can ask for whole lists (`all`) and for the repositories there are.
 - Repositories are managed from Code: add one, see how old its map is, take it out (`/v1/projects`).

@@ -12,6 +12,7 @@
  * returns 409 and no answer text.
  */
 import { forwardedCredentials } from "../forwarded-credentials.js";
+import { keepAnswers } from "./asked-questions.js";
 import { rankAnswerCandidates } from "../one-ranking.js";
 import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "@akp/retrieval-engine";
@@ -117,6 +118,11 @@ export const AnswerRequest = z
      * chosen automatically and never falls back to STANDARD.
      */
     mode: z.enum(["STANDARD", "OVERVIEW"]).default("STANDARD"),
+    /**
+     * Names this question. Asking again with the same name brings the answer
+     * already written, or says that it is being written, and costs nothing.
+     */
+    questionId: z.string().guid().optional(),
   })
   .strict();
 export type AnswerRequest = z.infer<typeof AnswerRequest>;
@@ -621,550 +627,561 @@ export function registerAnswerRoutes(
   const contextTokens = dependencies.contextTokens ?? 16384;
   const maxOutputTokens = dependencies.maxOutputTokens ?? 384;
 
-  app.post<{ Body: unknown }>("/v1/answer", async (request, reply) => {
-    const actor = actorOf(request);
-    if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-    const parsed = AnswerRequest.safeParse(request.body);
-    if (!parsed.success)
-      return reply.code(400).send({ code: "INVALID_ANSWER_REQUEST" });
-    const input = parsed.data;
-    // Knowledge base defaults for one-vault requests; the request still wins.
-    const singleVaultId =
-      input.vaultId && !input.federated
-        ? input.vaultId
-        : input.vaultIds.length === 1 && !input.federated
-          ? input.vaultIds[0]
-          : undefined;
-    const vaultSettings = singleVaultId
-      ? await loadVaultRetrievalSettings(db, singleVaultId)
-      : {};
-    const answerSettings = vaultSettings.answer ?? {};
-    const overviewMode = input.mode === "OVERVIEW";
-    const contextPassages =
-      input.contextPassages ?? answerSettings.contextPassages ?? 4;
-    // Agents never receive less than their knowledge base's floor.
-    const agentFloor = await agentContentFloor(db, actor);
-    const trustFloor = raiseTrust(
-      input.minimumTrust ?? answerSettings.minimumTrust,
-      agentFloor?.minimumTrust,
-    );
-    const minimumTrust = trustFloor.minimumTrust;
-    const focusedRetry = answerSettings.focusedRetry !== false;
-    const expandedDocuments =
-      answerSettings.expandedDocuments ?? dependencies.expandedDocuments;
-    const contextChars =
-      answerSettings.contextChars ?? dependencies.contextChars;
-    const flaggedSources = stricterFlaggedSources(
-      input.flaggedSources ?? answerSettings.flaggedSources,
-      agentFloor?.flaggedSources,
-    );
-    const floorWarnings = trustFloor.raised ? [AGENT_TRUST_FLOOR_APPLIED] : [];
-    let writer: AnswerWriterProvider;
-    try {
-      writer =
-        (await dependencies.resolveWriter?.(input.spaceId)) ??
-        dependencies.writer;
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === "ANSWER_WRITER_UNAVAILABLE"
-      )
-        return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
-      throw error;
-    }
-    if (writer instanceof AssistantAnswerWriter) {
-      const [vaultId, another] = [
-        ...new Set([
-          ...(input.vaultId ? [input.vaultId] : []),
-          ...input.vaultIds,
-        ]),
+  app.post<{ Body: unknown }>(
+    "/v1/answer",
+    keepAnswers(app, db),
+    async (request, reply) => {
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      const parsed = AnswerRequest.safeParse(request.body);
+      if (!parsed.success)
+        return reply.code(400).send({ code: "INVALID_ANSWER_REQUEST" });
+      const input = parsed.data;
+      // Knowledge base defaults for one-vault requests; the request still wins.
+      const singleVaultId =
+        input.vaultId && !input.federated
+          ? input.vaultId
+          : input.vaultIds.length === 1 && !input.federated
+            ? input.vaultIds[0]
+            : undefined;
+      const vaultSettings = singleVaultId
+        ? await loadVaultRetrievalSettings(db, singleVaultId)
+        : {};
+      const answerSettings = vaultSettings.answer ?? {};
+      const overviewMode = input.mode === "OVERVIEW";
+      const contextPassages =
+        input.contextPassages ?? answerSettings.contextPassages ?? 4;
+      // Agents never receive less than their knowledge base's floor.
+      const agentFloor = await agentContentFloor(db, actor);
+      const trustFloor = raiseTrust(
+        input.minimumTrust ?? answerSettings.minimumTrust,
+        agentFloor?.minimumTrust,
+      );
+      const minimumTrust = trustFloor.minimumTrust;
+      const focusedRetry = answerSettings.focusedRetry !== false;
+      const expandedDocuments =
+        answerSettings.expandedDocuments ?? dependencies.expandedDocuments;
+      const contextChars =
+        answerSettings.contextChars ?? dependencies.contextChars;
+      const flaggedSources = stricterFlaggedSources(
+        input.flaggedSources ?? answerSettings.flaggedSources,
+        agentFloor?.flaggedSources,
+      );
+      const floorWarnings = trustFloor.raised
+        ? [AGENT_TRUST_FLOOR_APPLIED]
+        : [];
+      let writer: AnswerWriterProvider;
+      try {
+        writer =
+          (await dependencies.resolveWriter?.(input.spaceId)) ??
+          dependencies.writer;
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "ANSWER_WRITER_UNAVAILABLE"
+        )
+          return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
+        throw error;
+      }
+      if (writer instanceof AssistantAnswerWriter) {
+        const [vaultId, another] = [
+          ...new Set([
+            ...(input.vaultId ? [input.vaultId] : []),
+            ...input.vaultIds,
+          ]),
+        ];
+        // An assistant works in one knowledge base at a time.
+        if (!vaultId || another)
+          return reply.code(400).send({ code: "ANSWER_ASSISTANT_ONE_VAULT" });
+        writer = writer.for({
+          db,
+          spaceId: input.spaceId,
+          vaultId,
+          userId: actor.id,
+          title: input.query,
+        });
+      }
+      reply.header("Cache-Control", "no-store");
+      // Stage timings only: no question, passage or answer text.
+      const started = performance.now();
+      const timings = {
+        searchMs: 0,
+        contextMs: 0,
+        writerMs: 0,
+        writerCalls: 0,
+        verificationMs: 0,
+        totalMs: 0,
+      };
+      let stage = started;
+      const lap = () => {
+        const now = performance.now();
+        const elapsed = Math.round(now - stage);
+        stage = now;
+        return elapsed;
+      };
+      const finish = () => {
+        timings.totalMs = Math.round(performance.now() - started);
+        return timings;
+      };
+
+      let before;
+      try {
+        before = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "ACCESS_DENIED";
+        return reply.code(403).send({ code });
+      }
+
+      // Same credentials, same Search implementation and authorization.
+      const search = await app.inject({
+        method: "POST",
+        url: "/v1/search",
+        headers: forwardedCredentials(request),
+        payload: {
+          spaceId: input.spaceId,
+          ...(input.vaultId ? { vaultId: input.vaultId } : {}),
+          vaultIds: input.vaultIds,
+          federated: input.federated,
+          query: input.query,
+          ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
+          ...(input.lexicalRanking
+            ? { lexicalRanking: input.lexicalRanking }
+            : {}),
+          ...(minimumTrust ? { minimumTrust } : {}),
+          ...(input.asOf ? { asOf: input.asOf } : {}),
+          limit: 20,
+        },
+      });
+      if (search.statusCode !== 200)
+        return reply.code(search.statusCode).send(search.json());
+      const searchBody = search.json() as {
+        hits: SearchHit[];
+        exploratoryHits?: SearchHit[];
+        retrievalOutcome?: string;
+        warnings?: string[];
+        asOf?: { requested: string; revision: string; committedAt: string };
+      };
+      timings.searchMs = lap();
+      const candidates = rankAnswerCandidates(
+        searchBody.hits ?? [],
+        searchBody.exploratoryHits ?? [],
+      );
+      const screenings = await documentScreenings(db, [
+        ...new Set(candidates.map((hit) => hit.documentId)),
+      ]);
+      const isFlagged = (documentId: string) =>
+        screenings.get(documentId)?.outcome === "FLAGGED";
+      const ranked =
+        flaggedSources === "EXCLUDE"
+          ? candidates.filter((hit) => !isFlagged(hit.documentId))
+          : candidates;
+      const screeningWarnings = [
+        ...floorWarnings,
+        ...(ranked.length < candidates.length ||
+        searchBody.warnings?.includes(FLAGGED_SOURCES_EXCLUDED)
+          ? [FLAGGED_SOURCES_EXCLUDED]
+          : []),
       ];
-      // An assistant works in one knowledge base at a time.
-      if (!vaultId || another)
-        return reply.code(400).send({ code: "ANSWER_ASSISTANT_ONE_VAULT" });
-      writer = writer.for({
-        db,
-        spaceId: input.spaceId,
-        vaultId,
-        userId: actor.id,
-        title: input.query,
-      });
-    }
-    reply.header("Cache-Control", "no-store");
-    // Stage timings only: no question, passage or answer text.
-    const started = performance.now();
-    const timings = {
-      searchMs: 0,
-      contextMs: 0,
-      writerMs: 0,
-      writerCalls: 0,
-      verificationMs: 0,
-      totalMs: 0,
-    };
-    let stage = started;
-    const lap = () => {
-      const now = performance.now();
-      const elapsed = Math.round(now - stage);
-      stage = now;
-      return elapsed;
-    };
-    const finish = () => {
-      timings.totalMs = Math.round(performance.now() - started);
-      return timings;
-    };
 
-    let before;
-    try {
-      before = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "ACCESS_DENIED";
-      return reply.code(403).send({ code });
-    }
+      let overview: OverviewContext | undefined;
+      if (overviewMode) {
+        const built = await buildOverviewContext(db, {
+          vaultId: singleVaultId,
+          language: input.language,
+          asOf: input.asOf,
+          settings: vaultSettings,
+          scope: before,
+          ranked,
+          minimumTrust,
+          flaggedSources: flaggedSources ?? "WARN",
+          writerResidency:
+            writer.id.includes("anthropic") ||
+            writer instanceof AssistantAnswerWriter
+              ? "EXTERNAL_ALLOWED"
+              : "LOCAL_ONLY",
+        });
+        if ("unavailable" in built)
+          return {
+            status: "OVERVIEW_UNAVAILABLE" satisfies AnswerStatus,
+            mode: input.mode,
+            reason: built.unavailable,
+            message: overviewUnavailableText(built.unavailable, input.language),
+            alternativeMode: "STANDARD",
+            answer: null,
+            claims: [],
+            evidence: [],
+            retrievalOutcome: searchBody.retrievalOutcome ?? null,
+            timings: finish(),
+          };
+        overview = built.ready;
+        for (const [id, screening] of await documentScreenings(db, [
+          ...overview.documents.keys(),
+        ]))
+          screenings.set(id, screening);
+      }
 
-    // Same credentials, same Search implementation and authorization.
-    const search = await app.inject({
-      method: "POST",
-      url: "/v1/search",
-      headers: forwardedCredentials(request),
-      payload: {
-        spaceId: input.spaceId,
-        ...(input.vaultId ? { vaultId: input.vaultId } : {}),
-        vaultIds: input.vaultIds,
-        federated: input.federated,
-        query: input.query,
-        ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
-        ...(input.lexicalRanking
-          ? { lexicalRanking: input.lexicalRanking }
-          : {}),
-        ...(minimumTrust ? { minimumTrust } : {}),
-        ...(input.asOf ? { asOf: input.asOf } : {}),
-        limit: 20,
-      },
-    });
-    if (search.statusCode !== 200)
-      return reply.code(search.statusCode).send(search.json());
-    const searchBody = search.json() as {
-      hits: SearchHit[];
-      exploratoryHits?: SearchHit[];
-      retrievalOutcome?: string;
-      warnings?: string[];
-      asOf?: { requested: string; revision: string; committedAt: string };
-    };
-    timings.searchMs = lap();
-    const candidates = rankAnswerCandidates(
-      searchBody.hits ?? [],
-      searchBody.exploratoryHits ?? [],
-    );
-    const screenings = await documentScreenings(db, [
-      ...new Set(candidates.map((hit) => hit.documentId)),
-    ]);
-    const isFlagged = (documentId: string) =>
-      screenings.get(documentId)?.outcome === "FLAGGED";
-    const ranked =
-      flaggedSources === "EXCLUDE"
-        ? candidates.filter((hit) => !isFlagged(hit.documentId))
-        : candidates;
-    const screeningWarnings = [
-      ...floorWarnings,
-      ...(ranked.length < candidates.length ||
-      searchBody.warnings?.includes(FLAGGED_SOURCES_EXCLUDED)
-        ? [FLAGGED_SOURCES_EXCLUDED]
-        : []),
-    ];
-
-    let overview: OverviewContext | undefined;
-    if (overviewMode) {
-      const built = await buildOverviewContext(db, {
-        vaultId: singleVaultId,
-        language: input.language,
-        asOf: input.asOf,
-        settings: vaultSettings,
-        scope: before,
-        ranked,
-        minimumTrust,
-        flaggedSources: flaggedSources ?? "WARN",
-        writerResidency:
-          writer.id.includes("anthropic") ||
-          writer instanceof AssistantAnswerWriter
-            ? "EXTERNAL_ALLOWED"
-            : "LOCAL_ONLY",
-      });
-      if ("unavailable" in built)
+      // Bind each passage to an exact span of its current approved revision.
+      const documentIds = overview
+        ? []
+        : [...new Set(ranked.map((hit) => hit.documentId))];
+      const documentRows: KnowledgeDocumentBodyRow[] = documentIds.length
+        ? await readKnowledgeDocumentBodies(db, {
+            spaceId: input.spaceId,
+            documentIds,
+          })
+        : [];
+      const governance = overview
+        ? overview.governance
+        : new Map(
+            ranked.map((hit) => [
+              hit.documentId,
+              { trust: hit.trust, lifecycle: hit.lifecycle },
+            ]),
+          );
+      const paths = new Map(
+        ranked.map((hit) => [hit.documentId, hit.document.path]),
+      );
+      // As of a revision, every passage binds to the document's text at that
+      // revision, read from Git; a document absent then cannot be cited.
+      const asOf = searchBody.asOf;
+      const bodies = new Map<string, string>();
+      if (asOf)
+        for (const row of documentRows) {
+          const body = await documentBodyAt(
+            await knowledgeStoreOf(db, row.vault_id),
+            asOf.revision,
+            paths.get(row.id) ?? "",
+          );
+          if (body !== null) bodies.set(row.id, body);
+        }
+      const contextDocuments = new Map<string, AnswerContextDocument>(
+        overview
+          ? [...overview.documents]
+          : documentRows
+              .filter((row) => !asOf || bodies.has(row.id))
+              .map((row) => [
+                row.id,
+                {
+                  id: row.id,
+                  vaultId: row.vault_id,
+                  revision: asOf ? asOf.revision : row.current_revision,
+                  path: paths.get(row.id) ?? row.id,
+                  body: asOf ? bodies.get(row.id)! : row.body_cache,
+                  superseded:
+                    governance.get(row.id)?.lifecycle === "SUPERSEDED",
+                },
+              ]),
+      );
+      const context = overview
+        ? overview.context
+        : buildAnswerContext(ranked, contextDocuments, {
+            rankedPassages: contextPassages,
+            ...(expandedDocuments !== undefined ? { expandedDocuments } : {}),
+            ...(contextChars !== undefined ? { contextChars } : {}),
+          });
+      timings.contextMs = lap();
+      if (!context.length)
         return {
-          status: "OVERVIEW_UNAVAILABLE" satisfies AnswerStatus,
-          mode: input.mode,
-          reason: built.unavailable,
-          message: overviewUnavailableText(built.unavailable, input.language),
-          alternativeMode: "STANDARD",
+          status: "NO_CANDIDATES" satisfies AnswerStatus,
           answer: null,
+          ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
           claims: [],
           evidence: [],
           retrievalOutcome: searchBody.retrievalOutcome ?? null,
           timings: finish(),
         };
-      overview = built.ready;
-      for (const [id, screening] of await documentScreenings(db, [
-        ...overview.documents.keys(),
-      ]))
-        screenings.set(id, screening);
-    }
 
-    // Bind each passage to an exact span of its current approved revision.
-    const documentIds = overview
-      ? []
-      : [...new Set(ranked.map((hit) => hit.documentId))];
-    const documentRows: KnowledgeDocumentBodyRow[] = documentIds.length
-      ? await readKnowledgeDocumentBodies(db, {
-          spaceId: input.spaceId,
-          documentIds,
-        })
-      : [];
-    const governance = overview
-      ? overview.governance
-      : new Map(
-          ranked.map((hit) => [
-            hit.documentId,
-            { trust: hit.trust, lifecycle: hit.lifecycle },
-          ]),
-        );
-    const paths = new Map(
-      ranked.map((hit) => [hit.documentId, hit.document.path]),
-    );
-    // As of a revision, every passage binds to the document's text at that
-    // revision, read from Git; a document absent then cannot be cited.
-    const asOf = searchBody.asOf;
-    const bodies = new Map<string, string>();
-    if (asOf)
-      for (const row of documentRows) {
-        const body = await documentBodyAt(
-          await knowledgeStoreOf(db, row.vault_id),
-          asOf.revision,
-          paths.get(row.id) ?? "",
-        );
-        if (body !== null) bodies.set(row.id, body);
-      }
-    const contextDocuments = new Map<string, AnswerContextDocument>(
-      overview
-        ? [...overview.documents]
-        : documentRows
-            .filter((row) => !asOf || bodies.has(row.id))
-            .map((row) => [
-              row.id,
-              {
-                id: row.id,
-                vaultId: row.vault_id,
-                revision: asOf ? asOf.revision : row.current_revision,
-                path: paths.get(row.id) ?? row.id,
-                body: asOf ? bodies.get(row.id)! : row.body_cache,
-                superseded: governance.get(row.id)?.lifecycle === "SUPERSEDED",
-              },
-            ]),
-    );
-    const context = overview
-      ? overview.context
-      : buildAnswerContext(ranked, contextDocuments, {
-          rankedPassages: contextPassages,
-          ...(expandedDocuments !== undefined ? { expandedDocuments } : {}),
-          ...(contextChars !== undefined ? { contextChars } : {}),
-        });
-    timings.contextMs = lap();
-    if (!context.length)
-      return {
-        status: "NO_CANDIDATES" satisfies AnswerStatus,
-        answer: null,
-        ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
-        claims: [],
-        evidence: [],
-        retrievalOutcome: searchBody.retrievalOutcome ?? null,
-        timings: finish(),
-      };
-
-    const writeOnce = async (selected: readonly AnswerContextPassage[]) => {
-      const passages: WriterProbeInput["passages"] = [];
-      const citations = new Map<string, AnswerCitation>();
-      const originals = new Map<string, FrozenOriginalReference>();
-      for (const passage of selected) {
-        const body = contextDocuments.get(passage.documentId)!.body;
-        const bytes = new TextEncoder().encode(body);
-        const fileSha256 = sha(bytes);
-        const id = "SECTION" + (passages.length + 1);
-        passages.push({
-          id,
-          text: passage.text,
-          label: passage.label,
-          original: {
+      const writeOnce = async (selected: readonly AnswerContextPassage[]) => {
+        const passages: WriterProbeInput["passages"] = [];
+        const citations = new Map<string, AnswerCitation>();
+        const originals = new Map<string, FrozenOriginalReference>();
+        for (const passage of selected) {
+          const body = contextDocuments.get(passage.documentId)!.body;
+          const bytes = new TextEncoder().encode(body);
+          const fileSha256 = sha(bytes);
+          const id = "SECTION" + (passages.length + 1);
+          passages.push({
+            id,
+            text: passage.text,
+            label: passage.label,
+            original: {
+              documentKeySha256: fileSha256,
+              fileSha256,
+              startUtf16: passage.startUtf16,
+              endUtf16: passage.endUtf16,
+            },
+          });
+          originals.set(fileSha256, {
             documentKeySha256: fileSha256,
             fileSha256,
+            fileBytes: bytes,
+            bodyStartUtf16: 0,
+            bodyEndUtf16: body.length,
+          });
+          citations.set(id, {
+            passageId: id,
+            documentId: passage.documentId,
+            vaultId: passage.vaultId,
+            unitId: passage.unitId,
+            path: passage.path,
+            revision: passage.revision,
             startUtf16: passage.startUtf16,
             endUtf16: passage.endUtf16,
-          },
+            passageSha256: sha(passage.text),
+            ...(() => {
+              const location = sourceLocationOfSpan(
+                body,
+                passage.startUtf16,
+                passage.endUtf16,
+              );
+              return location ? { sourceLocation: location } : {};
+            })(),
+            trust: governance.get(passage.documentId)!.trust,
+            lifecycle: governance.get(passage.documentId)!.lifecycle,
+            screening: (() => {
+              const screening = screenings.get(passage.documentId);
+              return {
+                outcome: screening?.outcome ?? "NOT_SCREENED",
+                ...(screening?.outcome === "FLAGGED" && screening.reason
+                  ? { reason: screening.reason }
+                  : {}),
+              };
+            })(),
+          });
+        }
+        const sources = [...originals.keys()].sort();
+        const probe: WriterProbeInput = {
+          caseKeySha256: sha(input.language + "\0" + input.query),
+          caseManifestSha256: sha("akp.answer.v1"),
+          sourceManifestSha256: sha(JSON.stringify(sources)),
+          executedCommitSha: writer.codeCommitSha,
+          sourceFamilySha256: sha(sources.join("\n")),
+          language: input.language,
+          question: input.query,
+          model: writer.model,
+          modelDigestSha256: writer.modelDigestSha256,
+          systemPrompt: SYSTEM_PROMPT,
+          temperature: 0,
+          seed: 20261104,
+          maxTokens: maxOutputTokens,
+          passages,
+        };
+        const frozen = freezeAnswerWriter({
+          case: probe,
+          originals: [...originals.values()],
+          contextTokens,
+          maxOutputTokens,
+          disableThinking: true,
+          answerContract: "CANONICAL_CLAIMS",
+          promptGuidance: dependencies.promptGuidance ?? "BASELINE",
+          schemaFieldOrder: "STATEMENTS_FIRST",
         });
-        originals.set(fileSha256, {
-          documentKeySha256: fileSha256,
-          fileSha256,
-          fileBytes: bytes,
-          bodyStartUtf16: 0,
-          bodyEndUtf16: body.length,
-        });
-        citations.set(id, {
-          passageId: id,
-          documentId: passage.documentId,
-          vaultId: passage.vaultId,
-          unitId: passage.unitId,
-          path: passage.path,
-          revision: passage.revision,
-          startUtf16: passage.startUtf16,
-          endUtf16: passage.endUtf16,
-          passageSha256: sha(passage.text),
-          ...(() => {
-            const location = sourceLocationOfSpan(
-              body,
-              passage.startUtf16,
-              passage.endUtf16,
-            );
-            return location ? { sourceLocation: location } : {};
-          })(),
-          trust: governance.get(passage.documentId)!.trust,
-          lifecycle: governance.get(passage.documentId)!.lifecycle,
-          screening: (() => {
-            const screening = screenings.get(passage.documentId);
-            return {
-              outcome: screening?.outcome ?? "NOT_SCREENED",
-              ...(screening?.outcome === "FLAGGED" && screening.reason
-                ? { reason: screening.reason }
-                : {}),
-            };
-          })(),
-        });
-      }
-      const sources = [...originals.keys()].sort();
-      const probe: WriterProbeInput = {
-        caseKeySha256: sha(input.language + "\0" + input.query),
-        caseManifestSha256: sha("akp.answer.v1"),
-        sourceManifestSha256: sha(JSON.stringify(sources)),
-        executedCommitSha: writer.codeCommitSha,
-        sourceFamilySha256: sha(sources.join("\n")),
-        language: input.language,
-        question: input.query,
-        model: writer.model,
-        modelDigestSha256: writer.modelDigestSha256,
-        systemPrompt: SYSTEM_PROMPT,
-        temperature: 0,
-        seed: 20261104,
-        maxTokens: maxOutputTokens,
-        passages,
+        timings.writerCalls += 1;
+        const response = await observeProviderCall(
+          "model-route",
+          answerWriterActivationLabel(writer.id),
+          () => writer.generate(frozen.requestBytes),
+        );
+        return {
+          citations,
+          observation: observeAnswerWriter(
+            frozen.freeze,
+            frozen.requestBytes,
+            response,
+          ),
+        };
       };
-      const frozen = freezeAnswerWriter({
-        case: probe,
-        originals: [...originals.values()],
-        contextTokens,
-        maxOutputTokens,
-        disableThinking: true,
-        answerContract: "CANONICAL_CLAIMS",
-        promptGuidance: dependencies.promptGuidance ?? "BASELINE",
-        schemaFieldOrder: "STATEMENTS_FIRST",
-      });
-      timings.writerCalls += 1;
-      const response = await observeProviderCall(
-        "model-route",
-        answerWriterActivationLabel(writer.id),
-        () => writer.generate(frozen.requestBytes),
-      );
-      return {
-        citations,
-        observation: observeAnswerWriter(
-          frozen.freeze,
-          frozen.requestBytes,
-          response,
-        ),
-      };
-    };
 
-    const runWriter = (selected: readonly AnswerContextPassage[]) =>
-      fitWriterContext(selected, writeOnce);
+      const runWriter = (selected: readonly AnswerContextPassage[]) =>
+        fitWriterContext(selected, writeOnce);
 
-    let attempt;
-    try {
-      attempt = await runWriter(context);
-      // Passages from other documents can make the Writer withhold an answer
-      // that the leading document fully supports. One focused retry on the
-      // leading document alone; its own answer is still fully cited.
-      const lead = leadDocumentContext(context);
-      if (
-        attempt.observation.status === "STRUCTURALLY_VALID" &&
-        (attempt.observation.abstained ||
-          attempt.observation.statements.length === 0) &&
-        focusedRetry &&
-        // An assistant that found nothing has read it all; asking it again
-        // with less would only keep the person waiting.
-        !(writer instanceof AssistantAnswerWriter) &&
-        !overview &&
-        lead.length < context.length
-      ) {
-        const focused = await runWriter(lead);
-        if (focused.observation.status === "STRUCTURALLY_VALID")
-          attempt = focused;
+      let attempt;
+      try {
+        attempt = await runWriter(context);
+        // Passages from other documents can make the Writer withhold an answer
+        // that the leading document fully supports. One focused retry on the
+        // leading document alone; its own answer is still fully cited.
+        const lead = leadDocumentContext(context);
+        if (
+          attempt.observation.status === "STRUCTURALLY_VALID" &&
+          (attempt.observation.abstained ||
+            attempt.observation.statements.length === 0) &&
+          focusedRetry &&
+          // An assistant that found nothing has read it all; asking it again
+          // with less would only keep the person waiting.
+          !(writer instanceof AssistantAnswerWriter) &&
+          !overview &&
+          lead.length < context.length
+        ) {
+          const focused = await runWriter(lead);
+          if (focused.observation.status === "STRUCTURALLY_VALID")
+            attempt = focused;
+        }
+      } catch (error) {
+        // Nothing failed: the assistant of whoever asked has it to answer.
+        if (error instanceof AnswerAwaitsAssistant)
+          return reply.code(202).send({
+            status: "AWAITING_ASSISTANT",
+            taskId: error.taskId,
+            answer: null,
+            claims: [],
+            evidence: [],
+            next: "Take it with POST /v1/model-tasks/next, answer it, and ask the same question again.",
+          });
+        return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
       }
-    } catch (error) {
-      // Nothing failed: the assistant of whoever asked has it to answer.
-      if (error instanceof AnswerAwaitsAssistant)
-        return reply.code(202).send({
-          status: "AWAITING_ASSISTANT",
-          taskId: error.taskId,
+      const { citations, observation } = attempt;
+
+      timings.writerMs = lap();
+      // Revalidate authority and revisions AFTER inference, before any text.
+      try {
+        const after = await resolveAuthorizedKnowledgeRetrieval(
+          db,
+          actor,
+          input,
+        );
+        const cited = [...citations.values()];
+        const current = await readKnowledgeDocumentRevisions(db, {
+          spaceId: input.spaceId,
+          documentIds: cited.map((c) => c.documentId),
+        });
+        const revisionNow = new Map(
+          current.map((row) => [row.id, row.current_revision]),
+        );
+        const unchanged =
+          searchPostInferenceAuthorityUnchanged(
+            before,
+            after,
+            cited.map((c) => ({
+              vaultId: c.vaultId,
+              document: { path: c.path, externalId: null, title: c.path },
+            })),
+          ) &&
+          cited.every((c) =>
+            // An as-of answer cites an immutable commit; the document must
+            // still exist and be readable, its current revision may differ.
+            asOf
+              ? revisionNow.has(c.documentId) && c.revision === asOf.revision
+              : revisionNow.get(c.documentId) === c.revision,
+          );
+        if (!unchanged) throw new Error("CHANGED");
+      } catch {
+        return reply
+          .code(409)
+          .send({ code: "ANSWER_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
+      }
+
+      timings.verificationMs = lap();
+      const evidence = [...citations.values()];
+      if (observation.status !== "STRUCTURALLY_VALID")
+        return {
+          status: "WRITER_REJECTED" satisfies AnswerStatus,
+          reason: observation.reason,
           answer: null,
           claims: [],
-          evidence: [],
-          next: "Take it with POST /v1/model-tasks/next, answer it, and ask the same question again.",
-        });
-      return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
-    }
-    const { citations, observation } = attempt;
-
-    timings.writerMs = lap();
-    // Revalidate authority and revisions AFTER inference, before any text.
-    try {
-      const after = await resolveAuthorizedKnowledgeRetrieval(db, actor, input);
-      const cited = [...citations.values()];
-      const current = await readKnowledgeDocumentRevisions(db, {
-        spaceId: input.spaceId,
-        documentIds: cited.map((c) => c.documentId),
-      });
-      const revisionNow = new Map(
-        current.map((row) => [row.id, row.current_revision]),
+          evidence,
+          retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          timings: finish(),
+        };
+      if (observation.abstained || observation.statements.length === 0)
+        return {
+          status: "ABSTAINED" satisfies AnswerStatus,
+          answer: null,
+          ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
+          claims: [],
+          evidence,
+          retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          timings: finish(),
+        };
+      // Reviewed and unreviewed documents that the verified claims cite and
+      // that the platform records as contradicting each other: the answer text
+      // states it, from a fixed template, whatever the Writer wrote.
+      const claimCitations = observation.statements.map((statement) =>
+        citations.get(statement.citationId)!,
       );
-      const unchanged =
-        searchPostInferenceAuthorityUnchanged(
-          before,
-          after,
-          cited.map((c) => ({
-            vaultId: c.vaultId,
-            document: { path: c.path, externalId: null, title: c.path },
-          })),
-        ) &&
-        cited.every((c) =>
-          // An as-of answer cites an immutable commit; the document must
-          // still exist and be readable, its current revision may differ.
-          asOf
-            ? revisionNow.has(c.documentId) && c.revision === asOf.revision
-            : revisionNow.get(c.documentId) === c.revision,
-        );
-      if (!unchanged) throw new Error("CHANGED");
-    } catch {
-      return reply
-        .code(409)
-        .send({ code: "ANSWER_AUTHORIZATION_CHANGED_AFTER_INFERENCE" });
-    }
-
-    timings.verificationMs = lap();
-    const evidence = [...citations.values()];
-    if (observation.status !== "STRUCTURALLY_VALID")
-      return {
-        status: "WRITER_REJECTED" satisfies AnswerStatus,
-        reason: observation.reason,
-        answer: null,
-        claims: [],
-        evidence,
-        retrievalOutcome: searchBody.retrievalOutcome ?? null,
-        timings: finish(),
-      };
-    if (observation.abstained || observation.statements.length === 0)
-      return {
-        status: "ABSTAINED" satisfies AnswerStatus,
-        answer: null,
-        ...(screeningWarnings.length ? { warnings: screeningWarnings } : {}),
-        claims: [],
-        evidence,
-        retrievalOutcome: searchBody.retrievalOutcome ?? null,
-        timings: finish(),
-      };
-    // Reviewed and unreviewed documents that the verified claims cite and
-    // that the platform records as contradicting each other: the answer text
-    // states it, from a fixed template, whatever the Writer wrote.
-    const claimCitations = observation.statements.map((statement) =>
-      citations.get(statement.citationId)!,
-    );
-    const citedDocuments = [
-      ...new Map(
-        claimCitations.map((citation) => [
-          citation.documentId,
-          {
-            documentId: citation.documentId,
-            path: citation.path,
-            trust: citation.trust,
-            vaultId: citation.vaultId,
-          },
-        ]),
-      ).values(),
-    ];
-    const sourceConflicts =
-      citedDocuments.some((document) => REVIEWED_TRUST.has(document.trust)) &&
-      citedDocuments.some((document) => !REVIEWED_TRUST.has(document.trust))
-        ? reviewedUnreviewedConflicts(
-            citedDocuments,
-            (
-              await readMaterialConflicts(db, {
-                documentIds: citedDocuments.map(
-                  (document) => document.documentId,
-                ),
-                spaceId: input.spaceId,
-                vaultIds: [
-                  ...new Set(
-                    citedDocuments.map((document) => document.vaultId),
-                  ),
-                ],
-              })
-            ).map((conflict) => ({
-              id: String(conflict.id),
-              members: (conflict.members ?? []).map(String),
-            })),
-          )
-        : [];
-    return {
-      status: "ANSWERED" satisfies AnswerStatus,
-      answer: withConflictDisclosure(
-        observation.answerText,
-        conflictDisclosureText(sourceConflicts, input.language),
-      ),
-      claims: observation.statements.map((statement) => ({
-        text: statement.text,
-        citation: citations.get(statement.citationId)!,
-      })),
-      // A cited quote proves the text exists, not that it is governed policy.
-      warnings: [
-        ...(claimCitations.some(
-          (citation) => !REVIEWED_TRUST.has(citation.trust),
-        )
-          ? ["CITES_UNREVIEWED_SOURCES"]
-          : []),
-        ...(sourceConflicts.length ? [CITES_CONFLICTING_SOURCES] : []),
-        ...(observation.statements.some(
-          (statement) =>
-            citations.get(statement.citationId)!.screening.outcome ===
-            "FLAGGED",
-        )
-          ? ["CITES_FLAGGED_SOURCES"]
-          : []),
-        ...screeningWarnings,
-      ],
-      ...(sourceConflicts.length ? { sourceConflicts } : {}),
-      ...(overview
-        ? {
-            mode: input.mode,
-            overview: {
-              ...overview.overview,
-              note: overviewCoverageText(overview.overview, input.language),
+      const citedDocuments = [
+        ...new Map(
+          claimCitations.map((citation) => [
+            citation.documentId,
+            {
+              documentId: citation.documentId,
+              path: citation.path,
+              trust: citation.trust,
+              vaultId: citation.vaultId,
             },
-          }
-        : {}),
-      evidence,
-      retrievalOutcome: searchBody.retrievalOutcome ?? null,
-      ...(asOf ? { asOf } : {}),
-      timings: finish(),
-      writer: {
-        id: writer.id,
-        model: writer.model,
-        modelDigestSha256: writer.modelDigestSha256,
-      },
-    };
-  });
+          ]),
+        ).values(),
+      ];
+      const sourceConflicts =
+        citedDocuments.some((document) => REVIEWED_TRUST.has(document.trust)) &&
+        citedDocuments.some((document) => !REVIEWED_TRUST.has(document.trust))
+          ? reviewedUnreviewedConflicts(
+              citedDocuments,
+              (
+                await readMaterialConflicts(db, {
+                  documentIds: citedDocuments.map(
+                    (document) => document.documentId,
+                  ),
+                  spaceId: input.spaceId,
+                  vaultIds: [
+                    ...new Set(
+                      citedDocuments.map((document) => document.vaultId),
+                    ),
+                  ],
+                })
+              ).map((conflict) => ({
+                id: String(conflict.id),
+                members: (conflict.members ?? []).map(String),
+              })),
+            )
+          : [];
+      return {
+        status: "ANSWERED" satisfies AnswerStatus,
+        answer: withConflictDisclosure(
+          observation.answerText,
+          conflictDisclosureText(sourceConflicts, input.language),
+        ),
+        claims: observation.statements.map((statement) => ({
+          text: statement.text,
+          citation: citations.get(statement.citationId)!,
+        })),
+        // A cited quote proves the text exists, not that it is governed policy.
+        warnings: [
+          ...(claimCitations.some(
+            (citation) => !REVIEWED_TRUST.has(citation.trust),
+          )
+            ? ["CITES_UNREVIEWED_SOURCES"]
+            : []),
+          ...(sourceConflicts.length ? [CITES_CONFLICTING_SOURCES] : []),
+          ...(observation.statements.some(
+            (statement) =>
+              citations.get(statement.citationId)!.screening.outcome ===
+              "FLAGGED",
+          )
+            ? ["CITES_FLAGGED_SOURCES"]
+            : []),
+          ...screeningWarnings,
+        ],
+        ...(sourceConflicts.length ? { sourceConflicts } : {}),
+        ...(overview
+          ? {
+              mode: input.mode,
+              overview: {
+                ...overview.overview,
+                note: overviewCoverageText(overview.overview, input.language),
+              },
+            }
+          : {}),
+        evidence,
+        retrievalOutcome: searchBody.retrievalOutcome ?? null,
+        ...(asOf ? { asOf } : {}),
+        timings: finish(),
+        writer: {
+          id: writer.id,
+          model: writer.model,
+          modelDigestSha256: writer.modelDigestSha256,
+        },
+      };
+    },
+  );
 }

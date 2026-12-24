@@ -10,6 +10,8 @@ export type AnswerStatus =
   | "OVERVIEW_UNAVAILABLE"
   /** Left for the assistant of whoever asked. */
   | "AWAITING_ASSISTANT"
+  /** Being written now, asked from here or from another window. */
+  | "RUNNING"
   | "ACCESS_DENIED"
   | "FAILED";
 
@@ -171,6 +173,7 @@ export function answerProblem(
         ),
       };
     // The page waits for it instead of showing it.
+    case "RUNNING":
     case "AWAITING_ASSISTANT":
     case "OVERVIEW_UNAVAILABLE":
       return {

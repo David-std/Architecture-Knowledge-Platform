@@ -653,6 +653,10 @@ export function agentProcessRouteAction(
   ) {
     return "knowledge:read";
   }
+  // What the agent itself asked, for when it was cut before the answer.
+  if (/^\/v1\/questions(?:\/[^/]+)?$/.test(requestPath)) {
+    return "knowledge:read";
+  }
   // The map of a repository: made and sent from the agent's own machine.
   if (requestPath === "/v1/projects/maps" && method === "POST") {
     return "source:add";

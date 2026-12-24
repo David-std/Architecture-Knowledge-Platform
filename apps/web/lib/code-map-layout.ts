@@ -9,6 +9,8 @@ export interface LayoutBox {
   height: number;
   /** Not part of the place: it goes in a row of its own at the edge. */
   outside?: boolean;
+  /** Drawn together with the others of its group, in a frame. */
+  group?: string;
 }
 export interface LayoutLink {
   from: string;
@@ -24,12 +26,20 @@ export interface PlacedBox extends LayoutBox, Point {
 }
 export interface PlacedLink extends LayoutLink {
   points: Point[];
+  /** It goes from one frame to another: seen when one of its ends is. */
+  far?: boolean;
+}
+export interface Frame extends Point {
+  id: string;
+  width: number;
+  height: number;
 }
 export interface Layout {
   width: number;
   height: number;
   boxes: PlacedBox[];
   links: PlacedLink[];
+  frames: Frame[];
 }
 export interface LayoutOptions {
   /** The space it will be seen in: rows are cut to make the best use of it. */
@@ -137,6 +147,147 @@ function cut(boxes: LayoutBox[], widest: number, gapX: number): LayoutBox[][] {
   return rows.filter((row) => row.length);
 }
 
+/** With more than these, a place is drawn to fill the screen and not to be
+ * read at once: one gets closer to what is of interest. */
+const MANY = 40;
+const FRAME = { side: 20, title: 44, bottom: 20, between: 90 };
+
+/**
+ * A big place by groups: each one laid out as a small place in a frame, and
+ * the frames set side by side to fill the space it will be seen in. What
+ * goes from one to another is not drawn until someone asks: together they
+ * hide everything else.
+ */
+export function layOutPlace(
+  boxes: readonly LayoutBox[],
+  links: readonly LayoutLink[],
+  options: LayoutOptions,
+): Layout {
+  const groups = new Map<string, LayoutBox[]>();
+  for (const box of boxes)
+    if (box.group !== undefined)
+      groups.set(box.group, [...(groups.get(box.group) ?? []), box]);
+  if (boxes.length <= MANY) return layOut(boxes, links, options);
+  const shape = options.view.width / options.view.height;
+  if (groups.size < 2) return layOut(boxes, links, { ...options, least: 0 });
+
+  const groupOf = new Map(boxes.map(({ id, group = "" }) => [id, group]));
+  const own = new Map<string, LayoutLink[]>();
+  const far: PlacedLink[] = [];
+  for (const link of links) {
+    const [from, to] = [groupOf.get(link.from), groupOf.get(link.to)];
+    if (from === undefined || to === undefined) continue;
+    if (from === to) own.set(from, [...(own.get(from) ?? []), link]);
+    else far.push({ ...link, points: [], far: true });
+  }
+  const inner = [...groups]
+    .map(([id, held]) => {
+      const area = held.reduce(
+        (sum, { width, height }) => sum + (width + 26) * (height + 44),
+        0,
+      );
+      const width = Math.sqrt(area * 1.5);
+      return {
+        id,
+        layout: layOut(held, own.get(id) ?? [], {
+          ...options,
+          least: 0,
+          view: { width, height: width / 1.5 },
+        }),
+      };
+    })
+    .map(({ id, layout }) => ({
+      id,
+      layout,
+      width: layout.width + FRAME.side * 2,
+      height: layout.height + FRAME.title + FRAME.bottom,
+    }))
+    .sort(
+      (one, other) =>
+        other.height - one.height ||
+        other.width - one.width ||
+        byId(one.id, other.id),
+    );
+
+  // The width of the whole that leaves it biggest on the screen.
+  const all = inner.reduce((sum, { width, height }) => sum + width * height, 0);
+  const widest = Math.max(...inner.map(({ width }) => width));
+  let best: { places: Point[]; width: number; height: number } | null = null;
+  for (let step = 0.7; step <= 1.8; step += 0.05) {
+    const tried = pack(inner, Math.max(widest, Math.sqrt(all * shape) * step));
+    const fits = ({ width, height }: { width: number; height: number }) =>
+      Math.min(options.view.width / width, options.view.height / height);
+    if (!best || fits(tried) > fits(best)) best = tried;
+  }
+  const { places, width, height } = best!;
+  return {
+    width,
+    height,
+    frames: inner.map(({ id, width: wide, height: high }, index) => ({
+      id,
+      ...places[index]!,
+      width: wide,
+      height: high,
+    })),
+    boxes: inner.flatMap(({ layout }, index) =>
+      layout.boxes.map((box) => ({
+        ...box,
+        x: box.x + places[index]!.x + FRAME.side,
+        y: box.y + places[index]!.y + FRAME.title,
+      })),
+    ),
+    links: [
+      ...inner.flatMap(({ layout }, index) =>
+        layout.links.map((link) => ({
+          ...link,
+          points: link.points.map(({ x, y }) => ({
+            x: x + places[index]!.x + FRAME.side,
+            y: y + places[index]!.y + FRAME.title,
+          })),
+        })),
+      ),
+      ...far,
+    ],
+  };
+}
+
+/** Each frame where it ends highest, over the ones already set. */
+function pack(
+  frames: ReadonlyArray<{ width: number; height: number }>,
+  widest: number,
+): { places: Point[]; width: number; height: number } {
+  // The outline of what is set: from each x on, down to where it is taken.
+  let outline = [{ x: 0, y: 0 }];
+  const places: Point[] = [];
+  let [right, bottom] = [0, 0];
+  for (const { width, height } of frames) {
+    const under = (x: number) =>
+      Math.max(
+        ...outline.flatMap((step, index) => {
+          const end = outline[index + 1]?.x ?? Infinity;
+          return step.x < x + width && end > x ? [step.y] : [];
+        }),
+      );
+    const [place] = outline
+      .map(({ x }) => ({ x, y: under(x) }))
+      .filter(({ x }) => x === 0 || x + width <= widest)
+      .sort((one, other) => one.y - other.y || one.x - other.x);
+    places.push(place!);
+    const end = place!.x + width + FRAME.between;
+    const low = place!.y + height + FRAME.between;
+    const after = [...outline].reverse().find(({ x }) => x <= end)!.y;
+    outline = [
+      ...outline.filter(({ x }) => x < place!.x),
+      { x: place!.x, y: low },
+      { x: end, y: after },
+      ...outline.filter(({ x }) => x > end),
+    ];
+    right = Math.max(right, place!.x + width);
+    bottom = Math.max(bottom, place!.y + height);
+  }
+  return { places, width: right, height: bottom };
+}
+
 export function layOut(
   boxes: readonly LayoutBox[],
   given: readonly LayoutLink[],
@@ -153,7 +304,8 @@ export function layOut(
   const links = given.filter(
     ({ from, to }) => from !== to && known.has(from) && known.has(to),
   );
-  if (!boxes.length) return { width: 0, height: 0, boxes: [], links: [] };
+  if (!boxes.length)
+    return { width: 0, height: 0, boxes: [], links: [], frames: [] };
   const linked = new Set(links.flatMap(({ from, to }) => [from, to]));
   const inside = boxes.filter((box) => !box.outside && linked.has(box.id));
   const loose = boxes.filter((box) => !linked.has(box.id));
@@ -291,6 +443,7 @@ export function layOut(
     height: y - gapY,
     boxes: boxes.map(({ id }) => placed.get(id)!),
     links: route(links, placed, kept, bands, gapX, gapY),
+    frames: [],
   };
 }
 

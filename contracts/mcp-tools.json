@@ -242,6 +242,11 @@
           "enum": ["STANDARD", "OVERVIEW"],
           "default": "STANDARD",
           "description": "STANDARD (default) answers from the top-ranked passages. OVERVIEW (beta) answers a broad question from the passages behind the knowledge base's theme reports and lists the themes it covered; it needs one knowledge base with overview answers turned on, and when it cannot run it says why (status OVERVIEW_UNAVAILABLE) instead of answering another way."
+        },
+        "questionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The questionId of an earlier answer or of akp_list_questions: brings that answer instead of writing another. status RUNNING means it is still being written."
         }
       }
     }
@@ -1144,6 +1149,41 @@
       "http": {
         "method": "POST",
         "path": "/v1/answer"
+      }
+    },
+    {
+      "name": "akp_list_questions",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "words": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Words the question has, in any order."
+          },
+          "by": {
+            "type": "string",
+            "enum": ["PERSON", "AGENT"]
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/questions"
       }
     },
     {
