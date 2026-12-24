@@ -7,7 +7,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 - The cover of a base can be changed: twelve rooms to choose from or a picture of one's own (`PUT /v1/vaults/{id}/cover`). Pictures are drawn again before they are kept, without where they were taken.
 - "Mi cuenta": a person changes their name and password and sees and closes their sessions. A wrong current password counts towards the sign-in lock.
 - Administrators change the name of a space, and the name of a base and who sees it (`PATCH /v1/spaces/{id}`, `PATCH /v1/vaults/{id}`).
-- Relations opens on a drawing of the elements with most relations, which lights what each one touches; the API picks those first instead of the newest.
+- Relations shows everything: `GET /v1/operator/graph` answers the whole graph without a limit, in a compact form, with the concepts models name in documents; one element with all its relations comes from `/v1/operator/graph/elements/{id}`. The drawing holds tens of thousands of points and tells documents from code. The former answer, cut at 1000 elements, is gone.
+- The map of the code no longer cuts a place at 60 parts, and assistants can ask for whole lists (`all`) and for the repositories there are.
+- Repositories are managed from Code: add one, see how old its map is, take it out (`/v1/projects`).
+- Choosing a base in Search or Relations shows it at once.
 - `akp project push` sends the address of the repository, and the map of the code shows its name and a link to it.
 - Someone without an invitation can make an account at "Crear una cuenta" and starts with an organization, a space and a base of their own, where the operator sets `AKP_SIGN_UP=open`. Off by default.
 - Word, PowerPoint, Excel and HTML files are shown beside their fragments as they were read, with their titles, tables, slides and sheets, instead of only offering the download.

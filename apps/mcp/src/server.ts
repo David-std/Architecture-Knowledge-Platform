@@ -332,8 +332,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       inputSchema: {
         vaultId: z.string().guid(),
         nodeId: z.string().guid(),
-        neighbours: z.number().int().min(1).max(200).default(50),
-        passages: z.number().int().min(1).max(100).default(20),
+        neighbours: z.number().int().min(1).max(2000).default(50),
+        passages: z.number().int().min(1).max(1000).default(20),
       },
     },
     async ({ vaultId, nodeId, neighbours, passages }) =>
@@ -931,6 +931,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       inputSchema: {
         question: z
           .enum([
+            "repositories",
             "overview",
             "find",
             "symbol",
@@ -942,7 +943,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             "purposes",
           ])
           .describe(
-            "overview: modules and what they are for. find: symbols by words. symbol: one of them, with every use. file: what it holds and who uses it. impact: everything to review if these change, tests included. path: how one reaches another. classes: class diagram of a place. changes: since an earlier map. purposes: modules nobody has explained yet, and how to propose it.",
+            "repositories: which ones the team has, where each is kept and how old its map is. overview: modules and what they are for. find: symbols by words. symbol: one of them, with every use. file: what it holds and who uses it. impact: everything to review if these change, tests included. path: how one reaches another. classes: class diagram of a place. changes: since an earlier map. purposes: modules nobody has explained yet, and how to propose it.",
           ),
         about: z
           .array(z.string().trim().min(1).max(1500))
@@ -955,9 +956,43 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .string()
           .optional()
           .describe("Its name; not needed when there is only one."),
+        all: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Every item of the long lists, which otherwise end in how many more there are.",
+          ),
       },
     },
-    async ({ question, about, project }) => {
+    async ({ question, about, project, all }) => {
+      if (question === "repositories") {
+        const { projects } = (await api("/v1/projects/maps")) as {
+          projects: Array<{
+            slug: string;
+            repositoryUrl: string | null;
+            map: { commit: string; madeAt: string; files: number } | null;
+          }>;
+        };
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: projects.length
+                ? projects
+                    .map(
+                      ({ slug, repositoryUrl, map }) =>
+                        `${slug}${repositoryUrl ? ` ${repositoryUrl}` : ""}: ${
+                          map
+                            ? `${map.files} files at ${map.commit.slice(0, 10)}, mapped ${map.madeAt}`
+                            : "no map yet; run akp project push in a copy of it"
+                        }`,
+                    )
+                    .join("\n")
+                : "No repository yet. Run akp project push inside one.",
+            },
+          ],
+        };
+      }
       const names = {
         overview: [],
         find: ["q"],
@@ -974,6 +1009,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           about[position] === undefined ? [] : [[name, about[position]]],
         ),
       );
+      if (
+        all &&
+        ["symbol", "file", "impact", "classes", "changes"].includes(question)
+      )
+        query.set("all", "true");
       const said = (await api(
         `/v1/projects/${encodeURIComponent(project ?? "-")}/map/${question === "find" ? "search" : question}?${query}`,
       )) as { text: string; commit: string };

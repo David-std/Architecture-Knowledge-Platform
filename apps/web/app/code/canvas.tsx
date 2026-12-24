@@ -43,7 +43,7 @@ const MOST = 2.4;
 const READABLE = 0.82;
 /** Seeing it whole is worth names a little smaller, down to here. */
 const WHOLE = 0.7;
-/** With more lines than this, those that leave the place wait to be asked. */
+/** With more lines than this, those that leave the place can be hidden. */
 const DENSE = 90;
 const PADDING = 20;
 /** What is chosen does not stop under the buttons at the bottom. */
@@ -86,7 +86,7 @@ export function Canvas({
   );
   const [seen, setSeen] = useState<Seen>({ x: 0, y: 0, scale: 1 });
   const [moving, setMoving] = useState(false);
-  const [every, setEvery] = useState(false);
+  const [every, setEvery] = useState(true);
   const [pointed, setPointed] = useState<string | null>(null);
   const drag = useRef<{
     x: number;

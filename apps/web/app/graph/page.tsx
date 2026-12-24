@@ -1,16 +1,14 @@
 import { t } from "../../lib/i18n";
 import { Icon } from "../components/icons";
 import { DateField } from "../components/date-field";
-import { RawData } from "../components/raw-data";
 import Link from "next/link";
 import { ArtworkCover, Scene } from "../components/artwork-cover";
 import { RelationPreview } from "./relation-preview";
-import { akp, akpOptional, akpVaults } from "../../lib/api";
-import { domainLabel } from "../../lib/knowledge-words";
-import { dateTimeLabel } from "../../lib/labels";
+import { akpOptional, akpVaults } from "../../lib/api";
 import { selectVault, type VaultOption } from "../../lib/vault-scope";
-import { Empty, Notice, PageHeader, TechDetails } from "../components/ui";
-import { GraphExplorer, type OperatorGraph } from "./graph-explorer";
+import { Empty, Notice, PageHeader } from "../components/ui";
+import { BaseSelect } from "../components/base-select";
+import { GraphExplorer } from "./graph-explorer";
 
 export default async function GraphPage({
   searchParams,
@@ -22,84 +20,31 @@ export default async function GraphPage({
   const selection = selectVault(registry.vaults ?? [], params.vaultId);
   const selected = selection.vault;
   const asOf = params.asOf?.trim() ?? "";
-  const graphQuery = selected
-    ? new URLSearchParams({
-        vaultId: selected.id,
-        limit: "1000",
-        ...(asOf ? { asOf } : {}),
-      })
-    : null;
-  let invalidDate = false;
-  const graph = graphQuery
-    ? await akp<OperatorGraph>(
-        `/v1/operator/graph?${graphQuery.toString()}`,
-      ).catch((error: unknown) => {
-        if (
-          error instanceof Error &&
-          error.message.includes("INVALID_GRAPH_AS_OF")
-        ) {
-          invalidDate = true;
-          return null;
-        }
-        throw error;
-      })
-    : null;
-  const staleNodes =
-    graph?.nodes.filter(
-      (node) =>
-        !["CURRENT", "FRESH", "READY"].includes(
-          String(node.refresh_status).toUpperCase(),
-        ),
-    ) ?? [];
-  const vaults = registry.vaults ?? [];
-  // Nothing chosen: each base with what there is to see in it.
+  const invalidDate = Boolean(asOf) && Number.isNaN(Date.parse(asOf));
+  const counted =
+    (
+      await akpOptional<{
+        vaults: Array<{
+          vaultId: string;
+          documents: number;
+          elements: number;
+          relations: number;
+        }>;
+      }>("/v1/operator/graph/counts")
+    )?.vaults ?? [];
   const figures = selected
-    ? []
-    : await Promise.all(
-        vaults.map(async (vault) => {
-          const id = encodeURIComponent(vault.id);
-          const [list, relations] = await Promise.all([
-            akpOptional<{ total: number }>(
-              `/v1/vaults/${id}/documents?limit=1`,
-            ),
-            akpOptional<OperatorGraph>(
-              `/v1/operator/graph?vaultId=${id}&limit=1000`,
-            ),
-          ]);
-          return {
-            vault,
-            documents: list?.total,
-            relations: relations?.edges.length,
-          };
-        }),
-      );
-
-  const summary =
-    graph && selected ? (
-      <div className="graph-summary">
-        <p className="graph-scope" role="status">
-          {scopeSentence(graph, selected.name)}
-        </p>
-        {staleNodes.length ? (
-          <Notice
-            tone="attention"
-            title={
-              staleNodes.length === 1
-                ? t("Un elemento puede estar anticuado")
-                : t`${staleNodes.length} elementos pueden estar anticuados`
-            }
-            role="status"
-          >
-            <p>
-              {t(
-                "Tienen cambios pendientes de revisar o de incorporar. En la lista aparecen señalados.",
-              )}
-            </p>
-          </Notice>
-        ) : null}
-      </div>
-    ) : null;
-
+    ? counted.find(({ vaultId }) => vaultId === selected.id)
+    : undefined;
+  // Nothing joins them yet: what there is, and how relations appear.
+  const titles =
+    selected && figures?.documents && !figures.relations
+      ? ((
+          await akpOptional<{ documents: Array<{ title: string }> }>(
+            `/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=5`,
+          )
+        )?.documents.map(({ title }) => title) ?? [])
+      : [];
+  const vaults = registry.vaults ?? [];
   return (
     <main>
       <PageHeader
@@ -111,20 +56,13 @@ export default async function GraphPage({
       <form className="search-options graph-query">
         <label htmlFor="graph-base">
           <span className="field-name">{t("Base")}</span>
-          <select
-            id="graph-base"
+          <BaseSelect
             key={selected?.id ?? "none"}
-            name="vaultId"
-            defaultValue={selected?.id ?? ""}
-            required
-          >
-            <option value="">{t("Elige una base")}</option>
-            {vaults.map((vault) => (
-              <option key={vault.id} value={vault.id}>
-                {vault.name}
-              </option>
-            ))}
-          </select>
+            id="graph-base"
+            page="/graph"
+            vaults={vaults}
+            chosen={selected?.id ?? ""}
+          />
         </label>
         <DateField
           key={asOf}
@@ -161,178 +99,103 @@ export default async function GraphPage({
           </Notice>
         ) : (
           <ul className="base-cards is-choice">
-            {figures.map(({ vault, documents, relations }) => (
-              <li key={vault.id}>
-                <ArtworkCover
-                  base={vault.id}
-                  cover={vault.cover}
-                  className="base-hero-cover"
-                />
-                <div>
-                  <h2>{vault.name}</h2>
-                  <dl className="figures">
-                    <div>
-                      <dt>{t("Documentos")}</dt>
-                      <dd>{documents ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>{t("Relaciones")}</dt>
-                      <dd>{relations ?? "—"}</dd>
-                    </div>
-                  </dl>
-                  <Link
-                    className="button"
-                    href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}
-                    aria-label={t`Ver las relaciones de ${vault.name}`}
-                  >
-                    {t("Ver relaciones")}
-                  </Link>
-                </div>
-              </li>
-            ))}
+            {vaults.map((vault) => {
+              const held = counted.find(({ vaultId }) => vaultId === vault.id);
+              return (
+                <li key={vault.id}>
+                  <ArtworkCover
+                    base={vault.id}
+                    cover={vault.cover}
+                    className="base-hero-cover"
+                  />
+                  <div>
+                    <h2>{vault.name}</h2>
+                    <dl className="figures">
+                      <div>
+                        <dt>{t("Documentos")}</dt>
+                        <dd>{held?.documents ?? "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("Relaciones")}</dt>
+                        <dd>
+                          {held?.relations.toLocaleString("es-ES") ?? "—"}
+                        </dd>
+                      </div>
+                    </dl>
+                    <Link
+                      className="button"
+                      href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}
+                      aria-label={t`Ver las relaciones de ${vault.name}`}
+                    >
+                      {t("Ver relaciones")}
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )
       ) : null}
 
-      {graph && selected ? (
-        <>
-          {graph.nodes.length &&
-          (graph.edges.length ||
-            graph.asOf ||
-            graph.nodes.some((node) => node.nodeSource !== "KNOWLEDGE")) ? (
-            <GraphExplorer key={`${selected.id} ${asOf}`} graph={graph}>
-              {summary}
-            </GraphExplorer>
-          ) : graph.nodes.length ? (
-            <>
-              {summary}
-              <div className="relations-start">
-                <RelationPreview
-                  titles={graph.nodes.map(
-                    (node) => node.title ?? node.path ?? "",
-                  )}
-                />
-                <section className="start" aria-labelledby="graph-start">
-                  <Scene name="bridges" />
-                  <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
-                  <ul>
-                    <li>
-                      <Icon name="draft" />
-                      <div>
-                        <strong>{t("Un documento enlaza con otro")}</strong>
-                        <Link href="/author">
-                          {t("Escribir uno que cite a otro")}
-                        </Link>
-                      </div>
-                    </li>
-                    <li>
-                      <Icon name="model" />
-                      <div>
-                        <strong>{t("Un modelo las lee en los textos")}</strong>
-                        <Link href="/admin/models">
-                          {t("Elegir el extractor")}
-                        </Link>
-                      </div>
-                    </li>
-                    <li>
-                      <Icon name="connector" />
-                      <div>
-                        <strong>
-                          {t("Llegan de tu código y tus herramientas")}
-                        </strong>
-                        <Link href="/admin/connectors">
-                          {t("Ver los conectores")}
-                        </Link>
-                      </div>
-                    </li>
-                  </ul>
-                </section>
-              </div>
-            </>
-          ) : (
-            <Empty
-              action={
-                <Link
-                  className="button"
-                  href={`/ingest?vaultId=${encodeURIComponent(selected.id)}`}
-                >
-                  {t("Añadir fuentes")}
-                </Link>
-              }
-            >
-              {t("Esta base todavía no tiene documentos aprobados.")}
-            </Empty>
-          )}
-          <TechDetails
-            summary={t("Datos completos")}
-            items={[
-              [t("Base"), selected.id],
-              [t("Fecha consultada"), graph.asOf],
-              [
-                t("Elementos por dominio"),
-                graph.byLayer
-                  .map((entry) => `${entry.graph_domain}: ${entry.nodes}`)
-                  .join(", "),
-              ],
-              [
-                t("Relaciones por tipo"),
-                graph.byRelationType
-                  .map((entry) => `${entry.relation_type}: ${entry.edges}`)
-                  .join(", "),
-              ],
-            ]}
+      {selected && !invalidDate ? (
+        figures?.relations ? (
+          <GraphExplorer
+            key={`${selected.id} ${asOf}`}
+            vaultId={selected.id}
+            asOf={asOf || null}
+          />
+        ) : figures?.documents ? (
+          <div className="relations-start">
+            <RelationPreview titles={titles} />
+            <section className="start" aria-labelledby="graph-start">
+              <Scene name="bridges" />
+              <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
+              <ul>
+                <li>
+                  <Icon name="draft" />
+                  <div>
+                    <strong>{t("Un documento enlaza con otro")}</strong>
+                    <Link href="/author">
+                      {t("Escribir uno que cite a otro")}
+                    </Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="model" />
+                  <div>
+                    <strong>{t("Un modelo las lee en los textos")}</strong>
+                    <Link href="/admin/models">{t("Elegir el extractor")}</Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="connector" />
+                  <div>
+                    <strong>
+                      {t("Llegan de tu código y tus herramientas")}
+                    </strong>
+                    <Link href="/admin/connectors">
+                      {t("Ver los conectores")}
+                    </Link>
+                  </div>
+                </li>
+              </ul>
+            </section>
+          </div>
+        ) : (
+          <Empty
+            action={
+              <Link
+                className="button"
+                href={`/ingest?vaultId=${encodeURIComponent(selected.id)}`}
+              >
+                {t("Añadir fuentes")}
+              </Link>
+            }
           >
-            <RawData
-              name={t("Relaciones")}
-              file="relaciones.json"
-              value={JSON.stringify(graph, null, 2)}
-            />
-          </TechDetails>
-        </>
+            {t("Esta base todavía no tiene documentos aprobados.")}
+          </Empty>
+        )
       ) : null}
     </main>
   );
-}
-
-const count = (value: number, one: string, many: string) =>
-  `${value} ${value === 1 ? one : many}`;
-
-/**
- * What is on screen and as of when. Only relations between code and systems
- * keep their history: the API returns everything else as it is today.
- */
-function scopeSentence(graph: OperatorGraph, base: string): string {
-  const documents = graph.nodes.filter(
-    (node) => node.nodeSource === "KNOWLEDGE",
-  ).length;
-  const others = graph.byLayer
-    .filter((entry) => entry.graph_domain !== "EPISTEMIC")
-    .map(
-      (entry) =>
-        t`${count(entry.nodes, t("elemento"), t("elementos"))} de ${domainLabel(entry.graph_domain).toLowerCase()}`,
-    );
-  const parts = [
-    ...(documents ? [count(documents, t("documento"), t("documentos"))] : []),
-    ...others,
-    ...(graph.edges.length
-      ? [count(graph.edges.length, t("relación"), t("relaciones"))]
-      : []),
-  ];
-  const listed =
-    parts.length > 1
-      ? t`${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}`
-      : (parts[0] ?? t("ningún elemento"));
-  const alone = !graph.edges.length
-    ? graph.asOf
-      ? t(" En esa fecha no había relaciones registradas.")
-      : t(" Todavía no hay relaciones registradas.")
-    : graph.orphanDocuments
-      ? t` ${count(graph.orphanDocuments, t("elemento no tiene"), t("elementos no tienen"))} ninguna relación.`
-      : "";
-  const when = graph.asOf
-    ? t` Las relaciones entre código y sistemas son las que valían el ${dateTimeLabel(graph.asOf)}. Las relaciones entre documentos y los datos de cada elemento son los de ahora.`
-    : t(" Es lo que hay ahora mismo.");
-  return graph.truncated
-    ? t`De ${base} se ven los ${graph.nodes.length} elementos con más relaciones: ${listed}. Puede haber otras que aquí no aparecen.${when}`
-    : t`${base} tiene ${listed}.${alone}${when}`;
 }

@@ -1112,7 +1112,7 @@ main:has(> .answer-result > h2) > .page-head p {
   font-weight: 500;
 }
 .around-side ul,
-.around-side > p:not(.around-more) {
+.around-side > p {
   display: grid;
   gap: 10px;
   align-content: center;
@@ -1154,10 +1154,6 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .around-side button strong {
   font-weight: 550;
-}
-.around-more {
-  margin: var(--space-3) 0 0;
-  font-size: var(--type-small);
 }
 .around-links {
   align-self: start;
@@ -1215,12 +1211,12 @@ main:has(> .answer-result > h2) > .page-head p {
     margin: 0;
   }
   .around-side ul,
-  .around-side > p:not(.around-more) {
+  .around-side > p {
     height: auto;
   }
 }
-/* The elements as points. What they are goes by colour, how much they are
-   used by size, and what one touches by light. */
+/* Every element as a point, drawn on two sheets: all of them below and what
+   is lit above. */
 .stars {
   position: relative;
   overflow: hidden;
@@ -1232,104 +1228,56 @@ main:has(> .answer-result > h2) > .page-head p {
     var(--bg-subtle)
   );
 }
-.stars > svg {
-  display: block;
-  width: 100%;
-  height: clamp(420px, 62vh, 680px);
+.sky {
+  position: relative;
+  height: clamp(460px, 72vh, 860px);
   cursor: grab;
+  touch-action: none;
   user-select: none;
 }
-.stars > svg:active {
+.sky:active {
   cursor: grabbing;
 }
-.stars > svg path {
-  fill: none;
-  stroke: var(--border-strong);
-  stroke-opacity: 0.32;
-  stroke-width: 1;
-  transition: stroke-opacity 0.18s;
-}
-.stars > svg.is-lit path {
-  stroke-opacity: 0.07;
-}
-.stars > svg.is-lit path.is-out,
-.stars > svg.is-lit path.is-in {
-  stroke: var(--accent);
-  stroke-opacity: 0.85;
-  stroke-width: 1.6;
-}
-.stars > svg.is-lit path.is-in {
-  stroke: var(--text);
-  stroke-opacity: 0.5;
-}
-.stars g[role="button"] {
+.sky.is-over {
   cursor: pointer;
-  outline: none;
-  transition: opacity 0.18s;
 }
-.stars > svg.is-lit g[role="button"] {
-  opacity: 0.16;
+.sky > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-.stars > svg.is-lit g[role="button"].is-near {
-  opacity: 1;
-}
-.stars > svg circle {
-  fill: var(--star);
-  stroke: var(--surface);
-  stroke-width: 1.5;
-}
-.stars > svg circle.stars-reach {
-  fill: transparent;
-  stroke: none;
-}
-.stars > svg .is-this circle.stars-reach {
-  fill: var(--star);
-  fill-opacity: 0.2;
-}
-.stars > svg g[role="button"]:focus-visible circle.stars-reach {
-  stroke: var(--text);
-  stroke-width: 2.5;
-}
-.stars > svg g[aria-pressed="true"] circle.stars-reach {
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-.stars > svg text {
-  /* A halo keeps the name readable where a line crosses it. */
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 4px;
-  fill: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-  text-anchor: middle;
+.stars-placing {
+  position: absolute;
+  top: 74px;
+  right: 18px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
   pointer-events: none;
 }
-.stars .is-document {
-  --star: var(--accent);
+.stars > .code-controls {
+  top: 16px;
+  bottom: auto;
 }
-.stars .is-file {
-  --star: var(--primary);
-}
-.stars .is-function {
-  --star: #d99a35;
-}
-.stars .is-class {
-  --star: #6f7b66;
-}
-.stars .is-test {
-  --star: #b9a88f;
-}
-.stars .is-other {
-  --star: #94826b;
-}
-.stars-said {
+.stars-choice {
   position: absolute;
   top: 16px;
   left: 16px;
   display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: calc(100% - 210px);
+  pointer-events: none;
+}
+.stars-choice > .view-switch {
+  background: #ece4d8;
+  pointer-events: auto;
+}
+.stars-said {
+  display: grid;
   gap: 2px;
-  max-width: min(320px, 60%);
+  max-width: 340px;
   padding: 12px 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1351,16 +1299,22 @@ main:has(> .answer-result > h2) > .page-head p {
   padding: 0;
   list-style: none;
 }
+.stars-said .actions {
+  margin-top: 10px;
+  pointer-events: auto;
+}
 .stars-said b {
   color: var(--text);
 }
+.stars-foot {
+  position: relative;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
 .stars-foot > ul {
-  position: absolute;
-  bottom: 16px;
-  left: 12px;
   display: flex;
   flex-wrap: wrap;
-  max-width: calc(100% - 210px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1384,17 +1338,93 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .stars-foot > ul button:hover,
 .stars-foot > ul button[aria-pressed="true"] {
-  background: var(--surface);
+  background: var(--fill);
   color: var(--text);
 }
-@media (prefers-reduced-motion: reduce) {
-  .stars > svg path,
-  .stars g[role="button"] {
-    transition: none;
-  }
+.graph-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  margin: 0 0 var(--space-5);
+}
+.graph-figures dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.graph-figures dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.element-search {
+  display: grid;
+  gap: 6px;
+}
+.element-search > p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.element-search > ul {
+  display: grid;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+}
+.element-search li.muted {
+  padding: 6px 10px;
+  font-size: var(--type-small);
+}
+.element-search li > button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.element-search li > button:hover {
+  background: var(--fill);
+}
+.element-search small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.graph-side fieldset + fieldset {
+  margin-top: var(--space-5);
+}
+.graph-way {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+.around-box > .button-quiet {
+  margin-top: var(--space-3);
+}
+.topics.has-files a {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+.topics.has-files a > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.topics.has-files strong {
+  overflow-wrap: anywhere;
 }
 .graph-main > .view-switch {
-  margin-bottom: var(--space-4);
+  margin: 0 var(--space-3) var(--space-4) 0;
 }
 .graph-summary {
   display: grid;

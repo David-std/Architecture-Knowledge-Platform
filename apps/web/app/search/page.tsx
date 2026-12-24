@@ -8,6 +8,8 @@ import Form from "next/form";
 import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
+import { BaseSelect } from "../components/base-select";
+import { FileMark } from "../components/file-mark";
 import Link from "next/link";
 import {
   Authority,
@@ -443,7 +445,12 @@ export default async function SearchPage({
     !query && selected
       ? ((
           await akpOptional<{
-            documents: Array<{ id: string; title: string; type?: string }>;
+            documents: Array<{
+              id: string;
+              title: string;
+              type?: string;
+              media_type?: string | null;
+            }>;
           }>(`/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=8`)
         )?.documents ?? [])
       : [];
@@ -487,19 +494,12 @@ export default async function SearchPage({
         <div className="search-options">
           <label htmlFor="search-base">
             <span className="field-name">{t("Base")}</span>
-            <select
+            <BaseSelect
               id="search-base"
-              name="vaultId"
-              defaultValue={selected?.id ?? ""}
-              required
-            >
-              <option value="">{t("Elige una base")}</option>
-              {(registry.vaults ?? []).map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name}
-                </option>
-              ))}
-            </select>
+              page="/search"
+              vaults={registry.vaults ?? []}
+              chosen={selected?.id ?? ""}
+            />
           </label>
           <label>
             <span className="field-name">{t("Qué necesitas")}</span>
@@ -529,18 +529,27 @@ export default async function SearchPage({
         </div>
         <SearchScene resting={!query}>
           {topics.length ? (
-            <section className="topics is-wide" aria-labelledby="search-topics">
+            <section
+              className="topics is-wide has-files"
+              aria-labelledby="search-topics"
+            >
               <h2 id="search-topics">{t("Hay conocimiento sobre")}</h2>
               <ul>
-                {topics.map(({ id, title, type }) => (
+                {topics.map(({ id, title, type, media_type: media }) => (
                   <li key={id}>
                     <Link
                       href={`/search?vaultId=${encodeURIComponent(selected!.id)}&q=${encodeURIComponent(title)}`}
                     >
-                      <strong>{title}</strong>
-                      <small>
-                        {type ? documentTypeLabel(type) : t("Documento")}
-                      </small>
+                      <FileMark
+                        mediaType={media ?? "text/markdown"}
+                        size={34}
+                      />
+                      <span>
+                        <strong>{title}</strong>
+                        <small>
+                          {type ? documentTypeLabel(type) : t("Documento")}
+                        </small>
+                      </span>
                     </Link>
                   </li>
                 ))}

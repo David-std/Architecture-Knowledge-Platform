@@ -1,4 +1,5 @@
 import type { Postgres } from "./index.js";
+import { PostgresFederatedGraphStore } from "./federated-graph.js";
 import { appendOutboxEvent } from "./outbox.js";
 import { withPostgresTransaction } from "./transactions.js";
 
@@ -55,7 +56,8 @@ export async function saveCodeMap(
       `insert into projects(space_id,vault_id,slug,metadata)
        values($1,$2,$3,'{}'::jsonb)
        on conflict(vault_id,slug) where vault_id is not null
-         do update set slug=excluded.slug
+         do update set slug=excluded.slug,
+                       metadata=projects.metadata-'removedAt'
        returning id`,
       [input.spaceId, input.vaultId, input.slug],
     );
@@ -131,6 +133,85 @@ export async function saveCodeMap(
   });
 }
 
+/**
+ * Notes a repository of a base before anyone brings its map. Null when the
+ * base already has one of that name.
+ */
+export async function addProject(
+  db: Postgres,
+  input: {
+    spaceId: string;
+    vaultId: string;
+    slug: string;
+    repositoryUrl: string;
+  },
+): Promise<{ id: string } | null> {
+  const added = await db.pool.query<{ id: string }>(
+    `insert into projects(space_id,vault_id,slug,metadata)
+     values($1,$2,$3,jsonb_build_object('repositoryUrl',$4::text))
+     on conflict(vault_id,slug) where vault_id is not null do update
+       set metadata=excluded.metadata where projects.metadata ? 'removedAt'
+     returning id`,
+    [input.spaceId, input.vaultId, input.slug, input.repositoryUrl],
+  );
+  return added.rows[0] ?? null;
+}
+
+/** Changes where people open a repository. */
+export async function setProjectAddress(
+  db: Postgres,
+  input: { projectId: string; repositoryUrl: string },
+): Promise<void> {
+  await db.pool.query(
+    `update projects
+        set metadata=metadata||jsonb_build_object('repositoryUrl',$2::text)
+      where id=$1`,
+    [input.projectId, input.repositoryUrl],
+  );
+}
+
+/**
+ * Takes a repository out of its base: its maps and its part of the graph go.
+ * Work sessions and reviewed decisions that name it keep naming it, so the
+ * row stays, out of sight, while any of them does.
+ */
+export async function removeProject(
+  db: Postgres,
+  input: { projectId: string; spaceId: string; scopeId: string },
+): Promise<void> {
+  await withPostgresTransaction(db, async (client) => {
+    await client.query("delete from code_maps where project_id=$1", [
+      input.projectId,
+    ]);
+    await client.query(
+      `update federated_graph_projection_revisions
+          set lifecycle='RETIRED',freshness='STALE',retired_at=now(),
+              updated_at=now()
+        where space_id=$1 and graph_domain='CODE' and scope_id=$2
+          and lifecycle='ACTIVE'`,
+      [input.spaceId, input.scopeId],
+    );
+    const gone = await client.query(
+      `delete from projects p where p.id=$1
+          and not exists(select 1 from agent_sessions s where s.project_id=p.id)
+          and not exists(select 1 from code_knowledge_links l
+                          where l.project_id=p.id)`,
+      [input.projectId],
+    );
+    if (!gone.rowCount)
+      await client.query(
+        `update projects set metadata=jsonb_build_object('removedAt',now())
+          where id=$1`,
+        [input.projectId],
+      );
+  });
+  await new PostgresFederatedGraphStore(db).dropRetired(
+    "CODE",
+    input.spaceId,
+    input.scopeId,
+  );
+}
+
 /** Projects of these vaults with the map each one has in use. */
 export async function listMappedProjects(
   db: Postgres,
@@ -157,7 +238,7 @@ export async function listMappedProjects(
          select id,commit_sha,dirty,files,symbols,current_since
            from code_maps where project_id=p.id
           order by current_since desc limit 1) m on true
-      where p.vault_id=any($1::uuid[])
+      where p.vault_id=any($1::uuid[]) and not p.metadata ? 'removedAt'
       order by m.current_since desc nulls last, p.slug`,
     [vaultIds],
   );

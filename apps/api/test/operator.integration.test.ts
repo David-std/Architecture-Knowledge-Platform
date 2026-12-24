@@ -381,6 +381,23 @@ afterAll(async () => {
   await db.close();
 });
 
+interface WholeGraph {
+  terms: Record<string, string[]>;
+  nodes: Array<[id: string, ...rest: unknown[]]>;
+  edges: Array<[number, number, number, number]>;
+}
+const relationsOf = ({ terms, nodes, edges }: WholeGraph) =>
+  edges.map(([from, to, relation, derivation]) =>
+    [
+      nodes[from]![0],
+      terms.relation![relation],
+      nodes[to]![0],
+      terms.derivation![derivation],
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+
 describe("operator projections", () => {
   it("keeps multi-layer graph data inside the authorized vault and honors as_of", async () => {
     const response = await app.inject({
@@ -389,59 +406,61 @@ describe("operator projections", () => {
       headers,
     });
     expect(response.statusCode, response.body).toBe(200);
-    const body = response.json() as {
-      asOf: string | null;
-      nodes: Array<{
-        id: string;
-        entityId: string;
-        vault_id: string;
-        graph_domain: string;
-      }>;
-      edges: Array<{
-        id: string;
-        from: string;
-        to: string;
-        type: string;
-        derivation?: string | null;
-        confidence?: number | null;
-      }>;
-      byLayer: Array<{ graph_domain: string; nodes: number }>;
-    };
-    const ids = new Set(body.nodes.map((node) => node.id));
-    expect(ids.has(`knowledge:${allowedNodeA}`)).toBe(true);
-    expect(ids.has(`knowledge:${allowedNodeB}`)).toBe(true);
-    expect(ids.has(`knowledge:${deniedNode}`)).toBe(false);
-    expect(ids.has(`federated:${allowedFederatedA}`)).toBe(true);
-    expect(ids.has(`federated:${allowedFederatedB}`)).toBe(true);
-    expect(ids.has(`federated:${deniedFederatedNode}`)).toBe(false);
-    expect(body.nodes.every((node) => node.vault_id === allowedVaultId)).toBe(
-      true,
+    const body = response.json() as WholeGraph;
+    const ids = body.nodes.map(([id]) => id);
+    expect(ids).toContain(`knowledge:${allowedNodeA}`);
+    expect(ids).toContain(`knowledge:${allowedNodeB}`);
+    expect(ids).not.toContain(`knowledge:${deniedNode}`);
+    expect(ids).toContain(`federated:${allowedFederatedA}`);
+    expect(ids).toContain(`federated:${allowedFederatedB}`);
+    expect(ids).not.toContain(`federated:${deniedFederatedNode}`);
+    expect(body.terms.domain).toEqual(
+      expect.arrayContaining(["EPISTEMIC", "CODE"]),
     );
-    expect(body.byLayer).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ graph_domain: "EPISTEMIC" }),
-        expect.objectContaining({ graph_domain: "CODE" }),
-      ]),
+    const said = relationsOf(body);
+    expect(said).toContain(
+      `knowledge:${allowedNodeA} supports knowledge:${allowedNodeB}`,
     );
-    expect(body.edges).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          from: `knowledge:${allowedNodeA}`,
-          to: `knowledge:${allowedNodeB}`,
-          type: "supports",
-        }),
-        expect.objectContaining({
-          from: `federated:${allowedFederatedA}`,
-          to: `federated:${allowedFederatedB}`,
-          type: "CALLS",
-          derivation: "STATICALLY_RESOLVED",
-          confidence: 0.95,
-        }),
-      ]),
+    expect(said).toContain(
+      `federated:${allowedFederatedA} CALLS federated:${allowedFederatedB} STATICALLY_RESOLVED`,
     );
-    expect(
-      body.edges.some((edge) => edge.to === `knowledge:${deniedNode}`),
-    ).toBe(false);
+
+    const element = await app.inject({
+      url: `/v1/operator/graph/elements/federated:${allowedFederatedA}?vaultId=${allowedVaultId}`,
+      headers,
+    });
+    expect(element.json().relations).toEqual([
+      expect.objectContaining({
+        to: `federated:${allowedFederatedB}`,
+        type: "CALLS",
+        confidence: 0.95,
+      }),
+    ]);
+    for (const hidden of [
+      `federated:${deniedFederatedNode}`,
+      `knowledge:${deniedNode}`,
+      "knowledge:x",
+    ])
+      expect(
+        (
+          await app.inject({
+            url: `/v1/operator/graph/elements/${hidden}`,
+            headers,
+          })
+        ).statusCode,
+      ).toBe(404);
+    const counts = await app.inject({
+      url: "/v1/operator/graph/counts",
+      headers,
+    });
+    const counted = counts.json().vaults as Array<{ vaultId: string }>;
+    expect(counted).toContainEqual({
+      vaultId: allowedVaultId,
+      documents: ids.filter((id) => id.startsWith("knowledge:")).length,
+      elements: ids.filter((id) => !id.startsWith("knowledge:")).length,
+      relations: expect.any(Number),
+    });
+    expect(counted.map(({ vaultId }) => vaultId)).not.toContain(deniedVaultId);
 
     const historical = await app.inject({
       method: "GET",
@@ -451,12 +470,9 @@ describe("operator projections", () => {
       headers,
     });
     expect(historical.statusCode, historical.body).toBe(200);
-    const historicalBody = historical.json() as {
-      edges: Array<{ id: string }>;
-    };
     expect(
-      historicalBody.edges.some(
-        (edge) => edge.id === `federated-edge:${allowedFederatedEdge}`,
+      relationsOf(historical.json() as WholeGraph).some((one) =>
+        one.startsWith(`federated:${allowedFederatedA} CALLS`),
       ),
     ).toBe(false);
   });

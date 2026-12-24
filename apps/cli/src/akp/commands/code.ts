@@ -147,6 +147,12 @@ async function ask(
   return context.global.format ? said : said.text;
 }
 
+const ALL: OptionSpec = {
+  flags: "--all",
+  description: "Every item of the long lists",
+};
+const WITH_ALL = ["symbol", "file", "impact", "classes", "changes"];
+
 const question = (
   name: string,
   summary: string,
@@ -169,9 +175,17 @@ const question = (
         ],
       }
     : {}),
-  options: [PROJECT, ...(more.options ?? [])],
+  options: [
+    PROJECT,
+    ...(WITH_ALL.includes(name) ? [ALL] : []),
+    ...(more.options ?? []),
+  ],
   examples,
-  run: (context) => ask(context, more.route ?? name, input(context)),
+  run: (context) =>
+    ask(context, more.route ?? name, {
+      ...input(context),
+      ...(context.options.all ? { all: "true" } : {}),
+    }),
 });
 
 const REFERENCE = {

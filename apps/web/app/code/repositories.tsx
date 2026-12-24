@@ -1,0 +1,134 @@
+"use client";
+import { t } from "../../lib/i18n";
+
+import { useActionState } from "react";
+import { projectTitle, type MappedProject } from "../../lib/code-map";
+import { timeAgo } from "../../lib/labels";
+import { ConfirmSubmit } from "../components/confirm-submit";
+import { CopyValue } from "../components/copy-value";
+import { Drawer } from "../components/drawer";
+import { Field } from "../components/field";
+import { Icon } from "../components/icons";
+import { addRepository, removeRepository } from "./actions";
+import { RepositoryMark } from "./repository-mark";
+
+export interface CodeBase {
+  id: string;
+  name: string;
+}
+
+const REASONS = (): Readonly<Record<string, string>> => ({
+  PROJECT_EXISTS: t("Esa base ya tiene un repositorio con ese nombre."),
+  REPOSITORY_ADDRESS_INVALID: t(
+    "Escribe su dirección, como https://github.com/equipo/api, o equipo/api.",
+  ),
+  VAULT_NOT_FOUND: t("No puedes añadir repositorios a esa base."),
+});
+
+/** The repositories of the team: which there are, to add one or take it out. */
+export function Repositories({
+  projects,
+  bases,
+}: {
+  projects: readonly MappedProject[];
+  bases: readonly CodeBase[];
+}) {
+  const [problem, add, adding] = useActionState(addRepository, null);
+  const baseOf = ({ vaultId }: MappedProject) =>
+    bases.find(({ id }) => id === vaultId)?.name;
+  return (
+    <Drawer
+      label={t("Repositorios")}
+      icon="folder"
+      className="button repositories-open"
+    >
+      {projects.length ? (
+        <ul className="repositories">
+          {projects.map((project) => (
+            <li key={project.id}>
+              <div>
+                {project.repositoryUrl ? (
+                  <a
+                    href={project.repositoryUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <RepositoryMark address={project.repositoryUrl} />
+                    <strong>{projectTitle(project)}</strong>
+                  </a>
+                ) : (
+                  <span>
+                    <Icon name="folder" />
+                    <strong>{projectTitle(project)}</strong>
+                  </span>
+                )}
+                <p className="muted">
+                  {[
+                    baseOf(project),
+                    project.map
+                      ? t`mapa de ${timeAgo(project.map.madeAt)}`
+                      : t("sin mapa todavía"),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              </div>
+              {bases.some(({ id }) => id === project.vaultId) ? (
+                <form action={removeRepository}>
+                  <input type="hidden" name="project" value={project.id} />
+                  <ConfirmSubmit
+                    label={t("Quitar")}
+                    question={t`¿Quitar ${projectTitle(project)}? Se borra su mapa de AKP; el repositorio no se toca.`}
+                    confirmLabel={t("Sí, quitar")}
+                  />
+                </form>
+              ) : null}
+              {project.map ? null : (
+                <CopyValue
+                  value={`akp project push --name ${project.slug} --base ${project.vaultId}`}
+                  label={t("la orden")}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {bases.length ? (
+        <form action={add} className="work-form">
+          <h3>{t("Añadir un repositorio")}</h3>
+          <Field
+            label={t("Repositorio")}
+            help={t(
+              "AKP guarda dónde está, no lo lee. Su mapa llega cuando alguien ejecuta la orden dentro de su copia del repositorio.",
+            )}
+          >
+            <input
+              name="repository"
+              required
+              maxLength={500}
+              autoComplete="off"
+              placeholder="github.com/equipo/api"
+            />
+          </Field>
+          <Field label={t("Base")}>
+            <select name="vaultId" defaultValue={bases[0]!.id}>
+              {bases.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {problem ? (
+            <p role="alert" className="field-problem">
+              {REASONS()[problem] ?? t`No se pudo completar (${problem}).`}
+            </p>
+          ) : null}
+          <button type="submit" className="button-primary" disabled={adding}>
+            {t("Añadir")}
+          </button>
+        </form>
+      ) : null}
+    </Drawer>
+  );
+}

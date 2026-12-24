@@ -45,6 +45,7 @@ A repository of 1,200 files and 14,000 symbols, with 49,000 relations, takes abo
 ## Security and governance boundaries
 
 - The map is made on the computer that has the code. Names, signatures, the first sentence of each comment and who uses what are sent; the source is not. The server never reads a repository.
+- A base holds as many repositories as the team has: run the push once inside each. **Código → Repositorios** lists them, notes one before its map arrives and takes one out. Each map stands on its own: calls from one repository to another are not joined. To keep maps up to date, run the same push in the continuous integration of each repository.
 - `akp project push --output <file>` writes the map to a file instead of sending it, to see what it holds.
 - The map belongs to a knowledge base. Only who can read `projects/<name>` there can ask it; sending one takes permission to add sources.
 - What is not a map, or names a path outside its repository, is refused.

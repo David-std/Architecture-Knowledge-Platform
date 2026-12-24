@@ -2,17 +2,18 @@ import type { CodeMapIndex, Place, SymbolBrief } from "./query.js";
 
 /**
  * The answers as an assistant reads them: one line per thing, always with the
- * place to open. Nothing is cut in silence; what is left out is counted.
+ * place to open. Long lists are cut to spare the reader; what is left out is
+ * counted, and `all` brings it.
  */
 const at = ({ file, line, end }: SymbolBrief) =>
   `${file}:${line}${end > line ? `-${end}` : ""}`;
 
-const lineList = (lines: readonly number[]) =>
-  lines.length > 12
+const lineList = (lines: readonly number[], all: boolean) =>
+  !all && lines.length > 12
     ? `${lines.slice(0, 12).join(",")} and ${lines.length - 12} more`
     : lines.join(",");
 
-function byFile(places: readonly Place[]): string[] {
+function byFile(places: readonly Place[], all: boolean): string[] {
   const files = new Map<string, Place[]>();
   for (const place of places)
     files.set(place.file, [...(files.get(place.file) ?? []), place]);
@@ -21,15 +22,23 @@ function byFile(places: readonly Place[]): string[] {
       `  ${file}: ${inside
         .map(
           ({ within, lines }) =>
-            `${within ? `${within} ` : ""}${lineList(lines)}`,
+            `${within ? `${within} ` : ""}${lineList(lines, all)}`,
         )
         .join("; ")}`,
   );
 }
 
-const cut = (lines: readonly string[], limit: number, what: string) =>
-  lines.length > limit
-    ? [...lines.slice(0, limit), `  … ${lines.length - limit} more ${what}`]
+const cut = (
+  lines: readonly string[],
+  limit: number,
+  what: string,
+  all: boolean,
+) =>
+  !all && lines.length > limit
+    ? [
+        ...lines.slice(0, limit),
+        `  … ${lines.length - limit} more ${what} (ask with all to see them)`,
+      ]
     : lines;
 
 const line = (symbol: SymbolBrief) =>
@@ -107,7 +116,11 @@ function certainty(index: CodeMapIndex, paths: readonly string[]): string {
     : `resolved with types at ${index.map.commit.slice(0, 10)}${index.map.dirty ? " with uncommitted changes" : ""}: namesakes are already left out and there is no need to search again; only uses by a string or through "any" can be missing`;
 }
 
-export function symbolText(index: CodeMapIndex, id: string): string {
+export function symbolText(
+  index: CodeMapIndex,
+  id: string,
+  all = false,
+): string {
   const report = index.symbol(index.symbols.get(id)!);
   const code = report.usedBy.filter(({ test }) => !test);
   const tests = report.usedBy.filter(({ test }) => test);
@@ -127,6 +140,7 @@ export function symbolText(index: CodeMapIndex, id: string): string {
               lines: [start],
               within: name,
             })),
+            all,
           ),
         ]
       : []),
@@ -134,8 +148,8 @@ export function symbolText(index: CodeMapIndex, id: string): string {
       ? ["members:", ...report.members.map((member) => `  ${line(member)}`)]
       : []),
     code.length ? "used by:" : "used by: nobody outside tests",
-    ...byFile(code),
-    ...(tests.length ? ["tests:", ...byFile(tests)] : []),
+    ...byFile(code, all),
+    ...(tests.length ? ["tests:", ...byFile(tests, all)] : []),
     certainty(index, [report.file]),
     ...(report.uses.length
       ? [
@@ -144,6 +158,7 @@ export function symbolText(index: CodeMapIndex, id: string): string {
             report.uses.map(({ symbol }) => `  ${symbol.name} ${at(symbol)}`),
             20,
             "of its own",
+            all,
           ),
         ]
       : []),
@@ -159,6 +174,7 @@ export function choicesText(found: readonly SymbolBrief[]): string {
       ),
       25,
       "with that name",
+      false,
     ),
   ].join("\n");
 }
@@ -169,7 +185,11 @@ export function searchText(found: readonly SymbolBrief[]): string {
     : "Nothing in the map matches. Search the files themselves.";
 }
 
-export function fileText(index: CodeMapIndex, path: string): string {
+export function fileText(
+  index: CodeMapIndex,
+  path: string,
+  all = false,
+): string {
   const file = index.files.get(path)!;
   const importers = index.importersOf(path);
   return [
@@ -183,6 +203,7 @@ export function fileText(index: CodeMapIndex, path: string): string {
       importers.map((one) => `  ${one}`),
       40,
       "files",
+      all,
     ),
   ].join("\n");
 }
@@ -190,16 +211,20 @@ export function fileText(index: CodeMapIndex, path: string): string {
 /** The nearest tests by name; the ones that only pass by, as a number. */
 function testLines(
   tests: ReadonlyArray<{ file: string; distance: number }>,
+  all: boolean,
 ): string[] {
   if (!tests.length) return ["no test reaches it"];
   const nearest = Math.max(tests[0]!.distance, 1);
-  const near = tests.filter(({ distance }) => distance <= nearest);
+  const near = all
+    ? tests
+    : tests.filter(({ distance }) => distance <= nearest);
   return [
     "tests to run:",
     ...cut(
       near.map(({ file }) => `  ${file}`),
       15,
       "as near",
+      all,
     ),
     ...(tests.length > near.length
       ? [`  and ${tests.length - near.length} that reach it from further away`]
@@ -210,6 +235,7 @@ function testLines(
 export function impactText(
   index: CodeMapIndex,
   references: readonly string[],
+  all = false,
 ): string {
   const report = index.impact(references);
   if (!report.changed.length)
@@ -219,16 +245,23 @@ export function impactText(
       report.changed.map((symbol) => `${symbol.name} ${at(symbol)}`),
       12,
       "symbols",
+      all,
     ).join("; ")}`,
     ...(report.unknown.length
       ? [`not in the map: ${report.unknown.join(", ")}`]
       : []),
     report.direct.length ? "to review with it:" : "nobody uses it directly",
-    ...byFile(report.direct.filter(({ test }) => !test)),
+    ...byFile(
+      report.direct.filter(({ test }) => !test),
+      all,
+    ),
     ...(report.direct.some(({ test }) => test)
       ? [
           "tests that name it:",
-          ...byFile(report.direct.filter(({ test }) => test)),
+          ...byFile(
+            report.direct.filter(({ test }) => test),
+            all,
+          ),
         ]
       : []),
     ...(report.indirect.length
@@ -240,10 +273,11 @@ export function impactText(
             ),
             25,
             "files",
+            all,
           ),
         ]
       : []),
-    ...testLines(report.tests),
+    ...testLines(report.tests, all),
     certainty(
       index,
       report.changed.map(({ file }) => file),
@@ -263,8 +297,12 @@ const id = (text: string) => text.replace(/\W+/gu, "_");
 const quoted = (text: string) => text.replaceAll('"', "'");
 
 /** Diagrams as text, for a document or an assistant to draw. */
-export function classMermaid(index: CodeMapIndex, prefix: string): string {
-  const { boxes, lines } = index.classes(prefix);
+export function classMermaid(
+  index: CodeMapIndex,
+  prefix: string,
+  all = false,
+): string {
+  const { boxes, lines } = index.classes(prefix, all ? undefined : 40);
   const arrow = {
     extends: "--|>",
     implements: "..|>",
@@ -278,7 +316,7 @@ export function classMermaid(index: CodeMapIndex, prefix: string): string {
       `class ${id(box.id)}["${box.name}"] {`,
       ...(box.kind === "class" ? [] : [`  <<${box.kind}>>`]),
       ...box.members
-        .slice(0, 12)
+        .slice(0, all ? undefined : 12)
         .map(({ name }) => `  ${name.split(".").at(-1)}()`),
       "}",
     ]),

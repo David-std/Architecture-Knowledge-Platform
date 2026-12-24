@@ -19,13 +19,17 @@ import {
 } from "@akp/code-map/server";
 import { projectCodeGraphIdentity } from "@akp/contracts";
 import {
+  addProject,
   documentsNaming,
   listCodeMaps,
   listMappedProjects,
   pathMatchesVaultPrefix,
   readActiveDocument,
+  readBaseSpace,
+  removeProject,
   resolveAuthorizedVaultScope,
   saveCodeMap,
+  setProjectAddress,
   type MappedProject,
   type NamingDocument,
   type Postgres,
@@ -37,6 +41,7 @@ import {
   actorOf,
   audit,
   hasPathAccess,
+  hasUnrestrictedPathAccess,
   requirePermission,
   requirePrincipalAction,
   type Actor,
@@ -46,18 +51,35 @@ import { authorizedVaultIds } from "./knowledge.js";
 
 const LARGEST_UPLOAD = 40 * 1024 * 1024;
 
+/** Where people open a repository; shown as a link, never fetched. */
+const RepositoryUrl = z
+  .string()
+  .max(500)
+  .regex(/^https:\/\/[a-z0-9.-]+\/[\w.~/-]+$/u);
+
+const NewProject = z
+  .object({ vaultId: z.string().guid(), repositoryUrl: RepositoryUrl })
+  .strict();
+
+/** The name a repository gets here from its address, as when it is pushed. */
+const slugOf = (repositoryUrl: string) =>
+  repositoryUrl
+    .replace(/\/+$/u, "")
+    .split("/")
+    .at(-1)!
+    .toLowerCase()
+    .replace(/\.git$/u, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 80);
+
 const Upload = z
   .object({
     spaceId: z.string().guid(),
     vaultId: z.string().guid(),
     slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/u),
     map: z.string().min(1),
-    /** Where people open the repository; shown as a link, never fetched. */
-    repositoryUrl: z
-      .string()
-      .max(500)
-      .regex(/^https:\/\/[a-z0-9.-]+\/[\w.~/-]+$/u)
-      .optional(),
+    repositoryUrl: RepositoryUrl.optional(),
   })
   .strict();
 
@@ -78,15 +100,17 @@ const Questions = {
     q: words,
     limit: z.coerce.number().int().min(1).max(50).default(12),
   }),
-  symbol: z.object({ ref: words }),
-  file: z.object({ path: words }),
+  symbol: z.object({ ref: words, all: flag.optional() }),
+  file: z.object({ path: words, all: flag.optional() }),
   impact: z.object({
+    all: flag.optional(),
     ref: many,
     depth: z.coerce.number().int().min(1).max(8).default(3),
   }),
   path: z.object({ from: words, to: words }),
-  classes: z.object({ at: words }),
+  classes: z.object({ at: words, all: flag.optional() }),
   changes: z.object({
+    all: flag.optional(),
     since: z
       .string()
       .regex(/^[a-f0-9]{7,40}$/u)
@@ -324,6 +348,127 @@ export function registerCodeMapRoutes(
     },
   );
 
+  /** A person who may bring sources to the whole of a base. */
+  async function keeper(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    vaultId: string,
+  ): Promise<{ spaceId: string } | null> {
+    const actor = actorOf(request);
+    if (actor?.principalKind !== "HUMAN") {
+      await reply.code(403).send({ code: "PERSON_REQUIRED" });
+      return null;
+    }
+    const spaceId = await readBaseSpace(db, vaultId);
+    const scope = spaceId
+      ? await resolveAuthorizedVaultScope(db, {
+          userId: actor.id,
+          spaceId,
+          permission: "source:write",
+          vaultId,
+          vaultIds: [vaultId],
+          federated: false,
+        }).catch(() => null)
+      : null;
+    const access = scope?.accessByVault[vaultId];
+    if (
+      !spaceId ||
+      !access ||
+      access.pathPrefix !== null ||
+      !hasUnrestrictedPathAccess(actor, spaceId, "source:write")
+    ) {
+      await reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      return null;
+    }
+    return { spaceId };
+  }
+
+  app.post("/v1/projects", async (request, reply) => {
+    const input = NewProject.safeParse(request.body);
+    if (!input.success || !slugOf(input.data.repositoryUrl))
+      return reply.code(400).send({ code: "REPOSITORY_ADDRESS_INVALID" });
+    const { vaultId, repositoryUrl } = input.data;
+    const kept = await keeper(request, reply, vaultId);
+    if (!kept) return reply;
+    const slug = slugOf(repositoryUrl);
+    const project = await addProject(db, {
+      ...kept,
+      vaultId,
+      slug,
+      repositoryUrl: repositoryUrl.replace(/(?:\.git)?\/*$/u, ""),
+    });
+    if (!project) return reply.code(409).send({ code: "PROJECT_EXISTS" });
+    await audit(
+      db,
+      request,
+      "project.add",
+      "project",
+      project.id,
+      { vaultId, slug, repositoryUrl },
+      kept.spaceId,
+    );
+    return reply.code(201).send({ id: project.id, slug });
+  });
+
+  app.patch<Route>("/v1/projects/:project", async (request, reply) => {
+    const found = await managed(request, reply);
+    if (!found) return reply;
+    const input = z
+      .object({ repositoryUrl: RepositoryUrl })
+      .strict()
+      .safeParse(request.body);
+    if (!input.success)
+      return reply.code(400).send({ code: "REPOSITORY_ADDRESS_INVALID" });
+    const { repositoryUrl } = input.data;
+    await setProjectAddress(db, { projectId: found.id, repositoryUrl });
+    await audit(
+      db,
+      request,
+      "project.update",
+      "project",
+      found.id,
+      { slug: found.slug, repositoryUrl },
+      found.spaceId,
+    );
+    return { id: found.id, repositoryUrl };
+  });
+
+  app.delete<Route>("/v1/projects/:project", async (request, reply) => {
+    const found = await managed(request, reply);
+    if (!found) return reply;
+    await removeProject(db, {
+      projectId: found.id,
+      spaceId: found.spaceId,
+      scopeId: projectCodeGraphIdentity(found.vaultId, found.slug).scopeId,
+    });
+    await audit(
+      db,
+      request,
+      "project.remove",
+      "project",
+      found.id,
+      { slug: found.slug, vaultId: found.vaultId },
+      found.spaceId,
+    );
+    return { id: found.id };
+  });
+
+  /** A repository by its identifier, for whoever looks after its base. */
+  async function managed(
+    request: FastifyRequest<Route>,
+    reply: FastifyReply,
+  ): Promise<MappedProject | null> {
+    const actor = actorOf(request);
+    const found = actor
+      ? (await reachable(actor)).find(({ id }) => id === request.params.project)
+      : undefined;
+    if (!found) {
+      await reply.code(404).send({ code: "PROJECT_NOT_FOUND" });
+      return null;
+    }
+    return (await keeper(request, reply, found.vaultId)) ? found : null;
+  }
+
   app.get("/v1/projects/maps", read, async (request) => ({
     projects: (await reachable(actorOf(request)!)).map(
       ({ id, slug, vaultId, repositoryUrl, map }) => ({
@@ -443,7 +588,7 @@ export function registerCodeMapRoutes(
       const knowledge = await knowledgeOn(asked, [symbol!.name, symbol!.file]);
       return answer(
         asked,
-        withKnowledge(symbolText(index, symbol!.id), knowledge),
+        withKnowledge(symbolText(index, symbol!.id, input.all), knowledge),
         {
           symbol: index.symbol(symbol!),
           knowledge,
@@ -471,7 +616,10 @@ export function registerCodeMapRoutes(
       const knowledge = await knowledgeOn(asked, [file!.path]);
       return answer(
         asked,
-        withKnowledge(fileText(asked.index, file!.path), knowledge),
+        withKnowledge(
+          fileText(asked.index, file!.path, asked.input.all),
+          knowledge,
+        ),
         {
           file,
           symbols: asked.index
@@ -501,7 +649,7 @@ export function registerCodeMapRoutes(
         : [];
       return answer(
         asked,
-        withKnowledge(impactText(index, input.ref), knowledge),
+        withKnowledge(impactText(index, input.ref, input.all), knowledge),
         { impact, knowledge },
       );
     },
@@ -531,9 +679,13 @@ export function registerCodeMapRoutes(
     async (request, reply) => {
       const asked = await ask(request, reply, Questions.classes);
       if (!asked) return reply;
-      return answer(asked, classMermaid(asked.index, asked.input.at), {
-        diagram: asked.index.classes(asked.input.at),
-      });
+      return answer(
+        asked,
+        classMermaid(asked.index, asked.input.at, asked.input.all),
+        {
+          diagram: asked.index.classes(asked.input.at),
+        },
+      );
     },
   );
 
@@ -544,7 +696,7 @@ export function registerCodeMapRoutes(
       const asked = await ask(request, reply, Questions.changes);
       if (!asked) return reply;
       const maps = await listCodeMaps(db, asked.project.id);
-      const { since } = asked.input;
+      const { since, all } = asked.input;
       const before = since
         ? maps.find(({ commit }) => commit.startsWith(since))
         : maps[1];
@@ -556,9 +708,9 @@ export function registerCodeMapRoutes(
           ? [
               `${what} ${symbols.length}:`,
               ...symbols
-                .slice(0, 60)
+                .slice(0, all ? undefined : 60)
                 .map(({ name, file, line }) => `  ${name} ${file}:${line}`),
-              ...(symbols.length > 60
+              ...(!all && symbols.length > 60
                 ? [`  … ${symbols.length - 60} more`]
                 : []),
             ]

@@ -45,6 +45,7 @@ const CODE_KINDS: Readonly<Record<string, string>> = localized(() => ({
   service: t("Servicio"),
   repository: t("Repositorio"),
   test: t("Prueba"),
+  other: t("Otra parte"),
 }));
 
 /** What an element of code or of a system is. */
@@ -108,6 +109,9 @@ const RELATIONS: Readonly<Record<string, string>> = localized(() => ({
   tests: t("prueba"),
   contains: t("contiene"),
   depends_on: t("depende de"),
+  mentions: t("menciona"),
+  references: t("usa por referencia a"),
+  inherits: t("hereda de"),
 }));
 
 /** A relation as a verb, to be read between its two ends. */

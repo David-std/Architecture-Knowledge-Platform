@@ -1,3 +1,4 @@
+import { mediaLabel } from "../../../lib/knowledge-words";
 import { localized, t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
 import { Fragment, type ReactNode } from "react";
@@ -681,8 +682,17 @@ export default async function HealthPage() {
               <Facts
                 items={health.providerActivation.extraction.map(
                   (row): [string, string] => [
-                    `${row.media_type ?? t("Sin tipo")}, ${row.provider ?? t("sin lector")}`,
-                    t`${row.attempts} intentos, ${row.succeeded} correctos, ${row.failed} fallidos, ${row.fallback} con alternativa, ${row.ocr_requested} con OCR pedido`,
+                    `${row.media_type ? mediaLabel(row.media_type) : t("Sin tipo")}, ${readerName(row.provider)}`,
+                    [
+                      t`${row.succeeded} de ${row.attempts} leídos`,
+                      row.failed ? t`${row.failed} fallidos` : "",
+                      row.fallback ? t`${row.fallback} con otro lector` : "",
+                      row.ocr_requested
+                        ? t`${row.ocr_requested} con reconocimiento de texto pedido`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
                   ],
                 )}
               />
@@ -704,6 +714,14 @@ export default async function HealthPage() {
       </footer>
     </main>
   );
+}
+
+/** Who read a document, by its name or by what it does. */
+function readerName(provider: string | null | undefined): string {
+  if (!provider) return t("sin lector");
+  if (provider === "deterministic-baseline") return t("lector propio");
+  if (provider === "tesseract-ocr") return t("reconocimiento de texto");
+  return provider;
 }
 
 /** One line to resolve; it is a link only when there is somewhere to go. */

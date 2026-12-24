@@ -1,5 +1,5 @@
 import { t } from "../../lib/i18n";
-import { akpOptional } from "../../lib/api";
+import { akpOptional, akpVaults } from "../../lib/api";
 import type { MappedProject } from "../../lib/code-map";
 import { CopyValue } from "../components/copy-value";
 import Link from "next/link";
@@ -7,13 +7,17 @@ import { Scene } from "../components/artwork-cover";
 import { Icon } from "../components/icons";
 import { PageHeader } from "../components/ui";
 import { CodeScreen } from "./code-screen";
+import { Repositories, type CodeBase } from "./repositories";
 
 export default async function CodePage() {
-  const answer = await akpOptional<{ projects: MappedProject[] }>(
-    "/v1/projects/maps",
-  );
-  const projects = (answer?.projects ?? []).filter(({ map }) => map);
-  if (projects.length) return <CodeScreen projects={projects} />;
+  const [answer, { vaults }] = await Promise.all([
+    akpOptional<{ projects: MappedProject[] }>("/v1/projects/maps"),
+    akpVaults<CodeBase>(),
+  ]);
+  const projects = answer?.projects ?? [];
+  const bases = vaults.map(({ id, name }) => ({ id, name }));
+  if (projects.some(({ map }) => map))
+    return <CodeScreen projects={projects} bases={bases} />;
   return (
     <main>
       <PageHeader
@@ -21,6 +25,7 @@ export default async function CodePage() {
         help={t(
           "El mapa de los repositorios del equipo: qué hace cada parte, con qué se conecta y a qué afecta cambiarla. Se guarda el mapa, nunca el código.",
         )}
+        actions={<Repositories projects={projects} bases={bases} />}
       />
       <div className="first-map">
         <figure>

@@ -606,7 +606,9 @@ details > summary:hover {
   border-top: 1px solid var(--border);
 }
 .facts dt {
+  min-width: 0;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 .facts dd {
   min-width: 0;
@@ -1742,4 +1744,19 @@ button.drawer-open.drawer-open {
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(35, 31, 27, 0.16);
   color: var(--text);
+}
+.view-switch.is-small {
+  padding: 2px;
+  border-radius: 9px;
+}
+.view-switch.is-small button {
+  width: 32px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 7px;
+}
+/* Beside a page there is little width: no word goes over its neighbour. */
+.drawer-body :is(dt, dd, td, th, p, li, code, strong) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

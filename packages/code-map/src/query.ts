@@ -464,7 +464,7 @@ export class CodeMapIndex {
   }
 
   /** Classes and interfaces of a folder or file and how they relate. */
-  classes(prefix: string, limit = 40): ClassDiagram {
+  classes(prefix: string, limit = Infinity): ClassDiagram {
     const boxes = this.map.symbols
       .filter(
         ({ kind, file }) =>
@@ -510,8 +510,8 @@ export class CodeMapIndex {
    * holds, then the symbols of a file. What is outside but touches it comes
    * along, marked, as whole modules.
    */
-  view(at: string, options: { tests?: boolean; limit?: number } = {}): MapView {
-    const { tests = false, limit = 60 } = options;
+  view(at: string, options: { tests?: boolean } = {}): MapView {
+    const { tests = false } = options;
     const file = this.files.get(at);
     const inside = new Map<string, MapNode>();
     const nodeOf = new Map<string, string>();
@@ -581,12 +581,6 @@ export class CodeMapIndex {
         nodeOf.set(one.path, id);
       }
     }
-    const kept = new Set(
-      [...inside.values()]
-        .sort((left, right) => right.rank - left.rank)
-        .slice(0, limit)
-        .map(({ id }) => id),
-    );
     const place = (id: string): string | null => {
       const where = this.fileOf(id);
       const home = this.files.get(where);
@@ -597,7 +591,7 @@ export class CodeMapIndex {
           ? (nodeOf.get(id) ?? null)
           : null
         : (nodeOf.get(where) ?? null);
-      if (found) return kept.has(found) ? found : null;
+      if (found) return found;
       if (file && where === at) return null;
       return file ? `out:${where}` : `out:${home.module}`;
     };
@@ -615,21 +609,14 @@ export class CodeMapIndex {
         if (end.startsWith("out:"))
           outside.set(end, (outside.get(end) ?? 0) + edge.lines.length);
     }
-    const shown = new Set([
-      ...kept,
-      ...[...outside]
-        .sort((left, right) => right[1] - left[1])
-        .slice(0, 10)
-        .map(([id]) => id),
-    ]);
     const clean = (id: string) => id.replace(/^out:/u, "");
     return {
       at: base,
       nodes: [
-        ...[...inside.values()].filter(({ id }) => kept.has(id)),
-        ...[...shown]
-          .filter((id) => id.startsWith("out:"))
-          .map((id) => ({
+        ...inside.values(),
+        ...[...outside]
+          .sort((left, right) => right[1] - left[1])
+          .map(([id]) => ({
             id: clean(id),
             name: clean(id),
             kind: file ? ("file" as const) : ("module" as const),
@@ -640,9 +627,7 @@ export class CodeMapIndex {
       ],
       links: [...uses].flatMap(([key, count]) => {
         const [from, to] = key.split("\0") as [string, string];
-        return shown.has(from) && shown.has(to)
-          ? [{ from: clean(from), to: clean(to), uses: count }]
-          : [];
+        return [{ from: clean(from), to: clean(to), uses: count }];
       }),
     };
   }

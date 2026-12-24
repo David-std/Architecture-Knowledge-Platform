@@ -160,6 +160,7 @@ export interface ImpactAnswer extends Answer {
 export interface MappedProject {
   id: string;
   slug: string;
+  vaultId: string;
   repositoryUrl?: string | null;
   map: { commit: string; dirty: boolean; madeAt: string } | null;
 }

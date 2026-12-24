@@ -1182,3 +1182,45 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The repositories of the team, in their drawer. */
+.code-head > .repositories-open {
+  flex: none;
+  margin-left: auto;
+}
+.code-head > .repositories-open ~ .code-search {
+  margin-left: 0;
+}
+.repositories {
+  display: grid;
+  gap: 0;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+.repositories > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.repositories > li > .copy-value {
+  grid-column: 1 / -1;
+}
+.repositories a,
+.repositories div > span {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.repositories svg {
+  flex: none;
+}
+.repositories p {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+}

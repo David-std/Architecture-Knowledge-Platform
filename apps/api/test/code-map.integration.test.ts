@@ -106,7 +106,7 @@ let otherVaultId: string;
 
 const call = (
   who: ConsoleSession | string | null,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   url: string,
   payload?: object,
 ) => callApi(app, who, method, url, payload);
@@ -276,5 +276,43 @@ describe("the map of a repository", () => {
       map: "not a map",
     });
     expect(noise.body.code).toBe("CODE_MAP_UNREADABLE");
+  });
+
+  it("is looked after like a base: added, named, taken out", async () => {
+    const url = "https://github.com/team/Pay-API";
+    const add = (who: ConsoleSession | string, repositoryUrl: string) =>
+      call(who, "POST", "/v1/projects", { vaultId, repositoryUrl });
+    const names = async () =>
+      (await call(owner, "GET", "/v1/projects/maps")).body.projects.map(
+        ({ slug }: { slug: string }) => slug,
+      );
+    expect((await add(stranger, url)).status).toBe(404);
+    expect((await add(agent, url)).status).toBe(403);
+    expect((await add(owner, "javascript:alert(1)")).body.code).toBe(
+      "REPOSITORY_ADDRESS_INVALID",
+    );
+    const added = await add(owner, `${url}.git`);
+    expect(added.body.slug).toBe("pay-api");
+    expect((await add(owner, url)).status).toBe(409);
+    const { projects } = (await call(owner, "GET", "/v1/projects/maps")).body;
+    const mine = projects.find(
+      ({ slug }: { slug: string }) => slug === "pay-api",
+    );
+    expect(mine).toMatchObject({ repositoryUrl: url, map: null });
+
+    const route = `/v1/projects/${mine.id}`;
+    expect((await call(stranger, "DELETE", route)).status).toBe(404);
+    expect((await call(owner, "DELETE", route)).status).toBe(200);
+    expect(await names()).not.toContain("pay-api");
+
+    // One with a map, and with work that names it: it goes, and can return.
+    const shop = projects.find(({ slug }: { slug: string }) => slug === "shop");
+    expect(
+      (await call(owner, "DELETE", `/v1/projects/${shop.id}`)).status,
+    ).toBe(200);
+    expect(await names()).not.toContain("shop");
+    expect((await ask(owner, "/overview")).status).toBe(404);
+    expect((await send(owner, mapAt("e"))).status).toBe(201);
+    expect(await names()).toContain("shop");
   });
 });

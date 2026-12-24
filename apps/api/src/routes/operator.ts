@@ -7,8 +7,10 @@ import {
   readExtractionProviderActivation,
   readAgentProcessCredential,
   readApiTokenScopes,
-  readOperatorGraphEdges,
-  readOperatorGraphNodes,
+  countGraphs,
+  readGraphElement,
+  readWholeGraph,
+  type ElementSource,
   readOperatorHealthRecords,
   readOperatorJob,
   readOperatorJobEvents,
@@ -52,6 +54,9 @@ function sanitizeOperationalValue(value: unknown): unknown {
       .map(([key, entry]) => [key, sanitizeOperationalValue(entry)]),
   );
 }
+
+const elementId = (source: ElementSource, id: string) =>
+  `${source.toLowerCase()}:${id}`;
 
 interface OperatorScope {
   spaces: string[];
@@ -142,16 +147,6 @@ async function operatorScope(
     }
   }
   return { spaces, vaultIds: [...vaultIds] };
-}
-
-function boundedLimit(
-  value: unknown,
-  fallback: number,
-  maximum: number,
-): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.max(1, Math.min(maximum, Math.trunc(parsed)));
 }
 
 async function probeJson(
@@ -554,214 +549,153 @@ export function registerOperatorRoutes(
     },
   );
 
-  app.get<{
-    Querystring: { limit?: string; vaultId?: string; asOf?: string };
-  }>(
+  /** What a question about relations is about, or why it is not answered. */
+  async function graphScope(
+    request: FastifyRequest<{
+      Querystring: { vaultId?: string; asOf?: string };
+    }>,
+    reply: FastifyReply,
+  ) {
+    const scope = await operatorScope(db, actorOf(request), "knowledge:read");
+    if (!scope.vaultIds.length) {
+      await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+      return null;
+    }
+    const wanted = request.query.vaultId?.trim();
+    if (wanted && !scope.vaultIds.includes(wanted)) {
+      await reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      return null;
+    }
+    const asked = request.query.asOf?.trim();
+    const date = asked ? new Date(asked) : null;
+    if (date && Number.isNaN(date.getTime())) {
+      await reply.code(400).send({ code: "INVALID_GRAPH_AS_OF" });
+      return null;
+    }
+    return {
+      spaces: scope.spaces,
+      vaultIds: wanted ? [wanted] : scope.vaultIds,
+      asOf: date?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * The whole graph, in few bytes: words that repeat are listed once in
+   * `terms` and named by their place, and relations name their two elements
+   * by theirs. A base with a big repository has tens of thousands of both.
+   */
+  app.get<{ Querystring: { vaultId?: string; asOf?: string } }>(
     "/v1/operator/graph",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
-      const scope = await operatorScope(db, actorOf(request), "knowledge:read");
-      if (!scope.vaultIds.length) {
-        return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
-      }
-      const requestedVault = request.query.vaultId?.trim();
-      const vaultIds = requestedVault
-        ? scope.vaultIds.includes(requestedVault)
-          ? [requestedVault]
-          : []
-        : scope.vaultIds;
-      if (!vaultIds.length) {
-        return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
-      }
-      const limit = boundedLimit(request.query.limit, 120, 1000);
-      const asOfRaw = request.query.asOf?.trim();
-      const asOfDate = asOfRaw ? new Date(asOfRaw) : null;
-      if (asOfDate && Number.isNaN(asOfDate.getTime())) {
-        return reply.code(400).send({ code: "INVALID_GRAPH_AS_OF" });
-      }
-      const asOf = asOfDate?.toISOString() ?? null;
-
-      const {
-        knowledgeNodes: knowledgeNodeRows,
-        federatedNodes: federatedNodeRows,
-      } = await readOperatorGraphNodes(db, {
-        spaces: scope.spaces,
-        vaultIds,
-        limit,
+      const scope = await graphScope(request, reply);
+      if (!scope) return reply;
+      const { elements, relations } = await readWholeGraph(db, scope);
+      const lists = new Map<string, Map<string, number>>();
+      const term = (list: string, word: string): number => {
+        const words = lists.get(list) ?? new Map<string, number>();
+        lists.set(list, words);
+        const place = words.get(word) ?? words.size;
+        words.set(word, place);
+        return place;
+      };
+      const visible = (text: string) =>
+        text.replaceAll(ABSOLUTE_OPERATIONAL_PATH, "[REDACTED_PATH]");
+      const places = new Map<string, number>();
+      const nodes = elements.map((one, place) => {
+        const id = elementId(one.source, one.id);
+        places.set(id, place);
+        return [
+          id,
+          visible(one.title),
+          one.path === null ? null : visible(one.path),
+          term("source", one.source),
+          term("domain", one.domain),
+          term("kind", one.kind),
+          term("lifecycle", one.lifecycle),
+          term("trust", one.trust),
+          term("freshness", one.freshness),
+        ];
       });
-
-      const knowledgeNodes = knowledgeNodeRows.map((row) => ({
-        id: `knowledge:${String(row.id)}`,
-        entityId: String(row.id),
-        nodeSource: "KNOWLEDGE",
-        graph_domain: "EPISTEMIC",
-        scope_id: `vault:${String(row.vault_id)}`,
-        kind: String(row.type),
-        canonical_key: String(row.external_id ?? row.path ?? row.id),
-        vault_id: row.vault_id,
-        external_id: row.external_id,
-        path: row.path,
-        title: row.title,
-        type: row.type,
-        layer: row.layer ?? "EPISTEMIC",
-        lifecycle: row.lifecycle,
-        trust_tier: row.trust_tier,
-        refresh_status: row.refresh_status,
-        current_revision: row.current_revision,
-        updated_at: row.updated_at,
-        payload: {
-          documentId: row.id,
-          externalId: row.external_id,
-          path: row.path,
-          title: row.title,
-        },
-      }));
-      const federatedNodes = federatedNodeRows.map((row) => {
-        const payload =
-          row.payload && typeof row.payload === "object"
-            ? (row.payload as Record<string, unknown>)
-            : {};
-        return {
-          id: `federated:${String(row.id)}`,
-          entityId: String(row.id),
-          nodeSource: "FEDERATED",
-          graph_domain: String(row.graph_domain),
-          scope_id: String(row.scope_id),
-          kind: String(row.kind),
-          canonical_key: String(row.canonical_key),
-          vault_id: row.vault_id,
-          external_id: row.canonical_key,
-          path: row.authorization_path ?? null,
-          title: String(
-            payload.title ??
-              payload.name ??
-              payload.qualifiedName ??
-              row.canonical_key,
-          ),
-          type: row.kind,
-          layer: row.graph_domain,
-          lifecycle: row.projection_lifecycle,
-          trust_tier: String(
-            payload.trustTier ?? payload.trust_tier ?? "DERIVED",
-          ),
-          refresh_status: row.freshness,
-          current_revision: row.revision,
-          updated_at: row.projection_updated_at,
-          payload,
-        };
+      const edges = relations.flatMap((one) => {
+        const from = places.get(elementId(one.from_source, one.from));
+        const to = places.get(elementId(one.source, one.to));
+        return from === undefined || to === undefined
+          ? []
+          : [
+              [
+                from,
+                to,
+                term("relation", one.type),
+                term("derivation", one.derivation ?? ""),
+              ],
+            ];
       });
-
-      // Both come with the most related first. Code has far more relations
-      // than documents and must not push them out of the answer.
-      const documents = knowledgeNodes.slice(
-        0,
-        Math.max(Math.ceil(limit / 2), limit - federatedNodes.length),
-      );
-      const nodes = [
-        ...documents,
-        ...federatedNodes.slice(0, limit - documents.length),
-      ];
-      const knowledgeIds = nodes
-        .filter((node) => node.nodeSource === "KNOWLEDGE")
-        .map((node) => node.entityId);
-      const federatedIds = nodes
-        .filter((node) => node.nodeSource === "FEDERATED")
-        .map((node) => node.entityId);
-
-      const { knowledgeEdges, federatedEdges } = await readOperatorGraphEdges(
-        db,
-        { knowledgeIds, federatedIds, spaces: scope.spaces, vaultIds, asOf },
-      );
-
-      const edges = [
-        ...knowledgeEdges.map((row) => ({
-          id: `knowledge-edge:${String(row.id)}`,
-          entityId: String(row.id),
-          edgeSource: "KNOWLEDGE",
-          from: `knowledge:${String(row.from)}`,
-          to: `knowledge:${String(row.to)}`,
-          type: row.type,
-          weight: row.weight,
-          owner_graph_domain: "EPISTEMIC",
-          derivation: null,
-          confidence: null,
-          provenance: row.provenance,
-          provenance_revision: null,
-          source_ids: [],
-          evidence_ids: [],
-          locator_refs: [],
-          support_set_id: null,
-          valid_from: null,
-          valid_to: null,
-          recorded_at: null,
-          assertion_lifecycle: null,
-          temporal_state: asOf ? "HISTORICAL" : "CURRENT",
-        })),
-        ...federatedEdges.map((row) => ({
-          id: `federated-edge:${String(row.id)}`,
-          entityId: String(row.id),
-          edgeSource: "FEDERATED",
-          from: `federated:${String(row.from)}`,
-          to: `federated:${String(row.to)}`,
-          type: row.type,
-          weight: null,
-          owner_graph_domain: row.owner_graph_domain,
-          derivation: row.derivation,
-          confidence: row.confidence,
-          provenance: {
-            sourceIds: row.source_ids,
-            evidenceIds: row.evidence_ids,
-            locatorRefs: row.locator_refs,
-          },
-          provenance_revision: row.provenance_revision,
-          source_ids: row.source_ids,
-          evidence_ids: row.evidence_ids,
-          locator_refs: row.locator_refs,
-          support_set_id: row.support_set_id,
-          valid_from: row.valid_from,
-          valid_to: row.valid_to,
-          recorded_at: row.recorded_at,
-          assertion_lifecycle: row.assertion_lifecycle,
-          temporal_state:
-            row.assertion_lifecycle === "SUPERSEDED" ||
-            row.assertion_lifecycle === "RETIRED"
-              ? row.assertion_lifecycle
-              : asOf
-                ? "HISTORICAL"
-                : "CURRENT",
-        })),
-      ];
-
-      const byRelationType = new Map<string, number>();
-      const byLayer = new Map<string, number>();
-      const connected = new Set<string>();
-      for (const node of nodes) {
-        const layer = String(node.graph_domain);
-        byLayer.set(layer, (byLayer.get(layer) ?? 0) + 1);
-      }
-      for (const edge of edges) {
-        const type = String(edge.type);
-        byRelationType.set(type, (byRelationType.get(type) ?? 0) + 1);
-        connected.add(String(edge.from));
-        connected.add(String(edge.to));
-      }
-
-      return sanitizeOperationalValue({
-        scope: { vaultIds },
-        asOf,
-        truncated:
-          knowledgeNodeRows.length === limit ||
-          federatedNodeRows.length === limit ||
-          nodes.length === limit,
+      return {
+        vaultIds: scope.vaultIds,
+        asOf: scope.asOf,
+        terms: Object.fromEntries(
+          [...lists].map(([list, words]) => [list, [...words.keys()]]),
+        ),
         nodes,
         edges,
-        byLayer: [...byLayer.entries()]
-          .map(([graph_domain, count]) => ({ graph_domain, nodes: count }))
-          .sort((left, right) => right.nodes - left.nodes),
-        byRelationType: [...byRelationType.entries()]
-          .map(([relation_type, count]) => ({ relation_type, edges: count }))
-          .sort((left, right) => right.edges - left.edges),
-        orphanDocuments: nodes.filter((node) => !connected.has(node.id)).length,
+      };
+    },
+  );
+
+  app.get(
+    "/v1/operator/graph/counts",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const scope = await operatorScope(db, actorOf(request), "knowledge:read");
+      if (!scope.vaultIds.length)
+        return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+      return { vaults: await countGraphs(db, scope) };
+    },
+  );
+
+  /** One element with every relation it has and where each one is from. */
+  app.get<{
+    Params: { elementId: string };
+    Querystring: { vaultId?: string; asOf?: string };
+  }>(
+    "/v1/operator/graph/elements/:elementId",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const scope = await graphScope(request, reply);
+      if (!scope) return reply;
+      const asked =
+        /^(knowledge|entity|federated):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/iu.exec(
+          request.params.elementId,
+        );
+      const found = asked
+        ? await readGraphElement(db, {
+            ...scope,
+            source: asked[1]!.toUpperCase() as ElementSource,
+            id: asked[2]!,
+          })
+        : null;
+      if (!found)
+        return reply.code(404).send({ code: "GRAPH_ELEMENT_NOT_FOUND" });
+      const { element, relations } = found;
+      return sanitizeOperationalValue({
+        asOf: scope.asOf,
+        element: { ...element, id: elementId(element.source, element.id) },
+        relations: relations.map((one) => {
+          const source = one.source as ElementSource;
+          return {
+            ...one,
+            id: `${source.toLowerCase()}-edge:${String(one.id)}`,
+            // What names something in a text is the document.
+            from: elementId(
+              one.type === "mentions" && source === "ENTITY"
+                ? "KNOWLEDGE"
+                : source,
+              String(one.from),
+            ),
+            to: elementId(source, String(one.to)),
+          };
+        }),
       });
     },
   );

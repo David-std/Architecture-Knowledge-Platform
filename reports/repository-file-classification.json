@@ -1952,6 +1952,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/graph/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/invitation/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2047,6 +2052,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/code/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/code/canvas.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2082,6 +2092,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/code/repositories.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/repository-mark.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/code/use-answer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2098,6 +2118,11 @@
     },
     {
       "path": "apps/web/app/components/base-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/base-select.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2342,12 +2367,32 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/graph/constellation.tsx",
+      "path": "apps/web/app/graph/around.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/element-detail.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/element-search.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/forces-worker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/web/app/graph/graph-explorer.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/kind.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2358,6 +2403,11 @@
     },
     {
       "path": "apps/web/app/graph/relation-preview.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/sky.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2862,12 +2912,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/lib/graph-layout.test.ts",
+      "path": "apps/web/lib/graph-forces.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "apps/web/lib/graph-layout.ts",
+      "path": "apps/web/lib/graph-forces.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3228,6 +3278,16 @@
     },
     {
       "path": "apps/web/lib/vault-scope.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/whole-graph.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/whole-graph.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6753,6 +6813,11 @@
     },
     {
       "path": "packages/postgres/src/graph-projection-rows.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/graph-records.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

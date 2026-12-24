@@ -19,6 +19,7 @@ export {
   readVaultManagedRoot,
 } from "./vault-managed-root.js";
 export * from "./agent-connections.js";
+export * from "./graph-records.js";
 export * from "./organizations.js";
 export * from "./own-account.js";
 export * from "./team-context-fabric.js";

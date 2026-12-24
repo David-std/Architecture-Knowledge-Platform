@@ -3203,12 +3203,12 @@ paths:
         - {
             name: neighbours,
             in: query,
-            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+            schema: { type: integer, minimum: 1, maximum: 2000, default: 50 },
           }
         - {
             name: passages,
             in: query,
-            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+            schema: { type: integer, minimum: 1, maximum: 1000, default: 20 },
           }
       responses:
         "200":
@@ -3900,6 +3900,81 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /v1/projects:
+    post:
+      tags: [Projects]
+      operationId: addProject
+      x-akp-command: project add
+      x-akp-command-summary: "Note a repository of a base, before bringing its map"
+      x-akp-permission: source:write
+      description: >
+        Notes where a repository is. The server does not read it: its map
+        comes from `akp project push`, run where the code is.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [vaultId, repositoryUrl]
+              properties:
+                vaultId: { type: string, format: uuid }
+                repositoryUrl:
+                  type: string
+                  maxLength: 500
+                  pattern: '^https://[a-z0-9.-]+/[\w.~/-]+$'
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{project}:
+    parameters:
+      - {
+          name: project,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [Projects]
+      operationId: changeProject
+      x-akp-command: project update
+      x-akp-command-summary: "Change where people open a repository"
+      x-akp-permission: source:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [repositoryUrl]
+              properties:
+                repositoryUrl:
+                  type: string
+                  maxLength: 500
+                  pattern: '^https://[a-z0-9.-]+/[\w.~/-]+$'
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Projects]
+      operationId: removeProject
+      x-akp-command: project remove
+      x-akp-command-summary: "Take a repository and its map out of a base"
+      x-akp-permission: source:write
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/projects/maps:
     get:
       tags: [Projects]
@@ -4051,6 +4126,11 @@ paths:
           required: true
           description: "Name, Class.method, file#name or file:line"
           schema: { type: string, minLength: 1 }
+        - name: all
+          in: query
+          required: false
+          description: "Every item of the long lists instead of how many more there are"
+          schema: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4077,6 +4157,11 @@ paths:
           required: true
           description: "The file"
           schema: { type: string, minLength: 1 }
+        - name: all
+          in: query
+          required: false
+          description: "Every item of the long lists instead of how many more there are"
+          schema: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4114,6 +4199,11 @@ paths:
           required: false
           description: "How far to follow the uses"
           schema: { type: integer, minimum: 1, maximum: 8 }
+        - name: all
+          in: query
+          required: false
+          description: "Every item of the long lists instead of how many more there are"
+          schema: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4171,6 +4261,11 @@ paths:
           required: true
           description: "The place"
           schema: { type: string, minLength: 1 }
+        - name: all
+          in: query
+          required: false
+          description: "Every item of the long lists instead of how many more there are"
+          schema: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4197,6 +4292,11 @@ paths:
           required: false
           description: "The commit of the earlier map; the one before by default"
           schema: { type: string, pattern: "^[a-f0-9]{7,40}$" }
+        - name: all
+          in: query
+          required: false
+          description: "Every item of the long lists instead of how many more there are"
+          schema: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -6019,13 +6119,15 @@ paths:
       tags: [Knowledge]
       operationId: getOperatorGraph
       x-akp-command: graph show
-      x-akp-command-summary: "Documents and how they relate"
+      x-akp-command-summary: "Everything there is and how it relates"
       x-akp-permission: knowledge:read
+      description: >
+        The whole graph without a limit: documents, what models named in them,
+        and code and systems. `terms` lists the words that repeat; each of
+        `nodes` is [id, title, path, source, domain, kind, lifecycle, trust,
+        freshness] and each of `edges` is [from, to, relation, derivation],
+        with places in `terms` for words and in `nodes` for the two ends.
       parameters:
-        - name: limit
-          in: query
-          required: false
-          schema: { type: integer, minimum: 1, maximum: 250 }
         - name: vaultId
           in: query
           required: false
@@ -6034,11 +6136,55 @@ paths:
           in: query
           required: false
           description: >
-            Valid-time filter for federated graph edges. Nodes remain the
-            current ACTIVE projections; edges outside this instant are omitted.
+            Valid-time filter for the relations of code and systems. Elements
+            and the relations of documents are the ones of now.
           schema: { type: string, format: date-time }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/operator/graph/counts:
+    get:
+      tags: [Knowledge]
+      operationId: countOperatorGraphs
+      x-akp-command: graph counts
+      x-akp-command-summary: "How many elements and relations each base has"
+      x-akp-permission: knowledge:read
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/operator/graph/elements/{elementId}:
+    get:
+      tags: [Knowledge]
+      operationId: getOperatorGraphElement
+      x-akp-command: graph element
+      x-akp-command-summary: "One element and all its relations, with where each comes from"
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: elementId
+          in: path
+          required: true
+          description: "As the whole graph names it: knowledge:, entity: or federated: and its identifier"
+          schema: { type: string, minLength: 1 }
+        - name: vaultId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: asOf
+          in: query
+          required: false
+          description: >
+            Valid-time filter for the relations of code and systems. Elements
+            and the relations of documents are the ones of now.
+          schema: { type: string, format: date-time }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }

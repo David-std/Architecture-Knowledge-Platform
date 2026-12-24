@@ -216,8 +216,8 @@ export function registerEntityGraphRoutes(
     "/v1/vaults/:vaultId/entity-graph/nodes/:nodeId",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
-      const neighbourLimit = boundedInteger(request.query.neighbours, 50, 200);
-      const passageLimit = boundedInteger(request.query.passages, 20, 100);
+      const neighbourLimit = boundedInteger(request.query.neighbours, 50, 2000);
+      const passageLimit = boundedInteger(request.query.passages, 20, 1000);
       if (
         !UUID.test(request.params.nodeId) ||
         neighbourLimit === null ||
