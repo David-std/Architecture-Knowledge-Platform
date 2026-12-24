@@ -55,6 +55,8 @@ export async function rebuildSpaceProjections(
   spaceId: string,
   vaultId: string,
   managedRevision?: string | null,
+  /** How long to compute vectors here; the worker continues the rest. */
+  vectorSliceMs?: number,
 ): Promise<{
   corpusRevision: string;
   unitCount: number;
@@ -196,6 +198,7 @@ export async function rebuildSpaceProjections(
         corpusRevision,
         provider,
         activate: vectorEnabled,
+        ...(vectorSliceMs === undefined ? {} : { sliceMs: vectorSliceMs }),
       });
     } catch {
       await db.pool.query(

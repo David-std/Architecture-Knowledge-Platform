@@ -306,6 +306,34 @@ export async function writeKnowledgeUnits(
       unitIds.set(unit.unitKey, unitId);
       unitsWritten += 1;
     }
+    // Written again at the same revision (a rebuild after the way of splitting
+    // text changed), what the document no longer has must not stay beside it.
+    // A unit that a reviewed proposition cites stays, out of every search.
+    await client.query(
+      `with gone as (
+         select u.id,exists (
+                  select 1 from reviewed_source_propositions p
+                   where p.unit_id=u.id) cited
+           from knowledge_units u
+          where u.document_id=$1 and u.corpus_revision=$2
+            and u.space_id=$4 and u.vault_id=$5
+            and not (u.id=any($3::uuid[]))
+       ), kept as (
+         update knowledge_units u
+            set lifecycle='INVALID',embedding_eligible=false,parent_unit_id=null,
+                updated_at=now()
+           from gone where gone.id=u.id and gone.cited
+       )
+       delete from knowledge_units u using gone
+        where gone.id=u.id and not gone.cited`,
+      [
+        document.id,
+        input.corpusRevision,
+        [...unitIds.values()],
+        input.spaceId,
+        input.vaultId,
+      ],
+    );
   }
   // Units of every revision follow their document's lifecycle, so earlier
   // snapshots that still back the ACTIVE vector generation agree with it.

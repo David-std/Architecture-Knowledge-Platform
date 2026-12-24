@@ -212,6 +212,18 @@ describe("one knowledge-unit writer", () => {
         expect(rebuilt.unitCount).toBe(full.length);
         expect(full.length).toBe(incremental.length);
         expect(full).toEqual(incremental);
+
+        // A unit from an earlier way of splitting the text does not survive
+        // a rebuild of the same revision beside those that replaced it.
+        await db.pool.query(
+          `insert into knowledge_units(document_id,space_id,vault_id,unit_key,unit_type,body,content_hash,corpus_revision,lifecycle,trust_tier,embedding_eligible,document_revision,structural_order,permissions,locator)
+           select document_id,space_id,vault_id,'leftover','PARAGRAPH','half a sentence',content_hash,corpus_revision,'ACTIVE',trust_tier,true,document_revision,999,permissions,locator
+             from knowledge_units where vault_id=$1 and corpus_revision=$2 limit 1`,
+          [vaultId, rebuilt.corpusRevision],
+        );
+        expect(await unitRows()).toHaveLength(full.length + 1);
+        await rebuildSpaceProjections(db, spaceId, vaultId, revision);
+        expect(await unitRows()).toEqual(full);
       } finally {
         await db.pool.end();
         await rm(repositoryPath, { recursive: true, force: true });

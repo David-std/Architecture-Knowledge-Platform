@@ -58,7 +58,6 @@ export async function resumeVectorBuild(
   }>(
     `select space_id,vault_id,corpus_revision from vault_index_revisions
       where warnings ? 'VECTOR_BUILD_PENDING'
-        and vector_revision is distinct from corpus_revision
       order by updated_at limit 1`,
   );
   const row = waiting.rows[0];

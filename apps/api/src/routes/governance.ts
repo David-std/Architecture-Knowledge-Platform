@@ -859,6 +859,8 @@ export function registerGovernanceRoutes(
         spaceId,
         vaultId,
         managedRevision,
+        // Whoever asked does not wait for a large base: the worker goes on.
+        10_000,
       );
       const lint = await runKnowledgeLint(
         db,
