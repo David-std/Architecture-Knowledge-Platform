@@ -562,7 +562,7 @@ describe("a person's API token never obtains a Web session", () => {
       }
     }
     expect(attempted.length).toBeGreaterThan(50);
-    expect(governanceRoutes).toBe(18);
+    expect(governanceRoutes).toBe(19);
     expect(await webSessionCount(person.id)).toBe(0);
     // Leave no replay records behind for other suites sharing the database.
     await db.pool.query("delete from idempotency_records where actor_id=$1", [
