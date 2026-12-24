@@ -251,12 +251,22 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
         `sha256/${sha(file).slice(0, 2)}/${sha(file)}`,
       ],
     );
-    const again = (token: string) =>
+    const url = `/v1/sources/${sourceId}/read-again`;
+    const again = async (token: string) =>
       app.inject({
         method: "POST",
-        url: `/v1/sources/${sourceId}/read-again`,
-        headers: { authorization: `Bearer ${token}` },
+        url,
+        headers: await personWebSessionHeaders(app, {
+          authorization: `Bearer ${token}`,
+        }),
       });
+    // It adds to what is reviewed, so a person's own token does not do it.
+    const byToken = await app.inject({
+      method: "POST",
+      url,
+      headers: { authorization: `Bearer ${writerToken}` },
+    });
+    expect(byToken.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
     const reading = await again(writerToken);
     expect(reading.statusCode).toBe(409);
     expect(reading.json().code).toBe("SOURCE_BEING_READ");

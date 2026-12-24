@@ -613,8 +613,10 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       expect.objectContaining({ role: "SOURCE_SCREENING", source: "OFF" }),
       expect.objectContaining({ role: "DOCUMENT_CLASSIFIER", source: "OFF" }),
       expect.objectContaining({ role: "RELATION_EXTRACTOR", source: "OFF" }),
-      expect.objectContaining({ role: "EVIDENCE_READER", source: "OFF" }),
+      // The evidence reader is offered only where one is deployed.
       expect.objectContaining({ role: "COMMUNITY_SUMMARY", source: "OFF" }),
+      expect.objectContaining({ role: "QUERY_TRANSLATOR", source: "OFF" }),
+      expect.objectContaining({ role: "IMAGE_READER", source: "OFF" }),
     ]);
     const hosted = {
       providerKind: "ANTHROPIC",
