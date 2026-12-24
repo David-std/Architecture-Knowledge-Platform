@@ -49,9 +49,11 @@
     sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 
-  /* Type scale: page title, section, row title, body, support. */
+  /* Type scale: page title, section, card or side title,
+     row title, body, support. */
   --type-title: 1.75rem;
   --type-section: 1.125rem;
+  --type-card: 1rem;
   --type-row: 0.9375rem;
   --type-body: 0.9375rem;
   --type-small: 0.8125rem;
@@ -63,10 +65,14 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 40px;
+  /* Between the work and the column beside it. */
+  --gutter: 40px;
 
   --radius: 10px;
+  --radius-card: 16px;
   /* The sheet follows the screen; past this it would only spread things out. */
   --page: 1760px;
+  --side: 288px;
   /* The column beside the work grows with it, and a line of text a little. */
   --aside: clamp(320px, 23vw, 440px);
   --measure: 68ch;
@@ -79,6 +85,7 @@
 @media (min-width: 1600px) {
   :root {
     --measure: 78ch;
+    --side: 320px;
     font-size: 106.25%;
   }
 }

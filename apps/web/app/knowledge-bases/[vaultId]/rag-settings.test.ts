@@ -7,7 +7,6 @@ import type {
   RetrievalCapabilities,
   RetrievalSettings,
 } from "../../../lib/settings";
-import { DeploymentSettings, roleSummary } from "./rag-settings";
 import { RagSettingsForm } from "./rag-settings-form";
 import { TestComparison } from "./settings-test-panel";
 
@@ -110,15 +109,17 @@ describe("RagSettingsForm", () => {
     );
   });
 
-  it("says what this deployment cannot run", () => {
+  it("offers nothing this server cannot do", () => {
     const html = form({});
-    expect(html).toContain("no tiene reordenador cargado");
-    expect(html).toContain("no tiene traductor de preguntas");
+    expect(html).not.toContain("Máxima precisión");
+    expect(html).not.toContain(">Orden de los resultados</button>");
+    expect(html).toContain("Pasajes que lee por pregunta");
+    expect(html).not.toMatch(/servidor no (?:tiene|usa)|Valor del servidor/u);
   });
 
   it("labels the entity graph as beta with its needs, use and state", () => {
     const html = form({});
-    expect(html).toContain("Grafo de entidades (beta)");
+    expect(html).toContain("Grafo de entidades");
     expect(html).toContain("Extractor de relaciones");
     expect(html).toContain("la ingesta");
     expect(html).toContain("preguntas que encadenan varios documentos");
@@ -145,56 +146,6 @@ describe("RagSettingsForm", () => {
 
   it("uses words, not server variables", () => {
     expect(form({}, true)).not.toMatch(/AKP_|RRF</u);
-  });
-});
-
-describe("DeploymentSettings", () => {
-  it("shows each fixed value with the reason", () => {
-    const html = renderToStaticMarkup(
-      h(DeploymentSettings, { capabilities, residency: "LOCAL_ONLY" }),
-    );
-    expect(html).toContain("Solo lo que confirma el Lector");
-    expect(html).toContain(">25 s</td>");
-    expect(html).toContain(">Solo en local</td>");
-    const rows = html.match(/data-label="Ajuste"/g)!.length;
-    expect(rows).toBeGreaterThan(5);
-    // On a phone each cell names its column, and no reason is left empty.
-    expect(
-      html.match(
-        /data-label="Valor">[^<]+<\/td><td data-label="Por qué no se cambia aquí">[^<]+<\/td>/g,
-      ),
-    ).toHaveLength(rows);
-  });
-});
-
-describe("roleSummary", () => {
-  const models = {
-    deployment: {
-      answerWriter: { id: "w", model: "writer-7b" },
-      evidenceReader: { model: "reader-7b" },
-    },
-  };
-  const role = (
-    name: string,
-    source: "SPACE" | "DEPLOYMENT" | "OFF",
-    model?: string,
-  ) => ({
-    role: name,
-    source,
-    setting: model ? { providerKind: "ANTHROPIC" as const, model } : null,
-    credentialPresent: null,
-    residencyAllowed: null,
-  });
-  it("names the model each task runs with", () => {
-    expect(roleSummary(role("ANSWER_WRITER", "DEPLOYMENT"), models)).toBe(
-      "Redactor de respuestas: writer-7b (del servidor)",
-    );
-    expect(
-      roleSummary(role("EVIDENCE_READER", "SPACE", "hosted-1"), models),
-    ).toBe("Lector de evidencia: hosted-1");
-    expect(roleSummary(role("SOURCE_SCREENING", "OFF"), models)).toBe(
-      "Revisor de fuentes: desactivado",
-    );
   });
 });
 

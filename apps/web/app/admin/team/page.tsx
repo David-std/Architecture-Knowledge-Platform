@@ -492,17 +492,15 @@ export default async function TeamAdminPage({
       <PageHeader
         title={t("Equipo")}
         help={DESCRIPTION()}
-        state={
-          selected ? (
-            <BaseSwitcher
-              bases={team.vaults}
-              selected={selected}
-              path="/admin/team"
-            />
-          ) : null
-        }
         actions={
           <>
+            {selected ? (
+              <BaseSwitcher
+                bases={team.vaults}
+                selected={selected}
+                path="/admin/team"
+              />
+            ) : null}
             <Link
               className="button"
               href={`/admin/team-policies${selected ? `?vaultId=${selected.id}` : ""}`}
@@ -963,8 +961,7 @@ export default async function TeamAdminPage({
       ) : null}
 
       <footer className="page-reference">
-        <details>
-          <summary>{t("Qué permite cada rol")}</summary>
+        <Drawer label={t("Qué permite cada rol")}>
           <dl className="facts">
             {VAULT_ROLES.map((role) => (
               <div key={role} style={{ display: "contents" }}>
@@ -973,9 +970,8 @@ export default async function TeamAdminPage({
               </div>
             ))}
           </dl>
-        </details>
-        <details>
-          <summary>{t("Rol de cada persona en sus espacios")}</summary>
+        </Drawer>
+        <Drawer label={t("Rol de cada persona en sus espacios")}>
           <table className="stack-table">
             <thead>
               <tr>
@@ -1008,8 +1004,7 @@ export default async function TeamAdminPage({
               ))}
             </tbody>
           </table>
-        </details>
-
+        </Drawer>
         <TechDetails summary={t("Todas las identidades registradas")}>
           <table className="stack-table">
             <thead>
@@ -1049,10 +1044,6 @@ export default async function TeamAdminPage({
             </tbody>
           </table>
         </TechDetails>
-
-        {selected && federation && !peers.length ? (
-          <span>{t("Sin otros servidores conectados.")}</span>
-        ) : null}
       </footer>
     </main>
   );

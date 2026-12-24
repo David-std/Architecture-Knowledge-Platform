@@ -18,7 +18,6 @@ import { codeLabel, dateTimeLabel, roleLabel } from "../../../lib/labels";
 import { parseDiff } from "../../../lib/proposal-text";
 import {
   asRecord,
-  asRecords,
   asStrings,
   contradictionsChecked,
   locatorText,
@@ -29,6 +28,12 @@ import { describeReview } from "../../../lib/review-title";
 import { errorCode } from "../../../lib/settings";
 import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
 import { quantity, reviewState, sentenceList } from "../../../lib/work-labels";
+import {
+  changeReasons,
+  issueWarnings,
+  reasonWarnings,
+} from "../../../lib/validation-issues";
+import { Warnings } from "../warnings";
 import { Proposal } from "./proposal";
 import { ReviewDetails, technical } from "./review-details";
 
@@ -143,7 +148,7 @@ export default async function ReviewPage({
   const approvals = review.approvals ?? [];
   const evidenceDetails = review.evidenceDetails ?? [];
   const assuranceFindings = review.assuranceFindings ?? [];
-  const issues = asRecords(validation.issues);
+  const issues = issueWarnings(validation);
   const progress = review.approvalProgress;
 
   const memberships = me.actor?.memberships ?? [];
@@ -206,7 +211,7 @@ export default async function ReviewPage({
     <main>
       <PageHeader
         title={about.title}
-        description={about.reason ?? state.meaning}
+        description={about.reason}
         state={
           <>
             {review.status === "APPROVED" ? (
@@ -274,6 +279,11 @@ export default async function ReviewPage({
         </section>
       ) : null}
 
+      <Warnings
+        title={pending ? t("Antes de aprobar") : t("Avisos al revisarla")}
+        warnings={[...issues, ...reasonWarnings(changeReasons(impact))]}
+      />
+
       <div className="review-layout">
         <div className="review-change">
           {files.length ? (
@@ -282,9 +292,7 @@ export default async function ReviewPage({
               diff={review.diff ?? ""}
               note={
                 automaticDraft
-                  ? t(
-                      "Es el texto extraído del documento, sin que ningún modelo lo interpretara. Compáralo con el original antes de aprobarlo.",
-                    )
+                  ? t("Es lo que se leyó del original, sin interpretar.")
                   : null
               }
             />
@@ -345,7 +353,7 @@ export default async function ReviewPage({
                 </article>
               ))
             ) : (
-              <p className="section-body">
+              <p className="muted">
                 {sourceId
                   ? t(
                       "Procede de un documento subido. Ningún pasaje concreto está enlazado: abre la fuente para comprobarlo.",
@@ -413,7 +421,7 @@ export default async function ReviewPage({
               {t("Validación automática")}
               {issues.length ? (
                 <Status tone="attention">
-                  {quantity(issues.length, t("problema"), t("problemas"))}
+                  {quantity(issues.length, t("aviso"), t("avisos"))}
                 </Status>
               ) : (
                 <Status tone="ok">{t("Sin problemas")}</Status>
@@ -478,7 +486,7 @@ export default async function ReviewPage({
               {own ? (
                 <p className="muted">
                   {t(
-                    "La propuesta está a tu nombre. Las políticas del equipo pueden exigir que la apruebe otra persona.",
+                    "Es tuya: el equipo puede exigir que la apruebe otra persona.",
                   )}
                 </p>
               ) : null}
@@ -598,7 +606,6 @@ export default async function ReviewPage({
           impact={impact}
           validation={validation}
           manifest={manifest}
-          issues={issues}
           rule={[
             [t("Ronda"), progress ? String(progress.reviewRound) : null],
             [

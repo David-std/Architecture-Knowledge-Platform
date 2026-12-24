@@ -22,7 +22,8 @@ import {
   TechDetails,
   type Tone,
 } from "../../components/ui";
-import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { BaseSwitcher } from "../base-switcher";
+import { NO_BASES } from "../no-bases";
 import { Pick } from "../pick-list";
 
 type Vault = {
@@ -270,11 +271,6 @@ export default async function AssurancePage({
         help={DESCRIPTION()}
         state={
           <>
-            <BaseSwitcher
-              bases={vaultResponse.vaults}
-              selected={selected}
-              path="/admin/assurance"
-            />
             {filtered ? null : (
               <Status tone={urgent ? "attention" : "ok"}>
                 {urgent
@@ -291,20 +287,27 @@ export default async function AssurancePage({
           </>
         }
         actions={
-          may(me, "admin", selected.space_id) ? (
-            <form action={runAssurance}>
-              <input type="hidden" name="spaceId" value={selected.space_id} />
-              <input type="hidden" name="vaultId" value={selected.id} />
-              <input
-                type="hidden"
-                name="idempotencyKey"
-                value={`web-assurance-${randomUUID()}`}
-              />
-              <button type="submit" className="button-primary">
-                {t("Comprobar ahora")}
-              </button>
-            </form>
-          ) : null
+          <>
+            <BaseSwitcher
+              bases={vaultResponse.vaults}
+              selected={selected}
+              path="/admin/assurance"
+            />
+            {may(me, "admin", selected.space_id) ? (
+              <form action={runAssurance}>
+                <input type="hidden" name="spaceId" value={selected.space_id} />
+                <input type="hidden" name="vaultId" value={selected.id} />
+                <input
+                  type="hidden"
+                  name="idempotencyKey"
+                  value={`web-assurance-${randomUUID()}`}
+                />
+                <button type="submit" className="button-primary">
+                  {t("Comprobar ahora")}
+                </button>
+              </form>
+            ) : null}
+          </>
         }
       />
 
@@ -537,7 +540,15 @@ function FindingView({
           <div>
             <dt>{t("Documento")}</dt>
             <dd>
-              <code>{path}</code>
+              {finding.target_ids[0] ? (
+                <Link
+                  href={`/documents/${encodeURIComponent(finding.target_ids[0])}`}
+                >
+                  {path}
+                </Link>
+              ) : (
+                <code>{path}</code>
+              )}
             </dd>
           </div>
         ) : null}

@@ -31,8 +31,7 @@ a:hover {
 .shell a:hover {
   text-decoration: none;
 }
-.shell-content main p a,
-.shell-content main li p a {
+.shell-content main p a:not(.button, .button-primary) {
   text-decoration: underline;
   text-decoration-color: var(--accent-border);
   text-underline-offset: 3px;
@@ -100,7 +99,7 @@ pre {
   white-space: nowrap;
 }
 
-/* Page header */
+/* The page: a header, then sections. Every screen shares these distances. */
 .page-head {
   display: flex;
   flex-wrap: wrap;
@@ -140,14 +139,19 @@ pre {
 .section-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 .section-head h2 {
   margin: 0;
+}
+.section > h2,
+.section > .with-help,
+.columns section > h2,
+.columns section > .with-help {
+  margin: 0 0 var(--space-3);
 }
 .section-head p {
   flex-basis: 100%;
@@ -156,20 +160,18 @@ pre {
   color: var(--text-muted);
   font-size: var(--type-small);
 }
-.section-head a {
+.section-head a:not(.button, .button-primary) {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
   font-size: var(--type-small);
   font-weight: 500;
 }
-.section-body {
-  padding-top: var(--space-4);
-}
+/* The work and, beside it, what helps with it. */
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
-  gap: 0 56px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
+  gap: var(--space-6) var(--gutter);
   align-items: start;
 }
 
@@ -184,6 +186,7 @@ pre {
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--border);
 }
 .row {
   display: grid;
@@ -353,10 +356,10 @@ pre {
   align-items: start;
   width: fit-content;
   max-width: min(100%, 860px);
-  margin: var(--space-4) 0;
+  margin: 0 0 var(--space-5);
   padding: 14px 20px 14px 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 .notice-icon {
@@ -394,7 +397,7 @@ pre {
   --wash: var(--critical-bg);
 }
 .empty {
-  padding: var(--space-5) 0;
+  padding: var(--space-2) 0;
   color: var(--text-secondary);
 }
 .empty p {
@@ -1152,7 +1155,7 @@ legend {
   font-weight: 600;
 }
 
-/* Tables: open, ruled, never boxed */
+/* Tables and lists: open, ruled, never boxed. */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -1176,21 +1179,125 @@ th:last-child,
 td:last-child {
   padding-right: 0;
 }
+tr:has(> .is-action) > td {
+  vertical-align: middle;
+}
+tbody:last-child > tr:last-child > td {
+  border-bottom: 0;
+}
+tbody tr:hover {
+  background: var(--surface-hover);
+}
 
-/* Older building blocks, restated in the same language */
-.card {
-  margin: 0;
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--border);
+/* A thing that is compared or handled on its own, and the grid they share. */
+.box {
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
-.grid {
+.boxes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-4) var(--space-6);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.grid > * {
+.box h2,
+.box h3 {
+  margin: 0;
+  font-size: var(--type-card);
+}
+
+/* The column beside the work, and what it is made of. */
+.aside {
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle);
   min-width: 0;
+}
+.aside > .section {
+  margin-top: 0;
+}
+.aside > section + section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-hover);
+}
+.page-head + .section,
+.columns > div > .section:first-child,
+.columns > .section {
+  margin-top: 0;
+}
+.aside h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-card);
+}
+.aside h2 a {
+  font-size: var(--type-small);
+}
+
+/* Something the page says once and links from: its name, then when. */
+.links {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.links li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  align-items: baseline;
+  line-height: 1.45;
+}
+.links a {
+  color: var(--text);
   overflow-wrap: anywhere;
+}
+.links a:hover {
+  color: var(--accent);
+}
+.links .muted {
+  margin: 0;
+}
+.links li > p {
+  grid-column: 1 / -1;
+}
+
+/* Amounts with their name above. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 0;
+}
+.figures dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.figures dd {
+  margin: 2px 0 0;
+  font-size: var(--type-section);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The first press asks, the second one does it. */
+.confirm-submit {
+  display: grid;
+  gap: 8px;
+  max-width: 280px;
+}
+.confirm-submit p {
+  margin: 0;
 }
 
 @media (max-width: 1100px) {

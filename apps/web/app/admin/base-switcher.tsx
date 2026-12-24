@@ -1,44 +1,50 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { t } from "../../lib/i18n";
-import Link from "next/link";
 
 export interface Base {
   id: string;
   name: string;
 }
 
-/** Which knowledge base the page is about, with links to the others. */
+/** Which base the page is about; with one there is nothing to choose. */
 export function BaseSwitcher({
   bases,
   selected,
   path,
+  name = "vaultId",
+  label = t("Base"),
 }: {
   bases: readonly Base[];
   selected: Base;
   path: string;
+  /** What the address calls it. */
+  name?: string;
+  label?: string;
 }) {
-  if (bases.length < 2)
-    return (
-      <span>
-        {t("Base: ")}
-        {selected.name}
-      </span>
-    );
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  if (bases.length < 2) return null;
   return (
-    <nav className="base-switcher" aria-label={t("Base de conocimiento")}>
-      {bases.map((base) => (
-        <Link
-          key={base.id}
-          href={`${path}?vaultId=${base.id}`}
-          aria-current={base.id === selected.id ? "page" : undefined}
-        >
-          {base.name}
-        </Link>
-      ))}
-    </nav>
+    <label className="base-switcher" aria-busy={pending}>
+      <span className="field-name">{label}</span>
+      <select
+        // A page shown again for another base starts from that base.
+        key={selected.id}
+        defaultValue={selected.id}
+        onChange={(event) => {
+          const id = event.currentTarget.value;
+          start(() => router.push(`${path}?${name}=${encodeURIComponent(id)}`));
+        }}
+      >
+        {bases.map((base) => (
+          <option key={base.id} value={base.id}>
+            {base.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
-
-export const NO_BASES = () =>
-  t(
-    "Tu cuenta no puede ver ninguna base de conocimiento. Pide acceso a quien administra el equipo.",
-  );

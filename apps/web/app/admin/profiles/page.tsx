@@ -9,7 +9,8 @@ import {
   Status,
   TechDetails,
 } from "../../components/ui";
-import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { BaseSwitcher } from "../base-switcher";
+import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 import { COMPATIBILITY, PROFILE_STATUS } from "./labels";
@@ -112,14 +113,12 @@ export default async function ProfilesPage({
       <PageHeader
         title={t("Perfiles")}
         help={DESCRIPTION()}
-        state={
-          <>
-            <BaseSwitcher
-              bases={vaultResponse.vaults}
-              selected={selected}
-              path="/admin/profiles"
-            />
-          </>
+        actions={
+          <BaseSwitcher
+            bases={vaultResponse.vaults}
+            selected={selected}
+            path="/admin/profiles"
+          />
         }
       />
 

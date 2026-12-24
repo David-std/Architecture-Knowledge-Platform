@@ -110,7 +110,17 @@ export default async function GraphPage({
             </p>
           </Notice>
         ) : (
-          <Empty>{t("Elige una base para ver sus relaciones.")}</Empty>
+          <nav className="topics is-wide" aria-label={t("Bases")}>
+            <ul>
+              {vaults.map((vault) => (
+                <li key={vault.id}>
+                  <Link href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}>
+                    <strong>{vault.name}</strong>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         )
       ) : null}
 

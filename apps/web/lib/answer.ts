@@ -211,7 +211,7 @@ export function changedOptions(
 ): string[] {
   const asOf = asOfFromDate(asked.asOfDate);
   return [
-    ...(asked.mode === "OVERVIEW" ? [t("como panorama general (beta)")] : []),
+    ...(asked.mode === "OVERVIEW" ? [t("como panorama general")] : []),
     ...(asked.language === "en" ? [t("con la pregunta en inglés")] : []),
     ...(asOf ? [t`según lo aprobado al ${asOfLabel(asOf)}`] : []),
     ...(asked.reviewedOnly ? [] : [t("incluyendo documentos sin revisar")]),

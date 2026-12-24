@@ -379,7 +379,11 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     freshness !== "ALL";
 
   return (
-    <div className={graph.edges.length ? "graph" : "graph is-plain"}>
+    <div
+      className={
+        graph.edges.length ? "columns graph" : "columns graph is-plain"
+      }
+    >
       <div className="graph-main">
         {selected ? (
           <p className="graph-from">
@@ -595,7 +599,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               "Busca un documento o un elemento de código y verás con qué está relacionado.",
             )}
           >
-            <div className="section-body">
+            <div>
               <label className="graph-search">
                 {t("Buscar por título, código o ruta")}
                 <input
@@ -701,7 +705,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
           </Section>
         )}
       </div>
-      <aside className="graph-side side-panel" aria-label={t("Controles")}>
+      <aside className="graph-side aside" aria-label={t("Controles")}>
         {graph.edges.length ? (
           <fieldset>
             <legend>{t("Camino hasta otro elemento")}</legend>
@@ -849,7 +853,7 @@ function SelectedElement({ node }: { node: GraphNode }) {
   );
   const file = textOf(payload.path) ?? node.path ?? null;
   return (
-    <div className="section-body">
+    <div>
       <p className="result-state">
         {node.nodeSource === "KNOWLEDGE" ? (
           <Authority

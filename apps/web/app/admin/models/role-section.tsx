@@ -25,8 +25,11 @@ export function RoleSection({
   hostedAllowed,
   installed,
   returnTo,
+  byAssistant = false,
 }: {
   returnTo?: string;
+  /** The space's work is done by assistants, which already ask in both languages. */
+  byAssistant?: boolean;
   spaceId: string;
   role: ModelRoleView;
   deployment: ModelRolesResponse["deployment"];
@@ -60,7 +63,7 @@ export function RoleSection({
       : undefined;
   const forms = (
     <>
-      <div className="model-options">
+      <div className="boxes model-options">
         {hostedAllowed && ASSISTANT_ROLES.has(role.role) ? (
           <ProviderForm
             title={t("El asistente de cada persona")}
@@ -189,13 +192,11 @@ export function RoleSection({
           <ProviderForm
             title={t("Anthropic (servicio externo)")}
             note={
-              role.role !== "ANSWER_WRITER"
-                ? t(
-                    "El texto completo de cada documento se envía al proveedor. Requiere que el operador defina la variable en el servidor.",
-                  )
-                : t(
-                    "Los pasajes citados se envían al proveedor. Requiere que el operador defina la variable en el servidor.",
-                  )
+              role.role === "QUERY_TRANSLATOR"
+                ? t("La pregunta se envía al proveedor.")
+                : role.role !== "ANSWER_WRITER"
+                  ? t("El texto de cada documento se envía al proveedor.")
+                  : t("Los pasajes citados se envían al proveedor.")
             }
             spaceId={spaceId}
             role={role.role}
@@ -210,18 +211,7 @@ export function RoleSection({
                 placeholder={t("ID del modelo en Anthropic")}
               />
             </Field>
-            <Field
-              label={t("Variable con la clave")}
-              help={t(
-                "El nombre de la variable del servidor que guarda la clave, nunca la clave.",
-              )}
-            >
-              <input
-                name="credentialEnv"
-                pattern="ANTHROPIC_API_KEY|AKP_[A-Z0-9_]+_API_KEY"
-                defaultValue={hosted?.credentialEnv ?? "ANTHROPIC_API_KEY"}
-              />
-            </Field>
+            <KeyField setting={hosted} present={role.credentialPresent} />
             <Field label={t("Esfuerzo")}>
               <select name="effort" defaultValue={hosted?.effort ?? ""}>
                 <option value="">{t("Medio (predeterminado)")}</option>
@@ -231,16 +221,7 @@ export function RoleSection({
               </select>
             </Field>
           </ProviderForm>
-        ) : (
-          <div className="model-option">
-            <h3>{t("Servicio externo")}</h3>
-            <p className="muted">
-              {t(
-                "No disponible: la política de este espacio exige que los textos se procesen en local.",
-              )}
-            </p>
-          </div>
-        )}
+        ) : null}
       </div>
 
       {current ? (
@@ -248,7 +229,7 @@ export function RoleSection({
           <input type="hidden" name="spaceId" value={spaceId} />
           <input type="hidden" name="role" value={role.role} />
           <input type="hidden" name="returnTo" value={returnTo ?? ""} />
-          <button type="submit">{t("Volver al modelo del servidor")}</button>
+          <button type="submit">{t("Quitar este modelo")}</button>
         </form>
       ) : null}
     </>
@@ -263,13 +244,10 @@ export function RoleSection({
     </>
   );
   return (
-    <section
-      className="setting model-role"
-      aria-labelledby={`role-${role.role}`}
-    >
+    <section className="box model-role" aria-labelledby={`role-${role.role}`}>
       <div>
         <div className="with-help">
-          <h2 id={`role-${role.role}`}>{info.label}</h2>
+          <h3 id={`role-${role.role}`}>{info.label}</h3>
           <Help about={info.label}>{info.description}</Help>
         </div>
         {current &&
@@ -280,12 +258,7 @@ export function RoleSection({
             tone="critical"
             title={t("Falta la clave del servicio externo")}
           >
-            <p>
-              {t(
-                "Esta tarea fallará hasta que quien opera el servidor defina la variable ",
-              )}
-              <code>{current.credentialEnv}</code>.
-            </p>
+            <p>{t("Pégala en «Cambiar de modelo».")}</p>
           </Notice>
         ) : null}
         {role.residencyAllowed === false ? (
@@ -308,11 +281,11 @@ export function RoleSection({
                   ? t("El asistente de cada persona")
                   : (current?.model ?? fallback)}
               </strong>
-              <Status tone="ok">
-                {role.source === "SPACE"
-                  ? t("Elegido por este espacio")
-                  : t("Predeterminado del servidor")}
-              </Status>
+            </>
+          ) : role.role === "QUERY_TRANSLATOR" && byAssistant ? (
+            <>
+              {t("En uso: ")}
+              <strong>{t("El asistente de cada persona")}</strong>
             </>
           ) : (
             <>
@@ -325,15 +298,6 @@ export function RoleSection({
             </>
           )}
         </p>
-        {current ? (
-          <p className="muted">
-            {current.providerKind === "OLLAMA_LOCAL"
-              ? t("El texto no sale de este servidor.")
-              : current.providerKind === "ASSISTANT"
-                ? t("El texto lo lee el asistente que haga la tarea.")
-                : t("El texto se envía a un servicio externo.")}
-          </p>
-        ) : null}
         <div className="disclosures">
           {returnTo ? null : (
             <details>
@@ -362,6 +326,35 @@ export function RoleSection({
   );
 }
 
+/** The key of a service: pasted here, kept encrypted and never shown. */
+export function KeyField({
+  setting,
+  present,
+}: {
+  setting: { credentialEnv?: string } | null;
+  present: boolean | null;
+}) {
+  return (
+    <>
+      <input
+        type="hidden"
+        name="credentialEnv"
+        value={setting?.credentialEnv ?? ""}
+      />
+      <Field label={t("Clave de API")} optional={present === true}>
+        <input
+          name="apiKey"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          required={present !== true}
+          placeholder={present ? t("Ya hay una guardada") : undefined}
+        />
+      </Field>
+    </>
+  );
+}
+
 function ProviderForm({
   title,
   note,
@@ -380,7 +373,7 @@ function ProviderForm({
   children: React.ReactNode;
 }) {
   return (
-    <form action={saveModelRole} className="model-option">
+    <form action={saveModelRole} className="box model-option">
       <div className="with-help">
         <h3>{title}</h3>
         <Help about={title}>{note}</Help>

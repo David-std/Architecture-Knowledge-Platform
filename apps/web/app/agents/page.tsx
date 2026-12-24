@@ -1,7 +1,8 @@
 import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { ConfirmSubmit } from "../components/confirm-submit";
-import { Empty, PageHeader, Status } from "../components/ui";
+import { Drawer } from "../components/drawer";
+import { Empty, PageHeader, Section } from "../components/ui";
 import { akpOptional } from "../../lib/api";
 import { dateTimeLabel } from "../../lib/labels";
 import { sentenceList } from "../../lib/work-labels";
@@ -69,33 +70,12 @@ export default async function MyAgentsPage() {
   }
   const active = owned.agents.filter((agent) => agent.state === "ACTIVE");
   const revoked = owned.agents.filter((agent) => agent.state !== "ACTIVE");
-  const issue = owned.sessions.length ? (
-    <IssueAgentForm
-      sessions={owned.sessions}
-      allowedActions={owned.allowedActions}
-      defaultActions={owned.defaultActions}
-    />
-  ) : (
-    <p className="side-note">
-      {t(
-        "Un agente trabaja dentro de una sesión y no participas en ninguna. Únete a una o crea una para poder emitirlo.",
-      )}
-    </p>
-  );
-  const limits = (
-    <ul className="agent-limits">
-      <li>{t("Nunca puede hacer más que tú.")}</li>
-      <li>{t("Todo lo que hace queda registrado a su nombre y al tuyo.")}</li>
-      <li>{t("Si pierdes el acceso, deja de funcionar.")}</li>
-      <li>{t("Puedes revocarlo cuando quieras; no se puede deshacer.")}</li>
-    </ul>
-  );
   const revokedList = revoked.length ? (
-    <section className="session-part" aria-labelledby="agents-revoked">
-      <h2 id="agents-revoked">
+    <details className="tech">
+      <summary>
         {t("Agentes revocados (")}
         {revoked.length})
-      </h2>
+      </summary>
       <table className="stack-table">
         <thead>
           <tr>
@@ -121,7 +101,7 @@ export default async function MyAgentsPage() {
           ))}
         </tbody>
       </table>
-    </section>
+    </details>
   ) : null;
   const records = owned.agents.length ? (
     <Records>
@@ -136,78 +116,62 @@ export default async function MyAgentsPage() {
     </Records>
   ) : null;
 
-  if (!active.length)
-    return (
-      <main>
-        <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
-        {connections}
-        <div className="home">
-          <div>
-            <section className="lead" aria-labelledby="emitir">
-              <p className="lead-kind">{t("No tienes agentes activos")}</p>
-              <h2 id="emitir">{t("Agente para una sesión concreta")}</h2>
-              {issue}
-            </section>
-            {revokedList}
-          </div>
-          <aside className="home-side" aria-label={t("Límites de un agente")}>
-            <section aria-labelledby="agent-rules">
-              <h2 id="agent-rules">{t("Lo que debes saber")}</h2>
-              {limits}
-            </section>
-          </aside>
-        </div>
-        {records}
-      </main>
-    );
-
   return (
     <main>
       <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
       {connections}
-      <div className="home agents">
-        <div>
-          <section aria-labelledby="agents-active">
-            <h2 id="agents-active">
-              {t("Agentes activos (")}
-              {active.length})
-            </h2>
-            <table className="stack-table">
-              <thead>
-                <tr>
-                  <th>{t("Agente")}</th>
-                  <th>{t("Qué puede hacer")}</th>
-                  <th className="is-end">{t("Funciona hasta")}</th>
-                  <th>
-                    <span className="visually-hidden">{t("Acción")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {active.map((agent) => {
-                  const expired = agentExpired(agent, Date.now());
-                  return (
-                    <tr key={agent.id}>
-                      <td data-label={t("Agente")}>
-                        <strong>{agent.displayName}</strong>
-                        <span className="cell-note">
-                          {sessionLink(agent)}
-                          <br />
-                          {agent.vaultName}
-                        </span>
-                      </td>
-                      <td data-label={t("Qué puede hacer")}>
-                        {abilities(agent)}
-                      </td>
-                      <td className="is-end" data-label={t("Funciona hasta")}>
-                        {agent.expiresAt
-                          ? dateTimeLabel(agent.expiresAt)
-                          : t("Sin fecha registrada")}
-                        <Status tone={expired ? "quiet" : "ok"}>
-                          {expired ? t("Caducado") : t("Activo")}
-                        </Status>
-                      </td>
-                      <td className="is-end">
+      <Section
+        id="agents-active"
+        title={t("Agentes de una sesión")}
+        help={t(
+          "Para un programa que solo trabaja en una sesión: recibe un token que se muestra una vez.",
+        )}
+        action={
+          owned.sessions.length ? (
+            <Drawer label={t("Emitir un agente")} icon="add" className="button">
+              <IssueAgentForm
+                sessions={owned.sessions}
+                allowedActions={owned.allowedActions}
+                defaultActions={owned.defaultActions}
+              />
+            </Drawer>
+          ) : null
+        }
+      >
+        {active.length ? (
+          <table className="data">
+            <thead>
+              <tr>
+                <th>{t("Agente")}</th>
+                <th>{t("Qué puede hacer")}</th>
+                <th>{t("Funciona hasta")}</th>
+                <th>
+                  <span className="visually-hidden">{t("Acción")}</span>
+                </th>
+              </tr>
+            </thead>
+            {active.map((agent) => {
+              const expired = agentExpired(agent, Date.now());
+              return (
+                <tbody key={agent.id} className="item">
+                  <tr>
+                    <td className="item-name">
+                      <strong>{agent.displayName}</strong>
+                      <small>
+                        {sessionLink(agent)}, {agent.vaultName}
+                      </small>
+                    </td>
+                    <td data-label={t("Qué puede hacer")}>
+                      {abilities(agent)}
+                    </td>
+                    <td data-label={t("Funciona hasta")}>
+                      {agent.expiresAt
+                        ? dateTimeLabel(agent.expiresAt)
+                        : t("Sin fecha registrada")}
+                      <small>{expired ? t("Caducado") : t("Activo")}</small>
+                    </td>
+                    <td className="item-end">
+                      <div>
                         <form action={revokeOwnAgent}>
                           <input
                             type="hidden"
@@ -220,26 +184,22 @@ export default async function MyAgentsPage() {
                             confirmLabel={t("Sí, revocar")}
                           />
                         </form>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
-          {revokedList}
-        </div>
-        <aside className="home-side" aria-label={t("Emitir un agente")}>
-          <section aria-labelledby="emitir">
-            <h2 id="emitir">{t("Agente para una sesión concreta")}</h2>
-            {issue}
-          </section>
-          <section aria-labelledby="agent-rules">
-            <h2 id="agent-rules">{t("Lo que debes saber")}</h2>
-            {limits}
-          </section>
-        </aside>
-      </div>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              );
+            })}
+          </table>
+        ) : (
+          <Empty>
+            {owned.sessions.length
+              ? t("No tienes ninguno activo.")
+              : t("Hace falta participar en una sesión de trabajo.")}
+          </Empty>
+        )}
+        {revokedList}
+      </Section>
       {records}
     </main>
   );

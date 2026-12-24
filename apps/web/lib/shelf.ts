@@ -10,7 +10,7 @@ const LIT = ["#a83a16", "#231f1b", "#c9882f", "#fbf3e4", "#6a3b22", "#d9b98f"];
 const DIM = ["#ddd0be", "#cfc2b0", "#e2d6c5", "#ece4d8", "#d5c7b4", "#e6dccd"];
 
 /** A fixed sequence that looks unplanned; the same on server and browser. */
-function sequence(seed: number) {
+export function sequence(seed: number) {
   let state = seed;
   return (below: number) => {
     state = (state * 16_807) % 2_147_483_647;

@@ -311,9 +311,9 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = localized(() => ({
   fast: {
     label: t("Rápido"),
     summary: t(
-      "Menos trabajo por pregunta: solo busca variantes de la pregunta si la original no encuentra nada, el Lector lee dos pasajes y no se reintenta la respuesta. Puede perder respuestas escritas en otro idioma.",
+      "Menos trabajo por pregunta: solo busca en el otro idioma si la original no encuentra nada, y no reintenta la respuesta.",
     ),
-    cost: t("El menor de los tres."),
+    cost: t("El menor."),
     values: {
       ...BALANCED,
       queryTransform: "ON_WEAK_RETRIEVAL",

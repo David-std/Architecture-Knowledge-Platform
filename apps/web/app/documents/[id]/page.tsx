@@ -8,7 +8,8 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { isReviewed, trustLabel } from "../../../lib/answer";
-import { akpPage } from "../../../lib/api";
+import { akp, akpPage } from "../../../lib/api";
+import { may, type SignedIn } from "../../../lib/permissions";
 import {
   dateText,
   documentTypeLabel,
@@ -17,6 +18,7 @@ import {
 } from "../../../lib/knowledge-words";
 import { dateTimeLabel } from "../../../lib/labels";
 import { readDocument } from "../../../lib/proposal-text";
+import { confirmDocument } from "./actions";
 import { DocumentText } from "./document-text";
 
 interface DocumentRelation {
@@ -31,6 +33,7 @@ interface DocumentRelation {
 interface KnowledgeDocument {
   id: string;
   vault_id?: string;
+  space_id?: string;
   title: string;
   type: string;
   trust_tier: string;
@@ -50,9 +53,10 @@ export default async function DocumentPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const document = await akpPage<KnowledgeDocument>(
-    `/v1/documents/${encodeURIComponent(id)}`,
-  );
+  const [document, me] = await Promise.all([
+    akpPage<KnowledgeDocument>(`/v1/documents/${encodeURIComponent(id)}`),
+    akp<SignedIn>("/v1/operator/me"),
+  ]);
   const content = readDocument(document.body ?? "");
   const validity = document.lifecycle
     ? validityState(document.lifecycle, document.refresh_status)
@@ -82,72 +86,86 @@ export default async function DocumentPage({
             ) : null}
           </>
         }
+        actions={
+          may(me, "knowledge:review", document.space_id) ? (
+            <form action={confirmDocument}>
+              <input type="hidden" name="documentId" value={document.id} />
+              <button type="submit">{t("Confirmar que sigue vigente")}</button>
+            </form>
+          ) : null
+        }
       />
-      <div className="reading">
+      <div className="columns">
         <DocumentText document={content} title={document.title} />
         <aside
-          className="side-panel"
+          className="aside"
           aria-label={t("Relaciones y datos del documento")}
         >
-          <h2>{t("Relaciones")}</h2>
-          {relations.length ? (
-            <ul className="reading-links">
-              {relations.map((relation) => (
-                <li
-                  key={`${relation.direction}-${relation.relation_type}-${relation.id}`}
-                >
-                  {relation.direction === "outgoing"
-                    ? `${relationLabel(relation.relation_type)} `
-                    : null}
-                  <Link href={`/documents/${encodeURIComponent(relation.id)}`}>
-                    {relation.title}
-                  </Link>
-                  {relation.direction === "incoming"
-                    ? t` ${relationLabel(relation.relation_type)} este documento`
-                    : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              {t("Ningún documento está enlazado con este.")}
-            </p>
-          )}
-          {document.vault_id ? (
-            <p>
-              <Link
-                href={`/graph?vaultId=${encodeURIComponent(document.vault_id)}`}
-              >
-                {t("Explorar las relaciones de la base")}
-              </Link>
-            </p>
-          ) : null}
-          <h2>{t("Dónde está")}</h2>
-          <p className="muted">
-            <code>{document.path}</code>
-          </p>
-          <TechDetails
-            items={[
-              [t("Identificador"), document.id],
-              [t("Código del documento"), document.external_id],
-              [t("Versión"), document.current_revision],
-              [t("Tipo"), document.type],
-              [t("Confianza"), document.trust_tier],
-            ]}
-          >
-            <RawData
-              name={t("Texto guardado")}
-              file="documento.md"
-              value={document.body}
-            />
+          <section aria-labelledby="document-relations">
+            <h2 id="document-relations">{t("Relaciones")}</h2>
             {relations.length ? (
-              <RawData
-                name={t("Relaciones")}
-                file="relaciones.json"
-                value={JSON.stringify(relations, null, 2)}
-              />
+              <ul className="reading-links">
+                {relations.map((relation) => (
+                  <li
+                    key={`${relation.direction}-${relation.relation_type}-${relation.id}`}
+                  >
+                    {relation.direction === "outgoing"
+                      ? `${relationLabel(relation.relation_type)} `
+                      : null}
+                    <Link
+                      href={`/documents/${encodeURIComponent(relation.id)}`}
+                    >
+                      {relation.title}
+                    </Link>
+                    {relation.direction === "incoming"
+                      ? t` ${relationLabel(relation.relation_type)} este documento`
+                      : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                {t("Ningún documento está enlazado con este.")}
+              </p>
+            )}
+            {document.vault_id ? (
+              <p>
+                <Link
+                  href={`/graph?vaultId=${encodeURIComponent(document.vault_id)}`}
+                >
+                  {t("Explorar las relaciones de la base")}
+                </Link>
+              </p>
             ) : null}
-          </TechDetails>
+          </section>
+          <section aria-labelledby="document-place">
+            <h2 id="document-place">{t("Dónde está")}</h2>
+            <p className="muted">
+              <code>{document.path}</code>
+            </p>
+            <TechDetails
+              items={[
+                [t("Identificador"), document.id],
+                [t("Código del documento"), document.external_id],
+                [t("Versión"), document.current_revision],
+                [t("Tipo"), document.type],
+                [t("Confianza"), document.trust_tier],
+              ]}
+            >
+              <RawData
+                name={t("Texto guardado")}
+                file="documento.md"
+                value={document.body}
+              />
+              {relations.length ? (
+                <RawData
+                  name={t("Relaciones")}
+                  file="relaciones.json"
+                  value={JSON.stringify(relations, null, 2)}
+                />
+              ) : null}
+            </TechDetails>
+          </section>
         </aside>
       </div>
     </main>

@@ -1,12 +1,11 @@
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
-import { Field } from "../../components/field";
+import { Drawer } from "../../components/drawer";
 import Link from "next/link";
 import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import {
   ACTION_INFO,
   DECISION_LABELS,
-  FIXED_RULE_INFO,
   GROUP_LABELS,
   policyResult,
   providersLabel,
@@ -18,10 +17,14 @@ import {
   Empty,
   Notice,
   PageHeader,
+  Row,
+  Rows,
   Section,
   TechDetails,
 } from "../../components/ui";
-import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { BaseSwitcher } from "../base-switcher";
+import { NO_BASES } from "../no-bases";
+import { ExceptionForm } from "./exception-form";
 import { resetTeamPolicy, saveAgentLifetime, saveTeamPolicy } from "./actions";
 
 type Vault = { id: string; space_id: string; vault_key: string; name: string };
@@ -78,21 +81,21 @@ export default async function TeamPoliciesPage({
       <PageHeader
         title={t("Políticas del equipo")}
         help={DESCRIPTION()}
+        actions={
+          <BaseSwitcher
+            bases={vaults}
+            selected={selected}
+            path="/admin/team-policies"
+          />
+        }
         state={
-          <>
-            <BaseSwitcher
-              bases={vaults}
-              selected={selected}
-              path="/admin/team-policies"
-            />
-            {view ? (
-              <span>
-                {changed
-                  ? t`${changed} ${changed === 1 ? t("política cambiada") : t("políticas cambiadas")} respecto al valor por defecto`
-                  : t("Todas con su valor por defecto")}
-              </span>
-            ) : null}
-          </>
+          view ? (
+            <span>
+              {changed
+                ? t`${changed} ${changed === 1 ? t("política cambiada") : t("políticas cambiadas")} respecto al valor por defecto`
+                : t("Todas con su valor por defecto")}
+            </span>
+          ) : null
         }
       />
       {result ? (
@@ -111,24 +114,94 @@ export default async function TeamPoliciesPage({
         </>
       ) : (
         <>
-          {GROUPS.map((group) => (
+          <div className="policies">
+            <div className="policy-head" aria-hidden="true">
+              <span />
+              {DECISIONS.map((decision) => (
+                <span key={decision}>{DECISION_LABELS[decision]}</span>
+              ))}
+              <span />
+            </div>
+            {GROUPS.map((group) => (
+              <section key={group} aria-labelledby={`group-${group}`}>
+                <h2 id={`group-${group}`}>{GROUP_LABELS[group]}</h2>
+                {view.actions
+                  .filter((action) => action.group === group)
+                  .map((action) => (
+                    <PolicyRow
+                      key={`${action.action}:${action.effectiveDecision}`}
+                      action={action}
+                      spaceId={view.spaceId}
+                      vaultId={selected.id}
+                    />
+                  ))}
+              </section>
+            ))}
+          </div>
+
+          {view.agents.length || view.agentRules.length ? (
             <Section
-              key={group}
-              id={`group-${group}`}
-              title={GROUP_LABELS[group]}
+              id="agent-rules"
+              title={t("Excepciones para un agente")}
+              help={t("Valen por encima de lo que dice la tabla.")}
+              action={
+                view.agents.length ? (
+                  <Drawer
+                    label={t("Nueva excepción")}
+                    icon="add"
+                    className="button"
+                  >
+                    <ExceptionForm
+                      spaceId={view.spaceId}
+                      vaultId={selected.id}
+                      agents={view.agents}
+                      actions={view.actions
+                        .filter(({ perAgent }) => perAgent)
+                        .map(({ action, scope, decisions }) => ({
+                          action,
+                          scope,
+                          decisions,
+                          label: ACTION_INFO[action]?.label ?? action,
+                        }))}
+                    />
+                  </Drawer>
+                ) : null
+              }
             >
-              {view.actions
-                .filter((action) => action.group === group)
-                .map((action) => (
-                  <ActionCard
-                    key={action.action}
-                    action={action}
-                    view={view}
-                    vaultId={selected.id}
-                  />
-                ))}
+              {view.agentRules.length ? (
+                <Rows>
+                  {view.agentRules.map((rule) => (
+                    <Row
+                      key={`${rule.agentPrincipalId}:${rule.action}`}
+                      title={
+                        view.agents.find(
+                          ({ id }) => id === rule.agentPrincipalId,
+                        )?.displayName ??
+                        t`Agente ${rule.agentPrincipalId.slice(0, 8)}, ya revocado`
+                      }
+                      meta={[ACTION_INFO[rule.action]?.label ?? rule.action]}
+                      status={DECISION_LABELS[rule.decision]}
+                      action={
+                        <form action={resetTeamPolicy}>
+                          <Scope
+                            action={view.actions.find(
+                              ({ action }) => action === rule.action,
+                            )!}
+                            spaceId={view.spaceId}
+                            vaultId={selected.id}
+                            agentPrincipalId={rule.agentPrincipalId}
+                          />
+                          <button type="submit">{t("Quitar la regla")}</button>
+                        </form>
+                      }
+                    />
+                  ))}
+                </Rows>
+              ) : (
+                <p className="muted">{t("Ninguna.")}</p>
+              )}
             </Section>
-          ))}
+          ) : null}
           <Section
             id="agent-lifetime"
             title={t("Cuánto dura un agente sin usarse")}
@@ -155,207 +228,113 @@ export default async function TeamPoliciesPage({
               <button type="submit">{t("Guardar")}</button>
             </form>
           </Section>
-          <Section
-            id="fixed-rules"
-            title={t("Reglas fijas")}
-            help={t("Ninguna política las cambia.")}
-          >
-            <dl className="facts">
-              {view.fixedRules.map((rule) => (
-                <div key={rule.code} style={{ display: "contents" }}>
-                  <dt>{FIXED_RULE_INFO[rule.code]?.label ?? rule.code}</dt>
-                  <dd>
-                    {FIXED_RULE_INFO[rule.code]?.description ??
-                      rule.description}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
         </>
       )}
     </main>
   );
 }
 
-function ActionCard({
-  action,
-  view,
-  vaultId,
-}: {
-  action: GovernedActionView;
-  view: TeamPoliciesView;
-  vaultId: string;
-}) {
-  const info = ACTION_INFO[action.action];
-  const agentRules = view.agentRules.filter(
-    (rule) => rule.action === action.action,
-  );
-  const agentName = (id: string) =>
-    view.agents.find((agent) => agent.id === id)?.displayName ??
-    t`Agente ${id.slice(0, 8)}, ya revocado`;
-  const providers = providersLabel(action.providers);
-  const warning = info?.risk.startsWith("ADVERTENCIA");
-  return (
-    <article className="card setting policy">
-      <div>
-        <div className="with-help">
-          <h3>{info?.label ?? action.action}</h3>
-          <Help about={info?.label ?? action.action}>
-            {info?.description}
-            {providers ? t` Vale para ${providers}.` : ""}
-          </Help>
-        </div>
-        {info?.risk && warning ? (
-          <Notice tone="attention">
-            <p>{info.risk}</p>
-          </Notice>
-        ) : info?.risk ? (
-          <p className="policy-risk">
-            {t("Si la relajas, ")}
-            {info.risk}
-          </p>
-        ) : null}
-        {info?.denyWarning ? (
-          <Notice tone="attention">
-            <p>
-              <strong>{t("Antes de denegarla:")}</strong> {info.denyWarning}
-            </p>
-          </Notice>
-        ) : null}
-      </div>
-      <div className="policy-control">
-        <p className="policy-state">
-          {t("Ajuste actual:")}{" "}
-          <strong>{DECISION_LABELS[action.effectiveDecision]}</strong>
-          {action.currentDecision
-            ? t`. Por defecto sería ${DECISION_LABELS[action.defaultDecision].toLowerCase()}.`
-            : t(" (por defecto)")}
-        </p>
-        <PolicyForm
-          action={action}
-          spaceId={view.spaceId}
-          vaultId={vaultId}
-          current={action.effectiveDecision}
-          stored={action.currentDecision !== null}
-        />
-        {action.perAgent ? (
-          <details open={agentRules.length > 0}>
-            <summary>
-              {agentRules.length
-                ? t`Reglas de agentes concretos (${agentRules.length})`
-                : t("Otra regla para un agente")}
-            </summary>
-            {agentRules.map((rule) => (
-              <div key={rule.agentPrincipalId} className="policy-agent">
-                <p>
-                  {agentName(rule.agentPrincipalId)}:{" "}
-                  <strong>{DECISION_LABELS[rule.decision]}</strong>
-                </p>
-                <PolicyForm
-                  action={action}
-                  spaceId={view.spaceId}
-                  vaultId={vaultId}
-                  agentPrincipalId={rule.agentPrincipalId}
-                  current={rule.decision}
-                  stored
-                />
-              </div>
-            ))}
-            {view.agents.length ? (
-              <PolicyForm
-                action={action}
-                spaceId={view.spaceId}
-                vaultId={vaultId}
-                agents={view.agents.filter(
-                  (agent) =>
-                    !agentRules.some(
-                      (rule) => rule.agentPrincipalId === agent.id,
-                    ),
-                )}
-                current={action.effectiveDecision}
-                stored={false}
-              />
-            ) : (
-              <p className="muted">
-                {t("Esta base no tiene agentes activos.")}
-              </p>
-            )}
-          </details>
-        ) : null}
-      </div>
-    </article>
-  );
-}
+const DECISIONS: readonly Decision[] = ["ALLOW", "REQUIRE_APPROVAL", "DENY"];
 
-function PolicyForm({
+/** Which rule a form is about. */
+function Scope({
   action,
   spaceId,
   vaultId,
-  agentPrincipalId,
-  agents,
-  current,
-  stored,
+  agentPrincipalId = "",
 }: {
   action: GovernedActionView;
   spaceId: string;
   vaultId: string;
   agentPrincipalId?: string;
-  agents?: TeamPoliciesView["agents"];
-  current: Decision;
-  stored: boolean;
 }) {
-  if (agents && !agents.length) return null;
   return (
-    <form action={saveTeamPolicy} className="form-line">
+    <>
       <input type="hidden" name="spaceId" value={spaceId} />
       <input type="hidden" name="vaultId" value={vaultId} />
       <input type="hidden" name="scope" value={action.scope} />
       <input type="hidden" name="action" value={action.action} />
-      {agents ? (
-        <Field label={t("Agente")}>
-          <select name="agentPrincipalId" required defaultValue="">
-            <option value="" disabled>
-              {t("Elige un agente")}
-            </option>
-            {agents.map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.displayName}
-              </option>
-            ))}
-          </select>
-        </Field>
-      ) : (
-        <input
-          type="hidden"
-          name="agentPrincipalId"
-          value={agentPrincipalId ?? ""}
-        />
+      <input type="hidden" name="agentPrincipalId" value={agentPrincipalId} />
+    </>
+  );
+}
+
+/** One action across the table: allowed, asked for, or not at all. */
+function PolicyRow({
+  action,
+  spaceId,
+  vaultId,
+}: {
+  action: GovernedActionView;
+  spaceId: string;
+  vaultId: string;
+}) {
+  const info = ACTION_INFO[action.action];
+  const providers = providersLabel(action.providers);
+  const label = info?.label ?? action.action;
+  return (
+    <form
+      action={saveTeamPolicy}
+      className="policy"
+      role="group"
+      aria-label={label}
+    >
+      <Scope action={action} spaceId={spaceId} vaultId={vaultId} />
+      <div>
+        <div className="with-help">
+          <h3>{label}</h3>
+          <Help about={label}>
+            {info?.description}
+            {providers ? t` Vale para ${providers}.` : ""}
+          </Help>
+        </div>
+        {action.currentDecision ? (
+          <p className="muted">
+            {t`Cambiada; por defecto, ${DECISION_LABELS[action.defaultDecision].toLowerCase()}`}
+          </p>
+        ) : null}
+        {/* What it means, at the moment another answer is chosen. */}
+        {info?.risk || info?.denyWarning ? (
+          <p className="policy-risk" role="status">
+            <strong>
+              {info.risk ? t("Si la relajas:") : t("Antes de denegarla:")}
+            </strong>{" "}
+            {info.risk || info.denyWarning}
+          </p>
+        ) : null}
+        {action.action === "PERSON_TOKEN_GOVERNANCE" ? (
+          <label className="policy-risk-ack">
+            <input type="checkbox" name="acknowledgeRisk" value="yes" />
+            {t("Entiendo el riesgo de permitirlo")}
+          </label>
+        ) : null}
+      </div>
+      {DECISIONS.map((decision) =>
+        action.decisions.includes(decision) ? (
+          <label key={decision}>
+            <input
+              type="radio"
+              name="decision"
+              value={decision}
+              defaultChecked={decision === action.effectiveDecision}
+              data-now={decision === action.effectiveDecision || undefined}
+            />
+            <span>{DECISION_LABELS[decision]}</span>
+          </label>
+        ) : (
+          <span key={decision} className="policy-none" />
+        ),
       )}
-      <label>
-        <span className="visually-hidden">{t("Decisión")}</span>
-        <select name="decision" defaultValue={current}>
-          {action.decisions.map((decision) => (
-            <option key={decision} value={decision}>
-              {DECISION_LABELS[decision]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {action.action === "PERSON_TOKEN_GOVERNANCE" ? (
-        <label className="policy-risk-ack">
-          <input type="checkbox" name="acknowledgeRisk" value="yes" />
-          {t(" Entiendo el riesgo de permitirlo")}
-        </label>
-      ) : null}
-      <button type="submit">{t("Guardar")}</button>
-      {stored ? (
-        <button type="submit" formAction={resetTeamPolicy}>
-          {agentPrincipalId
-            ? t("Quitar la regla")
-            : t("Volver al valor por defecto")}
+      <div className="policy-end">
+        <button type="submit" className="button-primary policy-save">
+          {t("Guardar")}
         </button>
-      ) : null}
+        {action.currentDecision ? (
+          <button type="submit" formAction={resetTeamPolicy}>
+            {t("Volver al valor por defecto")}
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }

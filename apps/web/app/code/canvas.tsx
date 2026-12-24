@@ -1,0 +1,513 @@
+"use client";
+import { t } from "../../lib/i18n";
+
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import {
+  layOut,
+  pathOf,
+  type LayoutLink,
+  type PlacedBox,
+} from "../../lib/code-map-layout";
+import { Help } from "../components/help";
+import { Icon } from "../components/icons";
+
+export type LineKind = "use" | "extends" | "implements";
+export interface CanvasItem {
+  id: string;
+  width: number;
+  height: number;
+  outside?: boolean;
+  /** Said by a screen reader and shown on hover: the whole name. */
+  label: string;
+  className: string;
+  content: ReactNode;
+}
+export interface CanvasLink extends LayoutLink {
+  kind?: LineKind;
+}
+
+const LEAST = 0.2;
+const MOST = 2.4;
+/** Below this the names cannot be read, so a big place starts at its top. */
+const READABLE = 0.82;
+/** Seeing it whole is worth names a little smaller, down to here. */
+const WHOLE = 0.7;
+/** With more lines than this, those that leave the place wait to be asked. */
+const DENSE = 90;
+const PADDING = 20;
+/** What is chosen does not stop under the buttons at the bottom. */
+const CONTROLS = 78;
+const clamp = (value: number, least: number, most: number) =>
+  Math.max(least, Math.min(most, value));
+
+interface Seen {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/**
+ * A drawing to move around in: boxes that can be chosen and the lines between
+ * them. Pointing at a box, or choosing it, lights what it touches.
+ */
+export function Canvas({
+  name,
+  items,
+  links,
+  selected,
+  help,
+  onSelect,
+  onEnter,
+}: {
+  name: string;
+  items: readonly CanvasItem[];
+  links: readonly CanvasLink[];
+  selected: string | null;
+  help: ReactNode;
+  onSelect: (id: string | null) => void;
+  onEnter?: ((id: string) => void) | undefined;
+}) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  const [seen, setSeen] = useState<Seen>({ x: 0, y: 0, scale: 1 });
+  const [moving, setMoving] = useState(false);
+  const [every, setEvery] = useState(false);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const drag = useRef<{
+    x: number;
+    y: number;
+    from: Seen;
+    far: boolean;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const element = frame.current!;
+    const measure = () =>
+      setSize({ width: element.clientWidth, height: element.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // In steps, so that a scrollbar or a panel does not draw it all again.
+  const wide = size
+    ? Math.max(320, Math.floor((size.width - PADDING) / 60) * 60)
+    : 0;
+  const high = size
+    ? Math.max(320, Math.floor((size.height - PADDING) / 60) * 60)
+    : 0;
+  const layout = useMemo(() => {
+    if (!wide) return null;
+    // A parent goes above its children, though it is the child that names it.
+    const upward = new Set(
+      links.filter(({ kind }) => kind && kind !== "use").map((link) => link),
+    );
+    const result = layOut(
+      items,
+      links.map((link) =>
+        upward.has(link) ? { ...link, from: link.to, to: link.from } : link,
+      ),
+      { view: { width: wide, height: high }, least: WHOLE, readable: READABLE },
+    );
+    return {
+      ...result,
+      links: result.links.map((placed) => {
+        const { kind = "use" } = placed as CanvasLink;
+        return kind === "use"
+          ? { ...placed, kind }
+          : {
+              ...placed,
+              kind,
+              from: placed.to,
+              to: placed.from,
+              points: [...placed.points].reverse(),
+            };
+      }),
+      order: [...result.boxes].sort(
+        (left, right) => left.row - right.row || left.x - right.x,
+      ),
+    };
+  }, [items, links, wide, high]);
+
+  const fit = (whole: boolean): Seen => {
+    if (!layout || !size) return { x: 0, y: 0, scale: 1 };
+    const across = (size.width - PADDING * 2) / layout.width;
+    const down = (size.height - PADDING * 2) / layout.height;
+    const all = Math.min(across, down);
+    const scale = clamp(
+      all,
+      whole ? LEAST : all >= WHOLE ? WHOLE : READABLE,
+      1,
+    );
+    const [width, height] = [layout.width * scale, layout.height * scale];
+    return {
+      scale,
+      x: (size.width - width) / 2,
+      y: height > size.height ? PADDING : (size.height - height) / 2,
+    };
+  };
+  const drawn = useRef<typeof layout>(null);
+  useLayoutEffect(() => {
+    if (!layout || !size || drawn.current === layout) return;
+    drawn.current = layout;
+    setMoving(false);
+    setSeen(fit(false));
+  });
+
+  const slide = (next: Seen | ((now: Seen) => Seen)) => {
+    setMoving(true);
+    setSeen(next);
+  };
+  const zoomed = (now: Seen, by: number, x: number, y: number): Seen => {
+    const scale = clamp(now.scale * by, LEAST, MOST);
+    const ratio = scale / now.scale;
+    return { scale, x: x - (x - now.x) * ratio, y: y - (y - now.y) * ratio };
+  };
+  const zoom = (by: number) =>
+    slide((now) => zoomed(now, by, size!.width / 2, size!.height / 2));
+
+  // React listens to the wheel passively, and the page must not scroll too.
+  useEffect(() => {
+    const element = frame.current!;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const at = element.getBoundingClientRect();
+      const lines = event.deltaMode === 1 ? 16 : 1;
+      setMoving(false);
+      setSeen((now) =>
+        zoomed(
+          now,
+          Math.exp(-clamp(event.deltaY * lines, -120, 120) * 0.0016),
+          event.clientX - at.left,
+          event.clientY - at.top,
+        ),
+      );
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, []);
+
+  /** Moves only as much as it takes to see it whole. */
+  const show = (box: PlacedBox) =>
+    slide((now) => {
+      if (!size) return now;
+      const within = (
+        start: number,
+        length: number,
+        offset: number,
+        space: number,
+        end = PADDING,
+      ) => {
+        const from = start * now.scale + offset;
+        const to = from + length * now.scale;
+        if (from < PADDING) return offset + PADDING - from;
+        if (to > space - end) return offset + space - end - to;
+        return offset;
+      };
+      return {
+        ...now,
+        x: within(box.x, box.width, now.x, size.width),
+        y: within(box.y, box.height, now.y, size.height, CONTROLS),
+      };
+    });
+  useEffect(() => {
+    const box = layout?.boxes.find(({ id }) => id === selected);
+    if (box) show(box);
+    // Only when something else is chosen or drawn, not on every movement.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, layout]);
+
+  const active =
+    [pointed, selected].find(
+      (id) => id && items.some((one) => one.id === id),
+    ) ?? null;
+  const uses = new Map<string, number>();
+  const usedBy = new Map<string, number>();
+  for (const link of links) {
+    if (link.from === active) uses.set(link.to, link.uses);
+    if (link.to === active) usedBy.set(link.from, link.uses);
+  }
+  const outside = new Set(
+    items.filter((one) => one.outside).map(({ id }) => id),
+  );
+  const leaves = ({ from, to }: LayoutLink) =>
+    outside.has(from) || outside.has(to);
+  const leaving = links.length > DENSE ? links.filter(leaves).length : 0;
+  const lineState = ({ from, to }: LayoutLink) =>
+    !active
+      ? ""
+      : from === active
+        ? "is-out"
+        : to === active
+          ? "is-in"
+          : "is-dim";
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const steps: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    const step = steps[event.key];
+    if (step) {
+      event.preventDefault();
+      const focused = (event.target as HTMLElement).dataset.id;
+      const box = layout?.boxes.find(({ id }) => id === focused);
+      if (!box) {
+        slide((now) => ({
+          ...now,
+          x: now.x - step[0] * 80,
+          y: now.y - step[1] * 80,
+        }));
+        return;
+      }
+      const next = nearest(box, layout!.boxes, step);
+      if (next)
+        frame.current
+          ?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next.id)}"]`)
+          ?.focus({ preventScroll: true });
+    } else if (event.key === "+") zoom(1.25);
+    else if (event.key === "-") zoom(0.8);
+    else if (event.key === "0") slide(fit(true));
+    else if (event.key === "Escape") onSelect(null);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (!start) return;
+    const [x, y] = [event.clientX - start.x, event.clientY - start.y];
+    if (!start.far) {
+      if (Math.hypot(x, y) < 5) return;
+      start.far = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setMoving(false);
+    }
+    setSeen({ ...start.from, x: start.from.x + x, y: start.from.y + y });
+  }
+
+  return (
+    <div className="code-canvas">
+      <div
+        ref={frame}
+        className="code-frame"
+        role="group"
+        aria-label={name}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onPointerDown={(event) => {
+          if (event.button === 0)
+            drag.current = {
+              x: event.clientX,
+              y: event.clientY,
+              from: seen,
+              far: false,
+            };
+        }}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => {
+          // Kept until the click that follows, which must not choose.
+          window.setTimeout(() => (drag.current = null));
+        }}
+        onPointerCancel={() => (drag.current = null)}
+        onClick={(event) => {
+          if (drag.current?.far) return;
+          if (!(event.target as Element).closest("[data-id]")) onSelect(null);
+        }}
+      >
+        {layout ? (
+          <div
+            className={`code-plane${moving ? " is-moving" : ""}`}
+            style={{
+              width: layout.width,
+              height: layout.height,
+              transform: `translate(${seen.x}px, ${seen.y}px) scale(${seen.scale})`,
+            }}
+          >
+            <svg width={layout.width} height={layout.height} aria-hidden="true">
+              <defs>
+                {(["", "is-out", "is-in"] as const).map((state) => (
+                  <marker
+                    key={state}
+                    id={`code-arrow${state}`}
+                    className={state}
+                    viewBox="0 0 10 10"
+                    refX="9"
+                    refY="5"
+                    markerWidth="9"
+                    markerHeight="9"
+                    markerUnits="userSpaceOnUse"
+                    orient="auto"
+                  >
+                    <path d="M0 1L9.5 5L0 9Z" />
+                  </marker>
+                ))}
+                {(["", "is-out", "is-in"] as const).map((state) => (
+                  <marker
+                    key={state}
+                    id={`code-parent${state}`}
+                    className={`is-parent ${state}`}
+                    viewBox="0 0 16 16"
+                    refX="15"
+                    refY="8"
+                    markerWidth="16"
+                    markerHeight="16"
+                    markerUnits="userSpaceOnUse"
+                    orient="auto"
+                  >
+                    <path d="M1 1.5L15 8L1 14.5Z" />
+                  </marker>
+                ))}
+              </defs>
+              {[...layout.links]
+                .map((link) => ({ link, state: lineState(link) }))
+                .filter(
+                  ({ link, state }) =>
+                    every || !leaving || !leaves(link) || /out|in/u.test(state),
+                )
+                // The lit ones last, over the rest.
+                .sort(
+                  (left, right) =>
+                    Number(/out|in/u.test(left.state)) -
+                    Number(/out|in/u.test(right.state)),
+                )
+                .map(({ link, state }) => (
+                  <path
+                    key={`${link.from}\0${link.to}\0${link.kind}`}
+                    className={`is-${link.kind} ${state}`}
+                    d={pathOf(link.points)}
+                    strokeWidth={
+                      link.kind === "use"
+                        ? clamp(0.9 + Math.log2(link.uses) * 0.3, 1, 3.6)
+                        : 1.5
+                    }
+                    markerEnd={`url(#code-${link.kind === "use" ? "arrow" : "parent"}${state === "is-dim" ? "" : state})`}
+                  />
+                ))}
+            </svg>
+            {layout.order.map((box) => {
+              const item = box as PlacedBox & CanvasItem;
+              const used = uses.get(box.id);
+              const using = usedBy.get(box.id);
+              const state =
+                !active || box.id === active
+                  ? ""
+                  : used !== undefined
+                    ? " is-out"
+                    : using !== undefined
+                      ? " is-in"
+                      : " is-dim";
+              return (
+                <button
+                  key={box.id}
+                  type="button"
+                  data-id={box.id}
+                  title={item.label}
+                  aria-label={item.label}
+                  aria-pressed={box.id === selected}
+                  className={`code-box ${item.className}${state}`}
+                  style={{
+                    left: box.x,
+                    top: box.y,
+                    width: box.width,
+                    height: box.height,
+                  }}
+                  onPointerEnter={() => {
+                    if (!drag.current) setPointed(box.id);
+                  }}
+                  onPointerLeave={() => setPointed(null)}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible"))
+                      show(box);
+                  }}
+                  onClick={(event) => {
+                    if (drag.current?.far) return;
+                    // From the keyboard there is no double click.
+                    if (event.detail === 0 && box.id === selected)
+                      onEnter?.(box.id);
+                    else onSelect(box.id);
+                  }}
+                  onDoubleClick={() => onEnter?.(box.id)}
+                >
+                  {item.content}
+                  {state && !state.includes("dim") ? (
+                    <span className="code-uses" aria-hidden="true">
+                      {used ?? using}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+      {leaving ? (
+        <button
+          type="button"
+          className="code-more"
+          aria-pressed={every}
+          onClick={() => setEvery((shown) => !shown)}
+        >
+          {every
+            ? t("Ocultar las conexiones con el exterior")
+            : t`Ver las ${leaving} conexiones con el exterior`}
+        </button>
+      ) : null}
+      <div className="code-controls">
+        <button
+          type="button"
+          aria-label={t("Acercar el dibujo")}
+          onClick={() => zoom(1.25)}
+        >
+          <Icon name="add" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("Alejar el dibujo")}
+          onClick={() => zoom(0.8)}
+        >
+          <Icon name="less" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("Ver el dibujo entero")}
+          data-tip={t("Ver entero")}
+          onClick={() => slide(fit(true))}
+        >
+          <Icon name="fit" />
+        </button>
+        <Help about={t("cómo se lee el dibujo")}>{help}</Help>
+      </div>
+    </div>
+  );
+}
+
+/** The closest box to that side, better straight ahead than aslant. */
+function nearest(
+  from: PlacedBox,
+  boxes: readonly PlacedBox[],
+  [right, down]: readonly [number, number],
+): PlacedBox | null {
+  let best: { box: PlacedBox; cost: number } | null = null;
+  for (const box of boxes) {
+    const x = box.x + box.width / 2 - from.x - from.width / 2;
+    const y = box.y - from.y;
+    const ahead = x * right + y * down;
+    if (box.id === from.id || ahead <= 1) continue;
+    const cost = ahead + Math.abs(right ? y : x) * (right ? 6 : 2);
+    if (!best || cost < best.cost) best = { box, cost };
+  }
+  return best?.box ?? null;
+}

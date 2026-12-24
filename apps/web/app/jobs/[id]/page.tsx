@@ -9,6 +9,8 @@ import {
   Status,
   TechDetails,
 } from "../../components/ui";
+import { ConfirmSubmit } from "../../components/confirm-submit";
+import { cancelJob, retryJob } from "../actions";
 import { akpPage } from "../../../lib/api";
 import { jobState, waitsForPerson } from "../../../lib/job-state";
 import {
@@ -18,6 +20,7 @@ import {
   jobNextStep,
   jobTitle,
   lastSignal,
+  mayRetry,
   nextRetry,
 } from "../../../lib/job-view";
 import { dateText } from "../../../lib/knowledge-words";
@@ -86,7 +89,6 @@ export default async function JobPage({
   const failure = jobFailure(job.error);
   const signal = lastSignal(job);
   const retry = nextRetry(job);
-  const last = events.at(-1);
   const review = text(job.stage_outputs?.reviewId);
   const source = text(job.stage_outputs?.sourceId);
   const active = Boolean(job.lease_owner) && !isFinished(job);
@@ -108,6 +110,24 @@ export default async function JobPage({
         }
         actions={
           <>
+            {!isFinished(job) && !waitsForPerson(job.state) ? (
+              <form action={cancelJob}>
+                <input type="hidden" name="jobId" value={job.id} />
+                <ConfirmSubmit
+                  label={t("Cancelar")}
+                  question={t("¿Dejar de procesar este documento?")}
+                  confirmLabel={t("Sí, cancelar")}
+                />
+              </form>
+            ) : null}
+            {mayRetry(job.state, cancelled) ? (
+              <form action={retryJob}>
+                <input type="hidden" name="jobId" value={job.id} />
+                <button type="submit" className="button-primary">
+                  {t("Reintentar")}
+                </button>
+              </form>
+            ) : null}
             {source ? (
               <Link
                 className="button"
@@ -150,7 +170,7 @@ export default async function JobPage({
         </Notice>
       ) : null}
 
-      <div className="job">
+      <div className="columns">
         <Section id="job-steps" title={t("Pasos")}>
           {events.length ? (
             <ol className="job-steps">
@@ -179,20 +199,10 @@ export default async function JobPage({
           )}
         </Section>
 
-        <aside className="side-panel" aria-label={t("Situación del trabajo")}>
+        <aside className="aside" aria-label={t("Situación del trabajo")}>
           <dl className="aside-facts">
             <dt>{t("Qué toca ahora")}</dt>
             <dd>{jobNextStep(job.state, cancelled)}</dd>
-            <dt>{t("Lo último que pasó")}</dt>
-            <dd>
-              {last
-                ? `${jobEventLabel(last.event_type, last.state)}${
-                    dateText(last.created_at)
-                      ? t`, el ${dateTimeLabel(last.created_at)}`
-                      : ""
-                  }`
-                : t("No hay pasos registrados.")}
-            </dd>
             {active ? (
               <>
                 <dt>{t("Ahora")}</dt>
@@ -225,13 +235,7 @@ export default async function JobPage({
         </aside>
       </div>
 
-      <Section
-        id="job-technical"
-        title={t("Detalles técnicos")}
-        help={t(
-          "Para quien administra el servidor. Las horas son las que guarda el sistema y no siempre anuncian algo que vaya a ocurrir.",
-        )}
-      >
+      <Section id="job-technical" title={t("Detalles técnicos")}>
         <div className="row-detail">
           <TechDetails
             summary={t("Reserva y reintentos")}
@@ -294,7 +298,7 @@ export default async function JobPage({
 function OutboxNotice({ event }: { event: OutboxEvent }) {
   const deliveries = event.deliveries ?? [];
   return (
-    <article className="section-body">
+    <article className="drawer-group">
       <h3>{event.event_type}</h3>
       <p className="muted">
         {dateText(event.occurred_at)

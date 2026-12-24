@@ -13,6 +13,7 @@ const LABELS: Readonly<Record<string, string>> = localized(() => ({
   PENDING: t("Pendiente"),
   CHANGES_REQUESTED: t("Cambios solicitados"),
   APPROVED: t("Aprobada"),
+  PUBLISHING: t("Publicándose"),
   REJECTED: t("Rechazada"),
   HUMAN: t("Persona"),
   AGENT_PROCESS: t("Agente"),

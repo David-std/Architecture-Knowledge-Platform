@@ -85,7 +85,9 @@ export default async function KnowledgeBasesPage() {
               <th>{t("Base")}</th>
               <th>{t("Búsqueda")}</th>
               <th className="is-number">{t("Documentos")}</th>
-              <th className="is-number">{t("Última importación")}</th>
+              {vaults.some((vault) => vault.last_imported_at) ? (
+                <th className="is-number">{t("Última importación")}</th>
+              ) : null}
               <th>
                 <span className="visually-hidden">{t("Acciones")}</span>
               </th>
@@ -101,7 +103,6 @@ export default async function KnowledgeBasesPage() {
                     <Link className="cell-title" href={baseHref(vault)}>
                       {vault.name}
                     </Link>
-                    <span className="cell-support">{vault.vault_key}</span>
                   </td>
                   <td data-label={t("Búsqueda")}>
                     {state ? (
@@ -113,12 +114,14 @@ export default async function KnowledgeBasesPage() {
                   <td className="is-number" data-label={t("Documentos")}>
                     {lists[position]?.total ?? "—"}
                   </td>
-                  <td
-                    className="is-number"
-                    data-label={t("Última importación")}
-                  >
-                    {imported ? relativeTime(imported) : "—"}
-                  </td>
+                  {vaults.some((each) => each.last_imported_at) ? (
+                    <td
+                      className="is-number"
+                      data-label={t("Última importación")}
+                    >
+                      {imported ? relativeTime(imported) : "—"}
+                    </td>
+                  ) : null}
                   <td className="is-action">
                     <Link
                       className="button"
@@ -165,7 +168,7 @@ function OneBase({
   return (
     <div className="base-only">
       <section className="base-hero" aria-labelledby="base-name">
-        <ArtworkCover className="base-hero-cover" />
+        <ArtworkCover base={vault.id} className="base-hero-cover" />
         <div className="base-hero-text">
           <div>
             <h2 id="base-name">

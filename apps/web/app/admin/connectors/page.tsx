@@ -1,12 +1,20 @@
 import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import Link from "next/link";
-import { akp, akpVaults } from "../../../lib/api";
+import { akpOptional, akpVaults } from "../../../lib/api";
 import { connectorState, retryText } from "../../../lib/connectors";
+import {
+  TOOLS,
+  toolOf,
+  toolState,
+  type Tool,
+  type ToolConnection,
+} from "../../../lib/tools";
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import { Empty, PageHeader, Status, TechDetails } from "../../components/ui";
-import { BaseSwitcher, NO_BASES } from "../base-switcher";
-import { Pick } from "../pick-list";
+import { BaseSwitcher } from "../base-switcher";
+import { NO_BASES } from "../no-bases";
+import { ConnectForm, ConnectionActions, WritingForm } from "./tool-form";
 
 type Vault = {
   id: string;
@@ -58,117 +66,212 @@ type HealthResponse = {
   connectors: Connector[];
 };
 
-const DESCRIPTION = () =>
-  t(
-    "Traen a una base los cambios de otras herramientas. Aquí se ve si están al día y qué hacer cuando algo falla.",
-  );
-
-export default async function ConnectorsPage({
+export default async function ConnectionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vaultId?: string; ver?: string }>;
+  searchParams: Promise<{
+    vaultId?: string;
+    ver?: string;
+    conectar?: string;
+    cuenta?: string;
+    escribir?: string;
+  }>;
 }) {
   const query = await searchParams;
-  const [vaultResponse, health] = await Promise.all([
-    akpVaults<Vault>(),
-    akp<HealthResponse>("/v1/operator/health"),
-  ]);
+  const { vaults } = await akpVaults<Vault>();
   const selected =
-    vaultResponse.vaults.find((vault) => vault.id === query.vaultId) ??
-    vaultResponse.vaults[0];
-
-  if (!selected) {
+    vaults.find((vault) => vault.id === query.vaultId) ?? vaults[0];
+  if (!selected)
     return (
       <main className="admin-page">
-        <PageHeader title={t("Conectores")} help={DESCRIPTION()} />
+        <PageHeader title={t("Conexiones")} />
         <Empty>{NO_BASES()}</Empty>
       </main>
     );
-  }
 
-  const connectors = health.connectors
-    .filter((connector) => connector.vault_id === selected.id)
-    .map((connector) => ({ connector, state: connectorState(connector) }));
-  const late = connectors.filter(({ state }) => state.problems.length).length;
-  const shown =
-    connectors.find(({ connector }) => connector.id === query.ver) ??
-    connectors.find(({ state }) => state.problems.length) ??
-    connectors[0];
+  const [view, health] = await Promise.all([
+    akpOptional<{ available: boolean; connections: ToolConnection[] }>(
+      `/v1/tool-connections?spaceId=${encodeURIComponent(selected.space_id)}&vaultId=${encodeURIComponent(selected.id)}`,
+    ),
+    akpOptional<HealthResponse>("/v1/operator/health"),
+  ]);
   const here = `/admin/connectors?vaultId=${selected.id}`;
+  const connections = view?.connections ?? [];
+  const opened = connections.find(
+    ({ id }) => id === (query.cuenta ?? query.escribir),
+  );
+  const tool = toolOf(opened?.provider ?? query.conectar);
+  const scope = { spaceId: selected.space_id, vaultId: selected.id };
+
+  if (view && tool && (opened || query.conectar))
+    return (
+      <main className="admin-page">
+        <PageHeader
+          title={
+            query.escribir
+              ? t`Escribir en ${tool.name}`
+              : opened
+                ? t`Cambiar la conexión con ${tool.name}`
+                : t`Conectar ${tool.name}`
+          }
+          state={<span>{selected.name}</span>}
+          actions={
+            <Link className="button" href={here}>
+              {t("Volver")}
+            </Link>
+          }
+        />
+        {query.escribir && opened ? (
+          <WritingForm provider={tool.id} id={opened.id} back={here} />
+        ) : (
+          <ConnectForm
+            provider={tool.id}
+            connection={opened ?? null}
+            scope={scope}
+            back={here}
+          />
+        )}
+      </main>
+    );
+
+  // Those that send their own signed changes; the rest are above.
+  const others = (health?.connectors ?? [])
+    .filter(
+      (connector) =>
+        connector.vault_id === selected.id &&
+        connector.connector_mode !== "PROVIDER_PULL",
+    )
+    .map((connector) => ({ connector, state: connectorState(connector) }));
 
   return (
     <main className="admin-page">
       <PageHeader
-        title={t("Conectores")}
-        help={DESCRIPTION()}
-        state={
-          <>
-            <BaseSwitcher
-              bases={vaultResponse.vaults}
-              selected={selected}
-              path="/admin/connectors"
-            />
-            {connectors.length ? (
-              <Status tone={late ? "attention" : "ok"}>
-                {late
-                  ? t`${late} de ${connectors.length} ${late === 1 ? t("necesita") : t("necesitan")} atención`
-                  : t("Nada que resolver")}
-              </Status>
-            ) : null}
-          </>
+        title={t("Conexiones")}
+        help={t(
+          "Traen a una base los tickets de otras herramientas y, si lo permites, escriben en ellos lo que el equipo apruebe.",
+        )}
+        actions={
+          <BaseSwitcher
+            bases={vaults}
+            selected={selected}
+            path="/admin/connectors"
+          />
         }
       />
-
-      {!shown ? (
-        <Empty
-          action={
-            <Link className="button" href="/ingest">
-              {t("Añadir fuentes a mano")}
-            </Link>
-          }
-        >
-          {t(
-            "Esta base no tiene conectores. Los registra quien opera el servidor.",
-          )}
-        </Empty>
-      ) : connectors.length === 1 ? (
-        <ConnectorView {...shown} />
+      {view ? (
+        <ul className="tools">
+          {TOOLS.map((each) => {
+            const own = connections.filter(
+              ({ provider }) => provider === each.id,
+            );
+            return (
+              <li key={each.id} className="tool">
+                <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden>
+                  <path d={each.mark} fill="currentColor" />
+                </svg>
+                <div>
+                  <h2>{each.name}</h2>
+                  {own.length ? null : <p className="muted">{each.brings}</p>}
+                  {own.map((connection) => (
+                    <ConnectedTool
+                      key={connection.id}
+                      connection={connection}
+                      tool={each}
+                      here={here}
+                    />
+                  ))}
+                </div>
+                <Link
+                  className={own.length ? "button" : "button button-primary"}
+                  href={`${here}&conectar=${each.id}`}
+                >
+                  {own.length ? t("Añadir otra cuenta") : t("Conectar")}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
-        <div className={query.ver ? "split is-reading" : "split"}>
-          <div className="split-list">
-            <section aria-labelledby="connectors">
-              <h2 id="connectors">
-                {t("Conectores ")}
-                <span>{connectors.length}</span>
-              </h2>
-              <ul>
-                {connectors.map(({ connector, state }) => (
-                  <Pick
-                    key={connector.id}
-                    href={`${here}&ver=${connector.id}`}
-                    selected={connector.id === shown.connector.id}
-                    title={connector.connector_key}
-                  >
-                    <Status tone={state.tone}>{state.label}</Status>
-                    {connector.last_event_at ? (
-                      <time dateTime={connector.last_event_at}>
-                        {relativeTime(connector.last_event_at)}
-                      </time>
-                    ) : null}
-                  </Pick>
-                ))}
-              </ul>
-            </section>
-          </div>
-          <div className="split-view">
-            <Link className="split-back" href={here}>
-              {t("Volver a la lista")}
-            </Link>
-            <ConnectorView {...shown} />
-          </div>
-        </div>
+        <Empty>
+          {t("Las conexiones las ve y las cambia quien administra la base.")}
+        </Empty>
       )}
+      {others.map((other) => (
+        <ConnectorView key={other.connector.id} {...other} />
+      ))}
     </main>
+  );
+}
+
+/** One account of a tool: whose it is, what it reads and how it is doing. */
+function ConnectedTool({
+  connection,
+  tool,
+  here,
+}: {
+  connection: ToolConnection;
+  tool: Tool;
+  here: string;
+}) {
+  const state = toolState(connection);
+  return (
+    <section
+      className="tool-account"
+      aria-label={connection.account ?? tool.name}
+    >
+      <p className="tool-who">
+        <strong>{connection.account ?? t("Cuenta del servidor")}</strong>
+        <Status tone={state.tone}>{state.label}</Status>
+      </p>
+      {state.problem ? <p>{state.problem}</p> : null}
+      {connection.connected ? (
+        <dl className="tool-facts">
+          <dt>{tool.places}</dt>
+          <dd>
+            {connection.places.length
+              ? connection.places.length > 6 || tool.id === "linear"
+                ? connection.places.length
+                : connection.places.join(", ")
+              : (tool.allPlaces ?? "—")}
+          </dd>
+          <dt>{t("Tickets")}</dt>
+          <dd>{connection.objects}</dd>
+          {connection.lastSuccessAt ? (
+            <>
+              <dt>{t("Última lectura")}</dt>
+              <dd>
+                <time dateTime={connection.lastSuccessAt}>
+                  {relativeTime(connection.lastSuccessAt)}
+                </time>
+              </dd>
+            </>
+          ) : null}
+          <dt>{t("Escritura")}</dt>
+          <dd>
+            {connection.writing?.enabled
+              ? (connection.writing.account ?? t("Permitida"))
+              : t("Solo lee")}
+          </dd>
+        </dl>
+      ) : null}
+      <div className="actions">
+        <Link className="button" href={`${here}&cuenta=${connection.id}`}>
+          {connection.connected
+            ? t("Cambiar cuenta o selección")
+            : t("Volver a conectar")}
+        </Link>
+        {connection.connected ? (
+          <Link className="button" href={`${here}&escribir=${connection.id}`}>
+            {connection.writing
+              ? t("Cambiar cuenta de escritura")
+              : t("Permitir que escriba")}
+          </Link>
+        ) : null}
+        {connection.connected ? (
+          <ConnectionActions connection={connection} name={tool.name} />
+        ) : null}
+      </div>
+    </section>
   );
 }
 

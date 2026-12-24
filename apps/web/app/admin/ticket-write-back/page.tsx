@@ -18,7 +18,8 @@ import {
   Status,
   TechDetails,
 } from "../../components/ui";
-import { BaseSwitcher, NO_BASES } from "../base-switcher";
+import { BaseSwitcher } from "../base-switcher";
+import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 import { decideTicketWrite } from "./actions";
@@ -148,11 +149,7 @@ export default async function TicketWriteBackPage({
         help={DESCRIPTION()}
         state={
           <>
-            <BaseSwitcher
-              bases={vaultResponse.vaults}
-              selected={selected}
-              path="/admin/ticket-write-back"
-            />
+            {" "}
             {unavailable ? null : (
               <Status tone={pending.length ? "attention" : "ok"}>
                 {pending.length
@@ -163,12 +160,19 @@ export default async function TicketWriteBackPage({
           </>
         }
         actions={
-          <Link
-            className="button"
-            href={`/admin/team-policies?vaultId=${selected.id}`}
-          >
-            {t("Qué se permite sin preguntar")}
-          </Link>
+          <>
+            <BaseSwitcher
+              bases={vaultResponse.vaults}
+              selected={selected}
+              path="/admin/ticket-write-back"
+            />
+            <Link
+              className="button"
+              href={`/admin/team-policies?vaultId=${selected.id}`}
+            >
+              {t("Qué se permite sin preguntar")}
+            </Link>
+          </>
         }
       />
       {result ? (
@@ -201,108 +205,80 @@ export default async function TicketWriteBackPage({
               { icon: "ticket", name: t("AKP la escribe") },
             ]}
           />
-          <div className="columns">
-            <div>
-              <Section
-                id="ticket-pending"
-                title={t("Pendientes de aprobación")}
-              >
-                {pending.length ? (
-                  pending.map((intent) => (
-                    <PendingIntent
+          <Section
+            id="ticket-pending"
+            title={t("Pendientes de aprobación")}
+            help={t(
+              "Al aprobar, AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si cambió, lo anota como conflicto.",
+            )}
+          >
+            {pending.length ? (
+              pending.map((intent) => (
+                <PendingIntent
+                  key={intent.id}
+                  intent={intent}
+                  vaultId={selected.id}
+                />
+              ))
+            ) : (
+              <Empty>{t("No hay nada que aprobar.")}</Empty>
+            )}
+          </Section>
+          <Section id="ticket-history" title={t("Historial")}>
+            {history.length ? (
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("Qué y dónde")}</th>
+                    <th>{t("Resultado")}</th>
+                    <th className="is-number">{t("Pedida hace")}</th>
+                    <th>
+                      <span className="visually-hidden">{t("Acciones")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                {history.map((intent) => {
+                  const [label, tone] = ticketStatus(intent.status);
+                  return (
+                    <ItemRow
                       key={intent.id}
-                      intent={intent}
-                      vaultId={selected.id}
-                    />
-                  ))
-                ) : (
-                  <Empty>{t("No hay nada que aprobar.")}</Empty>
-                )}
-              </Section>
-              <Section id="ticket-history" title={t("Historial")}>
-                {history.length ? (
-                  <table className="data">
-                    <thead>
-                      <tr>
-                        <th>{t("Qué y dónde")}</th>
-                        <th>{t("Resultado")}</th>
-                        <th className="is-number">{t("Pedida hace")}</th>
-                        <th>
-                          <span className="visually-hidden">
-                            {t("Acciones")}
-                          </span>
-                        </th>
-                      </tr>
-                    </thead>
-                    {history.map((intent) => {
-                      const [label, tone] = ticketStatus(intent.status);
-                      return (
-                        <ItemRow
-                          key={intent.id}
-                          name={`${intent.provider} ${intent.ticketKey}`}
-                          toggle={t("Detalle")}
-                          columns={4}
-                          cells={
-                            <>
-                              <td className="item-name">
-                                <strong>{actionLabel(intent)}</strong>
-                                <small>
-                                  {ticketProvider(intent.provider)}{" "}
-                                  {intent.ticketKey}
-                                </small>
-                              </td>
-                              <td data-label={t("Resultado")}>
-                                <Status tone={tone}>{label}</Status>
-                                {intent.executionMode === "DRY_RUN" ? (
-                                  <small>{t("Modo de prueba")}</small>
-                                ) : null}
-                              </td>
-                              <td data-label={t("Hace")} className="is-number">
-                                {relativeTime(intent.createdAt)}
-                              </td>
-                            </>
-                          }
-                        >
-                          <p>
-                            {ticketReason(intent.reason)}
-                            {t(". Pedida el")} {dateTimeLabel(intent.createdAt)}
-                            .
-                          </p>
-                          <Facts items={intentFacts(intent)} />
-                        </ItemRow>
-                      );
-                    })}
-                  </table>
-                ) : (
-                  <Empty>
-                    {t("Todavía no se ha escrito en ningún ticket.")}
-                  </Empty>
-                )}
-              </Section>
-            </div>
-            <aside className="page-aside" aria-labelledby="ticket-limits">
-              <h2 id="ticket-limits">{t("Qué pasa al aprobar")}</h2>
-              <p>
-                {t(
-                  "AKP vuelve a leer el ticket y solo escribe si no ha cambiado. Si cambió, lo anota como conflicto y no escribe.",
-                )}
-              </p>
-              <h2>{t("Límites que siempre se cumplen")}</h2>
-              <ul>
-                <li>
-                  {t(
-                    "AKP solo escribe con un conector habilitado y una credencial de escritura propia.",
-                  )}
-                </li>
-                <li>
-                  {t(
-                    "Un pull request solo se fusiona si GitHub confirma las comprobaciones y revisiones.",
-                  )}
-                </li>
-                <li>{t("AKP nunca sube código.")}</li>
-              </ul>
-            </aside>
-          </div>
+                      name={`${intent.provider} ${intent.ticketKey}`}
+                      toggle={t("Detalle")}
+                      columns={4}
+                      cells={
+                        <>
+                          <td className="item-name">
+                            <strong>{actionLabel(intent)}</strong>
+                            <small>
+                              {ticketProvider(intent.provider)}{" "}
+                              {intent.ticketKey}
+                            </small>
+                          </td>
+                          <td data-label={t("Resultado")}>
+                            <Status tone={tone}>{label}</Status>
+                            {intent.executionMode === "DRY_RUN" ? (
+                              <small>{t("Modo de prueba")}</small>
+                            ) : null}
+                          </td>
+                          <td data-label={t("Hace")} className="is-number">
+                            {relativeTime(intent.createdAt)}
+                          </td>
+                        </>
+                      }
+                    >
+                      <p>
+                        {ticketReason(intent.reason)}
+                        {t(". Pedida el")} {dateTimeLabel(intent.createdAt)}.
+                      </p>
+                      <Facts items={intentFacts(intent)} />
+                    </ItemRow>
+                  );
+                })}
+              </table>
+            ) : (
+              <Empty>{t("Todavía no se ha escrito en ningún ticket.")}</Empty>
+            )}
+          </Section>
         </>
       )}
     </main>

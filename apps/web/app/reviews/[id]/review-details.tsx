@@ -1,5 +1,4 @@
 import { localized, t } from "../../../lib/i18n";
-import { issueText } from "../../../lib/validation-issues";
 import { RawData } from "../../components/raw-data";
 import {
   Notice,
@@ -96,14 +95,12 @@ export function ReviewDetails({
   impact,
   validation,
   manifest,
-  issues,
   rule,
 }: {
   review: DetailedReview;
   impact: JsonRecord;
   validation: JsonRecord;
   manifest: NormalizedReviewManifest;
-  issues: JsonRecord[];
   rule: Array<[string, string | null | undefined]>;
 }) {
   const {
@@ -153,41 +150,15 @@ export function ReviewDetails({
 
   return (
     <div className="review-more">
-      {issues.length || warnings.length ? (
-        <Section id="review-issues" title={t("Problemas detectados")}>
-          {warnings.map((warning) => (
-            <Notice key={warning} tone="attention">
-              <p>{warning}</p>
-            </Notice>
-          ))}
-          {issues.length ? (
-            <Rows>
-              {issues.map((issue, index) => (
-                <Row
-                  key={index}
-                  title={issueText(issue)}
-                  status={severity(issue.severity)}
-                  detail={
-                    <TechDetails
-                      items={[
-                        [t("Ruta"), issue.path ? technical(issue.path) : null],
-                        [
-                          t("Código"),
-                          issue.code ? technical(issue.code) : null,
-                        ],
-                        [
-                          t("Aviso original"),
-                          issue.message ? technical(issue.message) : null,
-                        ],
-                      ]}
-                    />
-                  }
-                />
-              ))}
-            </Rows>
-          ) : null}
-        </Section>
-      ) : null}
+      {warnings.map((warning) => (
+        <Notice
+          key={warning}
+          tone="attention"
+          title={t("Aviso de quien la preparó")}
+        >
+          <p>{warning}</p>
+        </Notice>
+      ))}
 
       {contradictions.length ? (
         <Section

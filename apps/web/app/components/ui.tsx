@@ -121,14 +121,17 @@ const TONE_ICON: Record<Tone, IconName> = {
 /** A state in words. The icon differs per tone, so colour is never alone. */
 export function Status({
   tone,
+  icon = TONE_ICON[tone],
   children,
 }: {
   tone: Tone;
+  /** Another mark than the one of its tone, always with its words. */
+  icon?: IconName;
   children: ReactNode;
 }) {
   return (
     <span className={`status is-${tone}`}>
-      <Icon name={TONE_ICON[tone]} size={14} />
+      <Icon name={icon} size={14} />
       {children}
     </span>
   );

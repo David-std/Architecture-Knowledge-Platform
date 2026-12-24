@@ -1,5 +1,4 @@
 import { t } from "../../../lib/i18n";
-import Link from "next/link";
 import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import {
   isSuccessCode,
@@ -8,6 +7,8 @@ import {
   type ModelRolesResponse,
 } from "../../../lib/settings";
 import { Empty, Notice, PageHeader } from "../../components/ui";
+import { BaseSwitcher } from "../base-switcher";
+import { EveryTask } from "./everything";
 import { RoleSection } from "./role-section";
 
 interface Vault {
@@ -55,24 +56,15 @@ export default async function ModelsPage({
         help={t(
           "Qué modelo de inteligencia artificial hace cada tarea. Un cambio afecta a todas las bases del espacio.",
         )}
-        state={
-          spaceIds.length > 1 ? (
-            <nav className="base-switcher" aria-label={t("Espacios")}>
-              {spaceIds.map((id) => (
-                <Link
-                  key={id}
-                  href={`/admin/models?space=${encodeURIComponent(id)}`}
-                  aria-current={id === spaceId ? "page" : undefined}
-                >
-                  {spaceName(id)}
-                </Link>
-              ))}
-            </nav>
-          ) : spaceId ? (
-            <span>
-              {t("Bases de este espacio: ")}
-              {spaceName(spaceId)}
-            </span>
+        actions={
+          spaceId ? (
+            <BaseSwitcher
+              label={t("Bases")}
+              name="space"
+              bases={spaceIds.map((id) => ({ id, name: spaceName(id) }))}
+              selected={{ id: spaceId, name: spaceName(spaceId) }}
+              path="/admin/models"
+            />
           ) : null
         }
       />
@@ -93,18 +85,27 @@ export default async function ModelsPage({
           )}
         </Empty>
       ) : (
-        <div className="section model-list">
-          {view.roles.map((role) => (
-            <RoleSection
-              key={role.role}
-              spaceId={view.spaceId}
-              role={role}
-              deployment={view.deployment}
-              installed={installed.models}
-              hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
-            />
-          ))}
-        </div>
+        <>
+          <EveryTask view={view} installed={installed.models} />
+          <section className="section" aria-labelledby="por-tarea">
+            <h2 id="por-tarea">{t("Por tarea")}</h2>
+            <div className="boxes model-list">
+              {view.roles.map((role) => (
+                <RoleSection
+                  key={role.role}
+                  spaceId={view.spaceId}
+                  role={role}
+                  byAssistant={view.roles.some(
+                    ({ setting }) => setting?.providerKind === "ASSISTANT",
+                  )}
+                  deployment={view.deployment}
+                  installed={installed.models}
+                  hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
+                />
+              ))}
+            </div>
+          </section>
+        </>
       )}
     </main>
   );

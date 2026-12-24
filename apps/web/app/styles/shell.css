@@ -1,14 +1,9 @@
 /* One sidebar on paper and one sheet for the work. */
 .shell {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: var(--side) minmax(0, 1fr);
   min-height: 100vh;
   background: var(--panel);
-}
-@media (min-width: 1600px) {
-  .shell {
-    grid-template-columns: 300px minmax(0, 1fr);
-  }
 }
 .shell-side {
   position: sticky;
@@ -16,14 +11,14 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 14px 14px 10px;
+  padding: 16px 18px 12px;
 }
 .shell-content {
   min-width: 0;
   margin: 10px 10px 10px 0;
   padding: 28px clamp(24px, 3.2vw, 48px) 64px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--bg);
 }
 .shell-content > #main-content {
@@ -41,7 +36,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 36px;
-  padding: 0 0 0 8px;
+  padding: 0 0 0 6px;
 }
 .side-brand,
 .side-back {
@@ -214,11 +209,11 @@
   scrollbar-color: var(--border-hover) transparent;
 }
 .side-group {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .side-group h2 {
   margin: 0 0 4px;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 500;
@@ -227,9 +222,9 @@
 .side-link {
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-height: 33px;
-  padding: 0 10px;
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 12px;
   border-radius: 9px;
   color: var(--text-secondary);
   font-size: 0.875rem;
@@ -292,7 +287,7 @@
 /* The parts of the open section hang from it by a fine branch. */
 .side-tree {
   margin: 2px 0 4px;
-  padding: 0 0 0 19px;
+  padding: 0 0 0 21px;
   list-style: none;
 }
 .side-tree li {
@@ -453,7 +448,7 @@
 .side-pin {
   display: grid;
   gap: 5px;
-  padding: 8px 10px 9px 12px;
+  padding: 9px 12px 10px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -635,7 +630,13 @@
 
 @media (max-width: 1100px) {
   .shell {
-    grid-template-columns: 236px minmax(0, 1fr);
+    grid-template-columns: 268px minmax(0, 1fr);
+  }
+  .shell-side {
+    padding-inline: 14px;
+  }
+  .side-top .brand-tag {
+    display: none;
   }
 }
 @media (max-width: 860px) {

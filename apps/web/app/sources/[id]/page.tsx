@@ -233,7 +233,7 @@ export default async function SourcePage({
         initialHighlight={initialHighlight}
       />
 
-      <div className={classification ? "source-below" : undefined}>
+      <div className={classification ? "columns source-below" : undefined}>
         {classification ? (
           <ClassificationPanel
             sourceId={source.id}
@@ -404,7 +404,7 @@ function Artifact({ artifact }: { artifact: SourceArtifact }) {
     items?.length ? [`${items.length} ${items.length === 1 ? one : many}`] : [],
   );
   return (
-    <article className="section-body">
+    <article>
       <h3>
         {t("Leído con ")}
         {artifact.extractor} {artifact.extractor_version}

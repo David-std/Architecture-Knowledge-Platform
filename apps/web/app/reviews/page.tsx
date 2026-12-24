@@ -13,6 +13,7 @@ import { codeLabel, dateTimeLabel, timeAgo } from "../../lib/labels";
 import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
 import { describeReview } from "../../lib/review-title";
 import { ProposalExcerpt } from "./excerpt";
+import { WarningMarks } from "./warnings";
 
 type ReviewRow = {
   id: string;
@@ -20,6 +21,7 @@ type ReviewRow = {
   author_name?: string | null;
   vault_name?: string | null;
   impact_manifest: Record<string, unknown>;
+  validation_report?: unknown;
   created_at: string;
   updated_at?: string | null;
   decision_at?: string | null;
@@ -67,6 +69,7 @@ function Sheet({ review }: { review: ReviewRow }) {
             {t(", de ")}
             {review.author_name ?? t("autor sin nombre")}
           </span>
+          <WarningMarks validation={review.validation_report} />
           <span className="sheet-foot">
             <Authority kind="draft" />
             <time dateTime={when}>{timeAgo(when)}</time>
@@ -93,6 +96,7 @@ function Detailed({
         <h3>
           <Link href={`/reviews/${review.id}`}>{about.title}</Link>
         </h3>
+        <WarningMarks validation={review.validation_report} />
         {about.reason ? <p>{about.reason}</p> : null}
         <dl className="split-facts">
           <div>
@@ -162,6 +166,7 @@ function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
                   {about.title}
                 </Link>
                 <span className="cell-support">{about.kind}</span>
+                <WarningMarks validation={review.validation_report} />
               </td>
               <td data-label={t("Resultado")}>
                 <State status={review.status} />
@@ -255,10 +260,10 @@ export default async function ReviewsPage({
         return (
           <section
             key={group.id}
-            className="review-group"
+            className="section"
             aria-labelledby={group.id}
           >
-            <div className="review-group-head">
+            <div className="section-head">
               <h2 id={group.id}>
                 {group.id === "pendientes"
                   ? t("Esperan tu decisión")

@@ -144,7 +144,7 @@ export function overviewStateText(state: OverviewState | undefined): string {
   const model = state.summaryModel
     ? ""
     : t(
-        " Falta elegir un modelo en la tarea «Redactor de temas (beta)»: sin él no se escriben informes.",
+        " Falta elegir un modelo en la tarea «Redactor de temas»: sin él no se escriben informes.",
       );
   return base + stale + model;
 }
@@ -229,7 +229,9 @@ export function localModelFrom(value: string): Required<LocalModel> {
   return { baseUrl, modelDigest, model: model.join(" ") };
 }
 
-export function modelRoleFromForm(form: FormData): ModelRoleSetting {
+export function modelRoleFromForm(
+  form: FormData,
+): ModelRoleSetting & { apiKey?: string } {
   if (text(form, "providerKind") === "OLLAMA_LOCAL") {
     const timeoutSeconds = integer(form, "timeoutSeconds");
     return {
@@ -252,6 +254,7 @@ export function modelRoleFromForm(form: FormData): ModelRoleSetting {
     providerKind: "ANTHROPIC",
     model: text(form, "model"),
     credentialEnv: text(form, "credentialEnv") || "ANTHROPIC_API_KEY",
+    ...(text(form, "apiKey") ? { apiKey: text(form, "apiKey") } : {}),
     ...(effort === "low" || effort === "medium" || effort === "high"
       ? { effort }
       : {}),
@@ -263,7 +266,9 @@ export const ASSISTANT_ROLES: ReadonlySet<string> = new Set([
   "ANSWER_WRITER",
   "SOURCE_SCREENING",
   "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
   "COMMUNITY_SUMMARY",
+  "IMAGE_READER",
 ]);
 
 export const MODEL_ROLE_INFO: Record<
@@ -295,9 +300,21 @@ export const MODEL_ROLE_INFO: Record<
     ),
   },
   COMMUNITY_SUMMARY: {
-    label: t("Redactor de temas (beta)"),
+    label: t("Redactor de temas"),
     description: t(
       "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+    ),
+  },
+  IMAGE_READER: {
+    label: t("Lector de imágenes"),
+    description: t(
+      "Mira cada imagen añadida y escribe en su propuesta qué muestra: los elementos de un diagrama y qué une cada flecha, el texto de una foto o los datos de un gráfico.",
+    ),
+  },
+  QUERY_TRANSLATOR: {
+    label: t("Traductor de preguntas"),
+    description: t(
+      "Dice cada pregunta también en el otro idioma, español o inglés, para encontrar documentos escritos en él. Si preguntas desde tu asistente, lo hace él.",
     ),
   },
   SOURCE_SCREENING: {
@@ -329,12 +346,12 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   EMBEDDING_MODEL_DIMENSIONS_MISMATCH: t(
     "El modelo responde con vectores de otro tamaño. Revisa las dimensiones.",
   ),
-  RESET: t("La tarea vuelve a usar el modelo predeterminado del servidor."),
-  CREDENTIAL_PRESENT: t(
-    "La variable de credencial está definida en el servidor.",
-  ),
-  CREDENTIAL_MISSING: t(
-    "La variable de credencial no está definida en el servidor. Las respuestas de este espacio fallarán hasta que el operador la configure.",
+  RESET: t("Cambios guardados."),
+  CREDENTIAL_PRESENT: t("Hay una clave guardada para este servicio."),
+  CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
+  MODEL_KEY_REFUSED: t("El servicio no reconoce esa clave. Cópiala otra vez."),
+  CREDENTIAL_STORE_UNAVAILABLE: t(
+    "A este servidor le falta la clave con la que se cifran los tokens (AKP_CREDENTIALS_KEY).",
   ),
   MODEL_DIGEST_MATCHES: t("El modelo está instalado y su huella coincide."),
   MODEL_DIGEST_MISMATCH: t(

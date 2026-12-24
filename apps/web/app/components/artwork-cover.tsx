@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { artworkUrl, lightAt, type Light } from "../../lib/artwork";
+import { lightAt, type Light } from "../../lib/artwork";
+import { readingRoomUrl } from "../../lib/reading-room";
 
 const never = () => () => {};
 
@@ -13,14 +14,20 @@ export const useLight = (): Light =>
     () => "dusk",
   );
 
-/** The illustration as a cover, in the light of the hour. */
-export function ArtworkCover({ className }: { className: string }) {
+/** The reading room of a base as its cover, in the light of the hour. */
+export function ArtworkCover({
+  base,
+  className,
+}: {
+  base: string;
+  className: string;
+}) {
   const light = useLight();
   return (
     <span
       className={className}
       aria-hidden="true"
-      style={{ backgroundImage: `url("${artworkUrl(light)}")` }}
+      style={{ backgroundImage: `url("${readingRoomUrl(light, base)}")` }}
     />
   );
 }

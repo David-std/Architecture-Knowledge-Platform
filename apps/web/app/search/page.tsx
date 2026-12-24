@@ -74,6 +74,8 @@ interface SearchHit {
   reasons: string[];
   citations: string[];
   warnings?: string[];
+  /** Its text may not say what the original shows, and why. */
+  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS";
   fusionContributions?: FusionContribution[];
 }
 
@@ -174,6 +176,12 @@ function evidenceLocatorLabel(locator: Record<string, unknown>): string {
   return t("documento completo");
 }
 
+const LOOK_AT = () => ({
+  PICTURE: t("Es una imagen"),
+  NO_TEXT: t("No se pudo leer texto"),
+  READ_WITH_DOUBTS: t("Parte del texto se leyó con dudas"),
+});
+
 const isReviewed = (trust: string) =>
   ["ATTESTED", "HUMAN_REVIEWED"].includes(trust);
 
@@ -209,6 +217,20 @@ function Result({
         ) : (
           <Status tone="attention">{t("Puede estar anticuado")}</Status>
         )}
+        {hit.lookAtOriginal ? (
+          <Status tone="attention">
+            {LOOK_AT()[hit.lookAtOriginal]}.{" "}
+            <Link
+              href={
+                locators[0]
+                  ? `/sources/${locators[0].source_id}?evidencia=${encodeURIComponent(locators[0].id)}#documento-original`
+                  : `/documents/${hit.documentId}`
+              }
+            >
+              {t("Ver el original")}
+            </Link>
+          </Status>
+        ) : null}
       </p>
       {sources.length || locators.length ? (
         <p className="result-sources">

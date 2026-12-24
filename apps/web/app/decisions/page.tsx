@@ -272,11 +272,7 @@ export default async function DecisionsPage({
                 {t("Decisiones ")}
                 <span>0</span>
               </h2>
-              <p className="decision-none">
-                {t(
-                  "Esta sesión todavía no tiene ninguna. Plantea la primera con el formulario.",
-                )}
-              </p>
+              <p className="decision-none">{t("Ninguna todavía.")}</p>
             </section>
           )}
         </div>

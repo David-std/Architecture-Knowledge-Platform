@@ -191,6 +191,25 @@ export default async function AuditPage({
   };
 
   const events = result?.events ?? [];
+  /**
+   * The same action by the same person as one line, also when two of them
+   * alternate, as an approval and its publication do.
+   */
+  const runsOf = (entries: readonly AuditEvent[]): AuditEvent[][] =>
+    entries.reduce<AuditEvent[][]>((runs, event) => {
+      const same = runs
+        .slice(-3)
+        .find(
+          ([first]) =>
+            first!.action === event.action &&
+            first!.actor_id === event.actor_id &&
+            first!.principal_id === event.principal_id &&
+            first!.vault_id === event.vault_id,
+        );
+      if (same) same.push(event);
+      else runs.push([event]);
+      return runs;
+    }, []);
   const days = events.reduce((groups, event) => {
     const day = dayLabel(event.created_at);
     groups.set(day, [...(groups.get(day) ?? []), event]);
@@ -266,7 +285,9 @@ export default async function AuditPage({
                       </th>
                     </tr>
                   </tbody>
-                  {entries.map((event) => {
+                  {runsOf(entries).map((run) => {
+                    const event = run[0]!;
+                    const times = run.length;
                     const href = auditResource(
                       event.resource_type,
                       event.resource_id,
@@ -292,14 +313,21 @@ export default async function AuditPage({
                             </td>
                             <td data-label={t("Qué")} className="item-name">
                               <strong>{title}</strong>
+                              {times > 1 ? (
+                                <small>
+                                  {t`${times} veces, desde las ${timeLabel(run.at(-1)!.created_at)}`}
+                                </small>
+                              ) : null}
                             </td>
                             <td data-label={t("Sobre")}>
-                              {about.name && href ? (
+                              {times > 1 ? null : about.name && href ? (
                                 <Link href={href}>{about.name}</Link>
                               ) : (
                                 about.name
                               )}
-                              {about.more ? <small>{about.more}</small> : null}
+                              {about.more && times === 1 ? (
+                                <small>{about.more}</small>
+                              ) : null}
                               {several && base ? <small>{base}</small> : null}
                             </td>
                             <td data-label={t("Quién")}>
@@ -309,23 +337,52 @@ export default async function AuditPage({
                           </>
                         }
                       >
-                        <Facts
-                          items={[
-                            [t("Fecha"), dateTimeLabel(event.created_at)],
-                            [t("Base"), base],
-                            [t("Evento"), event.id],
-                            [t("Acción"), event.action],
-                            [t("Tipo de recurso"), event.resource_type],
-                            [t("Recurso"), event.resource_id],
-                            [t("Cuenta"), event.actor_id],
-                            [t("Identidad"), event.principal_id],
-                            [t("Traza"), event.trace_id],
-                          ]}
-                        />
+                        {times > 1 ? (
+                          <ul className="links">
+                            {run.map((each) => {
+                              const link = auditResource(
+                                each.resource_type,
+                                each.resource_id,
+                              );
+                              const name =
+                                target(each).name ?? each.resource_id ?? title;
+                              return (
+                                <li key={each.id}>
+                                  {link ? (
+                                    <Link href={link}>{name}</Link>
+                                  ) : (
+                                    <span>{name}</span>
+                                  )}
+                                  <time dateTime={each.created_at}>
+                                    {timeLabel(each.created_at)}
+                                  </time>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : (
+                          <Facts
+                            items={[
+                              [t("Fecha"), dateTimeLabel(event.created_at)],
+                              [t("Base"), base],
+                              [t("Evento"), event.id],
+                              [t("Acción"), event.action],
+                              [t("Tipo de recurso"), event.resource_type],
+                              [t("Recurso"), event.resource_id],
+                              [t("Cuenta"), event.actor_id],
+                              [t("Identidad"), event.principal_id],
+                              [t("Traza"), event.trace_id],
+                            ]}
+                          />
+                        )}
                         <RawData
                           name={t("Registro completo")}
                           file="evento.json"
-                          value={JSON.stringify(event, null, 2)}
+                          value={JSON.stringify(
+                            times > 1 ? run : event,
+                            null,
+                            2,
+                          )}
                         />
                       </ItemRow>
                     );

@@ -3,16 +3,10 @@ import { Icon } from "../../components/icons";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { akp, akpOptional } from "../../../lib/api";
-import { codeLabel, roleLabel, timeAgo } from "../../../lib/labels";
-import {
-  Empty,
-  Notice,
-  PageHeader,
-  Section,
-  Status,
-  TechDetails,
-} from "../../components/ui";
-import { NO_BASES } from "../base-switcher";
+import { quantity } from "../../../lib/work-labels";
+import { roleLabel } from "../../../lib/labels";
+import { Empty, Notice, PageHeader, TechDetails } from "../../components/ui";
+import { NO_BASES } from "../no-bases";
 import { ConfirmSubmit } from "../../components/confirm-submit";
 import { Drawer } from "../../components/drawer";
 import { Field } from "../../components/field";
@@ -149,109 +143,86 @@ export default async function SpacesPage({
       {mine.organizations.map((organization) => (
         <section
           key={organization.id}
-          className="organization"
+          className="section organization"
           aria-labelledby={organization.id}
         >
-          <div className="lead-card">
-            <div>
-              <Status tone="quiet">
+          <div className="section-head">
+            <h2 id={organization.id}>
+              {organization.name}{" "}
+              <span className="count">
                 {ORGANIZATION_ROLE[organization.role]}
-              </Status>
-              <h2 id={organization.id}>{organization.name}</h2>
-              {organization.role === "MEMBER" ? null : (
-                <span className="actions">
-                  <Drawer
-                    label={t("Nuevo espacio")}
-                    icon="add"
-                    className="button button-primary"
-                  >
-                    <form action={createSpace} className="work-form">
+              </span>
+            </h2>
+            {organization.role === "MEMBER" ? null : (
+              <span className="actions">
+                <Drawer
+                  label={t("Nuevo espacio")}
+                  icon="add"
+                  className="button"
+                >
+                  <form action={createSpace} className="work-form">
+                    <input
+                      type="hidden"
+                      name="organizationId"
+                      value={organization.id}
+                    />
+                    <Field
+                      label={t("Nombre")}
+                      help={t("Un curso, un proyecto o un área.")}
+                    >
+                      <input name="name" required maxLength={200} />
+                    </Field>
+                    <VisibilityField />
+                    <button type="submit" className="button-primary">
+                      {t("Crear espacio")}
+                    </button>
+                  </form>
+                </Drawer>
+                <Drawer
+                  label={t("Cambiar el nombre")}
+                  icon="draft"
+                  className="button"
+                >
+                  <form action={renameOrganization} className="work-form">
+                    <input
+                      type="hidden"
+                      name="organizationId"
+                      value={organization.id}
+                    />
+                    <Field label={t("Nombre")}>
                       <input
-                        type="hidden"
-                        name="organizationId"
-                        value={organization.id}
+                        name="name"
+                        required
+                        maxLength={200}
+                        defaultValue={organization.name}
                       />
-                      <Field
-                        label={t("Nombre")}
-                        help={t("Un curso, un proyecto o un área.")}
-                      >
-                        <input name="name" required maxLength={200} />
-                      </Field>
-                      <VisibilityField />
-                      <button type="submit" className="button-primary">
-                        {t("Crear espacio")}
-                      </button>
-                    </form>
-                  </Drawer>
-                  <Drawer
-                    label={t("Cambiar el nombre")}
-                    icon="draft"
-                    className="button"
-                  >
-                    <form action={renameOrganization} className="work-form">
-                      <input
-                        type="hidden"
-                        name="organizationId"
-                        value={organization.id}
-                      />
-                      <Field label={t("Nombre")}>
-                        <input
-                          name="name"
-                          required
-                          maxLength={200}
-                          defaultValue={organization.name}
-                        />
-                      </Field>
-                      <button type="submit" className="button-primary">
-                        {t("Guardar")}
-                      </button>
-                    </form>
-                  </Drawer>
-                </span>
-              )}
-            </div>
-            <dl className="figures">
-              <div>
-                <dt>{t("Personas")}</dt>
-                <dd>{organization.members}</dd>
-              </div>
-              <div>
-                <dt>{t("Espacios")}</dt>
-                <dd>{organization.spaces.length}</dd>
-              </div>
-            </dl>
+                    </Field>
+                    <button type="submit" className="button-primary">
+                      {t("Guardar")}
+                    </button>
+                  </form>
+                </Drawer>
+              </span>
+            )}
           </div>
-          {organization.spaces.map((space) => {
-            const id = space.id;
-            const vaults = response.vaults.filter(
-              (vault) => vault.space_id === id,
-            );
-            const administered = space.roles.includes("ADMIN");
-            return (
-              <Section
-                key={id}
-                id={`space-${id}`}
-                title={
-                  <>
-                    {space.name}
-                    <span className="visually-hidden">
-                      , {organization.name}
-                    </span>
-                  </>
-                }
-                description={
-                  space.roles.length
-                    ? t`Visibilidad: ${codeLabel(space.visibility).toLowerCase()}. Tu rol: ${space.roles.map(roleLabel).join(", ")}.`
-                    : t(
-                        "No estás en este espacio, así que no puedes ver lo que contiene.",
-                      )
-                }
-                action={
-                  administered ? (
-                    <span className="actions">
-                      <Link className="button" href="/admin/team">
-                        {t("Personas")}
-                      </Link>
+          <div className="box tree">
+            {organization.spaces.map((space) => {
+              const id = space.id;
+              const vaults = response.vaults.filter(
+                (vault) => vault.space_id === id,
+              );
+              const administered = space.roles.includes("ADMIN");
+              return (
+                <section key={id} aria-labelledby={`space-${id}`}>
+                  <div className="tree-head">
+                    <Icon name="space" />
+                    <h3 id={`space-${id}`}>{space.name}</h3>
+                    <p className="muted">
+                      {space.roles.length
+                        ? space.roles.map(roleLabel).join(", ")
+                        : t("No estás en él")}
+                    </p>
+                    {administered ? (
                       <Drawer
                         label={t("Nueva base")}
                         icon="add"
@@ -273,96 +244,76 @@ export default async function SpacesPage({
                           </button>
                         </form>
                       </Drawer>
-                    </span>
-                  ) : null
-                }
-              >
-                {vaults.length ? (
-                  <ul className="base-cards">
-                    {vaults.map((vault) => (
-                      <li key={vault.id}>
-                        <div className="base-card-head">
-                          <h3>
-                            <Link href={`/knowledge-bases/${vault.id}`}>
+                    ) : null}
+                  </div>
+                  {vaults.length ? (
+                    <ul className="tree-bases">
+                      {vaults.map((vault) => (
+                        <li key={vault.id}>
+                          <div>
+                            <Link
+                              className="cell-title"
+                              href={`/knowledge-bases/${vault.id}`}
+                            >
                               {vault.name}
                             </Link>
-                          </h3>
-                          <Status
-                            tone={vault.enabled === false ? "quiet" : "ok"}
-                          >
-                            {vault.enabled === false
-                              ? t("Desactivada")
-                              : t("Activa")}
-                          </Status>
-                        </div>
-                        <dl className="figures">
-                          <div>
-                            <dt>{t("Personas")}</dt>
-                            <dd>
-                              {team?.vaultMemberships ? people(vault.id) : "—"}
-                            </dd>
+                            <p className="muted">
+                              {[
+                                team?.vaultMemberships
+                                  ? quantity(
+                                      people(vault.id),
+                                      t("persona"),
+                                      t("personas"),
+                                    )
+                                  : null,
+                                vault.visibility === "PRIVATE"
+                                  ? t("solo quien se añada")
+                                  : null,
+                                vault.enabled === false
+                                  ? t("desactivada")
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </p>
                           </div>
-                          <div>
-                            <dt>{t("Quién la ve")}</dt>
-                            <dd>{codeLabel(vault.visibility)}</dd>
-                          </div>
-                          {vault.last_imported_at ? (
-                            <div>
-                              <dt>{t("Importada")}</dt>
-                              <dd>{timeAgo(vault.last_imported_at)}</dd>
-                            </div>
-                          ) : null}
-                        </dl>
-                        <nav aria-label={t`Administrar ${vault.name}`}>
-                          <Link href={`/admin/team?vaultId=${vault.id}`}>
-                            <Icon name="people" size={16} />
-                            {t("Personas")}
-                          </Link>
-                          <Link
-                            href={`/admin/team-policies?vaultId=${vault.id}`}
-                          >
-                            <Icon name="policy" size={16} />
-                            {t("Políticas")}
-                          </Link>
-                          <Link
-                            href={`/knowledge-bases/${vault.id}?tab=settings`}
-                          >
-                            <Icon name="settings" size={16} />
-                            {t("Configuración")}
-                          </Link>
-                          <Link href={`/admin/profiles?vaultId=${vault.id}`}>
-                            <Icon name="profile" size={16} />
-                            {t("Perfil")}
-                          </Link>
-                        </nav>
-                        <TechDetails
-                          items={[
-                            [t("Clave"), vault.vault_key],
-                            [t("Identificador"), vault.id],
-                            [t("Rama"), vault.default_branch],
-                            [t("Versión publicada"), vault.current_revision],
-                            [t("Espacio"), id],
-                            [t("Nombre corto del espacio"), space?.slug],
-                          ]}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <Empty>
-                    {administered
-                      ? t("Todavía no tiene ninguna base. Crea la primera.")
-                      : t("Este espacio no tiene bases que puedas ver.")}
-                  </Empty>
-                )}
-              </Section>
-            );
-          })}
+                          <nav aria-label={t`Administrar ${vault.name}`}>
+                            <Link href={`/admin/team?vaultId=${vault.id}`}>
+                              {t("Personas")}
+                            </Link>
+                            <Link
+                              href={`/admin/team-policies?vaultId=${vault.id}`}
+                            >
+                              {t("Políticas")}
+                            </Link>
+                            <Link
+                              href={`/knowledge-bases/${vault.id}?tab=settings`}
+                            >
+                              {t("Configuración")}
+                            </Link>
+                            <Link href={`/admin/profiles?vaultId=${vault.id}`}>
+                              {t("Perfil")}
+                            </Link>
+                          </nav>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="tree-none">
+                      {administered
+                        ? t("Todavía no tiene ninguna base. Crea la primera.")
+                        : t("Este espacio no tiene bases que puedas ver.")}
+                    </p>
+                  )}
+                </section>
+              );
+            })}
+          </div>
           {members.get(organization.id)?.length ? (
-            <Section
-              id={`people-${organization.id}`}
-              title={t`Personas de ${organization.name}`}
-            >
+            <details className="tech">
+              <summary>
+                {t`Personas de ${organization.name} (${members.get(organization.id)!.length})`}
+              </summary>
               <table className="stack-table">
                 <thead>
                   <tr>
@@ -444,7 +395,7 @@ export default async function SpacesPage({
                   ))}
                 </tbody>
               </table>
-            </Section>
+            </details>
           ) : null}
         </section>
       ))}
@@ -456,6 +407,14 @@ export default async function SpacesPage({
               space.name,
               space.id,
             ]),
+            ...response.vaults
+              .filter((vault) =>
+                organization.spaces.some(({ id }) => id === vault.space_id),
+              )
+              .flatMap((vault): Array<[string, string]> => [
+                [vault.name, vault.id],
+                [t`${vault.name}, clave`, vault.vault_key],
+              ]),
           ])}
         >
           <RawData

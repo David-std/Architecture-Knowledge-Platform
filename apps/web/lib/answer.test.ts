@@ -104,7 +104,7 @@ describe("changedOptions", () => {
         asOfDate: "2026-03-01",
       }),
     ).toEqual([
-      "como panorama general (beta)",
+      "como panorama general",
       "con la pregunta en inglés",
       "según lo aprobado al 1 de marzo de 2026",
       "incluyendo documentos sin revisar",

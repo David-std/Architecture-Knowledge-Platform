@@ -186,7 +186,7 @@ export function AskPanel({
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
-            <div className={sources.length ? "ask-columns" : undefined}>
+            <div className={sources.length ? "columns ask-columns" : undefined}>
               <div>
                 {result.status === "ANSWERED" && numbered ? (
                   <>
@@ -270,7 +270,7 @@ export function AskPanel({
               </div>
               {sources.length && numbered ? (
                 <aside
-                  className="answer-sources side-panel"
+                  className="answer-sources aside"
                   aria-labelledby="answer-sources"
                 >
                   <h3 id="answer-sources">{t("Fuentes citadas")}</h3>
@@ -365,7 +365,7 @@ export function AskPanel({
                   checked={mode === "OVERVIEW"}
                   onChange={() => setMode("OVERVIEW")}
                 />
-                {t("Panorama general (beta)")}
+                {t("Panorama general")}
               </label>
               <Help about={t("el panorama general")}>
                 {t(
@@ -494,7 +494,7 @@ function AnswerNotices({ result }: { result: AnswerResult }) {
         </Notice>
       ) : null}
       {result.overview ? (
-        <Notice title={t("Panorama general (beta)")}>
+        <Notice title={t("Panorama general")}>
           <p>{result.overview.note}</p>
           <p>{t("Temas que se leyeron:")}</p>
           <ul>

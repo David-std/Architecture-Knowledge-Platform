@@ -270,10 +270,6 @@ export default async function SessionObjectPage({
   const activeAgents = agents.filter((agent) => agent.state === "ACTIVE");
   const inactiveAgents = agents.filter((agent) => agent.state !== "ACTIVE");
   const claims = [...state.claims].sort(byNewest);
-  const held = claims.filter(heldNow).length;
-  const expired = claims.filter(
-    (claim) => claim.status === "ACTIVE" && !heldNow(claim),
-  ).length;
   const handoffText = openHandoffText(pending);
   const [latest, ...earlier] = pending.handoffs;
   const history = [...state.events].reverse();
@@ -353,7 +349,7 @@ export default async function SessionObjectPage({
         </Notice>
       ) : null}
 
-      <div className="home session">
+      <div className="columns session">
         <div>
           <section aria-labelledby="session-handoffs">
             <h2 className="quiet-title" id="session-handoffs">
@@ -379,71 +375,70 @@ export default async function SessionObjectPage({
                 ) : null}
               </>
             ) : (
-              <p className="session-empty">
+              <p className="muted">
                 {t("Nadie ha traspasado trabajo en esta sesión.")}
               </p>
             )}
           </section>
 
-          <div className="session-scopes">
-            <section aria-labelledby="session-questions">
-              <div className="with-help">
-                <h2 id="session-questions">
-                  {t("Preguntas y bloqueos aparte")}
-                </h2>
-                <Help about={t("las preguntas y bloqueos aparte")}>
-                  {t(
-                    "Los que alguien registró en la sesión fuera de un traspaso. AKP no registra si se respondieron o se resolvieron.",
-                  )}
-                </Help>
-              </div>
-              {pending.recorded.length ? (
-                <>
-                  <ul>
-                    {pending.recorded.map((event) => (
-                      <li key={String(event.id)}>
-                        {eventText(event)}
-                        <span>
-                          {eventLabel(event.event_type)}
-                          {t(" de")} {principalName(event.actor_principal_id)},{" "}
-                          {dateTimeLabel(event.created_at)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p>{t("Ninguna.")}</p>
-              )}
-            </section>
-            <section aria-labelledby="session-followups">
-              <div className="with-help">
-                <h2 id="session-followups">{t("Pendientes de la sesión")}</h2>
-                <Help about={t("los pendientes de la sesión")}>
-                  {t(
-                    "Los que alguien anotó para toda la sesión, aparte de los traspasos. AKP no registra cuáles se terminaron.",
-                  )}
-                </Help>
-              </div>
-              {pending.followUps.length ? (
-                <>
-                  <ul>
-                    {pending.followUps.map((item, index) => (
-                      <li key={index}>{item}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p>{t("Ninguno.")}</p>
-              )}
-            </section>
-          </div>
+          {pending.recorded.length || pending.followUps.length ? (
+            <div className="session-scopes">
+              <section aria-labelledby="session-questions">
+                <div className="with-help">
+                  <h2 id="session-questions">
+                    {t("Preguntas y bloqueos aparte")}
+                  </h2>
+                  <Help about={t("las preguntas y bloqueos aparte")}>
+                    {t(
+                      "Los que alguien registró en la sesión fuera de un traspaso. AKP no registra si se respondieron o se resolvieron.",
+                    )}
+                  </Help>
+                </div>
+                {pending.recorded.length ? (
+                  <>
+                    <ul>
+                      {pending.recorded.map((event) => (
+                        <li key={String(event.id)}>
+                          {eventText(event)}
+                          <span>
+                            {eventLabel(event.event_type)}
+                            {t(" de")} {principalName(event.actor_principal_id)}
+                            , {dateTimeLabel(event.created_at)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p>{t("Ninguna.")}</p>
+                )}
+              </section>
+              <section aria-labelledby="session-followups">
+                <div className="with-help">
+                  <h2 id="session-followups">{t("Pendientes de la sesión")}</h2>
+                  <Help about={t("los pendientes de la sesión")}>
+                    {t(
+                      "Los que alguien anotó para toda la sesión, aparte de los traspasos. AKP no registra cuáles se terminaron.",
+                    )}
+                  </Help>
+                </div>
+                {pending.followUps.length ? (
+                  <>
+                    <ul>
+                      {pending.followUps.map((item, index) => (
+                        <li key={index}>{item}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p>{t("Ninguno.")}</p>
+                )}
+              </section>
+            </div>
+          ) : null}
 
           {captures.length ? (
-            <section
-              className="session-part"
-              aria-labelledby="session-findings"
-            >
+            <section className="section" aria-labelledby="session-findings">
               <h2 id="session-findings">{t("Hallazgos y decisiones")}</h2>
               <ul className="findings">
                 {[...captures].reverse().map((event) => {
@@ -475,7 +470,7 @@ export default async function SessionObjectPage({
           ) : null}
 
           {workRefs.length || providerResponse.objects.length ? (
-            <section className="session-part" aria-labelledby="session-work">
+            <section className="section" aria-labelledby="session-work">
               <h2 id="session-work">{t("Elementos de trabajo")}</h2>
               {workRefs.length ? (
                 <table className="stack-table">
@@ -515,7 +510,7 @@ export default async function SessionObjectPage({
                   </tbody>
                 </table>
               ) : (
-                <p className="session-empty">
+                <p className="muted">
                   {t("Todavía no hay ninguno vinculado.")}
                 </p>
               )}
@@ -604,10 +599,10 @@ export default async function SessionObjectPage({
             </section>
           ) : null}
 
-          <section className="session-part" aria-labelledby="session-activity">
+          <section className="section" aria-labelledby="session-activity">
             <h2 id="session-activity">{t("Actividad")}</h2>
             {eventWindow.truncated ? (
-              <p className="session-empty">
+              <p className="muted">
                 {t("Se muestran los ")}
                 {eventWindow.returned}
                 {t(" movimientos más recientes de ")}
@@ -629,28 +624,26 @@ export default async function SessionObjectPage({
                     {timeline(history.slice(ACTIVITY_AT_FIRST))}
                   </details>
                 ) : null}
-                <p className="session-empty">{t("Horas en UTC.")}</p>
+                <p className="muted">{t("Horas en UTC.")}</p>
               </>
             ) : (
-              <p className="session-empty">
-                {t("No hay movimientos registrados.")}
-              </p>
+              <p className="muted">{t("No hay movimientos registrados.")}</p>
             )}
           </section>
         </div>
 
-        <aside className="home-side" aria-label={t("Quién participa")}>
+        <aside className="aside" aria-label={t("Quién participa")}>
           <section aria-labelledby="session-now">
-            <h2 id="session-now">{t("Quién tiene qué ahora")}</h2>
+            <div className="with-help">
+              <h2 id="session-now">{t("Quién tiene qué ahora")}</h2>
+              <Help about={t("quién tiene qué ahora")}>
+                {t(
+                  "Una reserva vencida ya no impide que otra persona o agente tome el trabajo.",
+                )}
+              </Help>
+            </div>
             {claims.length ? (
               <>
-                {held === 0 && expired > 0 ? (
-                  <p className="side-note">
-                    {t(
-                      "Nadie tiene una reserva vigente: las que hay vencieron y ya no impiden que otra persona o agente tome el trabajo.",
-                    )}
-                  </p>
-                ) : null}
                 <ul className="side-list">
                   {claims.map((claim) => {
                     const current = heldNow(claim);
@@ -681,7 +674,7 @@ export default async function SessionObjectPage({
                 </ul>
               </>
             ) : (
-              <p className="side-note">{t("Nadie ha reservado trabajo.")}</p>
+              <p className="muted">{t("Nadie ha reservado trabajo.")}</p>
             )}
           </section>
 
@@ -697,9 +690,7 @@ export default async function SessionObjectPage({
                 ))}
               </ul>
             ) : (
-              <p className="side-note">
-                {t("No hay personas en esta sesión.")}
-              </p>
+              <p className="muted">{t("No hay personas en esta sesión.")}</p>
             )}
           </section>
 
@@ -719,16 +710,15 @@ export default async function SessionObjectPage({
                 ))}
               </ul>
             ) : (
-              <p className="side-note">{t("Ninguno.")}</p>
+              <p className="muted">{t("Ninguno.")}</p>
             )}
             {inactiveAgents.length ? (
-              <p className="side-note">
+              <p className="muted">
                 {quantity(
                   inactiveAgents.length,
                   t("agente más ya no actúa"),
                   t("agentes más ya no actúan"),
                 )}
-                {t(". Sus nombres están en el registro.")}
               </p>
             ) : null}
           </section>
@@ -876,7 +866,7 @@ export default async function SessionObjectPage({
           ])}
         >
           {workRefs.length ? null : (
-            <p className="side-note">
+            <p className="muted">
               {t("No hay tickets, servicios ni cambios de código vinculados")}
               {providerResponse.objects.length
                 ? "."

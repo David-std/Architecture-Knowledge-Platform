@@ -8,6 +8,7 @@ import "./styles/shell.css";
 import "./styles/knowledge.css";
 import "./styles/work.css";
 import "./styles/admin.css";
+import "./styles/code.css";
 import { OperatorShell } from "./operator-shell";
 
 export const dynamic = "force-dynamic";

@@ -120,7 +120,7 @@ export default async function EvalsPage() {
       <PageHeader
         title={t("Evaluaciones")}
         help={t(
-          "Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano.",
+          "Miden si la búsqueda encuentra lo correcto y si las respuestas citan bien, con preguntas preparadas de antemano. Que pasen no garantiza la calidad en el uso real.",
         )}
         state={
           <Status tone="quiet">
@@ -133,7 +133,7 @@ export default async function EvalsPage() {
         }
       />
 
-      <Section id="eval-runs" title={t("Evaluaciones registradas")}>
+      <Section id="eval-runs" title={t("Registradas")}>
         {runs.length ? (
           <table className="data">
             <thead>
@@ -147,9 +147,7 @@ export default async function EvalsPage() {
                     <th className="is-number">{t("Citas correctas")}</th>
                     <th className="is-number">{t("Sin respaldo")}</th>
                   </>
-                ) : (
-                  <th>{t("Resultado")}</th>
-                )}
+                ) : null}
                 <th className="is-number">{t("Pedida hace")}</th>
                 <th>
                   <span className="visually-hidden">{t("Acciones")}</span>
@@ -167,7 +165,7 @@ export default async function EvalsPage() {
                   key={run.id}
                   name={`${baseName(run.vault_id)}, ${dateTimeLabel(run.created_at)}`}
                   toggle={t("Detalle")}
-                  columns={finished.length ? 8 : 5}
+                  columns={finished.length ? 8 : 4}
                   cells={
                     <>
                       <td className="item-name">
@@ -202,15 +200,7 @@ export default async function EvalsPage() {
                               "—"}
                           </td>
                         </>
-                      ) : (
-                        <td data-label={t("Resultado")}>
-                          {run.status === "REQUESTED"
-                            ? t(
-                                "Quedó pedida al cambiar la base. Aún no hay nada que comparar.",
-                              )
-                            : t("No guardó resultados.")}
-                        </td>
-                      )}
+                      ) : null}
                       <td data-label={t("Hace")} className="is-number">
                         {relativeTime(run.created_at)}
                       </td>
@@ -267,13 +257,6 @@ export default async function EvalsPage() {
           </Empty>
         )}
       </Section>
-
-      <aside className="page-note" aria-labelledby="eval-limits">
-        <h2 id="eval-limits">{t("Qué demuestran y qué no")}</h2>
-        <p className="muted">
-          {t("Que pase no garantiza la calidad en el uso real.")}
-        </p>
-      </aside>
     </main>
   );
 }

@@ -1,9 +1,6 @@
 import { t } from "../../lib/i18n";
-import { Field } from "../components/field";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { randomUUID } from "node:crypto";
-import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { akpOptional, akpVaults } from "../../lib/api";
 import { dateText, mediaLabel } from "../../lib/knowledge-words";
 import { timeAgo } from "../../lib/labels";
 import type { VaultOption } from "../../lib/vault-scope";
@@ -30,29 +27,6 @@ export default async function IngestPage({
     .map((source) => ({ ...source, at: dateText(source.created_at) }))
     .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))
     .slice(0, 6);
-  async function submit(formData: FormData) {
-    "use server";
-    const sourceUri = String(formData.get("sourceUri") ?? "").trim();
-    const title = String(formData.get("title") ?? "").trim();
-    const mediaType = String(formData.get("mediaType") ?? "").trim();
-    const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
-    const scope = String(formData.get("scope") ?? "").trim();
-    const [spaceId, vaultId] = scope.split(":", 2);
-    if (!spaceId || !vaultId) throw new Error("VAULT_SCOPE_REQUIRED");
-    const result = await akp<{ jobId: string }>("/v1/ingest", {
-      method: "POST",
-      headers: { "idempotency-key": idempotencyKey },
-      body: JSON.stringify({
-        spaceId,
-        vaultId,
-        sourceUri,
-        title: title || undefined,
-        mediaType: mediaType || undefined,
-        policy: "REVIEW_REQUIRED",
-      }),
-    });
-    redirect(`/jobs/${result.jobId}`);
-  }
   return (
     <main>
       <PageHeader
@@ -105,67 +79,6 @@ export default async function IngestPage({
           </table>
         </Section>
       ) : null}
-      <details className="server-path">
-        <summary>{t("Añadir un archivo que ya está en el servidor")}</summary>
-        <form action={submit}>
-          <input
-            type="hidden"
-            name="idempotencyKey"
-            value={`web-ingest-${randomUUID()}`}
-          />
-          <Field label={t("Base de conocimiento")}>
-            <select name="scope" required>
-              <option value="">{t("Elige una base")}</option>
-              {vaults.map((vault) => (
-                <option key={vault.id} value={`${vault.space_id}:${vault.id}`}>
-                  {vault.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            label={t("Ruta en el servidor")}
-            help={t(
-              "Tiene que existir en el servidor, dentro de una de las carpetas que autoriza AKP_INGEST_ROOTS.",
-            )}
-          >
-            <input
-              name="sourceUri"
-              required
-              placeholder="/data/akp-ingest/oauth-spec.pdf"
-            />
-          </Field>
-          <Field
-            label={t("Título")}
-            optional
-            help={t("Con el que se reconocerá en la lista de fuentes.")}
-          >
-            <input name="title" maxLength={200} />
-          </Field>
-          <Field label={t("Tipo de archivo")}>
-            <select name="mediaType" defaultValue="">
-              <option value="">{t("El que indique el archivo")}</option>
-              <option value="application/pdf">{t("PDF")}</option>
-              <option value="application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-                {t("Word")}
-              </option>
-              <option value="application/vnd.openxmlformats-officedocument.presentationml.presentation">
-                {t("PowerPoint")}
-              </option>
-              <option value="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-                {t("Excel")}
-              </option>
-              <option value="text/markdown">Markdown</option>
-              <option value="text/plain">{t("Texto")}</option>
-              <option value="text/html">{t("HTML")}</option>
-              <option value="text/csv">{t("CSV")}</option>
-              <option value="image/png">{t("Imagen PNG")}</option>
-              <option value="image/jpeg">{t("Imagen JPEG")}</option>
-            </select>
-          </Field>
-          <button type="submit">{t("Añadir desde el servidor")}</button>
-        </form>
-      </details>
     </main>
   );
 }

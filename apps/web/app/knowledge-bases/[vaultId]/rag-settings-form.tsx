@@ -58,7 +58,7 @@ const PARTS = localized(
       ["ajustes-partida", t("Punto de partida")],
       ["ajustes-significado", t("Por significado")],
       ["ajustes-busqueda", t("Búsqueda")],
-      ["ajustes-grafo", t("Grafo (beta)")],
+      ["ajustes-grafo", t("Grafo")],
       ["ajustes-orden", t("Orden")],
       ["ajustes-comprobacion", t("Comprobación")],
       ["ajustes-respuesta", t("Respuesta")],
@@ -104,7 +104,15 @@ export function RagSettingsForm({
   );
   const profile = activeProfile(draft, capabilities);
   const { deployment } = capabilities;
-  const transform = deployment.queryTransform;
+  // What this server cannot do is not offered.
+  const profiles = PROFILE_IDS.filter(
+    (id) => id !== "precision" || capabilities.rerankAvailable,
+  );
+  const parts = PARTS.filter(
+    ([id]) =>
+      (id !== "ajustes-orden" || capabilities.rerankAvailable) &&
+      (id !== "ajustes-comprobacion" || deployment.reader),
+  );
 
   const set = (field: RagField) => (value: string) =>
     setDraft((current) => ({ ...current, [field]: value }));
@@ -199,7 +207,7 @@ export function RagSettingsForm({
               </strong>
             </p>
             <div className="profiles">
-              {PROFILE_IDS.map((id) => (
+              {profiles.map((id) => (
                 <div
                   key={id}
                   className={profile === id ? "profile is-current" : "profile"}
@@ -224,13 +232,6 @@ export function RagSettingsForm({
                 </div>
               ))}
             </div>
-            {capabilities.rerankAvailable ? null : (
-              <p className="muted">
-                {t(
-                  "Este servidor no tiene reordenador: «Máxima precisión» solo cambiará la redacción.",
-                )}
-              </p>
-            )}
           </fieldset>
 
           <fieldset
@@ -259,10 +260,7 @@ export function RagSettingsForm({
               )}
             </p>
             {choice("embeddingProvider", t("Modelo"), [
-              [
-                "",
-                t`Valor del servidor (${deployment.embedding?.model ?? t("sin configurar")})`,
-              ],
+              ["", deployment.embedding?.model ?? t("Automático")],
               ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
             ])}
             {ownEmbedding ? (
@@ -318,18 +316,9 @@ export function RagSettingsForm({
             <legend>{t("Búsqueda")}</legend>
             {choice(
               "queryTransform",
-              transform?.kind === "DECOMPOSITION"
-                ? t("Variantes de la pregunta")
-                : t("Traducción de la pregunta"),
+              t("Buscar también en el otro idioma"),
               [
-                [
-                  "",
-                  !transform
-                    ? t("Valor del servidor (no disponible)")
-                    : transform.mode === "ALWAYS"
-                      ? t("Valor del servidor (siempre)")
-                      : t("Valor del servidor (solo si la original no basta)"),
-                ],
+                ["", t("Automático")],
                 ["ALWAYS", t("Siempre")],
                 [
                   "ON_WEAK_RETRIEVAL",
@@ -337,26 +326,12 @@ export function RagSettingsForm({
                 ],
                 ["OFF", t("Nunca")],
               ],
-              !transform
-                ? t(
-                    "Este servidor no tiene traductor de preguntas: el valor se guarda, pero no cambia nada.",
-                  )
-                : [
-                    transform.kind === "TRANSLATION"
-                      ? t`Busca también con la pregunta traducida (${transform.languages.join(", ")}) por ${transform.model}.`
-                      : t("Busca también con variantes de la pregunta."),
-                    t(
-                      "La respuesta se comprueba siempre contra la pregunta original.",
-                    ),
-                  ].join(" "),
+              t(
+                "La pregunta se busca en español y en inglés; lo encontrado se comprueba contra la original. Lo hace tu asistente al preguntar, o el modelo elegido en «Traductor de preguntas».",
+              ),
             )}
             {choice("lexicalRanking", t("Coincidencia de palabras"), [
-              [
-                "",
-                capabilities.deploymentLexicalRanking === "BM25"
-                  ? t("Valor del servidor (puntuar por términos)")
-                  : t("Valor del servidor (todas las palabras)"),
-              ],
+              ["", t("Automático")],
               [
                 "BM25",
                 t(
@@ -369,7 +344,7 @@ export function RagSettingsForm({
               ],
             ])}
             {choice("fusion", t("Cómo se combinan los resultados"), [
-              ["", t("Valor del servidor (según los pesos)")],
+              ["", t("Automático")],
               ["WEIGHTED_RRF", t("Según los pesos de abajo")],
               ["RRF", t("Sin pesos: todas las búsquedas valen igual")],
             ])}
@@ -388,7 +363,7 @@ export function RagSettingsForm({
               "adaptiveAlpha",
               t("Ajustar los pesos a cada pregunta"),
               [
-                ["", t("Valor del servidor (no)")],
+                ["", t("Automático")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -410,8 +385,8 @@ export function RagSettingsForm({
           <fieldset id="ajustes-grafo" hidden={part !== "ajustes-grafo"}>
             <legend>
               <span className="with-help">
-                {t("Grafo de entidades (beta)")}
-                <Help about={t("grafo de entidades (beta)")}>
+                {t("Grafo de entidades")}
+                <Help about={t("grafo de entidades")}>
                   {t(
                     "Une personas, cosas y conceptos que aparecen en varios documentos. Ayuda sobre todo en preguntas que encadenan varios documentos; en las corrientes puede no cambiar nada. Necesita un modelo en la tarea «Extractor de relaciones», que lee cada documento: la ingesta tarda más.",
                   )}
@@ -422,10 +397,7 @@ export function RagSettingsForm({
               "entityGraph",
               t("Buscar también por el grafo de entidades"),
               [
-                [
-                  "",
-                  t`Valor del servidor (${deployment.entityGraph ? t("sí") : "no"})`,
-                ],
+                ["", t("Automático")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -446,7 +418,7 @@ export function RagSettingsForm({
                     "Esta base todavía no tiene un grafo de entidades: activarlo no cambia nada por ahora.",
                   )}
             </p>
-            <h3>{t("Respuestas de panorama general (beta)")}</h3>
+            <h3>{t("Respuestas de panorama general")}</h3>
             {choice(
               "overview",
               t("Permitir preguntas de panorama general"),
@@ -470,22 +442,13 @@ export function RagSettingsForm({
               "rerank",
               t("Releer y reordenar los primeros resultados"),
               [
-                [
-                  "",
-                  capabilities.rerankAvailable
-                    ? t("Valor del servidor (sí)")
-                    : t("Valor del servidor (no disponible)"),
-                ],
+                ["", t("Automático")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
-              capabilities.rerankAvailable
-                ? t(
-                    "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
-                  )
-                : t(
-                    "Este servidor no tiene reordenador cargado: el valor se guarda, pero no cambia nada.",
-                  ),
+              t(
+                "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
+              ),
             )}
             {number(
               "rerankCandidates",
@@ -510,13 +473,6 @@ export function RagSettingsForm({
                 </Help>
               </span>
             </legend>
-            {deployment.reader ? null : (
-              <p className="muted">
-                {t(
-                  "Este servidor no usa un modelo Lector: estos valores se guardan, pero no cambian nada.",
-                )}
-              </p>
-            )}
             {number(
               "readPassages",
               t("Pasajes que lee por pregunta"),
@@ -527,12 +483,7 @@ export function RagSettingsForm({
               "readerRankingMode",
               t("Usar su veredicto para ordenar"),
               [
-                [
-                  "",
-                  deployment.reader && deployment.reader.rankingMode !== "OFF"
-                    ? t("Valor del servidor (sí)")
-                    : t("Valor del servidor (no)"),
-                ],
+                ["", t("Automático")],
                 ["OFF", t("No: solo decide qué se admite")],
                 ["PROMOTE_CONFIRMED", t("Subir los pasajes que confirma")],
                 [
@@ -575,7 +526,7 @@ export function RagSettingsForm({
               "focusedRetry",
               t("Reintentar si no hay respuesta"),
               [
-                ["", t("Valor del servidor (sí)")],
+                ["", t("Automático")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -593,16 +544,13 @@ export function RagSettingsForm({
             {choice(
               "minimumTrust",
               t("Documentos que puede usar una respuesta"),
-              [
-                ["", t("Valor del servidor (al menos respaldado por máquina)")],
-                ...TRUST_OPTIONS,
-              ],
+              [["", t("Automático")], ...TRUST_OPTIONS],
             )}
             {choice(
               "flaggedSources",
               t("Documentos marcados como sospechosos"),
               [
-                ["", t("Valor del servidor (citarlos con aviso)")],
+                ["", t("Automático")],
                 ["WARN", t("Citarlos con aviso")],
                 ["EXCLUDE", t("Dejarlos fuera")],
               ],
@@ -619,7 +567,7 @@ export function RagSettingsForm({
               "agentFlaggedSources",
               t("Documentos marcados, para agentes"),
               [
-                ["", t("Valor del servidor (dejarlos fuera)")],
+                ["", t("Automático")],
                 ["EXCLUDE", t("Dejarlos fuera")],
                 ["WARN", t("Entregarlos con aviso")],
               ],
@@ -628,7 +576,7 @@ export function RagSettingsForm({
         </div>
         <aside className="settings-side">
           <nav aria-label={t("Ajustes de esta página")}>
-            {PARTS.map(([id, label]) => (
+            {parts.map(([id, label]) => (
               <button
                 type="button"
                 key={id}

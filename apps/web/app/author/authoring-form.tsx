@@ -283,7 +283,7 @@ function DocumentForm({
           help={t("Ya no se puede cambiar desde aquí.")}
           action={<Authority kind="draft" label={t("Espera aprobación")} />}
         >
-          <div className="section-body">
+          <div>
             <p>{submitState.message}</p>
             <Link
               className="button-primary"
@@ -306,7 +306,7 @@ function DocumentForm({
           )}
           action={<Authority kind="draft" label={t("Borrador sin enviar")} />}
         >
-          <div className="section-body">
+          <div>
             <p>
               {t(
                 "Falta enviarlo a revisión: no se publica hasta que alguien autorizado lo apruebe.",
@@ -346,7 +346,7 @@ function DocumentForm({
         </Section>
       ) : null}
 
-      <form action={saveAction} className="draft-form">
+      <form action={saveAction} className="columns draft-form">
         <input type="hidden" name="spaceId" value={draft.spaceId} />
         <div className="draft-editor">
           <div
@@ -494,7 +494,7 @@ function DocumentForm({
             </Field>
           )}
         </div>
-        <div className="draft-side side-panel">
+        <div className="draft-side aside">
           <Field
             label={t("Qué cambia")}
             help={t(

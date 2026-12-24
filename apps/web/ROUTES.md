@@ -19,6 +19,7 @@
 /services/:id           semantic Service page alias backed by the work-object renderer
 /knowledge/:id          approved document view
 /graph                   typed graph
+/code                    map of the repositories: places, classes and impact
 /evals                   retrieval and grounding scorecards
 /admin/team              scopes, memberships, principals, credential lifecycle and governance overview
 /admin/spaces            space and RBAC

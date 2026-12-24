@@ -2,7 +2,7 @@ import { localized, t } from "../../lib/i18n";
 import { Flow, type FlowStep } from "../components/flow";
 import type { IconName } from "../components/icons";
 import Link from "next/link";
-import { Empty, PageHeader, Status } from "../components/ui";
+import { Empty, PageHeader, Section, Status } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
 import { jobState, waitsForPerson } from "../../lib/job-state";
 import {
@@ -10,9 +10,11 @@ import {
   jobFailure,
   jobTitle,
   lastSignal,
+  mayRetry,
 } from "../../lib/job-view";
 import { dateText } from "../../lib/knowledge-words";
 import { dateTimeLabel, timeAgo } from "../../lib/labels";
+import { retryJob } from "./actions";
 
 interface JobRow {
   id: string;
@@ -71,15 +73,56 @@ const pipeline = (jobs: readonly JobRow[]): FlowStep[] =>
     };
   });
 
+/** How many of each group the summary shows; the group's own view has more. */
+const SUMMARY = 8;
 /** Jobs whose document and problem are read one by one; the list has neither. */
-const DETAILED = 25;
+const DETAILED = 40;
 
-export default async function JobsPage() {
-  const { jobs } = await akp<{ jobs: JobRow[] }>("/v1/ingest");
+export default async function JobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ grupo?: string }>;
+}) {
+  const [{ grupo }, { jobs }] = await Promise.all([
+    searchParams,
+    akp<{ jobs: JobRow[] }>("/v1/ingest"),
+  ]);
+  const all = [
+    {
+      id: "problema",
+      title: t("Con un problema"),
+      jobs: jobs.filter((job) => ["FAILED", "QUARANTINED"].includes(job.state)),
+    },
+    {
+      id: "revision",
+      title: t("Esperan revisión"),
+      jobs: jobs.filter((job) => waitsForPerson(job.state)),
+    },
+    {
+      id: "curso",
+      title: t("En curso"),
+      jobs: jobs.filter(
+        (job) => !waitsForPerson(job.state) && !isFinished(job),
+      ),
+    },
+    {
+      id: "terminados",
+      title: t("Terminados"),
+      jobs: jobs.filter(
+        (job) =>
+          isFinished(job) && !["FAILED", "QUARANTINED"].includes(job.state),
+      ),
+    },
+  ].filter((group) => group.jobs.length);
+  const only = all.find((group) => group.id === grupo);
+  const groups = (only ? [only] : all).map((group) => ({
+    ...group,
+    shown: group.jobs.slice(0, only ? DETAILED : SUMMARY),
+  }));
   const details = new Map(
     await Promise.all(
-      jobs
-        .slice(0, DETAILED)
+      groups
+        .flatMap(({ shown }) => shown)
         .map(
           async (job) =>
             [
@@ -91,35 +134,6 @@ export default async function JobsPage() {
         ),
     ),
   );
-  const groups = [
-    {
-      id: "jobs-problem",
-      title: t("Con un problema"),
-      jobs: jobs.filter((job) => ["FAILED", "QUARANTINED"].includes(job.state)),
-    },
-    {
-      id: "jobs-review",
-      title: t("Esperan revisión"),
-      note: t("Ya se leyeron y su propuesta está lista: no están atascados."),
-      jobs: jobs.filter((job) => waitsForPerson(job.state)),
-    },
-    {
-      id: "jobs-running",
-      title: t("En curso"),
-      note: t("Avanzan solos."),
-      jobs: jobs.filter(
-        (job) => !waitsForPerson(job.state) && !isFinished(job),
-      ),
-    },
-    {
-      id: "jobs-finished",
-      title: t("Terminados"),
-      jobs: jobs.filter(
-        (job) =>
-          isFinished(job) && !["FAILED", "QUARANTINED"].includes(job.state),
-      ),
-    },
-  ].filter((group) => group.jobs.length);
   return (
     <main>
       <PageHeader
@@ -128,47 +142,76 @@ export default async function JobsPage() {
           "Qué pasa con cada documento desde que se añade hasta que se puede buscar.",
         )}
         actions={
-          <Link className="button" href="/ingest">
-            {t("Añadir fuentes")}
-          </Link>
+          <>
+            {only ? (
+              <Link className="button" href="/jobs">
+                {t("Ver el resumen")}
+              </Link>
+            ) : null}
+            <Link className="button" href="/ingest">
+              {t("Añadir fuentes")}
+            </Link>
+          </>
         }
       />
       {jobs.length ? (
         <>
-          <Flow label={t("Cuántos hay en cada paso")} steps={pipeline(jobs)} />
-          <table className="stack-table jobs">
-            <thead>
-              <tr>
-                <th>{t("Documento")}</th>
-                <th>{t("Etapa")}</th>
-                <th className="is-number">{t("Añadido")}</th>
-                <th className="is-number">{t("Última actividad")}</th>
-                <th>
-                  <span className="visually-hidden">{t("Acción")}</span>
-                </th>
-              </tr>
-            </thead>
-            {groups.map((group) => (
-              <tbody key={group.id} aria-labelledby={group.id}>
-                <tr className="table-group">
-                  <th colSpan={5} scope="rowgroup" id={group.id}>
-                    {group.title} <span>{group.jobs.length}</span>
-                    {group.note ? <small>{group.note}</small> : null}
-                  </th>
-                </tr>
-                {group.jobs.map((job) => (
-                  <JobItem
-                    key={job.id}
-                    job={job}
-                    detail={details.get(job.id) ?? null}
-                  />
-                ))}
-              </tbody>
-            ))}
-          </table>
-          {jobs.length >= 100 ? (
-            <p className="muted">{t("Se muestran los 100 más recientes.")}</p>
-          ) : null}
+          {only ? null : (
+            <Flow
+              label={t("Cuántos hay en cada paso")}
+              steps={pipeline(jobs)}
+            />
+          )}
+          {groups.map((group) => (
+            <Section
+              key={group.id}
+              id={`jobs-${group.id}`}
+              title={
+                <>
+                  {group.title}{" "}
+                  <span className="count">{group.jobs.length}</span>
+                </>
+              }
+              action={
+                !only && group.jobs.length > group.shown.length ? (
+                  <Link
+                    href={`/jobs?grupo=${group.id}`}
+                    aria-label={t`Ver más: ${group.title}`}
+                  >
+                    {t("Ver más")}
+                  </Link>
+                ) : null
+              }
+            >
+              <table className="stack-table jobs">
+                <thead>
+                  <tr>
+                    <th>{t("Documento")}</th>
+                    <th>{t("Etapa")}</th>
+                    <th className="is-number">{t("Añadido")}</th>
+                    <th className="is-number">{t("Última actividad")}</th>
+                    <th>
+                      <span className="visually-hidden">{t("Acción")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.shown.map((job) => (
+                    <JobItem
+                      key={job.id}
+                      job={job}
+                      detail={details.get(job.id) ?? null}
+                    />
+                  ))}
+                </tbody>
+              </table>
+              {only && group.jobs.length > group.shown.length ? (
+                <p className="muted">
+                  {t`Se muestran los ${group.shown.length} más recientes.`}
+                </p>
+              ) : null}
+            </Section>
+          ))}
         </>
       ) : (
         <Empty
@@ -193,7 +236,6 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
   const added = dateText(detail?.job.created_at) ?? dateText(job.created_at);
   const signal = lastSignal(detail?.job ?? job);
   const review = detail?.job.stage_outputs?.reviewId;
-  // Only the first jobs are read in full; the others are named by their id.
   const name =
     title ??
     (detail ? t("Documento sin título registrado") : t`Trabajo ${job.id}`);
@@ -236,15 +278,14 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
           >
             {t("Revisar")}
           </Link>
-        ) : (
-          <Link
-            className="button"
-            href={href}
-            aria-label={t`Ver el procesamiento de ${name}`}
-          >
-            {t("Ver")}
-          </Link>
-        )}
+        ) : mayRetry(job.state, cancelled) ? (
+          <form action={retryJob}>
+            <input type="hidden" name="jobId" value={job.id} />
+            <button type="submit" aria-label={t`Reintentar ${name}`}>
+              {t("Reintentar")}
+            </button>
+          </form>
+        ) : null}
       </td>
     </tr>
   );

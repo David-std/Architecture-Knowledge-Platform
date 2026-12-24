@@ -28,7 +28,6 @@ export interface TeamPoliciesView {
     decision: Decision;
   }>;
   agents: Array<{ id: string; displayName: string }>;
-  fixedRules: Array<{ code: string; description: string }>;
 }
 
 export const DECISION_LABELS: Record<Decision, string> = localized(() => ({
@@ -159,36 +158,6 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
       ),
     },
   }));
-
-export const FIXED_RULE_INFO: Record<
-  string,
-  { label: string; description: string }
-> = localized(() => ({
-  NO_ACTION_FROM_UNTRUSTED_TEXT: {
-    label: t("Ninguna acción sale del texto de un ticket o documento"),
-    description: t(
-      "AKP solo escribe a partir de sus propios registros de coordinación o de una petición con formato fijo de una identidad autenticada.",
-    ),
-  },
-  EVERY_ACTION_AUDITED: {
-    label: t("Todo queda auditado"),
-    description: t(
-      "Cada cambio de política, petición, decisión y escritura queda registrado.",
-    ),
-  },
-  SEPARATE_READ_WRITE_CREDENTIALS: {
-    label: t("Credenciales de lectura y escritura separadas"),
-    description: t(
-      "La escritura usa su propia referencia de credencial; el secreto nunca se guarda.",
-    ),
-  },
-  AUTHORIZATION_SCOPE: {
-    label: t("El alcance de permisos siempre se comprueba"),
-    description: t(
-      "Una política concede una acción, nunca acceso a un espacio, una base o una carpeta que la identidad no tenga. AKP no sube código, commits ni ramas.",
-    ),
-  },
-}));
 
 const POLICY_RESULTS: Record<string, string> = localized(() => ({
   SAVED: t("Política guardada. Se aplica desde la siguiente petición."),

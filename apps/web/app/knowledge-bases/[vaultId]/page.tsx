@@ -106,7 +106,7 @@ export default async function KnowledgeBasePage({
     <main>
       <PageHeader
         title={vault.name}
-        description={indexes ? state.detail : null}
+        help={indexes ? state.detail : null}
         state={
           indexes ? <Status tone={state.tone}>{state.label}</Status> : null
         }

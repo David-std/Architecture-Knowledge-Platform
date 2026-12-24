@@ -5,6 +5,7 @@ import {
   jobNextStep,
   jobTitle,
   lastSignal,
+  mayRetry,
   nextRetry,
 } from "./job-view";
 
@@ -43,6 +44,16 @@ describe("nextRetry", () => {
 describe("job wording", () => {
   it("says that a job waiting for review is not stuck", () => {
     expect(jobNextStep("REVIEW_REQUIRED")).toContain("No está atascado");
+  });
+
+  it("offers to try again only what stopped without finishing", () => {
+    expect(jobNextStep("FAILED")).toContain("Reinténtalo");
+    expect(jobNextStep("STORED", true)).toContain("Reinténtalo");
+    expect(mayRetry("FAILED")).toBe(true);
+    expect(mayRetry("STORED", true)).toBe(true);
+    expect(mayRetry("COMPLETED")).toBe(false);
+    expect(mayRetry("REVIEW_REQUIRED")).toBe(false);
+    expect(mayRetry("QUARANTINED")).toBe(false);
   });
 
   it("puts events in words and keeps an unknown code", () => {

@@ -137,10 +137,10 @@ export function NumberField(
               disabled={disabled}
               onClick={() => props.onChange("")}
             >
-              {t("Usar el del servidor")}
+              {t("Volver a automático")}
             </button>
           ) : (
-            <small>{t("Valor del servidor")}</small>
+            <small>{t("Automático")}</small>
           )}
         </div>
       )}

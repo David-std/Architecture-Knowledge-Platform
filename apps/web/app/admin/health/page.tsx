@@ -1,6 +1,6 @@
 import { localized, t } from "../../../lib/i18n";
 import { RawData } from "../../components/raw-data";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "../../components/icons";
 import {
@@ -14,7 +14,12 @@ import {
 import { akp, akpVaults } from "../../../lib/api";
 import { describeFinding } from "../../../lib/findings";
 import { jobState, waitsForPerson } from "../../../lib/job-state";
-import { codeLabel, dateTimeLabel, relativeTime } from "../../../lib/labels";
+import {
+  codeLabel,
+  dateTimeLabel,
+  relativeTime,
+  timeAgo,
+} from "../../../lib/labels";
 
 interface HealthResponse {
   status: string;
@@ -158,10 +163,8 @@ function behind(index: HealthResponse["indexes"][number]): string[] {
 
 const ADAPTER_STATUS: Record<string, [string, Tone]> = localized(() => ({
   CONFIGURED: [t("Disponible"), "ok"],
-  CAPABILITY_NOT_CONFIGURED: [t("Sin configurar"), "quiet"],
   DEGRADED: [t("Con fallos"), "attention"],
   UNAVAILABLE: [t("No disponible"), "quiet"],
-  DISABLED: [t("Apagado"), "quiet"],
 }));
 
 /** Something to resolve, whatever part of the system it comes from. */
@@ -217,6 +220,21 @@ export default async function HealthPage() {
   const down = services.filter((service) => !service.ok);
   const waiting = health.stuckJobs.filter((job) => waitsForPerson(job.state));
   const stuck = health.stuckJobs.filter((job) => !waitsForPerson(job.state));
+  const stuckGroups = [
+    ...stuck
+      .reduce((groups, job) => {
+        const key = `${job.vault_id} ${job.state}`;
+        const group = groups.get(key);
+        if (group) group.count += 1;
+        else groups.set(key, { first: job, count: 1 });
+        return groups;
+      }, new Map<string, { first: (typeof stuck)[number]; count: number }>())
+      .values(),
+  ].sort(
+    (left, right) =>
+      Number(right.first.state === "FAILED") -
+      Number(left.first.state === "FAILED"),
+  );
   const outdated = health.indexes.filter(
     (index) => behind(index).length || index.status !== "CONSISTENT",
   );
@@ -230,24 +248,29 @@ export default async function HealthPage() {
   const serious = health.assurance.openFindings.filter((finding) =>
     ["CRITICAL", "HIGH"].includes(finding.severity),
   );
-  // One row per problem and base, however many documents it touches.
-  const problemKey = (finding: (typeof serious)[number]) =>
-    `${finding.vault_id} ${finding.code}`;
-  const urgent = serious.filter(
-    (finding, position) =>
-      serious.findIndex(
-        (other) => problemKey(other) === problemKey(finding),
-      ) === position,
-  );
-  const cases = (finding: (typeof serious)[number]) =>
-    serious.filter((other) => problemKey(other) === problemKey(finding)).length;
+  // One row per problem, however many documents it touches.
+  const urgent = [
+    ...serious
+      .reduce((groups, finding) => {
+        groups.set(finding.code, [
+          ...(groups.get(finding.code) ?? []),
+          finding,
+        ]);
+        return groups;
+      }, new Map<string, typeof serious>())
+      .values(),
+  ];
   const problems =
     down.length +
-    stuck.length +
+    stuckGroups.length +
     outdated.length +
     connectors.length +
     (quarantined ? 1 : 0);
-  const adapters = health.providers?.adapters ?? [];
+  // What is not set up does nothing here, so it is not named.
+  const adapters = (health.providers?.adapters ?? []).filter(
+    ({ status }) =>
+      !["CAPABILITY_NOT_CONFIGURED", "DISABLED"].includes(status ?? ""),
+  );
   const attention: Item[] = [
     ...down.map((service): Item => ({
       key: service.name,
@@ -269,19 +292,26 @@ export default async function HealthPage() {
       href: `/knowledge-bases/${index.vault_id}`,
       action: t("Ver la base"),
     })),
-    ...stuck.map((job): Item => {
-      const state = jobState(job.state);
+    ...stuckGroups.map(({ first, count: total }): Item => {
+      const state = jobState(first.state);
+      const failed = ["FAILED", "QUARANTINED"].includes(first.state);
       return {
-        key: job.id,
+        key: first.id,
         icon: "processing",
-        title: t`Un documento no avanza en ${baseName(job.vault_id)}`,
+        title: `${count(
+          total,
+          failed ? t("documento falló") : t("documento no avanza"),
+          failed ? t("documentos fallaron") : t("documentos no avanzan"),
+        )} en ${baseName(first.vault_id)}`,
         status: <Status tone={state.tone}>{state.label}</Status>,
         summary: null,
-        meta: [
-          t`Intento ${job.attempts} de ${job.max_attempts}.`,
-          t`Última señal el ${dateTimeLabel(job.updated_at)}.`,
-        ],
-        href: `/jobs/${job.id}`,
+        meta: first.updated_at
+          ? [t`Última señal ${timeAgo(first.updated_at)}.`]
+          : [],
+        href:
+          total === 1
+            ? `/jobs/${first.id}`
+            : `/jobs?grupo=${failed ? "problema" : "curso"}`,
         action: t("Ver qué pasó"),
       };
     }),
@@ -360,21 +390,18 @@ export default async function HealthPage() {
     <main className="admin-page health">
       <PageHeader
         title={t("Salud")}
-        description={
-          down.length
-            ? `${count(down.length, t("servicio no responde"), t("servicios no responden"))}.`
-            : problems
-              ? t`Los servicios responden, pero ${count(problems, t("asunto necesita"), t("asuntos necesitan"))} atención.`
-              : t("Todo responde y no hay nada atascado.")
-        }
         state={
           <Status
             tone={down.length ? "critical" : problems ? "attention" : "ok"}
           >
             {down.length
-              ? t("Con interrupciones")
+              ? count(
+                  down.length,
+                  t("servicio no responde"),
+                  t("servicios no responden"),
+                )
               : problems
-                ? t("Funciona, con avisos")
+                ? t`Funciona, con ${count(problems, t("aviso"), t("avisos"))}`
                 : t("Funciona con normalidad")}
           </Status>
         }
@@ -400,21 +427,21 @@ export default async function HealthPage() {
             {t(" reintentándose")}
           </dd>
         </div>
-        <div>
-          <dt>{t("Telemetría")}</dt>
-          <dd>
-            {!health.observability?.enabled ? (
-              <Status tone="quiet">{t("Apagada")}</Status>
-            ) : health.observability.started ? (
-              <Status tone="ok">{t("Activa")}</Status>
-            ) : (
-              <Status tone="critical">{t("No pudo arrancar")}</Status>
-            )}
-          </dd>
-        </div>
+        {health.observability?.enabled ? (
+          <div>
+            <dt>{t("Telemetría")}</dt>
+            <dd>
+              {health.observability.started ? (
+                <Status tone="ok">{t("Activa")}</Status>
+              ) : (
+                <Status tone="critical">{t("No pudo arrancar")}</Status>
+              )}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
-      <div className="home">
+      <div className="columns">
         <div className="home-main">
           {first ? (
             <section className="lead" aria-labelledby="health-lead">
@@ -444,48 +471,34 @@ export default async function HealthPage() {
               <h2 id="health-lead">
                 {t("No hay nada que resolver ahora mismo")}
               </h2>
-              <p>
-                {t(
-                  "Los servicios responden, la búsqueda está al día y no hay tareas atascadas.",
-                )}
-              </p>
             </section>
           )}
 
           {rest.length ? (
-            <section className="queue" aria-labelledby="health-rest">
+            <section className="section queue" aria-labelledby="health-rest">
               <h2 id="health-rest">{first ? t("Después") : t("También")}</h2>
               <ul>
                 {rest.map((item) => (
                   <li key={item.key}>
-                    <Link href={item.href ?? "/admin/health"}>
-                      <Icon name={item.icon} size={18} />
-                      <span className="queue-text">
-                        <strong>{item.title}</strong>
-                        <span>
-                          {[item.summary, ...item.meta]
-                            .filter(Boolean)
-                            .join(" ")}
-                        </span>
-                      </span>
-                      {item.status}
-                      <span />
-                    </Link>
+                    <Problem item={item} />
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
 
-          <section className="queue" aria-labelledby="health-quality">
-            <h2 id="health-quality">
-              {t("Calidad del conocimiento")}{" "}
+          <section className="section queue" aria-labelledby="health-quality">
+            <div className="section-head">
+              <h2 id="health-quality">{t("Calidad del conocimiento")}</h2>
               <Link href="/admin/assurance">{t("Ver todos")}</Link>
-            </h2>
+            </div>
             {urgent.length ? (
               <ul>
-                {urgent.slice(0, 5).map((finding) => {
-                  const about = describeFinding(finding.code, finding.summary);
+                {urgent.slice(0, 5).map((group) => {
+                  const finding = group[0]!;
+                  const bases = [
+                    ...new Set(group.map(({ vault_id }) => vault_id)),
+                  ];
                   return (
                     <li key={finding.id}>
                       <Link
@@ -494,10 +507,21 @@ export default async function HealthPage() {
                         <Icon name="quality" size={18} />
                         <span className="queue-text">
                           <strong>
-                            {about.title}
-                            {cases(finding) > 1 ? ` (${cases(finding)})` : ""}
+                            {
+                              describeFinding(finding.code, finding.summary)
+                                .title
+                            }
                           </strong>
-                          <span>{about.impact}</span>
+                          <span>
+                            {count(
+                              group.length,
+                              t("documento en"),
+                              t("documentos en"),
+                            )}{" "}
+                            {bases.length > 2
+                              ? t`${bases.length} bases`
+                              : bases.map(baseName).join(", ")}
+                          </span>
                         </span>
                         <Status
                           tone={
@@ -523,40 +547,48 @@ export default async function HealthPage() {
           </section>
         </div>
 
-        <aside className="home-side" aria-label={t("Búsqueda y lectores")}>
+        <aside className="aside" aria-label={t("Búsqueda y lectores")}>
           <section aria-labelledby="health-bases">
             <h2 id="health-bases">{t("Búsqueda por base")}</h2>
             {health.indexes.length ? (
-              health.indexes.map((index) => {
-                const late = behind(index);
-                const current = !late.length && index.status === "CONSISTENT";
-                return (
-                  <div className="health-item" key={index.vault_id}>
-                    <strong>{baseName(index.vault_id)}</strong>
-                    <Status tone={current ? "ok" : "attention"}>
-                      {current ? t("Al día") : t("Desactualizada")}
-                    </Status>
-                    {index.vector_revision ? null : (
-                      <p>
-                        {t(
-                          "Busca por palabras. La búsqueda por significado no está activada.",
-                        )}
-                      </p>
-                    )}
-                    <TechDetails
-                      summary={t("Versiones")}
-                      items={[
-                        [t("Documentos"), index.corpus_revision],
-                        [t("Palabras"), index.lexical_revision],
-                        [t("Significado"), index.vector_revision],
-                        [t("Relaciones"), index.graph_revision],
-                        [t("Contexto"), index.context_pack_revision],
-                        [t("Avisos"), index.warnings?.join(", ")],
-                      ]}
-                    />
-                  </div>
-                );
-              })
+              <>
+                <dl className="aside-states">
+                  {health.indexes.map((index) => {
+                    const current =
+                      !behind(index).length && index.status === "CONSISTENT";
+                    return (
+                      <Fragment key={index.vault_id}>
+                        <dt>{baseName(index.vault_id)}</dt>
+                        <dd>
+                          <Status tone={current ? "ok" : "attention"}>
+                            {current ? t("Al día") : t("Desactualizada")}
+                          </Status>
+                        </dd>
+                      </Fragment>
+                    );
+                  })}
+                </dl>
+                <TechDetails summary={t("Versiones")}>
+                  {health.indexes.map((index) => (
+                    <section className="drawer-group" key={index.vault_id}>
+                      <h3>{baseName(index.vault_id)}</h3>
+                      <Facts
+                        items={[
+                          [t("Documentos"), index.corpus_revision],
+                          [t("Palabras"), index.lexical_revision],
+                          [
+                            t("Significado"),
+                            index.vector_revision ?? t("Sin activar"),
+                          ],
+                          [t("Relaciones"), index.graph_revision],
+                          [t("Contexto"), index.context_pack_revision],
+                          [t("Avisos"), index.warnings?.join(", ")],
+                        ]}
+                      />
+                    </section>
+                  ))}
+                </TechDetails>
+              </>
             ) : (
               <p className="muted">
                 {t("Todavía no hay ninguna base indexada.")}
@@ -564,48 +596,41 @@ export default async function HealthPage() {
             )}
           </section>
 
-          <section aria-labelledby="health-readers">
-            <h2 id="health-readers">{t("Lectores de documentos")}</h2>
-            {adapters.length ? (
-              adapters.map((adapter, index) => {
-                const [label, tone] = ADAPTER_STATUS[adapter.status ?? ""] ?? [
-                  adapter.status ?? t("Sin datos"),
-                  "quiet" as Tone,
-                ];
-                return (
-                  <div
-                    className="health-item"
-                    key={`${adapter.adapter}-${index}`}
-                  >
-                    <strong>{adapter.adapter ?? t("Sin nombre")}</strong>
-                    <Status tone={tone}>{label}</Status>
-                    <p>
-                      {[
-                        adapter.local
-                          ? t("En este equipo")
-                          : t("Servicio externo"),
-                        adapter.ocr ? t("lee escaneados") : null,
-                        adapter.transcription ? t("transcribe audio") : null,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </p>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="muted">
-                {t("El lector no informó de sus capacidades.")}
-              </p>
-            )}
-          </section>
-
-          <section aria-labelledby="health-backups">
-            <h2 id="health-backups">{t("Copias de seguridad")}</h2>
-            <p className="muted">
-              {t("Esta página no sabe cuándo fue la última.")}
-            </p>
-          </section>
+          {adapters.length ? (
+            <section aria-labelledby="health-readers">
+              <h2 id="health-readers">{t("Lectores de documentos")}</h2>
+              <dl className="aside-states">
+                {adapters.map((adapter, index) => {
+                  const [label, tone] = ADAPTER_STATUS[
+                    adapter.status ?? ""
+                  ] ?? [adapter.status ?? t("Sin datos"), "quiet" as Tone];
+                  return (
+                    <Fragment key={`${adapter.adapter}-${index}`}>
+                      <dt>
+                        {adapter.adapter ?? t("Sin nombre")}
+                        <small>
+                          {[
+                            adapter.local
+                              ? t("En este equipo")
+                              : t("Servicio externo"),
+                            adapter.ocr ? t("lee escaneados") : null,
+                            adapter.transcription
+                              ? t("transcribe audio")
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </small>
+                      </dt>
+                      <dd>
+                        <Status tone={tone}>{label}</Status>
+                      </dd>
+                    </Fragment>
+                  );
+                })}
+              </dl>
+            </section>
+          ) : null}
         </aside>
       </div>
 
@@ -616,7 +641,6 @@ export default async function HealthPage() {
       ) : null}
 
       <footer className="page-reference">
-        <span>{t("Para quien opera el servidor:")}</span>
         <TechDetails summary={t("Uso de proveedores")}>
           <p className="muted">
             {t("La API cuenta desde")}{" "}
@@ -679,5 +703,25 @@ export default async function HealthPage() {
         </TechDetails>
       </footer>
     </main>
+  );
+}
+
+/** One line to resolve; it is a link only when there is somewhere to go. */
+function Problem({ item }: { item: Item }) {
+  const line = (
+    <>
+      <Icon name={item.icon} size={18} />
+      <span className="queue-text">
+        <strong>{item.title}</strong>
+        <span>{[item.summary, ...item.meta].filter(Boolean).join(" ")}</span>
+      </span>
+      {item.status}
+      <span />
+    </>
+  );
+  return item.href ? (
+    <Link href={item.href}>{line}</Link>
+  ) : (
+    <div className="queue-line">{line}</div>
   );
 }

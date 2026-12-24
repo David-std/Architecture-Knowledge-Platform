@@ -46,19 +46,21 @@ export function nextRetry(job: JobTimes): string | null {
   return next && (!last || new Date(next) > new Date(last)) ? next : null;
 }
 
+/** Jobs that whoever adds sources can put back in the queue. */
+export const mayRetry = (state: string, cancelled = false): boolean =>
+  cancelled || state === "FAILED" || state === "CANCELLED";
+
 /** What happens now and what the person can do. */
 export function jobNextStep(state: string, cancelled = false): string {
   if (cancelled || state === "CANCELLED")
-    return t(
-      "Se canceló y no seguirá. Si aún hace falta, vuelve a añadir el documento.",
-    );
+    return t("Se canceló. Reinténtalo si aún hace falta.");
   if (waitsForPerson(state))
     return t(
-      "El documento ya se leyó y hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.",
+      "Hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.",
     );
   if (state === "FAILED")
     return t(
-      "Se agotaron los intentos. Corrige la causa y vuelve a añadir el documento, o pide a quien administra el servidor que lo reintente.",
+      "Se agotaron los intentos. Reinténtalo: el archivo sigue guardado.",
     );
   if (state === "QUARANTINED")
     return t(
@@ -76,6 +78,7 @@ const EVENTS: Readonly<Record<string, string>> = localized(() => ({
   PROVIDER_TASK_STARTED: t("Empezó la lectura del contenido"),
   PROVIDER_TASK_SUCCEEDED: t("Se leyó el contenido"),
   PROVIDER_TASK_FAILED: t("No se pudo leer el contenido"),
+  FAILURE: t("Falló un intento"),
   VISUAL_PAGES_FAILED: t("No se pudieron preparar las imágenes de página"),
 }));
 const REACHED: Readonly<Record<string, string>> = localized(() => ({

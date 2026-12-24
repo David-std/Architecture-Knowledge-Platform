@@ -4,6 +4,7 @@ import { dateTimeLabel, timeAgo } from "../../lib/labels";
 import { briefActions } from "../../lib/roles";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import { CopyValue } from "../components/copy-value";
+import { Icon } from "../components/icons";
 import { Section, Status, TechDetails } from "../components/ui";
 import { revokeConnection } from "./actions";
 
@@ -51,56 +52,66 @@ export function Connections({
       }
     >
       {active.length ? (
-        <ul className="base-cards">
+        <ul className="boxes">
           {active.map((connection) => (
-            <li key={connection.id}>
-              <div className="base-card-head">
+            <li key={connection.id} className="box app">
+              <span className="flow-icon">
+                <Icon name="agent" />
+              </span>
+              <div>
                 <h3>{connection.clientName}</h3>
-                <Status tone={connection.kind === "AGENT" ? "ok" : "attention"}>
-                  {connection.kind === "AGENT"
-                    ? t("Como agente tuyo")
-                    : t("Con tus permisos")}
-                </Status>
+                <p className="muted">
+                  {t("Usada ")}
+                  {timeAgo(connection.lastUsedAt)}
+                </p>
+                {connection.vaultIds ? (
+                  <p className="muted">
+                    {t("Solo en ")}
+                    {connection.vaultIds.map(baseName).join(", ")}
+                  </p>
+                ) : null}
+                {connection.kind === "AGENT" ? null : (
+                  <Status tone="attention">{t("Con tus permisos")}</Status>
+                )}
               </div>
-              <dl className="figures">
-                <div>
-                  <dt>{t("Último uso")}</dt>
-                  <dd>{timeAgo(connection.lastUsedAt)}</dd>
-                </div>
-                <div>
-                  <dt>{t("Llega a")}</dt>
-                  <dd>
-                    {connection.vaultIds
-                      ? connection.vaultIds.map(baseName).join(", ")
-                      : t("Todas tus bases")}
-                  </dd>
-                </div>
-              </dl>
-              <p className="muted">
-                {connection.kind === "AGENT"
-                  ? `${briefActions(connection.allowedActions)}. `
-                  : null}
-                {t`Si no se usa, deja de funcionar el ${dateTimeLabel(connection.expiresAt)}.`}
-              </p>
-              <form action={revokeConnection}>
-                <input
-                  type="hidden"
-                  name="connectionId"
-                  value={connection.id}
+              <div className="actions">
+                <form action={revokeConnection}>
+                  <input
+                    type="hidden"
+                    name="connectionId"
+                    value={connection.id}
+                  />
+                  <ConfirmSubmit
+                    label={t("Desconectar")}
+                    question={t`¿Desconectar «${connection.clientName}»? Dejará de funcionar al momento.`}
+                    confirmLabel={t("Sí, desconectar")}
+                  />
+                </form>
+                <TechDetails
+                  summary={t("Qué puede hacer")}
+                  items={[
+                    [
+                      t("Puede"),
+                      connection.kind === "AGENT"
+                        ? briefActions(connection.allowedActions)
+                        : t("Lo mismo que tú"),
+                    ],
+                    [
+                      t("Llega a"),
+                      connection.vaultIds
+                        ? connection.vaultIds.map(baseName).join(", ")
+                        : t("Todas tus bases"),
+                    ],
+                    [
+                      t("Si no se usa, termina el"),
+                      dateTimeLabel(connection.expiresAt),
+                    ],
+                    [t("Creada el"), dateTimeLabel(connection.createdAt)],
+                    [t("Identificador"), connection.id],
+                    [t("Permisos"), connection.allowedActions.join(", ")],
+                  ]}
                 />
-                <ConfirmSubmit
-                  label={t("Desconectar")}
-                  question={t`¿Desconectar «${connection.clientName}»? Dejará de funcionar al momento.`}
-                  confirmLabel={t("Sí, desconectar")}
-                />
-              </form>
-              <TechDetails
-                items={[
-                  [t("Identificador"), connection.id],
-                  [t("Permisos"), connection.allowedActions.join(", ")],
-                  [t("Creada el"), dateTimeLabel(connection.createdAt)],
-                ]}
-              />
+              </div>
             </li>
           ))}
         </ul>

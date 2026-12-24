@@ -304,7 +304,7 @@ export default async function WorkObjectPage({
         }
       />
 
-      <div className="home">
+      <div className="columns">
         <div>
           <section aria-labelledby="work-claims">
             <h2 id="work-claims">{t("Quién lo tiene")}</h2>
@@ -339,7 +339,7 @@ export default async function WorkObjectPage({
                 })}
               </ul>
             ) : (
-              <p className="session-empty">
+              <p className="muted">
                 {t(
                   "Nadie ha reservado trabajo sobre este elemento en la sesión.",
                 )}
@@ -348,7 +348,7 @@ export default async function WorkObjectPage({
           </section>
 
           {findings.length || terminalActivity.length ? (
-            <section className="session-part" aria-labelledby="work-findings">
+            <section className="section" aria-labelledby="work-findings">
               <h2 id="work-findings">{t("Resultado y hallazgos")}</h2>
               <ul className="findings">
                 {terminalActivity.map((event) => (
@@ -384,7 +384,7 @@ export default async function WorkObjectPage({
           ) : null}
 
           {decisionsResponse.decisions.length ? (
-            <section className="session-part" aria-labelledby="work-decisions">
+            <section className="section" aria-labelledby="work-decisions">
               <h2 id="work-decisions">{t("Decisiones")}</h2>
               <ul className="findings">
                 {decisionsResponse.decisions.map((decision) => {
@@ -417,10 +417,7 @@ export default async function WorkObjectPage({
           ) : null}
 
           {dependencyComparison.length ? (
-            <section
-              className="session-part"
-              aria-labelledby="service-dependencies"
-            >
+            <section className="section" aria-labelledby="service-dependencies">
               <h2 id="service-dependencies">{t("Dependencias")}</h2>
               <table className="stack-table">
                 <thead>
@@ -461,7 +458,7 @@ export default async function WorkObjectPage({
                   })}
                 </tbody>
               </table>
-              <p className="session-empty">
+              <p className="muted">
                 {t(
                   "Que las vistas no coincidan puede ser un desacuerdo real o una vista que aún no la ha observado.",
                 )}
@@ -469,7 +466,7 @@ export default async function WorkObjectPage({
             </section>
           ) : null}
 
-          <section className="session-part" aria-labelledby="work-relations">
+          <section className="section" aria-labelledby="work-relations">
             <h2 id="work-relations">{t("Relaciones registradas")}</h2>
             {relational.length ? (
               <>
@@ -517,14 +514,14 @@ export default async function WorkObjectPage({
                     })}
                   </tbody>
                 </table>
-                <p className="session-empty">
+                <p className="muted">
                   {t(
                     "Solo las registradas de forma explícita. Que dos cosas coincidan no prueba que una cause la otra.",
                   )}
                 </p>
               </>
             ) : (
-              <p className="session-empty">
+              <p className="muted">
                 {t(
                   "No hay código, incidentes ni otros elementos vinculados de forma explícita.",
                 )}
@@ -533,7 +530,7 @@ export default async function WorkObjectPage({
           </section>
 
           {newestFirst.length ? (
-            <section className="session-part" aria-labelledby="work-activity">
+            <section className="section" aria-labelledby="work-activity">
               <h2 id="work-activity">{t("Actividad")}</h2>
               <ol className="activity">
                 {newestFirst.slice(0, ACTIVITY_AT_FIRST).map(activityItem)}
@@ -549,12 +546,12 @@ export default async function WorkObjectPage({
                   </ol>
                 </details>
               ) : null}
-              <p className="session-empty">{t("Horas en UTC.")}</p>
+              <p className="muted">{t("Horas en UTC.")}</p>
             </section>
           ) : null}
         </div>
 
-        <aside className="home-side" aria-label={t("Estado")}>
+        <aside className="aside" aria-label={t("Estado")}>
           <section aria-labelledby="work-state">
             <h2 id="work-state">{t("Estado")}</h2>
             <dl className="side-facts">
@@ -606,7 +603,7 @@ export default async function WorkObjectPage({
           {decisionsResponse.decisions.length ? null : (
             <section aria-labelledby="no-decisions">
               <h2 id="no-decisions">{t("Decisiones")}</h2>
-              <p className="side-note">
+              <p className="muted">
                 {t("No hay ninguna vinculada a este elemento.")}
               </p>
             </section>

@@ -1,21 +1,226 @@
 /* Administration pages */
-.base-switcher {
+.base-switcher select {
+  max-width: 240px;
+}
+/* Every decision against its three answers: read across, compared down. */
+.policies {
+  container-type: inline-size;
+}
+.policy-head,
+.policy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 116px) 176px;
+  gap: 4px 0;
+  align-items: center;
+}
+.policy-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-hover);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.policies h2 {
+  margin: var(--space-5) 0 var(--space-1);
+}
+.policy {
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.policy h3,
+.policy p {
+  margin: 0;
+}
+.policies .policy > label {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  cursor: pointer;
+}
+.policies .policy > label > span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.policy-none {
+  justify-self: center;
+  width: 10px;
+  border-top: 1.5px solid var(--border-hover);
+}
+.policy-end {
+  display: flex;
+  justify-content: flex-end;
+}
+/* There is something to save only once another answer is chosen. */
+.policy:not(:has([data-now]:not(:checked))) .policy-save {
+  visibility: hidden;
+}
+.policy:has([data-now]:not(:checked)) .policy-save + button,
+.policy:has([data-now]:checked) .policy-save:has(+ button) {
+  display: none;
+}
+.policy .policy-risk {
+  display: none;
+  padding: 4px 24px 8px 0;
+  color: var(--amber-text);
+  font-size: var(--type-small);
+}
+.policy:has([data-now]:not(:checked)) .policy-risk {
+  display: block;
+}
+.policy-risk-ack input {
+  width: 24px;
+  height: 24px;
+}
+@container (max-width: 760px) {
+  .policy-head {
+    display: none;
+  }
+  .policy {
+    grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+    gap: 4px 16px;
+    padding: 12px 0;
+  }
+  .policy > div {
+    grid-column: 1 / -1;
+  }
+  .policies .policy > label {
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 8px;
+  }
+  .policies .policy > label > span {
+    position: static;
+    clip-path: none;
+  }
+  .policy-none {
+    display: none;
+  }
+  .policy > .policy-end {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .policy:not(:has([data-now]:not(:checked)))
+    .policy-end:not(:has(button + button)) {
+    display: none;
+  }
+}
+
+/* Who does the work, compared side by side, and then task by task. */
+.model-option,
+.model-role {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.model-option {
+  display: flex;
+  flex-direction: column;
+}
+.model-option h3 {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  justify-content: space-between;
+  gap: 2px 12px;
 }
-.shell-content main .base-switcher a {
+.model-option > p,
+.model-role p {
+  margin: 0;
+}
+.model-option > .actions {
+  margin-top: auto;
+}
+/* Choosing a model needs room for its forms. */
+.model-role:has(details[open]) {
+  grid-column: 1 / -1;
+}
+
+/* An organization as the tree it is: its spaces and, in each, its bases. */
+.tree {
+  padding: 6px 22px;
+}
+.tree > section {
+  padding: 16px 0;
+}
+.tree > section + section {
+  border-top: 1px solid var(--border);
+}
+.tree-head {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.tree-head > svg {
+  justify-self: center;
+  color: var(--accent);
+}
+.tree p {
+  margin: 0;
+}
+.tree-bases {
+  margin: 6px 0 0 11px;
+  padding: 0;
+  list-style: none;
+}
+.tree-bases > li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 8px 0 8px 25px;
+}
+.tree-bases > li::before {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 15px;
+  height: 30px;
+  border: solid var(--border-hover);
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 8px;
+  content: "";
+}
+.tree-bases > li:not(:last-child)::after {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 0;
+  border-left: 1.5px solid var(--border-hover);
+  content: "";
+}
+.tree-bases nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.tree-bases nav a {
   display: inline-flex;
   align-items: center;
   min-height: 28px;
-  border-bottom: 2px solid transparent;
-  color: var(--text-secondary);
+  font-size: var(--type-small);
   font-weight: 500;
 }
-.shell-content main .base-switcher a[aria-current] {
-  border-color: var(--accent);
-  color: var(--text);
+.tree .tree-none {
+  padding: 8px 0 4px 36px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
 }
+@media (max-width: 640px) {
+  .tree-head {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .tree-head > p {
+    display: none;
+  }
+}
+
 .page-more {
   margin: var(--space-5) 0 0;
 }
@@ -38,40 +243,9 @@
 
 /* A policy: what it does and its risk, then the value in force and how to
    change it. */
-.card.policy {
-  padding: 22px 0;
-  border-top: 0;
-}
-.policy h3 {
-  margin: 0;
-}
-.policy p {
-  font-size: 0.875rem;
-}
-.policy-risk {
-  color: var(--text-muted);
-}
-.policy .notice {
-  margin: var(--space-3) 0 0;
-}
-.policy .policy-state {
-  margin: 0 0 var(--space-3);
-  font-size: 1rem;
-}
-.policy-control .form-line > label {
-  flex-basis: 196px;
-}
-.policy-agent {
-  padding-bottom: var(--space-3);
-}
 pre.is-wrapped {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.policy-control .form-line > .policy-risk-ack {
-  flex: 1 0 100%;
-  max-width: none;
-  order: 1;
 }
 /* Rows with several disclosures stay compact. */
 .admin-page .row .tech,
@@ -80,16 +254,8 @@ pre.is-wrapped {
 }
 
 /* One model per task: the task, then the model in use and its choice. */
-.model-role h2 {
-  margin: 0;
-  font-size: 1rem;
-}
 .model-role p {
   font-size: 0.875rem;
-}
-.model-control > p,
-.setting.model-role .model-state {
-  margin: 0;
 }
 .model-state {
   display: flex;
@@ -97,34 +263,8 @@ pre.is-wrapped {
   align-items: baseline;
   gap: 2px 10px;
 }
-.model-role .model-state {
-  font-size: 1rem;
-}
 .model-forms {
   grid-column: 1 / -1;
-}
-.model-list {
-  margin-top: 0;
-  border-top: 1px solid var(--border);
-}
-.model-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: var(--space-4);
-  margin: var(--space-3) 0 var(--space-4);
-}
-.model-option {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.model-option > h3,
-.model-option > p {
-  margin: 0;
 }
 .admin-page button {
   margin: 0;
@@ -481,35 +621,107 @@ pre.is-wrapped {
   color: var(--accent);
   text-decoration: underline;
 }
-.page-lead {
-  max-width: 80ch;
-  margin: 0;
-  color: var(--text-secondary);
-}
 .page-reference > p {
   max-width: 90ch;
   margin: 0;
-}
-.setting-value {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-}
-.setting .setting-value {
-  margin: 0;
-  font-size: 1rem;
 }
 .admin-page .setting .tech,
 .setting details {
   margin-top: var(--space-2);
 }
 
+/* The tools a base is connected to, one per row. */
+.tools {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tool {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--border);
+}
+.tool h2 {
+  margin: 0;
+  font-size: var(--type-section);
+  line-height: 26px;
+}
+.tool-account {
+  margin-top: var(--space-4);
+}
+.tool-account + .tool-account {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.tool-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.tool-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.tool-facts dt {
+  flex-basis: 100%;
+  color: var(--text-muted);
+}
+.tool-actions {
+  display: contents;
+}
+.tool-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 34rem;
+}
+.tool-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: 1.4em;
+}
+.tool-places {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 22rem;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tool-places label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.tool-places small {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+}
+@media (max-width: 40rem) {
+  .tool {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+  .tool > .button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 /* One connector: the problem on the left, its figures on the right. */
 .connector {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
-  gap: 28px 44px;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
+  gap: 28px var(--gutter);
   align-items: start;
 }
 .admin-page > .connector {
@@ -517,10 +729,9 @@ pre.is-wrapped {
   border-top: 1px solid var(--border);
 }
 .connector h2 {
-  margin: 12px 0 16px;
-  font-size: 1.1875rem;
-  font-weight: 600;
-  letter-spacing: -0.016em;
+  margin: 12px 0;
+  font-size: var(--type-section);
+  font-weight: 550;
 }
 .connector-problem p {
   margin: 0 0 12px;
@@ -540,7 +751,7 @@ pre.is-wrapped {
   gap: 14px 20px;
   margin: 0;
   padding: 24px;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--bg-subtle);
   font-size: 0.875rem;
 }
@@ -569,7 +780,7 @@ pre.is-wrapped {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3) var(--space-5);
-  margin: 0 0 var(--space-5);
+  margin: 0 0 var(--space-6);
   padding: 14px 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -587,35 +798,6 @@ pre.is-wrapped {
 }
 .health .lead .row-meta {
   margin-top: var(--space-1);
-}
-.health .queue > h2 {
-  display: flex;
-  justify-content: space-between;
-}
-.health .queue > h2 a {
-  font-weight: 500;
-}
-.health-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 var(--space-3);
-  align-items: baseline;
-  padding: 7px 0;
-  font-size: 0.875rem;
-}
-.health-item strong {
-  font-weight: 550;
-  overflow-wrap: anywhere;
-}
-.health-item > p {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-}
-.health-item > .tech {
-  grid-column: 1 / -1;
-  margin: 0;
 }
 
 /* The log: the time leads, days separate, everything else on one line. */
@@ -662,36 +844,6 @@ pre.is-wrapped {
   margin: var(--space-3) 0 0;
 }
 
-.page-aside {
-  margin-top: 44px;
-  padding: 24px;
-  border-radius: 14px;
-  background: var(--bg-subtle);
-  font-size: 0.875rem;
-}
-.page-aside h2,
-.page-note h2 {
-  margin: 0 0 var(--space-1);
-  font-size: 0.875rem;
-}
-.page-aside p,
-.page-note p {
-  margin: 0 0 var(--space-5);
-  color: var(--text-secondary);
-}
-.page-aside ul {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text-secondary);
-}
-.page-note {
-  margin-top: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
-  font-size: 0.875rem;
-}
 .intent-decision {
   display: grid;
   align-content: start;
@@ -704,65 +856,6 @@ pre.is-wrapped {
   }
 }
 
-/* Room to breathe: sections 44 px apart, their titles below the page's. */
-.admin-page .section {
-  margin-top: 44px;
-}
-.admin-page .section.audit,
-.admin-page .section.model-list {
-  margin-top: 32px;
-}
-.admin-page .section-head h2 {
-  font-size: 1rem;
-}
-.admin-page .section-head {
-  gap: 6px var(--space-4);
-}
-.admin-page .page-head {
-  margin-bottom: 32px;
-}
-.admin-page .split-view-head h2 {
-  font-size: 1.1875rem;
-  font-weight: 600;
-  letter-spacing: -0.016em;
-}
-.admin-page .split-view-head p {
-  margin-top: 12px;
-}
-.admin-page .split-view h3 {
-  margin: 28px 0 12px;
-}
-.admin-page .split-facts {
-  gap: 18px 28px;
-  margin-top: 24px;
-  padding: 16px 0;
-}
-.admin-page .split-facts dd {
-  margin-top: 4px;
-}
-.admin-page .setting {
-  gap: 12px 44px;
-  padding: 24px 0;
-}
-.admin-page .columns {
-  grid-template-columns: minmax(0, 1fr) var(--aside);
-  gap: 0 44px;
-}
-@media (max-width: 1180px) {
-  .admin-page .columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.health .strip {
-  margin-bottom: 0;
-}
-.health .queue > h2 a {
-  font-size: 0.8125rem;
-}
-.admin-page .columns > div > .section:first-child,
-.admin-page .columns > .page-aside {
-  margin-top: 0;
-}
 .disclosures {
   display: flex;
   flex-wrap: wrap;
@@ -897,43 +990,7 @@ pre.is-wrapped {
 
 /* One thing per card where each is decided on its own: the name, what runs
    now and how to change it sit together instead of at both ends of a line. */
-.model-list,
-.admin-page .section.model-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 16px;
-  border: 0;
-}
-.admin-page .setting.model-role,
-.admin-page .card.setting.policy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  align-content: space-between;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-}
 /* Choosing a model needs room for its forms. */
-.admin-page .setting.model-role:has(details[open]) {
-  grid-column: 1 / -1;
-}
-.admin-page .setting.model-role {
-  align-content: start;
-}
-.admin-page .section:has(> .card.policy) {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: 16px;
-}
-.admin-page .section:has(> .card.policy) > .section-head {
-  grid-column: 1 / -1;
-  margin-bottom: 0;
-}
-.policy .policy-state {
-  font-size: 0.875rem;
-}
 
 .lead-card {
   display: flex;
@@ -941,39 +998,20 @@ pre.is-wrapped {
   align-items: center;
   justify-content: space-between;
   gap: 24px 48px;
-  margin-bottom: 40px;
-  padding: 26px 28px;
-  border-radius: 16px;
+  margin-bottom: var(--space-6);
+  padding: 24px 26px;
+  border-radius: var(--radius-card);
   background: var(--bg-subtle);
 }
 .lead-card h2 {
-  margin: 8px 0 4px;
-  font-size: 1.25rem;
+  margin: 6px 0 2px;
+  font-size: var(--type-section);
 }
 .lead-card p {
   margin: 0;
   color: var(--text-secondary);
 }
-.figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 36px;
-  margin: 0;
-}
-.figures dt {
-  color: var(--text-muted);
-  font-size: var(--type-small);
-}
-.figures dd {
-  margin: 2px 0 0;
-  font-size: 1.0625rem;
-  font-weight: 550;
-}
-.lead-card .figures dd {
-  font-size: 1.625rem;
-}
 .tiles,
-.base-cards,
 .chips {
   margin: 0;
   padding: 0;
@@ -982,8 +1020,7 @@ pre.is-wrapped {
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-  gap: 12px;
-  padding-top: 14px;
+  gap: var(--space-4);
 }
 .tiles li {
   display: grid;
@@ -991,7 +1028,7 @@ pre.is-wrapped {
   align-content: start;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 .tiles small {
@@ -1001,58 +1038,12 @@ pre.is-wrapped {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 14px;
 }
 .chips li {
   padding: 6px 13px;
   border-radius: 16px;
   background: var(--fill);
   font-size: var(--type-small);
-}
-.base-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 16px;
-  padding-top: 14px;
-}
-.base-cards > li {
-  display: grid;
-  gap: 18px;
-  align-content: start;
-  padding: 22px 24px 18px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-}
-.base-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.base-card-head h3 {
-  margin: 0;
-  font-size: 1.125rem;
-}
-.base-cards nav {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.base-cards nav a {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  padding: 0 13px;
-  border-radius: 10px;
-  background: var(--fill);
-  color: var(--text);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.base-cards nav a:hover {
-  background: var(--fill-hover);
 }
 
 /* How something travels, with a dot that goes along it and then rests. */
@@ -1061,10 +1052,10 @@ pre.is-wrapped {
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   grid-column: 1 / -1;
-  margin: 8px 0 32px;
-  padding: 26px 12px 22px;
+  margin: 0 0 var(--space-6);
+  padding: 24px 12px 20px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   list-style: none;
 }
@@ -1176,26 +1167,8 @@ pre.is-wrapped {
     display: none;
   }
 }
-/* A space with one base gives it the whole line. */
-@media (min-width: 1000px) {
-  .base-cards:has(> li:only-child) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .base-cards > li:only-child {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    gap: 18px 48px;
-  }
-  .base-cards > li:only-child > nav {
-    grid-row: 1 / span 3;
-    grid-column: 2;
-    align-content: center;
-  }
-}
 .lead-card h2 + .actions {
   margin-top: 16px;
-}
-.organization + .organization {
-  margin-top: 64px;
 }
 .invite-done {
   display: grid;
@@ -1209,7 +1182,6 @@ pre.is-wrapped {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding-top: 14px;
 }
 .lifetime-form select {
   width: 200px;

@@ -1,14 +1,14 @@
 /**
  * The console's own illustration: a reading pavilion at dusk, in the palette
- * of the console. Used as the cover of a knowledge base and at sign-in.
+ * of the console. Used at sign-in and beside the name of the space.
  */
-const INK = "#231f1b";
-const OXIDE = "#a83a16";
-const OCHRE = "#c9882f";
-const GLOW = "#f3cf8b";
-const PAPER = "#f3ebe0";
+export const INK = "#231f1b";
+export const OXIDE = "#a83a16";
+export const OCHRE = "#c9882f";
+export const GLOW = "#f3cf8b";
+export const PAPER = "#f3ebe0";
 
-const rect = (
+export const rect = (
   x: number,
   y: number,
   width: number,
@@ -63,7 +63,7 @@ function cypress(x: number, ground: number, height: number): string {
 }
 
 /** The place at four times of the day: sky, sun, hills, wall and water. */
-const LIGHTS = {
+export const LIGHTS = {
   dawn: [
     "#f0dccb",
     "#d98a5b",

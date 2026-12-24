@@ -174,11 +174,9 @@ export function ClassificationPanel({
         </dl>
         {view.status === "NOT_CLASSIFIED" ? (
           <p className="muted">
-            {t(
-              "Para que se propongan solos, asigna un modelo a la tarea Clasificador de documentos en",
-            )}{" "}
-            <Link href="/admin/models">{t("Modelos")}</Link>
-            {t(". También puedes elegir los tipos a mano.")}
+            <Link href="/admin/models">
+              {t("Elegir un modelo que los proponga")}
+            </Link>
           </p>
         ) : null}
         {canCurate ? (

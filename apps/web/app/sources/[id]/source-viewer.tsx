@@ -101,7 +101,7 @@ export function SourceViewer({
   };
 
   return (
-    <div className="viewer">
+    <div className="columns viewer">
       <section
         id="documento-original"
         ref={originalRef}

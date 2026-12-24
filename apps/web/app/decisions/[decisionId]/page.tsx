@@ -500,7 +500,7 @@ export default async function DecisionPage({
           aria-label={t("Siguiente paso y datos")}
         >
           <Section id="decision-next" title={t("Siguiente paso")}>
-            <p className="section-body">
+            <p className="section">
               {step || t("No queda ningún paso en esta página.")}
             </p>
             {readiness.editable ? (
@@ -707,9 +707,7 @@ export default async function DecisionPage({
                 </article>
               ))
             ) : (
-              <p className="session-empty">
-                {t("No se ha pedido ninguna consulta.")}
-              </p>
+              <p className="muted">{t("No se ha pedido ninguna consulta.")}</p>
             )}
             {readiness.editable && consultantOptions.length ? (
               <AddForm label={t("Pedir consulta")}>
@@ -798,7 +796,7 @@ export default async function DecisionPage({
                 </article>
               ))
             ) : (
-              <p className="session-empty">{t("No hay objeciones.")}</p>
+              <p className="muted">{t("No hay objeciones.")}</p>
             )}
             {readiness.editable ? (
               <AddForm label={t("Añadir objeción")}>

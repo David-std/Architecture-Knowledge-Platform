@@ -50,7 +50,7 @@ const CHANNEL_LABELS: Record<string, string> = localized(() => ({
   lexical: t("Palabras"),
   vector: t("Significado"),
   graph: t("Relaciones"),
-  "entity-graph": t("Grafo de entidades (beta)"),
+  "entity-graph": t("Grafo de entidades"),
   rerank: t("Reordenado por relevancia"),
 }));
 

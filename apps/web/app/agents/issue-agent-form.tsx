@@ -82,13 +82,6 @@ export function IssueAgentForm({
           "Recibirás un token para dárselo al programa. Se muestra una sola vez.",
         )}
       </p>
-      <TechDetails
-        summary={t("Códigos de los permisos")}
-        items={allowedActions.map((value) => [
-          AGENT_ACTION_LABELS[value] ?? value,
-          value,
-        ])}
-      />
       <button type="submit" className="button-primary" disabled={pending}>
         {pending ? t("Emitiendo…") : t("Emitir agente")}
       </button>

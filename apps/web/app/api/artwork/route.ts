@@ -1,9 +1,24 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { artwork, isLight } from "../../../lib/artwork";
+import { isRoomSeed, readingRoom } from "../../../lib/reading-room";
+
+const drawing = (svg: string) =>
+  new NextResponse(svg, {
+    headers: {
+      "Content-Type": "image/svg+xml",
+      "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+    },
+  });
 
 export async function GET(request: Request) {
-  const light = new URL(request.url).searchParams.get("luz");
+  const query = new URL(request.url).searchParams;
+  const asked = query.get("luz");
+  const light = isLight(asked) ? asked : undefined;
+  const room = query.get("sala");
+  if (isRoomSeed(room)) return drawing(readingRoom(Number(room), light));
+
+  // The operator's own picture stands in for the pavilion, not for the rooms.
   const customPath = process.env.AKP_ARTWORK_PATH;
   if (customPath) {
     try {
@@ -22,10 +37,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return new NextResponse(artwork(isLight(light) ? light : undefined), {
-    headers: {
-      "Content-Type": "image/svg+xml",
-      "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
-    },
-  });
+  return drawing(artwork(light));
 }

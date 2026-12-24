@@ -86,15 +86,6 @@
 }
 
 /* The column beside the work: facts and controls that help with it. */
-.side-panel {
-  padding: 24px;
-  border-radius: 14px;
-  background: var(--bg-subtle);
-}
-.side-panel h2 {
-  margin: 0 0 var(--space-3);
-  font-size: 1rem;
-}
 
 /* Ask: one box to write in; once there is an answer it reads first, beside
    the passages it cites, and the box waits below for the next question. */
@@ -184,15 +175,10 @@ main:has(> .answer-result > h2) > .page-head p {
 .answer-result > h2 {
   max-width: 60ch;
   margin: 0 0 var(--space-1);
-  font-size: 1.1875rem;
-  font-weight: 600;
-  letter-spacing: -0.016em;
+  font-size: var(--type-section);
+  font-weight: 550;
 }
 .ask-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 0 44px;
-  align-items: start;
   margin-top: var(--space-5);
 }
 .answer-claims {
@@ -303,8 +289,6 @@ main:has(> .answer-result > h2) > .page-head p {
 
 /* Source viewer: the original beside what was read from it. */
 .viewer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
   gap: var(--space-5) 32px;
 }
 .viewer-original {
@@ -348,7 +332,7 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .viewer-lists h2 {
   margin: 0 0 var(--space-2);
-  font-size: 1rem;
+  font-size: var(--type-card);
 }
 .viewer-lists h2 span {
   color: var(--text-muted);
@@ -464,24 +448,6 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 
 /* A knowledge document, read as text. */
-.reading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--aside);
-  gap: 0 44px;
-  align-items: start;
-}
-.reading > aside h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--type-body);
-}
-.reading > aside h2:not(:first-child) {
-  margin-top: 22px;
-  padding-top: 22px;
-  border-top: 1px solid var(--border-hover);
-}
-.reading > aside p {
-  margin: 0 0 var(--space-2);
-}
 .reading-links {
   display: grid;
   gap: var(--space-2);
@@ -517,10 +483,6 @@ main:has(> .answer-result > h2) > .page-head p {
   color: var(--text-secondary);
   white-space: pre-line;
 }
-.document > .extract h2 {
-  margin: 0;
-  font-size: 1rem;
-}
 .document-page {
   margin: var(--space-5) 0 0;
   color: var(--text-muted);
@@ -554,9 +516,6 @@ main:has(> .answer-result > h2) > .page-head p {
 .view > p {
   margin-top: 0;
   color: var(--text-secondary);
-}
-.view .section {
-  margin-top: var(--space-5);
 }
 .pager {
   display: flex;
@@ -600,7 +559,6 @@ main:has(> .answer-result > h2) > .page-head p {
 .kb-settings legend {
   width: 100%;
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
   font-size: var(--type-section);
 }
 .kb-settings fieldset > h3 {
@@ -649,7 +607,7 @@ main:has(> .answer-result > h2) > .page-head p {
   gap: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--border-hover);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
   font-size: 0.875rem;
 }
@@ -724,9 +682,6 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 
 /* Comparison of the saved and the edited settings. */
-.test-form {
-  padding-top: var(--space-4);
-}
 .test-result:focus {
   outline: none;
 }
@@ -809,7 +764,7 @@ main:has(> .answer-result > h2) > .page-head p {
 .upload {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  gap: 28px 44px;
+  gap: 28px var(--gutter);
   align-items: start;
 }
 .upload-target {
@@ -831,7 +786,7 @@ main:has(> .answer-result > h2) > .page-head p {
   min-height: 340px;
   padding: var(--space-5);
   border: 1.5px dashed var(--border-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   text-align: center;
 }
@@ -848,33 +803,15 @@ main:has(> .answer-result > h2) > .page-head p {
   margin: 0;
 }
 .drop-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.server-path {
-  margin-top: var(--space-6);
-}
-.server-path form {
-  display: grid;
-  gap: var(--space-4);
-  max-width: 620px;
-  margin-top: var(--space-4);
-}
-.server-path small,
-.draft-form small {
-  color: var(--text-muted);
-  font-size: var(--type-small);
-  font-weight: 400;
-}
-.server-path button {
-  justify-self: start;
+  font-size: var(--type-section);
+  font-weight: 550;
 }
 /* A job's steps in the order they happened */
 .job-steps {
   margin: 0;
-  padding: var(--space-3) 0 0;
+  padding: var(--space-2) 0 0;
   list-style: none;
+  border-top: 1px solid var(--border);
 }
 .job-steps li {
   display: grid;
@@ -910,15 +847,6 @@ main:has(> .answer-result > h2) > .page-head p {
   color: var(--text);
   font-weight: 550;
 }
-.draft-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 28px 44px;
-  align-items: start;
-}
-.section + .draft-form {
-  margin-top: var(--space-6);
-}
 .draft-form textarea[name="content"] {
   padding: var(--space-4) var(--space-5);
   font-family: var(--font-mono);
@@ -941,35 +869,6 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 .draft-side p {
   margin: var(--space-2) 0 0;
-}
-.draft-missing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  margin: 0 0 var(--space-3);
-}
-.draft-guide {
-  margin-top: var(--space-5);
-  font-size: 0.875rem;
-}
-.draft-guide h2 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--type-body);
-}
-.draft-guide p {
-  margin: 0 0 var(--space-3);
-  color: var(--text-secondary);
-}
-.draft-guide dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-}
-.draft-guide dd {
-  margin: 0;
-  color: var(--text-secondary);
 }
 .draft-local {
   display: flex;
@@ -1000,10 +899,6 @@ main:has(> .answer-result > h2) > .page-head p {
 }
 /* What is explored leads; what changes it stays in a narrow column. */
 .graph {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 0 44px;
-  align-items: start;
   margin-top: var(--space-5);
 }
 .graph-main > :first-child {
@@ -1161,27 +1056,24 @@ td.is-action {
   width: 1%;
   text-align: right;
 }
+.jobs {
+  table-layout: fixed;
+}
+.jobs th:nth-child(2) {
+  width: 20%;
+}
+.jobs th:nth-child(3) {
+  width: 13%;
+}
+.jobs th:nth-child(4) {
+  width: 15%;
+}
+.jobs th:last-child {
+  width: 126px;
+}
 .jobs td {
   vertical-align: middle;
 }
-.table-group th {
-  padding: var(--space-5) 0 var(--space-2);
-  color: var(--text);
-  font-size: var(--type-body);
-  font-weight: 550;
-}
-.table-group span {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-.table-group small {
-  margin-left: var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--type-small);
-  font-weight: 400;
-}
-
 /* A side column of facts: label above, value and its link below. */
 .aside-facts {
   display: grid;
@@ -1211,33 +1103,11 @@ td.is-action {
 .aside-facts p {
   margin: 0;
 }
-.base-only,
-.job {
+.base-only {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--aside);
   gap: 0 44px;
   align-items: start;
-}
-.job > .section {
-  margin-top: 0;
-}
-.base-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
-  margin-bottom: var(--space-4);
-}
-.base-head h2 {
-  margin: 0;
-  font-size: 1.1875rem;
-}
-.base-head h2 a {
-  color: var(--text);
-}
-.base-head p {
-  margin: 4px 0 0;
 }
 
 /* A passage found in a test, with what is known about it beside it. */
@@ -1272,45 +1142,8 @@ td.is-action {
   margin: 0;
 }
 
-/* Under the viewer: deciding what the document is, beside what came of it. */
-.source-below {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 0 32px;
-  align-items: start;
-}
-
-/* Between a phone and a wide screen the side column narrows but stays. */
-@media (max-width: 1180px) {
-  .ask-columns,
-  .reading,
-  .viewer,
-  .source-below,
-  .base-only,
-  .job,
-  .draft-form {
-    grid-template-columns: minmax(0, 1fr) 256px;
-    column-gap: 28px;
-  }
-}
-@media (max-width: 960px) {
-  .ask-columns,
-  .reading,
-  .viewer,
-  .source-below,
-  .base-only,
-  .job,
-  .draft-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .reading > aside,
-  .base-only > aside,
-  .job > aside {
-    margin-top: var(--space-5);
-  }
-  .ask-columns {
-    row-gap: var(--space-5);
-  }
+/* In one column the original keeps to the screen and its list is whole. */
+@media (max-width: 1100px) {
   .viewer-original {
     min-height: 0;
   }
@@ -1320,30 +1153,16 @@ td.is-action {
   .viewer-lists {
     height: auto;
     min-height: 0;
-    overflow: visible;
+    max-height: 70vh;
   }
   .draft-side {
     position: static;
   }
 }
-@media (max-width: 960px) {
-  .graph {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .graph-side {
-    margin-top: var(--space-5);
-  }
-}
-@media (min-width: 961px) and (max-width: 1180px) {
-  .graph {
-    grid-template-columns: minmax(0, 1fr) 224px;
-    gap: 0 24px;
-  }
-}
 @media (max-width: 640px) {
   /* A short list stays short: the name with its button, then its facts. */
   .graph-list tr,
-  .jobs tbody tr:not(.table-group) {
+  .jobs tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px var(--space-3);
@@ -1393,10 +1212,6 @@ td.is-action {
   td.is-action {
     width: auto;
     text-align: left;
-  }
-  .table-group small {
-    display: block;
-    margin: 2px 0 0;
   }
 }
 
@@ -1516,6 +1331,10 @@ td.is-action {
 .topics button:hover {
   border-color: var(--border-strong);
 }
+.topics.is-wide a {
+  align-content: center;
+  min-height: 64px;
+}
 .topics small {
   color: var(--text-muted);
   font-weight: 400;
@@ -1525,8 +1344,8 @@ td.is-action {
 .start ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 14px;
-  margin: 18px 0 0;
+  gap: var(--space-4);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1535,7 +1354,7 @@ td.is-action {
   gap: 18px;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 .start li > svg {
@@ -1576,7 +1395,7 @@ td.is-action {
   height: clamp(220px, 40vh, 430px);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   animation: lens-path 34s ease-in-out infinite;
 }
 .is-busy .searching-scene {
@@ -1729,13 +1548,13 @@ td.is-action {
 .base-hero {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 .base-hero-cover {
   display: block;
   height: clamp(120px, 20vh, 210px);
-  background: var(--bg-subtle) center 44% / cover;
+  background: var(--bg-subtle) center / cover;
 }
 .base-hero-text {
   display: flex;
@@ -1747,7 +1566,7 @@ td.is-action {
 }
 .base-hero h2 {
   margin: 0 0 4px;
-  font-size: 1.375rem;
+  font-size: var(--type-section);
 }
 .base-about .aside-facts {
   display: grid;
@@ -1756,6 +1575,11 @@ td.is-action {
 }
 .base-about .aside-facts > div {
   padding: 18px 20px;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background: var(--bg-subtle);
+}
+
+/* Under the original: what the document is, beside what came of it. */
+.source-below {
+  margin-top: var(--space-6);
 }
