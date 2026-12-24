@@ -79,6 +79,50 @@ export default async function KnowledgeBasesPage() {
           state={stateOf(vaults[0]!)}
           list={lists[0] ?? null}
         />
+      ) : vaults.length <= 6 ? (
+        <ul className="base-cards">
+          {vaults.map((vault, position) => {
+            const state = stateOf(vault);
+            const list = lists[position] ?? null;
+            return (
+              <li key={vault.id}>
+                <ArtworkCover base={vault.id} className="base-hero-cover" />
+                <div>
+                  <h2>
+                    <Link href={baseHref(vault)}>{vault.name}</Link>
+                  </h2>
+                  {state ? (
+                    <Status tone={state.tone}>{state.label}</Status>
+                  ) : null}
+                  <dl className="figures">
+                    <div>
+                      <dt>{t("Documentos aprobados")}</dt>
+                      <dd>{list?.total ?? "—"}</dd>
+                    </div>
+                    {list?.documents[0] ? (
+                      <div>
+                        <dt>{t("Último cambio")}</dt>
+                        <dd>{lastChange(list)}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  <span className="actions">
+                    <Link
+                      className="button-primary"
+                      href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
+                      aria-label={t`Preguntar a ${vault.name}`}
+                    >
+                      {t("Preguntar")}
+                    </Link>
+                    <Link className="button" href={baseHref(vault)}>
+                      {t("Abrir la base")}
+                    </Link>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <table className="stack-table">
           <thead>

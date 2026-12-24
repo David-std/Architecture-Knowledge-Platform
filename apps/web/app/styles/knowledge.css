@@ -1711,6 +1711,36 @@ td.is-action {
   margin: 0 0 4px;
   font-size: var(--type-section);
 }
+/* A few bases: each one with its own room. */
+.base-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.base-cards > li {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.base-cards .base-hero-cover {
+  height: 170px;
+}
+.base-cards > li > div {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 20px 22px 22px;
+}
+.base-cards h2 {
+  margin: 0;
+}
+.base-cards .figures {
+  margin: 6px 0 10px;
+}
 .base-about h2 {
   margin: 0 0 var(--space-3);
 }
