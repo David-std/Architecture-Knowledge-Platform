@@ -1,5 +1,6 @@
 import { localized, t } from "../../../lib/i18n";
 import { fieldLabel } from "../../../lib/facts";
+import { PipeTable } from "../../components/passage";
 import { TechDetails } from "../../components/ui";
 import { RawData } from "../../components/raw-data";
 import { Fragment, type ReactNode } from "react";
@@ -80,8 +81,9 @@ function Block({ block }: { block: TextBlock }): ReactNode {
         </blockquote>
       );
     case "code":
-    case "table":
       return <pre>{block.text}</pre>;
+    case "table":
+      return <PipeTable text={block.text} />;
     case "paragraph":
       return (
         <p>

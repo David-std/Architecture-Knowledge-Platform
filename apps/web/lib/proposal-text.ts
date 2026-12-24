@@ -107,6 +107,8 @@ export type TextBlock =
   | {
       kind: "list";
       ordered: boolean;
+      /** The number an ordered list starts at, when it is not one. */
+      start?: number;
       items: Array<{ depth: number; text: string }>;
     }
   | { kind: "page"; text: string }
@@ -220,7 +222,13 @@ export function readDocument(source: string): ProposalDocument {
       const last = blocks.at(-1);
       if (last?.kind === "list" && last.ordered === ordered)
         last.items.push(entry);
-      else blocks.push({ kind: "list", ordered, items: [entry] });
+      else
+        blocks.push({
+          kind: "list",
+          ordered,
+          ...(Number(item[2] ?? 1) > 1 ? { start: Number(item[2]) } : {}),
+          items: [entry],
+        });
       continue;
     }
 

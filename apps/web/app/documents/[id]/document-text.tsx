@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { PipeTable } from "../../components/passage";
 import { TechDetails } from "../../components/ui";
 import {
   extractPages,
@@ -44,8 +45,9 @@ function Block({ block }: { block: TextBlock }) {
       return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
     }
     case "code":
-    case "table":
       return <pre>{block.text}</pre>;
+    case "table":
+      return <PipeTable text={block.text} />;
     case "quote":
       return (
         <blockquote>

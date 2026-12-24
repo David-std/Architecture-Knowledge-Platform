@@ -3517,6 +3517,25 @@ paths:
           {
             description: Source not found or not reviewable across its whole space,
           }
+  /v1/sources/{id}/read-again:
+    post:
+      tags: [Ingestion]
+      operationId: readSourceAgain
+      x-akp-agent-action: source:add
+      x-akp-command: source read-again
+      x-akp-command-summary: "Read the original again, after a reading that went wrong"
+      x-akp-permission: source:write
+      x-akp-governance-action: source:submit
+      summary: Read a source again; what changes becomes a proposal over its document
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+      responses:
+        "202": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/sources/{id}/original:
     get:
       tags: [Sources]

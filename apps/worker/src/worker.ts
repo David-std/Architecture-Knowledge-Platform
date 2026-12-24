@@ -100,6 +100,7 @@ import {
 import { runSourceScreeningPass } from "./source-screening.js";
 import {
   lookAtOriginal,
+  readsTheSame,
   sourceWarnings,
   withInertDrafts,
   withLookAtOriginal,
@@ -942,7 +943,7 @@ async function processJob(
     const raw = outputs.raw as { sha256: string };
     const sameMaterial = await db.pool.query(
       `
-      select id,path,current_revision from knowledge_documents
+      select id,path,current_revision,body_cache from knowledge_documents
        where space_id=$1
          and (($2::uuid is null and vault_id is null) or vault_id=$2::uuid)
          and frontmatter->>'source_sha256'=$3
@@ -951,7 +952,17 @@ async function processJob(
       `,
       [spaceId, vaultId, raw.sha256],
     );
-    if (sameMaterial.rowCount) {
+    const known = sameMaterial.rows[0] as
+      | {
+          id: string;
+          path: string;
+          current_revision: string;
+          body_cache: string | null;
+        }
+      | undefined;
+    // Asked to read it again, what counts is whether its text changed.
+    const readAgain = payload.readAgain === true;
+    if (known && !readAgain) {
       await updateState(
         id,
         state,
@@ -960,7 +971,11 @@ async function processJob(
         {
           identity: {
             classification: "SAME_IDENTITY",
-            document: sameMaterial.rows[0],
+            document: {
+              id: known.id,
+              path: known.path,
+              current_revision: known.current_revision,
+            },
           },
         },
         {
@@ -1063,6 +1078,24 @@ async function processJob(
       ),
     );
     const compilation = { ...compilationStage.metadata, madeInert };
+    if (
+      readAgain &&
+      known &&
+      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? "")
+    ) {
+      await updateState(
+        id,
+        state,
+        "NO_MATERIAL",
+        version,
+        { compilation },
+        {
+          disposition: "NO_MATERIAL",
+          reason: "Read again, the original gives the text it already had.",
+        },
+      );
+      return;
+    }
     if (plan.disposition === "NO_MATERIAL" || !plan.proposedChanges.length) {
       await updateState(
         id,

@@ -3,6 +3,7 @@ import { validateMarkdownDocument } from "@akp/validation";
 import { describe, expect, it } from "vitest";
 import {
   lookAtOriginal,
+  readsTheSame,
   sourceWarnings,
   withInertDrafts,
   withLookAtOriginal,
@@ -87,5 +88,20 @@ describe("a source with something to look at", () => {
       /^---\n[\s\S]*knowledge_layer: source\nlook_at_original: PICTURE\n---\n/u,
     );
     expect(withLookAtOriginal(source, source.sourceId, null)).toBe(source);
+  });
+
+  it("knows when reading an original again gave the same text", () => {
+    const read = (artifact: string, text: string) =>
+      plan(
+        `- Canonical source artifact ID: \`${artifact}\`\n\n## Machine extract\n\n${text}`,
+      );
+    const first = read("a", "Puerto 7421");
+    const document = first.proposedChanges[0]!.content;
+    expect(
+      readsTheSame(read("b", "Puerto 7421"), first.sourceId, document),
+    ).toBe(true);
+    expect(
+      readsTheSame(read("b", "Puerto 7422"), first.sourceId, document),
+    ).toBe(false);
   });
 });

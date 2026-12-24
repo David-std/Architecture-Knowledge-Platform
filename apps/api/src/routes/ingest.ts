@@ -17,6 +17,7 @@ import {
   withPostgresTransaction,
   type AppendOutboxEventInput,
   type Postgres,
+  readLastIngestJobOfSource,
 } from "@akp/postgres";
 import {
   IngestRequest,
@@ -564,6 +565,63 @@ export function registerIngestRoutes(
         String(retried.space_id),
       );
       return retried;
+    },
+  );
+
+  // Reading improves, and a first reading can go wrong: the same original is
+  // read again and what changes becomes a proposal over its document.
+  app.post<{ Params: { id: string } }>(
+    "/v1/sources/:id/read-again",
+    { preHandler: requirePermission("source:write") },
+    async (request, reply) => {
+      if (!z.guid().safeParse(request.params.id).success)
+        return reply.code(400).send({ code: "INVALID_SOURCE_ID" });
+      const scope = await authorizedOperationalVaults(
+        db,
+        actorOf(request),
+        "source:write",
+      );
+      const last = await readLastIngestJobOfSource(db, {
+        sourceId: request.params.id,
+        spaceIds: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
+      if (!last) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
+      const refused = await refuseIngestTarget(db, request, {
+        spaceId: last.space_id,
+        vaultId: last.vault_id,
+      });
+      if (refused) return reply.code(refused.status).send(refused.body);
+      if (last.standing)
+        return reply.code(409).send({
+          code:
+            last.standing === "READING"
+              ? "SOURCE_BEING_READ"
+              : "SOURCE_PROPOSAL_WAITING",
+        });
+      const {
+        upload,
+        readAgain: _again,
+        idempotencyKey: _key,
+        ...asked
+      } = last.payload;
+      const jobId = await enqueueIngestJob(
+        db,
+        request,
+        IngestRequest.parse(asked),
+        last.source_uri,
+        { ...(upload ? { upload } : {}), readAgain: true },
+      );
+      await audit(
+        db,
+        request,
+        "source.read_again",
+        "source",
+        request.params.id,
+        { vaultId: last.vault_id, jobId },
+        last.space_id,
+      );
+      return reply.code(202).send({ jobId, state: "RECEIVED" });
     },
   );
 }

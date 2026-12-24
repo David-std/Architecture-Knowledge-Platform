@@ -12,10 +12,12 @@ import {
   type ReactNode,
 } from "react";
 import {
+  between,
   layOut,
   pathOf,
   type LayoutLink,
   type PlacedBox,
+  type Point,
 } from "../../lib/code-map-layout";
 import { Help } from "../components/help";
 import { Icon } from "../components/icons";
@@ -57,7 +59,9 @@ interface Seen {
 
 /**
  * A drawing to move around in: boxes that can be chosen and the lines between
- * them. Pointing at a box, or choosing it, lights what it touches.
+ * them. Pointing at a box lights what it touches; choosing it keeps that lit
+ * and sends the rest to the background. A box can be dragged to where it is
+ * seen better, and its lines follow.
  */
 export function Canvas({
   name,
@@ -89,7 +93,11 @@ export function Canvas({
     y: number;
     from: Seen;
     far: boolean;
+    /** The box being dragged, and where it was; without it, the drawing. */
+    box: { id: string; x: number; y: number } | null;
   } | null>(null);
+  /** Boxes someone moved, by where they are now. */
+  const [moved, setMoved] = useState<Readonly<Record<string, Point>>>({});
 
   useLayoutEffect(() => {
     const element = frame.current!;
@@ -141,21 +149,44 @@ export function Canvas({
     };
   }, [items, links, wide, high]);
 
+  const boxes = useMemo(
+    () =>
+      (layout?.order ?? []).map((box) =>
+        moved[box.id] ? { ...box, ...moved[box.id] } : box,
+      ),
+    [layout, moved],
+  );
+  const placed = useMemo(
+    () => new Map(boxes.map((box) => [box.id, box])),
+    [boxes],
+  );
+
   const fit = (whole: boolean): Seen => {
     if (!layout || !size) return { x: 0, y: 0, scale: 1 };
-    const across = (size.width - PADDING * 2) / layout.width;
-    const down = (size.height - PADDING * 2) / layout.height;
+    // Boxes that were moved can be outside of where they were drawn.
+    const left = whole ? Math.min(0, ...boxes.map(({ x }) => x)) : 0;
+    const top = whole ? Math.min(0, ...boxes.map(({ y }) => y)) : 0;
+    const right = whole
+      ? Math.max(layout.width, ...boxes.map((box) => box.x + box.width))
+      : layout.width;
+    const bottom = whole
+      ? Math.max(layout.height, ...boxes.map((box) => box.y + box.height))
+      : layout.height;
+    const across = (size.width - PADDING * 2) / (right - left);
+    const down = (size.height - PADDING * 2) / (bottom - top);
     const all = Math.min(across, down);
     const scale = clamp(
       all,
       whole ? LEAST : all >= WHOLE ? WHOLE : READABLE,
       1,
     );
-    const [width, height] = [layout.width * scale, layout.height * scale];
+    const [width, height] = [(right - left) * scale, (bottom - top) * scale];
     return {
       scale,
-      x: (size.width - width) / 2,
-      y: height > size.height ? PADDING : (size.height - height) / 2,
+      x: (size.width - width) / 2 - left * scale,
+      y:
+        (height > size.height ? PADDING : (size.height - height) / 2) -
+        top * scale,
     };
   };
   const drawn = useRef<typeof layout>(null);
@@ -163,6 +194,7 @@ export function Canvas({
     if (!layout || !size || drawn.current === layout) return;
     drawn.current = layout;
     setMoving(false);
+    setMoved({});
     setSeen(fit(false));
   });
 
@@ -223,16 +255,17 @@ export function Canvas({
       };
     });
   useEffect(() => {
-    const box = layout?.boxes.find(({ id }) => id === selected);
+    const box = selected ? placed.get(selected) : undefined;
     if (box) show(box);
     // Only when something else is chosen or drawn, not on every movement.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, layout]);
 
-  const active =
-    [pointed, selected].find(
-      (id) => id && items.some((one) => one.id === id),
-    ) ?? null;
+  // What was chosen stays lit while the pointer crosses other boxes.
+  const focused = selected !== null && items.some(({ id }) => id === selected);
+  const active = focused
+    ? selected
+    : (items.find(({ id }) => id === pointed)?.id ?? null);
   const uses = new Map<string, number>();
   const usedBy = new Map<string, number>();
   for (const link of links) {
@@ -264,8 +297,8 @@ export function Canvas({
     const step = steps[event.key];
     if (step) {
       event.preventDefault();
-      const focused = (event.target as HTMLElement).dataset.id;
-      const box = layout?.boxes.find(({ id }) => id === focused);
+      const at = (event.target as HTMLElement).dataset.id;
+      const box = at ? placed.get(at) : undefined;
       if (!box) {
         slide((now) => ({
           ...now,
@@ -274,7 +307,14 @@ export function Canvas({
         }));
         return;
       }
-      const next = nearest(box, layout!.boxes, step);
+      if (event.shiftKey) {
+        setMoved((now) => ({
+          ...now,
+          [box.id]: { x: box.x + step[0] * 20, y: box.y + step[1] * 20 },
+        }));
+        return;
+      }
+      const next = nearest(box, boxes, step);
       if (next)
         frame.current
           ?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next.id)}"]`)
@@ -295,7 +335,16 @@ export function Canvas({
       event.currentTarget.setPointerCapture(event.pointerId);
       setMoving(false);
     }
-    setSeen({ ...start.from, x: start.from.x + x, y: start.from.y + y });
+    const { box } = start;
+    if (box)
+      setMoved((now) => ({
+        ...now,
+        [box.id]: {
+          x: box.x + x / start.from.scale,
+          y: box.y + y / start.from.scale,
+        },
+      }));
+    else setSeen({ ...start.from, x: start.from.x + x, y: start.from.y + y });
   }
 
   return (
@@ -308,13 +357,17 @@ export function Canvas({
         tabIndex={0}
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
-          if (event.button === 0)
-            drag.current = {
-              x: event.clientX,
-              y: event.clientY,
-              from: seen,
-              far: false,
-            };
+          if (event.button !== 0) return;
+          const id = (event.target as Element).closest<HTMLElement>("[data-id]")
+            ?.dataset.id;
+          const box = id ? placed.get(id) : undefined;
+          drag.current = {
+            x: event.clientX,
+            y: event.clientY,
+            from: seen,
+            far: false,
+            box: box ? { id: box.id, x: box.x, y: box.y } : null,
+          };
         }}
         onPointerMove={onPointerMove}
         onPointerUp={() => {
@@ -329,7 +382,7 @@ export function Canvas({
       >
         {layout ? (
           <div
-            className={`code-plane${moving ? " is-moving" : ""}`}
+            className={`code-plane${moving ? " is-moving" : ""}${focused ? " is-focused" : ""}`}
             style={{
               width: layout.width,
               height: layout.height,
@@ -387,17 +440,22 @@ export function Canvas({
                   <path
                     key={`${link.from}\0${link.to}\0${link.kind}`}
                     className={`is-${link.kind} ${state}`}
-                    d={pathOf(link.points)}
+                    d={
+                      moved[link.from] || moved[link.to]
+                        ? between(placed.get(link.from)!, placed.get(link.to)!)
+                        : pathOf(link.points)
+                    }
                     strokeWidth={
                       link.kind === "use"
-                        ? clamp(0.9 + Math.log2(link.uses) * 0.3, 1, 3.6)
+                        ? clamp(0.9 + Math.log2(link.uses) * 0.3, 1, 3.6) +
+                          (focused && state !== "is-dim" ? 0.8 : 0)
                         : 1.5
                     }
                     markerEnd={`url(#code-${link.kind === "use" ? "arrow" : "parent"}${state === "is-dim" ? "" : state})`}
                   />
                 ))}
             </svg>
-            {layout.order.map((box) => {
+            {boxes.map((box) => {
               const item = box as PlacedBox & CanvasItem;
               const used = uses.get(box.id);
               const using = usedBy.get(box.id);
@@ -417,7 +475,7 @@ export function Canvas({
                   title={item.label}
                   aria-label={item.label}
                   aria-pressed={box.id === selected}
-                  className={`code-box ${item.className}${state}`}
+                  className={`code-box ${item.className}${state}${moved[box.id] ? " is-moved" : ""}`}
                   style={{
                     left: box.x,
                     top: box.y,
@@ -480,6 +538,16 @@ export function Canvas({
         >
           <Icon name="less" />
         </button>
+        {Object.keys(moved).length ? (
+          <button
+            type="button"
+            aria-label={t("Volver a ordenar los cuadros")}
+            data-tip={t("Volver a ordenar")}
+            onClick={() => setMoved({})}
+          >
+            <Icon name="undo" />
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label={t("Ver el dibujo entero")}

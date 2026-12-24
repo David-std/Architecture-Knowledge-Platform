@@ -1,6 +1,7 @@
 "use client";
 import { localized, t } from "../../../lib/i18n";
 
+import { Passage } from "../../components/passage";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import {
@@ -432,7 +433,7 @@ function RunColumn({
                     {hit.title}
                   </Link>
                 </h5>
-                <p className="result-text">{hit.excerpt}</p>
+                <Passage excerpt={hit.excerpt} title={hit.title} query="" />
                 <p className="result-state">
                   {isReviewed(hit.trust) ? (
                     <Authority kind="approved" />

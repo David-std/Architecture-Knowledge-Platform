@@ -46,6 +46,7 @@ const PATHS = {
   open: "M8 16L17 7M9.5 7H17v7.5",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8",
   back: "M15 6l-6 6 6 6",
+  undo: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9",
   updown: "M8 10l4-4 4 4M8 14l4 4 4-4",
   menu: "M4 7h16M4 12h16M4 17h16",
   source: "M7 3h7l4 4v14H7zM14 3v4h4",

@@ -436,8 +436,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   archivos: "files",
   Arquitectura: "Architecture",
   "Arrastra aquí los archivos o elígelos": "Drag the files here or choose them",
-  "Arriba está quien usa y abajo lo que se usa. Una línea más gruesa son más usos. La barra de cada caja es su tamaño en líneas de código, y las cajas con borde oscuro son las más usadas. Con borde discontinuo, lo que queda fuera de este lugar. Pulsa para ver los detalles y dos veces para entrar.":
-    "Whoever uses is above and what is used is below. A thicker line means more uses. The bar of each box is its size in lines of code, and the boxes with a dark border are the most used. A dashed border marks what is outside this place. Click to see the details, twice to go in.",
+  "Arriba está quien usa y abajo lo que se usa. Una línea más gruesa son más usos. La barra de cada caja es su tamaño en líneas de código, y las cajas con borde oscuro son las más usadas. Con borde discontinuo, lo que queda fuera de este lugar. Pulsa para ver solo sus relaciones y dos veces para entrar. Arrastra una caja, o el fondo, para moverlos.":
+    "Whoever uses is above and what is used is below. A thicker line means more uses. The bar of each box is its size in lines of code, and the boxes with a dark border are the most used. A dashed border marks what is outside this place. Click to see only its relations, twice to go in. Drag a box, or the background, to move them.",
   Artefacto: "Artefact",
   Asignado: "Assigned",
   "Asignar un modelo": "Assign a model",
@@ -1076,7 +1076,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Documento: "Document",
   "Documento {0}": "Document {0}",
   "documento cambiaría de significado": "document would change meaning",
-  "documento completo": "whole document",
   "Documento completo": "Whole document",
   "Documento de destino": "Destination document",
   "Documento de Word": "Word document",
@@ -1090,7 +1089,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "documento no avanza": "document is not moving",
   "Documento nuevo: se añade todo este texto.":
     "New document: all this text is added.",
-  "documento original": "original document",
   "Documento original": "Original document",
   "Documento sin relación con los demás":
     "Document with no relation to the others",
@@ -2066,7 +2064,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "línea quitada": "line removed",
   Linear: "Linear",
   líneas: "lines",
-  "líneas {0} a {1}": "lines {0} to {1}",
   "líneas añadidas": "lines added",
   "líneas quitadas": "lines removed",
   "líneas restantes": "remaining lines",
@@ -2647,7 +2644,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Pasajes que lee por pregunta": "Passages it reads per question",
   "Pasajes que recibe el redactor": "Passages the writer receives",
   "Pasajes resaltados": "Highlighted passages",
-  "Pasajes sin confirmar": "Unconfirmed passages",
+  "Pasajes parecidos, sin confirmar": "Similar passages, not confirmed",
   "pasajes; documentos ampliados:": "passages; expanded documents:",
   "Pasar a en curso": "Move to in progress",
   "Pasó a analizar el contenido": "Moved on to analysing the content",
@@ -3112,7 +3109,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Resolvió una objeción": "Resolved an objection",
   respalda: "supports",
   Respalda: "Supports",
-  "Respaldado por": "Supported by",
   Respaldo: "Support",
   "Respaldo en fuentes": "Support in sources",
   Responde: "Responds",
@@ -3323,7 +3319,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "según cada modelo": "depends on each model",
   "según lo aprobado al {0}": "according to what was approved on {0}",
   "Según los pesos de abajo": "By the weights below",
-  "segundo {0}": "second {0}",
   Seguridad: "Security",
   Seleccionar: "Select",
   "Seleccionar {0}": "Select {0}",
@@ -4085,4 +4080,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No se pudo leer texto": "No text could be read",
   "Parte del texto se leyó con dudas": "Part of its text was read with doubts",
   "Ver el original": "See the original",
+  "Volver a ordenar los cuadros": "Put the boxes back in order",
+  "Volver a ordenar": "Put back in order",
+  "Volver a leer": "Read again",
+  "Este original ya se está leyendo.": "This original is already being read.",
+  "Su última lectura espera una decisión en Revisiones.":
+    "Its last reading awaits a decision in Reviews.",
 };

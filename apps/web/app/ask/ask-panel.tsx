@@ -4,7 +4,7 @@ import { t } from "../../lib/i18n";
 import { Searching } from "../components/searching";
 import { documentTypeLabel } from "../../lib/knowledge-words";
 import { Help } from "../components/help";
-import { readableExcerpt } from "../search/search-result";
+import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +22,6 @@ import {
   type AskedQuestion,
   type NumberedSource,
 } from "../../lib/answer";
-import { joinBrokenLines } from "../../lib/proposal-text";
 import { nameFromPath, validityState } from "../../lib/knowledge-words";
 import { Authority, Notice, Status, TechDetails } from "../components/ui";
 
@@ -279,6 +278,7 @@ export function AskPanel({
                       <Source
                         key={source.number}
                         source={source}
+                        question={asked.question}
                         historical={Boolean(result.asOf)}
                         selected={selected === source.number}
                         claims={numbered.claims.flatMap((claim, index) =>
@@ -569,12 +569,14 @@ function NoAnswer({
 
 function Source({
   source,
+  question,
   selected,
   historical,
   claims,
   onShowClaim,
 }: {
   source: NumberedSource;
+  question: string;
   selected: boolean;
   /** The answer read an earlier revision of the base. */
   historical: boolean;
@@ -595,7 +597,13 @@ function Source({
         </Link>
       </p>
       {source.text ? (
-        <blockquote>{readableExcerpt(joinBrokenLines(source.text))}</blockquote>
+        <blockquote>
+          <Passage
+            excerpt={source.text}
+            title={source.title ?? nameFromPath(source.path)}
+            query={question}
+          />
+        </blockquote>
       ) : (
         <p className="muted">
           {historical

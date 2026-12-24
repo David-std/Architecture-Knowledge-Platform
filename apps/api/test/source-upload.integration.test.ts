@@ -234,6 +234,52 @@ describe.skipIf(!databaseUrl)("source upload and original", () => {
     expect(Date.parse(read.json().created_at)).not.toBeNaN();
   });
 
+  it("reads a source again from its original, one reading at a time", async () => {
+    const file = Buffer.concat([pdf, Buffer.from("% again\n")]);
+    const first = (await upload(writerToken, file, "again.pdf")).json();
+    const sourceId = randomUUID();
+    await db.pool.query(
+      `insert into sources(id,space_id,vault_id,title,source_uri,media_type,sha256,byte_size,object_key)
+       values($1,$2,$3,'again.pdf',$4,'application/pdf',$5,$6,$7)`,
+      [
+        sourceId,
+        spaceId,
+        vaultId,
+        `akp-upload:${sha(file)}`,
+        sha(file),
+        file.length,
+        `sha256/${sha(file).slice(0, 2)}/${sha(file)}`,
+      ],
+    );
+    const again = (token: string) =>
+      app.inject({
+        method: "POST",
+        url: `/v1/sources/${sourceId}/read-again`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    const reading = await again(writerToken);
+    expect(reading.statusCode).toBe(409);
+    expect(reading.json().code).toBe("SOURCE_BEING_READ");
+
+    await db.pool.query(
+      "update ingest_jobs set state='COMPLETED',stage_outputs=jsonb_build_object('sourceId',$2::text) where id=$1",
+      [first.jobId, sourceId],
+    );
+    expect((await again(readerToken)).statusCode).toBe(403);
+    expect((await again(outsiderToken)).statusCode).toBe(404);
+    const queued = await again(writerToken);
+    expect(queued.statusCode, queued.body).toBe(202);
+    const jobs = await db.pool.query<{ payload: { upload: unknown } }>(
+      "select payload from ingest_jobs where id=any($1::uuid[]) order by created_at",
+      [[first.jobId, queued.json().jobId]],
+    );
+    expect(jobs.rows).toHaveLength(2);
+    expect(jobs.rows[1]!.payload).toEqual({
+      ...jobs.rows[0]!.payload,
+      readAgain: true,
+    });
+  });
+
   it("carries a local-only, no-paid boundary from the upload into the job", async () => {
     const bounded = Buffer.concat([pdf, Buffer.from("% bounded\n")]);
     const response = await upload(

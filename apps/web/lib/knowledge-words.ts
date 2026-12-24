@@ -157,6 +157,33 @@ export function mediaLabel(mediaType: string | null | undefined): string {
   return t("Archivo de otro tipo");
 }
 
+const EXTENSIONS: Readonly<Record<string, string>> = {
+  pdf: "application/pdf",
+  md: "text/markdown",
+  txt: "text/plain",
+  csv: "text/csv",
+  html: "text/html",
+  htm: "text/html",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+/** What a document was read from, when its title is still the file's name. */
+export function fileKind(title: string): string | null {
+  const extension = /\.([a-z0-9]{2,5})$/iu.exec(title.trim())?.[1];
+  const type = extension && EXTENSIONS[extension.toLowerCase()];
+  return type ? mediaLabel(type) : null;
+}
+
 const SOURCE_STATES: Readonly<Record<string, StateWords>> = localized(() => ({
   ACTIVE: { label: t("Versión actual"), tone: "ok" },
   SUPERSEDED: { label: t("Sustituida por otra versión"), tone: "attention" },

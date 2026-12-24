@@ -233,7 +233,7 @@ export function CodeScreen({
         onSelect={select}
         onEnter={enter}
         help={t(
-          "Arriba está quien usa y abajo lo que se usa. Una línea más gruesa son más usos. La barra de cada caja es su tamaño en líneas de código, y las cajas con borde oscuro son las más usadas. Con borde discontinuo, lo que queda fuera de este lugar. Pulsa para ver los detalles y dos veces para entrar.",
+          "Arriba está quien usa y abajo lo que se usa. Una línea más gruesa son más usos. La barra de cada caja es su tamaño en líneas de código, y las cajas con borde oscuro son las más usadas. Con borde discontinuo, lo que queda fuera de este lugar. Pulsa para ver solo sus relaciones y dos veces para entrar. Arrastra una caja, o el fondo, para moverlos.",
         )}
       />
     );

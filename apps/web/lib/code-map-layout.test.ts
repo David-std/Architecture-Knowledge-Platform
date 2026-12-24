@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  between,
   layersOf,
   layOut,
   orderWithoutCycles,
@@ -154,5 +155,16 @@ describe("the layout of a map", () => {
       ]),
     ).toBe("M0 0L0 10C0 20 20 20 20 30");
     expect(pathOf([])).toBe("");
+  });
+});
+
+describe("between", () => {
+  const box = (x: number, y: number) => ({ x, y, width: 100, height: 40 });
+  it("leaves and arrives by the sides that face each other", () => {
+    expect(between(box(0, 0), box(200, 100))).toMatch(/^M50 40C.* 250 100$/u);
+    expect(between(box(200, 100), box(0, 0))).toMatch(/^M250 100C.* 50 40$/u);
+  });
+  it("goes under two boxes that are side by side", () => {
+    expect(between(box(0, 0), box(200, 10))).toBe("M50 40C50 96 250 96 250 50");
   });
 });

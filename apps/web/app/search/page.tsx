@@ -1,5 +1,8 @@
 import { localized, t } from "../../lib/i18n";
-import { documentTypeLabel } from "../../lib/knowledge-words";
+import { documentTypeLabel, fileKind } from "../../lib/knowledge-words";
+import { readPassage } from "../../lib/passage";
+import { PageImage } from "../components/page-image";
+import { Passage } from "../components/passage";
 import { SearchScene } from "../components/searching";
 import Form from "next/form";
 import { packetLimit } from "../../lib/packet-limits";
@@ -23,11 +26,7 @@ import {
   selectVault,
   type VaultOption,
 } from "../../lib/vault-scope";
-import {
-  onePerDocument,
-  readableExcerpt,
-  searchResultPresentation,
-} from "./search-result";
+import { onePerDocument, searchResultPresentation } from "./search-result";
 
 const intents = [
   "EXACT_LOOKUP",
@@ -71,6 +70,8 @@ interface SearchHit {
   refreshStatus: string;
   score: number;
   excerpt: string;
+  headingPath?: string[];
+  sourceLocation?: { page?: number };
   reasons: string[];
   citations: string[];
   warnings?: string[];
@@ -166,16 +167,6 @@ interface ContextPacket {
   [key: string]: unknown;
 }
 
-function evidenceLocatorLabel(locator: Record<string, unknown>): string {
-  if (typeof locator.page === "number") return t`página ${locator.page}`;
-  if (typeof locator.sheet === "string") return t`hoja ${locator.sheet}`;
-  if (typeof locator.startLine === "number")
-    return t`líneas ${locator.startLine} a ${String(locator.endLine ?? "?")}`;
-  if (typeof locator.startMs === "number")
-    return t`segundo ${Math.round(locator.startMs / 1000)}`;
-  return t("documento completo");
-}
-
 const LOOK_AT = () => ({
   PICTURE: t("Es una imagen"),
   NO_TEXT: t("No se pudo leer texto"),
@@ -187,121 +178,132 @@ const isReviewed = (trust: string) =>
 
 function Result({
   hit,
+  query,
   evidence,
   unconfirmed = false,
 }: {
   hit: SearchHit;
+  query: string;
   evidence?: EvidenceProjection | null | undefined;
   unconfirmed?: boolean;
 }) {
   const sources = evidence?.evidence ?? [];
   const locators = evidence?.locators ?? [];
+  const page = hit.sourceLocation?.page;
+  // The original at the page of the passage, when it is known which.
+  const at =
+    locators.find(({ locator }) => page && locator.page === page) ??
+    locators[0];
+  const original = at
+    ? `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`
+    : null;
+  const { section } = readPassage(hit.excerpt, {
+    title: hit.title,
+    ...(hit.headingPath ? { headingPath: hit.headingPath } : {}),
+    query,
+  });
+  const where = [
+    fileKind(hit.title) ?? documentTypeLabel(hit.type),
+    page ? t`página ${page}` : null,
+    ...section,
+  ].filter(Boolean);
   return (
     <li className="result">
-      <h3>
-        <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
-      </h3>
-      <p className="result-text">{readableExcerpt(hit.excerpt)}</p>
-      <p className="result-state">
-        <Authority
-          kind={isReviewed(hit.trust) ? "approved" : "draft"}
-          label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+      <div className="result-body">
+        <h3>
+          <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
+        </h3>
+        <p className="result-where">{where.join(" · ")}</p>
+        <Passage
+          excerpt={hit.excerpt}
+          title={hit.title}
+          headingPath={hit.headingPath}
+          query={query}
         />
-        {unconfirmed ? (
-          <Status tone="attention">{t("Sin confirmar")}</Status>
-        ) : null}
-        {hit.lifecycle !== "ACTIVE" ? (
-          <Status tone="critical">{t("Ya no está vigente")}</Status>
-        ) : hit.refreshStatus === "CURRENT" ? (
-          <Status tone="ok">{t("Vigente")}</Status>
-        ) : (
-          <Status tone="attention">{t("Puede estar anticuado")}</Status>
-        )}
-        {hit.lookAtOriginal ? (
-          <Status tone="attention">
-            {LOOK_AT()[hit.lookAtOriginal]}.{" "}
-            <Link
-              href={
-                locators[0]
-                  ? `/sources/${locators[0].source_id}?evidencia=${encodeURIComponent(locators[0].id)}#documento-original`
-                  : `/documents/${hit.documentId}`
-              }
-            >
-              {t("Ver el original")}
-            </Link>
-          </Status>
-        ) : null}
-      </p>
-      {sources.length || locators.length ? (
-        <p className="result-sources">
-          {t("Respaldado por")}{" "}
+        <div className="result-state">
+          <Authority
+            kind={isReviewed(hit.trust) ? "approved" : "draft"}
+            label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+          />
+          {unconfirmed ? (
+            <Status tone="attention">{t("Sin confirmar")}</Status>
+          ) : null}
+          {hit.lifecycle !== "ACTIVE" ? (
+            <Status tone="critical">{t("Ya no está vigente")}</Status>
+          ) : hit.refreshStatus === "CURRENT" ? null : (
+            <Status tone="attention">{t("Puede estar anticuado")}</Status>
+          )}
+          {hit.lookAtOriginal ? (
+            <Status tone="attention">{LOOK_AT()[hit.lookAtOriginal]}</Status>
+          ) : null}
           {sources.map((source) => (
             <Link key={source.id} href={`/documents/${source.id}`}>
               {source.title || source.path}
             </Link>
           ))}
-          {locators.map((locator) => (
-            <Link
-              key={locator.id}
-              href={`/sources/${locator.source_id}?evidencia=${encodeURIComponent(locator.id)}#documento-original`}
-            >
-              {locator.source_title || t("documento original")},{" "}
-              {evidenceLocatorLabel(locator.locator)}
-            </Link>
-          ))}
-        </p>
-      ) : (
-        <p className="result-sources">
-          {t("No tiene una fuente enlazada que lo respalde.")}
-        </p>
-      )}
-      <TechDetails
-        summary={t("Por qué aparece")}
-        items={[
-          [t("Coincide por"), foundBy(hit)],
-          [t("Puntuación"), hit.score.toFixed(4)],
-          [t("Confianza"), trustLabel(hit.trust)],
-          [t("Tipo"), hit.type],
-          [
-            t("Estado"),
-            hit.lifecycle === "ACTIVE" ? t("Vigente") : hit.lifecycle,
-          ],
-          [
-            t("Actualización"),
-            hit.refreshStatus === "CURRENT" ? t("Al día") : hit.refreshStatus,
-          ],
-          [t("Avisos"), hit.warnings?.map(warningLabel).join("; ")],
-          [t("Documento"), hit.documentId],
-          [t("Referencias"), hit.citations.join(", ")],
-        ]}
-      >
-        {hit.fusionContributions?.length ? (
-          <table className="stack-table">
-            <thead>
-              <tr>
-                <th>{t("Canal")}</th>
-                <th>{t("Puesto")}</th>
-                <th>{t("Peso")}</th>
-                <th>{t("Motivo")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hit.fusionContributions.map((contribution, index) => (
-                <tr key={`${contribution.channel}-${index}`}>
-                  <td data-label={t("Canal")}>
-                    {channelLabel(contribution.channel)}
-                  </td>
-                  <td data-label={t("Puesto")}>{contribution.rank}</td>
-                  <td data-label={t("Peso")}>{contribution.channelWeight}</td>
-                  <td data-label={t("Motivo")}>
-                    <code>{contribution.reason}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-      </TechDetails>
+          {original ? (
+            <Link href={original}>{t("Ver el original")}</Link>
+          ) : evidence && !sources.length ? (
+            <span>{t("No tiene una fuente enlazada que lo respalde.")}</span>
+          ) : null}
+          <TechDetails
+            summary={t("Por qué aparece")}
+            items={[
+              [t("Coincide por"), foundBy(hit)],
+              [t("Puntuación"), hit.score.toFixed(4)],
+              [t("Confianza"), trustLabel(hit.trust)],
+              [t("Tipo"), hit.type],
+              [
+                t("Estado"),
+                hit.lifecycle === "ACTIVE" ? t("Vigente") : hit.lifecycle,
+              ],
+              [
+                t("Actualización"),
+                hit.refreshStatus === "CURRENT"
+                  ? t("Al día")
+                  : hit.refreshStatus,
+              ],
+              [t("Avisos"), hit.warnings?.map(warningLabel).join("; ")],
+              [t("Documento"), hit.documentId],
+              [t("Referencias"), hit.citations.join(", ")],
+            ]}
+          >
+            {hit.fusionContributions?.length ? (
+              <table className="stack-table">
+                <thead>
+                  <tr>
+                    <th>{t("Canal")}</th>
+                    <th>{t("Puesto")}</th>
+                    <th>{t("Peso")}</th>
+                    <th>{t("Motivo")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hit.fusionContributions.map((contribution, index) => (
+                    <tr key={`${contribution.channel}-${index}`}>
+                      <td data-label={t("Canal")}>
+                        {channelLabel(contribution.channel)}
+                      </td>
+                      <td data-label={t("Puesto")}>{contribution.rank}</td>
+                      <td data-label={t("Peso")}>
+                        {contribution.channelWeight}
+                      </td>
+                      <td data-label={t("Motivo")}>
+                        <code>{contribution.reason}</code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+          </TechDetails>
+        </div>
+      </div>
+      {hit.lookAtOriginal && at && original ? (
+        <Link className="result-look" href={original}>
+          <PageImage sourceId={at.source_id} page={page ?? 1} />
+        </Link>
+      ) : null}
     </li>
   );
 }
@@ -376,9 +378,9 @@ export default async function SearchPage({
       : null;
   // Nothing was approved yet on a day before the first publication.
   let asOfBeforeHistory = false;
-  const rawResult =
+  const searching =
     commonRequest && selected
-      ? await akp<SearchResponse>("/v1/search", {
+      ? akp<SearchResponse>("/v1/search", {
           method: "POST",
           body: JSON.stringify({ ...commonRequest, limit: 20 }),
         }).catch((error: unknown) => {
@@ -393,9 +395,11 @@ export default async function SearchPage({
           throw error;
         })
       : null;
-  const packet =
+  // Both read the same request; only a past day can leave the second out.
+  if (asOf) await searching;
+  const reading =
     commonRequest && selected && !asOfBeforeHistory
-      ? await akp<ContextPacket>("/v1/context", {
+      ? akp<ContextPacket>("/v1/context", {
           method: "POST",
           body: JSON.stringify({
             ...commonRequest,
@@ -405,12 +409,14 @@ export default async function SearchPage({
           }),
         })
       : null;
+  const [rawResult, packet] = await Promise.all([searching, reading]);
   const result = rawResult ? onePerDocument(rawResult) : null;
   const presentation = result ? searchResultPresentation(result) : null;
   const exploratoryHits = result?.exploratoryHits ?? [];
   const evidenceEntries = result
     ? await Promise.all(
         result.hits
+          .concat(result.hits.length ? [] : exploratoryHits)
           .filter((hit) => hit.citations.length > 0)
           .map(
             async (hit) =>
@@ -593,6 +599,7 @@ export default async function SearchPage({
               <Result
                 key={hit.documentId}
                 hit={hit}
+                query={query}
                 evidence={evidenceByDocument.get(hit.documentId)}
               />
             ))}
@@ -600,7 +607,10 @@ export default async function SearchPage({
         </Section>
       ) : null}
 
-      {result?.noAnswer ? (
+      {result?.noAnswer &&
+      !(
+        presentation?.outcome === "EXPLORATORY_ONLY" && exploratoryHits.length
+      ) ? (
         <Section id="search-none" title={noAnswerText(result.noAnswer).title}>
           <Empty>
             {noAnswerText(result.noAnswer).meaning}{" "}
@@ -613,14 +623,20 @@ export default async function SearchPage({
       exploratoryHits.length > 0 ? (
         <Section
           id="search-unconfirmed"
-          title={t("Pasajes sin confirmar")}
+          title={t("Pasajes parecidos, sin confirmar")}
           help={t(
             "Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos.",
           )}
         >
           <ol className="results">
             {exploratoryHits.map((hit) => (
-              <Result key={hit.documentId} hit={hit} unconfirmed />
+              <Result
+                key={hit.documentId}
+                hit={hit}
+                query={query}
+                evidence={evidenceByDocument.get(hit.documentId)}
+                unconfirmed
+              />
             ))}
           </ol>
         </Section>

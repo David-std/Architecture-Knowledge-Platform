@@ -1,4 +1,5 @@
-import { t } from "../../../lib/i18n";
+import { localized, t } from "../../../lib/i18n";
+import { readAgain } from "./actions";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
@@ -133,6 +134,14 @@ function scalarMetadata(
     .map(([key, value]) => [key, String(value)]);
 }
 
+/** Why an original was not read again. */
+const READING: Readonly<Record<string, string>> = localized(() => ({
+  SOURCE_BEING_READ: t("Este original ya se está leyendo."),
+  SOURCE_PROPOSAL_WAITING: t(
+    "Su última lectura espera una decisión en Revisiones.",
+  ),
+}));
+
 export default async function SourcePage({
   params,
   searchParams,
@@ -218,10 +227,20 @@ export default async function SourcePage({
             >
               {t("Revisar la propuesta")}
             </Link>
+          ) : source.status === "ACTIVE" ? (
+            <form action={readAgain}>
+              <input type="hidden" name="sourceId" value={source.id} />
+              <button type="submit">{t("Volver a leer")}</button>
+            </form>
           ) : null
         }
       />
 
+      {actionResult && Object.hasOwn(READING, actionResult) ? (
+        <Notice tone="attention" role="status">
+          <p>{READING[actionResult]}</p>
+        </Notice>
+      ) : null}
       <SourceViewer
         sourceId={source.id}
         mediaType={source.media_type}

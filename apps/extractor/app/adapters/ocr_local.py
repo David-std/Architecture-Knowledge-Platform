@@ -145,7 +145,11 @@ def _tesseract_tsv(path: Path, *, language: str | None, psm: int) -> list[_OcrWo
         raise DocumentIntelligenceError(
             f"Tesseract OCR failed: {process.stderr.strip() or 'unknown error'}"
         )
-    reader = csv.DictReader(process.stdout.splitlines(), delimiter="\t")
+    # Tesseract never quotes its columns: a quotation mark is a character it
+    # read, and taking it as CSV quoting swallows the words that follow.
+    reader = csv.DictReader(
+        process.stdout.split("\n"), delimiter="\t", quoting=csv.QUOTE_NONE
+    )
     words: list[_OcrWord] = []
     for row in reader:
         text = str(row.get("text", "") or "").strip()

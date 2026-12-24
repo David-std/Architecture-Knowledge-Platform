@@ -473,3 +473,22 @@ export function pathOf(points: readonly Point[]): string {
   }
   return path;
 }
+
+/** The line between two boxes that someone moved, leaving the facing sides. */
+export function between(
+  from: Point & { width: number; height: number },
+  to: Point & { width: number; height: number },
+): string {
+  const [a, b] = [from.x + from.width / 2, to.x + to.width / 2];
+  // Side by side there is no room between them: it goes under both.
+  if (from.y < to.y + to.height && to.y < from.y + from.height) {
+    const [start, end] = [from.y + from.height, to.y + to.height];
+    const low = Math.max(start, end) + 46;
+    return `M${n(a)} ${n(start)}C${n(a)} ${n(low)} ${n(b)} ${n(low)} ${n(b)} ${n(end)}`;
+  }
+  const down = from.y < to.y;
+  return pathOf([
+    { x: a, y: down ? from.y + from.height : from.y },
+    { x: b, y: down ? to.y : to.y + to.height },
+  ]);
+}

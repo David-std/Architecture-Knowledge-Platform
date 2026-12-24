@@ -119,3 +119,27 @@ export function sourceWarnings(input: {
       : []),
   ];
 }
+
+/** A document's text without what identifies one reading of its original. */
+const readingOf = (markdown: string) =>
+  markdown
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, "")
+    .split(/\r?\n/u)
+    .filter(
+      (line) =>
+        !/^- (?:Stable source reference|Canonical source artifact ID|Extraction status):/u.test(
+          line,
+        ),
+    )
+    .join("\n")
+    .trim();
+
+/** Whether reading an original again gave the text its document has. */
+export function readsTheSame(
+  plan: CompilationPlan,
+  sourceId: string,
+  document: string,
+): boolean {
+  const draft = sourceDraft(plan, sourceId);
+  return !!draft && readingOf(draft.content) === readingOf(document);
+}

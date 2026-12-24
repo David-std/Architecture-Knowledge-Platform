@@ -784,6 +784,8 @@ export function agentProcessRouteAction(
   // people: it would let an agent read what the server can.
   if (
     (requestPath === "/v1/ingest/upload" && method === "POST") ||
+    (/^\/v1\/sources\/[^/]+\/read-again$/.test(requestPath) &&
+      method === "POST") ||
     (/^\/v1\/ingest(?:\/[^/]+)?$/.test(requestPath) && method === "GET")
   ) {
     return "source:add";

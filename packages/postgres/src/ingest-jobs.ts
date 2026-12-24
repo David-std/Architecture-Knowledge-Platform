@@ -51,6 +51,46 @@ export async function findStandingIngestJob(
   return row ? { id: String(row.id), state: String(row.state) } : null;
 }
 
+/** The job that last read a source, with what stands in the way of another. */
+export async function readLastIngestJobOfSource(
+  db: Postgres,
+  input: {
+    sourceId: string;
+    spaceIds: readonly string[];
+    vaultIds: readonly string[];
+  },
+): Promise<{
+  space_id: string;
+  vault_id: string;
+  source_uri: string;
+  payload: Record<string, unknown>;
+  /** Its text is being read, or waits for someone's decision. */
+  standing: "READING" | "PROPOSED" | null;
+} | null> {
+  const found = await db.pool.query(
+    `select j.space_id,j.vault_id,j.source_uri,j.payload,
+            case
+              when j.state not in ('REVIEW_REQUIRED','COMPLETED','FAILED',
+                                   'CANCELLED','QUARANTINED','NO_MATERIAL') then 'READING'
+              when j.state='REVIEW_REQUIRED' and exists (
+                select 1 from reviews r
+                 where r.id::text=j.stage_outputs->>'reviewId'
+                   and r.status in ('PENDING','PUBLISHING')) then 'PROPOSED'
+            end standing
+       from sources s
+       join ingest_jobs j
+         on j.vault_id=s.vault_id
+        and (j.stage_outputs->>'sourceId'=s.id::text
+             or j.payload->>'expectedSha256'=s.sha256)
+      where s.id=$1 and s.space_id=any($2::uuid[]) and s.vault_id=any($3::uuid[])
+        and s.status='ACTIVE'
+      order by j.created_at desc
+      limit 1`,
+    [input.sourceId, input.spaceIds, input.vaultIds],
+  );
+  return found.rows[0] ?? null;
+}
+
 /** Records the submission event of a received ingest job. */
 export async function insertIngestJobSubmittedEvent(
   client: PostgresQueryable,

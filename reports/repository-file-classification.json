@@ -2102,6 +2102,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/passage.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/raw-data.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2848,6 +2853,16 @@
     },
     {
       "path": "apps/web/lib/pass-through.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/passage.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/passage.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import threading
 from email.parser import BytesParser
 from email.policy import default
@@ -257,6 +258,34 @@ def test_layout_pass_replaces_a_page_only_when_it_reads_more_confident_words(
     )
     assert "Floor" in plain.text_content()
     assert calls == [("figure.png", 6)]
+
+
+def test_a_quotation_mark_in_the_picture_does_not_swallow_what_follows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from app.adapters import ocr_local
+
+    columns = (
+        "level page_num block_num par_num line_num word_num "
+        "left top width height conf text"
+    )
+    rows = [
+        columns.replace(" ", "\t"),
+        *(
+            f"5\t1\t1\t1\t{line}\t1\t10\t{line * 20}\t40\t12\t95.5\t{text}"
+            for line, text in enumerate(['"version":', "3.8", 'image"', "redis"], 1)
+        ),
+    ]
+    monkeypatch.setattr(ocr_local, "_tool", lambda name: name)
+    monkeypatch.setattr(
+        ocr_local.subprocess,
+        "run",
+        lambda command, **_: subprocess.CompletedProcess(
+            command, 0, stdout="\n".join(rows) + "\n", stderr=""
+        ),
+    )
+    words = ocr_local._tesseract_tsv(tmp_path / "page.png", language=None, psm=3)
+    assert [word["text"] for word in words] == ['"version":', "3.8", 'image"', "redis"]
 
 
 def test_ocr_language_follows_the_document_language_when_installed(
