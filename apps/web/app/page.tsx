@@ -275,14 +275,16 @@ export default async function Home() {
       };
     }),
   ];
-  const published = reviews
-    .filter((review) => review.status === "APPROVED")
+  // What was decided stays where it was waiting, as done, and leaves its place
+  // to what arrives: the less there is to do, the more of it shows.
+  const done = reviews
+    .filter((review) => ["APPROVED", "REJECTED"].includes(review.status))
     .map((review) => ({
       review,
       when: review.decision_at ?? review.updated_at,
     }))
     .sort((left, right) => right.when.localeCompare(left.when))
-    .slice(0, 3);
+    .slice(0, Math.max(3, 8 - tasks.length - (first ? 3 : 0)));
   const total = tasks.length + pending.length - Math.min(rest.length, 3);
   const lead = first ? describeReview(first) : null;
 
@@ -349,7 +351,7 @@ export default async function Home() {
                 ))}
               </ul>
             </section>
-          ) : first ? null : (
+          ) : first || done.length ? null : (
             <Empty
               action={
                 <Link className="button" href="/author">
@@ -362,6 +364,37 @@ export default async function Home() {
               )}
             </Empty>
           )}
+
+          {done.length ? (
+            <section className="section queue is-done" aria-labelledby="done">
+              <h2 id="done">
+                {t("Hecho")}
+                <Link href="/reviews?grupo=procesadas">{t("Ver todo")}</Link>
+              </h2>
+              <ul>
+                {done.map(({ review, when }) => {
+                  const about = describeReview(review);
+                  return (
+                    <li key={review.id}>
+                      <Link href={`/reviews/${review.id}`}>
+                        <Icon name="approved" size={18} />
+                        <span className="queue-text">
+                          <strong>{about.title}</strong>
+                          <span>{about.kind}</span>
+                        </span>
+                        {review.status === "APPROVED" ? (
+                          <Status tone="ok">{t("Publicado")}</Status>
+                        ) : (
+                          <Status tone="quiet">{t("Rechazado")}</Status>
+                        )}
+                        <time dateTime={when}>{relativeTime(when)}</time>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
         </div>
 
         <aside className="aside" aria-label={t("En marcha y sistema")}>
@@ -396,27 +429,6 @@ export default async function Home() {
                     </li>
                   );
                 })}
-              </ul>
-            </section>
-          ) : null}
-
-          {published.length ? (
-            <section aria-labelledby="home-published">
-              <h2 id="home-published">
-                {t("Publicado hace poco")}
-                <Link href="/reviews?grupo=procesadas">{t("Ver todo")}</Link>
-              </h2>
-              <ul className="links">
-                {published.map(({ review, when }) => (
-                  <li key={review.id}>
-                    <Link href={`/reviews/${review.id}`}>
-                      {describeReview(review).title}
-                    </Link>
-                    <time className="muted" dateTime={when}>
-                      {relativeTime(when)}
-                    </time>
-                  </li>
-                ))}
               </ul>
             </section>
           ) : null}

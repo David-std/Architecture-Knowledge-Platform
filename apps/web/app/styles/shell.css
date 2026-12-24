@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 16px 18px 12px;
+  padding: 18px 22px 14px;
 }
 .shell-content {
   min-width: 0;
@@ -206,13 +206,17 @@
   padding: 0 4px;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.side-nav:hover,
+.side-nav:focus-within {
   scrollbar-color: var(--border-hover) transparent;
 }
 .side-group {
-  margin-top: 16px;
+  margin-top: 20px;
 }
 .side-group h2 {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   padding: 0 12px;
   color: var(--text-muted);
   font-size: 0.75rem;
@@ -222,12 +226,12 @@
 .side-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 34px;
+  gap: 13px;
+  min-height: 38px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: 10px;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 500;
 }
 .side-link svg {
@@ -438,6 +442,17 @@
   flex: 1;
   min-width: 0;
 }
+.side-options {
+  margin-bottom: 8px;
+}
+.side-options h2 {
+  margin: 0 0 6px;
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
 .side-pins {
   display: grid;
   gap: 7px;
@@ -447,8 +462,8 @@
 }
 .side-pin {
   display: grid;
-  gap: 5px;
-  padding: 9px 12px 10px 14px;
+  gap: 3px;
+  padding: 7px 12px 8px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -572,6 +587,25 @@
   background: var(--surface-hover);
 }
 
+/* On a low window the cover steps aside before the destinations do. */
+@media (max-height: 940px) {
+  .side-cover {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+  }
+  .side-cover img {
+    grid-column: auto;
+    width: 52px;
+    height: 44px;
+    margin: 0;
+    border-radius: 10px;
+  }
+  .side-cover-text {
+    padding-left: 0;
+  }
+  .side-group {
+    margin-top: 14px;
+  }
+}
 .shell-back {
   display: inline-flex;
   align-items: center;
@@ -678,31 +712,33 @@
   .side-card {
     display: none;
   }
-  .side-pin {
-    gap: 3px;
-    padding: 5px 10px 6px 12px;
+  .side-link {
+    min-height: 35px;
   }
 }
 @media (max-height: 890px) {
-  .side-pin-foot,
   .side-day {
     display: none;
   }
 }
+
+@media (max-height: 880px) {
+  .side-link {
+    min-height: 32px;
+  }
+  .side-options h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+/* The drawn steps go before the switches do. */
 @media (max-height: 800px) {
-  .side-cover img {
-    height: 64px;
-  }
-}
-@media (max-height: 760px) {
-  .side-cover img {
+  .side-steps {
     display: none;
   }
-}
-@media (max-height: 750px) {
-  .side-pins,
-  #side-pins {
-    display: none;
+  .side-pin {
+    gap: 0;
+    padding: 6px 12px 7px 14px;
   }
 }
 

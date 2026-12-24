@@ -115,6 +115,22 @@ const DESCRIPTION = () =>
 const subjectPath = (finding: AssuranceFinding): string | null =>
   typeof finding.metadata?.path === "string" ? finding.metadata.path : null;
 
+/** The same problem in several documents, once, at its first place. */
+function alike(findings: readonly AssuranceFinding[]) {
+  const groups = new Map<
+    string,
+    { title: string; items: AssuranceFinding[] }
+  >();
+  for (const finding of findings) {
+    const { title } = describeFinding(finding.code, finding.summary);
+    const key = subjectPath(finding) ? title : finding.id;
+    const group = groups.get(key) ?? { title, items: [] };
+    group.items.push(finding);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 export default async function AssurancePage({
   searchParams,
 }: {
@@ -264,6 +280,31 @@ export default async function AssurancePage({
     return `/admin/assurance?${params.toString()}`;
   };
 
+  // Under a shared title each one is told apart by its document.
+  const pick = (finding: AssuranceFinding, grouped = false) => {
+    const { title } = describeFinding(finding.code, finding.summary);
+    const about = subjectPath(finding)?.split("/").at(-1);
+    return (
+      <Pick
+        key={finding.id}
+        href={here(finding.id)}
+        selected={finding.id === shown?.id}
+        title={grouped && about ? about : title}
+        about={grouped ? undefined : about}
+      >
+        <Status tone={FINDING_TONE[finding.severity] ?? "quiet"}>
+          {codeLabel(finding.severity)}
+        </Status>
+        {finding.status === "OPEN" ? null : (
+          <span>{STATUS_LABELS[finding.status]}</span>
+        )}
+        <time dateTime={finding.last_seen_at}>
+          {relativeTime(finding.last_seen_at)}
+        </time>
+      </Pick>
+    );
+  };
+
   return (
     <main className="admin-page">
       <PageHeader
@@ -379,25 +420,18 @@ export default async function AssurancePage({
                 {group.title} <span>{group.items.length}</span>
               </h2>
               <ul>
-                {group.items.map((finding) => (
-                  <Pick
-                    key={finding.id}
-                    href={here(finding.id)}
-                    selected={finding.id === shown?.id}
-                    title={describeFinding(finding.code, finding.summary).title}
-                    about={subjectPath(finding)?.split("/").at(-1)}
-                  >
-                    <Status tone={FINDING_TONE[finding.severity] ?? "quiet"}>
-                      {codeLabel(finding.severity)}
-                    </Status>
-                    {finding.status === "OPEN" ? null : (
-                      <span>{STATUS_LABELS[finding.status]}</span>
-                    )}
-                    <time dateTime={finding.last_seen_at}>
-                      {relativeTime(finding.last_seen_at)}
-                    </time>
-                  </Pick>
-                ))}
+                {alike(group.items).map(({ title, items }) =>
+                  items.length > 1 ? (
+                    <li key={title} className="pick-group">
+                      <h3>
+                        {title} <span>{items.length}</span>
+                      </h3>
+                      <ul>{items.map((finding) => pick(finding, true))}</ul>
+                    </li>
+                  ) : (
+                    pick(items[0]!)
+                  ),
+                )}
               </ul>
             </section>
           ))}

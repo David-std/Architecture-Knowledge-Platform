@@ -2872,7 +2872,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Posts the summary of a work handoff to the ticket.",
   "Publicación deshecha": "Publication undone",
   "Publicación solicitada": "Publication requested",
-  "Publicado hace poco": "Published recently",
   "Publicado, falta indexar": "Published, not indexed yet",
   Publicándose: "Being published",
   "Publicó una revisión": "Published a review",
@@ -4084,4 +4083,5 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Este original ya se está leyendo.": "This original is already being read.",
   "Su última lectura espera una decisión en Revisiones.":
     "Its last reading awaits a decision in Reviews.",
+  Publicado: "Published",
 };

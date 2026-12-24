@@ -72,7 +72,7 @@
   --radius-card: 16px;
   /* The sheet follows the screen; past this it would only spread things out. */
   --page: 1760px;
-  --side: 288px;
+  --side: 316px;
   /* The column beside the work grows with it, and a line of text a little. */
   --aside: clamp(320px, 23vw, 440px);
   --measure: 68ch;
@@ -85,7 +85,7 @@
 @media (min-width: 1600px) {
   :root {
     --measure: 78ch;
-    --side: 320px;
+    --side: 348px;
     font-size: 106.25%;
   }
 }

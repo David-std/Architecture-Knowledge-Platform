@@ -155,9 +155,10 @@ function Pin({
   );
 }
 
+/** Always in reach, under the destinations and never among what scrolls. */
 function Pins() {
   return (
-    <section className="side-group" aria-labelledby="side-pins">
+    <section className="side-options" aria-labelledby="side-pins">
       <h2 id="side-pins">{t("Tus ajustes")}</h2>
       <ul className="side-pins">
         <Pin
@@ -537,12 +538,12 @@ export function Sidebar({
             </div>
           ))}
         </nav>
-        {admin ? null : <Pins />}
       </div>
 
       <div className="side-bottom">
         {admin ? <DayChart /> : null}
         {!admin && data ? <NextCard pathname={pathname} data={data} /> : null}
+        {admin ? null : <Pins />}
         <div className="side-foot">
           <AccountMenu account={data?.account ?? null} />
           {admin ? null : (

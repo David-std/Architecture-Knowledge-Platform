@@ -1134,6 +1134,26 @@ section.lead > h2 {
   color: var(--text-muted);
   font-size: var(--type-small);
 }
+/* Done: it keeps its place in the list, quieter than what still waits. */
+.queue.is-done > h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.queue.is-done > h2 a {
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.queue.is-done li > :first-child {
+  padding: 11px 12px;
+}
+.queue.is-done li > :first-child > svg {
+  color: var(--success-text);
+}
+.queue.is-done .queue-text strong {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
 .queue time {
   color: var(--text-muted);
   font-size: var(--type-small);
@@ -1163,11 +1183,11 @@ section.lead > h2 {
 /* List and reading pane, side by side. */
 .split {
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  grid-template-columns: clamp(320px, 34%, 420px) minmax(0, 1fr);
   border-top: 1px solid var(--border);
 }
 .split-list {
-  padding: 18px 20px 18px 0;
+  padding: 22px 24px 22px 0;
 }
 /* A long list keeps to the window, so that what is chosen stays beside it. */
 @media (min-width: 1001px) {
@@ -1178,6 +1198,8 @@ section.lead > h2 {
     max-height: 100vh;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-hover) transparent;
   }
   .split-view {
     min-height: min(100vh, 720px);
@@ -1191,7 +1213,7 @@ section.lead > h2 {
   display: flex;
   justify-content: space-between;
   margin: 0 0 6px;
-  padding: 0 12px;
+  padding: 0 14px;
   color: var(--text-muted);
   font-size: var(--type-small);
   font-weight: 500;
@@ -1202,10 +1224,32 @@ section.lead > h2 {
   padding: 0;
   list-style: none;
 }
+/* The same problem in several places: said once, and then where. */
+.pick-group {
+  margin: 14px 0;
+}
+.pick-group h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+  padding: 0 14px;
+  font-size: var(--type-row);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pick-group h3 span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.pick-group .pick strong {
+  font-weight: 500;
+}
 .pick {
   display: grid;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 8px;
+  padding: 14px;
   border-radius: 10px;
   color: var(--text);
   line-height: 1.4;
@@ -1238,7 +1282,7 @@ section.lead > h2 {
   top: 18px;
   align-self: start;
   max-height: calc(100vh - 36px);
-  padding: 22px 0 22px 32px;
+  padding: 26px 0 26px 40px;
   overflow-y: auto;
 }
 .split-view-head {
