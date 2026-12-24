@@ -243,17 +243,14 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
               </div>
             ))}
         </dl>
-        {about !== "codigo" && documents && !told ? (
-          <Notice
-            role="status"
-            title={t("Los documentos aún no tienen relaciones")}
-          >
+        {(about === "documentos" || !others) && documents && !told ? (
+          <Notice role="status" title={t("Nada une todavía estos documentos")}>
             <p>
-              {t(
-                "Aparecen cuando uno enlaza a otro, o cuando un modelo lee de qué habla cada uno.",
-              )}{" "}
-              <Link href="/admin/models">{t("Elegir quién los lee")}</Link>
+              {t`Es opcional. Un modelo puede leerlos, una lectura por cada uno de los ${number(documents)}, y unir los que nombran el mismo concepto. Solo vale lo que está escrito en ellos.`}
             </p>
+            <Link className="button" href="/admin/models">
+              {t("Buscar relaciones")}
+            </Link>
           </Notice>
         ) : null}
         {near ? abouts : null}

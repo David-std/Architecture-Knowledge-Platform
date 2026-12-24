@@ -2836,6 +2836,7 @@ paths:
       x-akp-command-summary: "Change the name of a base or who sees it"
       summary: Change the name of a base or who sees it
       x-akp-permission: admin
+      x-akp-governance-action: member:manage
       description: >
         PRIVATE closes the base to the people added to it one by one; the
         agents of whoever loses access are revoked.

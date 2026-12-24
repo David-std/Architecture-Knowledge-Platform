@@ -422,8 +422,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "It appears isolated when exploring relations.",
   "Aparece en lo que propones, apruebas y comentas. El correo lo cambia quien lleva el servidor.":
     "It appears on what you propose, approve and comment. The e-mail is changed by whoever runs the server.",
-  "Aparecen cuando uno enlaza a otro, o cuando un modelo lee de qué habla cada uno.":
-    "They appear when one links to another, or when a model reads what each one is about.",
   Apartada: "Set aside",
   "Apartado por seguridad": "Set aside for security",
   Aplicación: "Application",
@@ -561,6 +559,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Buscar contexto de código": "Look for code context",
   "Buscar entre sus relaciones": "Search its relations",
   "Buscar por título, código o ruta": "Search by title, code or path",
+  "Buscar relaciones": "Look for relations",
   "Buscar también en el otro idioma": "Search in the other language too",
   "Buscar también por el grafo de entidades":
     "Also search through the entity graph",
@@ -1398,7 +1397,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Elegir los tipos": "Choose the kinds",
   "Elegir modelos": "Choose models",
   "Elegir otro": "Choose another",
-  "Elegir quién los lee": "Choose who reads them",
   "Elegir un modelo": "Choose a model",
   "Elegir un modelo que los proponga": "Choose a model to propose them",
   "Elegir y preparar revisión": "Choose and prepare review",
@@ -1589,6 +1587,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "It is what was read in the original, without interpretation.",
   "Es normal en apuntes de programación; en otro documento puede ser un intento de engaño.":
     "It is normal in programming notes; in another document it may be an attempt to deceive.",
+  "Es opcional. Un modelo puede leerlos, una lectura por cada uno de los {0}, y unir los que nombran el mismo concepto. Solo vale lo que está escrito en ellos.":
+    "It is optional. A model can read them, one reading for each of the {0}, and join the ones that name the same concept. Only what is written in them counts.",
   "Es tuya: el equipo puede exigir que la apruebe otra persona.":
     "It is yours: the team may require someone else to approve it.",
   "es un código único,": "is a unique code,",
@@ -2312,8 +2312,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "agents notify people directly.",
   "Los datos de ejecución son antiguos o de otra versión del código":
     "The runtime data is old or from another version of the code",
-  "Los documentos aún no tienen relaciones":
-    "The documents have no relations yet",
   "Los documentos de la base, todavía sin enlazar":
     "The documents of the base, not linked yet",
   "los hallazgos": "the findings",
@@ -2445,6 +2443,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Nada se llama así.": "Nothing has that name.",
   "Nada se publica hasta que una persona lo aprueba aquí.":
     "Nothing is published until a person approves it here.",
+  "Nada une todavía estos documentos": "Nothing joins these documents yet",
   "Nada, ya no entra": "Nothing, they no longer have access",
   "Nada: se le quitó el acceso": "Nothing: their access was removed",
   "Nadie ha creado agentes todavía.": "Nobody has created agents yet.",
