@@ -2312,40 +2312,26 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "/admin/team-policies?vaultId=" +
             encodeURIComponent(fixture.vaultId),
         );
-        const reviews = adminPage.getByRole("region", { name: "Revisiones" });
-        const card = (label) =>
-          reviews.locator(".card", {
-            has: adminPage.getByText(label, { exact: true }),
-          });
-        const agentSelf = card(
-          "Un agente aprueba propuestas de su propio lado",
-        );
-        const personSelf = card("Una persona aprueba sus propias propuestas");
-        await agentSelf.waitFor();
-        await personSelf.waitFor();
-        assert.match(await agentSelf.innerText(), /ADVERTENCIA/u);
-        assert.match(
-          await personSelf.innerText(),
-          /Ajuste actual: Permitir \(por defecto\)/u,
-        );
-        assert.match(
-          await personSelf.getByRole("note").innerText(),
-          /Antes de denegarla/u,
-        );
-        await personSelf.getByLabel("Decisión").first().selectOption("DENY");
-        await personSelf
-          .getByRole("button", { name: "Guardar" })
-          .first()
-          .click();
+        const row = (label) =>
+          adminPage.getByRole("group", { name: label, exact: true });
+        await row("Un agente aprueba propuestas de su propio lado").waitFor();
+        const personSelf = row("Una persona aprueba sus propias propuestas");
+        assert.equal(await personSelf.getByLabel("Permitir").isChecked(), true);
+        // Saving appears with the choice, next to what it means.
+        const save = personSelf.getByRole("button", { name: "Guardar" });
+        assert.equal(await save.isVisible(), false);
+        await personSelf.getByLabel("Denegar").check();
+        await personSelf.getByText(/Antes de denegarla/u).waitFor();
+        await save.click();
         await adminPage.waitForURL(/result=/u);
-        const saved = card("Una persona aprueba sus propias propuestas");
-        assert.match(await saved.innerText(), /Ajuste actual: Denegar/u);
-        await saved
+        assert.equal(await personSelf.getByLabel("Denegar").isChecked(), true);
+        await personSelf
           .getByRole("button", { name: "Volver al valor por defecto" })
           .click();
-        await card("Una persona aprueba sus propias propuestas")
-          .getByText(/Ajuste actual: Permitir \(por defecto\)/u)
-          .waitFor();
+        await personSelf
+          .getByRole("button", { name: "Volver al valor por defecto" })
+          .waitFor({ state: "detached" });
+        assert.equal(await personSelf.getByLabel("Permitir").isChecked(), true);
       },
     );
 

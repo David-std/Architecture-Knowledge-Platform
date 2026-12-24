@@ -20,7 +20,6 @@ jobs:
       AKP_API_URL: http://127.0.0.1:8080
       PORT: 8080
       AKP_INGEST_ROOTS: ${{ github.workspace }}/test/fixtures
-      AKP_PROJECT_ROOTS: ${{ github.workspace }}
       AKP_MANAGED_REPO: /tmp/akp-managed-knowledge
       AKP_EXTRACTOR_TOKEN: akp-ci-extractor-token-not-for-production
       AKP_RAW_SECRET_KEY: akp-ci-minio-secret-not-for-production
@@ -231,7 +230,7 @@ jobs:
       - name: Run code graph failure verification
         run: |
           pnpm --filter @akp/project-adapter exec vitest run \
-            test/code-graph-lifecycle.test.ts
+            test/code-graph-from-map.test.ts
           pnpm --filter @akp/worker exec vitest run \
             test/code-graph-refresh.test.ts
       - name: Run federation contract verification
@@ -410,56 +409,19 @@ jobs:
         if: always()
         run: docker compose down -v --remove-orphans
 
-  code-graph-graphify:
+  evaluation-tooling:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with: { version: 10.34.5 }
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.20.0
-          cache: pnpm
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
-      - uses: astral-sh/setup-uv@v9.0.0
-        with:
-          version: 0.12.7
-          enable-cache: true
-      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - name: Verify S2 unsigned technical Z original-SOURCE audit (synthetic only)
         run: python -m unittest discover -s scripts/evaluation -p test_s2_technical_z_intake.py -v
       - name: Verify owner-attested third-party Z DEV reconciliation boundaries (synthetic only)
         run: python -m unittest discover -s scripts/evaluation -p test_s2_reconcile_owner_attested_z.py -v
       - name: Verify owner-approved S2 editorial revision boundaries (synthetic only)
         run: python -m unittest discover -s scripts/evaluation -p test_s2_owner_editorial_revision.py -v
-      - name: Build Code Graph contract dependency
-        run: pnpm --filter @akp/contracts build
-      - name: Install pinned real Graphify provider
-        run: uv tool install graphifyy==0.9.63
-      - name: Verify real Graphify adapter
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p reports/ci
-          GRAPHIFY_BIN="$(uv tool dir --bin)/graphify"
-          "$GRAPHIFY_BIN" --version | tee reports/ci/graphify-version.txt
-          grep -Eq '0\.9\.63' reports/ci/graphify-version.txt
-          AKP_REAL_GRAPHIFY=1 \
-          AKP_GRAPHIFY_EXECUTABLE="$GRAPHIFY_BIN" \
-            pnpm --filter @akp/project-adapter exec vitest run \
-              test/graphify-real.integration.test.ts \
-              --reporter=default --reporter=junit \
-              --outputFile.junit=../../reports/ci/graphify-real-junit.xml
-      - name: Upload Graphify evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-diagnostics-${{ github.run_id }}-${{ github.job }}
-          path: reports/ci
-          if-no-files-found: ignore
-          retention-days: 14
 
   sbom:
     runs-on: ubuntu-latest

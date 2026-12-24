@@ -91,7 +91,7 @@ Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el rató
 
 ## J4 · Gobierno, políticas y revocación (7 minutos)
 
-1. En **Administrar → Conectores** (`/admin/connectors`), comprueba que cada conector dice si está al día, qué falla y qué hacer.
+1. En **Administrar → Conexiones** (`/admin/connectors`), conecta GitHub, Linear o Jira con un token siguiendo los pasos de la página, elige qué se lee y comprueba que dice si está al día, qué falla y qué hacer.
 2. En **Controles de calidad** (`/admin/assurance`), cambia el estado de un hallazgo.
 3. En **Políticas del equipo** (`/admin/team-policies`), busca, en «Revisiones», las dos reglas de autoaprobación:
    - «Un agente aprueba propuestas de su propio lado» muestra una advertencia.

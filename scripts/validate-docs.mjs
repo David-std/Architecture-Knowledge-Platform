@@ -143,7 +143,7 @@ const releaseStatus = await readFile(path.join(root, "docs/status.md"), "utf8");
 const requiredReleaseLimitations = [
   "vendor-specific live connectors",
   "registered public product corpus is small",
-  "version-bound to that tested provider",
+  "goes by names and leaves uses out",
   "not a claim of multi-region high availability",
   "Late-interaction retrieval is not retained",
 ];

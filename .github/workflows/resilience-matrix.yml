@@ -22,7 +22,6 @@ jobs:
       AKP_API_URL: http://127.0.0.1:8080
       PORT: 8080
       AKP_INGEST_ROOTS: ${{ github.workspace }}/test/fixtures
-      AKP_PROJECT_ROOTS: ${{ github.workspace }}
       AKP_MANAGED_REPO: /tmp/akp-managed-resilience
       AKP_EXTRACTOR_URL: http://127.0.0.1:8090
       AKP_EXTRACTOR_TOKEN: akp-ci-extractor-token-not-for-production
@@ -46,11 +45,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/extractor/uv.lock
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
-      - name: Install pinned Graphify for recovery rebuild
-        shell: bash
-        run: |
-          uv tool install graphifyy==0.9.63
-          echo "AKP_GRAPHIFY_EXECUTABLE=$(uv tool dir --bin)/graphify" >> "$GITHUB_ENV"
       - run: pnpm build
       - run: docker compose up -d --wait postgres minio extractor
       - run: |

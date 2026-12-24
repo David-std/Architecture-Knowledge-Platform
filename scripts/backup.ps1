@@ -255,7 +255,6 @@ $configuration = [ordered]@{
   managedRepositoryPresent = [bool]$managedRepositoryPresent
   vectorEnabled = ($env:AKP_VECTOR_ENABLED -eq "true")
   ingestRootsConfigured = -not [string]::IsNullOrWhiteSpace($env:AKP_INGEST_ROOTS)
-  projectRootsConfigured = -not [string]::IsNullOrWhiteSpace($env:AKP_PROJECT_ROOTS)
   secretsIncluded = $false
   federationCredentialMaterialIncluded = $false
   modelProviderSecretsIncluded = $false

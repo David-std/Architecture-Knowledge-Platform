@@ -235,12 +235,9 @@ export function configuredProviders(env, extractor) {
     },
     {
       capability: "code-graph",
-      provider: "graphify",
-      configured: yes(
-        enabled(env, "AKP_CODE_GRAPH_ENABLED") &&
-          set(env, "AKP_GRAPHIFY_EXECUTABLE"),
-      ),
-      detail: `AKP_CODE_GRAPH_ENABLED ${enabled(env, "AKP_CODE_GRAPH_ENABLED")}; executable ${set(env, "AKP_GRAPHIFY_EXECUTABLE") ? "set" : "not set"}`,
+      provider: "akp-code-map",
+      configured: "DATA_DEPENDENT",
+      detail: "made by `akp project push`; counted per map that arrives",
     },
     {
       capability: "model-route",

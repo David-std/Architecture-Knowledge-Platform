@@ -81,7 +81,6 @@ jobs:
       - name: Build fixture workspace dependencies
         run: |
           pnpm --filter @akp/contracts build
-          pnpm --filter @akp/project-adapter build
           # @akp/evaluation imports the answer Writer contract from @akp/retrieval.
           pnpm --filter "@akp/retrieval..." build
       - name: Prepare shard evidence directory

@@ -108,6 +108,19 @@ The read adapters were run against Jira Cloud and Linear sandbox workspaces with
 
 The live runs found defects simulated responses had not (a first Linear sync that skipped existing issues, a Jira query with its own `ORDER BY` accepted at registration, deletions that never propagated); all are fixed and covered by tests.
 
+## Connecting a tool from the console
+
+Whoever administers a base connects Jira Cloud, Linear or GitHub in **Administrar → Conexiones** (`/v1/tool-connections`; `akp tool …`). The page links to where each tool makes its token and says which permissions to give. AKP asks the tool whose the token is and what it reaches, and offers those repositories, projects or teams to choose from.
+
+- **The token** goes only to its tool, is kept encrypted (AES-256-GCM, bound to its row and space) and is never returned, logged or passed through a model. `AKP_CREDENTIALS_KEY`, 32 bytes in hexadecimal in the environment of the API and the worker, opens it; it is not in the database nor in its backups. Without that variable, connecting answers `CREDENTIAL_STORE_UNAVAILABLE`.
+- **Another account** replaces the token. The tool is read again from the start, and what the new account cannot see is withheld like anything whose access was lost. The old token is deleted.
+- **Writing** needs a second token, never the one that reads: reading runs unattended all day. Team policy still decides each write.
+- **Disconnecting** deletes the tokens and stops reading and writing. What the tool brought stays, marked with its source.
+
+Each connection belongs to one base, so several teams can use different accounts of the same tool. Signing in to these tools without a token (OAuth) needs AKP registered as an application in each of them and is not offered.
+
+A deployment can still name server variables with `POST /v1/source-connectors/providers`, as the next sections describe.
+
 ## GitHub read-only adapter
 
 AKP includes a provider adapter for GitHub issues and pull requests. It is registered with `POST /v1/source-connectors/providers` as `provider: github` with a `repositories` list of `owner/repo` names (1 to 50, stored lowercase) and a `credentialRef` naming the environment variable that holds a fine-grained personal access token with read access to issues, pull requests and metadata. The token is sent as `Bearer`; no other scheme is accepted. The adapter calls only `https://api.github.com`; a `baseUrl` other than that origin is rejected at registration, and redirects are not followed.

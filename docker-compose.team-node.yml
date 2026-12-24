@@ -70,9 +70,20 @@ services:
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
+      # Search by meaning, with a small model that runs here: it is downloaded
+      # once and shared by the API and the worker.
+      AKP_VECTOR_ENABLED: "true"
+      AKP_SOURCE_VECTOR_ENABLED: "true"
+      AKP_ENTITY_GRAPH_ENABLED: "true"
+      AKP_EMBEDDING_PROVIDER: local-multilingual-e5
+      AKP_MODEL_CACHE_DIR: /var/lib/akp/models
+      # Opens the tokens and keys pasted in the console: 32 bytes in
+      # hexadecimal, such as "openssl rand -hex 32".
+      AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
       AKP_CORS_ORIGINS: http://127.0.0.1:${AKP_WEB_PORT:-3000},http://localhost:${AKP_WEB_PORT:-3000}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
+      - akp_models:/var/lib/akp/models
     ports:
       - "127.0.0.1:${AKP_API_PORT:-8080}:8080"
     healthcheck:
@@ -116,8 +127,19 @@ services:
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
+      # Search by meaning, with a small model that runs here: it is downloaded
+      # once and shared by the API and the worker.
+      AKP_VECTOR_ENABLED: "true"
+      AKP_SOURCE_VECTOR_ENABLED: "true"
+      AKP_ENTITY_GRAPH_ENABLED: "true"
+      AKP_EMBEDDING_PROVIDER: local-multilingual-e5
+      AKP_MODEL_CACHE_DIR: /var/lib/akp/models
+      # Opens the tokens and keys pasted in the console: 32 bytes in
+      # hexadecimal, such as "openssl rand -hex 32".
+      AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
+      - akp_models:/var/lib/akp/models
     restart: unless-stopped
 
   mcp:
@@ -154,4 +176,5 @@ services:
       - "127.0.0.1:${AKP_WEB_PORT:-3000}:3000"
 
 volumes:
+  akp_models:
   akp_managed_knowledge:

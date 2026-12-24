@@ -117,7 +117,7 @@ Marker and Chunkr were retired on 2026-12-12 by the owner's decision: Docling is
 | Remote transcription (Whisper API) | `adapters/transcription.py`                                                                                            | `AKP_TRANSCRIPTION_ENDPOINT` / `_API_KEY`                        |
 | Image descriptions (vision model)  | `adapters/vision.py`, `ocr_local.py`; `source-markdown-renderer.ts` labels output                                      | `AKP_VISION_ENDPOINT` / `_MODEL` (default off)                   |
 | Visual page channel (SigLIP)       | `app/visual.py`; worker `visual-pages.ts`; API `retrieval/visual.ts`; table `visual_page_embeddings`                   | `AKP_VISUAL_PROVIDER` / `AKP_VISUAL_ENABLED` (default off)       |
-| Graphify                           | `packages/project-adapter/src/graphify*.ts`, `apps/worker/src/code-graph-refresh.ts`                                   | CODE graph only                                                  |
+| Code map                           | `packages/code-map`, `packages/project-adapter`, `apps/worker/src/code-graph-refresh.ts`                               | A map sent with `akp project push`                               |
 | Local BGE reranker                 | `packages/retrieval/src/local-bge-reranker.ts`, `bounded-cross-encoder-rerank.ts`, `server.ts`                         | `AKP_BGE_RERANK_ENABLED` (default off)                           |
 | Local E5 embeddings                | `local-semantic-embedding.ts`, `embedding-provider-registry.ts`                                                        | Embedding generation configuration                               |
 | Local extractive QA                | `local-multilingual-qa-evidence.ts`                                                                                    | Evidence verifier configuration                                  |
@@ -192,7 +192,7 @@ Every moved query is byte-identical to the one it replaced, except the `search.t
 | `code-knowledge-links.ts`                                       | `code-knowledge-links.ts`                                                                                |
 | `sessions.ts`                                                   | `workspace-coordination.ts`                                                                              |
 | `assurance.ts`, `source-connectors.ts`, `profile-governance.ts` | the existing `assurance.ts`, `source-connectors.ts`, `knowledge-profile-governance.ts`                   |
-| `projects.ts`, `code-graph.ts`                                  | `projects.ts`                                                                                            |
+| `code-map.ts`                                                   | `code-maps.ts`                                                                                           |
 | `evaluation.ts`                                                 | `evaluation-runs.ts`                                                                                     |
 | `error-book.ts`                                                 | `error-book.ts`                                                                                          |
 | `context-fabric.ts`                                             | `team-context-fabric.ts`                                                                                 |

@@ -66,7 +66,7 @@ const domains: DomainSpec[] = [
     id: "code-quality",
     evidenceId: "benchmark:code-quality",
     description:
-      "Registered code query, impact, lifecycle and runtime-coverage scenario groups.",
+      "Registered scenario groups of the code map, its graph and its questions.",
     commands: [
       {
         label: "code graph API integration",
@@ -78,26 +78,36 @@ const domains: DomainSpec[] = [
           "run",
           "--config",
           "vitest.integration.config.ts",
-          "test/code-graph-query.integration.test.ts",
-          "test/projects-code-graph.integration.test.ts",
+          "test/code-map.integration.test.ts",
+          "test/project-code-context.integration.test.ts",
         ],
       },
       {
-        label: "code query and lifecycle",
+        label: "code graph of a map",
         args: [
           "--filter",
           "@akp/project-adapter",
           "exec",
           "vitest",
           "run",
-          "test/code-query.test.ts",
-          "test/code-graph-lifecycle.test.ts",
-          "test/runtime-coverage.test.ts",
+          "test/code-graph-from-map.test.ts",
+          "test/code-graph-projection.test.ts",
+        ],
+      },
+      {
+        label: "code graph refresh",
+        args: [
+          "--filter",
+          "@akp/worker",
+          "exec",
+          "vitest",
+          "run",
+          "test/code-graph-refresh.test.ts",
         ],
       },
     ],
     limitations: [
-      "Real Graphify provider execution is proven separately by the maintained CI adapter job; this scenario benchmark does not relabel fixture correctness as provider parity.",
+      "The scenarios are small fixtures; they do not measure how complete a map of a real repository is.",
     ],
   },
   {

@@ -70,7 +70,6 @@ jobs:
               --allow-remote-database token provision
           docker compose $COMPOSE exec -T \
             -e AKP_INGEST_ROOTS=/app/test/fixtures \
-            -e AKP_PROJECT_ROOTS=/app \
             api node_modules/.bin/tsx apps/cli/src/operator/main.ts \
               --allow-remote-database vault import \
               --vault-path test/fixtures/vault \

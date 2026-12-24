@@ -888,7 +888,6 @@ async function main(): Promise<void> {
         "SEARCH",
         "EXPLAIN",
         "IMPACT",
-        "CODE",
         "TEMPORAL",
         "GLOBAL",
         "VERIFY",

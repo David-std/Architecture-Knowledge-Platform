@@ -73,6 +73,10 @@ Each knowledge base has its own retrieval settings, edited on its settings page 
 
 ### Vector channel
 
+A question can carry the same question in other words, `alsoAs` in Search, Context and Answer: an assistant always adds it in the other language of the documents. A space without assistants can choose a "Question translator" in Models, which does the same. Both only widen what is looked for; admission still judges the original question.
+
+A document whose text may not say what its original shows has `look_at_original` in its record (`PICTURE`, `NO_TEXT` or `READ_WITH_DOUBTS`), and each hit repeats it as `lookAtOriginal` so that an agent opens the page itself. Ingestion sets it from how the text was read; the model that describes a picture (the "Image reader" task) decides it for that picture and says why in `look_at_original_why`; a reviewer can change both.
+
 `AKP_VECTOR_ENABLED=true` turns on the local multilingual E5 vector channel. Embedding generations are versioned; a query uses the compatible active generation or reports the channel as degraded.
 
 `AKP_EMBEDDING_PASSAGE_CONTEXT` selects what text is embedded for each passage:

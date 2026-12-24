@@ -202,6 +202,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/code-map-indexes.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/document-window.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -322,12 +327,12 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/code-graph.ts",
+      "path": "apps/api/src/routes/code-knowledge-links.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/code-knowledge-links.ts",
+      "path": "apps/api/src/routes/code-map.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -417,11 +422,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/api/src/routes/projects.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/api/src/routes/retrieval-settings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -487,6 +487,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/tool-connections.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/web-auth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -528,6 +533,11 @@
     },
     {
       "path": "apps/api/src/source-rebind.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/tool-accounts.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -632,12 +642,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/code-graph-query.integration.test.ts",
+      "path": "apps/api/test/code-knowledge-link.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/code-knowledge-link.integration.test.ts",
+      "path": "apps/api/test/code-map.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -862,12 +872,12 @@
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/project-code-isolation.test.ts",
+      "path": "apps/api/test/project-code-context.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
-      "path": "apps/api/test/projects-code-graph.integration.test.ts",
+      "path": "apps/api/test/project-code-isolation.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1022,6 +1032,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/space-models.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/support/memory-object-store.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1058,6 +1073,11 @@
     },
     {
       "path": "apps/api/test/ticket-write-back.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/tool-connections.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1138,6 +1158,11 @@
     },
     {
       "path": "apps/cli/src/akp/commands/account.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/commands/code.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1667,7 +1692,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/connectors/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/connectors/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/connectors/tool-form.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1687,12 +1722,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/models/everything.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/models/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/web/app/admin/models/role-section.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/no-bases.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1723,6 +1768,11 @@
     },
     {
       "path": "apps/web/app/admin/team-policies/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/admin/team-policies/exception-form.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1837,6 +1887,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/code/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/invitation/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1923,6 +1978,46 @@
     },
     {
       "path": "apps/web/app/cli/akp.tgz/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/canvas.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/cards.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/code-screen.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/code-search.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/details.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/impact-view.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/code/use-answer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2097,6 +2192,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/documents/[id]/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/documents/[id]/document-text.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2188,6 +2288,11 @@
     },
     {
       "path": "apps/web/app/jobs/[id]/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/jobs/actions.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2322,6 +2427,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/reviews/warnings.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/search/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2403,6 +2513,11 @@
     },
     {
       "path": "apps/web/app/styles/admin.css",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/styles/code.css",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2533,6 +2648,26 @@
     },
     {
       "path": "apps/web/lib/calendar.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/code-map-layout.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/code-map-layout.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/code-map.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/code-map.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2777,6 +2912,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/reading-room.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/reading-room.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/return-to.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2873,6 +3018,11 @@
     },
     {
       "path": "apps/web/lib/tickets.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/tools.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2997,6 +3147,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/draft-warnings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/drain.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3023,6 +3178,11 @@
     },
     {
       "path": "apps/worker/src/extraction-activation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/image-reading.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3058,6 +3218,11 @@
     },
     {
       "path": "apps/worker/src/provider-source-sync.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/relation-completion.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3132,6 +3297,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/waiting-draft.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/worker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3183,6 +3353,11 @@
     },
     {
       "path": "apps/worker/test/document-intelligence-request.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/draft-warnings.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -3353,6 +3528,11 @@
     },
     {
       "path": "apps/worker/test/visual-pages.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/waiting-drafts.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4047,6 +4227,36 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/130_code_maps.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/131_provider_credentials.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/132_retired_code_graphs.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/133_query_translator_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/134_image_reader_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/135_knowledge_unit_bm25_headings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4103,6 +4313,11 @@
     },
     {
       "path": "docs/adr/0008-visual-page-retrieval-channel.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0009-own-code-map.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -5072,6 +5287,121 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/code-map/package.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/build.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/generic-languages.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/generic.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/index.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/jvm.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/model.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/pack.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/purposes.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/python.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/query.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/readers.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/scan.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/server.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/technologies.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/text.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/typescript.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/src/validate.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/code-map/test/code-map.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/code-map/test/generic.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/code-map/test/jvm.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/code-map/test/python.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/code-map/tsconfig.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/compiler/package.json",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -5977,6 +6307,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/indexing/src/vector-build.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/indexing/test/document-source-attribution.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -6162,6 +6497,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/code-maps.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/context-fabric-node.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6213,6 +6553,11 @@
     },
     {
       "path": "packages/postgres/src/federated-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/graph-projection-rows.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6362,6 +6707,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/provider-credentials.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/review-records.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6413,6 +6763,11 @@
     },
     {
       "path": "packages/postgres/src/ticket-write-back.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/tool-connections.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6607,12 +6962,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/project-adapter/src/code-delta.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/code-graph-lifecycle.ts",
+      "path": "packages/project-adapter/src/code-graph-from-map.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6622,97 +6972,17 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/project-adapter/src/code-query.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/code-reconciliation.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/graphify-materialize.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/graphify-normalize.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/graphify-process.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/graphify.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "packages/project-adapter/src/index.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "packages/project-adapter/src/project-code-graph.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/runtime-coverage.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/src/snapshot.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "packages/project-adapter/test/code-delta.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/code-graph-lifecycle.test.ts",
+      "path": "packages/project-adapter/test/code-graph-from-map.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/project-adapter/test/code-graph-projection.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/code-query.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/code-reconciliation.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/evidence-tier.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/graphify-adapter.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/graphify-real.integration.test.ts",
-      "category": "PRODUCT_TEST",
-      "reason": "executable product test"
-    },
-    {
-      "path": "packages/project-adapter/test/runtime-coverage.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6918,6 +7188,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/optional-semantic-layer-rollback.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/partial-search.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

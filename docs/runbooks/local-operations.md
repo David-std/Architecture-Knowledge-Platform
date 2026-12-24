@@ -711,6 +711,10 @@ Docling and the visual channel download model weights on first use; AKP requests
 - TableFormer comes from `docling-project/docling-models` at the tag the locked Docling release requests.
 - The visual encoder defaults to `google/siglip2-base-patch16-224` at commit `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`. `AKP_VISUAL_MODEL_REVISION` overrides it; another `AKP_VISUAL_MODEL` has no default commit, so set its revision explicitly.
 
+Publishing makes a document findable by its words at once. Its vectors follow in turns of 15 seconds that leave room for other events and for ingestion, so `VECTOR_BUILD_PENDING` on a large base only says that they are on their way; the vectors in use keep answering until the new ones are complete, and the previous copy of the units is deleted then. A drain (`AKP_WORKER_DRAIN=true`) builds them to the end.
+
+The encoder needs far more memory than the rest of the extractor. `AKP_VISUAL_URL` points the API and the worker to an extractor of its own for it (installed with the `visual` extra and `AKP_VISUAL_PROVIDER=siglip`); without it they use `AKP_EXTRACTOR_URL`.
+
 With `AKP_LOCAL_FILES_ONLY=true` the visual encoder loads only files already in the Hugging Face cache.
 
 ## Recover missing or corrupt historical source projections

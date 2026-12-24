@@ -16,7 +16,6 @@ jobs:
       AKP_API_TOKEN_SCOPES: >-
         {"spaces":[{"spaceId":"00000000-0000-0000-0000-000000000003","pathPrefix":null,"permissions":["knowledge:read","source:read","source:write","knowledge:propose","knowledge:review","eval:run","admin"]}]}
       AKP_INGEST_ROOTS: ${{ github.workspace }}/test/fixtures
-      AKP_PROJECT_ROOTS: ${{ github.workspace }}
       AKP_MANAGED_REPO: /tmp/akp-managed-knowledge-recovery
       AKP_EXTRACTOR_TOKEN: akp-ci-extractor-token-not-for-production
       AKP_RAW_SECRET_KEY: akp-ci-minio-secret-not-for-production
@@ -28,19 +27,7 @@ jobs:
         with:
           node-version: 24.20.0
           cache: pnpm
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v9.0.0
-        with:
-          version: 0.12.7
-          enable-cache: true
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
-      - name: Install pinned Graphify for recovery rebuild
-        shell: bash
-        run: |
-          uv tool install graphifyy==0.9.63
-          echo "AKP_GRAPHIFY_EXECUTABLE=$(uv tool dir --bin)/graphify" >> "$GITHUB_ENV"
       - run: pnpm build
       - run: docker compose up -d --wait postgres minio
       - name: Create disposable managed repository with a searchable restore probe

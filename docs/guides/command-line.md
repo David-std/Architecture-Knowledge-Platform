@@ -33,12 +33,13 @@ The console has these steps ready to copy, with its own address, in **Mis agente
 | --------------------------------------------------- | ------------------------------------------------------------------ |
 | `auth`, `config`                                    | Accounts, and settings such as the usual base; several can be kept |
 | `ask`, `search`, `context`, `doc`                   | Read approved knowledge, always with its source                    |
+| `project`, `code`                                   | Map a repository, and ask it who uses what before a change         |
 | `source`, `proposal`, `review`, `check`             | Add files or folders, propose, decide and check quality            |
 | `session`, `decision`                               | Notes, claims, handoffs and decisions with the rest of the team    |
 | `org`, `space`, `base`, `person`, `policy`, `audit` | Run a team (people only)                                           |
 | `api`                                               | Any other route: `akp api POST /v1/search --field query=retries`   |
 
-There are more groups: `agent`, `model`, `connector`, `ticket`, `graph`, `code`, `project`, `fact`, `conflict`, `error`, `context-packet`, `peer` and `schema`. Every operation of the API has a command, made from its contract when it has none of its own.
+There are more groups: `agent`, `model`, `connector`, `ticket`, `graph`, `fact`, `conflict`, `error`, `context-packet`, `peer` and `schema`. Every operation of the API has a command, made from its contract when it has none of its own.
 
 `akp <group> --help` explains each one. `akp completion bash|zsh|powershell` prints the script that completes commands with Tab.
 

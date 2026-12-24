@@ -11,6 +11,7 @@ x-secrets: &secrets
   DATABASE_URL: postgres://akp:${AKP_DATABASE_PASSWORD:?run ops/public/setup.sh}@postgres:5432/akp
   AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:?run ops/public/setup.sh}
   AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:?run ops/public/setup.sh}
+  AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:?run ops/public/setup.sh}
 
 services:
   postgres:

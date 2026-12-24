@@ -96,6 +96,6 @@ A change-impact request can seed a CODE symbol, follow a typed dependency path i
 
 ## Limitations
 
-Graph coverage depends on available projection providers and source structure. The current Graphify adapter covers code extraction but does not make every language/runtime relation provable.
+Graph coverage depends on available projection providers and source structure. The code comes from the map each project sends (see [Code Context](code-context.md)); no map proves every relation of every language or of run time.
 
 Derived graph history is retained for reproducibility and recovery; AKP does not delete historical edges merely to make a stale condition disappear.

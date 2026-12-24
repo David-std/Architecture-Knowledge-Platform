@@ -24,7 +24,7 @@ A counter holds only the class, a provider label and the outcome. A label must b
 | `graph`           | API, per retrieval pass that runs the graph channel                                                                                                 | `graph`                                                                                              |
 | `entity-graph`    | API, per retrieval pass that runs the entity graph channel (beta)                                                                                   | `entity-graph`                                                                                       |
 | `federation`      | API, per retrieval pass over more than one authorized vault                                                                                         | `multi-vault`                                                                                        |
-| `code-graph`      | API when the `code` channel reads a project's CODE graph; worker per Graphify refresh                                                               | `project-code-graph`, `graphify`                                                                     |
+| `code-graph`      | API when the `code` channel reads a project's map; worker per map it turns into the graph                                                           | `project-code-map`, `akp-code-map`                                                                   |
 | `model-route`     | API per answer Writer call; worker per structured model call (screening, classification, relation extraction); indexing per community summary route | `local-answer-writer`, `anthropic-answer-writer`, `ollama-local`, `anthropic`, route provider        |
 
 API counters are per process and reset on restart; the snapshot carries the time they started. Worker and indexing counters are exported through OpenTelemetry only. Extraction is also counted durably: the worker already journals each extractor attempt in `ingest_job_events` (`PROVIDER_TASK_STARTED`, `PROVIDER_TASK_SUCCEEDED`, `PROVIDER_TASK_FAILED`), and `readExtractionProviderActivation` in `@akp/postgres` aggregates it per media type and selected adapter, with failed, fallback and OCR-requested attempts. It reads no source URI, path, text or actor.
@@ -74,7 +74,7 @@ Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs 
 | entity-graph    | entity-graph                       | NO             |
 | federation      | multi-vault                        | DATA_DEPENDENT |
 | federation      | context-fabric-remote-query        | NO             |
-| code-graph      | graphify                           | NO             |
+| code-graph      | akp-code-map                       | DATA_DEPENDENT |
 | model-route     | local-answer-writer                | NO             |
 | model-route     | model-role-policies                | NO             |
 

@@ -543,13 +543,13 @@
         }
       ]
     },
-    "integration:graphify-live": {
+    "integration:code-map": {
       "sources": [
         {
           "type": "STEP",
           "workflow": "ci",
-          "job": "code-graph-graphify",
-          "step": "Verify real Graphify adapter"
+          "job": "typescript",
+          "step": "Run API integration with a persisted report"
         }
       ]
     },
@@ -1661,42 +1661,6 @@
         }
       ]
     },
-    "failure:code-graph-limits": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "failure:graphify-version-gate": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        },
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "code-graph-graphify",
-          "step": "Verify real Graphify adapter"
-        }
-      ]
-    },
-    "integration:graphify-provider-gate": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "code-graph-graphify",
-          "step": "Verify real Graphify adapter"
-        }
-      ]
-    },
     "integration:code-graph-lifecycle": {
       "sources": [
         {
@@ -1717,107 +1681,7 @@
         }
       ]
     },
-    "test:evidence-tier-transitions": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "failure:code-ambiguity-preserved": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "integration:symbol-reconciliation": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "security:malicious-code-comments": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "benchmark:graphify-incremental-equivalence": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "code-graph-graphify",
-          "step": "Verify real Graphify adapter"
-        }
-      ]
-    },
-    "test:impact-partitions": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "failure:delta-invalid-commit": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "integration:commit-delta-impact": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run API integration with a persisted report"
-        }
-      ]
-    },
-    "security:delta-root-redaction": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run API integration with a persisted report"
-        }
-      ]
-    },
     "test:code-graph-doctor-state": {
-      "sources": [
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "typescript",
-          "step": "Run pnpm check"
-        }
-      ]
-    },
-    "failure:retired-history-not-stale": {
       "sources": [
         {
           "type": "STEP",
@@ -2442,12 +2306,6 @@
           "workflow": "semantic-retrieval",
           "job": "real-multilingual-semantic-retrieval",
           "step": "Validate filtered ANN evidence boundaries"
-        },
-        {
-          "type": "STEP",
-          "workflow": "ci",
-          "job": "code-graph-graphify",
-          "step": "Verify real Graphify adapter"
         },
         {
           "type": "STEP",

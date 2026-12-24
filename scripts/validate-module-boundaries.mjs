@@ -11,7 +11,8 @@ export const pureModuleDependencies = Object.freeze({
   "@akp/domain": [],
   "@akp/application": ["@akp/contracts", "@akp/domain"],
   "@akp/compiler": ["@akp/contracts"],
-  "@akp/project-adapter": ["@akp/contracts"],
+  "@akp/code-map": [],
+  "@akp/project-adapter": ["@akp/code-map", "@akp/contracts"],
   "@akp/retrieval": ["@akp/contracts"],
   // Retrieval orchestration: pure ranking, scoped SQL and observability, but
   // no application, indexing, authorization or app dependency.

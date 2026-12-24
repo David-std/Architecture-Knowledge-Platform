@@ -31,8 +31,6 @@ test("explicit configuration is reported without its values", async () => {
     AKP_EVIDENCE_READER_API_KEY: secret,
     AKP_QUERY_TRANSFORM_PROVIDER: "openai-compatible-translation",
     AKP_QUERY_TRANSLATION_BASE_URL: "http://127.0.0.1:11434",
-    AKP_CODE_GRAPH_ENABLED: "true",
-    AKP_GRAPHIFY_EXECUTABLE: "D:\\tools\\someone\\graphify.exe",
     AKP_ANSWER_ENABLED: "true",
     AKP_ANSWER_WRITER_PROVIDER: "anthropic",
   };
@@ -55,7 +53,10 @@ test("explicit configuration is reported without its values", async () => {
     row(rows, "translation", "openai-compatible-translation").configured,
     "YES",
   );
-  assert.equal(row(rows, "code-graph", "graphify").configured, "YES");
+  assert.equal(
+    row(rows, "code-graph", "akp-code-map").configured,
+    "DATA_DEPENDENT",
+  );
   assert.equal(
     row(rows, "model-route", "anthropic-answer-writer").configured,
     "YES",
@@ -69,7 +70,7 @@ test("explicit configuration is reported without its values", async () => {
     configured: rows,
     activation: null,
   });
-  assert.doesNotMatch(markdown, /sk-test|private-host|someone|127\.0\.0\.1/u);
+  assert.doesNotMatch(markdown, /sk-test|private-host|127\.0\.0\.1/u);
 });
 
 test("process environment is read only for AKP_ keys and only when asked", async () => {
