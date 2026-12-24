@@ -130,10 +130,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
           <ul className="sign-in-help">
             <li>
+              <Icon name="people" />
+              {t(
+                "¿Sin cuenta? Entra con el enlace de invitación de tu equipo y elige tu contraseña",
+              )}
+            </li>
+            <li>
               <Icon name="key" />
               <details>
                 <summary>
-                  {t("¿Sin contraseña? Pídela a quien administra")}
+                  {t("¿La has olvidado? Quien lleva el servidor te pone otra")}
                 </summary>
                 <CopyValue
                   label={t("la orden")}

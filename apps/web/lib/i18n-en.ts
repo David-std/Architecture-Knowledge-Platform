@@ -58,8 +58,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Reject the proposal? It is closed without publishing and this cannot be undone.",
   "¿Revocar «{0}»? Dejará de funcionar al momento y no se puede deshacer.":
     "Revoke “{0}”? It will stop working at once and this cannot be undone.",
-  "¿Sin contraseña? Pídela a quien administra":
-    "No password? Ask whoever administers",
+  "¿Sin cuenta? Entra con el enlace de invitación de tu equipo y elige tu contraseña":
+    "No account? Come in with your team's invitation link and choose your password",
+  "¿La has olvidado? Quien lleva el servidor te pone otra":
+    "Forgotten it? Whoever runs the server sets a new one",
   ". Avisos automáticos:": ". Automatic notices:",
   ". Corresponde a la versión publicada el":
     ". It corresponds to the version published on",
