@@ -43,6 +43,8 @@ import {
   DeterministicQueryDecomposer,
   LayeredEvidenceAdmissionPipeline,
   LocalMultilingualQaEvidenceVerifier,
+  LocalPassageReader,
+  type PassageReader,
   LocalBgeCrossEncoderReranker,
   type BoundedCrossEncoderPort,
   OpenAICompatibleQueryTranslator,
@@ -121,6 +123,7 @@ export interface ApiServerDependencies {
   /** Optional injected relevance-only model for controlled experiments. */
   crossEncoderReranker?: BoundedCrossEncoderPort;
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
+  passageReader?: PassageReader;
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
   evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
@@ -175,6 +178,18 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           }),
         })
       : undefined);
+  // An Evidence Reader with admission authority reads the passages itself.
+  const admissionMode =
+    dependencies.evidenceVerifierMode ?? runtimeConfig.evidenceVerifierMode;
+  const ownedPassageReader =
+    !dependencies.passageReader &&
+    runtimeConfig.passageReaderEnabled &&
+    admissionMode === "SHADOW"
+      ? new LocalPassageReader({
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
+      : undefined;
+  const passageReader = dependencies.passageReader ?? ownedPassageReader;
   const ownedRuntimeEvidenceVerifier =
     dependencies.evidenceVerifier === undefined &&
     (runtimeEvidenceVerifier instanceof LocalMultilingualQaEvidenceVerifier ||
@@ -403,6 +418,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         ...(crossEncoderReranker instanceof LocalBgeCrossEncoderReranker
           ? { crossEncoder: crossEncoderReranker }
           : {}),
+        ...(passageReader ? { passageReader } : {}),
       }).then((result) =>
         app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
       );
@@ -429,6 +445,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     resolveQueryTransformer: createSpaceTranslatorResolver(db),
+    ...(passageReader ? { passageReader } : {}),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),
@@ -631,6 +648,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
 
   app.addHook("onClose", async () => {
     await ownedRuntimeEvidenceVerifier?.dispose();
+    await ownedPassageReader?.dispose();
     await db.close();
   });
   return app;

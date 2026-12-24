@@ -16,6 +16,8 @@ export * from "./local-semantic-embedding.js";
 export * from "./local-bge-reranker.js";
 export * from "./bounded-cross-encoder-rerank.js";
 export * from "./local-multilingual-qa-evidence.js";
+export * from "./passage-reader.js";
+export * from "./passage-reader-margin.js";
 export * from "./contextual-evidence.js";
 export * from "./evidence-reader.js";
 export * from "./openai-compatible-embedding.js";

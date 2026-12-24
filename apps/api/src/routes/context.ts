@@ -31,6 +31,7 @@ import {
   TRUST_RANK,
   admissionModeOf,
   applyReaderRanking,
+  readPassages,
   retrievalDependenciesForRequest,
   assessCandidateAnswerability,
   evidenceVerifierDegradationWarnings,
@@ -979,8 +980,20 @@ export function registerContextRoutes(
           answerability,
         );
         retrievalWarnings.push(...readerRanked.warnings);
-        const supportedPool = readerRanked.hits.filter((hit) =>
-          supportedCandidateKeys.has(retrievalAnswerabilityCandidateKey(hit)),
+        const reading = await readPassages(requestDependencies.passageReader, {
+          question: scopedRequest.query,
+          order: readerRanked.hits,
+          confirmed: new Set(
+            readerRanked.hits.filter((hit) =>
+              supportedCandidateKeys.has(
+                retrievalAnswerabilityCandidateKey(hit),
+              ),
+            ),
+          ),
+        });
+        retrievalWarnings.push(...reading.warnings);
+        const supportedPool = reading.order.filter((hit) =>
+          reading.confirmed.has(hit),
         );
         hits = supportedPool.slice(0, scopedRequest.limit);
       }
@@ -1404,7 +1417,10 @@ export function registerContextRoutes(
       // section. A revoked vault, narrowed path or changed SOURCE scope must
       // never leave a persistently retrievable stale ContextPacket.
       // Original object-store revision is separately checked by SOURCE Writer.
-      if (admissionModeOf(requestDependencies) === "LAYERED") {
+      if (
+        requestDependencies.passageReader ||
+        admissionModeOf(requestDependencies) === "LAYERED"
+      ) {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,

@@ -120,6 +120,7 @@ Marker and Chunkr were retired on 2026-12-12 by the owner's decision: Docling is
 | Code map                           | `packages/code-map`, `packages/project-adapter`, `apps/worker/src/code-graph-refresh.ts`                               | A map sent with `akp project push`                               |
 | Local BGE reranker                 | `packages/retrieval/src/local-bge-reranker.ts`, `bounded-cross-encoder-rerank.ts`, `server.ts`                         | `AKP_BGE_RERANK_ENABLED` (default off)                           |
 | Local E5 embeddings                | `local-semantic-embedding.ts`, `embedding-provider-registry.ts`                                                        | Embedding generation configuration                               |
+| Reading of the first passages      | `packages/retrieval/src/passage-reader*.ts`, `packages/retrieval-engine/src/passage-reading.ts`, `server.ts`           | `AKP_PASSAGE_READER_ENABLED`                                     |
 | Local extractive QA                | `local-multilingual-qa-evidence.ts`                                                                                    | Evidence verifier configuration                                  |
 | Jira / Linear connectors           | `apps/worker/src/source-connectors.ts`, `external-work-connectors.ts`, `apps/api/src/routes/source-connectors.ts`, MCP | Connector configuration; read-only until sandbox evidence (S4.7) |
 

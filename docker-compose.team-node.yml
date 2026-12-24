@@ -75,6 +75,8 @@ services:
       AKP_VECTOR_ENABLED: "true"
       AKP_SOURCE_VECTOR_ENABLED: "true"
       AKP_ENTITY_GRAPH_ENABLED: "true"
+      # Reads the first ten passages of a search, to order and to check them.
+      AKP_PASSAGE_READER_ENABLED: "true"
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5
       AKP_MODEL_CACHE_DIR: /var/lib/akp/models
       # Opens the tokens and keys pasted in the console: 32 bytes in

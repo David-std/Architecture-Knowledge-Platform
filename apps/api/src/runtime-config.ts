@@ -53,6 +53,7 @@ export interface ApiRuntimeConfig {
   queryTransformProvider: QueryTransformProvider;
   bgeRerankEnabled: boolean;
   /** Load retrieval models in the background once the server is ready. */
+  passageReaderEnabled: boolean;
   modelWarmUp: boolean;
   bgeRerankMaxCandidates: number;
   queryTranslation: QueryTranslationRuntimeConfig | null;
@@ -446,6 +447,11 @@ export function loadApiRuntimeConfig(
     evidenceReader,
     queryTransformProvider: transformProvider,
     bgeRerankEnabled: booleanSetting(env, "AKP_BGE_RERANK_ENABLED", false),
+    passageReaderEnabled: booleanSetting(
+      env,
+      "AKP_PASSAGE_READER_ENABLED",
+      false,
+    ),
     modelWarmUp: booleanSetting(
       env,
       "AKP_MODEL_WARMUP",

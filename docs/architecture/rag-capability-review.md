@@ -595,6 +595,32 @@ Seven questions improved and none got worse (exact two-sided sign test, p = 0.01
 
 **Scoring.** Rank 1 is the first hit of the response's candidate order (admitted hits, then exploratory hits); report lookup R@1, R@10, MRR, gold admitted, near-miss admitted and admitted passages that answer (blind judges, a reason per verdict), with mean and p95 latency. Adoption rule, written before the run: adopt a ranking mode as a knowledge-base default only if R@1 rises, near-miss admissions do not rise and admitted-passage precision does not fall.
 
+### Tenth sealed set: reading the first passages (2026-12-24)
+
+**Goal.** The passage that answers among the first five for 95% of the questions, and fewer confirmations where there is no answer. The previous sealed set on the same corpus gave 50 of 54 (93%) and wrong confirmations in 2 or 3 of 10 questions.
+
+**Corpus.** A real university course: about 155 documents and 6,700 passages of slides, scanned pages, photographs, spreadsheets, code and exams, in Spanish and English.
+
+**Change.** The ten best placed passages are read with the question by the extractive question-answering model already pinned for the evidence verifier (`xlm-roberta-base-squad2-distilled`, int8, on the processor). Its margin, the best answer span against "no answer", gives each passage a second place; both places count alike (reciprocal rank, constant 20). A confirmation of the support rules is kept only at a margin of -8 or more. The model confirms nothing by itself.
+
+**Development set** (130 questions already used, 109 with an answer), with the final code and the question in both languages:
+
+| Arm         | First | First 3 | First 5 | First 10 | Wrong confirmations (21) | Right passage confirmed |
+| ----------- | ----- | ------- | ------- | -------- | ------------------------ | ----------------------- |
+| Without it  | 81    | 96      | 99      | 105      | 7                        | 50                      |
+| Reading ten | 77    | 99      | 105     | 105      | 1                        | 43                      |
+
+**Sealed set.** 145 passages drawn at random, none used before; 104 questions written from them (the rest were footers, licences or unreadable photographs) and 25 questions whose answer is not in the course. The questions and their keys were hashed before the run (SHA-256 `5d0b46d5…88d2ffb2`) and the set was run once.
+
+| Question sent      | First    | First 3  | First 5       | First 10  | Nothing confirmed without an answer |
+| ------------------ | -------- | -------- | ------------- | --------- | ----------------------------------- |
+| In one language    | 76 (73%) | 93 (89%) | 93 (89%)      | 94 (90%)  | 23 of 25                            |
+| In both (`alsoAs`) | 79 (76%) | 98 (94%) | **100 (96%)** | 102 (98%) | 23 of 25                            |
+
+The 95% interval of the 96% is 91% to 98%. Of the 18 questions in English about Spanish documents, 12 were answered in the first five when asked in one language and 17 in both, so assistants are told to send both.
+
+**Limits.** The same person wrote the questions and the change, from passages drawn at random. One corpus. The set measures whether the passage is found, not the written answer. The support rules confirm little: something was confirmed for 36 of the 104 questions with an answer, and what is not confirmed is still returned, in its place, as not confirmed. The right passage is first a little less often than without the reading on the development set. Reading costs 2.0 to 2.8 seconds per search on a laptop processor.
+
 ### Entity graph retrieval channel (design, beta, 2026-12-14)
 
 The document graph only expands from documents lexical or vector search already found (typed relations, shared-entity edges, DRIFT/GLOBAL communities, PPR over documents), and on the development and sealed sets it added nothing. `ENTITY_GRAPH` is a separate channel with its own entry point, in the style of HippoRAG: the question is linked to graph nodes by name, and Personalized PageRank from those nodes ranks passages. It enters reciprocal-rank fusion as an independent ranked list next to lexical and vector. **It is a beta option, off by default, measured on multi-document questions only** ([ninth sealed set](#ninth-sealed-set-the-entity-graph-on-multi-document-questions-s48-2026-12-20)); it is enabled per knowledge base (`hybrid.entityGraph` in the retrieval settings) or, for benchmarks, by `AKP_ENTITY_GRAPH_ENABLED=true` (an explicit `false` in the settings wins).

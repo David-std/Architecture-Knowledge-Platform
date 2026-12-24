@@ -302,18 +302,22 @@ function exactIdentifierMatchesHit(hit: SearchHit, query: string): boolean {
   return identities.includes(needle);
 }
 
+/** Whether the query is the identifier, title or path this hit was found by. */
+export function askedForByName(hit: SearchHit, query: string): boolean {
+  return (
+    (hit.fusionContributions ?? []).some(({ channel }) =>
+      DIRECT_SUPPORT_CHANNELS.has(channel),
+    ) && exactIdentifierMatchesHit(hit, query)
+  );
+}
+
 function supportReasonForCandidate(
   hit: SearchHit,
   passage: DeterministicPassageSupportSignal,
   allowGraphSupport: boolean,
   query: string,
 ): CandidateSupportReason {
-  const directChannel = (hit.fusionContributions ?? []).some((contribution) =>
-    DIRECT_SUPPORT_CHANNELS.has(contribution.channel),
-  );
-  if (directChannel && exactIdentifierMatchesHit(hit, query)) {
-    return "DIRECT_CHANNEL_SUPPORT";
-  }
+  if (askedForByName(hit, query)) return "DIRECT_CHANNEL_SUPPORT";
 
   // Retrieval channels and graph topology rank candidates; they are not
   // evidence that a natural-language predicate is answered. Keep the graph

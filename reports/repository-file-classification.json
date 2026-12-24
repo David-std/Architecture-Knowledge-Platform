@@ -7107,6 +7107,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval-engine/src/passage-reading.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval-engine/src/query-knowledge.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7218,6 +7223,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/partial-search.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/passage-reading.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -7498,6 +7508,21 @@
     },
     {
       "path": "packages/retrieval/src/openai-compatible-embedding.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/passage-reader-margin.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/passage-reader-worker.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/passage-reader.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -7798,6 +7823,11 @@
     },
     {
       "path": "packages/retrieval/test/partial-batch-admission.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/passage-reader.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

@@ -176,6 +176,12 @@ export function configuredProviders(env, extractor) {
       detail: `mode ${oneOf(env, "AKP_EVIDENCE_VERIFIER_MODE", ["SHADOW", "ENFORCE", "LAYERED"], "SHADOW")}`,
     },
     {
+      capability: "passage-reading",
+      provider: "local-multilingual-qa",
+      configured: yes(enabled(env, "AKP_PASSAGE_READER_ENABLED")),
+      detail: `AKP_PASSAGE_READER_ENABLED ${enabled(env, "AKP_PASSAGE_READER_ENABLED")}`,
+    },
+    {
       capability: "reader",
       provider: "openai-compatible-reader",
       configured: yes(verifier === "cross-encoder-reader"),

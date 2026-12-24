@@ -1,4 +1,4 @@
-import { withPlaces } from "../one-ranking.js";
+import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
   visualChannelEnabled,
@@ -25,6 +25,7 @@ import {
   telemetry,
   admissionModeOf,
   applyReaderRanking,
+  readPassages,
   assessCandidateAnswerability,
   retrievalDependenciesForRequest,
   evidenceVerifierDegradationWarnings,
@@ -570,10 +571,22 @@ export function registerSearchRoutes(
       )
         retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
       if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
-      const placed = withPlaces(
-        withoutRepeats(screenedHits),
-        withoutRepeats(screenedExploratory),
-      );
+      const confirmedHits = withoutRepeats(screenedHits);
+      const passageReader = requestDependencies.passageReader;
+      const reading = await readPassages(passageReader, {
+        question: parsed.data.query,
+        alsoAs: parsed.data.alsoAs,
+        order: rankAnswerCandidates(
+          confirmedHits,
+          withoutRepeats(screenedExploratory),
+        ),
+        confirmed: new Set(confirmedHits),
+      });
+      retrievalWarnings.push(...reading.warnings);
+      const placed = withPlaces(reading.order, reading.confirmed);
+      const supportNotDemonstrated =
+        answerability.reason === "SUPPORT_NOT_DEMONSTRATED" ||
+        (placed.hits.length === 0 && confirmedHits.length > 0);
       hits = placed.hits.slice(0, parsed.data.limit);
       const exploratoryHits = placed.exploratoryHits.slice(
         0,
@@ -605,7 +618,7 @@ export function registerSearchRoutes(
       // before returning any admitted or exploratory Search hit. Revocation
       // must not inherit the pre-inference access snapshot.
       // Writer requires its own independent original SOURCE revalidation.
-      if (admissionModeOf(requestDependencies) === "LAYERED") {
+      if (passageReader || admissionModeOf(requestDependencies) === "LAYERED") {
         try {
           const freshScope = await resolveAuthorizedKnowledgeRetrieval(
             db,
@@ -715,26 +728,24 @@ export function registerSearchRoutes(
           hits.length === 0
             ? {
                 status: "INSUFFICIENT_KNOWLEDGE",
-                reason:
-                  answerability.reason === "SUPPORT_NOT_DEMONSTRATED"
-                    ? "INSUFFICIENT_SUPPORT"
-                    : "NO_SUPPORTED_MATCH",
+                reason: supportNotDemonstrated
+                  ? "INSUFFICIENT_SUPPORT"
+                  : "NO_SUPPORTED_MATCH",
                 searchedChannels: effectiveChannelState.channels,
                 gaps: [
-                  answerability.reason === "SUPPORT_NOT_DEMONSTRATED"
+                  supportNotDemonstrated
                     ? "Retrieved candidates did not contain a concrete passage that demonstrated enough support for the answer."
                     : "No supported source-backed match was retrieved.",
                 ],
                 conflicts: [],
                 recommendedActions: [
-                  answerability.reason === "SUPPORT_NOT_DEMONSTRATED"
+                  supportNotDemonstrated
                     ? "Refine the query or add an authoritative source that directly supports the requested fact."
                     : "Broaden the query or lower the minimum trust explicitly.",
                 ],
-                guidance:
-                  answerability.reason === "SUPPORT_NOT_DEMONSTRATED"
-                    ? "The nearest semantic candidates were too weak or ambiguous to treat as supported knowledge."
-                    : "Broaden the query or lower the minimum trust explicitly.",
+                guidance: supportNotDemonstrated
+                  ? "The nearest semantic candidates were too weak or ambiguous to treat as supported knowledge."
+                  : "Broaden the query or lower the minimum trust explicitly.",
               }
             : null,
       };

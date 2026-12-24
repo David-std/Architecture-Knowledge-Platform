@@ -13,6 +13,9 @@ export function rankAnswerCandidates(
   exploratoryHits: readonly SearchHit[],
 ): SearchHit[] {
   const seen = new Set<string>();
+  // Search has already placed its hits; a place says more than a score.
+  if ([...hits, ...exploratoryHits].every((hit) => hit.rank !== undefined))
+    return [...hits, ...exploratoryHits].sort((a, b) => a.rank! - b.rank!);
   const reranked = (hit: SearchHit) => hit.rerankTrace?.postRank;
   return [...hits, ...exploratoryHits]
     .map((hit, order) => ({ hit, order }))
@@ -36,24 +39,21 @@ export function rankAnswerCandidates(
 }
 
 /**
- * Both lists of a Search response with each hit's place in one ranking.
- * Admission says which hits the check confirmed; it does not make them better
- * matches, so what it left out keeps the place its score gives it.
+ * The hits of one ranking in the two lists of a Search response, each with its
+ * place. Admission says which hits the check confirmed; it does not make them
+ * better matches, so what it left out keeps its own place.
  */
 export function withPlaces(
-  hits: readonly SearchHit[],
-  exploratoryHits: readonly SearchHit[],
+  order: readonly SearchHit[],
+  confirmed: ReadonlySet<SearchHit>,
 ): { hits: SearchHit[]; exploratoryHits: SearchHit[] } {
-  const place = new Map(
-    rankAnswerCandidates(hits, exploratoryHits).map((hit, index) => [
-      hit,
-      index + 1,
-    ]),
+  const hits: SearchHit[] = [];
+  const exploratoryHits: SearchHit[] = [];
+  order.forEach((hit, index) =>
+    (confirmed.has(hit) ? hits : exploratoryHits).push({
+      ...hit,
+      rank: index + 1,
+    }),
   );
-  const placed = (list: readonly SearchHit[]) =>
-    list.map((hit) => {
-      const rank = place.get(hit);
-      return rank === undefined ? hit : { ...hit, rank };
-    });
-  return { hits: placed(hits), exploratoryHits: placed(exploratoryHits) };
+  return { hits, exploratoryHits };
 }

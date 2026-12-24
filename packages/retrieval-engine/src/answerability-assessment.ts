@@ -14,6 +14,7 @@ import {
   type BoundedCrossEncoderPort,
   type RetrievalAnswerabilityAssessment,
   type Tokenizer,
+  type PassageReader,
   type RetrievalAnswerabilityContext,
   assessRetrievalAnswerabilityWithVerifier,
   assessRetrievalAnswerabilityWithLayeredAdmission,
@@ -141,6 +142,8 @@ export interface RetrievalRuntimeDependencies {
    * an LLM provider; promotion requires explicit dependency wiring.
    */
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
+  /** Reads the best placed passages; it orders and holds back, never admits. */
+  passageReader?: PassageReader;
   /** Injected verifiers default to SHADOW so evaluation cannot silently gate. */
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;

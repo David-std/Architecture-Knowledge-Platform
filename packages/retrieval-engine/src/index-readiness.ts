@@ -5,6 +5,7 @@ import {
   ActiveEmbeddingGenerationDescriptor,
   createEmbeddingProviderForGeneration,
   planQuery,
+  type PassageReader,
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
@@ -51,6 +52,7 @@ export async function warmUpRetrievalModels(
   options: {
     embeddings?: boolean;
     crossEncoder?: { load?: () => Promise<void> };
+    passageReader?: PassageReader;
   } = {},
 ): Promise<{
   embeddingConfigurations: number;
@@ -89,6 +91,14 @@ export async function warmUpRetrievalModels(
       );
     }
   }
+  if (options.passageReader)
+    try {
+      await options.passageReader.read("warm-up", ["warm-up"]);
+    } catch (error) {
+      errors.push(
+        `passage-reader:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
   return { embeddingConfigurations, crossEncoder, errors };
 }
 export type RetrievalChannel = NonNullable<

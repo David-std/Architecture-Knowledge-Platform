@@ -136,6 +136,15 @@ Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS`
 
 `AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS` (16–16,384, default 256) and `AKP_EVIDENCE_READER_REASONING_EFFORT` (`none` to `high`, omitted by default) change the request; measure latency and quote behaviour on the same candidate pools before changing them.
 
+#### Reading the first passages
+
+`AKP_PASSAGE_READER_ENABLED=true` makes Search and Context read the ten best placed passages with the question, using a small multilingual question-answering model that runs in the API process (about 270 MB, downloaded once to the model cache). For each passage the model says how much its best answer beats "it is not here". That has two uses:
+
+- **Order.** A passage's place combines, in equal parts, where it was found and where it was read. What was asked for by its identifier, title or path keeps its place.
+- **Confirmation.** The support rules still decide what is confirmed; the reading only takes a confirmation back when no answer is read in the passage, or when nobody read it. It never confirms anything.
+
+Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([measurement](../architecture/rag-capability-review.md#tenth-sealed-set-reading-the-first-passages-2026-12-24)).
+
 #### Reader-informed ranking and per-space Reader
 
 With ranking on, Reader verdicts also reorder the candidates: `PROMOTE_CONFIRMED` moves confirmed passages ahead of the others, and `PROMOTE_AND_DEMOTE` also moves passages judged not to answer behind the unjudged ones. Fused order is kept within each group, no extra model call is made, and a Reader error keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. It applies only where the Reader has admission authority (`LAYERED` or `ENFORCE`).
