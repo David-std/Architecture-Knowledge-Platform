@@ -11,6 +11,7 @@
  * Authorization and revisions are re-checked after inference; any change
  * returns 409 and no answer text.
  */
+import { forwardedCredentials } from "../forwarded-credentials.js";
 import { rankAnswerCandidates } from "../one-ranking.js";
 import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "@akp/retrieval-engine";
@@ -721,17 +722,10 @@ export function registerAnswerRoutes(
     }
 
     // Same credentials, same Search implementation and authorization.
-    const forwarded: Record<string, string> = {
-      "content-type": "application/json",
-    };
-    for (const name of ["authorization", "cookie", "x-csrf-token"] as const) {
-      const value = request.headers[name];
-      if (typeof value === "string") forwarded[name] = value;
-    }
     const search = await app.inject({
       method: "POST",
       url: "/v1/search",
-      headers: forwarded,
+      headers: forwardedCredentials(request),
       payload: {
         spaceId: input.spaceId,
         ...(input.vaultId ? { vaultId: input.vaultId } : {}),

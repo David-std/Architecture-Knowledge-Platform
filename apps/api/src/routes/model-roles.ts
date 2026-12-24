@@ -5,7 +5,11 @@
  * every change is audited.
  */
 import type { FastifyInstance } from "fastify";
-import { ModelRoleSetting, type ModelRole } from "@akp/contracts";
+import {
+  MODEL_SERVICES,
+  ModelRoleSetting,
+  type ModelRole,
+} from "@akp/contracts";
 import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
 import {
   credentialStoreAvailable,
@@ -24,12 +28,13 @@ import {
 } from "../auth.js";
 import {
   MODEL_ROLES,
-  anthropicKeyWorks,
   credentialPresent,
+  endpointAllowed,
   installedLocalModels,
   loadModelRoles,
   modelRoleRejection,
   residencyAllows,
+  serviceKeyWorks,
   verifyModelRole,
 } from "../model-roles.js";
 
@@ -43,6 +48,34 @@ export interface DeploymentModelRoles {
   evidenceReader?: { model: string } | null;
   /** Hosted Reader endpoints a space may choose; never sent to clients. */
   readerAllowedEndpoints?: readonly string[];
+}
+
+/** Stands for the key that comes with a choice until it is kept. */
+const PASTED_KEY = `STORED_${"0".repeat(32)}`;
+
+const KEY_ANSWERS = {
+  WORKS: "MODEL_KEY_WORKS",
+  REFUSED: "MODEL_KEY_REFUSED",
+  UNREACHABLE: "PROVIDER_UNREACHABLE",
+} as const;
+
+/**
+ * A choice and, when it is pasted with it, the key of its service: that key
+ * is checked, kept encrypted and named by reference, like those of the server.
+ */
+function askedSetting(
+  body: unknown,
+): { setting: ModelRoleSetting; apiKey?: string } | null {
+  const { apiKey, ...choice } = (body ?? {}) as { apiKey?: unknown };
+  const parsed = ModelRoleSetting.safeParse(
+    apiKey === undefined ? choice : { ...choice, credentialEnv: PASTED_KEY },
+  );
+  if (!parsed.success) return null;
+  if (apiKey === undefined) return { setting: parsed.data };
+  const key = typeof apiKey === "string" ? apiKey.trim() : "";
+  return "credentialEnv" in parsed.data && /^[\x21-\x7e]{8,4000}$/u.test(key)
+    ? { setting: parsed.data, apiKey: key }
+    : null;
 }
 
 const isRole = (role: string): role is ModelRole =>
@@ -86,6 +119,8 @@ export function registerModelRoleRoutes(
           };
         }),
       ),
+      // Where a key pasted in the console may be used, besides Anthropic.
+      services: MODEL_SERVICES,
       deployment: {
         answerWriter: deployment.answerWriter,
         evidenceReader: deployment.evidenceReader ?? null,
@@ -132,44 +167,31 @@ export function registerModelRoleRoutes(
         return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
       if (!isRole(role))
         return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
-      // The key of a service, when it is pasted: it is checked, kept encrypted
-      // and named by reference, like the keys of the server.
-      const { apiKey, ...body } = (request.body ?? {}) as {
-        apiKey?: unknown;
-      } & Record<string, unknown>;
-      const parsed = ModelRoleSetting.safeParse(body);
-      if (
-        !parsed.success ||
-        (apiKey !== undefined &&
-          (parsed.data.providerKind !== "ANTHROPIC" ||
-            typeof apiKey !== "string" ||
-            !/^[\x21-\x7e]{8,4000}$/u.test(apiKey.trim())))
-      )
+      const asked = askedSetting(request.body);
+      if (!asked)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
-      const rejection = modelRoleRejection(role, parsed.data, {
+      const { apiKey: key } = asked;
+      const rejection = modelRoleRejection(role, asked.setting, {
         residency: await spaceModelResidency(db, spaceId),
         allowedEndpoints: deployment.readerAllowedEndpoints ?? [],
       });
       if (rejection) return reply.code(400).send({ code: rejection });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
-      let setting = parsed.data;
-      if (typeof apiKey === "string" && setting.providerKind === "ANTHROPIC") {
+      let { setting } = asked;
+      if (key && "credentialEnv" in setting) {
         if (!credentialStoreAvailable())
           return reply.code(503).send({ code: "CREDENTIAL_STORE_UNAVAILABLE" });
-        const key = apiKey.trim();
-        const answer = await anthropicKeyWorks(key, fetchImpl);
+        const answer = await serviceKeyWorks(setting, key, fetchImpl);
         if (answer !== "WORKS")
-          return reply.code(422).send({
-            code:
-              answer === "REFUSED"
-                ? "MODEL_KEY_REFUSED"
-                : "PROVIDER_UNREACHABLE",
-          });
+          return reply.code(422).send({ code: KEY_ANSWERS[answer] });
         setting = {
           ...setting,
           credentialEnv: await saveProviderCredential(db.pool, {
             spaceId,
-            provider: "anthropic",
+            provider:
+              setting.providerKind === "ANTHROPIC"
+                ? "anthropic"
+                : "model-service",
             secret: key,
             account: `…${key.slice(-4)}`,
             userId: actorOf(request)!.id,
@@ -224,21 +246,33 @@ export function registerModelRoleRoutes(
         return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
       if (!isRole(role))
         return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
-      const parsed = ModelRoleSetting.safeParse(request.body);
-      if (!parsed.success)
+      const asked = askedSetting(request.body);
+      if (!asked)
         return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
-      if (!modelRoleAcceptsProvider(role, parsed.data.providerKind))
+      const { setting, apiKey } = asked;
+      if (!modelRoleAcceptsProvider(role, setting.providerKind))
         return reply
           .code(400)
           .send({ code: "MODEL_ROLE_PROVIDER_NOT_SUPPORTED" });
+      const allowedEndpoints = deployment.readerAllowedEndpoints ?? [];
+      // A key that is only being tried is asked about and not kept.
+      if (
+        apiKey &&
+        (setting.providerKind === "ANTHROPIC" ||
+          (setting.providerKind === "OPENAI_COMPATIBLE" &&
+            endpointAllowed(setting, allowedEndpoints)))
+      ) {
+        const answer = await serviceKeyWorks(setting, apiKey, fetchImpl);
+        return { role, ok: answer === "WORKS", code: KEY_ANSWERS[answer] };
+      }
       return {
         role,
         ...(await verifyModelRole(
           db,
           spaceId,
-          parsed.data,
+          setting,
           fetchImpl,
-          deployment.readerAllowedEndpoints ?? [],
+          allowedEndpoints,
         )),
       };
     },

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   insertEvalRun,
   intersectVaultPathPrefixes,
@@ -10,10 +11,17 @@ import {
   readEvalDocumentIdentities,
   readLatestImportedVaultRevision,
   readVaultEvalPackRows,
+  isTeamCase,
+  listEvalQuestions,
+  removeEvalQuestion,
+  saveEvalQuestion,
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
+import type { SearchHit } from "@akp/contracts";
 import { z } from "zod";
+import { forwardedCredentials } from "../forwarded-credentials.js";
+import { rankAnswerCandidates } from "../one-ranking.js";
 import { DeterministicQueryDecomposer } from "@akp/retrieval";
 import {
   loadEvaluationPack,
@@ -233,6 +241,20 @@ async function executeAuthorizedBenchmarkRetrieval(
   });
 }
 
+/**
+ * The directory that holds `evals`, going up from this file: it is not at the
+ * same distance from the source as from what is built from it.
+ */
+function evaluationRoot(): string {
+  let directory = path.dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(path.join(directory, "evals", "generic"))) {
+    const parent = path.dirname(directory);
+    if (parent === directory) throw new Error("EVAL_QUESTIONS_REQUIRED");
+    directory = parent;
+  }
+  return directory;
+}
+
 export async function runEvaluation(
   db: Postgres,
   configuration: {
@@ -241,6 +263,8 @@ export async function runEvaluation(
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
     queryDecomposition?: boolean;
+    /** What a person gets: their own search, for the questions of the team. */
+    search?: (query: string) => Promise<SearchHit[]>;
   },
   packName: string,
   authority: BenchmarkAuthority,
@@ -248,12 +272,13 @@ export async function runEvaluation(
   if (!authority || authority[benchmarkScopeSeal] !== true)
     throw Error("BENCHMARK_AUTHORIZATION_REQUIRED");
   const { spaceId, vaultId } = authority;
-  const root = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../..",
-  );
-  const checkedInCases = await loadEvaluationPack(root, packName);
   const persisted = await listActiveEvalCases(db, { spaceId, vaultId });
+  // The questions of the pack are about its own example documents: a base
+  // whose team wrote its own is measured with those.
+  const ofTeam = persisted.some(isTeamCase);
+  const checkedInCases = ofTeam
+    ? []
+    : await loadEvaluationPack(evaluationRoot(), packName);
   const persistedCases = persisted.map((row) => {
     const expected = (row.expected ?? {}) as Record<string, unknown>;
     return {
@@ -284,12 +309,15 @@ export async function runEvaluation(
   const results = [];
   for (const testCase of cases) {
     const started = performance.now();
-    const hits = await executeAuthorizedBenchmarkRetrieval(
-      db,
-      authority,
-      testCase.query,
-      configuration,
-    );
+    const hits =
+      ofTeam && configuration.search
+        ? await configuration.search(testCase.query)
+        : await executeAuthorizedBenchmarkRetrieval(
+            db,
+            authority,
+            testCase.query,
+            configuration,
+          );
     const latencyMs = performance.now() - started;
     const rows =
       hits.length === 0
@@ -733,6 +761,99 @@ export function registerEvaluationRoutes(
       return { runs };
     },
   );
+  /** The base of a request about its questions, once it may be evaluated. */
+  const evaluated = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    asked: unknown,
+  ): Promise<{ spaceId: string; vaultId: string } | null> => {
+    const parsed = z
+      .object({ spaceId: z.string().guid(), vaultId: z.string().guid() })
+      .safeParse(asked);
+    if (!parsed.success) {
+      await reply.code(400).send({ code: "INVALID_EVAL_TARGET" });
+      return null;
+    }
+    const target = { ...parsed.data, evalPack: "generic" };
+    const actor = actorOf(request)!;
+    try {
+      if (
+        !unrestrictedSpaceIdsForPermission(actor, "eval:run").includes(
+          target.spaceId,
+        )
+      )
+        throw new Error("SPACE_ACCESS_DENIED");
+      await authorizeBenchmarkTarget(db, actor, target);
+    } catch (error) {
+      await reply.code(403).send({
+        code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
+      });
+      return null;
+    }
+    return parsed.data;
+  };
+  app.get(
+    "/v1/evals/questions",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const base = await evaluated(request, reply, request.query);
+      return base ? { questions: await listEvalQuestions(db, base) } : reply;
+    },
+  );
+  app.post(
+    "/v1/evals/questions",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const { query, documentId, ...asked } = (request.body ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const base = await evaluated(request, reply, asked);
+      if (!base) return reply;
+      const question = z
+        .object({
+          query: z.string().trim().min(3).max(500),
+          documentId: z.string().guid(),
+        })
+        .safeParse({ query, documentId });
+      if (!question.success)
+        return reply.code(400).send({ code: "INVALID_EVAL_QUESTION" });
+      const id = `team-${randomUUID()}`;
+      if (!(await saveEvalQuestion(db, { id, ...base, ...question.data })))
+        return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });
+      await audit(
+        db,
+        request,
+        "eval.question.add",
+        "eval_case",
+        id,
+        { vaultId: base.vaultId },
+        base.spaceId,
+      );
+      return reply.code(201).send({ id });
+    },
+  );
+  app.delete<{ Params: { questionId: string } }>(
+    "/v1/evals/questions/:questionId",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const base = await evaluated(request, reply, request.query);
+      if (!base) return reply;
+      const id = request.params.questionId;
+      if (!(await removeEvalQuestion(db, { id, ...base })))
+        return reply.code(404).send({ code: "EVAL_QUESTION_NOT_FOUND" });
+      await audit(
+        db,
+        request,
+        "eval.question.remove",
+        "eval_case",
+        id,
+        { vaultId: base.vaultId },
+        base.spaceId,
+      );
+      return { id };
+    },
+  );
   app.post(
     "/v1/evals/run",
     { preHandler: requirePermission("eval:run") },
@@ -764,12 +885,39 @@ export function registerEvaluationRoutes(
       if (!(await validateEvaluationTarget(db, parsed.data))) {
         return reply.code(404).send({ code: "EVAL_TARGET_NOT_FOUND" });
       }
-      const result = await runEvaluation(
-        db,
-        {},
-        parsed.data.evalPack,
-        authority,
-      );
+      let result: Record<string, unknown>;
+      try {
+        const { spaceId, vaultId, evalPack } = parsed.data;
+        const search = async (query: string): Promise<SearchHit[]> => {
+          const answer = await app.inject({
+            method: "POST",
+            url: "/v1/search",
+            headers: forwardedCredentials(request),
+            payload: {
+              spaceId,
+              vaultId,
+              vaultIds: [vaultId],
+              query,
+              limit: 10,
+            },
+          });
+          if (answer.statusCode !== 200)
+            throw new Error(`EVAL_SEARCH_FAILED_${answer.statusCode}`);
+          const { hits, exploratoryHits } = answer.json<{
+            hits: SearchHit[];
+            exploratoryHits: SearchHit[];
+          }>();
+          return rankAnswerCandidates(hits, exploratoryHits).slice(0, 10);
+        };
+        result = await runEvaluation(db, { search }, evalPack, authority);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "EVAL_QUESTIONS_REQUIRED"
+        )
+          return reply.code(409).send({ code: "EVAL_QUESTIONS_REQUIRED" });
+        throw error;
+      }
       await audit(
         db,
         request,

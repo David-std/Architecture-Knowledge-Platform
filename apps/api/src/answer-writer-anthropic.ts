@@ -35,7 +35,7 @@ interface FrozenChatRequest {
   format: Record<string, unknown>;
 }
 
-function parseFrozenRequest(bytes: Uint8Array): FrozenChatRequest {
+export function parseFrozenRequest(bytes: Uint8Array): FrozenChatRequest {
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));

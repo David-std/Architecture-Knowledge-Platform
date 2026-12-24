@@ -91,6 +91,7 @@ async function authorizeProfileAdmin(
 const profileContents = (
   profile: ReturnType<typeof canonicalProfile>["profile"],
 ) => ({
+  profile,
   kinds: Object.keys(profile.knowledgeKinds),
   relations: Object.keys(profile.relationTypes),
 });

@@ -10,6 +10,7 @@ import {
   ModelResidency,
   isModelResidencyCompatible,
   modelRoleFromStored,
+  modelRoleIsPaid,
   modelRoleResidency,
   mostRestrictiveModelResidency,
   type ModelRoleSetting,
@@ -241,7 +242,7 @@ export async function runThemeReportPass(
                   boundary.modelResidency,
                   residency,
                 ) &&
-                (setting.providerKind !== "ANTHROPIC" ||
+                (!modelRoleIsPaid(setting.providerKind) ||
                   boundary.modelCostPolicy !== "NO_PAID")
               );
             });

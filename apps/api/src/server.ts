@@ -28,6 +28,7 @@ import {
   Postgres,
   documentModelBoundaries,
   spaceModelResidency,
+  withStoredCredentials,
   claimContextFabricNode,
   resolveContextFabricIdentity,
 } from "@akp/postgres";
@@ -487,6 +488,8 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
             admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
             deploymentPipeline: evidenceAdmissionPipeline,
             allowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+            credentials: (spaceId, names) =>
+              withStoredCredentials(db, spaceId, names),
             loadReaderRole: async (spaceId) => {
               const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
               if (!role) return undefined;

@@ -9,6 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import {
   LOCAL_MODEL_BASE_URLS,
+  MODEL_SERVICES,
   ModelRole,
   isModelResidencyCompatible,
   modelRoleAcceptsProvider,
@@ -28,6 +29,7 @@ import {
 } from "@akp/retrieval";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
+import { ServiceAnswerWriter } from "./answer-writer-service.js";
 import {
   PinnedOllamaAnswerWriter,
   type AnswerWriterProvider,
@@ -65,15 +67,21 @@ export function residencyAllows(
 }
 
 /**
- * Whether a hosted Reader endpoint is one the deployment allows; compared
+ * Whether a key may be sent to an endpoint: a known service takes the keys
+ * pasted for it, and any other must be one the deployment allows. Compared
  * without trailing slashes, never by prefix.
  */
-export function readerEndpointAllowed(
-  baseUrl: string,
+export function endpointAllowed(
+  setting: { baseUrl: string; credentialEnv: string },
   allowed: readonly string[],
 ): boolean {
-  const normalized = baseUrl.replace(/\/+$/u, "");
-  return allowed.some((entry) => entry.replace(/\/+$/u, "") === normalized);
+  const same = (entry: string) =>
+    entry.replace(/\/+$/u, "") === setting.baseUrl.replace(/\/+$/u, "");
+  return (
+    allowed.some(same) ||
+    (setting.credentialEnv.startsWith("STORED_") &&
+      MODEL_SERVICES.some(({ baseUrl }) => same(baseUrl)))
+  );
 }
 
 /**
@@ -98,7 +106,7 @@ export function modelRoleRejection(
     return "MODEL_ROLE_PROVIDER_NOT_SUPPORTED";
   if (
     setting.providerKind === "OPENAI_COMPATIBLE" &&
-    !readerEndpointAllowed(setting.baseUrl, space.allowedEndpoints)
+    !endpointAllowed(setting, space.allowedEndpoints)
   )
     return "ENDPOINT_NOT_ALLOWED";
   return residencyAllows(space.residency, modelRoleResidency(setting))
@@ -128,20 +136,29 @@ export const credentialPresent = async (
   !("credentialEnv" in setting) ||
   Boolean(await credentialOf(db, spaceId, setting));
 
-/** Asks the service whether it knows a key, without sending any knowledge. */
-export async function anthropicKeyWorks(
+/** Asks a service whether it knows a key, without sending any knowledge. */
+export async function serviceKeyWorks(
+  setting: Extract<
+    ModelRoleSetting,
+    { providerKind: "ANTHROPIC" | "OPENAI_COMPATIBLE" }
+  >,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<"WORKS" | "REFUSED" | "UNREACHABLE"> {
+  const anthropic = setting.providerKind === "ANTHROPIC";
+  const base = anthropic ? "https://api.anthropic.com/v1" : setting.baseUrl;
   try {
-    const response = await fetchImpl("https://api.anthropic.com/v1/models", {
-      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    const response = await fetchImpl(`${base.replace(/\/+$/u, "")}/models`, {
+      headers: anthropic
+        ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+        : { authorization: `Bearer ${apiKey}` },
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
     return response.ok
       ? "WORKS"
-      : response.status === 401 || response.status === 403
+      : // Some answer a key they do not know with a plain 400.
+        [400, 401, 403].includes(response.status)
         ? "REFUSED"
         : "UNREACHABLE";
   } catch {
@@ -174,15 +191,18 @@ export function createSpaceTranslatorResolver(db: Postgres) {
         corpusLanguages: TRANSLATED_TO,
         ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
       });
-    if (setting.providerKind !== "ANTHROPIC") return undefined;
+    if (setting.providerKind === "ASSISTANT") return undefined;
     const apiKey = await credentialOf(db, spaceId, setting);
     return apiKey
       ? new OpenAICompatibleQueryTranslator({
-          baseUrl: "https://api.anthropic.com/v1",
+          baseUrl:
+            setting.providerKind === "ANTHROPIC"
+              ? "https://api.anthropic.com/v1"
+              : setting.baseUrl,
           model: setting.model,
           corpusLanguages: TRANSLATED_TO,
           apiKey,
-          // The service takes the instructions but not this field.
+          // Not every service takes this field; all take the instructions.
           jsonResponseFormat: false,
         })
       : undefined;
@@ -213,7 +233,6 @@ export function createSpaceWriterResolver(
     const { updatedAt: _updatedAt, ...choice } = setting;
     const apiKey = await credentialOf(db, spaceId, choice);
     if (
-      choice.providerKind === "OPENAI_COMPATIBLE" ||
       ("credentialEnv" in choice && !apiKey) ||
       !residencyAllows(residency, modelRoleResidency(choice))
     )
@@ -232,14 +251,22 @@ export function createSpaceWriterResolver(
               baseUrl: choice.baseUrl,
               ...(choice.timeoutMs ? { timeoutMs: choice.timeoutMs } : {}),
             })
-          : new AnthropicAnswerWriter({
-              model: choice.model,
-              codeCommitSha,
-              client: new Anthropic({
-                apiKey,
-              }),
-              ...(choice.effort ? { effort: choice.effort } : {}),
-            });
+          : choice.providerKind === "OPENAI_COMPATIBLE"
+            ? new ServiceAnswerWriter({
+                model: choice.model,
+                baseUrl: choice.baseUrl,
+                apiKey: apiKey!,
+                codeCommitSha,
+                timeoutMs: choice.timeoutMs,
+              })
+            : new AnthropicAnswerWriter({
+                model: choice.model,
+                codeCommitSha,
+                client: new Anthropic({
+                  apiKey,
+                }),
+                ...(choice.effort ? { effort: choice.effort } : {}),
+              });
     cache.set(key, writer);
     return writer;
   };
@@ -295,10 +322,10 @@ export async function verifyModelRole(
   spaceId: string,
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
-  allowedReaderEndpoints: readonly string[] = [],
+  allowedEndpoints: readonly string[] = [],
 ): Promise<{ ok: boolean; code: string }> {
   if (setting.providerKind === "OPENAI_COMPATIBLE") {
-    if (!readerEndpointAllowed(setting.baseUrl, allowedReaderEndpoints))
+    if (!endpointAllowed(setting, allowedEndpoints))
       return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
     return (await credentialPresent(db, spaceId, setting))
       ? { ok: true, code: "CREDENTIAL_PRESENT" }

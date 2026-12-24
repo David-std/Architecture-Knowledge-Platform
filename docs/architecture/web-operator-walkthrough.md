@@ -22,7 +22,7 @@ Browser step "J1 uploaded PDF is extracted and its passage highlighted on its pa
 
 | Step                                                           | Web page                                         | Evidence                                                  |
 | -------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- |
-| Propose a rule or decision, saved as a Git draft               | Proponer conocimiento (`/author`)                | Browser: steps 2a (autosave survives a Git failure) and 2 |
+| Propose a rule or decision, saved as a Git draft               | Escribir (`/author`)                             | Browser: steps 2a (autosave survives a Git failure) and 2 |
 | Review and approve it into managed Git                         | Revisiones (`/reviews/{id}`)                     | Browser: step 3                                           |
 | A reader without review permission cannot approve              | Revisiones, as a reader                          | Browser: step 4                                           |
 | A withdrawn or superseded decision does not reappear active    | Grafo, as-of view                                | Browser: steps 6 and 6b                                   |

@@ -90,6 +90,7 @@ describe("readPassages", () => {
       order,
       confirmed,
       warnings: [PASSAGE_READER_UNAVAILABLE_WARNING],
+      read: 0,
     });
   });
 
@@ -101,6 +102,6 @@ describe("readPassages", () => {
         order,
         confirmed: new Set(order),
       }),
-    ).toEqual({ order, confirmed: new Set(order), warnings: [] });
+    ).toEqual({ order, confirmed: new Set(order), warnings: [], read: 0 });
   });
 });

@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ModelRole, ModelRoleSetting } from "@akp/contracts";
 import { observeProviderCall } from "@akp/observability";
+import { ChatJsonModel, type ChatFetch } from "@akp/retrieval";
 import {
   askAssistant,
   withStoredCredentials,
@@ -14,7 +15,8 @@ import {
 } from "@akp/postgres";
 
 export interface ModelIdentity {
-  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
+  providerKind:
+    "OLLAMA_LOCAL" | "ANTHROPIC" | "OPENAI_COMPATIBLE" | "ASSISTANT";
   model: string;
   modelDigest?: string;
 }
@@ -238,6 +240,41 @@ export class AnthropicJsonModel implements JsonModel {
   }
 }
 
+/** Any service that speaks chat completions. */
+export class ServiceJsonModel implements JsonModel {
+  readonly identity: ModelIdentity;
+  private readonly model: ChatJsonModel;
+
+  constructor(
+    setting: Extract<ModelRoleSetting, { providerKind: "OPENAI_COMPATIBLE" }>,
+    apiKey: string,
+    fetchImpl?: ChatFetch,
+  ) {
+    this.identity = {
+      providerKind: setting.providerKind,
+      model: setting.model,
+    };
+    this.model = new ChatJsonModel({
+      baseUrl: setting.baseUrl,
+      model: setting.model,
+      apiKey,
+      timeoutMs: setting.timeoutMs,
+      fetch: fetchImpl,
+    });
+  }
+
+  async complete(
+    system: string,
+    user: string,
+    schema: Record<string, unknown>,
+    image?: ModelImage,
+  ): Promise<unknown> {
+    return JSON.parse(
+      (await this.model.answer(system, user, schema, image)).text,
+    );
+  }
+}
+
 /** The space's model for a role, or null when its credential is absent. */
 export function createJsonModel(
   setting: ModelRoleSetting,
@@ -247,34 +284,38 @@ export function createJsonModel(
     return queue ? new AssistantJsonModel(queue) : null;
   if (setting.providerKind === "OLLAMA_LOCAL")
     return observedJsonModel(new OllamaJsonModel(setting));
-  // Hosted chat-completions endpoints serve only the Evidence Reader role.
-  if (setting.providerKind !== "ANTHROPIC") return null;
   const { credentialEnv } = setting;
+  const withKey = (apiKey: string): JsonModel =>
+    setting.providerKind === "ANTHROPIC"
+      ? new AnthropicJsonModel(setting, new Anthropic({ apiKey }))
+      : new ServiceJsonModel(setting, apiKey);
   if (credentialEnv.startsWith("STORED_")) {
     if (!queue) return null;
     // A key pasted in the console is opened only for the call that needs it.
     return observedJsonModel({
-      identity: { providerKind: "ANTHROPIC", model: setting.model },
+      identity: { providerKind: setting.providerKind, model: setting.model },
       complete: async (system, user, schema, image) => {
         const opened = await withStoredCredentials(queue.db, queue.spaceId, [
           credentialEnv,
         ]);
-        if (!opened[credentialEnv]) throw new Error("MODEL_KEY_UNAVAILABLE");
-        return new AnthropicJsonModel(
-          setting,
-          new Anthropic({ apiKey: opened[credentialEnv] }),
-        ).complete(system, user, schema, image);
+        const apiKey = opened[credentialEnv];
+        if (!apiKey) throw new Error("MODEL_KEY_UNAVAILABLE");
+        return withKey(apiKey).complete(system, user, schema, image);
       },
     });
   }
-  if (!process.env[credentialEnv]?.trim()) return null;
-  return observedJsonModel(new AnthropicJsonModel(setting));
+  const apiKey = process.env[credentialEnv]?.trim();
+  return apiKey ? observedJsonModel(withKey(apiKey)) : null;
 }
 
 /** Counts each structured call as a model-route activation of its provider. */
 export function observedJsonModel(model: JsonModel): JsonModel {
-  const provider =
-    model.identity.providerKind === "ANTHROPIC" ? "anthropic" : "ollama-local";
+  const provider = {
+    ANTHROPIC: "anthropic",
+    OPENAI_COMPATIBLE: "openai-compatible",
+    OLLAMA_LOCAL: "ollama-local",
+    ASSISTANT: "assistant",
+  }[model.identity.providerKind];
   return {
     identity: model.identity,
     complete: (system, user, schema, image) =>

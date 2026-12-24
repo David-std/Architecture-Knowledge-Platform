@@ -11,7 +11,7 @@ import type { PostgresQueryable } from "./transactions.js";
 export const CREDENTIAL_KEY_VARIABLE = "AKP_CREDENTIALS_KEY";
 
 export type ToolProvider = "jira" | "linear" | "github";
-export type CredentialProvider = ToolProvider | "anthropic";
+export type CredentialProvider = ToolProvider | "anthropic" | "model-service";
 
 export interface StoredCredential {
   id: string;

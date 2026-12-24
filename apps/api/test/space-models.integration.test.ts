@@ -31,7 +31,7 @@ const service = async (input: unknown, init?: RequestInit) => {
     headers.get("x-api-key") === KEY ||
     headers.get("authorization") === `Bearer ${KEY}`;
   if (!known) return answer({}, 401);
-  if (url.endsWith("/v1/models")) return answer({ data: [] });
+  if (url.endsWith("/models")) return answer({ data: [] });
   translated.push(String(init?.body));
   return answer({
     choices: [
@@ -125,6 +125,44 @@ describe("the models of a space, chosen in the console", () => {
     expect(kept.rowCount).toBe(1);
   });
 
+  it("takes the key of any known service, and sends it nowhere else", async () => {
+    const service = {
+      providerKind: "OPENAI_COMPATIBLE",
+      model: "some-other-model",
+      apiKey: KEY,
+    };
+    const { services } = (
+      await call("GET", `/v1/spaces/${spaceId}/model-roles`)
+    ).body;
+    for (const { baseUrl } of services) {
+      const saved = await choose("DOCUMENT_CLASSIFIER", {
+        ...service,
+        baseUrl,
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(JSON.stringify(saved.body)).not.toContain(KEY);
+    }
+    const wrong = await choose("DOCUMENT_CLASSIFIER", {
+      ...service,
+      baseUrl: services[0].baseUrl,
+      apiKey: "sk-somebody-elses",
+    });
+    expect(wrong.body.code).toBe("MODEL_KEY_REFUSED");
+    const elsewhere = await choose("DOCUMENT_CLASSIFIER", {
+      ...service,
+      baseUrl: "https://models.example.test/v1",
+    });
+    expect(elsewhere.body.code).toBe("ENDPOINT_NOT_ALLOWED");
+    // A variable of the server is not a key pasted for that service.
+    const variable = await choose("DOCUMENT_CLASSIFIER", {
+      providerKind: service.providerKind,
+      model: service.model,
+      baseUrl: services[0].baseUrl,
+      credentialEnv: "AKP_SOMETHING_API_KEY",
+    });
+    expect(variable.body.code).toBe("ENDPOINT_NOT_ALLOWED");
+  });
+
   it("offers only the tasks that this server does", async () => {
     const { roles } = (await call("GET", `/v1/spaces/${spaceId}/model-roles`))
       .body;
@@ -154,6 +192,20 @@ describe("the models of a space, chosen in the console", () => {
       "how are retries spread",
     ]);
     expect(translated.at(-1)).toContain("cómo se reparten");
+    const other = await choose("QUERY_TRANSLATOR", {
+      providerKind: "OPENAI_COMPATIBLE",
+      model: "some-other-model",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: KEY,
+    });
+    expect(other.status, JSON.stringify(other.body)).toBe(200);
+    const { variants: again } = await (await createSpaceTranslatorResolver(db)(
+      spaceId,
+    ))!.transform({
+      originalQuery: "cómo se reparten los retries",
+    } as Parameters<NonNullable<typeof translator>["transform"]>[0]);
+    expect(again).toHaveLength(1);
+    expect(translated.at(-1)).toContain("some-other-model");
   });
 
   it("looks also for the phrasings that come with the question", async () => {

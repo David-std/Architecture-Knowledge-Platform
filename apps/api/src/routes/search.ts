@@ -573,15 +573,18 @@ export function registerSearchRoutes(
       if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
       const confirmedHits = withoutRepeats(screenedHits);
       const passageReader = requestDependencies.passageReader;
+      const found = rankAnswerCandidates(
+        confirmedHits,
+        withoutRepeats(screenedExploratory),
+      );
+      const readStart = performance.now();
       const reading = await readPassages(passageReader, {
         question: parsed.data.query,
         alsoAs: parsed.data.alsoAs,
-        order: rankAnswerCandidates(
-          confirmedHits,
-          withoutRepeats(screenedExploratory),
-        ),
+        order: found,
         confirmed: new Set(confirmedHits),
       });
+      const readMs = performance.now() - readStart;
       retrievalWarnings.push(...reading.warnings);
       const placed = withPlaces(reading.order, reading.confirmed);
       const supportNotDemonstrated =
@@ -691,6 +694,18 @@ export function registerSearchRoutes(
         truth: truthState ?? null,
         ...(correctiveRetrieval ? { correctiveRetrieval } : {}),
         retrievalOutcome,
+        // What the search did, in figures: for whoever wants to see inside.
+        work: {
+          totalMs: Math.round(performance.now() - started),
+          checkMs: Math.round(admissionElapsedMs),
+          readMs: Math.round(readMs),
+          candidates: found.length,
+          confirmedByRules: confirmedHits.length,
+          confirmed: reading.confirmed.size,
+          read: reading.read,
+          moved: reading.order.filter((hit, index) => hit !== found[index])
+            .length,
+        },
         ...(settingsTest && singleVaultId
           ? {
               settingsTest: await settingsTestReport(db, {

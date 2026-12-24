@@ -118,3 +118,87 @@ export async function listEvalRuns(
   );
   return result.rows;
 }
+
+/** A question of the team, with the document that has to come out. */
+export interface EvalQuestion {
+  id: string;
+  query: string;
+  documentId: string | null;
+  documentTitle: string | null;
+}
+
+const TEAM_CATEGORY = "team";
+/** Whether a case is one that the team wrote for its own base. */
+export const isTeamCase = (row: Pick<EvalCaseRow, "category">): boolean =>
+  row.category === TEAM_CATEGORY;
+
+export async function listEvalQuestions(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string },
+): Promise<EvalQuestion[]> {
+  const result = await db.pool.query<{
+    id: string;
+    query: string;
+    document_id: string | null;
+    title: string | null;
+  }>(
+    `select c.id,c.query,d.id document_id,d.title
+       from eval_cases c
+       left join knowledge_documents d
+         on d.vault_id=c.vault_id
+        and d.external_id=c.expected#>>'{gold_documents,0}'
+      where c.active and c.category=$3 and c.space_id=$1 and c.vault_id=$2
+      order by c.query`,
+    [input.spaceId, input.vaultId, TEAM_CATEGORY],
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    query: row.query,
+    documentId: row.document_id,
+    documentTitle: row.title,
+  }));
+}
+
+/** Keeps a question; false when the document is not one of the base. */
+export async function saveEvalQuestion(
+  db: Postgres,
+  input: {
+    id: string;
+    spaceId: string;
+    vaultId: string;
+    query: string;
+    documentId: string;
+  },
+): Promise<boolean> {
+  const result = await db.pool.query(
+    `insert into eval_cases(id,space_id,vault_id,category,query,expected,critical,active)
+     select $1,$2,$3,$6,$4,
+            jsonb_build_object('gold_documents',jsonb_build_array(d.external_id)),
+            false,true
+       from knowledge_documents d
+      where d.id=$5 and d.space_id=$2 and d.vault_id=$3
+        and d.external_id is not null`,
+    [
+      input.id,
+      input.spaceId,
+      input.vaultId,
+      input.query,
+      input.documentId,
+      TEAM_CATEGORY,
+    ],
+  );
+  return result.rowCount === 1;
+}
+
+/** Stops asking a question; what it gave in past evaluations stays. */
+export async function removeEvalQuestion(
+  db: Postgres,
+  input: { id: string; spaceId: string; vaultId: string },
+): Promise<boolean> {
+  const result = await db.pool.query(
+    `update eval_cases set active=false
+      where id=$1 and space_id=$2 and vault_id=$3 and category=$4 and active`,
+    [input.id, input.spaceId, input.vaultId, TEAM_CATEGORY],
+  );
+  return result.rowCount === 1;
+}

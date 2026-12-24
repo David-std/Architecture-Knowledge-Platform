@@ -2653,7 +2653,10 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ModelRoleSetting" }
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/ModelRoleSetting"
+                - $ref: "#/components/schemas/ModelRoleSettingWithKey"
       responses:
         "200":
           description: Verification outcome
@@ -2717,7 +2720,16 @@ paths:
                     type: [object, "null"]
                     properties:
                       providerKind:
-                        { type: string, enum: [OLLAMA_LOCAL, ANTHROPIC] }
+                        {
+                          type: string,
+                          enum:
+                            [
+                              OLLAMA_LOCAL,
+                              ANTHROPIC,
+                              OPENAI_COMPATIBLE,
+                              ASSISTANT,
+                            ],
+                        }
                       model: { type: string }
                   documents: { type: integer, minimum: 0 }
                   screened: { type: integer, minimum: 0 }
@@ -4941,6 +4953,78 @@ paths:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/evals/questions:
+    get:
+      tags: [Evaluation]
+      operationId: listEvaluationQuestions
+      x-akp-command: eval questions
+      x-akp-command-summary: "Questions a base is measured with"
+      x-akp-permission: eval:run
+      parameters:
+        - name: spaceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: vaultId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Evaluation]
+      operationId: addEvaluationQuestion
+      x-akp-command: eval question-add
+      x-akp-command-summary: "Add a question and the document that has to come out"
+      x-akp-permission: eval:run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, vaultId, query, documentId]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                query: { type: string, minLength: 3, maxLength: 500 }
+                documentId: { type: string, format: uuid }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/evals/questions/{questionId}:
+    delete:
+      tags: [Evaluation]
+      operationId: removeEvaluationQuestion
+      x-akp-command: eval question-remove
+      x-akp-command-summary: "Stop measuring with a question"
+      x-akp-permission: eval:run
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: spaceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: vaultId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/evals/run:
     post:
       tags: [Evaluation]
@@ -8990,8 +9074,11 @@ components:
       additionalProperties: false
       required: [providerKind, model, apiKey]
       properties:
-        providerKind: { type: string, enum: [ANTHROPIC] }
+        providerKind: { type: string, enum: [ANTHROPIC, OPENAI_COMPATIBLE] }
         model: { type: string }
+        baseUrl:
+          type: string
+          description: The address of the service, only with OPENAI_COMPATIBLE
         credentialEnv: { type: string }
         effort: { type: string, enum: [low, medium, high] }
         apiKey:
@@ -9025,8 +9112,10 @@ components:
         - type: object
           additionalProperties: false
           description: >-
-            A hosted chat-completions endpoint, Evidence Reader only. It runs
-            only when the deployment allows this exact endpoint.
+            A service that speaks chat completions: OpenAI, Google Gemini,
+            Mistral, DeepSeek, Groq, xAI or OpenRouter at their official
+            address, with a key pasted for it, or an endpoint the deployment
+            allows.
           required: [providerKind, model, baseUrl, credentialEnv]
           properties:
             providerKind: { type: string, enum: [OPENAI_COMPATIBLE] }
@@ -9037,14 +9126,28 @@ components:
               maxLength: 512
               pattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$"
             credentialEnv:
-              { type: string, pattern: "^AKP_[A-Z0-9_]{1,48}_API_KEY$" }
+              {
+                type: string,
+                pattern: "^(AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$",
+              }
             timeoutMs: { type: integer, minimum: 1000, maximum: 600000 }
       discriminator: { propertyName: providerKind }
     SpaceModelRolesResponse:
       type: object
-      required: [spaceId, modelResidency, roles, deployment]
+      required: [spaceId, modelResidency, services, roles, deployment]
       properties:
         spaceId: { type: string, format: uuid }
+        services:
+          type: array
+          description: >-
+            The services that take a pasted key as OPENAI_COMPATIBLE, at their
+            official address.
+          items:
+            type: object
+            required: [name, baseUrl]
+            properties:
+              name: { type: string }
+              baseUrl: { type: string, format: uri }
         modelResidency:
           type: [string, "null"]
           enum: [LOCAL_ONLY, ORG_APPROVED, EXTERNAL_ALLOWED, null]

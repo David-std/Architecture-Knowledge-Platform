@@ -127,7 +127,8 @@ export async function recordSourceClassification(
     classifierKey: string;
     profileHash: string;
     profileRevisionId: string | null;
-    providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
+    providerKind:
+      "OLLAMA_LOCAL" | "ANTHROPIC" | "OPENAI_COMPATIBLE" | "ASSISTANT";
     model: string;
     promptVersion: string;
     outcome: "CLASSIFIED" | "UNKNOWN" | "FAILED" | "WITHHELD";

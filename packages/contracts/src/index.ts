@@ -588,9 +588,9 @@ export const LOCAL_MODEL_BASE_URLS = [
  * A space's provider choice for one role. Keys are never accepted: a hosted
  * provider names the server variable that holds its key and keeps its
  * official endpoint; a local provider is a loopback Ollama pinned by digest.
- * OPENAI_COMPATIBLE (Evidence Reader only) is a hosted chat-completions
- * endpoint; the server runs it only when the deployment lists that exact
- * endpoint as allowed, so a setting cannot send a key anywhere else.
+ * OPENAI_COMPATIBLE is a service that speaks chat completions: one of the
+ * known ones, with a key pasted in the console, or an endpoint the deployment
+ * lists as allowed, so a setting cannot send a key anywhere else.
  */
 export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
   z
@@ -626,7 +626,9 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
         .regex(
           /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
         ),
-      credentialEnv: z.string().regex(/^AKP_[A-Z0-9_]{1,48}_API_KEY$/u),
+      credentialEnv: z
+        .string()
+        .regex(/^(AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u),
       timeoutMs: z.number().int().min(1000).max(600000).optional(),
     })
     .strict(),
@@ -656,20 +658,37 @@ const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
 ]);
 
 /**
- * Provider kinds each role can run: the Evidence Reader speaks the
- * chat-completions protocol (a loopback Ollama or an allowed hosted
- * endpoint); the other roles use a loopback Ollama or Anthropic, and most of
- * them a connected assistant.
+ * Provider kinds each role can run: a loopback Ollama or a service that speaks
+ * chat completions for all of them; Anthropic for all but the Evidence Reader,
+ * which only speaks that protocol; and a connected assistant for most.
  */
 export function modelRoleAcceptsProvider(
   role: ModelRole,
   providerKind: ModelRoleSetting["providerKind"],
 ): boolean {
   if (providerKind === "ASSISTANT") return ASSISTANT_ROLES.has(role);
-  return role === "EVIDENCE_READER"
-    ? providerKind === "OLLAMA_LOCAL" || providerKind === "OPENAI_COMPATIBLE"
-    : providerKind === "OLLAMA_LOCAL" || providerKind === "ANTHROPIC";
+  return role !== "EVIDENCE_READER" || providerKind !== "ANTHROPIC";
 }
+
+/** Whether each call to a provider is paid for with a key of the team. */
+export const modelRoleIsPaid = (
+  providerKind: ModelRoleSetting["providerKind"],
+): boolean =>
+  providerKind === "ANTHROPIC" || providerKind === "OPENAI_COMPATIBLE";
+
+/** The services that speak chat completions, at their official address. */
+export const MODEL_SERVICES = [
+  { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  {
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  },
+  { name: "Mistral", baseUrl: "https://api.mistral.ai/v1" },
+  { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
+  { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
+  { name: "xAI", baseUrl: "https://api.x.ai/v1" },
+  { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+] as const;
 
 /**
  * Where a provider choice processes text: a loopback model stays local, a

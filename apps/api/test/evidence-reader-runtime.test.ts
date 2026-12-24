@@ -16,7 +16,7 @@ import {
 } from "../src/evidence-reader-runtime.js";
 import { loadApiRuntimeConfig } from "../src/runtime-config.js";
 import type { Postgres } from "@akp/postgres";
-import { readerEndpointAllowed, verifyModelRole } from "../src/model-roles.js";
+import { endpointAllowed, verifyModelRole } from "../src/model-roles.js";
 
 const config = loadApiRuntimeConfig({
   AKP_EVIDENCE_VERIFIER_PROVIDER: "cross-encoder-reader",
@@ -69,20 +69,32 @@ describe("Evidence Reader model role", () => {
     expect(
       modelRoleFromStored({ ...row, role: "EVIDENCE_READER" })?.setting,
     ).toEqual(hosted);
-    expect(modelRoleFromStored({ ...row, role: "ANSWER_WRITER" })).toBeNull();
+    expect(
+      modelRoleFromStored({ ...row, role: "ANSWER_WRITER" })?.setting,
+    ).toEqual(hosted);
   });
 
   it("runs a hosted Reader only at an allowed endpoint with its credential", async () => {
     expect(
-      readerEndpointAllowed("https://models.example.test/v1/", [
-        "https://models.example.test/v1",
-      ]),
+      endpointAllowed(
+        { ...hosted, baseUrl: "https://models.example.test/v1/" },
+        ["https://models.example.test/v1"],
+      ),
     ).toBe(true);
     expect(
-      readerEndpointAllowed("https://models.example.test/v1/x", [
-        "https://models.example.test/v1",
-      ]),
+      endpointAllowed(
+        { ...hosted, baseUrl: "https://models.example.test/v1/x" },
+        ["https://models.example.test/v1"],
+      ),
     ).toBe(false);
+    // A known service takes only the keys that were pasted for it.
+    const known = { baseUrl: "https://api.openai.com/v1" };
+    const pasted = `STORED_${"A".repeat(32)}`;
+    expect(endpointAllowed({ ...known, credentialEnv: pasted }, [])).toBe(true);
+    expect(endpointAllowed({ ...hosted, ...known }, [])).toBe(false);
+    expect(endpointAllowed({ ...hosted, credentialEnv: pasted }, [])).toBe(
+      false,
+    );
     expect(
       await verifyModelRole({} as Postgres, "space", hosted, fetch, []),
     ).toEqual({

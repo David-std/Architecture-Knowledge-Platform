@@ -21,6 +21,7 @@ export * from "./passage-reader-margin.js";
 export * from "./contextual-evidence.js";
 export * from "./evidence-reader.js";
 export * from "./openai-compatible-embedding.js";
+export * from "./chat-completions.js";
 export * from "./embedding-provider-registry.js";
 export * from "./structural-context.js";
 export * from "./markdown-table-evidence.js";

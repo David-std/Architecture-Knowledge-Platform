@@ -24,6 +24,8 @@ export interface PassageReading {
   /** Those whose confirmation stands. */
   confirmed: ReadonlySet<SearchHit>;
   warnings: string[];
+  /** How many passages were read. */
+  read: number;
 }
 
 /**
@@ -44,7 +46,7 @@ export async function readPassages(
   },
 ): Promise<PassageReading> {
   const { question, order, confirmed } = input;
-  const asFound = { order: [...order], confirmed, warnings: [] };
+  const asFound = { order: [...order], confirmed, warnings: [], read: 0 };
   const read = order
     .slice(0, PASSAGES_READ)
     .map((hit, found) => ({ hit, found }))
@@ -101,5 +103,6 @@ export async function readPassages(
       ),
     ),
     warnings: [],
+    read: read.length,
   };
 }

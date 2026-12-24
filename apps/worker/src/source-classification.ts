@@ -16,6 +16,7 @@ import {
   isModelResidencyCompatible,
   ModelResidency,
   modelRoleFromStored,
+  modelRoleIsPaid,
   modelRoleResidency,
   mostRestrictiveModelResidency,
   type ModelRoleSetting,
@@ -272,7 +273,7 @@ export function classificationWithheldReason(
       : "SOURCE_ORG_APPROVED";
   if (
     source.modelCostPolicy === "NO_PAID" &&
-    classifier.providerKind === "ANTHROPIC"
+    modelRoleIsPaid(classifier.providerKind)
   )
     return "SOURCE_NO_PAID";
   if (!isModelResidencyCompatible(profileResidency, classifierResidency))

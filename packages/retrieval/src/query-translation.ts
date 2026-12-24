@@ -4,6 +4,7 @@ import type {
   QueryTransformationVariant,
   QueryTransformerPort,
 } from "./query-transform.js";
+import { chatCompletionsUrl, postChat } from "./chat-completions.js";
 
 export const QUERY_TRANSLATION_PROMPT_VERSION = "query-translation-v1";
 
@@ -27,20 +28,6 @@ export interface OpenAICompatibleQueryTranslatorOptions {
   /** Ask for a JSON object reply; disable for hosts without `response_format`. */
   readonly jsonResponseFormat?: boolean;
   readonly fetch?: QueryTranslationFetch;
-}
-
-function chatCompletionsUrl(baseUrl: string): string {
-  const url = new URL(baseUrl);
-  if (url.username || url.password) {
-    throw new Error("Query translator baseUrl must not embed credentials");
-  }
-  const path = url.pathname.replace(/\/+$/u, "");
-  url.pathname = path.endsWith("/chat/completions")
-    ? path
-    : path.endsWith("/v1")
-      ? `${path}/chat/completions`
-      : `${path}/v1/chat/completions`;
-  return url.toString();
 }
 
 function normalizeQuery(value: string): string {
@@ -224,13 +211,10 @@ export class OpenAICompatibleQueryTranslator implements QueryTransformerPort {
     try {
       let response: Response;
       try {
-        response = await this.fetchImpl(this.url, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
-          },
-          body: JSON.stringify({
+        response = await postChat(this.fetchImpl, this.url, {
+          apiKey: this.apiKey,
+          signal: controller.signal,
+          body: {
             model: this.model,
             messages: queryTranslationMessages(query, this.corpusLanguages),
             temperature: 0,
@@ -239,8 +223,7 @@ export class OpenAICompatibleQueryTranslator implements QueryTransformerPort {
             ...(this.jsonResponseFormat
               ? { response_format: { type: "json_object" } }
               : {}),
-          }),
-          signal: controller.signal,
+          },
         });
       } catch {
         throw new Error(

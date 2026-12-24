@@ -1,3 +1,4 @@
+import { chatCompletionsUrl, postChat } from "./chat-completions.js";
 import type {
   QueryConditionedEvidenceBatchOptions,
   QueryConditionedEvidenceVerification,
@@ -217,20 +218,6 @@ export interface OpenAICompatibleEvidenceReaderOptions {
   readonly fetch?: EvidenceReaderFetch;
 }
 
-function chatCompletionsUrl(baseUrl: string): string {
-  const url = new URL(baseUrl);
-  if (url.username || url.password) {
-    throw new Error("Evidence reader baseUrl must not embed credentials");
-  }
-  const path = url.pathname.replace(/\/+$/u, "");
-  url.pathname = path.endsWith("/chat/completions")
-    ? path
-    : path.endsWith("/v1") || path.endsWith("/openai")
-      ? `${path}/chat/completions`
-      : `${path}/v1/chat/completions`;
-  return url.toString();
-}
-
 type OpenAICompatibleResponseRecord = Record<string, unknown>;
 
 function isResponseRecord(
@@ -358,15 +345,10 @@ export class OpenAICompatibleEvidenceReader implements EvidenceReader {
       let response: Response;
       try {
         response = await Promise.race([
-          this.fetchImpl(this.url, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              ...(this.apiKey
-                ? { authorization: `Bearer ${this.apiKey}` }
-                : {}),
-            },
-            body: JSON.stringify({
+          postChat(this.fetchImpl, this.url, {
+            apiKey: this.apiKey,
+            signal: controller.signal,
+            body: {
               model: this.model,
               messages: evidenceReaderMessages(input),
               temperature: 0,
@@ -389,8 +371,7 @@ export class OpenAICompatibleEvidenceReader implements EvidenceReader {
                 : this.jsonResponseFormat
                   ? { response_format: { type: "json_object" } }
                   : {}),
-            }),
-            signal: controller.signal,
+            },
           }),
           deadline,
         ]);

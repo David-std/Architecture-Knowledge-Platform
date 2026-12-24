@@ -16,7 +16,8 @@ export interface ScreeningFinding {
 }
 
 export interface ScreenerIdentity {
-  providerKind: "OLLAMA_LOCAL" | "ANTHROPIC" | "ASSISTANT";
+  providerKind:
+    "OLLAMA_LOCAL" | "ANTHROPIC" | "OPENAI_COMPATIBLE" | "ASSISTANT";
   model: string;
   modelDigest?: string;
   promptVersion: string;

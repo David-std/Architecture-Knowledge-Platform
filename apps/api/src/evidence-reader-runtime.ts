@@ -27,7 +27,7 @@ import {
   type RequestReaderOverrides,
 } from "@akp/retrieval-engine";
 import type { EvidenceReaderRuntimeConfig } from "./runtime-config.js";
-import { readerEndpointAllowed } from "./model-roles.js";
+import { endpointAllowed } from "./model-roles.js";
 
 /** Model endpoint of one Reader; the rest comes from the deployment config. */
 export interface ReaderEndpoint {
@@ -99,8 +99,7 @@ export function spaceReaderEndpoint(
     };
   if (setting.providerKind !== "OPENAI_COMPATIBLE") return null;
   const apiKey = env[setting.credentialEnv]?.trim();
-  if (!readerEndpointAllowed(setting.baseUrl, allowedEndpoints) || !apiKey)
-    return null;
+  if (!endpointAllowed(setting, allowedEndpoints) || !apiKey) return null;
   return {
     baseUrl: setting.baseUrl,
     model: setting.model,
@@ -116,6 +115,11 @@ export interface RequestReaderResolverOptions {
   /** The deployment Reader's admission, reused for its default budget. */
   deploymentPipeline: LayeredEvidenceAdmissionEvaluator;
   allowedEndpoints: readonly string[];
+  /** The variables of the server with the keys pasted in the space opened. */
+  credentials?: (
+    spaceId: string,
+    names: readonly string[],
+  ) => Promise<NodeJS.ProcessEnv>;
   loadReaderRole: (spaceId: string) => Promise<ModelRoleSetting | undefined>;
   spaceResidency: (spaceId: string) => Promise<ModelResidency | null>;
   documentBoundaries: (
@@ -150,6 +154,7 @@ export function createRequestReaderResolver(
     const key = JSON.stringify([
       endpoint.baseUrl,
       endpoint.model,
+      endpoint.apiKey,
       endpoint.timeoutMs,
       readPassages,
     ]);
@@ -178,6 +183,9 @@ export function createRequestReaderResolver(
         choice,
         options.config,
         options.allowedEndpoints,
+        "credentialEnv" in choice
+          ? await options.credentials?.(spaceId, [choice.credentialEnv])
+          : undefined,
       );
       if (!resolved)
         return { evidenceAdmissionPipeline: new UnavailableReaderAdmission() };
