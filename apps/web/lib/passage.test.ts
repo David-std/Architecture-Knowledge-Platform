@@ -24,6 +24,20 @@ describe("a passage found", () => {
     ]);
   });
 
+  it("puts back together a sentence that a scan gave line by line", () => {
+    expect(
+      read(
+        "If each service runs in its own\n\nmachine, it costs more.\n\nNext.",
+      ).parts,
+    ).toEqual([
+      {
+        kind: "text",
+        text: "If each service runs in its own machine, it costs more.",
+      },
+      { kind: "text", text: "Next." },
+    ]);
+  });
+
   it("names the cells of a row by the columns of its table", () => {
     const view = read("| R-01 | Sin respaldo | Alta |", "respaldo", [
       "guia.pdf",

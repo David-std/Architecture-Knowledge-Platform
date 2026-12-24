@@ -126,8 +126,14 @@ function partsOf(
           parts.push({ kind: "row", cells });
     } else if (block.kind === "code" || block.kind === "quote")
       parts.push({ kind: block.kind, text: block.text });
-    else if (block.kind === "paragraph")
-      parts.push({ kind: "text", text: joinBrokenLines(block.text) });
+    else if (block.kind === "paragraph") {
+      const text = joinBrokenLines(block.text);
+      const last = parts.at(-1);
+      // A scan gives each printed line apart: a sentence goes on until it ends.
+      if (last?.kind === "text" && !/[.:;!?…»”)]\s*$/u.test(last.text))
+        last.text += ` ${text}`;
+      else parts.push({ kind: "text", text });
+    }
   }
   return parts;
 }

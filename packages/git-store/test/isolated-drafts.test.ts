@@ -218,6 +218,40 @@ describe("isolated draft worktrees", () => {
     await second.cleanupDraft("draft/rejected");
   });
 
+  it("publishes and reverts a review whose text is already published", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-"));
+    const author = [
+      "Architecture Knowledge Platform",
+      "akp@localhost",
+    ] as const;
+    const store = new GitKnowledgeStore(root);
+    const base = await store.ensureRepository(...author);
+    const publish = async (id: string, from: string) => {
+      const branch = await store.createDraftBranch(id, from);
+      await store.writeDraftFile("same.md", "# Same");
+      await store.commitAll(id, ...author);
+      return store.mergeDraft(branch, from, ...author);
+    };
+    // Its draft was cut from a text that main has meanwhile been given.
+    const first = await publish("first", base);
+    await store.createDraftBranch("second", first);
+    await store.writeDraftFile("same.md", "# Other");
+    await store.commitAll("other", ...author);
+    await store.writeDraftFile("same.md", "# Same");
+    await store.commitAll("same again", ...author);
+    const second = await store.mergeDraft("draft/second", first, ...author);
+
+    expect(second).not.toBe(first);
+    expect(await gitOutput(root, ["log", "-1", "--format=%s"])).toBe(
+      "review: publish draft/second",
+    );
+    const reverted = await store.rollbackMain(second);
+    expect(reverted).not.toBe(second);
+    await expect(readFile(path.join(root, "same.md"), "utf8")).resolves.toBe(
+      "# Same",
+    );
+  });
+
   it("publishes a second review after main moved when their paths are disjoint", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "akp-git-store-disjoint-"));
     const author = [

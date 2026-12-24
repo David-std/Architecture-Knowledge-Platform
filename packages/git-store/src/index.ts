@@ -1100,6 +1100,10 @@ export class GitKnowledgeStore {
       "-c",
       `user.email=${authorEmail}`,
       "commit",
+      // A reviewed text can end up equal to what is published (a source read
+      // again, say). It was approved all the same, and its own commit is what
+      // recovery and rollback attribute the approval to.
+      "--allow-empty",
       "-m",
       `review: publish ${branchName}`,
     ]);
@@ -1347,7 +1351,15 @@ export class GitKnowledgeStore {
 
   async rollbackMain(commit: string): Promise<string> {
     await this.git(["checkout", "main"]);
-    await this.git(["revert", "--no-edit", commit]);
+    const [tree, before] = await Promise.all(
+      [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
+        this.git(["rev-parse", "--verify", revision]),
+      ),
+    );
+    // Git refuses to revert a commit that changed nothing.
+    if (tree === before)
+      await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
+    else await this.git(["revert", "--no-edit", commit]);
     return this.revision();
   }
 
