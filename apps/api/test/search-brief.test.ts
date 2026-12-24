@@ -108,6 +108,24 @@ describe("BRIEF search view", () => {
     expect(run(0, 5).exploratoryHits).toHaveLength(3);
   });
 
+  it("gives the best placed results, confirmed or not", () => {
+    const ranked = (rank: number) =>
+      hit({ unitId: `u${rank}`, excerpt: `Fact number ${rank}.`, rank });
+    const result = briefSearchResponse(
+      {
+        retrievalOutcome: "SUPPORTED",
+        degraded: false,
+        warnings: [],
+        hits: [ranked(2), ranked(4), ranked(5)],
+        exploratoryHits: [ranked(1), ranked(3)],
+      },
+      [],
+      3,
+    );
+    expect(result.hits.map((entry) => entry.rank)).toEqual([2]);
+    expect(result.exploratoryHits.map((entry) => entry.rank)).toEqual([1, 3]);
+  });
+
   it("shows a passage once when a document, section and paragraph repeat it", () => {
     const text = "Deliveries are retried at most five times.";
     const result = briefSearchResponse(

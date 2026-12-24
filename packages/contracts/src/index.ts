@@ -1108,6 +1108,8 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** Its place among all the results, confirmed and exploratory together. */
+  rank: z.number().int().min(1).optional(),
   /** Its text may not say what the original shows: look at it. */
   lookAtOriginal: LookAtOriginal.optional(),
   /** Advisory source screening of the hit's document. */

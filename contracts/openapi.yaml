@@ -9800,6 +9800,10 @@ components:
           citations,
         ]
       properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: Place among all the results, confirmed and exploratory together
         lookAtOriginal:
           type: string
           enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS]

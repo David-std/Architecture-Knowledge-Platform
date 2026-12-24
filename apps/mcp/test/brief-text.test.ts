@@ -39,6 +39,19 @@ describe("BRIEF search text", () => {
     );
   });
 
+  it("lists the best placed first and says what was not confirmed", () => {
+    const text = briefSearchText({
+      view: "BRIEF",
+      retrievalOutcome: "SUPPORTED",
+      hits: [hit({ title: "Second", rank: 2 })],
+      exploratoryHits: [hit({ title: "First", rank: 1 })],
+    });
+    expect(text.match(/^\[[^\]]+\] \w+/gmu)).toEqual([
+      "[exploratory 1] First",
+      "[hit 1] Second",
+    ]);
+  });
+
   it("states every non-default fact a hit carries", () => {
     const text = briefSearchText({
       view: "BRIEF",

@@ -16,6 +16,7 @@ interface BriefTextHit {
   screening?: string;
   screeningReason?: string;
   lookAtOriginal?: string;
+  rank?: number;
   warnings?: string[];
   excerpt: string;
 }
@@ -103,11 +104,16 @@ export function briefSearchText(response: BriefTextResponse): string {
   const lines = [head.join(" | ")];
   if (response.noAnswer)
     lines.push(`noAnswer ${JSON.stringify(response.noAnswer)}`);
-  response.hits.forEach((hit, index) =>
-    lines.push(...hitLines(`hit ${index + 1}`, hit, shared)),
-  );
-  (response.exploratoryHits ?? []).forEach((hit, index) =>
-    lines.push(...hitLines(`exploratory ${index + 1}`, hit, shared)),
-  );
+  // Best first; the label says which ones the check confirmed.
+  [
+    ...response.hits.map((hit, index) => ({ hit, label: `hit ${index + 1}` })),
+    ...(response.exploratoryHits ?? []).map((hit, index) => ({
+      hit,
+      label: `exploratory ${index + 1}`,
+    })),
+  ]
+    .map((entry, order) => ({ ...entry, place: entry.hit.rank ?? order + 1 }))
+    .sort((left, right) => left.place - right.place)
+    .forEach(({ hit, label }) => lines.push(...hitLines(label, hit, shared)));
   return lines.join("\n");
 }

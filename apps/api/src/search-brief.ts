@@ -16,6 +16,7 @@ interface BriefSource {
   excerpt: string;
   screening?: { outcome: string; reason?: string | undefined } | undefined;
   lookAtOriginal?: string | undefined;
+  rank?: number | undefined;
   warnings?: string[] | undefined;
 }
 
@@ -30,6 +31,8 @@ export interface BriefHit {
   screening?: string;
   screeningReason?: string;
   lookAtOriginal?: string;
+  /** Place among all the results, confirmed or not. */
+  rank?: number;
   warnings?: string[] | undefined;
   excerpt: string;
 }
@@ -49,6 +52,7 @@ export function briefHit(
     lifecycle: hit.lifecycle,
     ...(hit.screening ? { screening: hit.screening.outcome } : {}),
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
+    ...(hit.rank ? { rank: hit.rank } : {}),
     ...(hit.lookAtOriginal ? { lookAtOriginal: hit.lookAtOriginal } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
     excerpt: focusedExcerpt(withoutLocatorComments(hit.excerpt), queries),
@@ -70,17 +74,21 @@ export function briefSearchResponse(
   },
   queries: readonly string[] = [],
   /**
-   * The requested number of results: exploratory hits only fill what the
-   * supported hits leave of it.
+   * The requested number of results: the best placed ones, confirmed or not.
+   * Without places, exploratory hits only fill what the confirmed ones leave.
    */
   limit?: number,
 ) {
-  const exploratory =
+  const all = [...response.hits, ...response.exploratoryHits];
+  const chosen =
     limit === undefined
-      ? response.exploratoryHits
-      : response.exploratoryHits.slice(
-          0,
-          Math.max(0, limit - response.hits.length),
+      ? new Set(all)
+      : new Set(
+          all
+            .map((hit, order) => ({ hit, place: hit.rank ?? order + 1 }))
+            .sort((left, right) => left.place - right.place)
+            .slice(0, limit)
+            .map(({ hit }) => hit),
         );
   const shown: BriefHit[] = [];
   const distinct = (hits: readonly BriefSource[]) =>
@@ -91,14 +99,16 @@ export function briefSearchResponse(
         shown.push(hit);
         return true;
       });
-  const hits = distinct(response.hits);
+  const hits = distinct(response.hits.filter((hit) => chosen.has(hit)));
   return {
     view: "BRIEF" as const,
     retrievalOutcome: response.retrievalOutcome,
     degraded: response.degraded,
     warnings: response.warnings,
     hits,
-    exploratoryHits: distinct(exploratory),
+    exploratoryHits: distinct(
+      response.exploratoryHits.filter((hit) => chosen.has(hit)),
+    ),
     ...(response.noAnswer ? { noAnswer: response.noAnswer } : {}),
   };
 }

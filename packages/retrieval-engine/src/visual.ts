@@ -191,7 +191,14 @@ export function fuseVisual(
       else fused.set(key(hit), { hit, score });
     });
   add(indexed, 1);
-  add(visual, VISUAL_WEIGHT);
+  // On the scale of the passages, so both can be placed in one ranking.
+  add(
+    visual.map((hit, rank) => ({
+      ...hit,
+      score: VISUAL_WEIGHT / (60 + rank + 1),
+    })),
+    VISUAL_WEIGHT,
+  );
   return [...fused.values()]
     .sort((left, right) => right.score - left.score)
     .map((entry) => entry.hit);

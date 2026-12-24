@@ -1,58 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { onePerDocument, searchResultPresentation } from "./search-result.js";
+import { foundDocuments } from "./search-result.js";
 
-describe("search result presentation", () => {
-  it("keeps exploratory candidates distinct from supported evidence", () => {
-    expect(
-      searchResultPresentation({
-        retrievalOutcome: "EXPLORATORY_ONLY",
-        hits: [],
-        exploratoryHits: [{ id: "candidate-a" }, { id: "candidate-b" }],
-      }),
-    ).toEqual({
-      supportedCount: 0,
-      exploratoryCount: 2,
-      outcome: "EXPLORATORY_ONLY",
-    });
-  });
-
-  it("reports supported evidence without exploratory leakage", () => {
-    expect(
-      searchResultPresentation({
-        retrievalOutcome: "SUPPORTED",
-        hits: [{ id: "supported-a" }],
-        exploratoryHits: [],
-      }),
-    ).toEqual({
-      supportedCount: 1,
-      exploratoryCount: 0,
-      outcome: "SUPPORTED",
-    });
-  });
-
-  it("distinguishes a true empty retrieval from rejected candidates", () => {
-    expect(searchResultPresentation({ hits: [] })).toEqual({
-      supportedCount: 0,
-      exploratoryCount: 0,
-      outcome: "NO_CANDIDATES",
-    });
-  });
+const hit = (documentId: string, rank?: number) => ({
+  documentId,
+  ...(rank ? { rank } : {}),
 });
+const ids = (found: ReturnType<typeof foundDocuments>) =>
+  found.map(
+    ({ hit: { documentId }, confirmed }) => documentId + (confirmed ? "" : "?"),
+  );
 
-describe("onePerDocument", () => {
-  it("keeps each document once, at its best-ranked passage", () => {
-    const result = onePerDocument({
-      hits: [
-        { documentId: "a", excerpt: "section" },
-        { documentId: "b", excerpt: "other" },
-        { documentId: "a", excerpt: "paragraph" },
-      ],
-      exploratoryHits: [
-        { documentId: "a", excerpt: "again" },
-        { documentId: "c", excerpt: "new" },
-      ],
-    });
-    expect(result.hits.map((hit) => hit.excerpt)).toEqual(["section", "other"]);
-    expect(result.exploratoryHits?.map((hit) => hit.documentId)).toEqual(["c"]);
+describe("foundDocuments", () => {
+  it("keeps a better placed passage first though it was not confirmed", () => {
+    expect(
+      ids(
+        foundDocuments({
+          hits: [hit("a", 2), hit("b", 4)],
+          exploratoryHits: [hit("c", 1), hit("d", 3)],
+        }),
+      ),
+    ).toEqual(["c?", "a", "d?", "b"]);
+  });
+
+  it("shows each document once, at its best passage", () => {
+    expect(
+      ids(
+        foundDocuments({
+          hits: [hit("a", 3)],
+          exploratoryHits: [hit("a", 1), hit("b", 2)],
+        }),
+      ),
+    ).toEqual(["a?", "b?"]);
+  });
+
+  it("puts what was confirmed first when a search gives no places", () => {
+    expect(
+      ids(foundDocuments({ hits: [hit("a")], exploratoryHits: [hit("b")] }, 1)),
+    ).toEqual(["a"]);
   });
 });

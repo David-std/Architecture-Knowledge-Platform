@@ -11,6 +11,7 @@
  * Authorization and revisions are re-checked after inference; any change
  * returns 409 and no answer text.
  */
+import { rankAnswerCandidates } from "../one-ranking.js";
 import { observeProviderCall } from "@akp/observability";
 import { documentBodyAt } from "@akp/retrieval-engine";
 import { knowledgeStoreOf } from "../managed-repository.js";
@@ -570,40 +571,7 @@ export function locatePassage(
     : null;
 }
 
-/**
- * Admitted and exploratory hits are one authorized, ranked pool. Passages
- * ordered by the bounded cross-encoder come first in its post-rerank order
- * (the rerank keeps the fused score, so score alone would undo it); the rest
- * follow by fused retrieval score. Ties keep the Search response order.
- * A superseded edition keeps its retrieval rank: its context label marks
- * it, so a question about that edition can still be answered from it.
- */
-export function rankAnswerCandidates(
-  hits: readonly SearchHit[],
-  exploratoryHits: readonly SearchHit[],
-): SearchHit[] {
-  const seen = new Set<string>();
-  const reranked = (hit: SearchHit) => hit.rerankTrace?.postRank;
-  return [...hits, ...exploratoryHits]
-    .map((hit, order) => ({ hit, order }))
-    .sort((a, b) => {
-      const ra = reranked(a.hit),
-        rb = reranked(b.hit);
-      if (ra !== undefined || rb !== undefined) {
-        if (ra === undefined) return 1;
-        if (rb === undefined) return -1;
-        if (ra !== rb) return ra - rb;
-      }
-      return b.hit.score - a.hit.score || a.order - b.order;
-    })
-    .map(({ hit }) => hit)
-    .filter((hit) => {
-      const key = `${hit.documentId}:${hit.unitId ?? ""}:${hit.revision}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-}
+export { rankAnswerCandidates };
 
 export interface AnswerRouteDependencies {
   /** Deployment Writer, used when the space has not chosen its own. */

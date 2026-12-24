@@ -262,6 +262,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/one-ranking.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/original-source-span.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -798,6 +803,11 @@
     },
     {
       "path": "apps/api/test/offline-snapshot.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/one-ranking.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

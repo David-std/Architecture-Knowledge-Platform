@@ -18,7 +18,7 @@ describe("pictures among passages", () => {
 
   it("lead when nothing written matches, and add to what both found", () => {
     const page = hit("a", "page");
-    expect(fuseVisual([], [page])).toEqual([page]);
+    expect(fuseVisual([], [page])).toEqual([{ ...page, score: 0.5 / 61 }]);
     expect(fuseVisual(passages, [passages[3]!])[0]).toBe(passages[3]);
   });
 });

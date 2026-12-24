@@ -2570,8 +2570,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Orden de los resultados": "Order of the results",
   "Ordena bien los 10 primeros (nDCG, de 0 a 1)":
     "Orders the first 10 well (nDCG, from 0 to 1)",
-  "Ordenados por parecido con tu búsqueda, no por importancia.":
-    "Ordered by similarity to your search, not by importance.",
+  "Ordenados por parecido con tu búsqueda, no por importancia. «Sin confirmar» quiere decir que no se pudo comprobar solo si responde.":
+    "Ordered by how much they resemble your search, not by importance. “Not confirmed” means that whether it answers could not be checked automatically.",
   Organización: "Organisation",
   "Organización creada. Ya puedes añadir espacios.":
     "Organisation created. You can now add spaces.",
@@ -3276,8 +3276,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The token of {0} is forgotten. What it already brought stays in the base.",
   "Se paga por uso y no espera a nadie.":
     "Paid by use, and it waits for nobody.",
-  "Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos.":
-    "They resemble your search, but it could not be checked that they answer it. Read them before using them.",
   "Se pidió al publicar y consta su estado.":
     "It was requested on publication and its state is recorded.",
   "Se pidió al publicar y todavía no consta resultado.":

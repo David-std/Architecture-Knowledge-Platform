@@ -1,3 +1,4 @@
+import { withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
   visualChannelEnabled,
@@ -569,8 +570,12 @@ export function registerSearchRoutes(
       )
         retrievalWarnings.push(FLAGGED_SOURCES_EXCLUDED);
       if (trustFloor.raised) retrievalWarnings.push(AGENT_TRUST_FLOOR_APPLIED);
-      hits = withoutRepeats(screenedHits).slice(0, parsed.data.limit);
-      const exploratoryHits = withoutRepeats(screenedExploratory).slice(
+      const placed = withPlaces(
+        withoutRepeats(screenedHits),
+        withoutRepeats(screenedExploratory),
+      );
+      hits = placed.hits.slice(0, parsed.data.limit);
+      const exploratoryHits = placed.exploratoryHits.slice(
         0,
         parsed.data.limit,
       );

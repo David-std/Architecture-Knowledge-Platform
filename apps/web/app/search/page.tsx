@@ -26,7 +26,7 @@ import {
   selectVault,
   type VaultOption,
 } from "../../lib/vault-scope";
-import { onePerDocument, searchResultPresentation } from "./search-result";
+import { foundDocuments } from "./search-result";
 
 const intents = [
   "EXACT_LOOKUP",
@@ -70,6 +70,8 @@ interface SearchHit {
   refreshStatus: string;
   score: number;
   excerpt: string;
+  /** Place among all the results, confirmed or not. */
+  rank?: number;
   headingPath?: string[];
   sourceLocation?: { page?: number };
   reasons: string[];
@@ -410,13 +412,13 @@ export default async function SearchPage({
         })
       : null;
   const [rawResult, packet] = await Promise.all([searching, reading]);
-  const result = rawResult ? onePerDocument(rawResult) : null;
-  const presentation = result ? searchResultPresentation(result) : null;
-  const exploratoryHits = result?.exploratoryHits ?? [];
+  const result = rawResult;
+  const found = result ? foundDocuments(result) : [];
+  const anyConfirmed = found.some(({ confirmed }) => confirmed);
   const evidenceEntries = result
     ? await Promise.all(
-        result.hits
-          .concat(result.hits.length ? [] : exploratoryHits)
+        found
+          .map(({ hit }) => hit)
           .filter((hit) => hit.citations.length > 0)
           .map(
             async (hit) =>
@@ -586,59 +588,36 @@ export default async function SearchPage({
         </Notice>
       ) : null}
 
-      {result?.hits.length ? (
+      {found.length ? (
         <Section
           id="search-results"
-          title={`${result.hits.length} ${result.hits.length === 1 ? t("documento encontrado") : t("documentos encontrados")}`}
+          title={
+            anyConfirmed
+              ? `${found.length} ${found.length === 1 ? t("documento encontrado") : t("documentos encontrados")}`
+              : t("Pasajes parecidos, sin confirmar")
+          }
           help={t(
-            "Ordenados por parecido con tu búsqueda, no por importancia.",
+            "Ordenados por parecido con tu búsqueda, no por importancia. «Sin confirmar» quiere decir que no se pudo comprobar solo si responde.",
           )}
         >
           <ol className="results">
-            {result.hits.map((hit) => (
+            {found.map(({ hit, confirmed }) => (
               <Result
                 key={hit.documentId}
                 hit={hit}
                 query={query}
                 evidence={evidenceByDocument.get(hit.documentId)}
+                unconfirmed={!confirmed}
               />
             ))}
           </ol>
         </Section>
-      ) : null}
-
-      {result?.noAnswer &&
-      !(
-        presentation?.outcome === "EXPLORATORY_ONLY" && exploratoryHits.length
-      ) ? (
+      ) : result?.noAnswer ? (
         <Section id="search-none" title={noAnswerText(result.noAnswer).title}>
           <Empty>
             {noAnswerText(result.noAnswer).meaning}{" "}
             {noAnswerText(result.noAnswer).action}
           </Empty>
-        </Section>
-      ) : null}
-
-      {presentation?.outcome === "EXPLORATORY_ONLY" &&
-      exploratoryHits.length > 0 ? (
-        <Section
-          id="search-unconfirmed"
-          title={t("Pasajes parecidos, sin confirmar")}
-          help={t(
-            "Se parecen a tu búsqueda, pero no se pudo comprobar que la respondan. Léelos antes de usarlos.",
-          )}
-        >
-          <ol className="results">
-            {exploratoryHits.map((hit) => (
-              <Result
-                key={hit.documentId}
-                hit={hit}
-                query={query}
-                evidence={evidenceByDocument.get(hit.documentId)}
-                unconfirmed
-              />
-            ))}
-          </ol>
         </Section>
       ) : null}
 
