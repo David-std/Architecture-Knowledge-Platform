@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { signUpIsOpen } from "./organizations.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   clearSignInFailures,
@@ -176,6 +177,7 @@ export function registerWebAuthRoutes(
     oidc: config.oidc
       ? { enabled: true, displayName: config.oidc.displayName }
       : { enabled: false },
+    signUp: { enabled: signUpIsOpen() },
   }));
 
   app.post("/v1/auth/sign-in/password", async (request, reply) => {

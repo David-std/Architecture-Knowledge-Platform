@@ -11,6 +11,7 @@ import {
   parentOf,
   shorten,
   shortenPath,
+  symbolMark,
   type FileUse,
   type ImpactAnswer,
   type SymbolBrief,
@@ -87,7 +88,10 @@ export function ImpactView({
     : [];
 
   return (
-    <div className="code-impact" aria-busy={waiting}>
+    <div
+      className={changing.length ? "code-impact" : "code-impact is-start"}
+      aria-busy={waiting}
+    >
       <div className="code-changing">
         {changing.length ? (
           <ul aria-label={t("Qué cambia")}>
@@ -121,14 +125,17 @@ export function ImpactView({
         />
       </div>
       {!changing.length && common.length ? (
-        <section className="code-group code-common">
+        <section className="code-common">
           <h3>{t("Lo más usado")}</h3>
           <ul>
-            {common.map(({ id, name, file }) => (
+            {common.map(({ id, name, kind, file }) => (
               <li key={id}>
                 <button type="button" title={id} onClick={() => onChange([id])}>
-                  <span>{name}</span>
-                  <small>{shortenPath(file, 44)}</small>
+                  <span className={`code-mark is-${kind}`} aria-hidden="true">
+                    {symbolMark(kind)}
+                  </span>
+                  <strong>{name}</strong>
+                  <small>{shortenPath(file, 40)}</small>
                 </button>
               </li>
             ))}

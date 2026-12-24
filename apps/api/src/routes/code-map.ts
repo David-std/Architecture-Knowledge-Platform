@@ -52,6 +52,12 @@ const Upload = z
     vaultId: z.string().guid(),
     slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/u),
     map: z.string().min(1),
+    /** Where people open the repository; shown as a link, never fetched. */
+    repositoryUrl: z
+      .string()
+      .max(500)
+      .regex(/^https:\/\/[a-z0-9.-]+\/[\w.~/-]+$/u)
+      .optional(),
   })
   .strict();
 
@@ -287,6 +293,7 @@ export function registerCodeMapRoutes(
         files: map.files.length,
         symbols: map.symbols.length,
         principalId: actor.principalId ?? null,
+        repositoryUrl: input.data.repositoryUrl ?? null,
         graph: projectCodeGraphIdentity(vaultId, slug),
       });
       await audit(
@@ -319,7 +326,13 @@ export function registerCodeMapRoutes(
 
   app.get("/v1/projects/maps", read, async (request) => ({
     projects: (await reachable(actorOf(request)!)).map(
-      ({ id, slug, vaultId, map }) => ({ id, slug, vaultId, map }),
+      ({ id, slug, vaultId, repositoryUrl, map }) => ({
+        id,
+        slug,
+        vaultId,
+        repositoryUrl,
+        map,
+      }),
     ),
   }));
 

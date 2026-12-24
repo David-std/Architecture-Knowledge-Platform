@@ -341,8 +341,15 @@ export async function listVaultsWithLatestImport(
                v.local_path, v.content_roots, v.source_roots, v.schema_profile,
                v.eval_pack, v.retrieval_config, v.permissions, v.enabled,
                v.read_only, v.current_revision, v.last_imported_at,
-               r.status import_status, r.metrics
+               r.status import_status, r.metrics,
+               case when c.design is not null
+                      then jsonb_build_object('design',c.design)
+                    when c.vault_id is not null
+                      then jsonb_build_object('image',
+                             floor(extract(epoch from c.updated_at)*1000)::bigint::text)
+               end cover
           from vaults v
+          left join vault_covers c on c.vault_id=v.id
           left join lateral (
             select status, metrics from vault_import_runs
              where vault_id = v.id order by started_at desc limit 1
@@ -362,13 +369,16 @@ export async function listVaultDocuments(
 ): Promise<Row[]> {
   const result = await db.pool.query<Row>(
     `
-        select id,space_id,vault_id,path,title,type,lifecycle,trust_tier,
-               current_revision,token_estimate,updated_at
-          from knowledge_documents
-         where space_id=any($1::uuid[]) and vault_id=$2
-           and ($3='' or position(lower($3) in lower(path))>0
-                or position(lower($3) in lower(title))>0)
-         order by path
+        select d.id,d.space_id,d.vault_id,d.path,d.title,d.type,d.lifecycle,
+               d.trust_tier,d.current_revision,d.token_estimate,d.updated_at,
+               s.media_type
+          from knowledge_documents d
+          left join sources s on s.vault_id=d.vault_id
+                and s.id::text=d.frontmatter->>'source_id'
+         where d.space_id=any($1::uuid[]) and d.vault_id=$2
+           and ($3='' or position(lower($3) in lower(d.path))>0
+                or position(lower($3) in lower(d.title))>0)
+         order by d.path
          limit 5000
         `,
     [input.spaces, input.vaultId, input.filter],

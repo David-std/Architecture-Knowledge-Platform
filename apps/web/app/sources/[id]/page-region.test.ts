@@ -102,6 +102,7 @@ describe("SourceViewer", () => {
         mediaType: "application/pdf",
         title: "Contract",
         fragments,
+        parts: [],
         passages: [passage],
         initialHighlight: "clasificacion-decision",
       }),
@@ -120,11 +121,44 @@ describe("SourceViewer", () => {
         mediaType: "application/pdf",
         title: "Contract",
         fragments,
+        parts: [],
         initialHighlight: "p1",
       }),
     );
     expect(html).toContain("<iframe");
     expect(html).not.toContain("source-region-box");
     expect(html).not.toContain("Pasajes resaltados");
+  });
+
+  it("shows what was read of a file that browsers do not draw", () => {
+    const html = renderToStaticMarkup(
+      h(SourceViewer, {
+        sourceId: "00000000-0000-0000-0000-000000000001",
+        mediaType: "application/vnd.ms-powerpoint",
+        title: "Slides",
+        fragments,
+        parts: [
+          {
+            key: "slide-1",
+            kind: "slide",
+            name: "1",
+            blocks: [
+              { id: "a", kind: "paragraph", text: "Services\nWhat they are" },
+              {
+                id: "b",
+                kind: "table",
+                headers: ["Port"],
+                rows: [["8080"], ["<b>9090</b>"]],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(html).toContain("Diapositiva 1");
+    expect(html).toContain("<h3>Services</h3><p>What they are</p>");
+    expect(html).toContain("<td>8080</td>");
+    // What a file says is text, never markup of the console.
+    expect(html).toContain("&lt;b&gt;9090&lt;/b&gt;");
   });
 });

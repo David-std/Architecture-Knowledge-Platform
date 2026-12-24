@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { artwork, isLight } from "../../../lib/artwork";
-import { isRoomSeed, readingRoom } from "../../../lib/reading-room";
+import { designOf, isRoomSeed, readingRoom } from "../../../lib/reading-room";
 import { isScene, scene } from "../../../lib/scenes";
 
 const drawing = (svg: string) =>
@@ -16,6 +16,8 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const asked = query.get("luz");
   const light = isLight(asked) ? asked : undefined;
+  const design = designOf(query.get("diseno"));
+  if (design) return drawing(readingRoom(design.seed, light, design));
   const room = query.get("sala");
   if (isRoomSeed(room)) return drawing(readingRoom(Number(room), light));
 

@@ -1689,3 +1689,57 @@ button.drawer-open.drawer-open {
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
+
+/* Words that explain themselves: what is underlined can be asked about. */
+.help.is-words {
+  display: inline;
+  vertical-align: baseline;
+}
+.help-words {
+  display: inline;
+  vertical-align: baseline;
+  line-height: inherit;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.help-words:hover {
+  background: none;
+  color: var(--accent-hover);
+}
+
+/* Ways of seeing the same thing: the one in use is raised, the other waits
+   beside it, so that it can be seen there is a way back. */
+.view-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--fill);
+}
+.view-switch button {
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+}
+.view-switch button:hover {
+  color: var(--text);
+}
+.view-switch button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(35, 31, 27, 0.16);
+  color: var(--text);
+}

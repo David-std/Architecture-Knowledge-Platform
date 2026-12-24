@@ -97,6 +97,38 @@ paths:
         is always available; OIDC only when an issuer is configured.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+  /v1/auth/sign-up:
+    post:
+      tags: [Authentication]
+      operationId: signUp
+      x-akp-no-command: A person makes their account at the console.
+      security: []
+      x-akp-idempotency-exempt: true
+      description: >
+        Makes an account for someone without an invitation, with an
+        organization, a space and an empty base of their own. Only where the
+        operator sets AKP_SIGN_UP=open and no company sign-in is configured.
+        An e-mail already known here gets 409 ACCOUNT_EXISTS and is not
+        changed. Ten attempts per address and hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, displayName, password, team]
+              properties:
+                email: { type: string, format: email, maxLength: 320 }
+                displayName: { type: string, minLength: 1, maxLength: 200 }
+                password: { type: string, minLength: 12, maxLength: 1024 }
+                team: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: The e-mail or the password is not accepted }
   /v1/auth/sign-in/password:
     post:
       tags: [Authentication]
@@ -222,6 +254,87 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/account:
+    get:
+      tags: [Authentication]
+      operationId: getOwnAccount
+      x-akp-no-command: It shows where the person is signed in at the console.
+      security:
+        - cookieAuth: []
+      description: The person's account and their open Web sessions.
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    patch:
+      tags: [Authentication]
+      operationId: renameOwnAccount
+      x-akp-no-command: A person changes their account at the console.
+      security:
+        - cookieAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/account/password:
+    post:
+      tags: [Authentication]
+      operationId: changeOwnPassword
+      x-akp-no-command: A person changes their password at the console.
+      security:
+        - cookieAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      description: >
+        Needs the current password, under the same lock as sign-in, and ends
+        the other Web sessions of the person. An account that signs in with
+        the company gets 409 NO_LOCAL_PASSWORD.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, minLength: 1, maxLength: 1024 }
+                newPassword: { type: string, minLength: 12, maxLength: 1024 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: The new password is not accepted }
+        "429": { description: Too many wrong passwords }
+  /v1/account/sessions/close-others:
+    post:
+      tags: [Authentication]
+      operationId: closeOwnOtherSessions
+      x-akp-no-command: It ends sessions of the console.
+      security:
+        - cookieAuth: []
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 
   /v1/truth/facts:
     get:
@@ -2339,6 +2452,32 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [Organizations]
+      operationId: renameSpace
+      x-akp-command: space rename
+      x-akp-command-summary: "Change the name of a space you administer"
+      summary: Change the name of a space
+      x-akp-permission: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationNameInput" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/spaces/{spaceId}/bases:
     parameters:
       - {
@@ -2682,6 +2821,96 @@ paths:
         "400": { description: Invalid or unsafe setting }
         "403": { description: No admin permission }
         "404": { description: Space or role not found }
+  /v1/vaults/{vaultId}:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [Organizations]
+      operationId: changeBase
+      x-akp-command: base update
+      x-akp-command-summary: "Change the name of a base or who sees it"
+      summary: Change the name of a base or who sees it
+      x-akp-permission: admin
+      description: >
+        PRIVATE closes the base to the people added to it one by one; the
+        agents of whoever loses access are revoked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                visibility: { type: string, enum: [PRIVATE, TEAM, CENTRAL] }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/vaults/{vaultId}/cover:
+    parameters:
+      - {
+          name: vaultId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Organizations]
+      operationId: getBaseCover
+      x-akp-no-command: It is a picture for the console.
+      x-akp-permission: knowledge:read
+      description: The image somebody uploaded as the cover of a base.
+      responses:
+        "200":
+          description: The image
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Organizations]
+      operationId: changeBaseCover
+      x-akp-no-command: Covers are chosen by looking at them, at the console.
+      x-akp-permission: admin
+      description: >
+        A drawing of the console by its name, an image of up to 2 MB (PNG,
+        JPEG or WebP), or null for the one the base has of its own.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [design]
+                  properties:
+                    design: { type: [string, "null"], pattern: "^[a-z]{3,24}$" }
+                - type: object
+                  additionalProperties: false
+                  required: [image]
+                  properties:
+                    image: { type: string, format: byte }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: It is not an image that can be a cover }
   /v1/vaults/{vaultId}/screening:
     get:
       tags: [Knowledge]
@@ -3701,6 +3930,11 @@ paths:
                 spaceId: { type: string, format: uuid }
                 vaultId: { type: string, format: uuid }
                 slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,79}$" }
+                repositoryUrl:
+                  type: string
+                  maxLength: 500
+                  pattern: '^https://[a-z0-9.-]+/[\w.~/-]+$'
+                  description: "Where people open the repository; shown as a link, never fetched"
                 map:
                   type: string
                   description: "The map as gzipped JSON in base64; never the source"

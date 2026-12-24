@@ -4,6 +4,13 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- The cover of a base can be changed: twelve rooms to choose from or a picture of one's own (`PUT /v1/vaults/{id}/cover`). Pictures are drawn again before they are kept, without where they were taken.
+- "Mi cuenta": a person changes their name and password and sees and closes their sessions. A wrong current password counts towards the sign-in lock.
+- Administrators change the name of a space, and the name of a base and who sees it (`PATCH /v1/spaces/{id}`, `PATCH /v1/vaults/{id}`).
+- Relations opens on a drawing of the elements with most relations, which lights what each one touches; the API picks those first instead of the newest.
+- `akp project push` sends the address of the repository, and the map of the code shows its name and a link to it.
+- Someone without an invitation can make an account at "Crear una cuenta" and starts with an organization, a space and a base of their own, where the operator sets `AKP_SIGN_UP=open`. Off by default.
+- Word, PowerPoint, Excel and HTML files are shown beside their fragments as they were read, with their titles, tables, slides and sheets, instead of only offering the download.
 - Any task of a space can use a hosted service besides Anthropic: OpenAI, Google Gemini, Mistral, DeepSeek, Groq, xAI or OpenRouter, with a key pasted in "Administración → Modelos" and kept encrypted. A key is only sent to the official address of the service it was pasted for; other endpoints must still be allowed by the server.
   **Upgrade:** migration 136.
 - A team measures its own base: in "Administración → Evaluaciones" it writes questions with the document that should come out and asks them again after any change, through the same search people use. Also `akp eval questions`, `question-add` and `question-remove`. Fixed: an installed server could not run any evaluation.

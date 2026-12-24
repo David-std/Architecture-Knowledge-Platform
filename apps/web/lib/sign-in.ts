@@ -67,3 +67,25 @@ export function sessionCookies(upstream: Response, site: string): string[] {
       secure && !/;\s*Secure/iu.test(value) ? `${value}; Secure` : value,
     );
 }
+
+interface SignInMethods {
+  oidc: { enabled: boolean; displayName?: string };
+  /** Whether anyone may make an account on their own. */
+  signUp: { enabled: boolean };
+}
+
+/** The ways in that the API offers; the password one is always there. */
+export async function signInMethods(): Promise<SignInMethods> {
+  const none = { oidc: { enabled: false }, signUp: { enabled: false } };
+  try {
+    const response = await fetch(`${api}/v1/auth/methods`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (response.ok)
+      return { ...none, ...((await response.json()) as SignInMethods) };
+  } catch {
+    // The password form still renders; the API reports unavailability.
+  }
+  return none;
+}

@@ -2,6 +2,7 @@ import { localized, t } from "../../../lib/i18n";
 import { readAgain } from "./actions";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { RawData } from "../../components/raw-data";
+import { readingParts, type ReadBlock } from "../../../lib/reading";
 import Link from "next/link";
 import { akp, akpPage, akpOptional } from "../../../lib/api";
 import {
@@ -46,6 +47,7 @@ interface ArtifactItem {
 }
 
 interface DocumentArtifact {
+  blocks?: ReadBlock[];
   warnings?: string[];
   quality_metrics?: Record<string, string | number | boolean>;
   headings?: ArtifactItem[];
@@ -248,6 +250,7 @@ export default async function SourcePage({
         fragments={artifactFragments(
           result.artifacts[0]?.document_artifact ?? {},
         )}
+        parts={readingParts(result.artifacts[0]?.document_artifact ?? {})}
         passages={passages}
         initialHighlight={initialHighlight}
       />

@@ -389,7 +389,11 @@ export async function readOperatorWorkspaceRecords(
   };
 }
 
-/** The newest knowledge documents and active federated graph nodes. */
+/**
+ * Knowledge documents and active federated graph nodes, the ones with most
+ * relations first: a part of a graph is of use only when its elements are
+ * connected to each other.
+ */
 export async function readOperatorGraphNodes(
   db: Postgres,
   input: {
@@ -401,32 +405,61 @@ export async function readOperatorGraphNodes(
   const [knowledgeNodesResult, federatedNodesResult] = await Promise.all([
     db.pool.query<Row>(
       `
-          select id,space_id,vault_id,external_id,path,title,type,layer,lifecycle,
-                 trust_tier,refresh_status,current_revision,updated_at
-            from knowledge_documents
-           where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-             and lifecycle <> 'DELETED_TOMBSTONE'
-           order by updated_at desc,id
+          with degree as (
+            select id,count(*)::int relations from (
+              select from_document_id id from knowledge_relations
+               where space_id=any($1::uuid[])
+              union all
+              select to_document_id from knowledge_relations
+               where space_id=any($1::uuid[])
+            ) ends group by id
+          )
+          select d.id,d.space_id,d.vault_id,d.external_id,d.path,d.title,d.type,
+                 d.layer,d.lifecycle,d.trust_tier,d.refresh_status,
+                 d.current_revision,d.updated_at,
+                 coalesce(degree.relations,0) relations
+            from knowledge_documents d
+            left join degree on degree.id=d.id
+           where d.space_id=any($1::uuid[]) and d.vault_id=any($2::uuid[])
+             and d.lifecycle <> 'DELETED_TOMBSTONE'
+           order by relations desc,d.updated_at desc,d.id
            limit $3
           `,
       [input.spaces, input.vaultIds, input.limit],
     ),
     db.pool.query<Row>(
       `
+          with active as (
+            select id from federated_graph_projection_revisions
+             where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
+               and lifecycle='ACTIVE'
+          ), degree as (
+            select ends.id,count(*)::int relations
+              from active
+              join federated_graph_projection_edges pe
+                on pe.projection_revision_id=active.id
+              join federated_graph_edges e on e.id=pe.edge_id
+              join federated_graph_relationship_assertions a
+                on a.id=e.assertion_id and a.space_id=e.space_id
+             cross join lateral (values (a.from_node_id),(a.to_node_id)) ends(id)
+             group by ends.id
+          )
           select distinct
                  n.id,n.space_id,n.vault_id,n.graph_domain,n.scope_id,n.kind,
                  n.canonical_key,n.revision,n.authorization_path,n.payload,
                  p.lifecycle projection_lifecycle,p.freshness,
-                 p.updated_at projection_updated_at
+                 p.updated_at projection_updated_at,
+                 coalesce(degree.relations,0) relations
             from federated_graph_projection_revisions p
             join federated_graph_projection_nodes pn
               on pn.projection_revision_id=p.id
             join federated_graph_nodes n on n.id=pn.node_id
+            left join degree on degree.id=n.id
            where p.space_id=any($1::uuid[])
              and p.vault_id=any($2::uuid[])
              and n.vault_id=any($2::uuid[])
              and p.lifecycle='ACTIVE'
-           order by p.updated_at desc,n.id
+           order by relations desc,p.updated_at desc,n.id
            limit $3
           `,
       [input.spaces, input.vaultIds, input.limit],

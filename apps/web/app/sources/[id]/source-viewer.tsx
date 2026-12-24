@@ -5,7 +5,9 @@ import { joinBrokenLines } from "../../../lib/proposal-text";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ExtractedFragment } from "../../../lib/ingest";
 import type { HighlightPassage } from "../../../lib/source-geometry";
+import type { ReadPart } from "../../../lib/reading";
 import { HighlightList, PageRegion } from "./page-region";
+import { Reading } from "./reading";
 
 export type ViewerFragment = ExtractedFragment;
 
@@ -31,6 +33,7 @@ export function SourceViewer({
   mediaType,
   title,
   fragments,
+  parts,
   passages = [],
   initialHighlight,
 }: {
@@ -38,6 +41,8 @@ export function SourceViewer({
   mediaType: string;
   title: string;
   fragments: ViewerFragment[];
+  /** The document as it was read, for the formats browsers do not draw. */
+  parts: readonly ReadPart[];
   /** Cited passages and label evidence with geometry, listed for keyboard use. */
   passages?: HighlightPassage[];
   /** Key of a passage or fragment to highlight when the page opens. */
@@ -150,11 +155,13 @@ export function SourceViewer({
             {/* eslint-disable-next-line @next/next/no-img-element -- authenticated same-origin original, not a static asset */}
             <img src={original} alt={t`Original: ${title}`} />
           </>
+        ) : parts.length ? (
+          <Reading parts={parts} original={original} selected={selected} />
         ) : (
           <div className="viewer-download">
             <p>
               {t(
-                "Este formato no se muestra en el navegador. Los fragmentos son lo que se leyó de él.",
+                "El navegador no dibuja este formato y todavía no hay una lectura que enseñar.",
               )}
             </p>
             <a className="button" href={original}>

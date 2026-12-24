@@ -648,8 +648,8 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       });
       expect(rejected.statusCode).toBe(400);
     }
-    // A hosted chat-completions endpoint serves only the Evidence Reader,
-    // and only at an endpoint the deployment allows.
+    // A key named by a variable goes only to an endpoint the deployment
+    // allows, whatever the task.
     const openAiCompatible = {
       providerKind: "OPENAI_COMPATIBLE",
       model: "hosted-reader-1",
@@ -657,7 +657,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       credentialEnv: "AKP_READER_TEST_API_KEY",
     };
     for (const [role, code] of [
-      ["ANSWER_WRITER", "MODEL_ROLE_PROVIDER_NOT_SUPPORTED"],
+      ["ANSWER_WRITER", "ENDPOINT_NOT_ALLOWED"],
       ["EVIDENCE_READER", "ENDPOINT_NOT_ALLOWED"],
     ] as const) {
       const refused = await app.inject({

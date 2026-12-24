@@ -9,10 +9,13 @@ import { useId, useRef, useState, type ReactNode } from "react";
  */
 export function Help({
   about,
+  words,
   children,
 }: {
   /** What it explains, read aloud with the button. */
   about: string;
+  /** Words of the page that explain themselves, instead of the mark. */
+  words?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -54,19 +57,26 @@ export function Help({
   };
 
   return (
-    <span className="help" onPointerEnter={show} onPointerLeave={hideSoon}>
+    <span
+      className={words ? "help is-words" : "help"}
+      // Words are read with the pointer over them: they answer when pressed.
+      onPointerEnter={words ? undefined : show}
+      onPointerLeave={words ? undefined : hideSoon}
+    >
       <button
         ref={buttonRef}
         type="button"
-        className="help-mark"
-        aria-label={t`Ayuda: ${about}`}
+        className={words ? "help-words" : "help-mark"}
+        aria-label={words ? undefined : t`Ayuda: ${about}`}
         aria-describedby={open ? id : undefined}
-        onFocus={show}
+        aria-expanded={words ? open : undefined}
+        onFocus={words ? undefined : show}
         onBlur={hide}
         onClick={(event) => {
           // Inside a label, the click must not reach the field.
           event.preventDefault();
-          show();
+          if (words && open) hide();
+          else show();
         }}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || !open) return;
@@ -74,7 +84,7 @@ export function Help({
           hide();
         }}
       >
-        ?
+        {words ?? "?"}
       </button>
       <span
         ref={bubbleRef}

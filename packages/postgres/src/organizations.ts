@@ -190,6 +190,96 @@ export async function renameOrganization(
   ]);
 }
 
+/** Changes the name of a space; false when it is not there. */
+export async function renameSpace(
+  db: Postgres,
+  input: { spaceId: string; name: string },
+): Promise<boolean> {
+  const changed = await db.pool.query("update spaces set name=$2 where id=$1", [
+    input.spaceId,
+    input.name,
+  ]);
+  return Boolean(changed.rowCount);
+}
+
+/** The space of a base, to know who administers it; null when missing. */
+export async function readBaseSpace(
+  db: Postgres,
+  vaultId: string,
+): Promise<string | null> {
+  const found = await db.pool.query<{ space_id: string }>(
+    "select space_id from vaults where id=$1",
+    [vaultId],
+  );
+  return found.rows[0]?.space_id ?? null;
+}
+
+/**
+ * Changes the name of a base and who sees it. Closed to the people added one
+ * by one, whoever closes it keeps their access, and the agents of those who
+ * lose theirs stop.
+ */
+export async function changeBase(
+  db: Postgres,
+  input: {
+    vaultId: string;
+    name?: string | undefined;
+    visibility?: "PRIVATE" | "TEAM" | "CENTRAL" | undefined;
+    changedBy: string;
+  },
+): Promise<{
+  id: string;
+  name: string;
+  visibility: string;
+  revokedAgents: number;
+}> {
+  return transaction(db, async (client) => {
+    const changed = await client.query<{
+      id: string;
+      space_id: string;
+      name: string;
+      visibility: string;
+    }>(
+      `update vaults set name=coalesce($2,name),visibility=coalesce($3,visibility)
+        where id=$1 returning id,space_id,name,visibility`,
+      [input.vaultId, input.name ?? null, input.visibility ?? null],
+    );
+    const base = changed.rows[0];
+    if (!base) throw new OrganizationError("VAULT_NOT_FOUND", 404);
+    let revokedAgents = 0;
+    if (input.visibility === "PRIVATE") {
+      await client.query(
+        `insert into vault_memberships(user_id,vault_id,role,path_prefix,permissions,enabled)
+         select $1,$2,'ADMIN',null,$3::jsonb,true
+          where not exists(select 1 from vault_memberships
+                            where user_id=$1 and vault_id=$2)`,
+        [
+          input.changedBy,
+          input.vaultId,
+          JSON.stringify(permissionsForVaultRole("ADMIN")),
+        ],
+      );
+      const members = await client.query<{ user_id: string }>(
+        "select distinct user_id from memberships where space_id=$1",
+        [base.space_id],
+      );
+      for (const { user_id: userId } of members.rows)
+        revokedAgents += (
+          await revokeAgentProcessesBeyondOwnerAccess(client, {
+            userId,
+            vaultId: input.vaultId,
+          })
+        ).length;
+    }
+    return {
+      id: base.id,
+      name: base.name,
+      visibility: base.visibility,
+      revokedAgents,
+    };
+  });
+}
+
 /** Creates a space whose creator administers it. */
 export async function createSpace(
   db: Postgres,
@@ -755,6 +845,36 @@ async function join(
     spaceId: invitation.space_id,
     invitationId: invitation.id,
   };
+}
+
+/**
+ * Creates the account of someone who comes on their own. An e-mail that is
+ * already known here is never touched, not even one that has no password yet:
+ * that person comes in by their invitation.
+ */
+export async function createOwnAccount(
+  db: Postgres,
+  input: { email: string; displayName: string; passwordHash: string },
+): Promise<{ id: string; email: string }> {
+  const email = normalizeAccountEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email))
+    throw new OrganizationError("INVITATION_EMAIL_INVALID", 422);
+  return transaction(db, async (client) => {
+    await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [
+      `account:${email}`,
+    ]);
+    const known = await client.query(
+      "select 1 from users where lower(email)=$1",
+      [email],
+    );
+    if (known.rowCount) throw new OrganizationError("ACCOUNT_EXISTS", 409);
+    const created = await client.query<{ id: string }>(
+      `insert into users(email,display_name,password_hash,password_updated_at)
+       values($1,$2,$3,now()) returning id`,
+      [email, input.displayName, input.passwordHash],
+    );
+    return { id: created.rows[0]!.id, email };
+  });
 }
 
 /** Accepts an invitation by creating the account it is for. */

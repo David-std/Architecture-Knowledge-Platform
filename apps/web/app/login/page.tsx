@@ -5,29 +5,12 @@ import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
 import { Language } from "../components/language";
 import { Notice } from "../components/ui";
+import { signInMethods } from "../../lib/sign-in";
 import { SignInArt } from "./sign-in-art";
 
 type LoginPageProps = {
   searchParams: Promise<{ error?: string }>;
 };
-
-type SignInMethods = {
-  oidc: { enabled: boolean; displayName?: string };
-};
-
-/** Sign-in methods the API offers; OIDC appears only when configured. */
-async function signInMethods(): Promise<SignInMethods> {
-  try {
-    const response = await fetch(
-      `${process.env.AKP_API_URL ?? "http://127.0.0.1:8080"}/v1/auth/methods`,
-      { cache: "no-store", signal: AbortSignal.timeout(3000) },
-    );
-    if (response.ok) return (await response.json()) as SignInMethods;
-  } catch {
-    // The password form still renders; the API reports unavailability.
-  }
-  return { oidc: { enabled: false } };
-}
 
 const LOGIN_ERRORS: Record<string, { title: string; detail: string }> =
   localized(() => ({
@@ -128,18 +111,23 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </form>
           ) : null}
 
+          {methods.signUp.enabled ? (
+            <p className="sign-in-other">
+              {t("¿Es tu primera vez?")}{" "}
+              <a href="/crear-cuenta">{t("Crear una cuenta")}</a>
+            </p>
+          ) : null}
+
           <ul className="sign-in-help">
             <li>
               <Icon name="people" />
-              {t(
-                "¿Sin cuenta? Entra con el enlace de invitación de tu equipo y elige tu contraseña",
-              )}
+              {t("Ingresa con un enlace de invitación")}
             </li>
             <li>
               <Icon name="key" />
               <details>
                 <summary>
-                  {t("¿La has olvidado? Quien lleva el servidor te pone otra")}
+                  {t("¿Olvidaste la contraseña? Pide otra al administrador")}
                 </summary>
                 <CopyValue
                   label={t("la orden")}
@@ -150,10 +138,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             <li>
               <Icon name="agent" />
               {t("Los programas entran con un token de API, no aquí")}
-            </li>
-            <li>
-              <Icon name="audit" />
-              {t("Cada cambio queda en la auditoría")}
             </li>
           </ul>
         </div>

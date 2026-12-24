@@ -19,6 +19,7 @@ import {
   languageShares,
   lastPart,
   moduleTitle,
+  projectTitle,
   readWhere,
   shorten,
   technologiesOf,
@@ -133,7 +134,13 @@ export function CodeScreen({
   };
   const impact = (id: string) =>
     go({ view: "impacto", changing: [id], seen: null });
+
+  const mapped = projects.find((one) => nameOf(one) === project);
+  const name = mapped
+    ? projectTitle(mapped)
+    : (whole?.here.repository ?? project);
   const around: Around = {
+    name,
     project,
     modules,
     root: whole,
@@ -150,7 +157,6 @@ export function CodeScreen({
   }, [phone, seen]);
 
   const crumbs = crumbsOf(at, modules);
-  const name = whole?.here.repository ?? project;
   const startOfImpact =
     seen && !isDatabaseId(seen) && !modules.includes(seen)
       ? [seen]
@@ -267,7 +273,7 @@ export function CodeScreen({
             >
               {projects.map((one) => (
                 <option key={one.id} value={nameOf(one)}>
-                  {one.slug}
+                  {projectTitle(one)}
                 </option>
               ))}
             </select>
@@ -281,6 +287,22 @@ export function CodeScreen({
       </header>
       {whole ? <Strip answer={whole} /> : null}
       <div className="code-bar">
+        {mapped?.repositoryUrl ? (
+          <a
+            className="code-home"
+            href={mapped.repositoryUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={t`Abrir ${name} en ${new URL(mapped.repositoryUrl).hostname}`}
+            data-tip={new URL(mapped.repositoryUrl).hostname}
+          >
+            {mapped.repositoryUrl.startsWith("https://github.com/") ? (
+              <GitHubMark />
+            ) : (
+              <Icon name="open" />
+            )}
+          </a>
+        ) : null}
         <nav aria-label={t("Dónde estás")} className="code-crumbs">
           <ol>
             <li>
@@ -305,15 +327,24 @@ export function CodeScreen({
           </ol>
         </nav>
         {view === "impacto" || phone ? null : (
-          <button
-            type="button"
-            className="code-listed"
-            aria-pressed={listed}
-            onClick={() => setListed((shown) => !shown)}
-          >
-            <Icon name="list" />
-            {t("Lista")}
-          </button>
+          <div className="view-switch" role="group" aria-label={t("Cómo verlo")}>
+            <button
+              type="button"
+              aria-pressed={!listed}
+              onClick={() => setListed(false)}
+            >
+              <Icon name="relations" />
+              {t("Dibujo")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={listed}
+              onClick={() => setListed(true)}
+            >
+              <Icon name="list" />
+              {t("Lista")}
+            </button>
+          </div>
         )}
         <nav aria-label={t("Vistas")} className="views">
           {(
@@ -363,6 +394,15 @@ export function CodeScreen({
     </main>
   );
 }
+
+const GitHubMark = () => (
+  <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27s-1.36.09-2 .27c-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
+    />
+  </svg>
+);
 
 const SHADES = 4;
 

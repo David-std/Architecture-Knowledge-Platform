@@ -16,6 +16,7 @@ async function change(
   method: "POST" | "PUT" | "PATCH" | "DELETE",
   done: string,
   body?: object,
+  back = "/admin/spaces?",
 ): Promise<never> {
   let code = done;
   try {
@@ -27,7 +28,7 @@ async function change(
     code = errorCode(error);
   }
   revalidatePath("/", "layout");
-  redirect(`/admin/spaces?result=${encodeURIComponent(code)}`);
+  redirect(`${back}result=${encodeURIComponent(code)}`);
 }
 
 export async function createOrganization(form: FormData): Promise<void> {
@@ -52,6 +53,39 @@ export async function createSpace(form: FormData): Promise<void> {
     "SPACE_CREATED",
     { name: field(form, "name"), visibility: field(form, "visibility") },
   );
+}
+
+export async function renameSpace(form: FormData): Promise<void> {
+  await change(`/v1/spaces/${id(form, "spaceId")}`, "PATCH", "SPACE_RENAMED", {
+    name: field(form, "name"),
+  });
+}
+
+export async function changeBase(form: FormData): Promise<void> {
+  const vaultId = id(form, "vaultId");
+  await change(
+    `/v1/vaults/${vaultId}`,
+    "PATCH",
+    "BASE_CHANGED",
+    { name: field(form, "name"), visibility: field(form, "visibility") },
+    field(form, "from") === "base" ? `/knowledge-bases/${vaultId}?` : undefined,
+  );
+}
+
+/** Returns why not, or nothing: it is chosen without leaving the drawer. */
+export async function changeCover(
+  vaultId: string,
+  design: string | null,
+): Promise<string | null> {
+  try {
+    await akp(`/v1/vaults/${encodeURIComponent(vaultId)}/cover`, {
+      method: "PUT",
+      body: JSON.stringify({ design }),
+    });
+    return null;
+  } catch (error) {
+    return errorCode(error);
+  }
 }
 
 export async function createBase(form: FormData): Promise<void> {

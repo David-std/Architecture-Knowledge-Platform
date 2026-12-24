@@ -237,19 +237,6 @@
   color: var(--text);
   font-weight: 550;
 }
-.code-listed {
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--type-small);
-}
-.code-listed[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--text);
-}
-
 .code-work {
   display: grid;
   flex: 1;
@@ -836,9 +823,82 @@
 .code-group {
   margin-bottom: 14px;
 }
+/* Before anything is chosen: the search in the middle, and what most of the
+   code leans on as cards to start from. */
+.code-impact.is-start {
+  padding: clamp(28px, 6vh, 64px) clamp(24px, 3.2vw, 48px) 40px;
+}
+.code-impact.is-start > .code-changing {
+  justify-content: center;
+}
+.code-impact.is-start .code-search {
+  width: min(620px, 100%);
+}
 .code-common {
-  max-width: 380px;
-  margin-top: 24px;
+  margin-top: 36px;
+}
+.code-common h3 {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
+}
+.code-common ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-common button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.code-common button:hover {
+  border-color: var(--border-strong);
+}
+.code-common .code-mark {
+  grid-row: span 2;
+}
+.code-common strong,
+.code-common small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-common strong {
+  font-weight: 550;
+}
+.code-common small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.code-home {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -12px;
+  border-radius: 8px;
+  color: var(--text);
+}
+.code-home:hover {
+  background: var(--fill);
 }
 .code-group h3 {
   display: flex;

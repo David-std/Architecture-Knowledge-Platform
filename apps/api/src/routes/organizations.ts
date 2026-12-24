@@ -7,7 +7,9 @@ import {
   SPACE_MEMBER_ROLES,
   acceptInvitationSignedIn,
   acceptInvitationWithNewAccount,
+  changeBase,
   createInvitation,
+  createOwnAccount,
   createOrganization,
   createSpace,
   freeVaultKey,
@@ -18,6 +20,7 @@ import {
   organizationRole,
   passwordPolicyViolations,
   previewInvitation,
+  readBaseSpace,
   readInvitationSpace,
   readSpaceOrganization,
   refreshWebSessionScopes,
@@ -25,6 +28,7 @@ import {
   removeOrganizationMember,
   removeSpaceMember,
   renameOrganization,
+  renameSpace,
   revokeInvitation,
   setOrganizationRole,
   setSpaceMemberRole,
@@ -87,6 +91,16 @@ const NewAccount = Token.extend({
   password: z.string().min(1).max(1024),
 }).strict();
 
+const OwnAccount = z
+  .object({
+    email: z.string().trim().min(3).max(320),
+    displayName: Name,
+    password: z.string().min(1).max(1024),
+    /** Names their organization and its first base. */
+    team: Name,
+  })
+  .strict();
+
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
@@ -96,7 +110,18 @@ const sha256 = (value: string) =>
  * so, anyone with an account.
  */
 function anyoneMayCreateOrganizations(): boolean {
-  return process.env.AKP_ORGANIZATION_CREATION?.trim() === "anyone";
+  return (
+    process.env.AKP_ORGANIZATION_CREATION?.trim() === "anyone" || signUpIsOpen()
+  );
+}
+
+/**
+ * Whether anyone who reaches this node may make an account on their own. The
+ * operator turns it on. Never beside the sign-in of a company: e-mails are not
+ * checked here, and someone could take the one of a person who comes later.
+ */
+export function signUpIsOpen(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.AKP_SIGN_UP?.trim() === "open" && !env.AKP_OIDC_ISSUER?.trim();
 }
 
 export function registerOrganizationRoutes(
@@ -142,6 +167,40 @@ export function registerOrganizationRoutes(
     }
     return { actor, role };
   }
+
+  /** A base with no folder to import: its knowledge is written in AKP. */
+  const emptyBase = (base: {
+    name: string;
+    key: string;
+    spaceId: string;
+    visibility: z.infer<typeof Visibility>;
+    ownerUserId: string;
+  }) =>
+    registerVault(
+      db,
+      {
+        vaultKey: base.key,
+        name: base.name,
+        spaceId: base.spaceId,
+        gitRepository: null,
+        defaultBranch: "main",
+        localPath: `managed:${base.key}`,
+        contentRoots: ["."],
+        sourceRoots: [],
+        schemaProfile: {},
+        evalPack: {
+          name: "generic",
+          version: "1",
+          enabled: true,
+          criticalCases: [],
+        },
+        retrievalConfig: {},
+        permissions: {},
+        visibility: base.visibility,
+        enabled: true,
+      },
+      { ownerUserId: base.ownerUserId },
+    );
 
   /** The person administers the whole of a space, not only a folder of it. */
   async function spaceAdministrator(
@@ -369,6 +428,68 @@ export function registerOrganizationRoutes(
     },
   );
 
+  app.patch<{ Params: { spaceId: string } }>(
+    "/v1/spaces/:spaceId",
+    async (request, reply) => {
+      const { spaceId } = request.params;
+      const actor = await spaceAdministrator(request, reply, spaceId);
+      if (!actor) return;
+      const input = z.object({ name: Name }).strict().safeParse(request.body);
+      if (!input.success) return invalid(reply, input.error);
+      const { name } = input.data;
+      await renameSpace(db, { spaceId, name });
+      await audit(
+        db,
+        request,
+        "space.rename",
+        "space",
+        spaceId,
+        { name },
+        spaceId,
+      );
+      return { id: spaceId, name };
+    },
+  );
+
+  app.patch<{ Params: { vaultId: string } }>(
+    "/v1/vaults/:vaultId",
+    async (request, reply) => {
+      const { vaultId } = request.params;
+      const spaceId = Uuid.safeParse(vaultId).success
+        ? await readBaseSpace(db, vaultId)
+        : null;
+      const actor = await person(request, reply);
+      if (!actor) return;
+      if (!spaceId || !hasUnrestrictedPathAccess(actor, spaceId, "admin"))
+        return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      const input = z
+        .object({ name: Name.optional(), visibility: Visibility.optional() })
+        .strict()
+        .refine((change) => change.name || change.visibility)
+        .safeParse(request.body);
+      if (!input.success) return invalid(reply, input.error);
+      try {
+        const base = await changeBase(db, {
+          vaultId,
+          ...input.data,
+          changedBy: actor.id,
+        });
+        await audit(
+          db,
+          request,
+          "vault.update",
+          "vault",
+          vaultId,
+          { vaultId, ...input.data, revokedAgents: base.revokedAgents },
+          spaceId,
+        );
+        return { base };
+      } catch (error) {
+        return refused(reply, error);
+      }
+    },
+  );
+
   app.post<{ Params: { spaceId: string } }>(
     "/v1/spaces/:spaceId/bases",
     async (request, reply) => {
@@ -384,32 +505,12 @@ export function registerOrganizationRoutes(
         // change the one that has it.
         if ((await freeVaultKey(db, vaultKey)) !== vaultKey)
           return await reply.code(409).send({ code: "VAULT_KEY_CONFLICT" });
-        const vault = await registerVault(
-          db,
-          {
-            vaultKey,
-            name: input.data.name,
-            spaceId,
-            gitRepository: null,
-            defaultBranch: "main",
-            // It has no folder to import: its knowledge is written in AKP.
-            localPath: `managed:${vaultKey}`,
-            contentRoots: ["."],
-            sourceRoots: [],
-            schemaProfile: {},
-            evalPack: {
-              name: "generic",
-              version: "1",
-              enabled: true,
-              criticalCases: [],
-            },
-            retrievalConfig: {},
-            permissions: {},
-            visibility: input.data.visibility,
-            enabled: true,
-          },
-          { ownerUserId: actor.id },
-        );
+        const vault = await emptyBase({
+          ...input.data,
+          key: vaultKey,
+          spaceId,
+          ownerUserId: actor.id,
+        });
         await audit(
           db,
           request,
@@ -630,6 +731,72 @@ export function registerOrganizationRoutes(
         email: accepted.email,
         organizationId: accepted.organizationId,
         spaceId: accepted.spaceId,
+      });
+    } catch (error) {
+      return refused(reply, error);
+    }
+  });
+
+  // Asked for once the plugin that counts is there.
+  let signUps: ReturnType<FastifyInstance["createRateLimit"]> | undefined;
+  // Someone who comes on their own: their account and a place to start, with
+  // nobody else in it. Few per address, since each one hashes a password.
+  app.post("/v1/auth/sign-up", async (request, reply) => {
+    if (!signUpIsOpen())
+      return reply.code(403).send({ code: "SIGN_UP_CLOSED" });
+    signUps ??= app.createRateLimit({ max: 10, timeWindow: "1 hour" });
+    const attempts = await signUps(request);
+    if (!attempts.isAllowed && attempts.isExceeded)
+      return reply
+        .code(429)
+        .header("retry-after", attempts.ttlInSeconds)
+        .send({ code: "TOO_MANY_ACCOUNTS" });
+    const input = OwnAccount.safeParse(request.body);
+    if (!input.success) return invalid(reply, input.error);
+    const { email, displayName, password, team } = input.data;
+    const violations = passwordPolicyViolations(password, { email });
+    if (violations.length)
+      return reply
+        .code(422)
+        .send({ code: "PASSWORD_NOT_ACCEPTED", violations });
+    try {
+      const account = await createOwnAccount(db, {
+        email,
+        displayName,
+        passwordHash: await hashPassword(password),
+      });
+      const organization = await createOrganization(db, {
+        name: team,
+        ownerUserId: account.id,
+      });
+      const space = await createSpace(db, {
+        organizationId: organization.id,
+        name: "General",
+        visibility: "TEAM",
+        ownerUserId: account.id,
+      });
+      const base = await emptyBase({
+        name: team,
+        key: await freeVaultKey(db, team),
+        spaceId: space.id,
+        visibility: "TEAM",
+        ownerUserId: account.id,
+      });
+      await auditInOrganization(
+        db,
+        request,
+        organization.id,
+        "account.create",
+        "user",
+        account.id,
+        { spaceId: space.id, vaultId: base.id },
+        account.id,
+      );
+      return await reply.code(201).send({
+        email: account.email,
+        organizationId: organization.id,
+        spaceId: space.id,
+        vaultId: base.id,
       });
     } catch (error) {
       return refused(reply, error);

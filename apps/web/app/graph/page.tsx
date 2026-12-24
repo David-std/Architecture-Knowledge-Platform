@@ -3,9 +3,9 @@ import { Icon } from "../components/icons";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
-import { Scene } from "../components/artwork-cover";
+import { ArtworkCover, Scene } from "../components/artwork-cover";
 import { RelationPreview } from "./relation-preview";
-import { akp, akpVaults } from "../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
 import { domainLabel } from "../../lib/knowledge-words";
 import { dateTimeLabel } from "../../lib/labels";
 import { selectVault, type VaultOption } from "../../lib/vault-scope";
@@ -52,6 +52,53 @@ export default async function GraphPage({
         ),
     ) ?? [];
   const vaults = registry.vaults ?? [];
+  // Nothing chosen: each base with what there is to see in it.
+  const figures = selected
+    ? []
+    : await Promise.all(
+        vaults.map(async (vault) => {
+          const id = encodeURIComponent(vault.id);
+          const [list, relations] = await Promise.all([
+            akpOptional<{ total: number }>(
+              `/v1/vaults/${id}/documents?limit=1`,
+            ),
+            akpOptional<OperatorGraph>(
+              `/v1/operator/graph?vaultId=${id}&limit=1000`,
+            ),
+          ]);
+          return {
+            vault,
+            documents: list?.total,
+            relations: relations?.edges.length,
+          };
+        }),
+      );
+
+  const summary =
+    graph && selected ? (
+      <div className="graph-summary">
+        <p className="graph-scope" role="status">
+          {scopeSentence(graph, selected.name)}
+        </p>
+        {staleNodes.length ? (
+          <Notice
+            tone="attention"
+            title={
+              staleNodes.length === 1
+                ? t("Un elemento puede estar anticuado")
+                : t`${staleNodes.length} elementos pueden estar anticuados`
+            }
+            role="status"
+          >
+            <p>
+              {t(
+                "Tienen cambios pendientes de revisar o de incorporar. En la lista aparecen señalados.",
+              )}
+            </p>
+          </Notice>
+        ) : null}
+      </div>
+    ) : null;
 
   return (
     <main>
@@ -66,6 +113,7 @@ export default async function GraphPage({
           <span className="field-name">{t("Base")}</span>
           <select
             id="graph-base"
+            key={selected?.id ?? "none"}
             name="vaultId"
             defaultValue={selected?.id ?? ""}
             required
@@ -112,103 +160,95 @@ export default async function GraphPage({
             </p>
           </Notice>
         ) : (
-          <nav className="topics is-wide" aria-label={t("Bases")}>
-            <ul>
-              {vaults.map((vault) => (
-                <li key={vault.id}>
-                  <Link href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}>
-                    <strong>{vault.name}</strong>
+          <ul className="base-cards is-choice">
+            {figures.map(({ vault, documents, relations }) => (
+              <li key={vault.id}>
+                <ArtworkCover
+                  base={vault.id}
+                  cover={vault.cover}
+                  className="base-hero-cover"
+                />
+                <div>
+                  <h2>{vault.name}</h2>
+                  <dl className="figures">
+                    <div>
+                      <dt>{t("Documentos")}</dt>
+                      <dd>{documents ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("Relaciones")}</dt>
+                      <dd>{relations ?? "—"}</dd>
+                    </div>
+                  </dl>
+                  <Link
+                    className="button"
+                    href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}
+                    aria-label={t`Ver las relaciones de ${vault.name}`}
+                  >
+                    {t("Ver relaciones")}
                   </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+                </div>
+              </li>
+            ))}
+          </ul>
         )
       ) : null}
 
       {graph && selected ? (
         <>
-          <p className="graph-scope" role="status">
-            {scopeSentence(graph, selected.name)}
-          </p>
-          {graph.truncated ? (
-            <Notice
-              tone="attention"
-              title={t("No está completo")}
-              role="status"
-            >
-              <p>
-                {t(
-                  "Se alcanzó el límite de 1000 elementos. Que aquí no aparezca una relación no significa que no exista.",
-                )}
-              </p>
-            </Notice>
-          ) : null}
-          {staleNodes.length ? (
-            <Notice
-              tone="attention"
-              title={
-                staleNodes.length === 1
-                  ? t("Un elemento puede estar anticuado")
-                  : t`${staleNodes.length} elementos pueden estar anticuados`
-              }
-              role="status"
-            >
-              <p>
-                {t(
-                  "Tienen cambios pendientes de revisar o de incorporar. En la lista aparecen señalados.",
-                )}
-              </p>
-            </Notice>
-          ) : null}
           {graph.nodes.length &&
           (graph.edges.length ||
             graph.asOf ||
             graph.nodes.some((node) => node.nodeSource !== "KNOWLEDGE")) ? (
-            <GraphExplorer graph={graph} />
+            <GraphExplorer key={`${selected.id} ${asOf}`} graph={graph}>
+              {summary}
+            </GraphExplorer>
           ) : graph.nodes.length ? (
-            <div className="relations-start">
-              <RelationPreview
-                titles={graph.nodes.map(
-                  (node) => node.title ?? node.path ?? "",
-                )}
-              />
-              <section className="start" aria-labelledby="graph-start">
-                <Scene name="bridges" />
-                <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
-                <ul>
-                  <li>
-                    <Icon name="draft" />
-                    <div>
-                      <strong>{t("Un documento enlaza con otro")}</strong>
-                      <Link href="/author">
-                        {t("Escribir uno que cite a otro")}
-                      </Link>
-                    </div>
-                  </li>
-                  <li>
-                    <Icon name="model" />
-                    <div>
-                      <strong>{t("Un modelo las lee en los textos")}</strong>
-                      <Link href="/admin/models">
-                        {t("Elegir el extractor")}
-                      </Link>
-                    </div>
-                  </li>
-                  <li>
-                    <Icon name="connector" />
-                    <div>
-                      <strong>
-                        {t("Llegan de tu código y tus herramientas")}
-                      </strong>
-                      <Link href="/admin/connectors">
-                        {t("Ver los conectores")}
-                      </Link>
-                    </div>
-                  </li>
-                </ul>
-              </section>
-            </div>
+            <>
+              {summary}
+              <div className="relations-start">
+                <RelationPreview
+                  titles={graph.nodes.map(
+                    (node) => node.title ?? node.path ?? "",
+                  )}
+                />
+                <section className="start" aria-labelledby="graph-start">
+                  <Scene name="bridges" />
+                  <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
+                  <ul>
+                    <li>
+                      <Icon name="draft" />
+                      <div>
+                        <strong>{t("Un documento enlaza con otro")}</strong>
+                        <Link href="/author">
+                          {t("Escribir uno que cite a otro")}
+                        </Link>
+                      </div>
+                    </li>
+                    <li>
+                      <Icon name="model" />
+                      <div>
+                        <strong>{t("Un modelo las lee en los textos")}</strong>
+                        <Link href="/admin/models">
+                          {t("Elegir el extractor")}
+                        </Link>
+                      </div>
+                    </li>
+                    <li>
+                      <Icon name="connector" />
+                      <div>
+                        <strong>
+                          {t("Llegan de tu código y tus herramientas")}
+                        </strong>
+                        <Link href="/admin/connectors">
+                          {t("Ver los conectores")}
+                        </Link>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </>
           ) : (
             <Empty
               action={
@@ -292,5 +332,7 @@ function scopeSentence(graph: OperatorGraph, base: string): string {
   const when = graph.asOf
     ? t` Las relaciones entre código y sistemas son las que valían el ${dateTimeLabel(graph.asOf)}. Las relaciones entre documentos y los datos de cada elemento son los de ahora.`
     : t(" Es lo que hay ahora mismo.");
-  return t`${base} tiene ${listed}.${alone}${when}`;
+  return graph.truncated
+    ? t`De ${base} se ven los ${graph.nodes.length} elementos con más relaciones: ${listed}. Puede haber otras que aquí no aparecen.${when}`
+    : t`${base} tiene ${listed}.${alone}${when}`;
 }

@@ -43,6 +43,19 @@ function projectName(root: string): string {
   return slug(remote?.split(/[/:]/u).at(-1) ?? path.basename(root));
 }
 
+/**
+ * Where people open the repository: its remote as a web address, whatever way
+ * Git reaches it, and without a user or token someone may have left in it.
+ */
+export function repositoryAddress(remote: string | null): string | null {
+  const parts =
+    /^(?:https?:\/\/|ssh:\/\/|git:\/\/)?(?:[^@/]*@)?([a-z0-9.-]+\.[a-z]{2,})(?::\d+(?=\/))?[:/](.+?)(?:\.git)?\/*$/iu.exec(
+      remote ?? "",
+    );
+  if (!parts || !/^[\w.~/-]+$/u.test(parts[2]!)) return null;
+  return `https://${parts[1]!.toLowerCase()}/${parts[2]!.replace(/^\/+/u, "")}`;
+}
+
 async function push(context: Context): Promise<unknown> {
   const folder = path.resolve(String(context.args[0] ?? "."));
   const root = git(folder, "rev-parse", "--show-toplevel");
@@ -88,6 +101,9 @@ async function push(context: Context): Promise<unknown> {
   context.say(
     `${map.files.length} files and ${map.symbols.length} symbols; sending ${(content.length / 1e6).toFixed(1)} MB, without the source`,
   );
+  const repositoryUrl = repositoryAddress(
+    git(root, "remote", "get-url", "origin"),
+  );
   const base = await context.client.base(context.global.base);
   return change(
     context,
@@ -97,6 +113,7 @@ async function push(context: Context): Promise<unknown> {
       spaceId: base.spaceId,
       vaultId: base.id,
       slug: name,
+      ...(repositoryUrl ? { repositoryUrl } : {}),
       map: context.global.dryRun ? "(the map)" : content.toString("base64"),
     },
     { baseId: base.id },

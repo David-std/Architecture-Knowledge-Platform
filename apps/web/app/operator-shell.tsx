@@ -44,7 +44,7 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
     return () => document.body.classList.remove("menu-open");
   }, [menuOpen]);
 
-  if (pathname === "/login" || pathname === "/invitacion")
+  if (["/login", "/crear-cuenta", "/invitacion"].includes(pathname))
     return (
       <div className="shell-auth">
         <div id="main-content" tabIndex={-1}>

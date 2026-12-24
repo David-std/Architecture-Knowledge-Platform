@@ -160,8 +160,13 @@ export interface ImpactAnswer extends Answer {
 export interface MappedProject {
   id: string;
   slug: string;
+  repositoryUrl?: string | null;
   map: { commit: string; dirty: boolean; madeAt: string } | null;
 }
+
+/** "Architecture-Knowledge-Platform", as it is called where it is kept. */
+export const projectTitle = ({ slug, repositoryUrl }: MappedProject): string =>
+  repositoryUrl?.split("/").filter(Boolean).at(-1) ?? slug;
 
 /** What the screen may ask, and the only values each question takes. */
 export const QUESTIONS = {

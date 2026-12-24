@@ -34,6 +34,8 @@ import { useAnswer } from "./use-answer";
 export interface Around {
   project: string;
   modules: readonly string[];
+  /** What the repository is called where it is kept. */
+  name: string;
   /** The whole repository, always at hand. */
   root: PlaceAnswer | null;
   /** The level on screen. */
@@ -327,7 +329,7 @@ function PlaceDetails({ id, around }: { id: string; around: Around }) {
   if (!id)
     return (
       <>
-        <Head kind={t("Repositorio")} title={here.repository ?? data.project} />
+        <Head kind={t("Repositorio")} title={around.name} />
         <Purpose agreed={here.purpose} />
         <dl className="facts">
           <Fact name={t("Contiene")}>

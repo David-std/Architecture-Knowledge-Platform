@@ -4,7 +4,7 @@ export const REVIEW_GROUPS = localized(
   () =>
     [
       { id: "pendientes", label: t("Pendientes") },
-      { id: "devueltas", label: t("Con cambios pedidos") },
+      { id: "devueltas", label: t("Cambios solicitados") },
       { id: "procesadas", label: t("Procesadas") },
     ] as const,
 );

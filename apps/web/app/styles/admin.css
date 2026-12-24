@@ -1370,3 +1370,45 @@ pre.is-wrapped {
 .lifetime-form button {
   margin: 0;
 }
+
+/* One's own account: who one is at the left, what can be changed beside it. */
+.account-page {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 640px);
+  gap: var(--space-6);
+  align-items: start;
+  margin-top: var(--space-5);
+}
+.account-page > div > :first-child {
+  margin-top: 0;
+}
+.account-card {
+  padding: 28px 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.account-card h2 {
+  margin: 16px 0 2px;
+  overflow-wrap: anywhere;
+}
+.account-card > p {
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
+}
+.account-face {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 1.9rem;
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .account-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

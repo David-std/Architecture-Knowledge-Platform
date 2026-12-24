@@ -28,8 +28,15 @@ import {
   type IndexRevision,
 } from "../../../lib/knowledge-base";
 import { isSuccessCode, resultMessage } from "../../../lib/settings";
-import { Scene } from "../../components/artwork-cover";
+import type { BaseCover } from "../../../lib/reading-room";
+import { FileMark } from "../../components/file-mark";
+import { ArtworkCover, Scene } from "../../components/artwork-cover";
+import { BaseForm } from "../../components/base-form";
 import { Icon } from "../../components/icons";
+import {
+  organizationResult,
+  type Organization,
+} from "../../../lib/organizations";
 import { overrideScreening } from "./actions";
 import { SearchLog, type SearchWork } from "./search-log";
 import { RagSettings } from "./rag-settings";
@@ -40,6 +47,8 @@ interface Vault {
   name: string;
   vault_key: string;
   read_only: boolean;
+  visibility: string;
+  cover?: BaseCover | null;
 }
 
 interface DocumentRow {
@@ -47,6 +56,7 @@ interface DocumentRow {
   path: string;
   title: string;
   type: string;
+  media_type?: string | null;
   trust_tier: string;
   lifecycle: string;
   updated_at: string;
@@ -93,9 +103,17 @@ export default async function KnowledgeBasePage({
   const { vaults } = await akpVaults<Vault>();
   const vault = vaults.find((item) => item.id === vaultId);
   if (!vault) notFound();
-  const indexes = await akpOptional<{ indexes: IndexRevision[] }>(
-    "/v1/indexes",
+  const [indexes, mine] = await Promise.all([
+    akpOptional<{ indexes: IndexRevision[] }>("/v1/indexes"),
+    akpOptional<{ organizations: Organization[] }>("/v1/organizations"),
+  ]);
+  const administered = mine?.organizations.some(({ spaces }) =>
+    spaces.some(
+      ({ id, roles }) => id === vault.space_id && roles.includes("ADMIN"),
+    ),
   );
+  // Settings and security say what came of their own changes.
+  const result = tab === "documents" ? organizationResult(query.result) : null;
   const state = indexState(
     indexes?.indexes.find((i) => i.vault_id === vault.id),
   );
@@ -110,6 +128,14 @@ export default async function KnowledgeBasePage({
 
   return (
     <main>
+      <div className="base-banner">
+        <ArtworkCover
+          base={vault.id}
+          cover={vault.cover}
+          className="base-banner-cover"
+        />
+        {administered ? <BaseForm base={vault} from="base" /> : null}
+      </div>
       <PageHeader
         title={vault.name}
         help={indexes ? state.detail : null}
@@ -133,6 +159,14 @@ export default async function KnowledgeBasePage({
           </>
         }
       />
+      {result ? (
+        <Notice
+          tone={result.tone}
+          role={result.tone === "ok" ? "status" : "alert"}
+        >
+          <p>{result.text}</p>
+        </Notice>
+      ) : null}
       <nav className="views" aria-label={t("Vistas de la base")}>
         {views.map(([id, label, href]) => (
           <Link
@@ -238,13 +272,21 @@ async function Documents({
                 return (
                   <tr key={doc.id}>
                     <td data-label={t("Documento")}>
-                      <Link
-                        className="cell-title"
-                        href={`/knowledge/${encodeURIComponent(doc.id)}`}
-                      >
-                        {doc.title || doc.path}
-                      </Link>
-                      <code className="cell-support">{doc.path}</code>
+                      <span className="cell-file">
+                        <FileMark
+                          mediaType={doc.media_type ?? "text/markdown"}
+                          size={34}
+                        />
+                        <span>
+                          <Link
+                            className="cell-title"
+                            href={`/knowledge/${encodeURIComponent(doc.id)}`}
+                          >
+                            {doc.title || doc.path}
+                          </Link>
+                          <code className="cell-support">{doc.path}</code>
+                        </span>
+                      </span>
                     </td>
                     <td data-label={t("Tipo")}>
                       {documentTypeLabel(doc.type)}

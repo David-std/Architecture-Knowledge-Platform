@@ -53,6 +53,7 @@ Start from `.env.example`, but replace every credential placeholder. Core runtim
 - `AKP_MANAGED_REPO`.
 - `AKP_API_TOKEN` and `AKP_API_TOKEN_SCOPES` (programmatic access only; the Web console holds no token).
 - Web sign-in: `AKP_WEB_SESSION_IDLE_MINUTES`, `AKP_WEB_SESSION_ABSOLUTE_MINUTES`, `AKP_COOKIE_SECURE`, `AKP_TRUST_PROXY` and the optional `AKP_OIDC_*` settings (see [Web sign-in](#web-sign-in)).
+- `AKP_SIGN_UP=open` lets anyone who reaches the console make an account, with an organization, a space and an empty base of their own; nobody else's are visible to them. Without it people come in by invitation. E-mails are not checked, so it is ignored when company sign-in (`AKP_OIDC_*`) is configured, and it takes at most ten attempts per address and hour. Leave it off on a server that only your team should use.
 - `AKP_CONTEXT_FABRIC_MODE` and `AKP_CONTEXT_FABRIC_NODE_ID` for shared deployments.
 - `AKP_VECTOR_ENABLED`, `AKP_SOURCE_VECTOR_ENABLED` and `AKP_EMBEDDING_PROVIDER` for search by meaning, and `AKP_ENTITY_GRAPH_ENABLED` for the entity graph. The Team Node files turn them on with a small local model, downloaded once to `AKP_MODEL_CACHE_DIR`.
 - `AKP_CREDENTIALS_KEY`, which opens the tokens and keys pasted in the console (`openssl rand -hex 32`). Keep a copy apart from the backups: without it every tool has to be connected again.

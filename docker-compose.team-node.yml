@@ -82,6 +82,8 @@ services:
       # Opens the tokens and keys pasted in the console: 32 bytes in
       # hexadecimal, such as "openssl rand -hex 32".
       AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # "open" lets anyone who reaches the console make an account.
+      AKP_SIGN_UP: ${AKP_SIGN_UP:-}
       AKP_CORS_ORIGINS: http://127.0.0.1:${AKP_WEB_PORT:-3000},http://localhost:${AKP_WEB_PORT:-3000}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge

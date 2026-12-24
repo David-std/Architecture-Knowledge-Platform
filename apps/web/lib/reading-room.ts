@@ -36,6 +36,104 @@ const ROOMS = [
   ["#b7bb98", "#dcdcc2", "#77503a"],
   ["#c9882f", "#e6b768", "#5a3a26"],
 ] as const;
+/** What someone put at the head of a base instead of its own room. */
+export interface BaseCover {
+  design?: string;
+  /** When the uploaded picture was put, for its address to change with it. */
+  image?: string;
+}
+
+/** Rooms to choose from: walls, how the bays go, and what opens in the middle. */
+export const DESIGNS = [
+  {
+    id: "arena",
+    room: ["#e2c497", "#f3e3c6", "#8a5636"],
+    rhythm: 0,
+    outside: true,
+    seed: 11,
+  },
+  {
+    id: "teja",
+    room: ["#a83a16", "#c8623a", "#4a2f21"],
+    rhythm: 1,
+    outside: true,
+    seed: 29,
+  },
+  {
+    id: "salvia",
+    room: ["#b7bb98", "#dcdcc2", "#77503a"],
+    rhythm: 2,
+    outside: false,
+    seed: 47,
+  },
+  {
+    id: "ocre",
+    room: ["#c9882f", "#e6b768", "#5a3a26"],
+    rhythm: 1,
+    outside: false,
+    seed: 63,
+  },
+  {
+    id: "tinta",
+    room: ["#2c3440", "#55617a", "#3a2a20"],
+    rhythm: 0,
+    outside: true,
+    seed: 81,
+  },
+  {
+    id: "bosque",
+    room: ["#3f4a35", "#7c8a63", "#4a2f21"],
+    rhythm: 2,
+    outside: true,
+    seed: 97,
+  },
+  {
+    id: "rosa",
+    room: ["#d9a793", "#f0d5c5", "#7a4a3a"],
+    rhythm: 1,
+    outside: true,
+    seed: 113,
+  },
+  {
+    id: "ciruela",
+    room: ["#5a3040", "#94596a", "#3b2420"],
+    rhythm: 2,
+    outside: false,
+    seed: 131,
+  },
+  {
+    id: "cal",
+    room: ["#efe8db", "#d3c4a9", "#a3774f"],
+    rhythm: 0,
+    outside: false,
+    seed: 149,
+  },
+  {
+    id: "laguna",
+    room: ["#5f8482", "#a9c3ba", "#5a3a26"],
+    rhythm: 1,
+    outside: true,
+    seed: 167,
+  },
+  {
+    id: "carbon",
+    room: ["#2a2521", "#a83a16", "#5a3a26"],
+    rhythm: 2,
+    outside: true,
+    seed: 181,
+  },
+  {
+    id: "trigo",
+    room: ["#d8b25a", "#f3e3c6", "#6a3b22"],
+    rhythm: 0,
+    outside: true,
+    seed: 199,
+  },
+] as const;
+export type Design = (typeof DESIGNS)[number];
+export const designOf = (id: string | null | undefined): Design | undefined =>
+  DESIGNS.find((design) => design.id === id);
+
 const BOOKS = [OXIDE, PAPER, OCHRE, SAGE, "#d9b98f", "#c8623a"];
 /** Widths of the bays from the middle one outwards; the last ones repeat. */
 const RHYTHMS = [
@@ -60,6 +158,18 @@ export const isRoomSeed = (value: string | null): value is string =>
 /** Served by the same address as the other illustration. */
 export const readingRoomUrl = (light: Light, base: string) =>
   `/api/artwork?sala=${roomSeed(base)}&luz=${light}&v=1`;
+
+/** The cover of a base: its picture, the room chosen for it, or its own. */
+export const coverUrl = (
+  light: Light,
+  base: string,
+  cover: BaseCover | null | undefined,
+): string =>
+  cover?.image
+    ? `/api/covers/${base}?v=${cover.image}`
+    : designOf(cover?.design)
+      ? `/api/artwork?diseno=${cover!.design}&luz=${light}&v=1`
+      : readingRoomUrl(light, base);
 
 const arch = (x: number, width: number, grow = 0, floor = FLOOR) => {
   const half = width / 2 + grow;
@@ -278,12 +388,17 @@ function plant(x: number): string {
   );
 }
 
-export function readingRoom(seed: number, light: Light = "dusk"): string {
+export function readingRoom(
+  seed: number,
+  light: Light = "dusk",
+  design?: Design,
+): string {
   const next = sequence(seed);
   // The first numbers of close seeds are alike.
   for (let skip = 0; skip < 4; skip += 1) next(2);
-  const [wall, band, floor] = ROOMS[next(ROOMS.length)]!;
-  const rhythm = RHYTHMS[next(RHYTHMS.length)]!;
+  const chance = [next(ROOMS.length), next(RHYTHMS.length)] as const;
+  const [wall, band, floor] = design?.room ?? ROOMS[chance[0]]!;
+  const rhythm = RHYTHMS[design?.rhythm ?? chance[1]]!;
   const start = next(3);
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
@@ -313,7 +428,8 @@ export function readingRoom(seed: number, light: Light = "dusk"): string {
 
   // The middle opens to the outside or to more rooms; shelves come every
   // other bay on both sides, with something else between them.
-  bay(MIDDLE, rhythm[0], next(2) ? 1 : 3, "m");
+  const outside = next(2) === 1;
+  bay(MIDDLE, rhythm[0], (design?.outside ?? outside) ? 1 : 3, "m");
   for (const side of [-1, 1]) {
     let edge = rhythm[0] / 2;
     for (let index = 0; edge < MIDDLE; index += 1) {

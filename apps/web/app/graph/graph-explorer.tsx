@@ -3,7 +3,15 @@ import { t } from "../../lib/i18n";
 
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { Authority, Section, Status, TechDetails } from "../components/ui";
 import { isReviewed, trustLabel } from "../../lib/answer";
 import {
@@ -15,6 +23,8 @@ import {
   validityState,
 } from "../../lib/knowledge-words";
 import { dateTimeLabel } from "../../lib/labels";
+import { distinctName } from "../../lib/graph-layout";
+import { Constellation } from "./constellation";
 
 export interface GraphNode {
   id: string;
@@ -73,34 +83,42 @@ export interface OperatorGraph {
   orphanDocuments: number;
 }
 
-interface Position {
-  x: number;
-  y: number;
+const CATALOG_PAGE_SIZE = 10;
+/** Cards drawn at each side; the list below has them all. */
+const SIDE_LIMIT = 7;
+const CARD = 58;
+const CARD_GAP = 10;
+const LINK_WIDTH = 72;
+
+interface Neighbour {
+  node: GraphNode;
+  types: string[];
+  onPath: boolean;
 }
 
-const VISUAL_NODE_LIMIT = 18;
-const CATALOG_PAGE_SIZE = 10;
-
-function graphLayout(nodes: GraphNode[]): Map<string, Position> {
-  const result = new Map<string, Position>();
-  if (!nodes.length) return result;
-  const centerX = 480;
-  const centerY = 340;
-  const radius = Math.max(230, Math.min(270, nodes.length * 15));
-  nodes.forEach((node, index) => {
-    if (index === 0) {
-      result.set(node.id, { x: centerX, y: centerY });
-      return;
-    }
-    const angle =
-      ((index - 1) / (nodes.length - 1)) * Math.PI * 2 - Math.PI / 2;
-    const ring = 0.85 + (index % 2) * 0.15;
-    result.set(node.id, {
-      x: centerX + Math.cos(angle) * radius * ring,
-      y: centerY + Math.sin(angle) * radius * ring,
-    });
-  });
-  return result;
+/** What is at the other end of an element's relations, each one once. */
+function neighbours(
+  id: string,
+  side: "in" | "out",
+  edges: readonly GraphEdge[],
+  nodes: ReadonlyMap<string, GraphNode>,
+  path: ReadonlySet<string>,
+): Neighbour[] {
+  const found = new Map<string, Neighbour>();
+  for (const edge of edges) {
+    if ((side === "in" ? edge.to : edge.from) !== id) continue;
+    const node = nodes.get(side === "in" ? edge.from : edge.to);
+    if (!node) continue;
+    const known = found.get(node.id) ?? { node, types: [], onPath: false };
+    if (!known.types.includes(edge.type)) known.types.push(edge.type);
+    known.onPath ||= path.has(edge.id);
+    found.set(node.id, known);
+  }
+  return [...found.values()].sort(
+    (left, right) =>
+      Number(right.onPath) - Number(left.onPath) ||
+      left.node.title.localeCompare(right.node.title),
+  );
 }
 
 function shortestPath(
@@ -166,11 +184,31 @@ function impactTraversal(
   return result;
 }
 
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.max(minimum, Math.min(maximum, value));
-}
-
-export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
+const never = () => () => undefined;
+const PHONE = "(max-width: 760px)";
+const onPhone = (changed: () => void) => {
+  const query = window.matchMedia(PHONE);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+export function GraphExplorer({
+  graph: given,
+  children,
+}: {
+  graph: OperatorGraph;
+  /** What is on screen, above it. */
+  children?: ReactNode;
+}) {
+  const graph = useMemo(
+    () => ({
+      ...given,
+      nodes: given.nodes.map((node) => ({
+        ...node,
+        title: distinctName(node.title, node.path),
+      })),
+    }),
+    [given],
+  );
   const names = useMemo(
     () => new Map(graph.nodes.map((node) => [node.id, node.title])),
     [graph.nodes],
@@ -199,20 +237,31 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
   );
   const [trust, setTrust] = useState("ALL");
   const [freshness, setFreshness] = useState("ALL");
+  const relationCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const edge of graph.edges)
+      for (const id of new Set([edge.from, edge.to]))
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [graph.edges]);
   const [selectedId, setSelectedId] = useState("");
+  const [close, setClose] = useState(false);
+  // Sines differ in their last digits between the server and a browser, and
+  // the places come from many of them: only the browser draws it.
+  const inBrowser = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  const phone = useSyncExternalStore(
+    onPhone,
+    () => window.matchMedia(PHONE).matches,
+    () => false,
+  );
   const [targetId, setTargetId] = useState("");
   const [impactDepth, setImpactDepth] = useState(1);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [catalogPage, setCatalogPage] = useState(1);
   const [catalogQuery, setCatalogQuery] = useState("");
-  const dragging = useRef<{
-    x: number;
-    y: number;
-    panX: number;
-    panY: number;
-  } | null>(null);
-
   const filteredNodes = useMemo(
     () =>
       graph.nodes.filter(
@@ -238,59 +287,6 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
       ),
     [graph.edges, enabledLayers, enabledRelations, visibleNodeIds],
   );
-  const visualNodes = useMemo(() => {
-    const byId = new Map(filteredNodes.map((node) => [node.id, node]));
-    const ordered: string[] = [];
-    const seen = new Set<string>();
-    const add = (id: string) => {
-      if (byId.has(id) && !seen.has(id)) {
-        ordered.push(id);
-        seen.add(id);
-      }
-    };
-    add(selectedId);
-    add(targetId);
-    // Nothing chosen yet: draw the elements with most relations.
-    if (!selectedId) {
-      const degree = new Map<string, number>();
-      for (const edge of filteredEdges)
-        for (const id of [edge.from, edge.to])
-          degree.set(id, (degree.get(id) ?? 0) + 1);
-      for (const [id] of [...degree].sort((a, b) => b[1] - a[1])) add(id);
-    }
-    let frontier = selectedId ? [selectedId] : [];
-    for (
-      let depth = 0;
-      depth < 2 && ordered.length < VISUAL_NODE_LIMIT;
-      depth += 1
-    ) {
-      const next: string[] = [];
-      for (const id of frontier) {
-        for (const edge of filteredEdges) {
-          const neighbor =
-            edge.from === id ? edge.to : edge.to === id ? edge.from : null;
-          if (neighbor && !seen.has(neighbor) && byId.has(neighbor)) {
-            add(neighbor);
-            next.push(neighbor);
-          }
-        }
-      }
-      frontier = next;
-    }
-    return ordered.slice(0, VISUAL_NODE_LIMIT).map((id) => byId.get(id)!);
-  }, [filteredNodes, filteredEdges, selectedId, targetId]);
-  const visualNodeIds = useMemo(
-    () => new Set(visualNodes.map((node) => node.id)),
-    [visualNodes],
-  );
-  const visualEdges = useMemo(
-    () =>
-      filteredEdges.filter(
-        (edge) => visualNodeIds.has(edge.from) && visualNodeIds.has(edge.to),
-      ),
-    [filteredEdges, visualNodeIds],
-  );
-  const positions = useMemo(() => graphLayout(visualNodes), [visualNodes]);
   const matchingCatalogNodes = filteredNodes.filter((node) =>
     `${node.title} ${node.external_id ?? ""} ${node.path ?? ""}`
       .toLocaleLowerCase()
@@ -318,6 +314,17 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
     () => filteredEdges.filter((edge) => path.edges.has(edge.id)),
     [filteredEdges, path.edges],
   );
+  const reached = filteredNodes.filter(
+    (node) => node.id !== selectedId && impact.has(node.id),
+  );
+  const around = useMemo(() => {
+    const byId = new Map(filteredNodes.map((node) => [node.id, node]));
+    return {
+      in: neighbours(selectedId, "in", filteredEdges, byId, path.edges),
+      out: neighbours(selectedId, "out", filteredEdges, byId, path.edges),
+    };
+  }, [filteredNodes, filteredEdges, selectedId, path.edges]);
+  const near = close || phone;
   const ownEdges = useMemo(
     () =>
       filteredEdges.filter(
@@ -325,13 +332,6 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
       ),
     [filteredEdges, selectedId],
   );
-  const relationCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const edge of graph.edges)
-      for (const id of new Set([edge.from, edge.to]))
-        counts.set(id, (counts.get(id) ?? 0) + 1);
-    return counts;
-  }, [graph.edges]);
   const derivationSummary = useMemo(() => {
     const counts = new Map<string, number>();
     for (const edge of filteredEdges) {
@@ -343,15 +343,16 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
 
   // The list closes when an element is chosen: keep the keyboard beside it.
   const changeRef = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
   useEffect(() => {
-    if (selectedId) changeRef.current?.focus({ preventScroll: true });
+    if (opened.current && selectedId)
+      changeRef.current?.focus({ preventScroll: true });
+    opened.current = true;
   }, [selectedId]);
 
   function choose(id: string) {
     setSelectedId(id);
     if (id === targetId) setTargetId("");
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
   }
 
   function toggleLayer(layer: string) {
@@ -385,7 +386,9 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
       }
     >
       <div className="graph-main">
-        {selected ? (
+        {children}
+        {/* Over the drawing it would move it under the pointer. */}
+        {selected && (near || !filteredEdges.length) ? (
           <p className="graph-from">
             <span>
               {t("Punto de partida: ")}
@@ -397,158 +400,68 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
               onClick={() => {
                 setSelectedId("");
                 setTargetId("");
+                setClose(false);
               }}
             >
               {t("Elegir otro")}
             </button>
           </p>
         ) : null}
-        {visualEdges.length ? (
-          <div className="graph-canvas">
-            <div className="actions">
-              <button
-                type="button"
-                aria-label={t("Acercar el dibujo")}
-                onClick={() => setZoom((value) => clamp(value * 1.2, 0.4, 2.5))}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                aria-label={t("Alejar el dibujo")}
-                onClick={() => setZoom((value) => clamp(value / 1.2, 0.4, 2.5))}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoom(1);
-                  setPan({ x: 0, y: 0 });
-                }}
-              >
-                {t("Centrar")}
-              </button>
-              <span className="muted" aria-live="polite">
-                {Math.round(zoom * 100)} %
-              </span>
-            </div>
-            <svg
-              viewBox="0 0 960 680"
-              preserveAspectRatio="xMidYMid slice"
-              role="group"
-              aria-label={t("Dibujo de las relaciones cercanas")}
-              aria-describedby="graph-render-status"
-              onPointerDown={(event) => {
-                dragging.current = {
-                  x: event.clientX,
-                  y: event.clientY,
-                  panX: pan.x,
-                  panY: pan.y,
-                };
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={(event) => {
-                const origin = dragging.current;
-                if (!origin) return;
-                setPan({
-                  x: origin.panX + (event.clientX - origin.x) / zoom,
-                  y: origin.panY + (event.clientY - origin.y) / zoom,
-                });
-              }}
-              onPointerUp={(event) => {
-                dragging.current = null;
-                event.currentTarget.releasePointerCapture(event.pointerId);
+        {filteredEdges.length && !phone ? (
+          <div className="view-switch" role="group" aria-label={t("Cómo verlo")}>
+            <button
+              type="button"
+              aria-pressed={!near}
+              onClick={() => setClose(false)}
+            >
+              {t("En conjunto")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={near}
+              onClick={() => {
+                setClose(true);
+                // Something has to be in the middle: what has most relations.
+                if (!selectedId)
+                  setSelectedId(
+                    filteredNodes.reduce((most, node) =>
+                      (relationCounts.get(node.id) ?? 0) >
+                      (relationCounts.get(most.id) ?? 0)
+                        ? node
+                        : most,
+                    ).id,
+                  );
               }}
             >
-              <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-                {visualEdges.map((edge) => {
-                  const from = positions.get(edge.from);
-                  const to = positions.get(edge.to);
-                  if (!from || !to) return null;
-                  const onPath = path.edges.has(edge.id);
-                  return (
-                    <line
-                      key={edge.id}
-                      x1={from.x}
-                      y1={from.y}
-                      x2={to.x}
-                      y2={to.y}
-                      className={
-                        onPath
-                          ? "is-path"
-                          : impact.has(edge.from) && impact.has(edge.to)
-                            ? "is-reached"
-                            : undefined
-                      }
-                    />
-                  );
-                })}
-                {visualNodes.map((node) => {
-                  const position = positions.get(node.id);
-                  if (!position) return null;
-                  const isSelected = node.id === selectedId;
-                  const onPath = path.nodes.has(node.id);
-                  const labelled =
-                    isSelected || onPath || visualNodes.length <= 9;
-                  return (
-                    <g
-                      key={node.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={t`Seleccionar ${node.title}`}
-                      className={
-                        isSelected
-                          ? "is-selected"
-                          : onPath
-                            ? "is-path"
-                            : impact.has(node.id)
-                              ? "is-reached"
-                              : undefined
-                      }
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={() => choose(node.id)}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter" && event.key !== " ") return;
-                        event.preventDefault();
-                        choose(node.id);
-                      }}
-                    >
-                      <title>{node.title}</title>
-                      <circle
-                        cx={position.x}
-                        cy={position.y}
-                        r={isSelected ? 17 : 12}
-                      />
-                      {labelled ? (
-                        <text x={position.x} y={position.y + 40}>
-                          {node.title.length > 28
-                            ? `${node.title.slice(0, 26)}…`
-                            : node.title}
-                        </text>
-                      ) : null}
-                    </g>
-                  );
-                })}
-              </g>
-            </svg>
-            <p id="graph-render-status" className="muted" role="status">
-              {t("Se dibujan ")}
-              {visualNodes.length}{" "}
-              {visualNodes.length === 1 ? t("elemento") : t("elementos")}
-              {t(" cercanos y")} {visualEdges.length}{" "}
-              {visualEdges.length === 1 ? t("relación") : t("relaciones")}
-              {visualNodes.length >= VISUAL_NODE_LIMIT
-                ? t`. El dibujo muestra como máximo ${VISUAL_NODE_LIMIT}; la lista de abajo está completa`
-                : ""}
-              {selected
-                ? t(
-                    ". El punto grande es el de partida; los rellenos, aquellos a los que se llega desde él. ",
-                  )
-                : t(". Los demás están en la lista de abajo. ")}
-              {t("Pulsa cualquiera para partir de él.")}
-            </p>
+              {t("De cerca")}
+            </button>
           </div>
+        ) : null}
+        {!near && filteredEdges.length ? (
+          inBrowser ? (
+            <Constellation
+              nodes={filteredNodes}
+              edges={filteredEdges}
+              selected={selectedId || null}
+              onSelect={(id) => setSelectedId(id ?? "")}
+              onEnter={(id) => {
+                choose(id);
+                setClose(true);
+              }}
+            />
+          ) : (
+            <div className="stars">
+              <svg aria-hidden="true" />
+            </div>
+          )
+        ) : null}
+        {near && selected && ownEdges.length ? (
+          <Around
+            node={selected}
+            incoming={around.in}
+            outgoing={around.out}
+            onChoose={choose}
+          />
         ) : null}
         {selected && targetId ? (
           <Section id="graph-path" title={t("Por qué están conectados")}>
@@ -710,7 +623,7 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
           <fieldset>
             <legend>{t("Camino hasta otro elemento")}</legend>
             <label>
-              {t("Documento de destino")}
+              {t("Hasta dónde")}
               <select
                 value={targetId}
                 onChange={(event) => setTargetId(event.target.value)}
@@ -750,6 +663,20 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
                       )
                   : t`Desde el elemento de partida se llega a ${impact.size - 1} ${impact.size === 2 ? t("elemento") : t("elementos")}.`}
             </p>
+            {selected && !targetId && reached.length ? (
+              <ul className="graph-reached">
+                {reached.slice(0, 8).map((node) => (
+                  <li key={node.id}>
+                    <button type="button" onClick={() => choose(node.id)}>
+                      {node.title}
+                    </button>
+                  </li>
+                ))}
+                {reached.length > 8 ? (
+                  <li className="muted">{t`y ${reached.length - 8} más`}</li>
+                ) : null}
+              </ul>
+            ) : null}
           </fieldset>
         ) : null}
         <details className="graph-advanced-controls">
@@ -833,6 +760,117 @@ export function GraphExplorer({ graph }: { graph: OperatorGraph }) {
           </div>
         </details>
       </aside>
+    </div>
+  );
+}
+
+/**
+ * An element between what reaches it, at its left, and what it reaches, at
+ * its right. Every card is a step: it becomes the one in the middle.
+ */
+function Around({
+  node,
+  incoming,
+  outgoing,
+  onChoose,
+}: {
+  node: GraphNode;
+  incoming: Neighbour[];
+  outgoing: Neighbour[];
+  onChoose: (id: string) => void;
+}) {
+  const rows = Math.min(
+    SIDE_LIMIT,
+    Math.max(incoming.length, outgoing.length, 1),
+  );
+  const height = Math.max(rows * (CARD + CARD_GAP) - CARD_GAP, 96);
+  const side = (items: Neighbour[], title: string, none: string) => (
+    <div className="around-side">
+      <h3>
+        {title} <span className="count">{items.length}</span>
+      </h3>
+      {items.length ? (
+        <ul>
+          {items.slice(0, SIDE_LIMIT).map((item) => (
+            <li key={item.node.id}>
+              <button
+                type="button"
+                className={item.onPath ? "is-path" : undefined}
+                title={item.node.title}
+                onClick={() => onChoose(item.node.id)}
+              >
+                <span>{item.types.map(relationLabel).join(", ")}</span>
+                <strong>{item.node.title}</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{none}</p>
+      )}
+      {items.length > SIDE_LIMIT ? (
+        <p className="muted around-more">
+          {t`y ${items.length - SIDE_LIMIT} más, en la lista de abajo`}
+        </p>
+      ) : null}
+    </div>
+  );
+  const links = (items: Neighbour[], inward: boolean) => {
+    const shown = items.slice(0, SIDE_LIMIT);
+    const top =
+      (height - (shown.length * (CARD + CARD_GAP) - CARD_GAP)) / 2 + CARD / 2;
+    const middle = height / 2;
+    const bend = LINK_WIDTH / 2;
+    return (
+      <svg
+        className="around-links"
+        width={LINK_WIDTH}
+        height={height}
+        viewBox={`0 0 ${LINK_WIDTH} ${height}`}
+        aria-hidden="true"
+      >
+        {shown.map((item, index) => {
+          const y = top + index * (CARD + CARD_GAP);
+          const [from, to] = inward ? [y, middle] : [middle, y];
+          return (
+            <path
+              key={item.node.id}
+              className={item.onPath ? "is-path" : undefined}
+              d={`M0 ${from}C${bend} ${from} ${bend} ${to} ${LINK_WIDTH - 1} ${to}`}
+            />
+          );
+        })}
+        {(inward
+          ? shown.length
+            ? [middle]
+            : []
+          : shown.map((_, index) => top + index * (CARD + CARD_GAP))
+        ).map((y) => (
+          <path
+            key={y}
+            d={`M${LINK_WIDTH - 7} ${y - 4}L${LINK_WIDTH - 1} ${y}L${LINK_WIDTH - 7} ${y + 4}`}
+          />
+        ))}
+      </svg>
+    );
+  };
+  return (
+    <div
+      className="around"
+      role="group"
+      aria-label={t("Dibujo de las relaciones cercanas")}
+      style={{ "--around-height": `${height}px` } as CSSProperties}
+    >
+      {side(incoming, t("Llegan a él"), t("Nada llega a él."))}
+      {links(incoming, true)}
+      <div className="around-middle">
+        <div>
+          <strong>{node.title}</strong>
+          <span>{kindOf(node)}</span>
+        </div>
+      </div>
+      {links(outgoing, false)}
+      {side(outgoing, t("Salen de él"), t("Nada sale de él."))}
     </div>
   );
 }

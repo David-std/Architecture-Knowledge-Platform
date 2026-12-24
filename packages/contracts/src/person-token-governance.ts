@@ -88,6 +88,8 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
     /^\/v1\/(?:organizations|spaces)\/[^/]+\/members\/[^/]+$/u,
     "member:manage",
   ],
+  // It also decides who sees the base.
+  ["PATCH", /^\/v1\/vaults\/[^/]+$/u, "member:manage"],
   ["DELETE", /^\/v1\/team-policies$/u, "team-policy:update"],
 ];
 

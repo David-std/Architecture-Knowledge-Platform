@@ -20,6 +20,7 @@ export {
 } from "./vault-managed-root.js";
 export * from "./agent-connections.js";
 export * from "./organizations.js";
+export * from "./own-account.js";
 export * from "./team-context-fabric.js";
 export * from "./decision-workflow.js";
 export * from "./federated-graph.js";
@@ -56,6 +57,7 @@ export * from "./source-objects.js";
 export * from "./code-maps.js";
 export * from "./projects.js";
 export * from "./provider-credentials.js";
+export * from "./vault-covers.js";
 export * from "./web-sessions.js";
 export * from "./web-sign-in.js";
 export * from "./password-credentials.js";

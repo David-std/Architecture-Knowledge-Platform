@@ -46,10 +46,10 @@ const SHEETS = 12;
 /** Originals without pages to draw: their text is shown instead. */
 const PLAIN_TEXT = /\.(?:md|markdown|txt|html?|json|csv|ya?ml)\b/iu;
 
-/** A proposal that waits: what it says first, then who and since when. */
+/** A proposal: what it says first, then who and since when. */
 function Sheet({ review }: { review: ReviewRow }) {
   const about = describeReview(review);
-  const when = review.updated_at ?? review.created_at;
+  const when = review.decision_at ?? review.updated_at ?? review.created_at;
   const sourceId = review.impact_manifest.sourceId;
   const text = <ProposalExcerpt reviewId={review.id} limit={7} />;
   return (
@@ -71,7 +71,7 @@ function Sheet({ review }: { review: ReviewRow }) {
           </span>
           <WarningMarks validation={review.validation_report} />
           <span className="sheet-foot">
-            <Authority kind="draft" />
+            <State status={review.status} />
             <time dateTime={when}>{timeAgo(when)}</time>
           </span>
         </span>
@@ -212,6 +212,19 @@ export default async function ReviewsPage({
       items: reviews.filter((review) => reviewGroup(review.status) === id),
     }))
     .filter((group) => group.items.length || only || group.id === "pendientes");
+  // With nothing waiting, the last ones decided keep the page of use.
+  const waiting = reviews.some(
+    ({ status }) => reviewGroup(status) === "pendientes",
+  );
+  const latest =
+    only || waiting
+      ? []
+      : reviews
+          .filter((review) => review.decision_at)
+          .sort((left, right) =>
+            String(right.decision_at).localeCompare(String(left.decision_at)),
+          )
+          .slice(0, SUMMARY.pendientes);
   const count = (status: string) =>
     reviews.filter((review) => review.status === status).length;
 
@@ -235,7 +248,7 @@ export default async function ReviewsPage({
             {count("CHANGES_REQUESTED") ? (
               <span>
                 {count("CHANGES_REQUESTED")}
-                {t(" con cambios pedidos")}
+                {t(" con cambios solicitados")}
               </span>
             ) : null}
           </>
@@ -280,11 +293,25 @@ export default async function ReviewsPage({
               ) : null}
             </div>
             {!shown.length ? (
-              <Empty>
-                {group.id === "pendientes"
-                  ? t("No hay nada por decidir.")
-                  : t("No hay propuestas en este grupo.")}
-              </Empty>
+              <>
+                <Empty>
+                  {group.id === "pendientes"
+                    ? t("No hay nada por decidir.")
+                    : t("No hay propuestas en este grupo.")}
+                </Empty>
+                {latest.length ? (
+                  <>
+                    <h3 className="sheets-title">
+                      {t("Lo último que se decidió")}
+                    </h3>
+                    <ul className="sheets">
+                      {latest.map((review) => (
+                        <Sheet key={review.id} review={review} />
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </>
             ) : group.id !== "pendientes" ? (
               <Decided reviews={shown} full={Boolean(only)} />
             ) : only ? (

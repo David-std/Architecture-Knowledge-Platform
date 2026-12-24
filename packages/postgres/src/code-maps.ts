@@ -19,6 +19,8 @@ export interface MappedProject {
   slug: string;
   spaceId: string;
   vaultId: string;
+  /** Where people open it; null when it was mapped without a remote. */
+  repositoryUrl: string | null;
   map: CodeMapRecord | null;
 }
 
@@ -39,6 +41,7 @@ export async function saveCodeMap(
     files: number;
     symbols: number;
     principalId: string | null;
+    repositoryUrl: string | null;
     /** How the code graph names this project. */
     graph: {
       repository: string;
@@ -114,6 +117,12 @@ export async function saveCodeMap(
         payload: { projectId, mapId, commit: input.commit, ...input.graph },
       });
     }
+    await client.query(
+      `update projects
+          set metadata=metadata||jsonb_build_object('repositoryUrl',$2::text)
+        where id=$1`,
+      [projectId, input.repositoryUrl],
+    );
     return {
       projectId,
       mapId,
@@ -132,6 +141,7 @@ export async function listMappedProjects(
     slug: string;
     space_id: string;
     vault_id: string;
+    repository_url: string | null;
     map_id: string | null;
     commit_sha: string;
     dirty: boolean;
@@ -139,7 +149,8 @@ export async function listMappedProjects(
     symbols: number;
     current_since: Date;
   }>(
-    `select p.id,p.slug,p.space_id,p.vault_id,m.id map_id,m.commit_sha,
+    `select p.id,p.slug,p.space_id,p.vault_id,
+            p.metadata->>'repositoryUrl' repository_url,m.id map_id,m.commit_sha,
             m.dirty,m.files,m.symbols,m.current_since
        from projects p
        left join lateral (
@@ -155,6 +166,7 @@ export async function listMappedProjects(
     slug: row.slug,
     spaceId: row.space_id,
     vaultId: row.vault_id,
+    repositoryUrl: row.repository_url,
     map: row.map_id
       ? {
           id: row.map_id,

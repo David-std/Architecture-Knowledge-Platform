@@ -322,6 +322,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/account.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/answer.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -507,6 +512,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/routes/vault-covers.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/routes/web-auth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -570,6 +580,11 @@
       "path": "apps/api/src/web-sign-in-config.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/test/account-sign-up.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/api/test/agent-route-contract.test.ts",
@@ -1352,6 +1367,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/cli/test/repository-address.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/cli/test/vault-selection.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1707,6 +1727,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/account/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/account/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/assurance/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1917,6 +1947,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/covers/[vaultId]/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/invitation/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1928,6 +1963,11 @@
     },
     {
       "path": "apps/web/app/api/rag-test/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/api/sign-up/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2057,6 +2097,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/base-form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/brand.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2068,6 +2113,11 @@
     },
     {
       "path": "apps/web/app/components/copy-value.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/cover-picker.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2182,6 +2232,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/crear-cuenta/form.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/crear-cuenta/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/decisions/[decisionId]/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2278,6 +2338,11 @@
     },
     {
       "path": "apps/web/app/globals.css",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/constellation.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2552,6 +2617,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/sources/[id]/reading.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/sources/[id]/source-viewer.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2692,6 +2762,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/browser-name.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/browser-name.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/calendar.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2778,6 +2858,16 @@
     },
     {
       "path": "apps/web/lib/findings.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/graph-layout.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/graph-layout.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2998,6 +3088,16 @@
     },
     {
       "path": "apps/web/lib/reading-room.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/reading.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/reading.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4343,6 +4443,11 @@
     },
     {
       "path": "db/migrations/136_hosted_model_services.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/137_vault_covers.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -6782,6 +6887,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/own-account.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/password-credentials.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6863,6 +6973,11 @@
     },
     {
       "path": "packages/postgres/src/transactions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/vault-covers.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

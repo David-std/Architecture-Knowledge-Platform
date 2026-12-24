@@ -130,7 +130,7 @@ export default async function MyAgentsPage() {
   const active = owned.agents.filter((agent) => agent.state === "ACTIVE");
   const revoked = owned.agents.filter((agent) => agent.state !== "ACTIVE");
   const revokedList = revoked.length ? (
-    <details className="tech">
+    <details className="tech" open>
       <summary>
         {t("Agentes revocados (")}
         {revoked.length})

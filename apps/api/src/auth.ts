@@ -851,6 +851,8 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   "POST /v1/auth/oidc/start",
   "POST /v1/auth/oidc/callback",
   "POST /v1/auth/session",
+  // Whoever makes an account on their own, where the operator allows it.
+  "POST /v1/auth/sign-up",
   // The holder of an invitation has no account yet.
   "POST /v1/invitations/preview",
   "POST /v1/invitations/accept",

@@ -55,6 +55,7 @@ export function AccountMenu({ account }: { account: Account | null }) {
       </button>
       {open ? (
         <div className="side-account-menu">
+          <Link href="/account">{t("Mi cuenta")}</Link>
           <Link href="/getting-started">{t("Primeros pasos")}</Link>
           <Link href="/login">{t("Entrar con otra cuenta")}</Link>
           <form action="/api/auth/session" method="post">

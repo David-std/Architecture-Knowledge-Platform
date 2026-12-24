@@ -7,6 +7,8 @@ import { quantity } from "../../../lib/work-labels";
 import { roleLabel } from "../../../lib/labels";
 import { Empty, Notice, PageHeader, TechDetails } from "../../components/ui";
 import { NO_BASES } from "../no-bases";
+import { BaseForm } from "../../components/base-form";
+import type { BaseCover } from "../../../lib/reading-room";
 import { ConfirmSubmit } from "../../components/confirm-submit";
 import { Drawer } from "../../components/drawer";
 import { Field } from "../../components/field";
@@ -21,6 +23,7 @@ import {
   createOrganization,
   createSpace,
   renameOrganization,
+  renameSpace,
 } from "./actions";
 
 type Vault = {
@@ -29,6 +32,7 @@ type Vault = {
   vault_key: string;
   name: string;
   visibility: string;
+  cover?: BaseCover | null;
   default_branch?: string | null;
   enabled?: boolean;
   current_revision?: string | null;
@@ -223,27 +227,50 @@ export default async function SpacesPage({
                         : t("No estás en él")}
                     </p>
                     {administered ? (
-                      <Drawer
-                        label={t("Nueva base")}
-                        icon="add"
-                        className="button"
-                      >
-                        <form action={createBase} className="work-form">
-                          <input type="hidden" name="spaceId" value={id} />
-                          <Field
-                            label={t("Nombre")}
-                            help={t(
-                              "Lo que reúne: los apuntes de un curso, las decisiones de un proyecto…",
-                            )}
-                          >
-                            <input name="name" required maxLength={200} />
-                          </Field>
-                          <VisibilityField />
-                          <button type="submit" className="button-primary">
-                            {t("Crear base")}
-                          </button>
-                        </form>
-                      </Drawer>
+                      <span className="actions">
+                        <Drawer
+                          label={t("Nueva base")}
+                          icon="add"
+                          className="button"
+                        >
+                          <form action={createBase} className="work-form">
+                            <input type="hidden" name="spaceId" value={id} />
+                            <Field
+                              label={t("Nombre")}
+                              help={t(
+                                "Lo que reúne: los apuntes de un curso, las decisiones de un proyecto…",
+                              )}
+                            >
+                              <input name="name" required maxLength={200} />
+                            </Field>
+                            <VisibilityField />
+                            <button type="submit" className="button-primary">
+                              {t("Crear base")}
+                            </button>
+                          </form>
+                        </Drawer>
+                        <Drawer
+                          label={t("Cambiar el nombre")}
+                          title={t`Cambiar ${space.name}`}
+                          icon="draft"
+                          className="button button-quiet"
+                        >
+                          <form action={renameSpace} className="work-form">
+                            <input type="hidden" name="spaceId" value={id} />
+                            <Field label={t("Nombre")}>
+                              <input
+                                name="name"
+                                required
+                                maxLength={200}
+                                defaultValue={space.name}
+                              />
+                            </Field>
+                            <button type="submit" className="button-primary">
+                              {t("Guardar")}
+                            </button>
+                          </form>
+                        </Drawer>
+                      </span>
                     ) : null}
                   </div>
                   {vaults.length ? (
@@ -294,6 +321,9 @@ export default async function SpacesPage({
                             <Link href={`/admin/profiles?vaultId=${vault.id}`}>
                               {t("Perfil")}
                             </Link>
+                            {administered ? (
+                              <BaseForm base={vault} from="organization" />
+                            ) : null}
                           </nav>
                         </li>
                       ))}

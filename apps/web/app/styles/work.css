@@ -1013,6 +1013,13 @@ td .cell-note,
 .sign-in-form button + .muted {
   margin: 14px 0 0;
 }
+.sign-in-other {
+  margin: 18px 0 0;
+  color: var(--text-secondary);
+}
+.sign-in-other a {
+  font-weight: 550;
+}
 .sign-in-help {
   display: grid;
   gap: 9px;
@@ -1487,6 +1494,12 @@ section.lead > h2 {
   .review-details > li:has(.page-image) {
     grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
   }
+}
+.sheets-title {
+  margin: var(--space-5) 0 var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
 }
 .sheets {
   display: grid;

@@ -13,6 +13,7 @@ import { isReviewed, trustLabel } from "../../lib/answer";
 import { akpOptional, akpVaults } from "../../lib/api";
 import { indexState, type IndexRevision } from "../../lib/knowledge-base";
 import { dateText, documentTypeLabel } from "../../lib/knowledge-words";
+import type { BaseCover } from "../../lib/reading-room";
 import { relativeTime, timeAgo } from "../../lib/labels";
 
 interface Vault {
@@ -22,6 +23,7 @@ interface Vault {
   read_only: boolean;
   current_revision: string | null;
   last_imported_at: string | null;
+  cover?: BaseCover | null;
 }
 
 interface DocumentList {
@@ -86,7 +88,11 @@ export default async function KnowledgeBasesPage() {
             const list = lists[position] ?? null;
             return (
               <li key={vault.id}>
-                <ArtworkCover base={vault.id} className="base-hero-cover" />
+                <ArtworkCover
+                  base={vault.id}
+                  cover={vault.cover}
+                  className="base-hero-cover"
+                />
                 <div>
                   <h2>
                     <Link href={baseHref(vault)}>{vault.name}</Link>
@@ -213,7 +219,11 @@ function OneBase({
   return (
     <div className="base-only">
       <section className="base-hero" aria-labelledby="base-name">
-        <ArtworkCover base={vault.id} className="base-hero-cover" />
+        <ArtworkCover
+          base={vault.id}
+          cover={vault.cover}
+          className="base-hero-cover"
+        />
         <div className="base-hero-text">
           <div>
             <h2 id="base-name">

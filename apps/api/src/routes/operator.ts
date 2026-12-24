@@ -651,13 +651,16 @@ export function registerOperatorRoutes(
         };
       });
 
-      const nodes = [...knowledgeNodes, ...federatedNodes]
-        .sort(
-          (left, right) =>
-            new Date(String(right.updated_at ?? 0)).getTime() -
-            new Date(String(left.updated_at ?? 0)).getTime(),
-        )
-        .slice(0, limit);
+      // Both come with the most related first. Code has far more relations
+      // than documents and must not push them out of the answer.
+      const documents = knowledgeNodes.slice(
+        0,
+        Math.max(Math.ceil(limit / 2), limit - federatedNodes.length),
+      );
+      const nodes = [
+        ...documents,
+        ...federatedNodes.slice(0, limit - documents.length),
+      ];
       const knowledgeIds = nodes
         .filter((node) => node.nodeSource === "KNOWLEDGE")
         .map((node) => node.entityId);
