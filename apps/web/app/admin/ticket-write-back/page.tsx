@@ -2,7 +2,10 @@ import { localized, t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import { Field } from "../../components/field";
 import Link from "next/link";
-import { akp, akpVaults } from "../../../lib/api";
+import { akp, akpOptional, akpVaults } from "../../../lib/api";
+import { toolOf, type ToolConnection } from "../../../lib/tools";
+import { Scene } from "../../components/artwork-cover";
+import { Drawer } from "../../components/drawer";
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import {
   ticketProvider,
@@ -22,9 +25,19 @@ import { BaseSwitcher } from "../base-switcher";
 import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
-import { decideTicketWrite } from "./actions";
+import { decideTicketWrite, requestTicket } from "./actions";
 
 type Vault = { id: string; space_id: string; vault_key: string; name: string };
+
+/** Work of another tool that this base has read. */
+type KnownTicket = {
+  id: string;
+  vault_id: string;
+  provider: string;
+  external_id: string;
+  title: string | null;
+  updated_at: string;
+};
 
 type Intent = {
   id: string;
@@ -99,7 +112,7 @@ function actionLabel(intent: Intent): string {
 
 const DESCRIPTION = () =>
   t(
-    "Lo que AKP quiere escribir en Jira, Linear o GitHub: comentarios, cambios de estado y cierres.",
+    "Los tickets que esta base conoce de GitHub, Linear o Jira, y lo que el equipo escribe en ellos.",
   );
 
 export default async function TicketWriteBackPage({
@@ -115,7 +128,7 @@ export default async function TicketWriteBackPage({
   if (!selected) {
     return (
       <main className="admin-page">
-        <PageHeader title={t("Escritura en tickets")} help={DESCRIPTION()} />
+        <PageHeader title={t("Tickets")} help={DESCRIPTION()} />
         <Empty>{NO_BASES()}</Empty>
       </main>
     );
@@ -137,6 +150,36 @@ export default async function TicketWriteBackPage({
     unavailable = error instanceof Error ? error.message : "REQUEST_FAILED";
   }
 
+  const [home, tools] = await Promise.all([
+    akpOptional<{
+      workItems: KnownTicket[];
+      pullRequests: KnownTicket[];
+      activeSessions: Array<{ id: string; vault_id?: string; purpose: string }>;
+    }>("/v1/operator/workspace-home"),
+    akpOptional<{ connections: ToolConnection[] }>(
+      `/v1/tool-connections?${scope}`,
+    ),
+  ]);
+  const known = [...(home?.workItems ?? []), ...(home?.pullRequests ?? [])]
+    .filter(
+      ({ provider, vault_id }) =>
+        vault_id === selected.id && Boolean(toolOf(provider)),
+    )
+    .sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+  const connected = (tools?.connections ?? []).filter(
+    (connection) => connection.connected,
+  );
+  const places = connected
+    .filter(({ writing }) => writing?.enabled)
+    .flatMap(({ id, provider, places: own }) =>
+      own.map((place) => ({
+        value: `${id} ${place}`,
+        name: `${toolOf(provider)?.name}, ${place}`,
+      })),
+    );
+  const sessions = (home?.activeSessions ?? []).filter(
+    ({ vault_id }) => !vault_id || vault_id === selected.id,
+  );
   const result = query.result ? ticketResult(query.result) : null;
   const history = recent.filter(
     (intent) => intent.status !== "PENDING_APPROVAL",
@@ -145,7 +188,7 @@ export default async function TicketWriteBackPage({
   return (
     <main className="admin-page">
       <PageHeader
-        title={t("Escritura en tickets")}
+        title={t("Tickets")}
         help={DESCRIPTION()}
         state={
           <>
@@ -167,11 +210,52 @@ export default async function TicketWriteBackPage({
               path="/admin/ticket-write-back"
             />
             <Link
-              className="button"
+              className="button button-quiet"
               href={`/admin/team-policies?vaultId=${selected.id}`}
             >
               {t("Qué se permite sin preguntar")}
             </Link>
+            {places.length && sessions.length ? (
+              <Drawer
+                label={t("Crear un ticket")}
+                icon="add"
+                className="button button-primary"
+              >
+                <form action={requestTicket} className="work-form">
+                  <input type="hidden" name="vaultId" value={selected.id} />
+                  <Field label={t("Dónde")}>
+                    <select name="place" required>
+                      {places.map(({ value, name }) => (
+                        <option key={value} value={value}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field
+                    label={t("Sesión de trabajo")}
+                    help={t("Ahí queda anotado quién lo pidió y para qué.")}
+                  >
+                    <select name="sessionId" required>
+                      {sessions.map(({ id, purpose }) => (
+                        <option key={id} value={id}>
+                          {purpose}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label={t("Título")}>
+                    <input name="title" required maxLength={400} />
+                  </Field>
+                  <Field label={t("Descripción")}>
+                    <textarea name="body" maxLength={12000} rows={6} />
+                  </Field>
+                  <button type="submit" className="button-primary">
+                    {t("Crear un ticket")}
+                  </button>
+                </form>
+              </Drawer>
+            ) : null}
           </>
         }
       />
@@ -191,20 +275,41 @@ export default async function TicketWriteBackPage({
         </>
       ) : (
         <>
-          <Flow
-            label={t("Qué recorre una escritura")}
-            steps={[
-              { icon: "agent", name: t("Un agente la pide") },
-              { icon: "policy", name: t("La política decide") },
-              {
-                icon: "review",
-                name: t("Una persona aprueba"),
-                note: pending.length ? t`${pending.length} esperan` : null,
-                stopped: pending.length > 0,
-              },
-              { icon: "ticket", name: t("AKP la escribe") },
-            ]}
-          />
+          {pending.length ? null : (
+            <section className="tickets-lead" aria-labelledby="tickets-lead">
+              <Scene name="counter" />
+              <div>
+                <div>
+                  <h2 id="tickets-lead">
+                    {connected.length
+                      ? connected.length === 1
+                        ? t`Conectada con ${toolOf(connected[0]!.provider)?.name}`
+                        : t`${connected.length} herramientas conectadas`
+                      : t("Trae los tickets del equipo")}
+                  </h2>
+                  <p className="muted">
+                    {connected.length
+                      ? places.length
+                        ? t("AKP los lee y puede escribir en ellos.")
+                        : t(
+                            "AKP los lee. Para crear o comentar, permite que escriba.",
+                          )
+                      : t(
+                          "Conecta GitHub, Linear o Jira: se verán aquí y en las búsquedas.",
+                        )}
+                  </p>
+                </div>
+                <Link
+                  className={connected.length ? "button" : "button-primary"}
+                  href={`/admin/connectors?vaultId=${selected.id}`}
+                >
+                  {connected.length
+                    ? t("Ver las conexiones")
+                    : t("Conectar una herramienta")}
+                </Link>
+              </div>
+            </section>
+          )}
           <Section
             id="ticket-pending"
             title={t("Pendientes de aprobación")}
@@ -213,17 +318,71 @@ export default async function TicketWriteBackPage({
             )}
           >
             {pending.length ? (
-              pending.map((intent) => (
-                <PendingIntent
-                  key={intent.id}
-                  intent={intent}
-                  vaultId={selected.id}
+              <>
+                <Flow
+                  label={t("Qué recorre una escritura")}
+                  steps={[
+                    { icon: "agent", name: t("Un agente la pide") },
+                    { icon: "policy", name: t("La política decide") },
+                    {
+                      icon: "review",
+                      name: t("Una persona aprueba"),
+                      note: pending.length
+                        ? t`${pending.length} esperan`
+                        : null,
+                      stopped: pending.length > 0,
+                    },
+                    { icon: "ticket", name: t("AKP la escribe") },
+                  ]}
                 />
-              ))
+                {pending.map((intent) => (
+                  <PendingIntent
+                    key={intent.id}
+                    intent={intent}
+                    vaultId={selected.id}
+                  />
+                ))}
+              </>
             ) : (
               <Empty>{t("No hay nada que aprobar.")}</Empty>
             )}
           </Section>
+          {known.length ? (
+            <Section
+              id="ticket-known"
+              title={t`Los que conoce esta base (${known.length})`}
+            >
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("Ticket")}</th>
+                    <th>{t("Herramienta")}</th>
+                    <th className="is-number">{t("Actualizado")}</th>
+                  </tr>
+                </thead>
+                {known.map((ticket) => (
+                  <tbody key={ticket.id} className="item">
+                    <tr>
+                      <td className="item-name">
+                        <strong>
+                          <Link href={`/work/${ticket.id}`}>
+                            {ticket.title?.trim() || ticket.external_id}
+                          </Link>
+                        </strong>
+                        <small>{ticket.external_id}</small>
+                      </td>
+                      <td data-label={t("Herramienta")}>
+                        {ticketProvider(ticket.provider)}
+                      </td>
+                      <td data-label={t("Hace")} className="is-number">
+                        {relativeTime(ticket.updated_at)}
+                      </td>
+                    </tr>
+                  </tbody>
+                ))}
+              </table>
+            </Section>
+          ) : null}
           <Section id="ticket-history" title={t("Historial")}>
             {history.length ? (
               <table className="data">

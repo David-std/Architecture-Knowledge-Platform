@@ -4,6 +4,7 @@ import { akp, akpVaults } from "../../../lib/api";
 import { dateTimeLabel } from "../../../lib/labels";
 import {
   Empty,
+  Notice,
   PageHeader,
   Section,
   Status,
@@ -12,8 +13,11 @@ import {
 import { BaseSwitcher } from "../base-switcher";
 import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
+import { Drawer } from "../../components/drawer";
+import { Field } from "../../components/field";
 import { ItemRow } from "../item-row";
-import { COMPATIBILITY, PROFILE_STATUS } from "./labels";
+import { extendProfile } from "./actions";
+import { COMPATIBILITY, PROFILE_STATUS, profileResult } from "./labels";
 
 type Vault = {
   id: string;
@@ -52,7 +56,7 @@ type ProfilesResponse = {
 
 const DESCRIPTION = () =>
   t(
-    "Un perfil define qué tipos de conocimiento admite una base y cómo se revisan. Aquí se consulta; esta página no lo cambia.",
+    "Qué tipos de conocimiento admite una base y cómo se pueden relacionar. Añadir uno no cambia lo que ya está escrito.",
   );
 
 const KIND_MEANING: Readonly<Record<string, string>> = localized(() => ({
@@ -79,7 +83,7 @@ function nextStep(revision: ProfileRevision): string | null {
 export default async function ProfilesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vaultId?: string }>;
+  searchParams: Promise<{ vaultId?: string; resultado?: string }>;
 }) {
   const query = await searchParams;
   const vaultResponse = await akpVaults<Vault>();
@@ -107,6 +111,13 @@ export default async function ProfilesPage({
     ["DRAFT", "VALIDATED", "REVIEW_REQUIRED"].includes(revision.status),
   );
   const builtIn = active.source === "V03_DEFAULT";
+  const result = query.resultado ? profileResult(query.resultado) : null;
+  const scope = (
+    <>
+      <input type="hidden" name="spaceId" value={selected.space_id} />
+      <input type="hidden" name="vaultId" value={selected.id} />
+    </>
+  );
 
   return (
     <main className="admin-page">
@@ -122,6 +133,14 @@ export default async function ProfilesPage({
         }
       />
 
+      {result ? (
+        <Notice
+          tone={result.ok ? "ok" : "critical"}
+          role={result.ok ? "status" : "alert"}
+        >
+          <p>{result.text}</p>
+        </Notice>
+      ) : null}
       <section className="lead-card" aria-labelledby="profile-active">
         <div>
           <Status tone="ok">{t("En uso")}</Status>
@@ -170,19 +189,83 @@ export default async function ProfilesPage({
       </section>
 
       {active.kinds?.length ? (
-        <Section id="profile-kinds" title={t("Qué se puede guardar")}>
+        <Section
+          id="profile-kinds"
+          title={t("Qué se puede guardar")}
+          action={
+            <Drawer label={t("Añadir un tipo")} icon="add" className="button">
+              <form action={extendProfile} className="work-form">
+                {scope}
+                <input type="hidden" name="what" value="kind" />
+                <Field
+                  label={t("Nombre")}
+                  help={t(
+                    "En singular, como «guía» o «indicador». Lo usarán quienes proponen y quienes buscan.",
+                  )}
+                >
+                  <input name="name" required maxLength={60} />
+                </Field>
+                <Field
+                  label={t("Se trata como")}
+                  help={t(
+                    "Tendrá la misma revisión, la misma evidencia y los mismos estados que ese tipo.",
+                  )}
+                >
+                  <select name="like" required defaultValue={active.kinds[0]}>
+                    {active.kinds.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {documentTypeLabel(kind)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <button type="submit" className="button-primary">
+                  {t("Añadir")}
+                </button>
+              </form>
+            </Drawer>
+          }
+        >
           <ul className="tiles">
             {active.kinds.map((kind) => (
               <li key={kind}>
                 <strong>{documentTypeLabel(kind)}</strong>
-                <small>{KIND_MEANING[kind] ?? kind}</small>
+                <small>
+                  {KIND_MEANING[kind] ?? t("Añadido por el equipo")}
+                </small>
               </li>
             ))}
           </ul>
         </Section>
       ) : null}
       {active.relations?.length ? (
-        <Section id="profile-relations" title={t("Cómo se puede relacionar")}>
+        <Section
+          id="profile-relations"
+          title={t("Cómo se puede relacionar")}
+          action={
+            <Drawer
+              label={t("Añadir una relación")}
+              icon="add"
+              className="button"
+            >
+              <form action={extendProfile} className="work-form">
+                {scope}
+                <input type="hidden" name="what" value="relation" />
+                <Field
+                  label={t("Nombre")}
+                  help={t(
+                    "Lo que va entre dos documentos: «explica», «bloquea». Valdrá entre todos los tipos.",
+                  )}
+                >
+                  <input name="name" required maxLength={60} />
+                </Field>
+                <button type="submit" className="button-primary">
+                  {t("Añadir")}
+                </button>
+              </form>
+            </Drawer>
+          }
+        >
           <ul className="chips">
             {active.relations.map((relation) => (
               <li key={relation}>{relationLabel(relation)}</li>

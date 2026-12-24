@@ -3,8 +3,9 @@ import { t } from "../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { akp, akpRaw } from "../../lib/api";
+import { akp, akpOptional, akpRaw } from "../../lib/api";
 import type { IssueAgentState } from "./agent-types";
+import type { Connection } from "./connections";
 
 /**
  * Issues an agent principal owned by the signed-in member. The token is
@@ -77,4 +78,17 @@ export async function revokeConnection(formData: FormData) {
     method: "DELETE",
   });
   revalidatePath("/agents");
+}
+
+/** The connection that was not there when the page was opened, if any. */
+export async function newConnection(
+  known: readonly string[],
+): Promise<{ clientName: string } | null> {
+  const answer = await akpOptional<{ connections: Connection[] }>(
+    "/v1/connections",
+  );
+  const found = answer?.connections.find(
+    ({ id, revokedAt }) => !revokedAt && !known.includes(id),
+  );
+  return found ? { clientName: found.clientName } : null;
 }

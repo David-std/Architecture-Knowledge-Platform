@@ -58,10 +58,25 @@ export async function saveModelRole(form: FormData): Promise<void> {
 export async function saveEveryRole(form: FormData): Promise<void> {
   const spaceId = String(form.get("spaceId") ?? "");
   if (!UUID.test(spaceId)) throw new Error("MODEL_ROLE_TARGET_INVALID");
-  let { apiKey, ...setting } = modelRoleFromForm(form);
+  const back = (code: string): never => {
+    revalidatePath("/admin/models");
+    redirect(
+      `/admin/models?space=${encodeURIComponent(spaceId)}&result=${encodeURIComponent(code)}`,
+    );
+  };
+  let asked: ReturnType<typeof modelRoleFromForm>;
+  try {
+    asked = modelRoleFromForm(form);
+  } catch (error) {
+    return back(errorCode(error));
+  }
+  let { apiKey, ...setting } = asked;
   let code = "SAVED";
   for (const role of form.getAll("role").map(String)) {
     if (!ROLE.test(role)) continue;
+    // The Evidence Reader does not speak the protocol of Anthropic.
+    if (role === "EVIDENCE_READER" && setting.providerKind === "ANTHROPIC")
+      continue;
     const without =
       setting.providerKind === "ASSISTANT" && !ASSISTANT_ROLES.has(role);
     try {
@@ -78,16 +93,11 @@ export async function saveEveryRole(form: FormData): Promise<void> {
       });
       // The key is kept once: the other tasks name the one just saved.
       const saved = roles.find((each) => each.role === role)?.setting;
-      if (
-        apiKey &&
-        saved?.providerKind === "ANTHROPIC" &&
-        saved.credentialEnv
-      ) {
+      if (apiKey && saved && "credentialEnv" in saved && saved.credentialEnv) {
         setting = {
-          providerKind: "ANTHROPIC",
-          model: saved.model,
+          ...setting,
           credentialEnv: saved.credentialEnv,
-        };
+        } as typeof setting;
         apiKey = undefined;
       }
     } catch (error) {
@@ -95,10 +105,7 @@ export async function saveEveryRole(form: FormData): Promise<void> {
       break;
     }
   }
-  revalidatePath("/admin/models");
-  redirect(
-    `/admin/models?space=${encodeURIComponent(spaceId)}&result=${encodeURIComponent(code)}`,
-  );
+  return back(code);
 }
 
 export async function verifyModelRole(form: FormData): Promise<void> {

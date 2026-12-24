@@ -51,15 +51,18 @@ async function askOnce(
 export function AskPanel({
   vaults,
   initialVaultId,
+  initialQuestion,
   topics = {},
 }: {
   vaults: VaultChoice[];
   initialVaultId: string;
+  /** What was already written on the start page. */
+  initialQuestion: string;
   /** What each base has, to start a question from. */
   topics?: Readonly<Record<string, Topic[]>>;
 }) {
   const [vaultId, setVaultId] = useState(initialVaultId);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   const [language, setLanguage] = useState<"es" | "en">("es");
   // Starts from the person's setting; a choice made here is for this visit.
   const [preferReviewed] = usePreference("reviewedOnly");

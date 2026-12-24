@@ -7,7 +7,7 @@ import {
 import { Field } from "../../components/field";
 import { Status } from "../../components/ui";
 import { saveEveryRole } from "./actions";
-import { KeyField } from "./role-section";
+import { HostedFields } from "./role-section";
 
 /** Who does the work of every task, chosen once. */
 export function EveryTask({
@@ -18,16 +18,17 @@ export function EveryTask({
   installed: readonly LocalModel[];
 }) {
   const settings = view.roles.map(({ setting }) => setting);
-  const all = (kind: string) =>
-    settings.some((setting) => setting?.providerKind === kind) &&
-    settings.every((setting) => !setting || setting.providerKind === kind);
-  const hosted = settings.find(
-    (setting) => setting?.providerKind === "ANTHROPIC",
-  );
-  const present = view.roles.some(
-    ({ setting, credentialPresent }) =>
-      setting?.providerKind === "ANTHROPIC" && credentialPresent,
-  );
+  const isHosted = (setting: (typeof settings)[number]) =>
+    Boolean(setting && "credentialEnv" in setting);
+  const all = (kind: string) => {
+    const same = (setting: (typeof settings)[number]) =>
+      kind === "HOSTED" ? isHosted(setting) : setting?.providerKind === kind;
+    return (
+      settings.some(same) &&
+      settings.every((setting) => !setting || same(setting))
+    );
+  };
+  const hosted = view.roles.find(({ setting }) => isHosted(setting));
   const roles = view.roles.map(({ role }) => (
     <input key={role} type="hidden" name="role" value={role} />
   ));
@@ -37,7 +38,10 @@ export function EveryTask({
     about: string,
     fields: React.ReactNode,
   ) => (
-    <form action={saveEveryRole} className="box model-option">
+    <form
+      action={saveEveryRole}
+      className={`box model-option${kind === "HOSTED" ? " is-hosted" : ""}`}
+    >
       <h3>
         {title}
         {all(kind) ? <Status tone="ok">{t("En uso")}</Status> : null}
@@ -89,23 +93,15 @@ export function EveryTask({
           : null}
         {external
           ? choice(
-              "ANTHROPIC",
-              t("Anthropic, con clave de API"),
+              "HOSTED",
+              t("Un modelo externo, con clave de API"),
               t("Se paga por uso y no espera a nadie."),
-              <>
-                <Field label={t("Modelo")}>
-                  <input
-                    name="model"
-                    required
-                    defaultValue={hosted?.model ?? ""}
-                    placeholder={t("ID del modelo en Anthropic")}
-                  />
-                </Field>
-                <KeyField
-                  setting={hosted?.providerKind === "ANTHROPIC" ? hosted : null}
-                  present={present}
-                />
-              </>,
+              <HostedFields
+                setting={hosted?.setting ?? null}
+                present={hosted?.credentialPresent ?? null}
+                services={view.services}
+                anthropic
+              />,
             )
           : null}
       </div>

@@ -114,7 +114,7 @@ export default async function SpacesPage({
             <Drawer
               label={t("Nueva organización")}
               icon="add"
-              className="button"
+              className="button button-primary"
             >
               <form action={createOrganization} className="work-form">
                 <Field
@@ -181,7 +181,7 @@ export default async function SpacesPage({
                 <Drawer
                   label={t("Cambiar el nombre")}
                   icon="draft"
-                  className="button"
+                  className="button button-quiet"
                 >
                   <form action={renameOrganization} className="work-form">
                     <input
@@ -347,7 +347,7 @@ export default async function SpacesPage({
                             label={t("Cambiar")}
                             title={member.displayName}
                             icon="settings"
-                            className="button"
+                            className="button button-quiet"
                           >
                             <form
                               action={changeOrganizationMember}

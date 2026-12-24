@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { lightAt, type Light } from "../../lib/artwork";
 import { readingRoomUrl } from "../../lib/reading-room";
+import { sceneUrl, type SceneName } from "../../lib/scenes";
 
 const never = () => () => {};
 
@@ -28,6 +29,24 @@ export function ArtworkCover({
       className={className}
       aria-hidden="true"
       style={{ backgroundImage: `url("${readingRoomUrl(light, base)}")` }}
+    />
+  );
+}
+
+/** A picture for the room a page has left, in the light of the hour. */
+export function Scene({
+  name,
+  className = "",
+}: {
+  name: SceneName;
+  className?: string;
+}) {
+  const light = useLight();
+  return (
+    <span
+      className={`scene ${className}`}
+      aria-hidden="true"
+      style={{ backgroundImage: `url("${sceneUrl(name, light)}")` }}
     />
   );
 }

@@ -21,9 +21,16 @@ const DOCUMENT_TYPES: Readonly<Record<string, string>> = localized(() => ({
   "source-summary": t("Resumen de una fuente"),
 }));
 
-/** What a document is; an unknown type is shown as it is written. */
-export const documentTypeLabel = (type: string): string =>
-  lookup(DOCUMENT_TYPES, type);
+/** What a document is; a type the team added is said with its own name. */
+export function documentTypeLabel(type: string): string {
+  const known = lookup(DOCUMENT_TYPES, type);
+  return known === type ? spoken(type) : known;
+}
+
+const spoken = (name: string) => {
+  const words = name.replace(/[-_]+/gu, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 const CODE_KINDS: Readonly<Record<string, string>> = localized(() => ({
   function: t("Función"),
@@ -106,7 +113,7 @@ const RELATIONS: Readonly<Record<string, string>> = localized(() => ({
 /** A relation as a verb, to be read between its two ends. */
 export function relationLabel(type: string): string {
   const key = type.toLowerCase();
-  return Object.hasOwn(RELATIONS, key) ? RELATIONS[key]! : type;
+  return Object.hasOwn(RELATIONS, key) ? RELATIONS[key]! : spoken(type);
 }
 
 const DERIVATIONS: Readonly<Record<string, string>> = localized(() => ({

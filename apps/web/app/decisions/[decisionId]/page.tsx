@@ -590,7 +590,7 @@ export default async function DecisionPage({
             ) : readiness.promotionReady && !canPropose ? (
               <p className="muted">
                 {t(
-                  "Para enviarla necesitas permiso para proponer conocimiento en toda la base.",
+                  "Para enviarla necesitas permiso para proponer cambios en toda la base.",
                 )}
               </p>
             ) : null}

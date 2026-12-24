@@ -26,3 +26,22 @@ export const COMPATIBILITY: Readonly<Record<string, string>> = localized(
     UNSAFE: t("Se considera inseguro activarlo sobre los documentos actuales."),
   }),
 );
+
+const RESULTS: Readonly<Record<string, string>> = localized(() => ({
+  ADDED: t("Añadido. Ya se puede usar al proponer."),
+  NAME_TAKEN: t("Ese nombre ya existe o no tiene ninguna letra. Prueba otro."),
+  NOT_SAFE: t(
+    "No se ha activado: obligaría a adaptar documentos. Queda en el historial.",
+  ),
+  CONTEXT_REVISION_CHANGED: t(
+    "La base cambió mientras se comprobaba. Vuelve a intentarlo.",
+  ),
+}));
+
+/** What came of a change; an unknown code is kept in the text. */
+export const profileResult = (code: string): { ok: boolean; text: string } => ({
+  ok: code === "ADDED",
+  text: Object.hasOwn(RESULTS, code)
+    ? RESULTS[code]!
+    : t`No se pudo añadir (${code}).`,
+});

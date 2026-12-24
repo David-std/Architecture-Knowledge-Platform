@@ -3,6 +3,8 @@ import { Icon } from "../components/icons";
 import { DateField } from "../components/date-field";
 import { RawData } from "../components/raw-data";
 import Link from "next/link";
+import { Scene } from "../components/artwork-cover";
+import { RelationPreview } from "./relation-preview";
 import { akp, akpVaults } from "../../lib/api";
 import { domainLabel } from "../../lib/knowledge-words";
 import { dateTimeLabel } from "../../lib/labels";
@@ -165,38 +167,48 @@ export default async function GraphPage({
             graph.nodes.some((node) => node.nodeSource !== "KNOWLEDGE")) ? (
             <GraphExplorer graph={graph} />
           ) : graph.nodes.length ? (
-            <section className="start" aria-labelledby="graph-start">
-              <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
-              <ul>
-                <li>
-                  <Icon name="draft" />
-                  <div>
-                    <strong>{t("Un documento enlaza con otro")}</strong>
-                    <Link href="/author">
-                      {t("Proponer uno que cite a otro")}
-                    </Link>
-                  </div>
-                </li>
-                <li>
-                  <Icon name="model" />
-                  <div>
-                    <strong>{t("Un modelo las lee en los textos")}</strong>
-                    <Link href="/admin/models">{t("Elegir el extractor")}</Link>
-                  </div>
-                </li>
-                <li>
-                  <Icon name="connector" />
-                  <div>
-                    <strong>
-                      {t("Llegan de tu código y tus herramientas")}
-                    </strong>
-                    <Link href="/admin/connectors">
-                      {t("Ver los conectores")}
-                    </Link>
-                  </div>
-                </li>
-              </ul>
-            </section>
+            <div className="relations-start">
+              <RelationPreview
+                titles={graph.nodes.map(
+                  (node) => node.title ?? node.path ?? "",
+                )}
+              />
+              <section className="start" aria-labelledby="graph-start">
+                <Scene name="bridges" />
+                <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
+                <ul>
+                  <li>
+                    <Icon name="draft" />
+                    <div>
+                      <strong>{t("Un documento enlaza con otro")}</strong>
+                      <Link href="/author">
+                        {t("Escribir uno que cite a otro")}
+                      </Link>
+                    </div>
+                  </li>
+                  <li>
+                    <Icon name="model" />
+                    <div>
+                      <strong>{t("Un modelo las lee en los textos")}</strong>
+                      <Link href="/admin/models">
+                        {t("Elegir el extractor")}
+                      </Link>
+                    </div>
+                  </li>
+                  <li>
+                    <Icon name="connector" />
+                    <div>
+                      <strong>
+                        {t("Llegan de tu código y tus herramientas")}
+                      </strong>
+                      <Link href="/admin/connectors">
+                        {t("Ver los conectores")}
+                      </Link>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
           ) : (
             <Empty
               action={

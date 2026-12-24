@@ -2,10 +2,12 @@ import { t } from "../lib/i18n";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { akp, akpOptional } from "../lib/api";
+import { akp, akpOptional, akpVaults } from "../lib/api";
+import { dateText, documentTypeLabel } from "../lib/knowledge-words";
 import { describeFinding } from "../lib/findings";
 import { codeLabel, relativeTime, timeAgo } from "../lib/labels";
 import { describeReview } from "../lib/review-title";
+import { Scene } from "./components/artwork-cover";
 import { Icon, type IconName } from "./components/icons";
 import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
 import { ProposalExcerpt } from "./reviews/excerpt";
@@ -17,6 +19,17 @@ type ReviewRow = {
   impact_manifest: Record<string, unknown>;
   updated_at: string;
   decision_at?: string | null;
+};
+
+type DocumentList = {
+  total: number;
+  documents: Array<{
+    id: string;
+    title: string;
+    path: string;
+    type: string;
+    updated_at?: unknown;
+  }>;
 };
 
 type WorkObject = {
@@ -153,7 +166,32 @@ export default async function Home() {
     );
   }
 
-  const { reviews } = await akp<{ reviews: ReviewRow[] }>("/v1/reviews");
+  const [{ reviews }, { vaults }] = await Promise.all([
+    akp<{ reviews: ReviewRow[] }>("/v1/reviews"),
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const shelves = await Promise.all(
+    vaults.slice(0, 12).map(async (vault) => ({
+      vault,
+      list: await akpOptional<DocumentList>(
+        `/v1/vaults/${encodeURIComponent(vault.id)}/documents?limit=4`,
+      ),
+    })),
+  );
+  const documents = shelves.reduce(
+    (sum, { list }) => sum + (list?.total ?? 0),
+    0,
+  );
+  const latest = shelves
+    .flatMap(({ vault, list }) =>
+      (list?.documents ?? []).map((document) => ({
+        ...document,
+        base: vault.name,
+        when: dateText(document.updated_at) ?? "",
+      })),
+    )
+    .sort((left, right) => right.when.localeCompare(left.when))
+    .slice(0, 4);
   const pending = reviews.filter((review) => review.status === "PENDING");
 
   // The same problem on several documents is one thing to look at.
@@ -296,7 +334,7 @@ export default async function Home() {
           total
             ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
             : t(
-                "No hay nada pendiente. Puedes consultar o proponer conocimiento.",
+                "No hay nada pendiente. Puedes preguntar o escribir un documento.",
               )
         }
       />
@@ -355,7 +393,7 @@ export default async function Home() {
             <Empty
               action={
                 <Link className="button" href="/author">
-                  {t("Proponer conocimiento")}
+                  {t("Escribir un documento")}
                 </Link>
               }
             >
@@ -397,7 +435,60 @@ export default async function Home() {
           ) : null}
         </div>
 
-        <aside className="aside" aria-label={t("En marcha y sistema")}>
+        <aside
+          className="aside has-scene"
+          aria-label={t("En marcha y sistema")}
+        >
+          <Scene name="lookout" />
+          {vaults.length ? (
+            <section aria-labelledby="home-ask">
+              <h2 id="home-ask">{t("Preguntar a lo que sabe el equipo")}</h2>
+              <form action="/ask" className="home-ask">
+                <input
+                  name="pregunta"
+                  required
+                  maxLength={2000}
+                  aria-labelledby="home-ask"
+                  placeholder={t("¿Qué quieres saber?")}
+                />
+                <button
+                  type="submit"
+                  className="button-primary"
+                  aria-label={t("Preguntar")}
+                >
+                  <Icon name="next" />
+                </button>
+              </form>
+            </section>
+          ) : null}
+
+          {latest.length ? (
+            <section aria-labelledby="home-latest">
+              <h2 id="home-latest">
+                {t("Lo último aprobado")}
+                <Link href="/knowledge-bases">{t`Ver los ${documents}`}</Link>
+              </h2>
+              <ul className="links">
+                {latest.map((document) => (
+                  <li key={document.id}>
+                    <Link
+                      href={`/documents/${encodeURIComponent(document.id)}`}
+                    >
+                      {document.title || document.path}
+                    </Link>
+                    <time className="muted" dateTime={document.when}>
+                      {document.when ? timeAgo(document.when) : ""}
+                    </time>
+                    <p className="muted">
+                      {documentTypeLabel(document.type)}
+                      {vaults.length > 1 ? `, ${document.base}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {home.activeSessions.length ? (
             <section aria-labelledby="home-sessions">
               <h2 id="home-sessions">{t("En marcha")}</h2>

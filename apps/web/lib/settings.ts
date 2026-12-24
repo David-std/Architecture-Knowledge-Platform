@@ -189,7 +189,14 @@ export interface ModelRoleView {
   residencyAllowed: boolean | null;
 }
 
+/** A service that takes a pasted key, at its official address. */
+export interface ModelService {
+  name: string;
+  baseUrl: string;
+}
+
 export interface ModelRolesResponse {
+  services: ModelService[];
   spaceId: string;
   modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
@@ -240,6 +247,28 @@ export function modelRoleFromForm(
       ...(timeoutSeconds ? { timeoutMs: timeoutSeconds * 1000 } : {}),
     };
   }
+  if (text(form, "providerKind") === "HOSTED") {
+    const service = text(form, "service");
+    const apiKey = text(form, "apiKey");
+    // A key is only for the service it was pasted for.
+    const kept =
+      service === text(form, "keptService") ? text(form, "credentialEnv") : "";
+    if (!apiKey && !kept) throw new Error('{"code":"MODEL_KEY_REQUIRED"}');
+    const effort = text(form, "effort");
+    return {
+      ...(service === "ANTHROPIC"
+        ? {
+            providerKind: "ANTHROPIC",
+            ...(effort === "low" || effort === "medium" || effort === "high"
+              ? { effort }
+              : {}),
+          }
+        : { providerKind: "OPENAI_COMPATIBLE", baseUrl: service }),
+      model: text(form, "model"),
+      credentialEnv: kept,
+      ...(apiKey ? { apiKey } : {}),
+    };
+  }
   if (text(form, "providerKind") === "OPENAI_COMPATIBLE")
     return {
       providerKind: "OPENAI_COMPATIBLE",
@@ -249,17 +278,16 @@ export function modelRoleFromForm(
     };
   if (text(form, "providerKind") === "ASSISTANT")
     return { providerKind: "ASSISTANT", model: "assistant" };
-  const effort = text(form, "effort");
-  return {
-    providerKind: "ANTHROPIC",
-    model: text(form, "model"),
-    credentialEnv: text(form, "credentialEnv") || "ANTHROPIC_API_KEY",
-    ...(text(form, "apiKey") ? { apiKey: text(form, "apiKey") } : {}),
-    ...(effort === "low" || effort === "medium" || effort === "high"
-      ? { effort }
-      : {}),
-  };
+  throw new Error('{"code":"INVALID_MODEL_ROLE_SETTING"}');
 }
+
+/** What the list of services keeps as the value of a choice. */
+export const serviceOf = (setting: ModelRoleSetting | null | undefined) =>
+  setting?.providerKind === "ANTHROPIC"
+    ? "ANTHROPIC"
+    : setting?.providerKind === "OPENAI_COMPATIBLE"
+      ? setting.baseUrl
+      : "";
 
 /** Tasks that can wait for an assistant; the API has the last word. */
 export const ASSISTANT_ROLES: ReadonlySet<string> = new Set([
@@ -325,14 +353,18 @@ export const MODEL_ROLE_INFO: Record<
   },
 }));
 
-export function providerLabel(setting: ModelRoleSetting): string {
+export function providerLabel(
+  setting: ModelRoleSetting,
+  services: readonly ModelService[],
+): string {
   return setting.providerKind === "ASSISTANT"
     ? t("El asistente de cada persona")
     : setting.providerKind === "OLLAMA_LOCAL"
       ? t("Modelo local (Ollama)")
       : setting.providerKind === "OPENAI_COMPATIBLE"
-        ? t("Servidor externo compatible con OpenAI")
-        : t("Anthropic (servicio externo)");
+        ? (services.find(({ baseUrl }) => baseUrl === setting.baseUrl)?.name ??
+          new URL(setting.baseUrl).host)
+        : "Anthropic";
 }
 
 const RESULT_MESSAGES: Record<string, string> = localized(() => ({
@@ -349,6 +381,10 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   RESET: t("Cambios guardados."),
   CREDENTIAL_PRESENT: t("Hay una clave guardada para este servicio."),
   CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
+  MODEL_KEY_WORKS: t(
+    "El servicio reconoce la clave. Todavía no se ha guardado.",
+  ),
+  MODEL_KEY_REQUIRED: t("Falta la clave de ese servicio: pégala y guarda."),
   MODEL_KEY_REFUSED: t("El servicio no reconoce esa clave. Cópiala otra vez."),
   CREDENTIAL_STORE_UNAVAILABLE: t(
     "A este servidor le falta la clave con la que se cifran los tokens (AKP_CREDENTIALS_KEY).",
@@ -358,9 +394,7 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
     "El modelo instalado tiene otra huella. Revisa la huella o vuelve a descargar el modelo.",
   ),
   MODEL_NOT_INSTALLED: t("El modelo no está instalado en ese servidor local."),
-  PROVIDER_UNREACHABLE: t(
-    "No se pudo contactar con el servidor local del modelo.",
-  ),
+  PROVIDER_UNREACHABLE: t("No se pudo contactar con el servicio del modelo."),
   INVALID_MODEL_ROLE_SETTING: t(
     "Valores no válidos. Revisa el nombre del modelo, la huella de 64 caracteres y la variable de credencial.",
   ),
@@ -423,6 +457,7 @@ export function isSuccessCode(code: string | undefined): boolean {
     code === "OVERRIDE_SAVED" ||
     code === "CLASSIFICATION_SAVED" ||
     code === "CREDENTIAL_PRESENT" ||
+    code === "MODEL_KEY_WORKS" ||
     code === "MODEL_DIGEST_MATCHES"
   );
 }

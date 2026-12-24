@@ -99,6 +99,7 @@ export default async function ModelsPage({
                     ({ setting }) => setting?.providerKind === "ASSISTANT",
                   )}
                   deployment={view.deployment}
+                  services={view.services}
                   installed={installed.models}
                   hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
                 />

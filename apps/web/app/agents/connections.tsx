@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { t } from "../../lib/i18n";
 import { dateTimeLabel, timeAgo } from "../../lib/labels";
 import { briefActions } from "../../lib/roles";
 import { ConfirmSubmit } from "../components/confirm-submit";
-import { CopyValue } from "../components/copy-value";
 import { Icon } from "../components/icons";
 import { Section, Status, TechDetails } from "../components/ui";
 import { revokeConnection } from "./actions";
@@ -40,16 +38,6 @@ export function Connections({
       help={t(
         "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.",
       )}
-      action={
-        <span className="actions">
-          <Link className="button button-primary" href="/agents/connect">
-            {t("Conectar un asistente")}
-          </Link>
-          <Link className="button" href="/conectar">
-            {t("Tengo un código")}
-          </Link>
-        </span>
-      }
     >
       {active.length ? (
         <ul className="boxes">
@@ -116,14 +104,10 @@ export function Connections({
           ))}
         </ul>
       ) : (
-        <div className="connect-empty">
-          <p>
-            {t(
-              "Todavía no has conectado ninguna. Desde la terminal de tu equipo:",
-            )}
-          </p>
-          <CopyValue label={t("la orden")} value="akp auth login" />
-        </div>
+        <p className="none-yet">
+          <Icon name="connector" size={18} />
+          {t("Ninguna todavía.")}
+        </p>
       )}
     </Section>
   );

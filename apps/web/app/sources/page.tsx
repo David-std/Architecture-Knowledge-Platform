@@ -1,5 +1,6 @@
 import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
+import { FileMark } from "../components/file-mark";
 import Link from "next/link";
 import { Empty, PageHeader, Status, TechDetails } from "../components/ui";
 import { akp, akpOptional } from "../../lib/api";
@@ -140,6 +141,7 @@ function Entry({ source, selected }: { source: SourceRow; selected: boolean }) {
   const state = sourceState(source.status);
   const content = (
     <>
+      <FileMark mediaType={source.media_type} />
       <strong>{nameOf(source)}</strong>
       <span className="pick-meta">
         <span>{mediaLabel(source.media_type)}</span>
@@ -153,7 +155,7 @@ function Entry({ source, selected }: { source: SourceRow; selected: boolean }) {
   return (
     <li>
       <Link
-        className="pick pick-wide"
+        className="pick pick-wide has-mark"
         href={`/sources?ver=${encodeURIComponent(source.id)}`}
         aria-current={selected ? "true" : undefined}
         scroll={false}
@@ -161,7 +163,7 @@ function Entry({ source, selected }: { source: SourceRow; selected: boolean }) {
         {content}
       </Link>
       <Link
-        className="pick pick-narrow"
+        className="pick pick-narrow has-mark"
         href={`/sources/${encodeURIComponent(source.id)}`}
       >
         {content}
@@ -194,7 +196,10 @@ function Preview({
       aria-labelledby="source-preview"
     >
       <div className="split-view-head">
-        <h2 id="source-preview">{nameOf(source)}</h2>
+        <h2 id="source-preview" className="with-mark">
+          <FileMark mediaType={source.media_type} />
+          {nameOf(source)}
+        </h2>
         <span className="actions">
           <Link className={review ? "button" : "button-primary"} href={href}>
             {t("Leer el original")}

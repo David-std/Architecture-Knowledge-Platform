@@ -23,7 +23,7 @@ export default async function AuthorPage() {
   return (
     <main>
       <PageHeader
-        title={t("Proponer conocimiento")}
+        title={t("Escribir un documento")}
         help={t(
           "Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe.",
         )}

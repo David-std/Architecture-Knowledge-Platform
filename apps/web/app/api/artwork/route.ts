@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { NextResponse } from "next/server";
 import { artwork, isLight } from "../../../lib/artwork";
 import { isRoomSeed, readingRoom } from "../../../lib/reading-room";
+import { isScene, scene } from "../../../lib/scenes";
 
 const drawing = (svg: string) =>
   new NextResponse(svg, {
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
   const light = isLight(asked) ? asked : undefined;
   const room = query.get("sala");
   if (isRoomSeed(room)) return drawing(readingRoom(Number(room), light));
+
+  const named = query.get("escena");
+  if (isScene(named)) return drawing(scene(named, light));
 
   // The operator's own picture stands in for the pavilion, not for the rooms.
   const customPath = process.env.AKP_ARTWORK_PATH;

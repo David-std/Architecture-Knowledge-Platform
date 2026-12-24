@@ -1,5 +1,6 @@
 import { t } from "../../lib/i18n";
 import { ArtworkCover } from "../components/artwork-cover";
+import { Icon } from "../components/icons";
 import Link from "next/link";
 import {
   Authority,
@@ -275,45 +276,52 @@ function OneBase({
           </Empty>
         ) : null}
       </section>
-      <aside
-        className="base-about"
-        aria-label={t("Estado y ajustes de la base")}
-      >
-        <dl className="aside-facts">
-          <div>
-            <dt>{t("Búsqueda")}</dt>
-            <dd>
-              {state ? (
-                <>
-                  <Status tone={state.tone}>{state.label}</Status>
-                  <p>{state.detail}</p>
-                  <Link href={`${href}?tab=retrieval`}>
-                    {t("Probar la búsqueda")}
-                  </Link>
-                </>
-              ) : (
-                t("No visible para tu cuenta.")
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("Cómo se cambia")}</dt>
-            <dd>
-              <p>
-                {t("Los cambios se publican al aprobarlos.")}
-                {vault.read_only ? t(" La carpeta de origen no se toca.") : ""}
-              </p>
-              <Link href="/author">{t("Proponer conocimiento")}</Link>
-            </dd>
-          </div>
-          <div>
-            <dt>{t("Ajustes")}</dt>
-            <dd>
-              <Link href={`${href}?tab=settings`}>{t("Configuración")}</Link>
-              <Link href={`${href}?tab=security`}>{t("Seguridad")}</Link>
-            </dd>
-          </div>
-        </dl>
+      <section className="base-about" aria-labelledby="base-more">
+        <h2 id="base-more">{t("Llevar esta base")}</h2>
+        <ul className="doors">
+          {(
+            [
+              [
+                "search",
+                t("Probar la búsqueda"),
+                state?.detail ?? t("No visible para tu cuenta."),
+                `${href}?tab=retrieval`,
+              ],
+              [
+                "draft",
+                t("Proponer un cambio"),
+                vault.read_only
+                  ? t(
+                      "Se publica al aprobarlo. La carpeta de origen no se toca.",
+                    )
+                  : t("Se publica cuando alguien lo aprueba."),
+                "/author",
+              ],
+              [
+                "settings",
+                t("Configuración"),
+                t("Cómo busca, con qué modelos y cómo responde."),
+                `${href}?tab=settings`,
+              ],
+              [
+                "policy",
+                t("Seguridad"),
+                t("Quién entra y qué documentos se han marcado."),
+                `${href}?tab=security`,
+              ],
+            ] as const
+          ).map(([icon, name, about, to]) => (
+            <li key={to}>
+              <Link href={to}>
+                <span className="door-icon">
+                  <Icon name={icon} size={20} />
+                </span>
+                <strong>{name}</strong>
+                <span>{about}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
         <TechDetails
           items={[
             [t("Identificador"), vault.id],
@@ -321,7 +329,7 @@ function OneBase({
             [t("Versión"), vault.current_revision],
           ]}
         />
-      </aside>
+      </section>
     </div>
   );
 }

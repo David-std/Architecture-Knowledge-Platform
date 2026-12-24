@@ -248,7 +248,7 @@ export default async function ReviewsPage({
               </Link>
             ) : null}
             <Link className="button" href="/author">
-              {t("Proponer conocimiento")}
+              {t("Escribir un documento")}
             </Link>
           </>
         }

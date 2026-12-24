@@ -8,6 +8,8 @@ import { Help } from "../components/help";
 import { DateField } from "../components/date-field";
 import { ListField } from "../components/list-field";
 import { Field } from "../components/field";
+import { Scene } from "../components/artwork-cover";
+import { Icon } from "../components/icons";
 import Link from "next/link";
 import { Empty, PageHeader, Status } from "../components/ui";
 import { akp } from "../../lib/api";
@@ -188,10 +190,15 @@ export default async function DecisionsPage({
       <ActionResult notice={query.notice} error={query.error} />
       <ContextNotice status={state.contextRevision.status} />
 
-      <div className="split">
-        <div className="split-list">
+      <div className="split has-log">
+        <div className="split-list log">
+          <h2 className="log-title" id="decision-log">
+            <Icon name="record" size={18} />
+            {t("Registro de decisiones")}
+            <span>{decisions.length}</span>
+          </h2>
           <section aria-labelledby="decision-session">
-            <h2 id="decision-session">{t("Sesión de trabajo")}</h2>
+            <h3 id="decision-session">{t("Sesión de trabajo")}</h3>
             <div className="decision-session">
               <Link href={`/sessions/${selected.id}`}>{selected.purpose}</Link>
               <Status tone={work.tone}>{work.label}</Status>
@@ -225,9 +232,9 @@ export default async function DecisionsPage({
           </section>
           {groups.map((group) => (
             <section key={group.id} aria-labelledby={group.id}>
-              <h2 id={group.id}>
+              <h3 id={group.id}>
                 {group.title} <span>{group.items.length}</span>
-              </h2>
+              </h3>
               <ul>
                 {group.items.map((decision) => {
                   const about = decisionState(decision.status);
@@ -267,13 +274,14 @@ export default async function DecisionsPage({
             </section>
           ))}
           {decisions.length ? null : (
-            <section aria-labelledby="decisions-none">
-              <h2 id="decisions-none">
-                {t("Decisiones ")}
-                <span>0</span>
-              </h2>
-              <p className="decision-none">{t("Ninguna todavía.")}</p>
-            </section>
+            <div className="log-empty">
+              <Scene name="ways" />
+              <p>
+                {t(
+                  "Ninguna todavía. Aquí quedará cada una, con su estado y su fecha.",
+                )}
+              </p>
+            </div>
           )}
         </div>
 

@@ -6,6 +6,8 @@ import {
   localModelValue,
   MODEL_ROLE_INFO,
   type LocalModel,
+  type ModelService,
+  serviceOf,
   providerLabel,
   type ModelRoleSetting,
   type ModelRoleView,
@@ -24,6 +26,7 @@ export function RoleSection({
   deployment,
   hostedAllowed,
   installed,
+  services,
   returnTo,
   byAssistant = false,
 }: {
@@ -35,6 +38,7 @@ export function RoleSection({
   deployment: ModelRolesResponse["deployment"];
   hostedAllowed: boolean;
   installed: readonly LocalModel[];
+  services: readonly ModelService[];
 }) {
   const info = MODEL_ROLE_INFO[role.role] ?? {
     label: role.role,
@@ -42,7 +46,6 @@ export function RoleSection({
   };
   const current = role.setting;
   const local = current?.providerKind === "OLLAMA_LOCAL" ? current : null;
-  const hosted = current?.providerKind === "ANTHROPIC" ? current : null;
   const endpoint =
     current?.providerKind === "OPENAI_COMPATIBLE" ? current : null;
   // The one in use stays on the list even if its server is off right now.
@@ -146,7 +149,7 @@ export function RoleSection({
 
         {hostedAllowed && isReader ? (
           <ProviderForm
-            title={t("Servidor externo permitido")}
+            title={t("Otro servidor permitido")}
             note={t(
               "Los pasajes que lee salen de este servidor. La dirección debe estar en la lista que permite el operador.",
             )}
@@ -188,38 +191,30 @@ export function RoleSection({
               />
             </Field>
           </ProviderForm>
-        ) : hostedAllowed ? (
+        ) : null}
+        {hostedAllowed ? (
           <ProviderForm
-            title={t("Anthropic (servicio externo)")}
+            title={t("Modelo externo, con clave de API")}
             note={
               role.role === "QUERY_TRANSLATOR"
-                ? t("La pregunta se envía al proveedor.")
-                : role.role !== "ANSWER_WRITER"
-                  ? t("El texto de cada documento se envía al proveedor.")
-                  : t("Los pasajes citados se envían al proveedor.")
+                ? t("La pregunta se envía al servicio que elijas.")
+                : role.role === "ANSWER_WRITER" || isReader
+                  ? t("Los pasajes se envían al servicio que elijas.")
+                  : t(
+                      "El texto de cada documento se envía al servicio que elijas.",
+                    )
             }
             spaceId={spaceId}
             role={role.role}
-            providerKind="ANTHROPIC"
+            providerKind="HOSTED"
             returnTo={returnTo}
           >
-            <Field label={t("Modelo")}>
-              <input
-                name="model"
-                required
-                defaultValue={hosted?.model ?? ""}
-                placeholder={t("ID del modelo en Anthropic")}
-              />
-            </Field>
-            <KeyField setting={hosted} present={role.credentialPresent} />
-            <Field label={t("Esfuerzo")}>
-              <select name="effort" defaultValue={hosted?.effort ?? ""}>
-                <option value="">{t("Medio (predeterminado)")}</option>
-                <option value="low">{t("Bajo")}</option>
-                <option value="medium">{t("Medio")}</option>
-                <option value="high">{t("Alto")}</option>
-              </select>
-            </Field>
+            <HostedFields
+              setting={current}
+              present={role.credentialPresent}
+              services={services}
+              anthropic={!isReader}
+            />
           </ProviderForm>
         ) : null}
       </div>
@@ -281,6 +276,11 @@ export function RoleSection({
                   ? t("El asistente de cada persona")
                   : (current?.model ?? fallback)}
               </strong>
+              {current && "credentialEnv" in current ? (
+                <span className="muted">
+                  {providerLabel(current, services)}
+                </span>
+              ) : null}
             </>
           ) : role.role === "QUERY_TRANSLATOR" && byAssistant ? (
             <>
@@ -308,13 +308,17 @@ export function RoleSection({
           {current ? (
             <TechDetails
               items={[
-                [t("Proveedor"), providerLabel(current)],
+                [t("Servicio"), providerLabel(current, services)],
                 [t("Modelo"), current.model],
                 [t("Huella"), local?.modelDigest],
                 [t("Servidor"), local?.baseUrl ?? endpoint?.baseUrl],
                 [
-                  t("Variable con la clave"),
-                  hosted?.credentialEnv ?? endpoint?.credentialEnv,
+                  t("Clave"),
+                  "credentialEnv" in current
+                    ? current.credentialEnv?.startsWith("STORED_")
+                      ? t("Guardada y cifrada en AKP")
+                      : current.credentialEnv
+                    : null,
                 ],
               ]}
             />
@@ -326,31 +330,84 @@ export function RoleSection({
   );
 }
 
-/** The key of a service: pasted here, kept encrypted and never shown. */
-export function KeyField({
+/** Which service, which of its models and the key, kept encrypted. */
+export function HostedFields({
   setting,
   present,
+  services,
+  anthropic,
 }: {
-  setting: { credentialEnv?: string } | null;
+  setting: ModelRoleSetting | null;
   present: boolean | null;
+  services: readonly ModelService[];
+  /** Whether the task can be done by Anthropic, which has its own protocol. */
+  anthropic: boolean;
 }) {
+  const service = serviceOf(setting);
+  const known =
+    service === "ANTHROPIC" ||
+    services.some(({ baseUrl }) => baseUrl === service);
+  const kept =
+    known && setting && "credentialEnv" in setting && present === true
+      ? (setting.credentialEnv ?? "")
+      : "";
   return (
     <>
-      <input
-        type="hidden"
-        name="credentialEnv"
-        value={setting?.credentialEnv ?? ""}
-      />
-      <Field label={t("Clave de API")} optional={present === true}>
+      <input type="hidden" name="keptService" value={kept ? service : ""} />
+      <input type="hidden" name="credentialEnv" value={kept} />
+      <Field label={t("Servicio")}>
+        <select name="service" required defaultValue={known ? service : ""}>
+          <option value="">{t("Elige un servicio")}</option>
+          {anthropic ? <option value="ANTHROPIC">Anthropic</option> : null}
+          {services.map(({ name, baseUrl }) => (
+            <option key={baseUrl} value={baseUrl}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        label={t("Modelo")}
+        help={t("El nombre exacto con el que lo llama el servicio.")}
+      >
+        <input
+          name="model"
+          required
+          defaultValue={known ? (setting?.model ?? "") : ""}
+          spellCheck={false}
+          placeholder={t("Nombre del modelo en ese servicio")}
+        />
+      </Field>
+      <Field label={t("Clave de API")} optional={Boolean(kept)}>
         <input
           name="apiKey"
           type="password"
           autoComplete="off"
           spellCheck={false}
-          required={present !== true}
-          placeholder={present ? t("Ya hay una guardada") : undefined}
+          required={!kept}
+          placeholder={kept ? t("Ya hay una guardada") : undefined}
         />
       </Field>
+      {anthropic ? (
+        <Field
+          label={t("Esfuerzo")}
+          help={t("Cuánto piensa antes de contestar. Solo lo usa Anthropic.")}
+        >
+          <select
+            name="effort"
+            defaultValue={
+              setting?.providerKind === "ANTHROPIC"
+                ? (setting.effort ?? "")
+                : ""
+            }
+          >
+            <option value="">{t("Medio (predeterminado)")}</option>
+            <option value="low">{t("Bajo")}</option>
+            <option value="medium">{t("Medio")}</option>
+            <option value="high">{t("Alto")}</option>
+          </select>
+        </Field>
+      ) : null}
     </>
   );
 }
@@ -368,12 +425,15 @@ function ProviderForm({
   note: string;
   spaceId: string;
   role: string;
-  providerKind: ModelRoleSetting["providerKind"];
+  providerKind: ModelRoleSetting["providerKind"] | "HOSTED";
   returnTo: string | undefined;
   children: React.ReactNode;
 }) {
   return (
-    <form action={saveModelRole} className="box model-option">
+    <form
+      action={saveModelRole}
+      className={`box model-option${providerKind === "HOSTED" ? " is-hosted" : ""}`}
+    >
       <div className="with-help">
         <h3>{title}</h3>
         <Help about={title}>{note}</Help>

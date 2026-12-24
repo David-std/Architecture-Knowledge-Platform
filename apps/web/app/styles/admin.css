@@ -2,39 +2,50 @@
 .base-switcher select {
   max-width: 240px;
 }
-/* Every decision against its three answers: read across, compared down. */
+/* Every decision against its three answers: a card per matter, two across
+   where they fit, each read across and compared down. */
 .policies {
+  columns: 2;
+  column-gap: var(--space-4);
+}
+.policies > .box {
   container-type: inline-size;
+  break-inside: avoid;
+  margin-bottom: var(--space-4);
+  padding: 6px 22px 8px;
 }
 .policy-head,
 .policy {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, 116px) 176px;
-  gap: 4px 0;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 74px);
   align-items: center;
 }
 .policy-head {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  padding: 10px 0;
+  padding: 12px 0 10px;
   border-bottom: 1px solid var(--border-hover);
-  background: var(--bg);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
+  line-height: 1.3;
   text-align: center;
 }
-.policies h2 {
-  margin: var(--space-5) 0 var(--space-1);
+.policy-head h2 {
+  margin: 0;
+  text-align: left;
 }
 .policy {
-  min-height: 52px;
-  padding: 6px 0;
+  min-height: 50px;
+  padding: 5px 0;
   border-bottom: 1px solid var(--border);
+}
+.policy:last-child {
+  border-bottom: 0;
 }
 .policy h3,
 .policy p {
   margin: 0;
+}
+.policies .policy h3 {
+  font-size: var(--type-row);
 }
 .policies .policy > label {
   display: grid;
@@ -53,36 +64,44 @@
 }
 .policy-end {
   display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
   justify-content: flex-end;
 }
-/* There is something to save only once another answer is chosen. */
-.policy:not(:has([data-now]:not(:checked))) .policy-save {
-  visibility: hidden;
-}
-.policy:has([data-now]:not(:checked)) .policy-save + button,
-.policy:has([data-now]:checked) .policy-save:has(+ button) {
+/* What a change means, and saving it, once another answer is chosen. */
+.policy:not(:has([data-now]:not(:checked))) .policy-save,
+.policy .policy-risk,
+.policy .policy-risk-ack,
+.policy:has([data-now]:not(:checked)) .policy-save + button {
   display: none;
 }
-.policy .policy-risk {
-  display: none;
-  padding: 4px 24px 8px 0;
-  color: var(--amber-text);
-  font-size: var(--type-small);
+.policy:has([data-now]:not(:checked)) .policy-end {
+  padding: 8px 0 10px;
 }
 .policy:has([data-now]:not(:checked)) .policy-risk {
   display: block;
+  padding: 6px 20px 4px 0;
+  color: var(--amber-text);
+  font-size: var(--type-small);
 }
-.policy-risk-ack input {
-  width: 24px;
-  height: 24px;
+.policy:has([value="ALLOW"]:checked):has([data-now]:not(:checked))
+  .policy-risk-ack {
+  display: flex;
+  gap: 12px;
+  margin: 10px 0 6px;
 }
-@container (max-width: 760px) {
-  .policy-head {
+@media (max-width: 1240px) {
+  .policies {
+    columns: 1;
+  }
+}
+@container (max-width: 480px) {
+  .policy-head > span {
     display: none;
   }
   .policy {
-    grid-template-columns: repeat(3, auto) minmax(0, 1fr);
-    gap: 4px 16px;
+    grid-template-columns: repeat(3, auto);
+    gap: 4px 14px;
     padding: 12px 0;
   }
   .policy > div {
@@ -100,16 +119,7 @@
   .policy-none {
     display: none;
   }
-  .policy > .policy-end {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-  .policy:not(:has([data-now]:not(:checked)))
-    .policy-end:not(:has(button + button)) {
-    display: none;
-  }
 }
-
 /* On the narrowest phones, one answer under another. */
 @container (max-width: 340px) {
   .policies .policy > label {
@@ -140,6 +150,23 @@
 }
 .model-option > .actions {
   margin-top: auto;
+}
+/* The one that asks for more takes the room of two. */
+.model-options:has(.is-hosted) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+.model-option.is-hosted {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  grid-column: span 2;
+}
+.model-option.is-hosted > :is(h3, p, .with-help, .actions) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .model-option.is-hosted {
+    grid-column: 1 / -1;
+  }
 }
 /* Choosing a model needs room for its forms. */
 .model-role:has(details[open]) {
@@ -262,7 +289,7 @@ pre.is-wrapped {
 
 /* One model per task: the task, then the model in use and its choice. */
 .model-role p {
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .model-state {
   display: flex;
@@ -291,7 +318,7 @@ pre.is-wrapped {
 .count {
   margin-left: 4px;
   color: var(--text-muted);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -309,7 +336,7 @@ pre.is-wrapped {
 .data small {
   display: block;
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .data small:empty {
   display: none;
@@ -356,7 +383,7 @@ pre.is-wrapped {
   height: auto;
   min-height: 32px;
   padding: 0 12px;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .data .item-toggle {
   border-color: transparent;
@@ -377,9 +404,29 @@ pre.is-wrapped {
 .item-more p {
   margin: 0 0 var(--space-2);
 }
-.item-more .facts {
-  margin-top: 0;
+.item-more p {
+  color: var(--text-secondary);
   font-size: var(--type-small);
+}
+/* All that is known of one row, side by side instead of down the page. */
+.item-more .facts,
+.item-more .facts:has(> dt) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 0 28px;
+  margin-top: 0;
+  padding: 6px 20px 10px;
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  font-size: var(--type-small);
+}
+.item-more .facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  align-content: start;
+  padding: 10px 0;
+  border: 0;
 }
 .data .item-more .form-line {
   display: flex;
@@ -387,7 +434,7 @@ pre.is-wrapped {
 }
 .data select {
   height: auto;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .access-forms {
   display: grid;
@@ -484,7 +531,7 @@ pre.is-wrapped {
     content: attr(data-label);
     grid-row: 1 / span 3;
     color: var(--text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--type-small);
   }
   .data td[data-label] > * {
     grid-column: 2;
@@ -556,7 +603,7 @@ pre.is-wrapped {
    says whether the list or the item is on view. */
 .pick-about {
   color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   overflow-wrap: anywhere;
 }
 .admin-page .pick-meta > time {
@@ -619,7 +666,7 @@ pre.is-wrapped {
 .data .button {
   min-height: 32px;
   padding: 0 12px;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .shell-content main .item-name a {
   color: var(--text);
@@ -688,6 +735,47 @@ pre.is-wrapped {
   gap: var(--space-4);
   max-width: 34rem;
 }
+/* What is asked to connect one, under it. */
+.tool-open {
+  grid-column: 2 / -1;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.tool-open-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: var(--space-4);
+}
+.tool-open-head h3 {
+  margin: 0;
+  font-size: var(--type-card);
+}
+.tool-open .tool-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--gutter);
+  max-width: none;
+}
+.tool-open .tool-steps {
+  grid-row: span 4;
+  align-content: start;
+}
+.tool-open .tool-form > .actions,
+.tool-open .tool-form > .notice {
+  grid-column: 2;
+}
+@media (max-width: 1000px) {
+  .tool-open .tool-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tool-open .tool-form > .actions,
+  .tool-open .tool-form > .notice {
+    grid-column: 1;
+  }
+}
 .tool-steps {
   display: grid;
   gap: var(--space-3);
@@ -749,7 +837,7 @@ pre.is-wrapped {
   border-top: 1px solid var(--border);
 }
 .connector .connector-what {
-  font-size: 1rem;
+  font-size: var(--type-card);
   font-weight: 550;
 }
 .connector-facts {
@@ -760,7 +848,7 @@ pre.is-wrapped {
   padding: 24px;
   border-radius: var(--radius-card);
   background: var(--bg-subtle);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .connector-facts dt {
   color: var(--text-muted);
@@ -791,11 +879,11 @@ pre.is-wrapped {
   padding: 14px 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .strip dt {
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .strip dd {
   margin: 2px 0 0;
@@ -828,20 +916,20 @@ pre.is-wrapped {
   font-weight: 500;
 }
 .audit-log td {
-  padding-block: 6px;
+  padding-block: 11px;
 }
 .audit-log th:first-child {
   width: 96px;
 }
 .audit-log .item-name strong {
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .audit-time {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 .data .audit-day th {
-  padding: 20px 0 8px;
+  padding: 32px 0 10px;
   border-bottom: 1px solid var(--border-hover);
   color: var(--text);
   font-size: var(--type-row);
@@ -978,7 +1066,7 @@ pre.is-wrapped {
   }
   .data.audit-log td[data-label="Quién"] {
     color: var(--text-muted);
-    font-size: 0.8125rem;
+    font-size: var(--type-small);
   }
   .data.audit-log td.item-end {
     grid-column: 3;
@@ -1013,6 +1101,91 @@ pre.is-wrapped {
 .lead-card h2 {
   margin: 6px 0 2px;
   font-size: var(--type-section);
+}
+/* The same card with a picture at its side, up to its edges. */
+.lead-card.has-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 52%);
+  gap: 32px;
+  overflow: hidden;
+  padding: 0;
+}
+.lead-card.has-scene > div {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 26px 0 26px 28px;
+}
+.lead-card.has-scene h2 {
+  margin: 0;
+}
+.lead-card.has-scene .scene {
+  align-self: stretch;
+  min-height: 230px;
+}
+@media (max-width: 1000px) {
+  .lead-card.has-scene {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .lead-card.has-scene > div {
+    padding-right: 28px;
+  }
+  .lead-card.has-scene .scene {
+    min-height: 150px;
+    order: -1;
+  }
+}
+.eval-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: end;
+  margin-bottom: var(--space-4);
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+@media (max-width: 900px) {
+  .eval-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eval-add > button {
+    justify-self: start;
+  }
+}
+.tickets-lead {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.tickets-lead .scene {
+  height: clamp(110px, 18vh, 180px);
+}
+.tickets-lead > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 32px;
+  padding: 20px 24px;
+}
+.tickets-lead h2,
+.tickets-lead p {
+  margin: 0;
+}
+.security-figures {
+  margin-bottom: var(--space-6);
+}
+.security-figures > div {
+  min-width: 220px;
+}
+.security-figures small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
 }
 .lead-card p {
   margin: 0;
@@ -1077,7 +1250,7 @@ pre.is-wrapped {
 }
 .flow strong {
   margin-top: 8px;
-  font-size: 0.9375rem;
+  font-size: var(--type-row);
 }
 .flow small {
   color: var(--text-muted);

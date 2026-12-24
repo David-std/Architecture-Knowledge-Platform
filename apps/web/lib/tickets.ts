@@ -42,6 +42,12 @@ const RESULTS: Readonly<Record<string, string>> = localized(() => ({
     "Aprobada. AKP volverá a leer el ticket y escribirá solo si no ha cambiado.",
   ),
   REJECTED: t("Rechazada. No se escribirá nada en el ticket."),
+  REQUESTED: t(
+    "Pedido. Si la política lo exige, espera aprobación aquí abajo.",
+  ),
+  TICKET_CREATE_TARGET_NOT_ALLOWED: t(
+    "En ese sitio no se pueden crear tickets desde AKP.",
+  ),
   TICKET_WRITE_APPROVER_NOT_HUMAN: t(
     "No se ha decidido nada: solo puede decidir una persona.",
   ),
@@ -56,7 +62,7 @@ const RESULTS: Readonly<Record<string, string>> = localized(() => ({
 
 /** The outcome of a decision; an unknown code is kept in the text. */
 export const ticketResult = (code: string): { ok: boolean; text: string } => ({
-  ok: code === "APPROVED" || code === "REJECTED",
+  ok: ["APPROVED", "REJECTED", "REQUESTED"].includes(code),
   text: Object.hasOwn(RESULTS, code)
     ? RESULTS[code]!
     : t`No se pudo completar (${code}).`,

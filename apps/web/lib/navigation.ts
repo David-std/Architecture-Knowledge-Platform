@@ -51,7 +51,7 @@ export const navigation: readonly NavArea[] = localized(() => [
           },
           { href: "/graph", label: t("Relaciones"), icon: "relations" },
           { href: "/code", label: t("Código"), icon: "code" },
-          { href: "/author", label: t("Proponer"), icon: "draft" },
+          { href: "/author", label: t("Escribir"), icon: "draft" },
         ],
       },
     ],
@@ -97,7 +97,7 @@ export const navigation: readonly NavArea[] = localized(() => [
           },
           {
             href: "/admin/ticket-write-back",
-            label: t("Escritura en tickets"),
+            label: t("Tickets"),
             icon: "ticket",
           },
         ],

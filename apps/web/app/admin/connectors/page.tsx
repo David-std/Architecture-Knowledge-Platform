@@ -1,6 +1,7 @@
 import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import Link from "next/link";
+import { Icon } from "../../components/icons";
 import { akpOptional, akpVaults } from "../../../lib/api";
 import { connectorState, retryText } from "../../../lib/connectors";
 import {
@@ -103,36 +104,44 @@ export default async function ConnectionsPage({
   const tool = toolOf(opened?.provider ?? query.conectar);
   const scope = { spaceId: selected.space_id, vaultId: selected.id };
 
-  if (view && tool && (opened || query.conectar))
-    return (
-      <main className="admin-page">
-        <PageHeader
-          title={
-            query.escribir
+  const form =
+    view && tool && (opened || query.conectar) ? (
+      <div className="tool-open" id="conectar">
+        <div className="tool-open-head">
+          <h3>
+            {query.escribir
               ? t`Escribir en ${tool.name}`
               : opened
                 ? t`Cambiar la conexión con ${tool.name}`
-                : t`Conectar ${tool.name}`
-          }
-          state={<span>{selected.name}</span>}
-          actions={
-            <Link className="button" href={here}>
-              {t("Volver")}
-            </Link>
-          }
-        />
+                : t`Conectar ${tool.name} con ${selected.name}`}
+          </h3>
+          <Link
+            className="button button-quiet"
+            href={here}
+            scroll={false}
+            aria-label={t("Cerrar")}
+          >
+            <Icon name="close" />
+          </Link>
+        </div>
         {query.escribir && opened ? (
-          <WritingForm provider={tool.id} id={opened.id} back={here} />
+          <WritingForm
+            key={`write-${opened.id}`}
+            provider={tool.id}
+            id={opened.id}
+            back={here}
+          />
         ) : (
           <ConnectForm
+            key={`${tool.id}-${opened?.id ?? "new"}`}
             provider={tool.id}
             connection={opened ?? null}
             scope={scope}
             back={here}
           />
         )}
-      </main>
-    );
+      </div>
+    ) : null;
 
   // Those that send their own signed changes; the rest are above.
   const others = (health?.connectors ?? [])
@@ -165,7 +174,12 @@ export default async function ConnectionsPage({
               ({ provider }) => provider === each.id,
             );
             return (
-              <li key={each.id} className="tool">
+              <li
+                key={each.id}
+                className={
+                  form && tool?.id === each.id ? "tool is-open" : "tool"
+                }
+              >
                 <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden>
                   <path d={each.mark} fill="currentColor" />
                 </svg>
@@ -181,12 +195,16 @@ export default async function ConnectionsPage({
                     />
                   ))}
                 </div>
-                <Link
-                  className={own.length ? "button" : "button button-primary"}
-                  href={`${here}&conectar=${each.id}`}
-                >
-                  {own.length ? t("Añadir otra cuenta") : t("Conectar")}
-                </Link>
+                {form && tool?.id === each.id ? null : (
+                  <Link
+                    className={own.length ? "button" : "button button-primary"}
+                    href={`${here}&conectar=${each.id}`}
+                    scroll={false}
+                  >
+                    {own.length ? t("Añadir otra cuenta") : t("Conectar")}
+                  </Link>
+                )}
+                {tool?.id === each.id ? form : null}
               </li>
             );
           })}
@@ -255,13 +273,21 @@ function ConnectedTool({
         </dl>
       ) : null}
       <div className="actions">
-        <Link className="button" href={`${here}&cuenta=${connection.id}`}>
+        <Link
+          className="button"
+          href={`${here}&cuenta=${connection.id}`}
+          scroll={false}
+        >
           {connection.connected
             ? t("Cambiar cuenta o selección")
             : t("Volver a conectar")}
         </Link>
         {connection.connected ? (
-          <Link className="button" href={`${here}&escribir=${connection.id}`}>
+          <Link
+            className="button"
+            href={`${here}&escribir=${connection.id}`}
+            scroll={false}
+          >
             {connection.writing
               ? t("Cambiar cuenta de escritura")
               : t("Permitir que escriba")}

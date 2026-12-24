@@ -50,7 +50,7 @@
 }
 .side-back {
   gap: 6px;
-  font-size: 1.0625rem;
+  font-size: var(--type-section);
 }
 .side-square {
   display: grid;
@@ -95,13 +95,13 @@
   line-height: 1.35;
 }
 .side-cover-text strong {
-  font-size: 0.9375rem;
+  font-size: var(--type-row);
   font-weight: 550;
   overflow-wrap: anywhere;
 }
 .side-cover-text small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .side-members {
   display: flex;
@@ -117,7 +117,7 @@
   border-radius: 50%;
   background: #7a4a2c;
   color: #ffffff;
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
   font-weight: 650;
 }
 .side-members > span:nth-child(3) {
@@ -133,7 +133,7 @@
   padding: 12px 10px;
   border-radius: 12px;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .side-day:hover {
   background: rgba(35, 31, 27, 0.05);
@@ -148,7 +148,7 @@
 .side-day-head small,
 .side-hours {
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
 }
 .side-hours {
   font-variant-numeric: tabular-nums;
@@ -175,7 +175,7 @@
   min-height: 40px;
   padding: 0 12px;
   border-radius: 10px;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .side-search {
   margin-top: 14px;
@@ -186,7 +186,7 @@
 .side-search kbd {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
 }
 .side-ask {
   margin-top: 8px;
@@ -219,7 +219,7 @@
   margin: 0 0 6px;
   padding: 0 12px;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -231,7 +231,7 @@
   padding: 0 12px;
   border-radius: 10px;
   color: var(--text-secondary);
-  font-size: 0.9375rem;
+  font-size: var(--type-field);
   font-weight: 500;
 }
 .side-link svg {
@@ -257,7 +257,7 @@
   border-radius: 7px;
   background: var(--surface);
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -326,7 +326,7 @@
   padding: 0 10px 0 6px;
   border-radius: 8px;
   color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   font-weight: 500;
 }
 /* One line each: a long name is cut here and whole on its page. */
@@ -404,13 +404,13 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   font-weight: 550;
   overflow-wrap: anywhere;
 }
 .side-card-text small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .side-card-top > svg {
   align-self: start;
@@ -425,10 +425,10 @@
   padding: 7px 0 8px;
   border-top: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .side-card-foot .status {
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .side-foot {
   display: flex;
@@ -449,7 +449,7 @@
   margin: 0 0 6px;
   padding: 0 12px;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -476,12 +476,12 @@
   gap: 8px;
 }
 .side-pin-head strong {
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   font-weight: 550;
 }
 .side-pin-foot small {
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
   text-align: right;
 }
 .side-steps {
@@ -536,13 +536,13 @@
   border-radius: 50%;
   background: var(--accent);
   color: #ffffff;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .side-account-text {
   display: grid;
   flex: 1;
   min-width: 0;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   line-height: 1.35;
 }
 .side-account-text > span {
@@ -552,7 +552,7 @@
 }
 .side-account-text small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 400;
 }
 .side-account-menu {
@@ -579,7 +579,7 @@
   border-radius: 8px;
   background: none;
   color: var(--text);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   font-weight: 500;
 }
 .side-account-menu a:hover,
@@ -762,7 +762,7 @@
   padding: 0 8px 0 32px;
   border-color: transparent;
   background-color: transparent;
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   font-weight: 550;
 }
 .language select:hover {

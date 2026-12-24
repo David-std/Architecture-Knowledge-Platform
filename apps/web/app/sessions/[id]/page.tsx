@@ -527,7 +527,7 @@ export default async function SessionObjectPage({
                     {canPropose
                       ? ""
                       : t(
-                          " Para vincularlos necesitas permiso para proponer conocimiento.",
+                          " Para vincularlos necesitas permiso para proponer cambios.",
                         )}
                   </p>
                   <ul className="findings">

@@ -36,15 +36,34 @@ describe("modelRoleFromForm", () => {
     });
   });
 
-  it("names a credential variable for a hosted model, never a key", () => {
-    const setting = modelRoleFromForm(
-      form({ providerKind: "ANTHROPIC", model: "hosted-writer-1" }),
+  const hosted = (values: Record<string, string>) =>
+    modelRoleFromForm(
+      form({ providerKind: "HOSTED", model: "m-1", ...values }),
     );
-    expect(setting).toEqual({
-      providerKind: "ANTHROPIC",
-      model: "hosted-writer-1",
-      credentialEnv: "ANTHROPIC_API_KEY",
+  const openai = "https://api.openai.com/v1";
+
+  it("sends a pasted key with the service it is for", () => {
+    expect(hosted({ service: openai, apiKey: "sk-pasted" })).toMatchObject({
+      providerKind: "OPENAI_COMPATIBLE",
+      baseUrl: openai,
+      apiKey: "sk-pasted",
     });
+    expect(hosted({ service: "ANTHROPIC", apiKey: "sk-pasted" })).toMatchObject(
+      { providerKind: "ANTHROPIC", apiKey: "sk-pasted" },
+    );
+  });
+
+  it("uses a kept key again, only for its own service", () => {
+    const kept = { keptService: openai, credentialEnv: "STORED_A" };
+    expect(hosted({ service: openai, ...kept })).toEqual({
+      providerKind: "OPENAI_COMPATIBLE",
+      baseUrl: openai,
+      model: "m-1",
+      credentialEnv: "STORED_A",
+    });
+    expect(() => hosted({ service: "ANTHROPIC", ...kept })).toThrow(
+      "MODEL_KEY_REQUIRED",
+    );
   });
 });
 

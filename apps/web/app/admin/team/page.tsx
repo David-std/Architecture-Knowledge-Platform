@@ -233,11 +233,11 @@ const actionNames = (actions: readonly string[]) =>
     )
     .join(", ");
 
-function scopeText(scopes: Scope[]): string {
+function scopeText(scopes: Scope[], nameOf: (id: string) => string): string {
   return scopes
     .map(
       (scope) =>
-        `${scope.spaceId}: ${scope.pathPrefix ?? t("todas las carpetas")} (${scope.permissions.join(", ")})`,
+        `${nameOf(scope.spaceId)}: ${scope.pathPrefix ?? t("todas las carpetas")} (${scope.permissions.join(", ")})`,
     )
     .join("; ");
 }
@@ -460,7 +460,7 @@ export default async function TeamAdminPage({
             [t("Correo de su responsable"), agent.ownerEmail],
             [t("Sesión"), agent.sessionId],
             [t("Acciones"), agent.allowedActions.join(", ")],
-            [t("Alcance"), scopeText(agent.scopes)],
+            [t("Alcance"), scopeText(agent.scopes, spaceName)],
             [t("Versión de la política"), String(agent.policyRevision)],
             [t("Creada el"), dateTimeLabel(agent.createdAt)],
             [t("Funciona hasta el"), dateTimeLabel(agent.expiresAt)],
@@ -870,7 +870,10 @@ export default async function TeamAdminPage({
                           ? credential.userId
                           : credential.principalId,
                       ],
-                      [t("Alcance visible"), scopeText(credential.scopes)],
+                      [
+                        t("Alcance visible"),
+                        scopeText(credential.scopes, spaceName),
+                      ],
                       [t("Creada el"), dateTimeLabel(credential.createdAt)],
                       [
                         t("Funciona hasta el"),

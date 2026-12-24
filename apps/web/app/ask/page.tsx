@@ -8,9 +8,9 @@ import { AskPanel, type Topic } from "./ask-panel";
 export default async function AskPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vaultId?: string }>;
+  searchParams: Promise<{ vaultId?: string; pregunta?: string }>;
 }) {
-  const { vaultId } = await searchParams;
+  const { vaultId, pregunta } = await searchParams;
   const { vaults } = await akpVaults<VaultOption>();
   const topics = Object.fromEntries(
     await Promise.all(
@@ -49,6 +49,7 @@ export default async function AskPage({
         <AskPanel
           vaults={vaults.map(({ id, name }) => ({ id, name }))}
           topics={topics}
+          initialQuestion={(pregunta ?? "").slice(0, 2000)}
           initialVaultId={
             vaults.find((vault) => vault.id === vaultId)?.id ?? vaults[0]!.id
           }

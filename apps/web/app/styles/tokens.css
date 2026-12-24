@@ -51,12 +51,15 @@
 
   /* Type scale: page title, section, card or side title,
      row title, body, support. */
-  --type-title: 1.75rem;
-  --type-section: 1.125rem;
+  --type-title: 1.5rem;
+  --type-section: 1.0625rem;
   --type-card: 1rem;
-  --type-row: 0.9375rem;
-  --type-body: 0.9375rem;
+  --type-row: 0.9063rem;
+  --type-body: 0.9063rem;
   --type-small: 0.8125rem;
+  /* What is written in a field or on a button; the least that is read. */
+  --type-field: 0.875rem;
+  --type-least: 0.75rem;
 
   /* Spacing steps used by every page. */
   --space-1: 4px;

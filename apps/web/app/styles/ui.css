@@ -72,7 +72,7 @@ p {
 }
 code {
   font-family: var(--font-mono);
-  font-size: 0.86em;
+  font-size: max(0.86em, var(--type-least));
   overflow-wrap: anywhere;
 }
 pre {
@@ -82,8 +82,11 @@ pre {
   border-radius: var(--radius);
   background: var(--bg-subtle);
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
   line-height: 1.6;
+}
+small {
+  font-size: var(--type-small);
 }
 .muted {
   color: var(--text-muted);
@@ -250,7 +253,7 @@ pre {
 .row-summary {
   margin: 2px 0 0;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .row-meta {
   display: flex;
@@ -325,7 +328,7 @@ pre {
   padding: 1px 8px 1px 6px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
@@ -503,7 +506,7 @@ details > summary:hover {
 }
 .drawer header h2 {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: var(--type-section);
 }
 .drawer header button {
   flex: none;
@@ -527,7 +530,7 @@ details > summary:hover {
 }
 .drawer-group > h3 {
   margin: 0 0 6px;
-  font-size: 0.9375rem;
+  font-size: var(--type-row);
 }
 @media (max-width: 480px) {
   .drawer header {
@@ -571,7 +574,7 @@ details > summary:hover {
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .raw > pre {
   max-height: 380px;
@@ -581,7 +584,7 @@ details > summary:hover {
   border-top: 1px solid var(--border);
   border-radius: 0 0 9px 9px;
   background: var(--bg-subtle);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   white-space: pre-wrap;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -655,7 +658,7 @@ button,
   background: var(--fill);
   color: var(--text);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
@@ -679,13 +682,23 @@ button:disabled {
   border-radius: var(--radius);
   background: var(--primary);
   color: #ffffff;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   font-weight: 550;
 }
 .button-primary:hover {
   border-color: var(--primary-hover);
   background: var(--primary-hover);
   color: #ffffff;
+}
+/* Beside others that matter more: only its words, until it is touched. */
+.button-quiet,
+.data .button-quiet {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.button-quiet:hover {
+  background: var(--fill);
+  color: var(--text);
 }
 .button-danger {
   background: var(--critical-bg);
@@ -768,7 +781,7 @@ textarea,
   color: var(--text);
   caret-color: var(--accent);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -864,7 +877,7 @@ select:hover {
     box-shadow: var(--shadow-lg);
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 0.875rem;
+    font-size: var(--type-field);
   }
   option {
     display: flex;
@@ -1022,7 +1035,7 @@ input[type="radio"]:checked::after {
   justify-content: space-between;
 }
 .calendar-head strong {
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .calendar-head strong::first-letter {
   text-transform: uppercase;
@@ -1052,7 +1065,7 @@ input[type="radio"]:checked::after {
 .calendar th {
   padding: 6px 0;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
 }
 .calendar tbody tr:hover {
@@ -1116,7 +1129,7 @@ input[type="radio"]:checked::after {
   color: #ffffff;
   content: attr(data-tip) / "";
   font-family: var(--font-sans);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   line-height: 1.4;
   text-align: left;
@@ -1159,13 +1172,13 @@ legend {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 th {
   padding: 8px 16px 8px 0;
   border-bottom: 1px solid var(--border-hover);
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 500;
   text-align: left;
   vertical-align: bottom;
@@ -1249,7 +1262,7 @@ tbody tr:hover {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
 }
 .links li {
   display: grid;
@@ -1309,7 +1322,7 @@ tbody tr:hover {
 /* On phones each table row becomes a block and each cell names its column. */
 @media (max-width: 640px) {
   :root {
-    --type-title: 1.5rem;
+    --type-title: 1.375rem;
   }
   .facts {
     grid-template-columns: minmax(0, 1fr);
@@ -1348,7 +1361,7 @@ tbody tr:hover {
     content: attr(data-label);
     display: block;
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--type-least);
   }
 }
 
@@ -1390,7 +1403,7 @@ strong {
   border-radius: 50%;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 550;
   cursor: help;
 }
@@ -1433,7 +1446,7 @@ strong {
 }
 .field-label > small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 
 /* Several short answers, one by one. */
@@ -1457,7 +1470,7 @@ strong {
   padding: 4px 4px 4px 12px;
   border-radius: 8px;
   background: var(--fill);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   overflow-wrap: anywhere;
 }
 .list-field li button {
@@ -1514,7 +1527,7 @@ strong {
   border-radius: 14px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 .list-field-usual button:hover {
   border-color: var(--border-strong);
@@ -1663,4 +1676,16 @@ button.drawer-open.drawer-open {
     translate: 0 0;
     opacity: 1;
   }
+}
+
+/* A picture in the room a page has left; its place decides its size. */
+.scene {
+  display: block;
+  background: var(--bg-subtle) center / cover;
+}
+/* What is known of a thing, side by side, in one letter and one size. */
+.facts code,
+.facts .copy-value code {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
 }

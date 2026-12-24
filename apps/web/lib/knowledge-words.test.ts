@@ -11,11 +11,11 @@ import {
 } from "./knowledge-words";
 
 describe("knowledge words", () => {
-  it("names known codes and shows unknown ones as they are", () => {
+  it("names known codes and says unknown ones with their own name", () => {
     expect(documentTypeLabel("rule")).toBe("Regla");
-    expect(documentTypeLabel("runbook")).toBe("runbook");
+    expect(documentTypeLabel("runbook")).toBe("Runbook");
     expect(relationLabel("CALLS")).toBe("llama a");
-    expect(relationLabel("team_specific")).toBe("team_specific");
+    expect(relationLabel("team_specific")).toBe("Team specific");
     expect(sourceState("SUPERSEDED").label).toBe("Sustituida por otra versión");
     expect(derivationLabel("MODEL_INFERRED")).toBe("Propuesta por un modelo");
   });

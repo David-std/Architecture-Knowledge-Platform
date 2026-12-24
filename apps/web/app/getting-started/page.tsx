@@ -91,7 +91,7 @@ export default async function GettingStartedPage() {
       icon: "agent",
       title: t("Conectar tu asistente"),
       body: t("Consulta y propone desde la aplicación que ya usas."),
-      href: "/agents/connect",
+      href: "/agents#conectar",
       action: t("Conectar un asistente"),
     },
   ];

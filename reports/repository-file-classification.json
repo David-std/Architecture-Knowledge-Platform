@@ -192,6 +192,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/answer-writer-service.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/auth.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -218,6 +223,11 @@
     },
     {
       "path": "apps/api/src/focused-excerpt.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/forwarded-credentials.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -597,6 +607,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/answer-writer-service.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/as-of-search.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -723,6 +738,11 @@
     },
     {
       "path": "apps/api/test/entity-graph-retrieval.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/evaluation-questions.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1757,6 +1777,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/admin/profiles/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/admin/profiles/labels.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1832,17 +1857,7 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/agents/connect/actions.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/app/agents/connect/chooser.tsx",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
-      "path": "apps/web/app/agents/connect/page.tsx",
+      "path": "apps/web/app/agents/chooser.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2077,6 +2092,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/file-mark.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/flow.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2232,6 +2252,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/evals/actions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/evals/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2263,6 +2288,11 @@
     },
     {
       "path": "apps/web/app/graph/page.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/graph/relation-preview.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2343,6 +2373,11 @@
     },
     {
       "path": "apps/web/app/knowledge-bases/[vaultId]/rag-settings.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/knowledge-bases/[vaultId]/search-log.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2712,6 +2747,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/evaluation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/evaluation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/facts.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2907,6 +2952,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/profile.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/profile.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/proposal-excerpt.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -2983,6 +3038,11 @@
     },
     {
       "path": "apps/web/lib/roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/scenes.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -4278,6 +4338,11 @@
     },
     {
       "path": "db/migrations/135_knowledge_unit_bm25_headings.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/136_hosted_model_services.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -7387,6 +7452,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/chat-completions.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/chunking.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7678,6 +7748,11 @@
     },
     {
       "path": "packages/retrieval/test/candidate-policy.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/chat-completions.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

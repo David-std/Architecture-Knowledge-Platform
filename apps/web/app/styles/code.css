@@ -91,12 +91,12 @@
   overflow-wrap: anywhere;
 }
 .code-search li strong {
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   line-height: 1.35;
 }
 .code-search li small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
 }
 
 /* What it is made of, in one line. */
@@ -149,7 +149,7 @@
   align-items: center;
   gap: 5px;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   white-space: nowrap;
 }
 .code-languages li::before {
@@ -170,7 +170,7 @@
   margin: 0;
 }
 .code-strip > dl dt {
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
   line-height: 1.4;
 }
 .code-strip > dl dd {
@@ -227,7 +227,7 @@
   align-items: center;
   min-height: 28px;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   overflow-wrap: anywhere;
 }
 .code-crumbs a:hover {
@@ -270,20 +270,9 @@
   margin: 0;
   padding: 28px;
 }
-.code-command {
-  width: fit-content;
-  max-width: 100%;
-  padding: 12px 14px 12px 18px;
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
 .code-command .copy-value {
   gap: 20px;
   align-items: center;
-}
-.code-command code {
-  font-size: 0.9375rem;
 }
 
 /* The drawing */
@@ -381,11 +370,11 @@
   white-space: nowrap;
 }
 .code-words strong {
-  font-size: 0.9375rem;
+  font-size: var(--type-row);
 }
 .code-words small {
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-small);
 }
 .code-size {
   position: absolute;
@@ -399,7 +388,7 @@
   border: 1.5px solid var(--text-secondary);
 }
 .code-box.is-key strong {
-  font-size: 1.0625rem;
+  font-size: var(--type-section);
   font-weight: 650;
 }
 .code-box.is-package,
@@ -495,7 +484,7 @@
   border-radius: 5px;
   background: var(--text);
   color: #ffffff;
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
   font-weight: 600;
   line-height: 18px;
 }
@@ -515,7 +504,7 @@
   background: var(--fill);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
   font-weight: 600;
   line-height: 1;
 }
@@ -554,7 +543,7 @@
   background: var(--bg-subtle);
 }
 .code-box.is-class > .code-words small {
-  font-size: 0.6875rem;
+  font-size: var(--type-least);
 }
 .code-box.is-interface.is-class {
   border-style: dashed;
@@ -565,7 +554,7 @@
   border-top: 1px solid var(--border-hover);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.71875rem;
+  font-size: var(--type-least);
   font-weight: 400;
   line-height: 19px;
   white-space: nowrap;
@@ -643,7 +632,7 @@
 .code-panel h2 {
   margin: 0;
   padding-right: 28px;
-  font-size: 1.125rem;
+  font-size: var(--type-section);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -670,7 +659,7 @@
 .code-purpose > p {
   margin: 0 0 6px;
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: var(--type-row);
   line-height: 1.5;
 }
 .code-purpose > small {
@@ -727,7 +716,7 @@
 .code-panel li small {
   flex: none;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 400;
 }
 .code-panel li > button > span > small {
@@ -745,7 +734,7 @@
   display: -webkit-box;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 0.71875rem;
+  font-size: var(--type-least);
   font-weight: 400;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -763,7 +752,7 @@
   padding: 11px 13px;
   border: 1px solid var(--border-hover);
   background: var(--surface);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -802,7 +791,7 @@
   border-radius: var(--radius);
   background: var(--accent);
   color: #ffffff;
-  font-size: 0.875rem;
+  font-size: var(--type-field);
   font-weight: 550;
 }
 .code-changing > ul button {
@@ -894,7 +883,7 @@
 }
 .code-group li small {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-least);
   font-weight: 400;
 }
 
@@ -1077,5 +1066,59 @@
   }
   .code-canvas {
     animation: appear 0.2s ease-out;
+  }
+}
+
+/* Before the first repository: what its map is, and how to bring it. */
+.first-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  gap: var(--gutter);
+  align-items: start;
+}
+.first-map figure {
+  margin: 0;
+}
+.first-map .scene {
+  aspect-ratio: 760 / 420;
+  border-radius: var(--radius-card);
+}
+.first-map figcaption {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.first-map h2 {
+  margin: 4px 0 var(--space-4);
+}
+.first-map h3 {
+  margin: var(--space-5) 0 var(--space-3);
+}
+.first-map .copy-value {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.gains {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gains svg {
+  flex: none;
+  color: var(--accent);
+}
+@media (max-width: 1000px) {
+  .first-map {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

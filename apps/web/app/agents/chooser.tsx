@@ -1,17 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type {
-  Assistant,
-  Platform,
-  SetupStep,
-  Way,
-} from "../../../lib/assistants";
-import { MARKS, type MarkName } from "../../../lib/assistant-marks";
-import { t } from "../../../lib/i18n";
-import { Icon } from "../../components/icons";
-import { Notice } from "../../components/ui";
+import type { Assistant, Platform, SetupStep, Way } from "../../lib/assistants";
+import { MARKS, type MarkName } from "../../lib/assistant-marks";
+import { t } from "../../lib/i18n";
+import { Icon } from "../components/icons";
+import { Notice } from "../components/ui";
 import { newConnection } from "./actions";
 
 const EVERY = 4000;
@@ -117,6 +112,7 @@ function WaySteps({
 
 /** Waits for the assistant to sign in, and says so without reloading. */
 function Check({ known, talks }: { known: string[]; talks: boolean }) {
+  const router = useRouter();
   const [found, setFound] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(true);
   useEffect(() => {
@@ -154,9 +150,9 @@ function Check({ known, talks }: { known: string[]; talks: boolean }) {
                 : t("Ya puede trabajar en tu nombre.")}
             </span>
           </p>
-          <Link className="button" href="/agents">
-            {t("Ver las conectadas")}
-          </Link>
+          <button type="button" onClick={() => router.refresh()}>
+            {t("Verlo en la lista")}
+          </button>
         </>
       ) : waiting ? (
         <p>
@@ -226,10 +222,10 @@ export function AssistantChooser({
         className="setup-list"
         role="tablist"
         aria-label={t("Tu asistente")}
-        aria-orientation="vertical"
+        aria-orientation="horizontal"
         onKeyDown={move}
       >
-        {assistants.map(({ id, name, mark, where }) => (
+        {assistants.map(({ id, name, mark }) => (
           <button
             key={id}
             ref={(node) => {
@@ -245,10 +241,7 @@ export function AssistantChooser({
             onClick={() => choose(id)}
           >
             <Mark name={mark} />
-            <span className="setup-name">
-              <strong>{name}</strong>
-              <span>{where}</span>
-            </span>
+            <span>{name}</span>
           </button>
         ))}
       </div>
@@ -259,8 +252,10 @@ export function AssistantChooser({
         aria-labelledby={`setup-${chosen}`}
       >
         <div className="setup-head">
-          <Mark name={assistant.mark} />
-          <h2>{assistant.name}</h2>
+          <div>
+            <h3>{first.title}</h3>
+            <p className="muted">{assistant.where}</p>
+          </div>
           {perPlatform ? (
             <span
               className="setup-platforms"
@@ -280,7 +275,6 @@ export function AssistantChooser({
             </span>
           ) : null}
         </div>
-        <h3 className="setup-way">{first.title}</h3>
         <WaySteps way={first} platform={platform} published={published} />
         {others.map((way) => (
           <section className="setup-other" key={way.id}>

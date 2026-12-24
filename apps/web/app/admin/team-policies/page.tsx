@@ -115,16 +115,20 @@ export default async function TeamPoliciesPage({
       ) : (
         <>
           <div className="policies">
-            <div className="policy-head" aria-hidden="true">
-              <span />
-              {DECISIONS.map((decision) => (
-                <span key={decision}>{DECISION_LABELS[decision]}</span>
-              ))}
-              <span />
-            </div>
             {GROUPS.map((group) => (
-              <section key={group} aria-labelledby={`group-${group}`}>
-                <h2 id={`group-${group}`}>{GROUP_LABELS[group]}</h2>
+              <section
+                key={group}
+                className="box"
+                aria-labelledby={`group-${group}`}
+              >
+                <div className="policy-head">
+                  <h2 id={`group-${group}`}>{GROUP_LABELS[group]}</h2>
+                  {DECISIONS.map((decision) => (
+                    <span key={decision} aria-hidden="true">
+                      {DECISION_LABELS[decision]}
+                    </span>
+                  ))}
+                </div>
                 {view.actions
                   .filter((action) => action.group === group)
                   .map((action) => (

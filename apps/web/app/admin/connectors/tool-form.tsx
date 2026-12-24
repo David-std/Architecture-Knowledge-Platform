@@ -99,7 +99,7 @@ export function ConnectForm({
   const [all, setAll] = useState(!connection?.places.length);
   useEffect(() => {
     if (state.found) setFound(state.found);
-    if (state.done) router.push(back);
+    if (state.done) router.push(back, { scroll: false });
   }, [state, router, back]);
   const everything = tool.allPlaces && all;
   return (
@@ -185,7 +185,7 @@ export function WritingForm({
   const router = useRouter();
   const [state, act, pending] = useActionState(allowWriting, {});
   useEffect(() => {
-    if (state.done) router.push(back);
+    if (state.done) router.push(back, { scroll: false });
   }, [state, router, back]);
   return (
     <form action={act} className="tool-form">

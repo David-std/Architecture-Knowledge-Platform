@@ -28,7 +28,10 @@ import {
   type IndexRevision,
 } from "../../../lib/knowledge-base";
 import { isSuccessCode, resultMessage } from "../../../lib/settings";
+import { Scene } from "../../components/artwork-cover";
+import { Icon } from "../../components/icons";
 import { overrideScreening } from "./actions";
+import { SearchLog, type SearchWork } from "./search-log";
 import { RagSettings } from "./rag-settings";
 
 interface Vault {
@@ -58,10 +61,13 @@ interface Hit {
   score: number;
   excerpt: string;
   reasons: string[];
-  rerankTrace?: { postRank?: number };
+  /** Its place in the one ranking, confirmed or not. */
+  rank: number;
 }
 
 const PAGE_SIZE = 25;
+/** What a search found out; nothing of it was missing. */
+const FOUND_OUT = /^(?:ANSWERABILITY_GATE|ENTITY_GRAPH_NO_LINKED_ENTITY)/u;
 
 export default async function KnowledgeBasePage({
   params,
@@ -326,27 +332,36 @@ async function RetrievalTest({
   question: string;
   base: string;
 }) {
-  const result = question
-    ? await akp<{ hits?: Hit[]; exploratoryHits?: Hit[] }>("/v1/search", {
-        method: "POST",
-        body: JSON.stringify({
-          query: question,
-          spaceId: vault.space_id,
-          vaultId: vault.id,
-          vaultIds: [],
-          federated: false,
-          limit: 10,
-        }),
-      })
-    : null;
+  const [result, sample] = await Promise.all([
+    question
+      ? akp<{
+          hits?: Hit[];
+          exploratoryHits?: Hit[];
+          work: SearchWork;
+          channels: string[];
+          warnings: string[];
+        }>("/v1/search", {
+          method: "POST",
+          body: JSON.stringify({
+            query: question,
+            spaceId: vault.space_id,
+            vaultId: vault.id,
+            vaultIds: [],
+            federated: false,
+            limit: 10,
+          }),
+        })
+      : null,
+    question
+      ? null
+      : akpOptional<{ documents: DocumentRow[] }>(
+          `/v1/vaults/${encodeURIComponent(vault.id)}/documents?limit=4`,
+        ),
+  ]);
+  const confirmed = new Set(result?.hits);
   const hits = result
     ? [...(result.hits ?? []), ...(result.exploratoryHits ?? [])]
-        .sort(
-          (a, b) =>
-            (a.rerankTrace?.postRank ?? Number.MAX_SAFE_INTEGER) -
-              (b.rerankTrace?.postRank ?? Number.MAX_SAFE_INTEGER) ||
-            b.score - a.score,
-        )
+        .sort((a, b) => a.rank - b.rank)
         .slice(0, 10)
     : [];
   return (
@@ -367,62 +382,112 @@ async function RetrievalTest({
           {t("Probar")}
         </button>
       </form>
-      {result ? (
-        <Section
-          id="kb-test-result"
-          title={
-            hits.length
-              ? `${hits.length} ${hits.length === 1 ? t("pasaje encontrado") : t("pasajes encontrados")}`
-              : t("No se encontró ningún pasaje")
-          }
-        >
-          {hits.length ? (
-            <ol className="results">
-              {hits.map((hit, index) => (
-                <li
-                  className="hit"
-                  key={`${hit.documentId}:${hit.unitId ?? index}`}
-                >
-                  <div>
-                    <h3>
-                      <span>{index + 1}</span>{" "}
+      <div className="try-search">
+        {result ? null : (
+          <section className="try-with" aria-labelledby="try-with">
+            <h2 id="try-with">{t("Prueba con algo que ya sabe")}</h2>
+            {sample?.documents.length ? (
+              <ul>
+                {sample.documents.map((document) => {
+                  const about = document.title || document.path;
+                  return (
+                    <li key={document.id}>
                       <Link
-                        href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
+                        href={`${base}?${new URLSearchParams({ tab: "retrieval", test: about }).toString()}`}
                       >
-                        {hit.title}
+                        <Icon name="search" size={16} />
+                        <span>
+                          <strong>{about}</strong>
+                          <small>{documentTypeLabel(document.type)}</small>
+                        </span>
+                        <Icon name="next" size={16} />
                       </Link>
-                    </h3>
-                    <p>{hit.excerpt}</p>
-                  </div>
-                  <div className="hit-side">
-                    <Trust tier={hit.trust} />
-                    <p>
-                      {retrievalChannels(hit.reasons).length
-                        ? t`Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
-                        : t("No consta cómo se encontró")}
-                    </p>
-                    <TechDetails
-                      items={[
-                        [t("Ruta"), hit.document?.path],
-                        [t("Documento"), hit.documentId],
-                        [t("Pasaje"), hit.unitId],
-                        [t("Puntuación"), String(hit.score)],
-                        [t("Motivos"), hit.reasons.join(", ")],
-                      ]}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <Empty>
-              {t(
-                "Ningún pasaje al que tengas acceso coincide con la pregunta. Prueba con otras palabras o añade una fuente que trate el tema.",
-              )}
-            </Empty>
-          )}
-        </Section>
-      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="muted">
+                {t("Esta base todavía no tiene documentos aprobados.")}
+              </p>
+            )}
+          </section>
+        )}
+        {result ? (
+          <Section
+            id="kb-test-result"
+            title={
+              hits.length
+                ? `${hits.length} ${hits.length === 1 ? t("pasaje encontrado") : t("pasajes encontrados")}`
+                : t("No se encontró ningún pasaje")
+            }
+          >
+            {hits.length ? (
+              <ol className="results">
+                {hits.map((hit, index) => (
+                  <li
+                    className="hit"
+                    key={`${hit.documentId}:${hit.unitId ?? index}`}
+                  >
+                    <div>
+                      <h3>
+                        <span>{index + 1}</span>{" "}
+                        <Link
+                          href={`/knowledge/${encodeURIComponent(hit.documentId)}`}
+                        >
+                          {hit.title}
+                        </Link>
+                      </h3>
+                      <p>{hit.excerpt.replace(/^#+\s+/u, "")}</p>
+                    </div>
+                    <div className="hit-side">
+                      <Trust tier={hit.trust} />
+                      {confirmed.has(hit) ? (
+                        <Status tone="ok">{t("Confirmado")}</Status>
+                      ) : (
+                        <Status tone="quiet">{t("Sin confirmar")}</Status>
+                      )}
+                      <p>
+                        {retrievalChannels(hit.reasons).length
+                          ? t`Encontrado por: ${retrievalChannels(hit.reasons).join(", ").toLowerCase()}`
+                          : t("No consta cómo se encontró")}
+                      </p>
+                      <TechDetails
+                        items={[
+                          [t("Ruta"), hit.document?.path],
+                          [t("Documento"), hit.documentId],
+                          [t("Pasaje"), hit.unitId],
+                          [t("Puntuación"), String(hit.score)],
+                          [t("Motivos"), hit.reasons.join(", ")],
+                        ]}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <Empty>
+                {t(
+                  "Ningún pasaje al que tengas acceso coincide con la pregunta. Prueba con otras palabras o añade una fuente que trate el tema.",
+                )}
+              </Empty>
+            )}
+          </Section>
+        ) : null}
+        <SearchLog
+          {...(result
+            ? {
+                ran: {
+                  work: result.work,
+                  channels: result.channels,
+                  warnings: result.warnings.filter(
+                    (warning) => !FOUND_OUT.test(warning),
+                  ),
+                },
+              }
+            : {})}
+        />
+      </div>
     </>
   );
 }
@@ -459,55 +524,84 @@ async function Security({
   const pending = summary.documents - summary.screened;
   return (
     <>
-      <div className="with-help">
-        <h2>{t("Textos que intentan dar órdenes a los agentes")}</h2>
-        <Help about={t("la revisión de seguridad")}>
-          {t(
-            "Un modelo lee cada documento nuevo o modificado y marca esos intentos. Marcar no borra ni cambia nada: en Configuración, Confianza se decide si se citan con aviso o se dejan fuera.",
-          )}
-        </Help>
-      </div>
       {message ? (
         <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
           <p>{message}</p>
         </Notice>
       ) : null}
-      <dl className="facts">
-        <dt>{t("Revisión automática")}</dt>
-        <dd className="row-title">
+      <section className="lead-card has-scene" aria-labelledby="kb-orders">
+        <div>
           {summary.screener ? (
-            <>
-              <Status tone="ok">{t("Activada")}</Status>
-              <span className="muted">
-                {summary.screener.providerKind === "ASSISTANT"
-                  ? t("La hacen los asistentes del equipo")
-                  : `${summary.screener.model}, ${
-                      summary.screener.providerKind === "OLLAMA_LOCAL"
-                        ? t("un modelo local")
-                        : t("un modelo externo")
-                    }`}
-              </span>
-            </>
+            <Status tone="ok">{t("Revisión activada")}</Status>
           ) : (
-            <>
-              <Status tone="attention">{t("Desactivada")}</Status>
-              <Link
-                href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
-              >
-                {t("Asignar un modelo")}
-              </Link>
-            </>
+            <Status tone="attention">{t("Revisión desactivada")}</Status>
           )}
-        </dd>
-        <dt>{t("Documentos revisados")}</dt>
-        <dd>
-          {summary.screened}
-          {t(" de ")}
-          {summary.documents}
-          {pending > 0 && summary.screener ? t`, ${pending} en espera` : ""}
-        </dd>
-        <dt>{t("Documentos marcados")}</dt>
-        <dd>{summary.flagged}</dd>
+          <div className="with-help">
+            <h2 id="kb-orders">
+              {t("Textos que intentan dar órdenes a los agentes")}
+            </h2>
+            <Help about={t("la revisión de seguridad")}>
+              {t(
+                "Un modelo lee cada documento nuevo o modificado y marca esos intentos. Marcar no borra ni cambia nada: en Configuración, Confianza se decide si se citan con aviso o se dejan fuera.",
+              )}
+            </Help>
+          </div>
+          <p>
+            {summary.screener
+              ? summary.screener.providerKind === "ASSISTANT"
+                ? t("La hacen los asistentes del equipo.")
+                : `${summary.screener.model}, ${
+                    summary.screener.providerKind === "OLLAMA_LOCAL"
+                      ? t("un modelo local")
+                      : t("un modelo externo")
+                  }.`
+              : t("Nadie lee los documentos en busca de estos intentos.")}
+          </p>
+          <ul className="gains">
+            <li>
+              <Icon name="stop" size={18} />
+              {t("Que se salte las reglas")}
+            </li>
+            <li>
+              <Icon name="approved" size={18} />
+              {t("Que apruebe o publique por su cuenta")}
+            </li>
+            <li>
+              <Icon name="key" size={18} />
+              {t("Que entregue claves o datos privados")}
+            </li>
+          </ul>
+          <Link
+            className={summary.screener ? "button" : "button-primary"}
+            href={`/admin/models?space=${encodeURIComponent(vault.space_id)}`}
+          >
+            {summary.screener ? t("Cambiar de modelo") : t("Asignar un modelo")}
+          </Link>
+        </div>
+        <Scene name="gate" />
+      </section>
+      <dl className="figures security-figures">
+        <div>
+          <dt>{t("Documentos revisados")}</dt>
+          <dd>
+            {summary.screened}
+            <small>
+              {t` de ${summary.documents}`}
+              {pending > 0 && summary.screener ? t`, ${pending} en espera` : ""}
+            </small>
+          </dd>
+          <dd className="log-bar" aria-hidden="true">
+            <span
+              style={{
+                width: `${summary.documents ? (100 * summary.screened) / summary.documents : 0}%`,
+              }}
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>{t("Documentos marcados")}</dt>
+          <dd>{summary.flagged}</dd>
+        </div>
       </dl>
       <Section id="kb-flagged" title={t("Documentos marcados")}>
         {summary.flaggedDocuments.length ? (
@@ -568,6 +662,42 @@ async function Security({
                 )}
           </Empty>
         )}
+      </Section>
+      <Section id="kb-access" title={t("Quién entra y qué puede")}>
+        <ul className="doors">
+          {(
+            [
+              [
+                "people",
+                t("Personas y agentes"),
+                t("Quién ve esta base y con qué permisos."),
+                `/admin/team?vaultId=${vault.id}`,
+              ],
+              [
+                "policy",
+                t("Políticas"),
+                t("Qué hacen los agentes sin que intervenga nadie."),
+                `/admin/team-policies?vaultId=${vault.id}`,
+              ],
+              [
+                "audit",
+                t("Auditoría"),
+                t("Lo que se hizo, quién y cuándo."),
+                "/admin/audit",
+              ],
+            ] as const
+          ).map(([icon, name, about, to]) => (
+            <li key={to}>
+              <Link href={to}>
+                <span className="door-icon">
+                  <Icon name={icon} size={20} />
+                </span>
+                <strong>{name}</strong>
+                <span>{about}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Section>
     </>
   );
