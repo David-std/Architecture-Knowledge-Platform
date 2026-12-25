@@ -18,7 +18,6 @@ import {
   resolveAuthorizedVaultScope,
   saveProviderCredential,
   updateToolConnection,
-  withStoredCredentials,
   type ToolProvider,
   type Postgres,
   type ToolConnection,
@@ -419,18 +418,8 @@ export function registerToolConnectionRoutes(
           email,
           site: String(connection.config.baseUrl ?? ""),
         };
-        const reading = (
-          await db.pool.query<{ credential_ref: string }>(
-            "select credential_ref from source_connector_registrations where id=$1",
-            [id],
-          )
-        ).rows[0]!.credential_ref;
-        const known = await withStoredCredentials(db, spaceId, [reading]);
-        // Reading goes on all day by itself; what can write is kept apart.
-        if (known[reading] === storedSecret(access))
-          return reply
-            .code(422)
-            .send({ code: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER" });
+        // It may be the token that reads: it is kept apart all the same, so
+        // that writing can be taken away without losing the connection.
         const found = await account(reply, access);
         if (!found) return reply;
         writer = found.account;

@@ -18,7 +18,9 @@ New:
 
 - `pnpm env:create` writes the settings with secrets of their own, `pnpm start` runs the whole of AKP and says which port is taken, and `pnpm restore <backup>` puts a backup back.
 - A work session goes on after the knowledge of its base changes (`POST /v1/sessions/{id}/refresh`, `akp session refresh`). Until now it stayed blocked for good. A session is opened, and people are added to it, from the console too (`GET /v1/sessions/{id}/candidates`), so a decision can be taken there from beginning to end.
+- Jira, Linear and GitHub are connected with one token, choosing whether AKP only reads or also writes. Connecting failed in its second step, because the form had lost the token.
 - Someone already in the space is given access to a private base from Team. It could only be done from the terminal.
+- Connections explains the two ways to work with tickets, through AKP or through the MCP server of each tool, and gives the address of each. Assistants receive the rules of AKP when they connect, with which of the two to use; before, they had to ask for them.
 - Pages with nothing to show, or for another role, have a picture, a sentence and what to do next.
 
 Fixed:

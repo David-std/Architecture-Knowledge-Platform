@@ -393,6 +393,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Anular: "Cancel it",
   "Añade al menos una pregunta para evaluar.":
     "Add at least one question to evaluate.",
+  "Añade esta dirección a tu asistente, como la de AKP:":
+    "Add this address to your assistant, like the one of AKP:",
   "añade fuentes": "adds sources",
   "Añade un servidor MCP remoto con esta dirección:":
     "Add a remote MCP server with this address:",
@@ -602,6 +604,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Each decision belongs to a work session and only what that session lets you see is shown.",
   "Cada parte del repositorio, con sus archivos y lo que la une a las demás.":
     "Each part of the repository, with its files and what ties it to the others.",
+  "Cada persona entra con su cuenta. Hace más cosas, pero AKP no aprueba ni registra lo que se cambie ahí.":
+    "Each person signs in with their account. It does more, but AKP neither approves nor records what is changed there.",
   "Cada punto es un documento, un concepto o una parte del código, más grande cuantas más relaciones tiene. Están todos: al acercarte aparecen más nombres. Pasa por encima para ver qué toca, pulsa para dejarlo fijo y dos veces para verlo de cerca. La rueda acerca después de pulsar en el dibujo.":
     "Each point is a document, a concept or a part of the code, bigger the more relations it has. They are all here: more names appear as you get closer. Point at one to see what it touches, click to keep it lit and double-click to see it up close. The wheel zooms after you click on the drawing.",
   "Cada uso vuelve a empezar la cuenta. Puedes revocarla cuando quieras y deja de funcionar al momento.":
@@ -765,6 +769,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Cómo aparecen las relaciones": "How relations appear",
   "Cómo busca, con qué modelos y cómo responde.":
     "How it searches, with which models, and how it answers.",
+  "Cómo conectarla": "How to connect it",
   "Cómo escribirlo": "How to write it",
   "Como la haría alguien del equipo":
     "The way someone on the team would ask it",
@@ -823,6 +828,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Con «solo modelos locales» el texto no sale de este servidor. Vale para la subida y para todo lo que se haga después con esos archivos.":
     "With “local models only” the text does not leave this server. It applies to the upload and to everything done later with those files.",
   "Con acceso:": "With access:",
+  "Con AKP, por token": "With AKP, by token",
   "Con avisos": "With warnings",
   "Con cambios sin confirmar": "With uncommitted changes",
   "con cambios solicitados": "with changes requested",
@@ -951,8 +957,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Copy in this browser discarded. No saved draft or review was deleted.",
   "Copia de la herramienta de origen": "Copy from the tool of origin",
   "Copia del contenido": "Copy of the content",
-  "Copia el token y pégalo aquí con el correo de esa cuenta.":
-    "Copy the token and paste it here with the e-mail of that account.",
   "Copia el token y pégalo aquí.": "Copy the token and paste it here.",
   "Copia guardada en este navegador. Todavía no se ha enviado nada.":
     "Copy saved in this browser. Nothing has been sent yet.",
@@ -975,12 +979,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "cosas quedaron abiertas": "things were left open",
   Coste: "Cost",
   "Coste:": "Cost:",
-  "Crea otra clave en «Personal API keys».":
-    "Create another key in “Personal API keys”.",
-  "Crea otro token para los mismos repositorios.":
-    "Create another token for the same repositories.",
-  "Crea otro token, de una cuenta que pueda editar los proyectos.":
-    "Create another token, of an account that can edit the projects.",
   "Crea una revisión con este documento. No aprueba ni publica nada.":
     "Creates a review with this document. It does not approve or publish anything.",
   "Crea una, o pide a tu equipo que te invite a la suya.":
@@ -1110,6 +1108,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Declarada: "Declared",
   "Declarada por una persona": "Declared by a person",
   Declinada: "Declined",
+  "Deja también conectado AKP: el asistente ya sabe qué hacer en cada uno.":
+    "Keep AKP connected too: the assistant already knows what to do in each.",
   "Dejar constancia": "Record it",
   "Dejar de escribir": "Stop writing",
   "Dejarlo guardado y escribir otro": "Leave it saved and write another",
@@ -1193,6 +1193,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Dirección de tu Jira": "Address of your Jira",
   "Dirección del servidor": "Server address",
   Directa: "Direct",
+  "Directo a tu asistente, por MCP": "Straight to your assistant, by MCP",
   Disponibilidad: "Availability",
   Disponible: "Available",
   documento: "document",
@@ -1459,6 +1460,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "elementos ocultos": "hidden items",
   "elementos retirados": "items withdrawn",
   "Elementos vinculados": "Linked items",
+  "Elige «Only select permissions» y marca «Read» y «Write».":
+    "Choose “Only select permissions” and tick “Read” and “Write”.",
   "Elige «Only select permissions» y marca solo «Read».":
     "Choose “Only select permissions” and tick only “Read”.",
   "Elige a una persona": "Choose a person",
@@ -1497,12 +1500,12 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "In “Permissions”, leave “Issues” and “Pull requests” as read-only.",
   "En «Permissions», pon «Issues» y «Pull requests» en lectura y escritura.":
     "In “Permissions”, set “Issues” and “Pull requests” to read and write.",
-  "En «Personal API keys», pulsa «New API key».":
-    "In “Personal API keys”, press “New API key”.",
   "En «Preguntar» también llegan al modelo que redacta, que solo responde si puede citarlos. Los agentes los reciben marcados como exploratorios, no como respuesta comprobada.":
     "In “Ask” they also reach the model that writes, which only answers if it can cite them. Agents receive them marked as exploratory, not as a checked answer.",
   "En «Resource owner» elige tu cuenta o tu organización, y en «Repository access», los repositorios.":
     "In “Resource owner” choose your account or your organization, and in “Repository access”, the repositories.",
+  "En «Security & access», baja hasta «Personal API keys» y pulsa «New API key».":
+    "In “Security & access”, scroll down to “Personal API keys” and press “New API key”.",
   "en activo": "active",
   "En caracteres, de 4000 a 48000, repartidos entre ellos.":
     "In characters, from 4000 to 48000, shared among them.",
@@ -1576,6 +1579,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Entorno: "Environment",
   "Entra con ella y volverás aquí para aceptar.":
     "Sign in with it and you will come back here to accept.",
+  "Entra con tu cuenta de {0} cuando te lo pida.":
+    "Sign in with your {0} account when it asks you to.",
   "Entra desde la terminal de tu equipo.":
     "Sign in from the terminal of your computer.",
   "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.":
@@ -1622,8 +1627,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Errores: "Errors",
   "Es de un índice anterior: no se usa hasta que se actualice.":
     "It belongs to an earlier index: it is not used until it is updated.",
-  "Es el mismo token que ya lee. Para escribir hace falta otro.":
-    "It is the same token that already reads. Writing needs another one.",
   "Es el registro oficial": "It is the official record",
   "Es el único propietario. Nombra antes a otra persona.":
     "This is the only owner. Name another person first.",
@@ -1667,6 +1670,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Escribe al menos {0} letras.": "Write at least {0} characters.",
   "Escribe el correo de esa cuenta y la dirección de tu Jira.":
     "Write the e-mail of that account and the address of your Jira.",
+  "Escribe el correo de esa cuenta, que ha de poder editar los proyectos.":
+    "Write the e-mail of that account, which has to be able to edit the projects.",
   "Escribe el nombre del modelo, como bge-m3:latest.":
     "Write the name of the model, such as bge-m3:latest.",
   "Escribe en segundo plano un informe breve de cada tema del grafo de entidades, para las respuestas de panorama general. Solo trabaja en bases que activaron esas respuestas, hace una llamada por tema cuyo material cambió y cada frase debe nombrar los pasajes que la sostienen. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.":
@@ -2116,6 +2121,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "La decisión completa": "The whole decision",
   "La descripción de esta imagen todavía no ha llegado.":
     "The description of this picture has not arrived yet.",
+  "la dirección": "the address",
   "La dirección de ahora solo funciona en este ordenador.":
     "The current address only works on this computer.",
   "La dirección de ahora solo funciona en tu red.":
@@ -2273,6 +2279,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Leer la sesión": "Read the session",
   "Leer los primeros": "Read the first ones",
   "Leer y decidir": "Read and decide",
+  "Leer y escribir": "Read and write",
   "Leída del texto con reglas fijas": "Read from the text with fixed rules",
   "Leído con": "Read with",
   "Leído con dudas": "Read with doubts",
@@ -2417,6 +2424,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The topics come from an earlier map",
   "Los temas son de una versión anterior del grafo: el panorama general no se usa hasta que se actualicen.":
     "The topics belong to an earlier version of the graph: the overview is not used until they are updated.",
+  "Los tickets llegan a la base y los ve todo el equipo. Lo que se escribe pasa por sus políticas y queda registrado.":
+    "Tickets come to the base and the whole team sees them. What is written goes through its policies and is recorded.",
   "Los tickets que esta base conoce de GitHub, Linear o Jira, y lo que el equipo escribe en ellos.":
     "The tickets this base knows from GitHub, Linear or Jira, and what the team writes in them.",
   "Los últimos cambios aprobados aún no están en la búsqueda por {0}.":
@@ -2432,7 +2441,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "mapa de {0}": "map from {0}",
   "Mapa de relaciones": "Relation map",
   "Mapa del código": "Code map",
-  "Marca «Read» y «Write».": "Tick “Read” and “Write”.",
   "Marca esta casilla para seguir.": "Tick this box to continue.",
   Marcado: "Flagged",
   Marcos: "Frameworks",
@@ -3235,6 +3243,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "What happens with unconfirmed passages",
   "Qué permite cada rol": "What each role allows",
   "Qué podrá hacer": "What it will be able to do",
+  "Qué podrá hacer AKP": "What AKP will be able to do",
   "Qué podrá hacer, a qué bases llega y cuánto dura":
     "What it can do, which bases it reaches and how long it lasts",
   "Qué puede hacer": "What it can do",
@@ -3804,6 +3813,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Solo las registradas de forma explícita. Que dos cosas coincidan no prueba que una cause la otra.":
     "Only those recorded explicitly. Two things coinciding does not prove that one causes the other.",
   "Solo lee": "Reads only",
+  "Solo leer": "Only read",
   "Solo lo que apruebes aquí pasa a ser conocimiento que se cita.":
     "Only what you approve here becomes knowledge that is cited.",
   "Solo lo revisado": "Reviewed only",
@@ -4269,6 +4279,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver entero": "See it whole",
   "Ver fuente {0}": "See source {0}",
   "Ver la base": "See the base",
+  "Ver la guía de {0}": "See the guide of {0}",
   "Ver la imagen sin resaltar": "See the image without highlights",
   "Ver la otra propuesta pendiente": "See the other pending proposal",
   "Ver la revisión": "See the review",

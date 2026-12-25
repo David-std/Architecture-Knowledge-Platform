@@ -21,6 +21,7 @@ import { McpContextRequest } from "./context-request.js";
 import { AkpContextInput, dispatchAkpContext } from "./context-facade.js";
 import {
   AGENT_INSTRUCTION_BUNDLE,
+  serverInstructions,
   AGENT_INSTRUCTION_RESOURCE_URI,
   verifyAgentInstructionBundle,
   type AgentInstructionIntegrityMode,
@@ -179,10 +180,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   const writeApi: AkpApi["write"] = (route, idempotencyKey, body) =>
     options.api.write(route, idempotencyKey, body);
   const rawApi: AkpApi["raw"] = (route, init) => options.api.raw(route, init);
-  const server = new McpServer({
-    name: "architecture-knowledge-platform",
-    version: "0.11.0",
-  });
+  const server = new McpServer(
+    { name: "architecture-knowledge-platform", version: "0.11.0" },
+    { instructions: serverInstructions(AGENT_INSTRUCTION_BUNDLE) },
+  );
   // Write tools are screened for credentials and governance tools checked
   // against the token's principal on every call.
   const register = server.registerTool.bind(server);

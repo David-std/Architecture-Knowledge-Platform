@@ -23,12 +23,17 @@ function Token({
 }: {
   provider: ToolId;
   purpose: "reading" | "writing";
-  site: string | null;
+  /** The address of Jira, when it has to be asked. */
+  site?: string;
   /** Once checked it does not change under what was chosen with it. */
   locked: boolean;
 }) {
   const tool = TOOLS.find(({ id }) => id === provider)!;
   const { href, steps } = tool[purpose];
+  // Held here: a form empties its own fields each time it is sent.
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState(site ?? "");
   return (
     <>
       <ol className="tool-steps">
@@ -55,24 +60,34 @@ function Token({
           autoComplete="off"
           spellCheck={false}
           readOnly={locked}
+          value={token}
+          onChange={(event) => setToken(event.target.value)}
         />
       </Field>
       {provider === "jira" ? (
         <>
           <Field label={t("Correo de la cuenta")}>
-            <input name="email" type="email" required readOnly={locked} />
+            <input
+              name="email"
+              type="email"
+              required
+              readOnly={locked}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
           </Field>
-          {purpose === "reading" ? (
+          {site === undefined ? null : (
             <Field label={t("Dirección de tu Jira")}>
               <input
                 name="site"
                 required
-                defaultValue={site ?? ""}
                 placeholder="equipo.atlassian.net"
                 readOnly={locked}
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
               />
             </Field>
-          ) : null}
+          )}
         </>
       ) : null}
     </>
@@ -97,8 +112,17 @@ export function ConnectForm({
   // A refusal of the second step keeps what the first one found.
   const [found, setFound] = useState(state.found);
   const [all, setAll] = useState(!connection?.places.length);
+  const [chosen, setChosen] = useState<readonly string[]>(
+    connection?.places ?? [],
+  );
+  const [writes, setWrites] = useState(Boolean(connection?.writing?.enabled));
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (state.found) setFound(state.found);
+    if (state.found) {
+      setFound(state.found);
+      const [only, another] = state.found.places;
+      if (only && !another) setChosen([only.id]);
+    }
     if (state.done) router.push(back, { scroll: false });
   }, [state, router, back]);
   const everything = tool.allPlaces && all;
@@ -107,12 +131,38 @@ export function ConnectForm({
       <input type="hidden" name="provider" value={provider} />
       <input type="hidden" name="spaceId" value={scope.spaceId} />
       <input type="hidden" name="vaultId" value={scope.vaultId} />
-      <input type="hidden" name="id" value={connection?.id ?? ""} />
+      <input type="hidden" name="id" value={connection?.id ?? state.id ?? ""} />
       <input type="hidden" name="step" value={found ? "keep" : "check"} />
+      <input type="hidden" name="writes" value={writes ? "yes" : ""} />
+      <input
+        type="hidden"
+        name="wrote"
+        value={connection?.writing?.enabled ? "yes" : ""}
+      />
+      <fieldset className="tool-writes" disabled={Boolean(found)}>
+        <legend>{t("Qué podrá hacer AKP")}</legend>
+        <label>
+          <input
+            type="radio"
+            checked={!writes}
+            onChange={() => setWrites(false)}
+          />
+          {t("Solo leer")}
+        </label>
+        <label>
+          <input
+            type="radio"
+            checked={writes}
+            onChange={() => setWrites(true)}
+          />
+          {t("Leer y escribir")}
+        </label>
+      </fieldset>
       <Token
+        key={attempt}
         provider={provider}
-        purpose="reading"
-        site={connection?.site ?? null}
+        purpose={writes ? "writing" : "reading"}
+        site={connection?.site ?? ""}
         locked={Boolean(found)}
       />
       {found ? (
@@ -139,10 +189,15 @@ export function ConnectForm({
                     type="checkbox"
                     name="place"
                     value={place.id}
-                    defaultChecked={
-                      connection?.places.includes(place.id) ??
-                      found.places.length === 1
-                    }
+                    checked={chosen.includes(place.id)}
+                    onChange={(event) => {
+                      const { checked } = event.target;
+                      setChosen((before) =>
+                        checked
+                          ? [...before, place.id]
+                          : before.filter((id) => id !== place.id),
+                      );
+                    }}
                   />
                   {place.name}
                 </label>
@@ -164,7 +219,13 @@ export function ConnectForm({
           {pending ? t("Comprobando…") : found ? t("Conectar") : t("Continuar")}
         </button>
         {found ? (
-          <button type="button" onClick={() => setFound(undefined)}>
+          <button
+            type="button"
+            onClick={() => {
+              setFound(undefined);
+              setAttempt((count) => count + 1);
+            }}
+          >
             {t("Usar otro token")}
           </button>
         ) : null}
@@ -190,7 +251,7 @@ export function WritingForm({
   return (
     <form action={act} className="tool-form">
       <input type="hidden" name="id" value={id} />
-      <Token provider={provider} purpose="writing" site={null} locked={false} />
+      <Token provider={provider} purpose="writing" locked={false} />
       {state.error ? (
         <Notice tone="critical" role="alert">
           <p>{state.error}</p>

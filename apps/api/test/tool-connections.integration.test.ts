@@ -180,7 +180,7 @@ describe("tools connected from the console", () => {
     expect(elsewhere[reference]).toBeUndefined();
   });
 
-  it("writes only with a token of its own", async () => {
+  it("writes with the token that reads, or with another", async () => {
     const same = await call(
       owner,
       "PUT",
@@ -190,7 +190,16 @@ describe("tools connected from the console", () => {
         token: READER,
       },
     );
-    expect(same.body.code).toBe("TICKET_WRITE_CREDENTIAL_MUST_DIFFER");
+    expect(same.body.writing).toMatchObject({ enabled: true, mode: "LIVE" });
+    // Kept apart even so: one can go without the other.
+    const kept = await db.pool.query<{ reads: string; writes: string }>(
+      `select r.credential_ref reads, w.write_credential_ref writes
+         from source_connector_registrations r
+         join ticket_write_back_connectors w on w.connector_id=r.id
+        where r.id=$1`,
+      [id],
+    );
+    expect(kept.rows[0]!.writes).not.toBe(kept.rows[0]!.reads);
     const other = await call(
       owner,
       "PUT",

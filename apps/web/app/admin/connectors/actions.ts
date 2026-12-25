@@ -10,6 +10,8 @@ export interface ToolFormState {
   /** Whose the token is, once its tool has said so. */
   found?: { account: string; places: Array<{ id: string; name: string }> };
   done?: true;
+  /** Connected, although it could not be allowed to write. */
+  id?: string;
 }
 
 const said = (form: FormData, name: string) =>
@@ -63,7 +65,7 @@ export async function connectTool(
       : { found: answer as NonNullable<ToolFormState["found"]> };
   }
   const places = form.getAll("place").map(String);
-  const { error } = id
+  const { error, answer } = id
     ? await send(`/v1/tool-connections/${encodeURIComponent(id)}`, "PUT", {
         ...access(form),
         places,
@@ -74,12 +76,27 @@ export async function connectTool(
         ...access(form),
         places,
       });
-  if (error) return { error };
+  if (error) return { error, ...(id ? { id } : {}) };
+  const connected = id || String((answer as { id?: unknown })?.id ?? "");
+  const writing = `/v1/tool-connections/${encodeURIComponent(connected)}/writing`;
+  const { email, token } = access(form);
+  const refused =
+    said(form, "writes") === "yes"
+      ? await send(writing, "PUT", {
+          enabled: true,
+          token,
+          ...(email ? { email } : {}),
+        })
+      : said(form, "wrote") === "yes"
+        ? await send(writing, "PUT", { enabled: false })
+        : {};
   revalidatePath("/admin/connectors");
-  return { done: true };
+  return refused.error
+    ? { error: refused.error, id: connected }
+    : { done: true };
 }
 
-/** Lets AKP write in the tool with a token of its own. */
+/** Lets AKP write in the tool; the token that reads will do if it may. */
 export async function allowWriting(
   _state: ToolFormState,
   form: FormData,

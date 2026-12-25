@@ -1,3 +1,4 @@
+import { CopyValue } from "../../components/copy-value";
 import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
@@ -77,6 +78,7 @@ export default async function ConnectionsPage({
     conectar?: string;
     cuenta?: string;
     escribir?: string;
+    modo?: string;
   }>;
 }) {
   const query = await searchParams;
@@ -125,7 +127,58 @@ export default async function ConnectionsPage({
             <Icon name="close" />
           </Link>
         </div>
-        {query.escribir && opened ? (
+        {opened ? null : (
+          <nav className="tool-ways" aria-label={t("Cómo conectarla")}>
+            <Link
+              href={`${here}&conectar=${tool.id}`}
+              scroll={false}
+              aria-current={query.modo === "mcp" ? undefined : "true"}
+            >
+              <strong>{t("Con AKP, por token")}</strong>
+              <span>
+                {t(
+                  "Los tickets llegan a la base y los ve todo el equipo. Lo que se escribe pasa por sus políticas y queda registrado.",
+                )}
+              </span>
+            </Link>
+            <Link
+              href={`${here}&conectar=${tool.id}&modo=mcp`}
+              scroll={false}
+              aria-current={query.modo === "mcp" ? "true" : undefined}
+            >
+              <strong>{t("Directo a tu asistente, por MCP")}</strong>
+              <span>
+                {t(
+                  "Cada persona entra con su cuenta. Hace más cosas, pero AKP no aprueba ni registra lo que se cambie ahí.",
+                )}
+              </span>
+            </Link>
+          </nav>
+        )}
+        {query.modo === "mcp" && !opened ? (
+          <ol className="tool-steps">
+            <li>
+              {t("Añade esta dirección a tu asistente, como la de AKP:")}
+              <CopyValue label={t("la dirección")} value={tool.mcp.address} />
+            </li>
+            <li>{t`Entra con tu cuenta de ${tool.name} cuando te lo pida.`}</li>
+            <li>
+              {t(
+                "Deja también conectado AKP: el asistente ya sabe qué hacer en cada uno.",
+              )}
+            </li>
+            <li>
+              <a
+                className="button"
+                href={tool.mcp.guide}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t`Ver la guía de ${tool.name}`}
+              </a>
+            </li>
+          </ol>
+        ) : query.escribir && opened ? (
           <WritingForm
             key={`write-${opened.id}`}
             provider={tool.id}
