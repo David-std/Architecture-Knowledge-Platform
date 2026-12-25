@@ -120,26 +120,11 @@ def infer_complexity(request: DocumentExtractionRequest) -> str:
         return "media"
     if media.startswith("image/"):
         return "scanned"
-    # Content evidence outranks the file name: a scan called "report.pdf" still
-    # needs OCR.
+    # What a file holds decides, never what it is called: an upload is read from
+    # a temporary file, and the letters of its random name mean nothing.
     if media == "application/pdf" or request.source_path.suffix.lower() == ".pdf":
         if pdf_has_image_only_pages(request.source_path):
             return "scanned"
-    name = request.source_path.name.lower()
-    hints = {
-        "scanned": "scanned",
-        "ocr": "scanned",
-        "formula": "formula",
-        "equation": "formula",
-        "table": "table-heavy",
-        "complex": "complex",
-        "academic": "complex",
-        "scientific": "formula",
-        "slide": "complex",
-    }
-    for token, value in hints.items():
-        if token in name:
-            return value
     suffix = request.source_path.suffix.lower()
     if suffix in {
         ".md",
