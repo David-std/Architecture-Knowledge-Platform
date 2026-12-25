@@ -120,15 +120,12 @@ Every strict task can pin a `ContextRevisionSet`. Meaningful changes in truth/pr
 ## Team Context Node
 
 ```mermaid
-flowchart TB
-  P["Browsers, assistants and terminals"] -->|HTTPS and MCP| N
-  subgraph N["Team Context Node"]
-    direction LR
-    W["Web · API · MCP · Worker"] --- D[("PostgreSQL<br/>+ pgvector")]
-    W --- O[("Originals")]
-    W --- G["Knowledge in Git"]
-  end
-  N <-.->|bounded federation| F["Nodes of other teams"]
+flowchart LR
+  P["Browsers, assistants<br/>and terminals"] -->|HTTPS, MCP| W["Team node<br/>Web · API · MCP · Worker"]
+  W --> D[("PostgreSQL<br/>+ pgvector")]
+  W --> O[("Originals")]
+  W --> G["Knowledge in Git"]
+  W <-.->|bounded federation| F["Nodes of<br/>other teams"]
 ```
 
 Shared writable coordination and derived state has one node authority. Local clients may keep private overlays, approved snapshots and queued drafts, but they do not maintain competing writable copies of the shared database.

@@ -37,7 +37,7 @@ Everything is in the web console (Spanish and English), on the command line and 
 
 ![People, assistants and terminals reach one API; behind it are knowledge, team work and governance; approved knowledge is kept in Git](docs/assets/architecture.svg)
 
-Approved Markdown in Git is the source of truth. Search indexes, relations and code maps are made from it and can be rebuilt. A model may read, propose or write an answer; it never approves by itself, and a good search score never turns a text into a fact.
+Approved Markdown in Git is the source of truth. Search indexes, relations and code maps are made from it and can be rebuilt. A model may read, propose or write an answer; it approves nothing unless the team decides to allow it, and a good search score never turns a text into a fact.
 
 ![A document is added, read, proposed, reviewed, published and used](docs/assets/knowledge-cycle.svg)
 
