@@ -15,6 +15,7 @@ import {
   DEFAULT_AGENT_PROCESS_ACTIONS,
   readSpaceAgentLifetime,
   addWorkspaceParticipant,
+  listPeopleOutsideSession,
   appendWorkspaceEvent,
   appendWorkspaceEventInTransaction,
   createAgentProcessPrincipalCredential,
@@ -1118,6 +1119,34 @@ export function registerSessionRoutes(
         session.spaceId,
       );
       return updated;
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/v1/sessions/:id/candidates",
+    {
+      preHandler: [
+        requirePermission("knowledge:read"),
+        requirePrincipalAction("workspace:manage-participants"),
+      ],
+    },
+    async (request, reply) => {
+      const session = await authorizedSession(
+        db,
+        request,
+        reply,
+        request.params.id,
+      );
+      if (!session) return;
+      if (session.role !== "OWNER")
+        return reply
+          .code(403)
+          .send({ code: "WORKSPACE_SESSION_OWNER_REQUIRED" });
+      const people = [];
+      for (const person of await listPeopleOutsideSession(db, session))
+        if (await userHasFullVaultRead(db, person.userId, session))
+          people.push(person);
+      return { people };
     },
   );
 

@@ -30,6 +30,7 @@ import {
   MODEL_ROLES,
   credentialPresent,
   endpointAllowed,
+  cannotSeePictures,
   installedLocalModels,
   loadModelRoles,
   modelRoleRejection,
@@ -176,6 +177,11 @@ export function registerModelRoleRoutes(
         allowedEndpoints: deployment.readerAllowedEndpoints ?? [],
       });
       if (rejection) return reply.code(400).send({ code: rejection });
+      if (
+        role === "IMAGE_READER" &&
+        (await cannotSeePictures(asked.setting, fetchImpl))
+      )
+        return reply.code(422).send({ code: "MODEL_CANNOT_SEE_PICTURES" });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       let { setting } = asked;
       if (key && "credentialEnv" in setting) {

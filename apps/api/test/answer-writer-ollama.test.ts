@@ -165,37 +165,7 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
     ).rejects.toThrow("MODEL_MISMATCH");
     expect(mock).not.toHaveBeenCalled();
   });
-  it("rejects concurrent native provider calls without sending duplicate SOURCE", async () => {
-    let release: (response: Response) => void = () => {};
-    const pending = new Promise<Response>((resolve) => {
-      release = resolve;
-    });
-    const mock = vi
-      .fn()
-      .mockImplementationOnce(() => pending)
-      .mockResolvedValueOnce(new Response('{"done":true}', { status: 200 }));
-    vi.stubGlobal("fetch", mock);
-    const local = provider();
-    const first = local.generate(req);
-    await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
-    expect(mock).toHaveBeenCalledTimes(1);
-    release(
-      new Response(
-        JSON.stringify({
-          models: [
-            {
-              name: "qwen2.5:7b-instruct",
-              digest,
-            },
-          ],
-        }),
-        { status: 200 },
-      ),
-    );
-    expect(new TextDecoder().decode(await first)).toBe('{"done":true}');
-    expect(mock).toHaveBeenCalledTimes(2);
-  });
-  it("keeps the provider busy until the response body has finished", async () => {
+  it("answers one question at a time, and the others in their turn", async () => {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const body = new ReadableStream<Uint8Array>({
       start(value) {
@@ -203,73 +173,51 @@ describe("S2 local Ollama provider safety before sending SOURCE", () => {
       },
     });
     const tags = () =>
-      new Response(
-        JSON.stringify({
-          models: [{ name: "qwen2.5:7b-instruct", digest }],
-        }),
-      );
+      Response.json({ models: [{ name: "qwen2.5:7b-instruct", digest }] });
     const mock = vi
       .fn()
       .mockResolvedValueOnce(tags())
       .mockResolvedValueOnce(new Response(body))
-      .mockRejectedValueOnce(new Error("UNEXPECTED_DUPLICATE_IO"));
+      .mockResolvedValueOnce(tags())
+      .mockResolvedValueOnce(new Response('{"second":true}'));
     vi.stubGlobal("fetch", mock);
     const local = provider();
     const first = local.generate(req);
-    try {
-      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
-      await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
-      expect(mock).toHaveBeenCalledTimes(2);
-    } finally {
-      controller.enqueue(new TextEncoder().encode('{"done":true}'));
-      controller.close();
-      expect(new TextDecoder().decode(await first)).toBe('{"done":true}');
-    }
-    mock
-      .mockReset()
-      .mockResolvedValueOnce(tags())
-      .mockResolvedValueOnce(new Response('{"done":true}'));
-    expect(new TextDecoder().decode(await local.generate(req))).toBe(
-      '{"done":true}',
-    );
+    const second = local.generate(req);
+    await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+    // Nothing of the second is sent until the first has been read whole.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mock).toHaveBeenCalledTimes(2);
+    controller.enqueue(new TextEncoder().encode('{"done":true}'));
+    controller.close();
+    expect(new TextDecoder().decode(await first)).toBe('{"done":true}');
+    expect(new TextDecoder().decode(await second)).toBe('{"second":true}');
   });
-  it("releases the busy state after a response body read fails", async () => {
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start(value) {
-        controller = value;
-      },
-    });
-    const tags = () =>
-      new Response(
-        JSON.stringify({
-          models: [{ name: "qwen2.5:7b-instruct", digest }],
-        }),
-      );
+  it("goes on with the next one when one fails, and refuses too many", async () => {
+    let fail!: (error: Error) => void;
     const mock = vi
       .fn()
-      .mockResolvedValueOnce(tags())
-      .mockResolvedValueOnce(new Response(body));
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockImplementation(async (url: string) =>
+        String(url).endsWith("/api/tags")
+          ? Response.json({ models: [{ name: "qwen2.5:7b-instruct", digest }] })
+          : new Response('{"done":true}'),
+      );
     vi.stubGlobal("fetch", mock);
     const local = provider();
-    const first = local.generate(req);
-    const failed = expect(first).rejects.toThrow("BODY_READ_FAILED");
-    try {
-      await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
-      await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
-    } finally {
-      controller.error(new Error("BODY_READ_FAILED"));
-      await failed;
-    }
-    mock
-      .mockReset()
-      .mockResolvedValueOnce(tags())
-      .mockResolvedValueOnce(new Response('{"done":true}'));
+    const first = expect(local.generate(req)).rejects.toThrow("OFF");
+    const waiting = Array.from({ length: 7 }, () => local.generate(req));
+    await expect(local.generate(req)).rejects.toThrow("PROVIDER_BUSY");
+    await vi.waitFor(() => expect(mock).toHaveBeenCalledTimes(1));
+    fail(new Error("OFF"));
+    await first;
+    for (const answer of await Promise.all(waiting))
+      expect(new TextDecoder().decode(answer)).toBe('{"done":true}');
     expect(new TextDecoder().decode(await local.generate(req))).toBe(
       '{"done":true}',
     );
   });
-  it("propagates a bounded chat timeout and safely releases the single-flight lease", async () => {
+  it("propagates a bounded chat timeout and lets the next one go on", async () => {
     const tags = () =>
       new Response(
         JSON.stringify({

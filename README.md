@@ -66,7 +66,7 @@ Open <http://127.0.0.1:3000> and sign in as `admin@localhost`. **First steps** t
 - **Answers** are written by the assistant of whoever asks, so no model or key is needed: connect yours in **My agents**. To have a local model or a paid service write them, choose it in **Administration → Models**.
 - **Pictures** are described by whoever you choose on that same page. Until then only the words recognised in them are kept, and the proposal says so.
 - **A port is taken?** `pnpm start` says which one and the setting that changes it in `.env`.
-- The approved knowledge is a Git repository in `.data/managed-knowledge`. Back it up, or put it where you want with `AKP_MANAGED_REPO`.
+- The approved knowledge is a Git repository of its own, in `.akp` in your personal folder; `pnpm start` says where. Back it up, or put it where you want with `AKP_MANAGED_REPO`.
 
 Do you already keep notes in Markdown? `akp-operator vault import` brings a whole folder, read-only: see [local operations](docs/runbooks/local-operations.md).
 

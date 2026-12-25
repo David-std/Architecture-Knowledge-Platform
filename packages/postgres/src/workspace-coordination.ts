@@ -640,6 +640,28 @@ export async function listWorkspaceSessionsForParticipant(
   return result.rows.map(normalizeSession);
 }
 
+/** People of a base who are not in a session yet; the caller checks access. */
+export async function listPeopleOutsideSession(
+  db: Postgres,
+  session: { id: string; spaceId: string; vaultId: string },
+): Promise<Array<{ userId: string; displayName: string }>> {
+  const found = await db.pool.query<{ userId: string; displayName: string }>(
+    `select u.id as "userId", u.display_name as "displayName"
+       from users u
+      where (exists(select 1 from memberships m
+                     where m.user_id=u.id and m.space_id=$2)
+             or exists(select 1 from vault_memberships v
+                        where v.user_id=u.id and v.vault_id=$3))
+        and not exists(select 1 from workspace_session_participants p
+                        where p.session_id=$1 and p.user_id=u.id
+                          and p.left_at is null)
+      order by u.display_name, u.id
+      limit 200`,
+    [session.id, session.spaceId, session.vaultId],
+  );
+  return found.rows;
+}
+
 export async function addWorkspaceParticipant(
   db: Postgres,
   input: {

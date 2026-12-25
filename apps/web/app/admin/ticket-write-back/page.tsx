@@ -1,3 +1,4 @@
+import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { localized, t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
@@ -265,14 +266,9 @@ export default async function TicketWriteBackPage({
         </Notice>
       ) : null}
       {unavailable ? (
-        <>
-          <Empty>
-            {t(
-              "Solo quien administra toda la base puede ver y decidir estas escrituras.",
-            )}
-          </Empty>
-          <TechDetails items={[[t("Respuesta"), unavailable]]} />
-        </>
+        <NoAccess scene="counter">
+          {t("Aquí entra quien administra la base.")}
+        </NoAccess>
       ) : (
         <>
           {pending.length ? null : (

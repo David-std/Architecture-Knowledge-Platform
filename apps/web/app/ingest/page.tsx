@@ -1,3 +1,5 @@
+import { can } from "../../lib/can";
+import { NoAccess } from "../components/if-may";
 import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import Link from "next/link";
@@ -47,7 +49,13 @@ export default async function IngestPage({
           </Link>
         }
       />
-      {vaults.length ? (
+      {vaults.length && !(await can("source:write")) ? (
+        <NoAccess scene="counter">
+          {t(
+            "Tu rol permite consultar. Para añadir fuentes, pide el de colaboración.",
+          )}
+        </NoAccess>
+      ) : vaults.length ? (
         <UploadPanel
           vaults={vaults}
           audio={status?.capabilities?.audioTranscription === true}

@@ -1,3 +1,4 @@
+import { NoAccess } from "../../components/if-may";
 import { locale, t } from "../../../lib/i18n";
 import { Field } from "../../components/field";
 import { RawData } from "../../components/raw-data";
@@ -226,9 +227,9 @@ export default async function AuditPage({
         )}
       />
       {!result ? (
-        <Empty>
-          {t("Solo quien administra todo el espacio puede ver la auditoría.")}
-        </Empty>
+        <NoAccess scene="gate">
+          {t("Aquí entra quien administra todo el espacio.")}
+        </NoAccess>
       ) : (
         <div className="section audit">
           <form method="get" className="audit-filter">

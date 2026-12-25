@@ -1,3 +1,5 @@
+import { can } from "../../lib/can";
+import { IfMay } from "../components/if-may";
 import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
 import Link from "next/link";
@@ -85,9 +87,11 @@ function Sheet({ review }: { review: ReviewRow }) {
 function Detailed({
   review,
   preview,
+  decides,
 }: {
   review: ReviewRow;
   preview: boolean;
+  decides: boolean;
 }) {
   const about = describeReview(review);
   const sourceId = review.impact_manifest.sourceId;
@@ -120,7 +124,7 @@ function Detailed({
         {preview ? <ProposalExcerpt reviewId={review.id} limit={8} /> : null}
         <span className="actions">
           <Link className="button-primary" href={`/reviews/${review.id}`}>
-            {t("Abrir y decidir")}
+            {decides ? t("Abrir y decidir") : t("Leer la propuesta")}
           </Link>
           {typeof sourceId === "string" ? (
             <Link className="button" href={`/sources/${sourceId}`}>
@@ -205,6 +209,7 @@ export default async function ReviewsPage({
     searchParams,
     akpVaults<{ id: string; name: string }>(),
   ]);
+  const decides = await can("knowledge:review");
   const everyBase = bases === "todas";
   const inUse = registry.chosen ? registry.vaults[0] : undefined;
   const { reviews } = await akp<{ reviews: ReviewRow[] }>(
@@ -266,9 +271,11 @@ export default async function ReviewsPage({
                 {t("Ver el resumen")}
               </Link>
             ) : null}
-            <Link className="button" href="/author">
-              {t("Escribir un documento")}
-            </Link>
+            <IfMay permission="knowledge:propose">
+              <Link className="button" href="/author">
+                {t("Escribir un documento")}
+              </Link>
+            </IfMay>
           </>
         }
       />
@@ -290,7 +297,9 @@ export default async function ReviewsPage({
             <div className="section-head">
               <h2 id={group.id}>
                 {group.id === "pendientes"
-                  ? t("Esperan tu decisión")
+                  ? decides
+                    ? t("Esperan tu decisión")
+                    : t("Esperan revisión")
                   : group.title}{" "}
                 <span className="count">{group.items.length}</span>
               </h2>
@@ -332,6 +341,7 @@ export default async function ReviewsPage({
                     key={review.id}
                     review={review}
                     preview={index < SHEETS}
+                    decides={decides}
                   />
                 ))}
               </ul>

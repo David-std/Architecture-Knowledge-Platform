@@ -1,3 +1,4 @@
+import { buildCommit } from "./build-commit.js";
 import {
   deploymentEmbedding,
   effectiveHybridFusion,
@@ -565,6 +566,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     throw new Error(
       "AKP_ANSWER_WRITER_PROVIDER must be ollama, anthropic or assistant",
     );
+  const commit = buildCommit();
   const answerPromptGuidance =
     process.env.AKP_ANSWER_PROMPT_GUIDANCE ?? "BASELINE";
   if (
@@ -579,16 +581,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     (process.env.AKP_ANSWER_ENABLED === "false"
       ? undefined
       : answerWriterProvider === "assistant"
-        ? new AssistantAnswerWriter(process.env.AKP_BUILD_COMMIT_SHA ?? "")
+        ? new AssistantAnswerWriter(commit)
         : answerWriterProvider === "anthropic"
           ? new AnthropicAnswerWriter({
               model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
-              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+              codeCommitSha: commit,
             })
           : new PinnedOllamaAnswerWriter({
               model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
               modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
-              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+              codeCommitSha: commit,
               ...(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS
                 ? {
                     timeoutMs: Number(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS),
@@ -607,7 +609,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       contextChars: runtimeConfig.answerContextChars,
       resolveWriter: createSpaceWriterResolver(
         db,
-        process.env.AKP_BUILD_COMMIT_SHA ?? "",
+        commit,
         dependencies.answerWriterProvider || answerWriterProvider === "ollama"
           ? "LOCAL_ONLY"
           : "EXTERNAL_ALLOWED",

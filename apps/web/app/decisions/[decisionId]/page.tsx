@@ -734,7 +734,10 @@ export default async function DecisionPage({
               <p className="muted">
                 {t(
                   "No hay nadie más en la sesión a quien consultar. Hace falta una persona distinta de ti y de quien decide.",
-                )}
+                )}{" "}
+                <Link href={`/sessions/${sessionId}#session-people`}>
+                  {t("Añadir a una persona")}
+                </Link>
               </p>
             ) : null}
           </Section>

@@ -24,7 +24,7 @@ const parts = [
     file: "apps/api/dist/apps/api/src/server.js",
     env: { PORT: api.port || "8080" },
     port: api.port || "8080",
-    setting: "PORT and AKP_API_URL",
+    setting: "AKP_API_URL",
   },
   { name: "worker", file: "apps/worker/dist/apps/worker/src/worker.js" },
   {
@@ -113,6 +113,8 @@ for (const { name, file, env = {} } of parts) {
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => end(0));
 
+const { configuredManagedRepository } =
+  await import("../packages/git-store/dist/index.js");
 const answers = async (url) =>
   fetch(url, { signal: AbortSignal.timeout(2_000) })
     .then((response) => response.ok)
@@ -122,7 +124,9 @@ for (let tries = 0; tries < 120 && !ending; tries += 1) {
     (await answers(`${api.origin}/health/readiness`)) &&
     (await answers(`${console_}/login`))
   ) {
-    console.log(`\nAKP is ready: ${console_}\nCtrl+C stops it.\n`);
+    console.log(
+      `\nAKP is ready: ${console_}\nApproved knowledge: ${configuredManagedRepository()}\nCtrl+C stops it.\n`,
+    );
     break;
   }
   await new Promise((next) => setTimeout(next, 1_000));

@@ -22,6 +22,15 @@ describe("indexState", () => {
     expect(indexState(index("r1", "r1")).label).toBe("Desactualizado");
     expect(indexState(index("r2", "r2", "BUILDING")).label).toBe("Indexando");
     expect(indexState(undefined).label).toBe("Sin indexar");
+    // Waiting would not help: it must not look as if it were under way.
+    for (const code of [
+      "VECTOR_PROVIDER_NOT_CONFIGURED",
+      "VECTOR_BUILD_FAILED",
+    ])
+      expect(
+        indexState({ ...index("r2", "r2", "DEGRADED"), warnings: [code] })
+          .label,
+      ).toBe("Solo por palabras");
   });
 });
 

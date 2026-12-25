@@ -1,3 +1,5 @@
+import { can } from "../../lib/can";
+import { IfMay } from "../components/if-may";
 import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
@@ -98,9 +100,11 @@ export default async function SourcesPage({
           "Los originales, sin cambios. De cada uno sale una propuesta que alguien revisa.",
         )}
         actions={
-          <Link className="button" href="/ingest">
-            {t("Añadir fuentes")}
-          </Link>
+          <IfMay permission="source:write">
+            <Link className="button" href="/ingest">
+              {t("Añadir fuentes")}
+            </Link>
+          </IfMay>
         }
       />
       <OfBase name={inUse?.name} all={all} href="/sources" />
@@ -129,15 +133,18 @@ export default async function SourcesPage({
             detail={detail}
             base={chosen.vault_id ? bases.get(chosen.vault_id) : undefined}
             review={pendingReview.get(chosen.id)}
+            decides={await can("knowledge:review")}
           />
         </div>
       ) : (
         <Empty
           scene="counter"
           action={
-            <Link className="button-primary" href="/ingest">
-              {t("Añadir la primera")}
-            </Link>
+            <IfMay permission="source:write">
+              <Link className="button-primary" href="/ingest">
+                {t("Añadir la primera")}
+              </Link>
+            </IfMay>
           }
         >
           {t("Todavía no hay fuentes en las bases a las que tienes acceso.")}
@@ -188,7 +195,9 @@ function Preview({
   detail,
   base,
   review,
+  decides,
 }: {
+  decides: boolean;
   source: SourceRow;
   detail: SourceDetail | null;
   base: string | undefined;
@@ -220,7 +229,7 @@ function Preview({
               className="button-primary"
               href={`/reviews/${encodeURIComponent(review)}`}
             >
-              {t("Revisar la propuesta")}
+              {decides ? t("Revisar la propuesta") : t("Leer la propuesta")}
             </Link>
           ) : null}
         </span>

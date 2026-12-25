@@ -1,3 +1,4 @@
+import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
@@ -104,14 +105,9 @@ export default async function TeamPoliciesPage({
         </Notice>
       ) : null}
       {!view ? (
-        <>
-          <Empty>
-            {t(
-              "Solo quien administra todo el espacio y esta base puede ver y cambiar sus políticas.",
-            )}
-          </Empty>
-          <TechDetails items={[[t("Respuesta"), unavailable]]} />
-        </>
+        <NoAccess scene="ways">
+          {t("Aquí entra quien administra todo el espacio.")}
+        </NoAccess>
       ) : (
         <>
           <div className="policies">

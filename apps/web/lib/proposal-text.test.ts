@@ -10,6 +10,7 @@ import {
   parseDiff,
   provenanceFacts,
   readDocument,
+  withoutClosing,
 } from "./proposal-text";
 
 const NEW_FILE = `diff --git a/reglas/espera.md b/reglas/espera.md
@@ -207,5 +208,20 @@ describe("provenance written by ingestion", () => {
       ["Cómo se leyó", "Lo leyó una máquina; tiene que revisarlo una persona"],
       ["Cómo se leyó", "verified"],
     ]);
+  });
+});
+
+describe("withoutClosing", () => {
+  const note =
+    "This draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";
+  it("leaves out of a passage only the note that AKP adds", () => {
+    expect(withoutClosing(`Se reintenta.\n\n## Uncertainty\n\n${note}`)).toBe(
+      "Se reintenta.",
+    );
+    expect(withoutClosing(`Se reintenta.\n\n${note}`)).toBe("Se reintenta.");
+    expect(
+      withoutClosing("Se reintenta.\n\n## Uncertainty\n\nNo se sabe."),
+    ).toBe("Se reintenta.\n\n## Uncertainty\n\nNo se sabe.");
+    expect(withoutClosing(note)).toBe(note);
   });
 });

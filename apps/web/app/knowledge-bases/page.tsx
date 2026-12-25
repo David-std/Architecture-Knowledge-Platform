@@ -1,3 +1,4 @@
+import { IfMay } from "../components/if-may";
 import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { ArtworkCover } from "../components/artwork-cover";
@@ -65,9 +66,11 @@ export default async function KnowledgeBasesPage() {
           "Cada base reúne los documentos aprobados de un equipo o tema.",
         )}
         actions={
-          <Link className="button" href="/ingest">
-            {t("Añadir fuentes")}
-          </Link>
+          <IfMay permission="source:write">
+            <Link className="button" href="/ingest">
+              {t("Añadir fuentes")}
+            </Link>
+          </IfMay>
         }
       />
       {vaults.length === 0 ? (
@@ -318,9 +321,11 @@ function OneBase({
         ) : list ? (
           <Empty
             action={
-              <Link className="button" href="/ingest">
-                {t("Añadir la primera fuente")}
-              </Link>
+              <IfMay permission="source:write">
+                <Link className="button" href="/ingest">
+                  {t("Añadir la primera fuente")}
+                </Link>
+              </IfMay>
             }
           >
             {t("Todavía no tiene documentos aprobados.")}

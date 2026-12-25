@@ -1,6 +1,5 @@
 import {
   requestImageReading,
-  withUnseenPicture,
   type ImageReadingMetadata,
 } from "./image-reading.js";
 import {
@@ -543,8 +542,6 @@ export async function buildCompilationStage(
     ...relationInput,
     mediaType: input.mediaType,
   });
-  const seen = (plan: CompilationPlan) =>
-    imageReading ? withUnseenPicture(plan, input.sourceId) : plan;
   const fallback = (
     reason: string,
     classification?: CompilationStageMetadata["classification"],
@@ -569,7 +566,7 @@ export async function buildCompilationStage(
         );
         return {
           plan: await validateCompilationPlan(
-            seen(proposed.plan),
+            proposed.plan,
             "SOURCE_SUMMARY_FALLBACK",
           ),
           metadata: {
@@ -736,7 +733,7 @@ export async function buildCompilationStage(
     await proposeVersionSupersession(db, input, pathPrefix, compiled.plan),
   );
   return {
-    plan: await validateCompilationPlan(seen(proposed.plan), "GENERATIVE"),
+    plan: await validateCompilationPlan(proposed.plan, "GENERATIVE"),
     metadata: {
       mode: "GENERATIVE",
       ...(proposed.metadata ? { relationExtraction: proposed.metadata } : {}),

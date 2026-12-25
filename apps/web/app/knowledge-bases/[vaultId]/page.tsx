@@ -1,3 +1,5 @@
+import { can } from "../../../lib/can";
+import { IfMay, NoAccess } from "../../components/if-may";
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import Link from "next/link";
@@ -118,11 +120,14 @@ export default async function KnowledgeBasePage({
     indexes?.indexes.find((i) => i.vault_id === vault.id),
   );
   const base = `/knowledge-bases/${encodeURIComponent(vault.id)}`;
+  const administers = await can("admin", vault.space_id);
 
   const views = [
     ["documents", t("Documentos"), base],
     ["retrieval", t("Probar la búsqueda"), `${base}?tab=retrieval`],
-    ["settings", t("Configuración"), `${base}?tab=settings`],
+    ...(administers
+      ? [["settings", t("Configuración"), `${base}?tab=settings`] as const]
+      : []),
     ["security", t("Seguridad"), `${base}?tab=security`],
   ] as const;
 
@@ -144,12 +149,14 @@ export default async function KnowledgeBasePage({
         }
         actions={
           <>
-            <Link
-              className="button"
-              href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
-            >
-              {t("Añadir fuentes")}
-            </Link>
+            <IfMay permission="source:write" spaceId={vault.space_id}>
+              <Link
+                className="button"
+                href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+              >
+                {t("Añadir fuentes")}
+              </Link>
+            </IfMay>
             <Link
               className="button-primary"
               href={`/ask?vaultId=${encodeURIComponent(vault.id)}`}
@@ -192,6 +199,10 @@ export default async function KnowledgeBasePage({
             question={(query.test ?? "").trim()}
             base={base}
           />
+        ) : tab === "settings" && !administers ? (
+          <NoAccess scene="workshop">
+            {t("Aquí entra quien administra la base.")}
+          </NoAccess>
         ) : tab === "settings" ? (
           <RagSettings vault={vault} result={query.result} />
         ) : (
@@ -325,12 +336,14 @@ async function Documents({
         ) : (
           <Empty
             action={
-              <Link
-                className="button"
-                href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
-              >
-                {t("Añadir fuentes")}
-              </Link>
+              <IfMay permission="source:write" spaceId={vault.space_id}>
+                <Link
+                  className="button"
+                  href={`/ingest?vaultId=${encodeURIComponent(vault.id)}`}
+                >
+                  {t("Añadir fuentes")}
+                </Link>
+              </IfMay>
             }
           >
             {t("Esta base todavía no tiene documentos aprobados.")}

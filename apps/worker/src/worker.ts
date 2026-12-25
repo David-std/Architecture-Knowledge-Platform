@@ -1234,12 +1234,13 @@ async function processJob(
       (probe) => probe.criticality === "CRITICAL" && !probe.passed,
     );
     if (failedCritical.length) {
-      throw new Error(
-        `Critical compilation probes failed: ${JSON.stringify(failedCritical)}`,
-      );
+      throw new Error("DRAFT_CHECKS_FAILED");
     }
     if (errors.length)
-      throw new Error(`Draft validation failed: ${JSON.stringify(errors)}`);
+      // Its rules, which are codes and not text of the document.
+      throw new Error(
+        `DRAFT_VALIDATION_FAILED:${[...new Set(errors.map(({ code }) => code))].slice(0, 5).join(".")}`,
+      );
     await updateState(id, state, "VALIDATING", version, {
       validation: { issues, errors: 0, probeResults },
     });

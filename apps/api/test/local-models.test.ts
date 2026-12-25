@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installedLocalModels } from "../src/model-roles.js";
+import { cannotSeePictures, installedLocalModels } from "../src/model-roles.js";
 
 const DIGEST = "a".repeat(64);
 
@@ -27,5 +27,49 @@ describe("installedLocalModels", () => {
     expect(asked.every((url) => url.startsWith("http://127.0.0.1:"))).toBe(
       true,
     );
+  });
+
+  it("leaves out those that only make vectors and says which can see", async () => {
+    const digest = (letter: string) => letter.repeat(64);
+    const fetchImpl = (async (url: string) =>
+      Response.json({
+        models: String(url).includes(":11439")
+          ? []
+          : [
+              {
+                name: "vectors",
+                digest: digest("a"),
+                capabilities: ["embedding"],
+              },
+              {
+                name: "words",
+                digest: digest("b"),
+                capabilities: ["completion"],
+              },
+              {
+                name: "eyes",
+                digest: digest("c"),
+                capabilities: ["completion", "vision"],
+              },
+              { name: "older-server", digest: digest("d") },
+            ],
+      })) as unknown as typeof fetch;
+    const found = await installedLocalModels(fetchImpl);
+    expect(
+      found.map(({ model, seesPictures }) => [model, seesPictures]),
+    ).toEqual([
+      ["words", false],
+      ["eyes", true],
+      ["older-server", undefined],
+    ]);
+    const blind = await Promise.all(
+      found.map(({ model, modelDigest, baseUrl }) =>
+        cannotSeePictures(
+          { providerKind: "OLLAMA_LOCAL", model, modelDigest, baseUrl },
+          fetchImpl,
+        ),
+      ),
+    );
+    expect(blind).toEqual([true, false, false]);
   });
 });

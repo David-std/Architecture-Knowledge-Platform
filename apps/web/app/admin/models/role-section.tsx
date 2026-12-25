@@ -54,7 +54,10 @@ export function RoleSection({
     !installed.some((each) => localModelValue(each) === localModelValue(local))
       ? [local]
       : []),
-    ...installed,
+    ...installed.filter(
+      ({ seesPictures }) =>
+        role.role !== "IMAGE_READER" || seesPictures !== false,
+    ),
   ];
   const servers = new Set(choices.map((choice) => choice.baseUrl)).size;
   const isReader = role.role === "EVIDENCE_READER";

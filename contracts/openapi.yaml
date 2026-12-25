@@ -1116,6 +1116,38 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/sessions/{id}/candidates:
+    get:
+      tags: [Sessions]
+      operationId: listAgentSessionCandidates
+      x-akp-command: session candidates
+      x-akp-command-summary: "Who can still be added to a session"
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: workspace:manage-participants
+      summary: People who read the whole base and are not in the session; only for its owner
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+      responses:
+        "200":
+          description: At most 200 people, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, displayName]
+                      properties:
+                        userId: { type: string, format: uuid }
+                        displayName: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/sessions/{id}/participants:
     post:
       tags: [Sessions]
@@ -2766,6 +2798,9 @@ paths:
                         baseUrl: { type: string }
                         model: { type: string }
                         modelDigest: { type: string, pattern: "^[a-f0-9]{64}$" }
+                        seesPictures:
+                          type: boolean
+                          description: Absent when its server does not say
         "404": { description: Space not found or not administered }
   /v1/spaces/{spaceId}/model-roles/{role}:
     parameters:

@@ -38,6 +38,28 @@ export function indexState(
             "Se puede buscar por palabras en la última versión; por significado, todavía no.",
           ),
     };
+  // Not something to wait for: whoever runs the server has to act.
+  const warned = (code: string) => (index.warnings ?? []).includes(code);
+  if (lexical && warned("VECTOR_PROVIDER_NOT_CONFIGURED"))
+    return {
+      label: t("Solo por palabras"),
+      tone: "attention",
+      detail: t(
+        "Se busca por palabras. Este servidor no tiene ningún modelo para buscar por significado.",
+      ),
+    };
+  if (
+    lexical &&
+    (warned("VECTOR_BUILD_FAILED") ||
+      warned("VECTOR_PROVIDER_CONFIGURATION_INVALID"))
+  )
+    return {
+      label: t("Solo por palabras"),
+      tone: "critical",
+      detail: t(
+        "Se busca por palabras. Falló la preparación de la búsqueda por significado: prueba a reindexar la base.",
+      ),
+    };
   return {
     label: lexical ? t("Indexando") : t("Desactualizado"),
     tone: "attention",

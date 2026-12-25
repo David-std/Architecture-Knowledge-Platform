@@ -42,3 +42,18 @@ export async function linkProviderReference(formData: FormData) {
   }
   redirect(href(sessionId, "notice", t("Elemento vinculado a la sesión")));
 }
+
+export async function addPerson(formData: FormData) {
+  const sessionId = required(formData, "sessionId");
+  try {
+    await akp(`/v1/sessions/${encodeURIComponent(sessionId)}/participants`, {
+      method: "POST",
+      headers: { "idempotency-key": `web-participant-${randomUUID()}` },
+      body: JSON.stringify({ userId: required(formData, "userId") }),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    redirect(href(sessionId, "error", message));
+  }
+  redirect(href(sessionId, "notice", t("Persona añadida a la sesión")));
+}

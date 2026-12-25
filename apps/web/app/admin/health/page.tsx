@@ -1,3 +1,5 @@
+import { can } from "../../../lib/can";
+import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { mediaLabel } from "../../../lib/knowledge-words";
 import { localized, t } from "../../../lib/i18n";
@@ -193,6 +195,16 @@ export default async function HealthPage() {
         <NoBase scene="measure" />
       </main>
     );
+  if (!(await can("admin")))
+    return (
+      <main>
+        <PageHeader title={t("Salud")} />
+        <NoAccess scene="measure">
+          {t("Aquí entra quien administra todo el espacio.")}
+        </NoAccess>
+      </main>
+    );
+
   const [health, errors] = await Promise.all([
     akp<HealthResponse>("/v1/operator/health"),
     akp<Record<string, unknown>>("/v1/error-book"),

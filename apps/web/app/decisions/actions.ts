@@ -67,6 +67,21 @@ async function run<T>(href: string, operation: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Work of one's own: whoever opens it can add people and agents later. */
+export async function openSession(formData: FormData) {
+  const created = await run<{ id: string }>("/decisions?nueva=1", () =>
+    akp<{ id: string }>("/v1/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        purpose: required(formData, "purpose"),
+        spaceId: required(formData, "spaceId"),
+        vaultId: required(formData, "vaultId"),
+      }),
+    }),
+  );
+  redirect(listHref(created.id));
+}
+
 export async function createDecision(formData: FormData) {
   const sessionId = required(formData, "sessionId");
   const href = listHref(sessionId);

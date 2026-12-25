@@ -6,7 +6,9 @@ type NavLink = {
   label: string;
   icon: IconName;
   /** Pages of the same matter, opened from it; its own page is the first. */
-  parts?: ReadonlyArray<{ href: string; label: string }>;
+  parts?: ReadonlyArray<{ href: string; label: string; needs?: string }>;
+  /** The permission without which the page is of no use. */
+  needs?: string;
 };
 type NavArea = {
   id: "daily" | "admin";
@@ -45,13 +47,18 @@ export const navigation: readonly NavArea[] = localized(() => [
             label: t("Fuentes"),
             icon: "source",
             parts: [
-              { href: "/ingest", label: t("Añadir") },
+              { href: "/ingest", label: t("Añadir"), needs: "source:write" },
               { href: "/jobs", label: t("Procesamiento") },
             ],
           },
           { href: "/graph", label: t("Relaciones"), icon: "relations" },
           { href: "/code", label: t("Código"), icon: "code" },
-          { href: "/author", label: t("Escribir"), icon: "draft" },
+          {
+            href: "/author",
+            label: t("Escribir"),
+            icon: "draft",
+            needs: "knowledge:propose",
+          },
         ],
       },
     ],
@@ -63,11 +70,17 @@ export const navigation: readonly NavArea[] = localized(() => [
       {
         label: t("Personas y permisos"),
         links: [
-          { href: "/admin/team", label: t("Equipo"), icon: "people" },
+          {
+            href: "/admin/team",
+            label: t("Equipo"),
+            icon: "people",
+            needs: "admin",
+          },
           {
             href: "/admin/team-policies",
             label: t("Políticas del equipo"),
             icon: "policy",
+            needs: "admin",
           },
           { href: "/admin/spaces", label: t("Organización"), icon: "space" },
         ],
@@ -75,36 +88,83 @@ export const navigation: readonly NavArea[] = localized(() => [
       {
         label: t("Estado y calidad"),
         links: [
-          { href: "/admin/health", label: t("Salud"), icon: "health" },
+          {
+            href: "/admin/health",
+            label: t("Salud"),
+            icon: "health",
+            needs: "admin",
+          },
           {
             href: "/admin/assurance",
             label: t("Controles de calidad"),
             icon: "quality",
           },
-          { href: "/evals", label: t("Evaluaciones"), icon: "evaluation" },
-          { href: "/admin/audit", label: t("Auditoría"), icon: "audit" },
+          {
+            href: "/evals",
+            label: t("Evaluaciones"),
+            icon: "evaluation",
+            needs: "eval:run",
+          },
+          {
+            href: "/admin/audit",
+            label: t("Auditoría"),
+            icon: "audit",
+            needs: "admin",
+          },
         ],
       },
       {
         label: t("Modelos y conexiones"),
         links: [
-          { href: "/admin/models", label: t("Modelos"), icon: "model" },
-          { href: "/admin/profiles", label: t("Perfiles"), icon: "profile" },
+          {
+            href: "/admin/models",
+            label: t("Modelos"),
+            icon: "model",
+            needs: "admin",
+          },
+          {
+            href: "/admin/profiles",
+            label: t("Perfiles"),
+            icon: "profile",
+            needs: "admin",
+          },
           {
             href: "/admin/connectors",
             label: t("Conexiones"),
             icon: "connector",
+            needs: "admin",
           },
           {
             href: "/admin/ticket-write-back",
             label: t("Tickets"),
             icon: "ticket",
+            needs: "admin",
           },
         ],
       },
     ],
   },
 ]);
+
+/** The groups with what a person can use; all of them until it is known. */
+export function forPerson(
+  groups: NavArea["groups"],
+  permissions: readonly string[] | undefined,
+): NavArea["groups"] {
+  if (!permissions) return groups;
+  const useful = ({ needs }: { needs?: string }) =>
+    !needs || permissions.includes(needs);
+  return groups
+    .map(({ label, links }) => ({
+      label,
+      links: links
+        .filter(useful)
+        .map((link) =>
+          link.parts ? { ...link, parts: link.parts.filter(useful) } : link,
+        ),
+    }))
+    .filter(({ links }) => links.length);
+}
 
 /** Reached from their own controls in the sidebar instead of the lists. */
 export const shortcuts: readonly NavLink[] = localized(() => [

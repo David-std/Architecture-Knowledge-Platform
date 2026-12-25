@@ -134,31 +134,6 @@ export function withDescription(content: string, described: string): string {
     : content.slice(0, extract) + section + content.slice(extract);
 }
 
-/**
- * A picture nobody has described is not what text recognition read in it:
- * whoever finds it is sent to the original until someone says what it shows.
- */
-export function withUnseenPicture(
-  plan: CompilationPlan,
-  sourceId: string,
-): CompilationPlan {
-  const draft = sourceDraft(plan, sourceId);
-  if (!draft) return plan;
-  return {
-    ...plan,
-    proposedChanges: plan.proposedChanges.map((change) =>
-      change === draft
-        ? {
-            ...change,
-            content: withLookingAdvice(change.content, {
-              lookAtOriginal: true,
-            }),
-          }
-        : change,
-    ),
-  };
-}
-
 interface PictureAnswer {
   description?: unknown;
   lookAtOriginal?: unknown;

@@ -1,3 +1,5 @@
+import { can } from "../../../lib/can";
+import { NoAccess } from "../../components/if-may";
 import { t } from "../../../lib/i18n";
 import { akp, akpOptional, akpVaults } from "../../../lib/api";
 import {
@@ -37,16 +39,19 @@ export default async function ModelsPage({
     const names = vaults.filter((v) => v.space_id === id).map((v) => v.name);
     return names.length ? names.join(", ") : t`Espacio ${id.slice(0, 8)}`;
   };
-  const view = spaceId
-    ? await akpOptional<ModelRolesResponse>(
-        `/v1/spaces/${encodeURIComponent(spaceId)}/model-roles`,
-      )
-    : null;
-  const installed = spaceId
-    ? ((await akpOptional<{ models: LocalModel[] }>(
-        `/v1/spaces/${encodeURIComponent(spaceId)}/local-models`,
-      )) ?? { models: [] })
-    : { models: [] };
+  const administers = await can("admin", spaceId);
+  const view =
+    administers && spaceId
+      ? await akpOptional<ModelRolesResponse>(
+          `/v1/spaces/${encodeURIComponent(spaceId)}/model-roles`,
+        )
+      : null;
+  const installed =
+    administers && spaceId
+      ? ((await akpOptional<{ models: LocalModel[] }>(
+          `/v1/spaces/${encodeURIComponent(spaceId)}/local-models`,
+        )) ?? { models: [] })
+      : { models: [] };
   const message = resultMessage(query.result);
 
   return (
@@ -79,11 +84,9 @@ export default async function ModelsPage({
       ) : null}
 
       {!view ? (
-        <Empty scene="workshop">
-          {t(
-            "Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien administra el equipo.",
-          )}
-        </Empty>
+        <NoAccess scene="workshop">
+          {t("Aquí entra quien administra todo el espacio.")}
+        </NoAccess>
       ) : (
         <>
           <EveryTask view={view} installed={installed.models} />

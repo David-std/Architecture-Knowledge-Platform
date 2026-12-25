@@ -1,3 +1,4 @@
+import { can } from "../../../lib/can";
 import { t } from "../../../lib/i18n";
 import { InBase } from "../../components/base-menu";
 import { RawData } from "../../components/raw-data";
@@ -123,7 +124,7 @@ export default async function JobPage({
                 />
               </form>
             ) : null}
-            {mayRetry(job.state, cancelled) ? (
+            {mayRetry(job.state, cancelled) && (await can("source:write")) ? (
               <form action={retryJob}>
                 <input type="hidden" name="jobId" value={job.id} />
                 <button type="submit" className="button-primary">
@@ -147,7 +148,9 @@ export default async function JobPage({
                 href={`/reviews/${encodeURIComponent(review)}`}
               >
                 {waitsForPerson(job.state)
-                  ? t("Revisar la propuesta")
+                  ? (await can("knowledge:review"))
+                    ? t("Revisar la propuesta")
+                    : t("Leer la propuesta")
                   : t("Ver la revisión")}
               </Link>
             ) : null}

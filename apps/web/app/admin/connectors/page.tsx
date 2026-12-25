@@ -1,3 +1,4 @@
+import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
@@ -210,9 +211,9 @@ export default async function ConnectionsPage({
           })}
         </ul>
       ) : (
-        <Empty>
-          {t("Las conexiones las ve y las cambia quien administra la base.")}
-        </Empty>
+        <NoAccess scene="bridges">
+          {t("Aquí entra quien administra la base.")}
+        </NoAccess>
       )}
       {others.map((other) => (
         <ConnectorView key={other.connector.id} {...other} />

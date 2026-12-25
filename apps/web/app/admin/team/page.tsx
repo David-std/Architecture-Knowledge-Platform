@@ -1,3 +1,4 @@
+import { NoAccess } from "../../components/if-may";
 import { Drawer } from "../../components/drawer";
 import {
   organizationResult,
@@ -255,17 +256,11 @@ export default async function TeamAdminPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Equipo")} help={DESCRIPTION()} />
-        <Empty
-          action={
-            <Link className="button" href="/agents">
-              {t("Ver mis agentes")}
-            </Link>
-          }
-        >
+        <NoAccess scene="gate">
           {t(
-            "Esta página es para quien administra todo el espacio. Si necesitas cambiar un acceso, pídeselo a esa persona.",
+            "Aquí entra quien administra todo el espacio. Si necesitas cambiar un acceso, pídeselo.",
           )}
-        </Empty>
+        </NoAccess>
       </main>
     );
   }

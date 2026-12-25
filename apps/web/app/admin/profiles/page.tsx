@@ -1,3 +1,5 @@
+import { can } from "../../../lib/can";
+import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
 import { localized, t } from "../../../lib/i18n";
 import { documentTypeLabel, relationLabel } from "../../../lib/knowledge-words";
@@ -99,6 +101,15 @@ export default async function ProfilesPage({
       </main>
     );
   }
+  if (!(await can("admin", selected.space_id)))
+    return (
+      <main className="admin-page">
+        <PageHeader title={t("Perfiles")} />
+        <NoAccess scene="workshop">
+          {t("Aquí entra quien administra la base.")}
+        </NoAccess>
+      </main>
+    );
 
   const params = new URLSearchParams({
     spaceId: selected.space_id,

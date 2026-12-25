@@ -8,7 +8,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { timeAgo } from "../../lib/labels";
-import { areaForPath, navigation, parentForPath } from "../../lib/navigation";
+import {
+  areaForPath,
+  forPerson,
+  navigation,
+  parentForPath,
+} from "../../lib/navigation";
 import { REVIEW_GROUPS, type ReviewGroup } from "../../lib/review-groups";
 import { usePreference, type Preference } from "../../lib/preferences";
 import { AccountMenu, type Account } from "./account-menu";
@@ -19,6 +24,7 @@ import { Status } from "./ui";
 
 type NavData = {
   account: Account | null;
+  permissions: string[];
   reviews: Record<ReviewGroup, number>;
   bases: MenuBase[];
   nextReview: {
@@ -405,6 +411,8 @@ export function Sidebar({
   const area = navigation.find(
     (item) => item.id === (admin ? "admin" : "daily"),
   )!;
+  const has = (permission: string) =>
+    !data || data.permissions.includes(permission);
   return (
     <>
       <div className="side-top">
@@ -420,15 +428,17 @@ export function Sidebar({
           </Link>
         )}
         <Language />
-        <Link
-          className="side-square"
-          href="/ingest"
-          aria-label={t("Añadir fuentes")}
-          data-tip={t("Añadir fuentes")}
-          aria-current={current(pathname, "/ingest")}
-        >
-          <Icon name="add" />
-        </Link>
+        {has("source:write") ? (
+          <Link
+            className="side-square"
+            href="/ingest"
+            aria-label={t("Añadir fuentes")}
+            data-tip={t("Añadir fuentes")}
+            aria-current={current(pathname, "/ingest")}
+          >
+            <Icon name="add" />
+          </Link>
+        ) : null}
       </div>
 
       {data ? (
@@ -466,7 +476,7 @@ export function Sidebar({
 
       <div className="side-nav">
         <nav aria-label={area.label}>
-          {area.groups.map((group, index) => (
+          {forPerson(area.groups, data?.permissions).map((group, index) => (
             <div className="side-group" key={group.label ?? index}>
               {group.label ? <h2>{group.label}</h2> : null}
               {(!admin && index === 0 && data?.sessions.length
@@ -504,15 +514,17 @@ export function Sidebar({
       </div>
 
       <div className="side-bottom">
-        {admin ? <DayChart /> : null}
-        {!admin && data ? <NextCard pathname={pathname} data={data} /> : null}
+        {admin && has("admin") ? <DayChart /> : null}
+        {!admin && data && has("knowledge:review") ? (
+          <NextCard pathname={pathname} data={data} />
+        ) : null}
         {admin ? null : <Pins />}
         <div className="side-foot">
           <AccountMenu account={data?.account ?? null} />
           {admin ? null : (
             <Link
               className="side-square"
-              href="/admin/team"
+              href={has("admin") ? "/admin/team" : "/admin/spaces"}
               aria-label={t("Administrar")}
               data-tip={t("Administrar")}
             >
