@@ -69,6 +69,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   ". Corresponde a la versión publicada el":
     ". It corresponds to the version published on",
   ". Elige una fecha posterior.": ". Choose a later date.",
+  ". Esta base es privada: no la ve hasta que le des acceso.":
+    ". This base is private: they do not see it until you give them access.",
   ". Integración:": ". Integration:",
   ". Lo que ve aquí depende de ese rol.":
     ". What they see here depends on that role.",
@@ -1045,6 +1047,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "It names your organization and your first base. It can be changed later.",
   "Dale esta orden. Necesita Node 20 o posterior:":
     "Give it this command. It needs Node 20 or later:",
+  "Dar acceso": "Give access",
   Datos: "Data",
   "Datos añadidos al subirla": "Data added on upload",
   "Datos de cada actividad": "Data of each activity",
@@ -2522,6 +2525,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Nothing is published until a person approves it here.",
   "Nada une todavía estos documentos": "Nothing joins these documents yet",
   "Nada, ya no entra": "Nothing, they no longer have access",
+  "Nada: la base es privada": "Nothing: the base is private",
   "Nada: se le quitó el acceso": "Nothing: their access was removed",
   "Nadie ha creado agentes todavía.": "Nobody has created agents yet.",
   "Nadie ha descrito esta imagen: solo se guardaron las palabras sueltas que se reconocieron en ella.":
@@ -4218,6 +4222,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Vale para {0}.": "Applies to {0}.",
   "Vale para todo el espacio. Cada persona puede elegir menos al conectar una aplicación, nunca más.":
     "It applies to the whole space. Each person can choose less when connecting an application, never more.",
+  "Vale solo para esta base y manda sobre su rol en el espacio.":
+    "It is only for this base and takes precedence over their role in the space.",
   "Valen por encima de lo que dice la tabla.":
     "They count over what the table says.",
   "Válida desde": "Valid from",

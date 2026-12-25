@@ -680,7 +680,9 @@ export default async function TeamAdminPage({
                       </td>
                       <td data-label={t("Rol")}>{t("Sin acceso propio")}</td>
                       <td data-label={t("Puede")}>
-                        {t("Lo que permita su rol en el espacio")}
+                        {selected?.visibility === "PRIVATE"
+                          ? t("Nada: la base es privada")
+                          : t("Lo que permita su rol en el espacio")}
                       </td>
                       <td data-label={t("Agentes")} className="is-number">
                         {agentCount(membership.user_id)}
@@ -699,8 +701,20 @@ export default async function TeamAdminPage({
                         <code>{membership.path_prefix}</code>
                       </>
                     ) : null}
-                    {t(". Lo que ve aquí depende de ese rol.")}
+                    {selected?.visibility === "PRIVATE"
+                      ? t(
+                          ". Esta base es privada: no la ve hasta que le des acceso.",
+                        )
+                      : t(". Lo que ve aquí depende de ese rol.")}
                   </p>
+                  {selected && actor?.id !== membership.user_id ? (
+                    <AccessForms
+                      member={{ ...membership, enabled: false }}
+                      vault={selected}
+                      change={changeVaultMemberAccess}
+                      grant
+                    />
+                  ) : null}
                 </ItemRow>
               ))}
             </table>
@@ -1076,8 +1090,14 @@ function AccessForms({
   member,
   vault,
   change,
+  grant = false,
 }: {
-  member: TeamResponse["vaultMemberships"][number];
+  /** Whoever has no access of their own to the base yet. */
+  grant?: boolean;
+  member: Pick<
+    TeamResponse["vaultMemberships"][number],
+    "user_id" | "role" | "display_name" | "path_prefix" | "enabled"
+  >;
   vault: { id: string; name: string };
   change: (formData: FormData) => Promise<void>;
 }) {
@@ -1100,12 +1120,19 @@ function AccessForms({
             ))}
           </select>
         </Field>
-        <button type="submit">{t("Aplicar rol")}</button>
+        <button type="submit">
+          {grant ? t("Dar acceso") : t("Aplicar rol")}
+        </button>
         <p className="muted">
-          {t("Sustituye a los permisos actuales al momento")}
-          {member.path_prefix
-            ? t(" y vale para toda la base: se pierde el límite de carpeta.")
-            : t(", en toda la base.")}
+          {grant
+            ? t("Vale solo para esta base y manda sobre su rol en el espacio.")
+            : `${t("Sustituye a los permisos actuales al momento")}${
+                member.path_prefix
+                  ? t(
+                      " y vale para toda la base: se pierde el límite de carpeta.",
+                    )
+                  : t(", en toda la base.")
+              }`}
         </p>
       </form>
       {member.enabled ? (

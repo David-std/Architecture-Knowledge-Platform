@@ -945,7 +945,7 @@ td .cell-note,
   }
 }
 .sign-in-panel {
-  width: min(420px, 100%);
+  width: min(468px, 100%);
   margin: auto;
   padding: 44px 32px;
 }
@@ -986,6 +986,9 @@ td .cell-note,
 .sign-in-lead {
   margin: 6px 0 0;
   color: var(--text-muted);
+}
+.sign-in-lead + .notice {
+  margin-top: var(--space-4);
 }
 .sign-in-form {
   display: grid;
