@@ -124,13 +124,41 @@ export async function resumeVectorBuild(
       activate: true,
       sliceMs: options.sliceMs,
     });
-    if (built.activated) await removeSupersededUnits(db, step);
+    // The vectors are in use by now: copies left behind go with the next build.
+    if (built.activated)
+      await removeSupersededUnits(db, step).catch((error: unknown) =>
+        report("SUPERSEDED_UNITS_KEPT", step, error),
+      );
     else await mark("VECTOR_BUILD_PENDING");
     return { ...step, finished: built.activated };
-  } catch {
+  } catch (error) {
     // As for a build that follows a publication: the vectors in use stay, and
     // the marker says that the new ones failed.
+    report(warning, step, error);
     await mark(warning);
     return { ...step, finished: true };
   }
+}
+
+/** Where it failed, without the message: it may quote a document. */
+function report(event: string, { vaultId }: VaultScope, error: unknown): void {
+  const { name, code, stack } = Object(error) as {
+    name?: unknown;
+    code?: unknown;
+    stack?: unknown;
+  };
+  process.stderr.write(
+    `${JSON.stringify({
+      level: "warn",
+      event,
+      vaultId,
+      kind: name,
+      code,
+      at: String(stack ?? "")
+        .split("\n")
+        .filter((line) => /^\s+at /u.test(line))
+        .slice(0, 6)
+        .map((line) => line.trim()),
+    })}\n`,
+  );
 }
